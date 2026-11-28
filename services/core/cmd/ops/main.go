@@ -39,16 +39,19 @@ const (
 	EnvKeyDir       = "NOEMA_OPS_KEY_DIR"
 	EnvKeyMaxActive = "NOEMA_OPS_KEY_MAX_ACTIVE"
 	// EnvSwitchTimeoutMS bounds one kill switch change; the four below bound a client of the listener (headers, the whole request, an idle connection) and its header size.
-	EnvSwitchTimeoutMS  = "NOEMA_OPS_SWITCH_TIMEOUT_MS"
-	EnvHeaderTimeoutMS  = "NOEMA_OPS_HEADER_TIMEOUT_MS"
-	EnvReadTimeoutMS    = "NOEMA_OPS_READ_TIMEOUT_MS"
-	EnvIdleTimeoutMS    = "NOEMA_OPS_IDLE_TIMEOUT_MS"
-	EnvMaxHeaderBytes   = "NOEMA_OPS_MAX_HEADER_BYTES"
-	adminIdentity       = "admin"
-	dsnFileMaxBytes     = 4096
-	secretFileMaxBytes  = 16384
-	maxMilliseconds     = 600000
-	maxHeaderBytesLimit = 1 << 20
+	EnvSwitchTimeoutMS = "NOEMA_OPS_SWITCH_TIMEOUT_MS"
+	EnvHeaderTimeoutMS = "NOEMA_OPS_HEADER_TIMEOUT_MS"
+	EnvReadTimeoutMS   = "NOEMA_OPS_READ_TIMEOUT_MS"
+	EnvIdleTimeoutMS   = "NOEMA_OPS_IDLE_TIMEOUT_MS"
+	EnvMaxHeaderBytes  = "NOEMA_OPS_MAX_HEADER_BYTES"
+	// EnvWriteTimeoutMS bounds writing a response; EnvMaxCertValidityHours is the longest validity an operator certificate may have (A783).
+	EnvWriteTimeoutMS       = "NOEMA_OPS_WRITE_TIMEOUT_MS"
+	EnvMaxCertValidityHours = "NOEMA_OPS_MAX_CERT_VALIDITY_HOURS"
+	adminIdentity           = "admin"
+	dsnFileMaxBytes         = 4096
+	secretFileMaxBytes      = 16384
+	maxMilliseconds         = 600000
+	maxHeaderBytesLimit     = 1 << 20
 )
 
 var (
@@ -65,12 +68,13 @@ type Env struct {
 
 // settings is every setting once all are given and valid.
 type settings struct {
-	listen                            string
-	dsnDir, keyDir                    string
-	keyMaxActive                      int
-	cert, key, ca                     string
-	switchTimeout, header, read, idle time.Duration
-	maxHeaderBytes                    int
+	listen                                   string
+	dsnDir, keyDir                           string
+	keyMaxActive                             int
+	cert, key, ca                            string
+	switchTimeout, header, read, idle, write time.Duration
+	maxCertValidity                          time.Duration
+	maxHeaderBytes                           int
 }
 
 func millis(env Env, name string) (time.Duration, error) {
@@ -87,7 +91,7 @@ func loadSettings(env Env) (settings, error) {
 	var s settings
 	var missing []string
 	for _, name := range []string{EnvListenAddr, EnvDSNDir, EnvKeyDir, EnvKeyMaxActive, opslistener.EnvServerCertFile, opslistener.EnvServerKeyFile, opslistener.EnvClientCAFile,
-		EnvSwitchTimeoutMS, EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes} {
+		EnvSwitchTimeoutMS, EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes, EnvWriteTimeoutMS, EnvMaxCertValidityHours} {
 		if env.Getenv(name) == "" {
 			missing = append(missing, name)
 		}
@@ -106,7 +110,7 @@ func loadSettings(env Env) (settings, error) {
 	for _, t := range []struct {
 		name string
 		to   *time.Duration
-	}{{EnvSwitchTimeoutMS, &s.switchTimeout}, {EnvHeaderTimeoutMS, &s.header}, {EnvReadTimeoutMS, &s.read}, {EnvIdleTimeoutMS, &s.idle}} {
+	}{{EnvSwitchTimeoutMS, &s.switchTimeout}, {EnvHeaderTimeoutMS, &s.header}, {EnvReadTimeoutMS, &s.read}, {EnvIdleTimeoutMS, &s.idle}, {EnvWriteTimeoutMS, &s.write}} {
 		if *t.to, err = millis(env, t.name); err != nil {
 			return settings{}, err
 		}
@@ -116,6 +120,11 @@ func loadSettings(env Env) (settings, error) {
 		return settings{}, fmt.Errorf("ops: %s must be a whole positive number of bytes no greater than %d", EnvMaxHeaderBytes, maxHeaderBytesLimit)
 	}
 	s.maxHeaderBytes = n
+	hours, err := strconv.Atoi(env.Getenv(EnvMaxCertValidityHours))
+	if !wholeRe.MatchString(env.Getenv(EnvMaxCertValidityHours)) || err != nil || hours > 24*366 {
+		return settings{}, fmt.Errorf("ops: %s must be a whole number of hours from 1 to %d", EnvMaxCertValidityHours, 24*366)
+	}
+	s.maxCertValidity = time.Duration(hours) * time.Hour
 	s.listen, s.dsnDir, s.keyDir = env.Getenv(EnvListenAddr), env.Getenv(EnvDSNDir), env.Getenv(EnvKeyDir)
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	return s, nil
@@ -195,7 +204,7 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
 		Clock: clk, Switch: sw, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
-		HeaderTimeout: s.header, ReadTimeout: s.read, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes,
+		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
 	})
 	if err != nil {
 		closePools()
