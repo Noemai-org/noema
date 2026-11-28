@@ -51,6 +51,10 @@ type Config struct {
 	ReadTimeout    time.Duration
 	IdleTimeout    time.Duration
 	MaxHeaderBytes int
+	// WriteTimeout bounds writing a response. MaxCertValidity is the longest validity an operator certificate may have (A783): a certificate valid for longer is refused, so a lost one
+	// stops working within that time (there is no revocation list).
+	WriteTimeout    time.Duration
+	MaxCertValidity time.Duration
 }
 
 var (
