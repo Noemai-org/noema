@@ -132,11 +132,11 @@ func (s *SealedSteps) StepFacts(ctx context.Context, snap SealedSnapshot, st int
 	if err != nil {
 		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
 	}
-	if res.Waiting() {
-		return RecordStepFacts{}, wrapped(ErrStepPermission, reconcile.ErrWaiting)
+	// The effective freeze is the derived one or a recorded one never cleared; a freeze row that cannot be read is a freeze (INV-20). PermitResult refuses a waiting result (A659).
+	if reconcile.EffectiveFrozen(res.Frozen(), reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef)) {
+		res.Classification = reconcile.ContradictoryState
 	}
-	frozen := reconcile.EffectiveFrozen(res.Frozen(), reconcile.ReadFreeze(ctx, s.freeze, snap.TenantID, st.TargetRef))
-	perm, err := s.gate.PermitTarget(frozen, st.CapabilityID, st.TargetRef)
+	perm, err := s.gate.PermitResult(res, st.CapabilityID, st.TargetRef)
 	if err != nil {
 		return RecordStepFacts{}, wrapped(ErrStepPermission, err)
 	}
