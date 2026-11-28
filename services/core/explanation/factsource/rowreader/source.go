@@ -34,6 +34,9 @@ type Config struct {
 	CaseCapability string
 	QueueParam     string
 	NoWriteOutcome string
+	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
+	// default (AGENT-16); a nil map gives no advice. A class not listed gets none.
+	Advice map[string][]string
 }
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
