@@ -104,3 +104,12 @@ func TestTheInnerRevalidatorStillCountsWhenNothingIsReversed(t *testing.T) {
 		t.Fatalf("void %q, %d dispatches; want the inner's STATE_CHANGED", s.Voids[id], len(s.Dispatches))
 	}
 }
+
+func TestAnObservedReversalIsNamedAsTheChangedFact(t *testing.T) {
+	w, _, g := setup(t)
+	p := controller.Precedence{Inner: w, Reversals: &reversalFake{reversed: true}}
+	got, err := p.Revalidate(ctx(t), g.Grant, controller.PlanStep{CapabilityID: Capability})
+	if err != nil || got.Passed || len(got.ChangedFacts) != 1 || got.ChangedFacts[0] != controller.FactReversal {
+		t.Fatalf("got %+v, %v; want not passed with %q", got, err, controller.FactReversal)
+	}
+}
