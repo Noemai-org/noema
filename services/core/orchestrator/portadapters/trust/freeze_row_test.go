@@ -6,6 +6,8 @@ package trustport
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -13,10 +15,15 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/recorder"
 )
@@ -330,5 +337,132 @@ func TestTwoClearingsAtOnceWriteOneClearedEvent(t *testing.T) {
 	}
 	if cleared != 1 || ok != 1 {
 		t.Fatalf("%d CLEARED events and %d successes from four clearings, want exactly one of each", cleared, ok)
+	}
+}
+
+// sealedAllow records a real read ALLOW (no step, so no disposition) of the freeze's own investigation whose Decision Record names a snapshot SEALED by the real sealer over a real
+// evidence item, with the classification given (SR on #1035, condition 1: a resolution ALLOW is not proof of resolution when its own snapshot still says the contradiction stands).
+func (w *frzWorld) sealedAllow(t *testing.T, classification string) intake.RecordResult {
+	t.Helper()
+	ctx := recCtx(t)
+	evidence := testpg.TenantLogin(t, w.admin, w.admin.Config().ConnString(), "evidence_rw", recTenant)
+	payload := map[string]any{"credit_state": "NOT_CREDITED"}
+	canon, err := crypto.CanonicalJSON(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(canon)
+	hash := "sha256:" + hex.EncodeToString(sum[:])
+	raw, _ := json.Marshal(payload)
+	at := time.Date(2026, 11, 6, 8, 59, 0, 0, time.UTC)
+	ref, evID := "pay_frz_"+classification, "ev_frz_"+classification
+	if _, err := evidence.Exec(ctx, `INSERT INTO evidence_payload (payload_ref, tenant_id, json, raw_hash, sensitivity, created_at) VALUES ($1, $2, $3::jsonb, $4, 'S2_internal', $5)`,
+		ref, recTenant, string(raw), recHash(9), at); err != nil {
+		t.Fatalf("payload: %v", err)
+	}
+	if _, err := evidence.Exec(ctx, `INSERT INTO evidence_item (evidence_id, tenant_id, correlation_id, source, source_record_id, read_by, read_at, effective_at, freshness_sla_seconds,
+		authority_class, resource_scope, principal_scope, sensitivity, fact_status, payload_hash, payload_ref, created_at)
+		VALUES ($1, $2, $3, 'fin.src.ledger', 'src_1', 'TRUST', $4, $4, 600, 'AUTHORITATIVE_FOR:debit_posted_or_reversed', 'res_synthetic', 'prn_synthetic', 'S2_internal', 'KNOWN', $5, $6, $4)`,
+		evID, recTenant, frzCorr, at, hash, ref); err != nil {
+		t.Fatalf("item: %v", err)
+	}
+	clk := clock.NewManual(time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC))
+	sealer := &snapshot.Sealer{Rec: &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: recordsig.For(t, w.admin, "recorder", nil, "core-trust")}, Clock: clk, IDs: ids.New(clk, nil)}
+	tx, err := w.trust.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	sealed, err := sealer.Seal(ctx, tx, snapshot.Input{TenantID: recTenant, CorrelationID: frzCorr, EvidenceIDs: []string{evID}, ReconciliationID: "rec_synthetic", Classification: classification})
+	if err != nil {
+		t.Fatalf("seal: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.a.Record(ctx, allowNamingSnapshot(t, sealed.SnapshotID))
+	if err != nil || res.DecisionID == "" {
+		t.Fatalf("the ALLOW: %+v %v", res, err)
+	}
+	return res
+}
+
+// allowNamingSnapshot is recRequest with no step, with the evidence of its basis naming the snapshot given.
+func allowNamingSnapshot(t *testing.T, snapshotID string) intake.RecordRequest {
+	t.Helper()
+	b, err := decide.NewBasisBuilder("fin.pack@1.0.0", recEpoch.Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RecordEvidence(snapshotID, []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: recEpoch.Unix() - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitByTrustProfile}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	res, ok := decide.Admit(decide.IntentView{Version: 2}).Resolved()
+	if !ok {
+		t.Fatal("not resolved")
+	}
+	d, err := res.Allow(decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err = b.Attach(d); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := b.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return intake.RecordRequest{TenantID: recTenant, CorrelationID: "corr_ABC123", PrincipalID: "usr_88213", IntentID: "int_01J9X3", IntentHash: recHash(1), IntentVersion: 2,
+		Decision: d, Evaluated: b.Sealed(), BasisDigest: digest, PlanHash: recHash(4)}
+}
+
+func (w *frzWorld) liftBy(t *testing.T, by reconcile.ClearedBy, decisionID string) error {
+	t.Helper()
+	return w.row.RecordFreezeCleared(recCtx(t), reconcile.FreezeLift{TenantID: recTenant, Target: frzTarget, By: by, DecisionID: decisionID})
+}
+
+// SR on #1035, condition 1 (REQ-RES-002, INV-20): an ALLOW of the same investigation recorded after the SET is not enough to resolve the contradiction when the sealed snapshot the
+// ALLOW rests on still says CONTRADICTORY_STATE.
+func TestAnAllowWhoseSealedSnapshotStillSaysContradictoryCannotClearTheFreeze(t *testing.T) {
+	w := newFrzWorld(t)
+	w.set(t)
+	allow := w.sealedAllow(t, "CONTRADICTORY_STATE")
+	if err := w.liftBy(t, reconcile.ClearedByResolution, allow.DecisionID); !errors.Is(err, ErrClearingDecision) {
+		t.Fatalf("error %v; want ErrClearingDecision", err)
+	}
+	if got := w.state(t); got != reconcile.FreezeRecorded {
+		t.Fatalf("state %v, want FreezeRecorded", got)
+	}
+}
+
+// A snapshot that cannot be read (the ALLOW names one that was never sealed) is not proof either: fail closed.
+func TestAnAllowWithNoReadableSnapshotCannotClearTheFreeze(t *testing.T) {
+	w := newFrzWorld(t)
+	w.set(t)
+	allow, err := w.a.Record(recCtx(t), recRequest(t, 0))
+	if err != nil || allow.DecisionID == "" {
+		t.Fatalf("the ALLOW: %+v %v", allow, err)
+	}
+	if err := w.liftBy(t, reconcile.ClearedByResolution, allow.DecisionID); !errors.Is(err, ErrClearingDecision) {
+		t.Fatalf("error %v; want ErrClearingDecision", err)
+	}
+	if got := w.state(t); got != reconcile.FreezeRecorded {
+		t.Fatalf("state %v, want FreezeRecorded", got)
+	}
+}
+
+// The same ALLOW with a snapshot that no longer says the contradiction stands is a resolution, and the freeze is cleared.
+func TestAnAllowWhoseSealedSnapshotIsNotContradictoryClearsTheFreeze(t *testing.T) {
+	w := newFrzWorld(t)
+	w.set(t)
+	allow := w.sealedAllow(t, "SUCCESS_CONFIRMED")
+	if err := w.liftBy(t, reconcile.ClearedByResolution, allow.DecisionID); err != nil {
+		t.Fatalf("a resolution ALLOW over a non-contradictory snapshot was refused: %v", err)
+	}
+	if got := w.state(t); got != reconcile.FreezeCleared {
+		t.Fatalf("state %v, want FreezeCleared", got)
 	}
 }
