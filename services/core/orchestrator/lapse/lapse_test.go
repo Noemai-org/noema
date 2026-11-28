@@ -160,3 +160,14 @@ func TestFactsThatCannotBeJudgedAreAnErrorAndNeverALapse(t *testing.T) {
 		}
 	}
 }
+
+func TestTheOptionsLifeRunsFromTheirIssueAndNotFromTheLastActivity(t *testing.T) {
+	in := lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsIssued: t0.Add(5 * time.Minute)}
+	c := cfg(t)
+	if got, err := c.Next(in, t0.Add(optionsTTL)); err != nil || got != lapse.None {
+		t.Errorf("at the activity's 10 minutes: %q, %v; want nothing, the options are 5 minutes old", got, err)
+	}
+	if got, err := c.Next(in, t0.Add(5*time.Minute+optionsTTL)); err != nil || got != lapse.ExpireOptions {
+		t.Errorf("at the options' 10 minutes: %q, %v; want ExpireOptions", got, err)
+	}
+}
