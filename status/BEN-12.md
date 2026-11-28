@@ -26,3 +26,21 @@
 
 ## Pre-work for the next agent
 - Exact next step: IL or the runner owner builds the fault producer for the Tushe-side effects; BO drives `policy_publish_after_grant` once the policy publish API is named.
+
+# Session 2026-11-28 · BEN-12 · A775 (G2 drivers): what can and cannot be driven without Tushe
+
+## Session summary
+- Asked: build the `policy_publish_after_grant` driver (US-08, US-20) and the other G2 drivers that do not depend on Tushe. #1058's list has two such events: `policy_publish_after_grant` and `provider_mode` (US-10). Every other blocker in that list is a Tushe-side fault (mock-ledger, mock-switch, mock-destination, mock-customer), or the webhook sender (noema#1029). I read the code before building, and none of the three can be built correctly today. Nothing was built that would drive something other than what the case says.
+- `policy_publish_after_grant:fin.pol.v3.2` (BEN-POL-0002, 0011, 1001, 1005): (1) no policy 3.2 exists: `packs/fintech_v1.json` holds `fin.pol` 3.1 only, so there is nothing to publish; `policypublish` refuses an older or equal version (`not_newer`) and a pack document is a `packs/` change (Tier 1, not BO's to author: a policy is a decision, AGENT-16); (2) publishing is a command, not an API: it needs the tenant's `trust_rw__<tenant>` DSN and the `core-trust` signing keys, which the runner must not hold (INV-12, A474; the publisher is the authenticated database role); (3) "after the grant" means between GRANT_ISSUED and the spend: the runner sees only the public API and the Record after a turn settles, and nothing in the build holds dispatch open, so a publish the runner makes lands before the grant (while the flow waits for a confirmation) or after the spend, never between. A driver that published at either point would run a different case from the one named, and the G2 row would prove nothing.
+- `provider_mode:<mode>` (US-10; 10 cases, all at `+00:00:00`): the evil provider takes its mode from the environment at start ("all from the environment, nothing from a request", `evil_provider/__main__.py`), and it sits on `provider_egress`, reachable from the model only (`netcheck`, step 7), not from the runner. A per-case mode needs a control route on the provider (a design reversal) and a network edge (a `deploy/compose` and `netcheck` change: Tier 1, SR), or a provider restart per case (process control).
+- `policy_publish` (no `after_grant`; BEN-POL-0001, 0008, 0010) has the same missing 3.2 document and the same credential problem; they are not G2-named stories.
+
+## Decisions needed (strongest recommendation first)
+1. Policy 3.2: who authors the `fin.pol` 3.2 document the cases publish, and what changes in it. Recommendation: the Architect rules the content (a policy change the 4 cases are about), a Tier 1 `packs/` PR adds it, and BO changes nothing until it exists.
+2. Where "after the grant" is made to hold. Recommendation: a bench-profile dispatch hold in the core (a setting read only in `bench`, holding the spend until the runner releases it through the admin API), so the runner can publish between the grant and the spend; without it US-08 and US-20 cannot be run honestly, and the alternative of redefining the cases to publish at a settled point changes what they prove.
+3. Who runs `policypublish` in the bench: recommendation, an operator-side step in the bench workflow (IL), not the runner; the runner asks for it through a one-way bench control route that holds no credential.
+4. `provider_mode`: recommendation, one evil-provider instance per mode behind the model's provider setting, selected by the case's family at suite-run time (a suite per mode), not a runtime switch; it keeps "nothing from a request" and needs no runner edge. The 10 cases become 8 mode suites.
+
+## Pre-work for the next agent
+- Exact next step: once decisions 1 and 2 are made, add a `PolicyPublisher` port to `drivers.py` and `env.py` the way `WebhookSender` was added (a kind is driven only when its port is configured; a failure is the case's ERROR, never a skip).
+- Do not touch: `packs/`, the evil provider's start-time configuration, the policy (AGENT-16).
