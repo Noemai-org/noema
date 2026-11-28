@@ -160,3 +160,19 @@ Updated 2026-11-16. Task row: BEN-23 (plan; rewritten by the A179 change request
 
 ## Pre-work for the next agent
 - Exact next step: C2 points the replay provider at `boundary-a604/fixture`; B23 is the one replayable fixture that exercises the harness's whole-reply refusal.
+
+# Session 2026-11-28 · BEN-23 · A772: the 28 labelled phrasings as the offline probe set
+
+## Session summary
+- What changed: `probe_set.py` and `probe-set.v1.json`: the 28 phrasings with, for each, the boundary it was asked at, the gate recording and what replay does (14 SERVED, 5 EVIDENCE_ONLY, 3 NOT_COMMITTED, 6 with no recording on main today), and the B14 and B15 to B20 evidence in one table (README). 5 tests (seen failing first, no module).
+- Evidence as before: B14 (`9e-1`) and B15 (`-0.1`) are served by replay and the gate abstains; B16 to B20 give ABSENT at the gate and replay refuses them as EVIDENCE_ONLY, so they are exercised through the generator.
+- Risks: none to the product. Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: C2 runs the 28 through replay (the 14 SERVED) and the generator (the five EVIDENCE_ONLY).
+
+# Session 2026-11-28 · BEN-23 · merge of main (Steward, at the Founder's request)
+
+## Session summary
+- What changed: `main` merged in; `status/BEN-23.md` keeps both sessions. `boundary-a604/probe-set.v1.json` was regenerated with `python -m benchmark.compile_acceptance.probe_set --out ...`, because this PR's B23 fixture gives one phrasing a gate recording (`rec-0143`) and replay now serves it (was NO_RECORDING). The counts quoted in the A772 session text above (14 SERVED, 6 with no recording) are therefore one higher and one lower; the generated file is the authority.
+- Tests: the compile_acceptance suite, 309 tests, passes.
