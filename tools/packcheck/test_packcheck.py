@@ -630,7 +630,7 @@ class CandidateLabels(unittest.TestCase):
         base, graphs = real()
         d = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"]
         self.assertTrue(d["options_key"] and d["display_template"])
-        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "counterparty_display", "account_last4", "amount_minor"])
+        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "counterparty_ordinal", "account_last4", "amount_minor"])
         self.assertEqual([c for c, _ in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs)], [])
         out = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.meta.out_of_scope")
         self.assertNotIn("disambiguation", out)
@@ -638,7 +638,7 @@ class CandidateLabels(unittest.TestCase):
     def test_a_good_change_is_accepted(self):
         def good(d):
             d["attribute_order"][0]["label_template"] = "around {attr:occurred_at}"
-            d["display_template"] = "{attr:amount_minor} {attr:currency} to {attr:counterparty_display}"
+            d["display_template"] = "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}"
         self.assertEqual(self.problems(good), [])
 
     def test_an_attribute_that_is_not_a_labelable_candidate_field_is_refused(self):
@@ -696,9 +696,10 @@ class CandidateLabels(unittest.TestCase):
         self.assertTrue(hits, hits)
 
     def test_the_allowed_attributes_follow_the_candidates_contract(self):
-        schema = json.loads((ROOT / "contracts/schemas/candidates-response.v1.json").read_text())
+        schema = json.loads((ROOT / "contracts/schemas/candidates-response.v2.json").read_text())
         fields = set(schema["$defs"]["Candidate"]["properties"])
-        self.assertEqual(checks.LABEL_ATTRIBUTES, frozenset(fields - {"candidate_id", "resource_ref", "beneficiary_alias_match"}))  # what a template may show
+        shown = fields - {"candidate_id", "resource_ref", "beneficiary_alias_match", "recipient_match", "counterparty_ref"}
+        self.assertEqual(checks.LABEL_ATTRIBUTES, frozenset(shown | {"counterparty_ordinal"}))  # what a template may show: the recipient by its ordinal (A778 D1)
         self.assertEqual(checks.ASKABLE_ATTRIBUTES, checks.LABEL_ATTRIBUTES - {"currency"})  # the currency is shown with the amount; it is not asked by itself
 
 

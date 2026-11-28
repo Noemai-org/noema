@@ -33,8 +33,10 @@ FREE_FORM = re.compile(r"[@:/\\ ]|^https?", re.I)
 CORE_REASON_CODES: set[str] = set()
 # A555: what a candidate label may show. The fields are the candidates contract's (the allowed list is derived, so a field added there is never shown by accident: it must be allowed here
 # by name); the candidate id, the resource reference and the alias flag are never in a label (REQ-AMB-004, AGENT-13). The currency is shown with the amount and is not asked by itself.
-_CANDIDATE_FIELDS = frozenset(json.loads((ROOT / "contracts/schemas/candidates-response.v1.json").read_text())["$defs"]["Candidate"]["properties"])
-LABEL_ATTRIBUTES = _CANDIDATE_FIELDS - {"candidate_id", "resource_ref", "beneficiary_alias_match"}
+# A778 D1: the candidates contract is v2, which has no name; the recipient is shown by its ordinal (`counterparty_ordinal`, the number of `counterparty_ref`), and the match, the reference and the
+# alias flag are never shown.
+_CANDIDATE_FIELDS = frozenset(json.loads((ROOT / "contracts/schemas/candidates-response.v2.json").read_text())["$defs"]["Candidate"]["properties"])
+LABEL_ATTRIBUTES = (_CANDIDATE_FIELDS - {"candidate_id", "resource_ref", "beneficiary_alias_match", "recipient_match", "counterparty_ref"}) | {"counterparty_ordinal"}
 ASKABLE_ATTRIBUTES = LABEL_ATTRIBUTES - {"currency"}
 LABEL_MEMBERS = ("options_key", "display_template", "attribute_order")
 PLACEHOLDER = re.compile(r"\{attr:([a-z][a-z0-9_]*)\}")

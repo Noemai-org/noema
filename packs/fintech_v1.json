@@ -62,7 +62,7 @@
         "max_candidates_before_escalate": 4,
         "matcher_ref": "fintech/lexicons/recipient_matcher.json",
         "options_key": "fin.clarify.options",
-        "display_template": "{attr:amount_minor} {attr:currency} to {attr:counterparty_display}, {attr:occurred_at}, account ending {attr:account_last4}",
+        "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
           {
             "name": "occurred_at",
@@ -70,9 +70,9 @@
             "label_template": "{attr:occurred_at}"
           },
           {
-            "name": "counterparty_display",
+            "name": "counterparty_ordinal",
             "question_key": "fin.clarify.by_recipient",
-            "label_template": "{attr:counterparty_display}"
+            "label_template": "recipient {attr:counterparty_ordinal}"
           },
           {
             "name": "account_last4",
