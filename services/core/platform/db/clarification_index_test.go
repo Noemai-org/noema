@@ -20,7 +20,8 @@ func TestTheClarificationLookupHasItsNamedPartialIndexTenantFirst(t *testing.T) 
 			t.Errorf("the index %q does not mention %s", def, want)
 		}
 	}
-	if strings.Index(def, "tenant_id") > strings.Index(def, "clarification_id") {
+	cols := def[strings.Index(def, "USING btree"):] // the column list only: the index's own name carries the word clarification
+	if strings.Index(cols, "tenant_id") < 0 || strings.Index(cols, "tenant_id") > strings.Index(cols, "clarification_id") {
 		t.Errorf("the index %q does not lead with tenant_id", def)
 	}
 	if strings.Contains(def, "UNIQUE") {
