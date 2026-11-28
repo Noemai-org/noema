@@ -24,6 +24,7 @@ type Facts struct {
 	GrantIntentHash    string // the grant's intent hash
 	PlanHash           string // the grant's plan hash
 	StepParams         map[string]string
+	Subject            string // the intent's resolved subject reference `<vertical>.<kind>:<id>` (A783); empty when the reader could not read one
 }
 
 // Reader reads the Facts of a grant as the tenant. An absent row is ErrNotFound.
