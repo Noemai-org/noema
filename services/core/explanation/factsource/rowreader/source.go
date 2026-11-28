@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/explanation"
@@ -61,6 +62,7 @@ type Source struct {
 	payments Payments
 	locales  Locales
 	clk      clock.Clock
+	advice   map[string][]string
 }
 
 var _ explanation.FactsSource = (*Source)(nil)
@@ -73,7 +75,31 @@ func NewSource(cfg Config, reader RowsReader, payments Payments, locales Locales
 	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Zone == nil || len(cfg.Facts.Exponents) == 0 {
 		return nil, ErrConfig
 	}
-	return &Source{cfg: cfg, reader: reader, payments: payments, locales: locales, clk: clk}, nil
+	advice, err := adviceOf(cfg.Advice)
+	if err != nil {
+		return nil, err
+	}
+	return &Source{cfg: cfg, reader: reader, payments: payments, locales: locales, clk: clk, advice: advice}, nil
+}
+
+// adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
+// code is listed once (explanation-facts.v2: advice items are unique codes).
+func adviceOf(in map[string][]string) (map[string][]string, error) {
+	out := make(map[string][]string, len(in))
+	for class, codes := range in {
+		if !classificationRe.MatchString(class) || len(codes) == 0 {
+			return nil, ErrConfig
+		}
+		sorted := append([]string(nil), codes...)
+		sort.Strings(sorted)
+		for i, c := range sorted {
+			if !classificationRe.MatchString(c) || (i > 0 && sorted[i-1] == c) {
+				return nil, ErrConfig
+			}
+		}
+		out[class] = sorted
+	}
+	return out, nil
 }
 
 var (
@@ -132,7 +158,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 	return contracts.ExplanationFactsV2{
 		SchemaVersion: "2.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
-		Actions: []contracts.ExplanationFactsV2ActionsItem{}, Advice: []string{}, NextSteps: []contracts.ExplanationFactsV2NextStepsItem{},
+		Actions: []contracts.ExplanationFactsV2ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV2NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: rows.Classification,
 	}, nil
 }
