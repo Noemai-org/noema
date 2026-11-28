@@ -50,9 +50,10 @@ type Outcomes interface {
 	For(ctx context.Context, tenantID, capabilityID string) (Outcome, error)
 }
 
-// Epochs reads the subject's current logical resolution epoch (the NextEpoch port, A740). It is asked only for a pack that binds a variable to EPOCH.
+// Epochs reads the subject's current logical resolution epoch (the NextEpoch port, A740). It is asked only for a pack that binds a variable to EPOCH. The scope is the tenant and the
+// principal the grant was issued to; the subject is the intent's resource reference, `<vertical>.<kind>:<id>` (A783).
 type Epochs interface {
-	Current(ctx context.Context, tenantID, subject string) (int64, error)
+	Current(ctx context.Context, tenantID, principalID, subjectRef string) (int64, error)
 }
 
 // IDs makes the id of one verification.
@@ -136,7 +137,7 @@ func (s GrantRequests) epochFor(ctx context.Context, tenantID, subject string, b
 	if s.Epochs == nil || !clean(subject) {
 		return nil, ErrBinding
 	}
-	n, err := s.Epochs.Current(ctx, tenantID, subject)
+	n, err := s.Epochs.Current(ctx, tenantID, "", subject)
 	if err != nil {
 		return nil, fmt.Errorf("request: read the subject's epoch: %w", err)
 	}

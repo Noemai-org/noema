@@ -49,3 +49,9 @@ func (e *Epochs) EpochOf(ctx context.Context, tenantID, principalID, subjectRef 
 	defer cancel()
 	return e.s.Cases.NextEpoch(ctx, adapters.Scope{TenantID: tenantID, PrincipalID: principalID}, id)
 }
+
+// Current is EpochOf as the Outcome request builder's Epochs port asks it (outcome/request.Epochs, A783): the tenant and the principal of the grant, the intent's whole resource
+// reference, the epoch as a 64-bit whole number. Red stub: not built.
+func (e *Epochs) Current(ctx context.Context, tenantID, principalID, subjectRef string) (int64, error) {
+	return 0, ErrRefused
+}

@@ -16,7 +16,7 @@ func i64(n int64) *int64 { return &n }
 
 func withSubjectAndEpoch() request.Inputs {
 	in := good()
-	in.Subject = subject
+	in.Subject = "fin.transaction:" + subject
 	in.Epoch = i64(7)
 	in.Bindings["subject_ref"] = request.Source{Kind: request.FromSubject}
 	in.Bindings["logical_resolution_epoch"] = request.Source{Kind: request.FromEpoch}
@@ -45,22 +45,23 @@ func TestASubjectOrEpochTheInputsCannotSupplyIsRefused(t *testing.T) {
 }
 
 type epochsFake struct {
-	n      int64
-	err    error
-	calls  int
-	tenant string
-	subj   string
+	n         int64
+	err       error
+	calls     int
+	tenant    string
+	principal string
+	subj      string
 }
 
-func (e *epochsFake) Current(_ context.Context, tenantID, subj string) (int64, error) {
+func (e *epochsFake) Current(_ context.Context, tenantID, principalID, subj string) (int64, error) {
 	e.calls++
-	e.tenant, e.subj = tenantID, subj
+	e.tenant, e.principal, e.subj = tenantID, principalID, subj
 	return e.n, e.err
 }
 
 func epochRig() *rig {
 	r := newRig()
-	r.rd.facts.Subject = subject
+	r.rd.facts.Subject = "fin.transaction:" + subject
 	r.oc.out.Bindings["subject_ref"] = request.Source{Kind: request.FromSubject}
 	r.oc.out.Bindings["logical_resolution_epoch"] = request.Source{Kind: request.FromEpoch}
 	return r
@@ -79,8 +80,8 @@ func TestTheEpochIsReadForTheTenantsSubjectOnceAndBound(t *testing.T) {
 	if err != nil || b["logical_resolution_epoch"] != "4" || b["subject_ref"] != subject {
 		t.Fatalf("bindings %v, err %v; want the epoch 4 and the subject", b, err)
 	}
-	if ep.calls != 1 || ep.tenant != tenant || ep.subj != subject {
-		t.Errorf("epoch port called %d times for (%q, %q); want once for (%q, %q)", ep.calls, ep.tenant, ep.subj, tenant, subject)
+	if ep.calls != 1 || ep.tenant != tenant || ep.subj != "fin.transaction:"+subject {
+		t.Errorf("epoch port called %d times for (%q, %q); want once for (%q, %q)", ep.calls, ep.tenant, ep.subj, tenant, "fin.transaction:"+subject)
 	}
 }
 
