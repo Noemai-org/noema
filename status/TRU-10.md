@@ -176,3 +176,6 @@ A write outside the escalation plan can no longer be recorded with grants throug
 
 ## Pre-work for the next agent
 - Exact next step: a fresh SR READY at the new head (a code push, A669); one non-author Founder.
+
+# Session 2026-11-28 · TRU-10 · A780 (C1, interim, relayed): the migration keeps its file name
+- A780: `0043_decision_early_key_escalate_only.sql` keeps its name although the CHECK allows ESCALATE and REJECT; `services/core/migrations/README.md` now says so in the 0043 row. Markdown and `status/` only (A669: the READY at `55c7aa29c` is kept; the push comment says so).
