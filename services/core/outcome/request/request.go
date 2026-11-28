@@ -251,6 +251,12 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 			return "", false, ErrBinding
 		}
 		v = step.Params[s.Name]
+	case FromSubject:
+		// A783: the intent's resolved subject, whole, exactly as the reference the NextEpoch port requires. The core checks the shape only and names no vertical or kind (INV-14).
+		if s.Name != "" || !isResourceRef(in.Subject) {
+			return "", false, ErrBinding
+		}
+		v = in.Subject
 	case FromEpoch:
 		// A740: the subject's current logical-resolution epoch, read by the caller through the NextEpoch port. It names no param; a missing, zero or negative epoch is not bound: it is never 1 by default (INV-19).
 		if s.Name != "" || in.Epoch == nil || *in.Epoch < 1 {
@@ -302,4 +308,22 @@ func SubjectOf(in Inputs) (string, error) {
 		return "", ErrBinding
 	}
 	return v, nil
+}
+
+// isResourceRef reports whether v has the shape `<vertical>.<kind>:<id>`: a non-empty vertical and kind joined by a dot, one colon, and a non-empty id with no colon, space or control character.
+func isResourceRef(v string) bool {
+	head, id, ok := strings.Cut(v, ":")
+	if !ok || id == "" || strings.Contains(id, ":") {
+		return false
+	}
+	vertical, kind, ok := strings.Cut(head, ".")
+	if !ok || vertical == "" || kind == "" {
+		return false
+	}
+	for _, r := range v {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
 }

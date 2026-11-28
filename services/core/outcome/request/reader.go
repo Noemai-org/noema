@@ -113,6 +113,7 @@ func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verif
 		Outcome:          out.Definition,
 		SubjectVariable:  out.SubjectVariable,
 		Bindings:         out.Bindings,
+		Subject:          f.Subject,
 	}
 	if NeedsEpoch(out.Bindings) {
 		// A740, A776: the pack's outcome binds the subject's epoch. The case list is read only for a grant that Build would accept, as the principal the grant was issued to in the grant's tenant (INV-12),
