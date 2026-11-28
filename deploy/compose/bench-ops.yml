@@ -90,6 +90,12 @@ services:
       NOEMA_OPS_KEY_DIR: /run/ops-keys
       NOEMA_OPS_KEY_MAX_ACTIVE: "2"
       NOEMA_OPS_DSN_DIR: /run/ops-dsn
+      # A782 (the Architect's values, resource limits only): the switch, header, read and idle timeouts in ms and the header bound in bytes; no default in code (AGENT-16).
+      NOEMA_OPS_SWITCH_TIMEOUT_MS: "5000"
+      NOEMA_OPS_HEADER_TIMEOUT_MS: "5000"
+      NOEMA_OPS_READ_TIMEOUT_MS: "5000"
+      NOEMA_OPS_IDLE_TIMEOUT_MS: "30000"
+      NOEMA_OPS_MAX_HEADER_BYTES: "8192"
       NOEMA_OPS_TLS_CERT_FILE: /run/ops-tls/ops.crt
       NOEMA_OPS_TLS_KEY_FILE: /run/ops-tls/ops.key
       NOEMA_OPS_CLIENT_CA_FILE: /run/ops-tls/operator-ca.crt
