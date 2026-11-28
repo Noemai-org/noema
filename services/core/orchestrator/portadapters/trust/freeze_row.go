@@ -29,6 +29,9 @@ var ErrFreezeConfig = errors.New("trustport: the freeze row needs a transaction 
 // ErrNothingToClear is returned when a clearing is asked for a target whose latest freeze row is not a SET.
 var ErrNothingToClear = errors.New("trustport: no recorded freeze to clear")
 
+// classificationContradictory is the sealed reconciliation classification that says the contradiction stands (enums.v1 ReconciliationClassification).
+const classificationContradictory = "CONTRADICTORY_STATE"
+
 // ErrClearingDecision is returned when the decision named by a clearing does not exist for the tenant or is not of the kind that lifts a freeze.
 var ErrClearingDecision = errors.New("trustport: the decision does not lift a freeze")
 
@@ -160,16 +163,30 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
 	}
-	var outcome, correlation string
-	err = tx.QueryRow(ctx, `SELECT outcome, json ->> 'correlation_id' FROM decision_record WHERE tenant_id = $1 AND decision_id = $2`, c.TenantID, c.DecisionID).Scan(&outcome, &correlation)
+	var outcome, correlation, classification string
+	err = tx.QueryRow(ctx, `SELECT d.outcome, d.json ->> 'correlation_id', COALESCE(s.reconciliation_classification, '')
+		FROM decision_record d
+		LEFT JOIN context_snapshot s ON s.tenant_id = d.tenant_id AND s.snapshot_id = d.json ->> 'evidence_snapshot_id'
+		WHERE d.tenant_id = $1 AND d.decision_id = $2`, c.TenantID, c.DecisionID).Scan(&outcome, &correlation, &classification)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrClearingDecision
 	}
 	if err != nil {
 		return fmt.Errorf("trustport: read the decision: %w", err)
 	}
-	if (c.By == reconcile.ClearedByEscalation && outcome != "ESCALATE") || (c.By == reconcile.ClearedByResolution && outcome != "ALLOW") {
-		return ErrClearingDecision
+	switch c.By {
+	case reconcile.ClearedByEscalation:
+		if outcome != "ESCALATE" {
+			return ErrClearingDecision
+		}
+	case reconcile.ClearedByResolution:
+		// An ALLOW resolves the contradiction only when the snapshot it rests on is sealed and no longer says the contradiction stands: a missing or unreadable snapshot is not proof
+		// (fail closed), and an ALLOW of the same investigation under the freeze (an allow-listed case write) is not a resolution (SR on #1035, condition 1).
+		if outcome != "ALLOW" || classification == "" || classification == classificationContradictory {
+			return ErrClearingDecision
+		}
+	default:
+		return ErrClearingDecision // a lift that skipped NewFreezeCleared and names neither kind lifts nothing (Codex on #1035)
 	}
 	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: c.Target,
 		Payload: map[string]any{"target_ref": c.Target, "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
