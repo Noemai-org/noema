@@ -191,3 +191,18 @@ func TestAPolicyThatFailsStopsTheRunBeforeTheSpend(t *testing.T) {
 		}
 	}
 }
+
+// Codex on #1038 (P2; REQ-EXE-006, REQ-AUD-006): the receipt schema's `maxLength` counts characters (code points), not UTF-8 bytes. A string of exactly the limit in a multibyte
+// script is schema-valid and must not be refused; one character more is. A SYNTHETIC value.
+func TestTheLengthLimitCountsCharactersAndNotBytes(t *testing.T) {
+	v := map[string]controller.ParamHandling{"a": controller.HandlingVerbatim}
+	atLimit := strings.Repeat("é", controller.MaxStepParamLength)
+	got, err := controller.DiscloseParams(map[string]any{"a": atLimit}, v)
+	if err != nil || got["a"] != atLimit {
+		t.Fatalf("%d characters (%d bytes): %v, %v; want the value and no error", controller.MaxStepParamLength, len(atLimit), got, err)
+	}
+	over := strings.Repeat("é", controller.MaxStepParamLength+1)
+	if _, err := controller.DiscloseParams(map[string]any{"a": over}, v); !errors.Is(err, controller.ErrStepParams) {
+		t.Errorf("%d characters: want ErrStepParams, got %v", controller.MaxStepParamLength+1, err)
+	}
+}
