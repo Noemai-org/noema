@@ -42,7 +42,7 @@ func (t *trustFake) Decide(_ context.Context, s orchestrator.Session, intentRef 
 	return orchestrator.Decision{ID: "dec_01", Outcome: t.out, IntentRef: intentRef}, t.err
 }
 
-func role(understanding.Session) (string, bool) { return "customer", true }
+func role(understanding.Session) (string, bool) { return "role_synth", true }
 
 func reeval(ev *evidenceFake, tr *trustFake) slotanswer.Reevaluator {
 	return slotanswer.Reevaluator{Evidence: ev, Trust: tr, Role: role}
@@ -59,7 +59,7 @@ func TestTrustDecidesAgainOverTheSavedVersionWithTheEvidenceReadForIt(t *testing
 		t.Errorf("evidence read %v, trust called %d times with %q and %+v", ev.calls, tr.calls, tr.ref, tr.ev)
 	}
 	for _, s := range []orchestrator.Session{ev.sess, tr.sess} {
-		if s.TenantID != session.TenantID || s.PrincipalID != session.PrincipalID || s.Role != "customer" || s.AuthnRef != session.AuthnRef {
+		if s.TenantID != session.TenantID || s.PrincipalID != session.PrincipalID || s.Role != "role_synth" || s.AuthnRef != session.AuthnRef {
 			t.Errorf("session %+v; want the answer's tenant, principal and authentication, and the role the session has", s)
 		}
 	}
