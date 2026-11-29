@@ -40,7 +40,7 @@ func rcRequest(t *testing.T, facts *intake.NewClarification) intake.RecordReques
 }
 
 func rcFacts() *intake.NewClarification {
-	return &intake.NewClarification{Slot: "time_window", ExpiresAt: recEpoch.Unix() + 300, Round: 1}
+	return &intake.NewClarification{Slot: "time_window", CandidateSetID: "cns_01ABC", CandidateSetVersion: 3, ExpiresAt: recEpoch.Unix() + 300, Round: 2}
 }
 
 func TestTheClarificationFactsOfAClarifyReachTheWriterUnchanged(t *testing.T) {

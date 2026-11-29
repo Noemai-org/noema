@@ -249,7 +249,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID}, nil
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification)}, nil
 }
 
 // outcomeShape is A456 (interim, relayed, not yet committed): the port serves every outcome. An ALLOW names its plan hash (a read has no steps but has its plan and its hash, A205
@@ -257,6 +257,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 func outcomeShape(r intake.RecordRequest, escalation recorder.EscalationSet) error {
 	if err := declinedShape(r); err != nil {
 		return err
+	} // A795 (interim, relayed): a CLARIFY carries the facts of its question (slot, candidate set, expiry, round) and no other outcome does. Refused before any transaction opens.
+	if (r.Decision.Outcome() == decide.Clarify) != (r.Clarification != nil) {
+		return fmt.Errorf("%w: only a CLARIFY carries clarification facts, and it must", ErrRecordRequest)
 	}
 	// The escalation action decision (A503, rescoped by A534, interim, relayed): a decision carrying a step of the pack's escalation plan names the ESCALATE disposition recorded before it,
 	// and a decision with no step names none. A decision whose steps are all outside the escalation plan (a complaint write) names none. A mismatch is an unusable request, refused before any
@@ -319,4 +322,12 @@ func hasReason(d decide.Decision, code string) bool {
 		}
 	}
 	return false
+}
+
+// newClarification maps the intake's clarification facts to the Writer's.
+func newClarification(c *intake.NewClarification) *recorder.NewClarification {
+	if c == nil {
+		return nil
+	}
+	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}
 }
