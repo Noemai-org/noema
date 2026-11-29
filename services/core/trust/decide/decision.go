@@ -1,7 +1,5 @@
 package decide
 
-import "errors"
-
 // Decision is one Trust outcome with its reasons. It has no exported field and no exported constructor but the ones
 // below, so every Decision in the system was built by a rule in this file.
 type Decision struct {
@@ -126,11 +124,3 @@ func (u UnresolvedIntent) Escalate(reasons ...ReasonCode) (Decision, error) {
 	}
 	return build(Escalate, u.version, Authority{Technical: Pass, Policy: NotEvaluated, Business: NotEvaluated}, reasons)
 }
-
-// ClarifySlot builds a CLARIFY that asks for the value of one slot (SLOT mode, A563, A582). Red stub: not built.
-func (u UnresolvedIntent) ClarifySlot(questionKey string, reasons ...ReasonCode) (Decision, error) {
-	return Decision{}, ErrNotBuilt
-}
-
-// ErrNotBuilt is the red stub's answer.
-var ErrNotBuilt = errors.New("decide: not built")

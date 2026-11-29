@@ -168,17 +168,18 @@ type Result struct {
 }
 
 var (
-	tenantRe      = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
-	correlationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
-	intentRe      = regexp.MustCompile(`^int_[0-9A-Za-z]{2,32}$`)
-	hashRe        = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	snapshotRe    = regexp.MustCompile(`^evs_[0-9A-Za-z]{2,32}$`)
-	packVersionRe = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
-	packRe        = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
-	decisionRe    = regexp.MustCompile(`^dec_[0-9A-Za-z]{2,32}$`)
-	confirmRe     = regexp.MustCompile(`^cfe_[0-9A-Za-z]{2,32}$`)
-	turnRe        = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn: a lower-case UUID
-	principalRe   = regexp.MustCompile(`\Ausr_[0-9A-Za-z]{2,32}\z`)
+	tenantRe        = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
+	correlationRe   = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
+	intentRe        = regexp.MustCompile(`^int_[0-9A-Za-z]{2,32}$`)
+	hashRe          = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	snapshotRe      = regexp.MustCompile(`^evs_[0-9A-Za-z]{2,32}$`)
+	packVersionRe   = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+	packRe          = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
+	decisionRe      = regexp.MustCompile(`^dec_[0-9A-Za-z]{2,32}$`)
+	confirmRe       = regexp.MustCompile(`^cfe_[0-9A-Za-z]{2,32}$`)
+	turnRe          = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn: a lower-case UUID
+	principalRe     = regexp.MustCompile(`\Ausr_[0-9A-Za-z]{2,32}\z`)
+	clarificationRe = regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`)
 )
 
 // Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
@@ -254,6 +255,17 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err != nil || !decisionRe.MatchString(decisionID) {
 		return Result{}, fmt.Errorf("%w: decision id: %v", ErrRequest, err)
 	}
+	// A CLARIFY: Trust mints the clr_ ID with its own generator, on the new-decision path only (a stored decision returned above keeps its own).
+	var clarificationID string
+	var clarification *contracts.ClarificationV1
+	if r.Clarification != nil {
+		if clarificationID, err = w.IDs.ID("clr"); err != nil || !clarificationRe.MatchString(clarificationID) {
+			return Result{}, fmt.Errorf("%w: clarification id: %v", ErrRequest, err)
+		}
+		if clarification, err = w.clarificationOf(r, clarificationID); err != nil {
+			return Result{}, err
+		}
+	}
 	// A CONFIRM that creates a request: Trust mints the ID and computes the binding hash here, never from the caller (SoT 43.2a). This is the new-decision path only, so a stored
 	// decision returned above creates no second request.
 	var requestID, requestBinding string
@@ -289,6 +301,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		at := stamp(time.Unix(d.ReevaluateAt(), 0))
 		rec.ReevaluateAt = &at
 	}
+	rec.Clarification = clarification // nil for every outcome but CLARIFY
 	if rec.Sig, err = w.Keys.SignRecord(rec); err != nil {
 		return Result{}, fmt.Errorf("%ssign: %w", errPrefix, err)
 	}
@@ -316,6 +329,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		// PERD 32.2 has no spend event type, so the spend is shown by the two events of the same transaction: the decision names the confirmation it spent and the binding it was spent against,
 		// and each grant names the event it follows. A decision with no confirmation carries neither member.
 		decisionMade["confirmation_event_id"], decisionMade["confirmation_binding_hash"] = r.ConfirmationEventID, binding
+	}
+	if clarificationID != "" {
+		decisionMade["clarification_id"] = clarificationID // the Record shows the question without the decision table
 	}
 	if requestID != "" {
 		decisionMade["confirmation_request_id"] = requestID
@@ -347,6 +363,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		return Result{}, fmt.Errorf("%sinsert decision record: %w", errPrefix, err)
 	}
+	// The question of a CLARIFY is an event of the same transaction, right after the decision (record first, EC-E16): it commits with the decision or not at all. The payload is the id, the
+	// decision, the slot, the mode, the round and the expiry: identifiers, a slot name, an enum, a count and a timestamp, never the labels (A184, AGENT-13).
+	if clarificationID != "" {
+		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CLARIFICATION_REQUESTED",
+			ObjectRef: clarificationID, Payload: clarificationRequested(clarification, decisionID)}); err != nil {
+			return Result{}, fmt.Errorf("%sappend CLARIFICATION_REQUESTED: %w", errPrefix, err)
+		}
+	}
 	// The confirmation request of a CONFIRM is a row and an event of the same transaction, right after the decision (record first, EC-E16): both commit with the decision or not at all
 	// (A552). The row is written first so that the event carries the expiry the row has, which is the database's clock plus the TTL.
 	if requestID != "" {
@@ -374,7 +398,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sspend the confirmation: %w", errPrefix, err)
 		}
 	}
-	res := Result{Record: rec, ConfirmationRequestID: requestID}
+	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
 	for i, s := range r.Steps {
 		s.TenantID, s.CorrelationID, s.DecisionID, s.IntentHash, s.PolicyID = r.TenantID, r.CorrelationID, decisionID, r.IntentHash, r.PolicyID
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
@@ -439,8 +463,9 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if d.Outcome() == decide.Reject && r.DeclinedRequestID == "" && declinedByApprover(d) {
 		return decide.Basis{}, "", false, ErrRequest
 	}
-	if d.Outcome() == decide.Clarify {
-		return decide.Basis{}, "", false, ErrUnsupported
+	if (d.Outcome() == decide.Clarify) != (r.Clarification != nil) || (d.Outcome() == decide.Clarify && d.Clarification() == nil) {
+		// A563, A786: a CLARIFY carries its question (the decision's) and the caller's facts, and no other outcome carries the facts.
+		return decide.Basis{}, "", false, fmt.Errorf("%w: a CLARIFY and its clarification facts go together", ErrRequest)
 	}
 	if len(r.Steps) > 0 && d.Outcome() != decide.Allow {
 		return decide.Basis{}, "", false, ErrGrantsNeedAllow

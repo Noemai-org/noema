@@ -53,7 +53,7 @@ func slotRequest(t *testing.T, facts *recorder.NewClarification) recorder.Reques
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := unresolved(t).ClarifySlot("fin.q.when_was_it", reason)
+	d, err := unresolved(t).Clarify(decide.Clarification{Mode: decide.ModeSlot, QuestionKey: "fin.q.when_was_it"}, reason)
 	if err != nil {
 		t.Fatal(err)
 	}

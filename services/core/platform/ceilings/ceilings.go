@@ -13,6 +13,10 @@ const (
 	// 1892 (2 to 4 candidates clarify, more than 4 escalate) and 6063 (changing it needs a full benchmark run and a decision record).
 	MaxClarificationOptions = 4
 
+	// MaxClarificationRounds is the most rounds a question about one slot may take, then it escalates: clarification.v1's `round` maximum (DEC-2026-10-17; "At most 2 rounds per slot").
+	// ceilings_test.go fails if it ever differs from the schema.
+	MaxClarificationRounds = 2
+
 	// MaxLabelDigitRun is the longest run of consecutive digits an option label may show: the last four of an account or transfer (AGENTS section 7, PERD 31.2; ruling A154 as
 	// corrected, which caps every outward surface at four). It is the same number as the const of masking-limits.v1; ceilings_test.go fails if the two ever differ.
 	MaxLabelDigitRun = 4
