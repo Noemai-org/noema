@@ -1,0 +1,171 @@
+package recorder_test
+
+// TRU-02 (A563, A786, A591; interim, relayed; REQ-AMB-004, REQ-TRU-001, REQ-TRU-008; INV-16, INV-21): the Writer writes a CLARIFY. The decision carries the clarification (clarification.v1)
+// the question and the caller's facts make: the writer mints the clr_ ID, the record and the CLARIFICATION_REQUESTED event commit with DECISION_MADE or not at all, and a retry of the
+// same input returns the stored decision with the same ID and writes no second event. Real PostgreSQL. All data is SYNTHETIC.
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/recorder"
+)
+
+func unresolved(t *testing.T) decide.UnresolvedIntent {
+	t.Helper()
+	u, ok := decide.Admit(decide.IntentView{Version: 2, MaterialFlags: []string{"X"}}).Unresolved()
+	if !ok {
+		t.Fatal("not unresolved")
+	}
+	return u
+}
+
+func optionsQuestion() decide.Clarification {
+	return decide.Clarification{Mode: decide.ModeOptions, QuestionKey: "fin.q.which_transaction", AllowNone: true,
+		Options: []decide.Option{{ID: "opt_a", Label: "Lunch, card ending 4321", CandidateID: "tx_a"}, {ID: "opt_b", Label: "Taxi, card ending 8765", CandidateID: "tx_b"}}}
+}
+
+func clarifyRequest(t *testing.T, q decide.Clarification, facts *recorder.NewClarification) recorder.Request {
+	t.Helper()
+	reason, err := decide.Core("AMBIGUOUS_COUNTERPARTY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := unresolved(t).Clarify(q, reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := evaluated(t)
+	if d, err = b.Attach(d); err != nil {
+		t.Fatal(err)
+	}
+	r := request(t, d, b)
+	r.Clarification = facts
+	return r
+}
+
+func slotRequest(t *testing.T, facts *recorder.NewClarification) recorder.Request {
+	t.Helper()
+	reason, err := decide.Pack("fin", "fin.reason.slot_missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := unresolved(t).ClarifySlot("fin.q.when_was_it", reason)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := evaluated(t)
+	if d, err = b.Attach(d); err != nil {
+		t.Fatal(err)
+	}
+	r := request(t, d, b)
+	r.Clarification = facts
+	return r
+}
+
+func optionFacts() *recorder.NewClarification {
+	return &recorder.NewClarification{Slot: "subject_resource", CandidateSetID: "cns_01ABC", CandidateSetVersion: 1, ExpiresAt: epoch.Unix() + 300, Round: 1}
+}
+
+func slotFacts() *recorder.NewClarification {
+	return &recorder.NewClarification{Slot: "time_window", ExpiresAt: epoch.Unix() + 300, Round: 1}
+}
+
+func TestAClarifyIsWrittenWithItsQuestionAndAMintedID(t *testing.T) { // REQ-AMB-004, REQ-TRU-001
+	w := newWorld(t)
+	res, err := w.write(t, clarifyRequest(t, optionsQuestion(), optionFacts()), true)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	c := res.Record.Clarification
+	if res.Record.Outcome != contracts.EnumsV1DecisionOutcomeCLARIFY || c == nil || !strings.HasPrefix(string(c.ClarificationId), "clr_") || res.ClarificationID != string(c.ClarificationId) {
+		t.Fatalf("record %+v, id %q: want a CLARIFY with a minted clr_ id", res.Record, res.ClarificationID)
+	}
+	if string(c.Slot) != "subject_resource" || c.QuestionKey != "fin.q.which_transaction" || c.Round != 1 || c.Options == nil || len(*c.Options) != 2 || c.AllowNone == nil || !*c.AllowNone || c.NoneOptionId == nil ||
+		c.CandidateSetId == nil || string(*c.CandidateSetId) != "cns_01ABC" {
+		t.Errorf("clarification %+v does not carry the question and the caller's facts", c)
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_record WHERE outcome = 'CLARIFY' AND json -> 'clarification' ->> 'clarification_id' = '`+res.ClarificationID+`'`); n != 1 {
+		t.Errorf("%d stored CLARIFY rows with the id, want 1", n)
+	}
+	ev := w.events(t)
+	if len(ev) != 2 || !strings.HasPrefix(ev[0], "DECISION_MADE:") || ev[1] != "CLARIFICATION_REQUESTED:"+res.ClarificationID {
+		t.Errorf("events %v, want DECISION_MADE then CLARIFICATION_REQUESTED of the id", ev)
+	}
+}
+
+func TestASlotClarifyAsksForOneSlotAndOffersNothing(t *testing.T) { // A563, A582, A593
+	w := newWorld(t)
+	res, err := w.write(t, slotRequest(t, slotFacts()), true)
+	if err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	c := res.Record.Clarification
+	if c == nil || c.Mode == nil || *c.Mode != contracts.ClarificationV1ModeSLOT || string(c.Slot) != "time_window" || c.QuestionKey != "fin.q.when_was_it" ||
+		(c.Options != nil && len(*c.Options) != 0) || c.AllowNone != nil || c.NoneOptionId != nil || c.CandidateSetId != nil || c.Attribute != nil {
+		t.Fatalf("clarification %+v: want SLOT mode, the slot, the template key, no options, no none option, no candidate set", c)
+	}
+}
+
+func TestAClarifyNeedsItsFactsAndOnlyAClarifyMayCarryThem(t *testing.T) {
+	w := newWorld(t)
+	past := optionFacts()
+	past.ExpiresAt = epoch.Unix() - 1
+	round3 := optionFacts()
+	round3.Round = 3
+	badSlot := optionFacts()
+	badSlot.Slot = "Not A Slot"
+	noSet := optionFacts()
+	noSet.CandidateSetID, noSet.CandidateSetVersion = "", 0
+	slotWithSet := slotFacts()
+	slotWithSet.CandidateSetID, slotWithSet.CandidateSetVersion = "cns_01ABC", 1
+	for name, r := range map[string]recorder.Request{
+		"no facts":                      clarifyRequest(t, optionsQuestion(), nil),
+		"an expiry in the past":         clarifyRequest(t, optionsQuestion(), past),
+		"a third round":                 clarifyRequest(t, optionsQuestion(), round3),
+		"a slot out of shape":           clarifyRequest(t, optionsQuestion(), badSlot),
+		"options with no candidate set": clarifyRequest(t, optionsQuestion(), noSet),
+		"a slot question with a set":    slotRequest(t, slotWithSet),
+		"facts on an ALLOW": func() recorder.Request {
+			r := request(t, decision(t, decide.Allow, evaluated(t)), evaluated(t))
+			r.Clarification = optionFacts()
+			return r
+		}(),
+	} {
+		if _, err := w.write(t, r, true); !errors.Is(err, recorder.ErrRequest) {
+			t.Errorf("%s: error %v; want ErrRequest", name, err)
+		}
+	}
+	if n := w.count(t, `SELECT count(*) FROM decision_record`); n != 2 { // the two seeded dispositions only
+		t.Errorf("%d decision rows after the refusals; want only the seeded ones", n)
+	}
+}
+
+func TestARetryOfAClarifyReturnsTheStoredQuestionAndWritesNoSecondEvent(t *testing.T) { // A186, INV-21
+	w := newWorld(t)
+	first, err := w.write(t, clarifyRequest(t, optionsQuestion(), optionFacts()), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := w.write(t, clarifyRequest(t, optionsQuestion(), optionFacts()), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Record.Clarification == nil || again.Record.Clarification.ClarificationId != first.Record.Clarification.ClarificationId || again.ClarificationID != "" {
+		t.Errorf("retry %+v: want the stored question with the same id and no new id", again.Record.Clarification)
+	}
+	if ev := w.events(t); len(ev) != 2 {
+		t.Errorf("events %v after a retry; want the two of the first write", ev)
+	}
+}
+
+func TestAClarifyWriteThatRollsBackLeavesNothing(t *testing.T) { // EC-E16
+	w := newWorld(t)
+	if _, err := w.write(t, clarifyRequest(t, optionsQuestion(), optionFacts()), false); err != nil {
+		t.Fatal(err)
+	}
+	w.nothingRemains(t, "a rolled back CLARIFY")
+}

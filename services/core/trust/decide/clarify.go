@@ -14,6 +14,8 @@ type Mode string
 const (
 	ModeOptions   Mode = "OPTIONS"
 	ModeAttribute Mode = "ATTRIBUTE"
+	// ModeSlot asks the customer for the value of one slot when there is nothing to choose from (A563, A582): no candidate set, no options, no "none of these".
+	ModeSlot Mode = "SLOT"
 )
 
 // Limits are the numbers the clarification builder obeys. They come from pack and platform configuration, never from code.

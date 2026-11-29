@@ -142,6 +142,18 @@ type Request struct {
 	// A663) and named by no other decision: any other request that names one is ErrRequest.
 	TurnID          string
 	TurnPrincipalID string // the verified principal of the turn, a key member: never an actor of the Record (INV-12; the events are written as core-trust)
+	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
+	// round. Required for a CLARIFY and for no other outcome (any other outcome that carries one is ErrRequest). The writer mints the clr_ ID.
+	Clarification *NewClarification
+}
+
+// NewClarification is the caller's part of a clarification (clarification.v1): the question itself is the decision's (decide.Clarification).
+type NewClarification struct {
+	Slot                string // the slot the question is about (a slot name)
+	CandidateSetID      string // cns_..., for OPTIONS and ATTRIBUTE; empty for SLOT
+	CandidateSetVersion int64  // for OPTIONS and ATTRIBUTE; zero for SLOT
+	ExpiresAt           int64  // Unix seconds, on the writer's clock: after it the question is refused (A591)
+	Round               int    // 1-based; at most 2 per slot (the contract's bound)
 }
 
 // Result is what was written.
@@ -151,6 +163,8 @@ type Result struct {
 	// ConfirmationRequestID is the cfr_ ID the writer minted for Request.ConfirmationRequest; empty when none was asked for, and empty when a stored decision of the same input was
 	// returned (A186): that decision's request, if it created one, is in the Record.
 	ConfirmationRequestID string
+	// ClarificationID is the clr_ ID the writer minted for a CLARIFY; empty for every other outcome and when a stored decision of the same input was returned (A186).
+	ClarificationID string
 }
 
 var (
