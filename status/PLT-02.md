@@ -34,3 +34,6 @@ None sent or accepted for this task.
 - Open questions (owner): none.
 - Files to read first: `tools/ci/install_tools.sh`.
 - Do not touch: the pinned versions and SHA-256 values.
+
+## Session 2026-11-29 · PLT-02 · A798: refuse committed testdata/rapid files
+- `tools/ci/check_no_rapid_files.py` fails when any tracked file sits directly under a `testdata/rapid/` directory and is not in BASELINE (the three real-defect files committed before: INV-03, INV-07, the principal-and-tenant one). A genuine new counterexample is added to BASELINE in a reviewed PR with its regression test (AGENTS.md section 15, 2026-11-15). Wired into `safeguards.yml` with its test. Hand mutants killed: BASELINE exemption removed, segment-adjacency rule dropped. Red not observed in CI (A770 queue).
