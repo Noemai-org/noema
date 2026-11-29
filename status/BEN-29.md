@@ -36,3 +36,6 @@ Updated 2026-11-03. Owner: the Founder (benchmark owner B). Needs: BEN-12, BEN-1
 - `bench-suites.yml` offers `smoke-30` to a hand dispatch. No `push`, `pull_request`, `schedule` or `workflow_run` trigger starts it: per A673 and A776 it becomes a per-merge job only after the first `/readyz` 200, which has not happened (the last stack-check, run 17, was 503).
 - Tests, red first (A770 exception): `benchmark/suites/test_smoke_30_target.py` (4 tests) failed before the target existed (3 of 4); one hand mutant killed (the suite name `smoke-30` for `smoke`; the trigger guard was not mutated). The suites' own `test_capture` and `test_archive` still pass.
 - Not claimed: a run. It needs the stack and the core answering; until then a dispatch ends NOT RUN (exit 3), which the workflow reports as a failure, never a pass.
+
+## Session 2026-11-29 · BEN-29 · A798: #1066 dispatch-only test
+- SR's condition: a test that nothing but a hand dispatch starts the smoke. `test_no_other_workflow_and_no_other_make_target_starts_it`: only `bench-suites.yml` names `smoke-30`; no Makefile line other than the target and `.PHONY` calls it; the workflow carries no `schedule` or `cron`. Two hand mutants killed (a mention in another workflow; another target calling it). Red not observed in CI (A770 queue).

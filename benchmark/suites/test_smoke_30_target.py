@@ -50,6 +50,16 @@ class Smoke30(unittest.TestCase):
         self.assertRegex(on, r"(?m)^  workflow_dispatch:")
         self.assertIn('make "bench-$SUITE"', text)  # the suite name reaches make as bench-smoke-30
 
+    def test_no_other_workflow_and_no_other_make_target_starts_it(self) -> None:  # A798 (SR on noema#1066): dispatch-only means nothing else names it
+        named = [w.name for w in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")) if re.search(r"smoke-30", w.read_text(encoding="utf-8"))]
+        self.assertEqual(named, ["bench-suites.yml"])
+        text = (ROOT / "Makefile").read_text(encoding="utf-8")
+        callers = [line for line in text.splitlines() if "bench-smoke-30" in line and not line.startswith(("bench-smoke-30:", "#", ".PHONY"))]
+        self.assertEqual(callers, [], "no other target may depend on or call bench-smoke-30 until the first /readyz 200")
+        job = re.search(r"(?ms)^jobs:\n(.*)", (ROOT / ".github" / "workflows" / "bench-suites.yml").read_text(encoding="utf-8"))
+        assert job
+        self.assertNotRegex(job.group(1), r"(?m)^\s+schedule|^\s+cron:")
+
 
 if __name__ == "__main__":
     unittest.main()
