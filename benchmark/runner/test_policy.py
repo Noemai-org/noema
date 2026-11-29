@@ -57,7 +57,7 @@ class Publisher(unittest.TestCase):
     def test_published_and_already_published_count_and_nothing_else_does(self) -> None:
         for result in ("published", "already_published"):
             HttpPolicyPublisher(self.helper(200, {"result": result}).url, "r").publish("C-1", "fin.pol.v3.2")
-        for body in ({"result": "refused"}, {"result": "not_newer"}, {"result": "error"}, {}, {"result": 1}):
+        for body in ({"result": "refused"}, {"result": "not_newer"}, {"result": "error"}, {}, {"result": 1}, {"result": ["published"]}):
             with self.assertRaises(PolicyNotPublished, msg=str(body)):
                 HttpPolicyPublisher(self.helper(200, body).url, "r").publish("C-1", "fin.pol.v3.2")
 
