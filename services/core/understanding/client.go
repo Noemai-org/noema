@@ -33,7 +33,11 @@ const (
 )
 
 // CompileError is the error of Compile. It never carries the request or the response body (AGENT-13).
-type CompileError struct{ Failure Failure }
+type CompileError struct {
+	Failure Failure
+	// Failovers are the provider failovers of the turn the PROVIDER_UNAVAILABLE envelope carried (A798): ids and codes, for the log; the class is the same with or without them.
+	Failovers []Failover
+}
 
 func (e *CompileError) Error() string {
 	return prefix + "the compile call failed: " + string(e.Failure)

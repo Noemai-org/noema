@@ -19,5 +19,12 @@
   "unknown_code.json": "enum",
   "validation_error_marked_retryable.json": "const",
   "duplicate_create_marked_retryable.json": "const",
-  "ErrorCode__duplicate_creates.json": "enum"
+  "ErrorCode__duplicate_creates.json": "enum",
+  "failovers_reason_outside_the_three.json": "enum",
+  "failovers_extra_member.json": "additionalProperties",
+  "failovers_missing_member.json": "required",
+  "failovers_not_an_array.json": "type",
+  "failovers_empty.json": "minItems",
+  "failovers_too_many.json": "maxItems",
+  "failovers_provider_with_a_space.json": "pattern"
 }
