@@ -34,3 +34,9 @@ None sent or accepted for this task.
 - Open questions (owner): none.
 - Files to read first: `tools/ci/install_tools.sh`.
 - Do not touch: the pinned versions and SHA-256 values.
+
+## Session 2026-11-29 · PLT-02 · A784: reduce-compile-recordings.yml (IL)
+- What changed: a dispatch-only, main-only workflow that downloads the artifact `bench-live-compile-46196532115` (the runner's `gh` CLI, `actions: read`; no new third-party action to pin), runs C2's `python -m benchmark.compile_acceptance.fixtures reduce` and `check`, and pushes the result under `services/model/tests/fixtures/replay/<run id>/` to a NEW branch `fixtures/compile-run-10` (fails if it exists; no force; no pull request). Two jobs: `reduce` (read only, runs the repository's code) and `push` (`contents: write`, runs no repository code, refuses any staged path outside the replay fixtures). `ALLOW_WRITE` gets its one reviewed entry; `OWN_GROUP` lists the workflow; its guard test has 5 tests.
+- Tests: `tools/ci/test_reduce_compile_recordings_workflow.py` (A784, A261). Hand mutants, all killed: force push, `contents: write` at the top level, main-only guard removed, the download without the run id, write on the reduce job, credentials persisted in the reduce job, wrong `--head-sha`, `check` dropped, `git add -A`. Red not observed in CI (written with the workflow, A770 queue).
+- Not done: a live run (it needs a dispatch from main after merge, which only a person with Actions rights does); the artifact layout (`recordings/manifest.json` at its root) is read from `bench-live-compile.yml`, not observed, because this session's proxy blocks the artifact host. The first dispatch is the proof; the job fails closed if the layout differs.
+- Do not touch: `fixtures.py` (C2's).
