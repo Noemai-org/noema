@@ -149,3 +149,20 @@ func TestTheSurfacesSeamIsTheWritePathsUnlessSomeoneGaveOne(t *testing.T) {
 		t.Error("no write path: no Write is invented")
 	}
 }
+
+// The process names the write path's gaps in /readyz as fixed text with no value (A788): with no Execution settings the side is the one gap, and the gateway's runner is not built.
+func TestTheProcessNamesTheWritePathGapsInReadyz(t *testing.T) {
+	var sink strings.Builder
+	var log []string
+	p, err := mcProcess(t, envMap{}, mcWorkerDeps(&log, nil, false), &sink)
+	if err != nil || p == nil || p.Surfaces == nil {
+		t.Fatalf("process %v, error %v", p, err)
+	}
+	defer p.Close()
+	_, body := mcReadyz(p)
+	for _, want := range []string{"execution: not configured", "execution: verifier not built", "execution: bindings not built"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body %s; want it to name %q", body, want)
+		}
+	}
+}

@@ -401,6 +401,8 @@ type composeDeps struct {
 	WireTrust func(trustWiringIn) (trustWired, error)
 	// Surfaces are the parts the surfaces lane takes from other tasks (compose_surfaces.go); the zero value names each as a gap.
 	Surfaces SurfaceSeams
+	// WritePath are the parts of the write path that other lanes still build (A707's Dispatcher and Revalidator, the intent and plan sources, the Outcome verifier); the zero value names each as a gap.
+	WritePath writePathSeams
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -607,12 +609,27 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
-	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, d.Surfaces, logger)
+	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
-		closeSurfaces()
+		closeExec()
 		closeComponents()
 		return p, err
 	}
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: d.WritePath})
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfaceSeamsWith(d.Surfaces, wpath), logger)
+	if err != nil {
+		closeSurfaces()
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
+	closeSurfaces = closeBoth(closeSurfaces, closeExec)
 	rw, err := buildComposedWorker(ctx, env, d)
 	if err != nil {
 		closeSurfaces()
