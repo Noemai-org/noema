@@ -3,7 +3,7 @@ package request_test
 // A783 and A785 (interim, relayed; REQ-VER-001, REQ-OUT-001; INV-04, INV-12, INV-14, INV-19): the SUBJECT source of an outcome binding. The pack's `subject_resource: SUBJECT` takes the
 // intent's resolved subject as its reference `<vertical>.<kind>:<id>`, supplied by the reader. A785: the NextEpoch port is asked about the WHOLE reference (it refuses anything else),
 // while the request's subject variable and transaction reference, which the verifier looks cases up by, are the ID PART of it, split by the contract's one parser
-// (contracts.ParseResourceRef). The core holds no vertical or kind word. A subject the reader did not find, or that is not a reference, is ErrBinding and nothing is read. All data is SYNTHETIC.
+// (resourceref.Parse). The core holds no vertical or kind word. A subject the reader did not find, or that is not a reference, is ErrBinding and nothing is read. All data is SYNTHETIC.
 
 import (
 	"errors"

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/resourceref"
 )
 
 // Typed refusals. Each is a fixed text that names no identifier, no hash, no key and no acknowledgement (AGENT-13). A caller tests
@@ -258,7 +258,7 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 		if s.Name != "" {
 			return "", false, ErrBinding
 		}
-		_, _, id, err := contracts.ParseResourceRef(in.Subject)
+		_, _, id, err := resourceref.Parse(in.Subject)
 		if err != nil {
 			return "", false, ErrBinding
 		}

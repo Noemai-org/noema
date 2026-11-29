@@ -1,4 +1,4 @@
-package contracts_test
+package resourceref_test
 
 import (
 	"encoding/json"
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/resourceref"
 )
 
 // The one parser of the resource reference `<vertical>.<kind>:<id>` (common.v1.json#ResourceRef; ruling A785, interim, relayed; REQ-VER-001; INV-14). The outcome request builder takes the
@@ -22,7 +22,7 @@ func TestParseResourceRefSplitsTheReferenceIntoVerticalKindAndID(t *testing.T) {
 		"a1.k_2:a.b-c_d":                       {"a1", "k_2", "a.b-c_d"},
 		"syn.thing:" + strings.Repeat("Z", 64): {"syn", "thing", strings.Repeat("Z", 64)},
 	} {
-		v, k, id, err := contracts.ParseResourceRef(ref)
+		v, k, id, err := resourceref.Parse(ref)
 		if err != nil || [3]string{v, k, id} != want {
 			t.Errorf("%q: got (%q, %q, %q), %v; want %v", ref, v, k, id, err, want)
 		}
@@ -45,8 +45,8 @@ func TestParseResourceRefRefusesWhatIsNotAReference(t *testing.T) {
 		"no colon":       "syn.thing.TX1",
 		"id too long":    "syn.thing:" + strings.Repeat("Z", 65),
 	} {
-		if v, k, id, err := contracts.ParseResourceRef(ref); !errors.Is(err, contracts.ErrResourceRef) || v != "" || k != "" || id != "" {
-			t.Errorf("%s: got (%q, %q, %q), %v; want ErrResourceRef and nothing else", name, v, k, id, err)
+		if v, k, id, err := resourceref.Parse(ref); !errors.Is(err, resourceref.ErrRef) || v != "" || k != "" || id != "" {
+			t.Errorf("%s: got (%q, %q, %q), %v; want ErrRef and nothing else", name, v, k, id, err)
 		}
 	}
 }
@@ -71,7 +71,7 @@ func TestTheParserAgreesWithTheContractsResourceRef(t *testing.T) {
 	}
 	contract := regexp.MustCompile(pattern)
 	for _, ref := range []string{"syn.thing:TX1", "fin.transaction:TX88213", "a1.k_2:a.b-c_d", "syn.thing:" + strings.Repeat("Z", 64), "", "TX1", "syn.thing:a:b", "syn.thing:TX 1", "Syn.thing:TX1", "syn.thing:" + strings.Repeat("Z", 65), "syn.:TX1"} {
-		_, _, _, perr := contracts.ParseResourceRef(ref)
+		_, _, _, perr := resourceref.Parse(ref)
 		if (perr == nil) != contract.MatchString(ref) {
 			t.Errorf("%q: parser error %v, contract match %v; want the same answer", ref, perr, contract.MatchString(ref))
 		}
