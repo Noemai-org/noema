@@ -30,3 +30,10 @@ Updated 2026-11-28. All data is SYNTHETIC. Plan owner: C1+AG; built by C2 on the
 - Exact next step: the Architect rules the 72-hour start; C1 or EL builds the Temporal timer and the Postgres read over `lapse.Config.Next`, then the resume re-reads.
 - Files to read first: `services/core/orchestrator/lapse/`, `orchestrator/transitions.yaml` (lines 19 to 21, 55 to 56).
 - Do not touch: `orchestrator/table.go`.
+
+## Session 2026-11-29 · C2 · AMB-05 · A798 and A790
+- **A790 ruled** the open decision above: the 72 hours start at the last activity (what this slice does). No change.
+- **A798 ruled** "#1091: zero options issued must not error. C2 fixes it so dormancy can evaluate `LastActivity`." Done, red first (red `04a6f6272`, assertions; CI red not observed: queue): a waiting investigation with a zero `OptionsIssued` has no options to expire, and `Next` still evaluates dormancy from `LastActivity`. A zero `LastActivity`, a `LastActivity` after now and an `OptionsIssued` after now stay `ErrFacts`.
+- **One existing assertion changed, by the ruling (disclosed):** `TestFactsThatCannotBeJudgedAreAnErrorAndNeverALapse` listed "a waiting one, no issue" as an error; A798 reverses it, so that case is removed from the list and three new tests cover it (dormancy from the last activity, no `ExpireOptions` whatever the expired flag says, and the activity checks that remain).
+- Hand mutants on the change: 3 run, 3 killed (zero issue expires; zero issue errors; no last-activity check).
+- C1's timer (#1099) is stacked on this branch: it reads `Investigation` as before; a zero `OptionsIssued` is now accepted.

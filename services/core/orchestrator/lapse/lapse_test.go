@@ -149,11 +149,10 @@ func TestFactsThatCannotBeJudgedAreAnErrorAndNeverALapse(t *testing.T) {
 		in  lapse.Investigation
 		now time.Time
 	}{
-		"no activity time":        {lapse.Investigation{State: "AWAITING_CLARIFICATION", OptionsIssued: t0}, t0.Add(expire)},
-		"activity in the future":  {lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0.Add(time.Hour), OptionsIssued: t0}, t0},
-		"dormant with no time":    {lapse.Investigation{State: "DORMANT"}, t0.Add(expire)},
-		"options in the future":   {lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsIssued: t0.Add(time.Hour)}, t0},
-		"a waiting one, no issue": {lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0}, t0.Add(expire)},
+		"no activity time":       {lapse.Investigation{State: "AWAITING_CLARIFICATION", OptionsIssued: t0}, t0.Add(expire)},
+		"activity in the future": {lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0.Add(time.Hour), OptionsIssued: t0}, t0},
+		"dormant with no time":   {lapse.Investigation{State: "DORMANT"}, t0.Add(expire)},
+		"options in the future":  {lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsIssued: t0.Add(time.Hour)}, t0},
 	} {
 		if got, err := c.Next(tc.in, tc.now); !errors.Is(err, lapse.ErrFacts) || got != lapse.None {
 			t.Errorf("%s: %q, %v; want ErrFacts and no action", name, got, err)
