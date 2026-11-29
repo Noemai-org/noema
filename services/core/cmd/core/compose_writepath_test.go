@@ -166,3 +166,27 @@ func TestTheProcessNamesTheWritePathGapsInReadyz(t *testing.T) {
 		}
 	}
 }
+
+type wpTrust struct{ sideStub }
+
+func (wpTrust) Decide(context.Context, orchestrator.Session, string, orchestrator.EvidenceRef) (orchestrator.Decision, error) {
+	return orchestrator.Decision{}, nil
+}
+
+// The Trust adapter of the composition is the write path's Bindings (it implements both ports): with it, and every other seam, no gap is left and the ports are complete once the Journal exists.
+func TestTheTrustPortIsTheBindingsAndNothingIsLeftWhenEverySeamIsGiven(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa"))
+	st := sideStub{}
+	in.Seams = writePathSeams{Dispatcher: st, Revalidator: st, Intents: st, Plans: st, Verifier: st}
+	in.Components.Ports.Trust = wpTrust{}
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || len(w.Gaps()) != 0 {
+		t.Fatalf("gaps %q, err %v; want none", gapsOf(w), err)
+	}
+	if wp := w.Ports(Components{Records: nil}); wp.Executor != nil {
+		t.Errorf("no Record reader means no Journal and so the zero ports: %+v", wp)
+	}
+	if w.side.Bindings == nil {
+		t.Error("the Bindings were not taken from the Trust port")
+	}
+}
