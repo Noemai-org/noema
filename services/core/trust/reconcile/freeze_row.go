@@ -32,6 +32,34 @@ type FreezeSet struct {
 	RuleID        string
 	Evidence      []string
 	Labels        []string
+	// Cause is why the target is frozen (A794): a contradiction or a confirmed reversal. Empty reads as CONTRADICTION, which is what every row written before the member existed is.
+	Cause FreezeCause
+}
+
+// FreezeCause says why a freeze row exists (A794, A800): the payload member `cause` of both freeze events. A contradiction freeze is lifted by a Trust resolution or escalation; a
+// reversal freeze is never lifted automatically, only by an operator-resolved decision.
+type FreezeCause string
+
+// The two causes.
+const (
+	CauseContradiction FreezeCause = "CONTRADICTION"
+	CauseReversal      FreezeCause = "REVERSAL"
+)
+
+// Valid reports whether the cause is one of the two.
+func (c FreezeCause) Valid() bool { return c == CauseContradiction || c == CauseReversal }
+
+// OrDefault returns the cause, reading an empty one as CONTRADICTION. Any other value is returned as it is: a caller that must not accept an unknown cause checks Valid.
+func (c FreezeCause) OrDefault() FreezeCause {
+	if c == "" {
+		return CauseContradiction
+	}
+	return c
+}
+
+// NewReversalFreeze builds the row for a confirmed reversal. Red stub (A794): not built.
+func NewReversalFreeze(tenantID, target, rulesetID, ruleID string, evidence []string) (FreezeSet, error) {
+	return FreezeSet{}, errors.New("reconcile: not built")
 }
 
 // NewFreezeSet builds the row for a contradictory result. Anything else is ErrNotContradictory: a waiting result, an unknown outcome or a converged state never freezes. The row is built from
@@ -72,6 +100,8 @@ type ClearedBy string
 const (
 	ClearedByResolution ClearedBy = "RESOLUTION"
 	ClearedByEscalation ClearedBy = "ESCALATION"
+	// ClearedByOperator is the operator-resolved decision that lifts a reversal freeze (A794, A799): the only way one is lifted.
+	ClearedByOperator ClearedBy = "OPERATOR"
 )
 
 // FreezeLift is the facts of CONTRADICTION_FREEZE_CLEARED: the target, who lifted it and the Decision Record that did.
@@ -80,6 +110,14 @@ type FreezeLift struct {
 	Target     string
 	By         ClearedBy
 	DecisionID string
+	// Operator and FreezeRow are those of an operator-resolved decision (ClearedByOperator): the operator's name from the verified certificate (INV-12) and the event id of the freeze row it clears.
+	Operator  string
+	FreezeRow string
+}
+
+// NewReversalCleared builds the clearing of a reversal freeze. Red stub (A794): not built.
+func NewReversalCleared(tenantID, target, operator, freezeRow string) (FreezeLift, error) {
+	return FreezeLift{}, errors.New("reconcile: not built")
 }
 
 // decisionPrefix is the prefix of a decision id (`<prefix>_<ULID>`, PERD 32.3).
