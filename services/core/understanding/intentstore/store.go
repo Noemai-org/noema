@@ -132,6 +132,17 @@ func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error)
 	return Ref{EventID: st.EventID, Seq: st.Seq, Hash: st.Hash}, nil
 }
 
+// Answered is what an answer to a clarification adds to a save: the clarification it answers (A795 item 3, interim, relayed; A563, A743).
+type Answered struct {
+	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
+}
+
+// SaveAnswering is Save for the intent version an answered clarification makes: it appends CLARIFICATION_ANSWERED and INTENT_ADMITTED and stores the row in one transaction, the
+// answer's event first. Red stub: not built.
+func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans Answered) (Ref, error) {
+	return Ref{}, errors.New(prefix + "not built")
+}
+
 // Reader reads admitted intents. Its Pool is the tenant login of the reader's own power (Trust or Execution; the orchestrator can read too): the tenant is the
 // login's, so another tenant's intent is not found rather than refused.
 type Reader struct {
