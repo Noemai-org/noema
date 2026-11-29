@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
@@ -81,7 +82,46 @@ func (a *LapseActivities) ApplyLapse(ctx context.Context, tenantID, investigatio
 	return a.Applier.ApplyLapse(ctx, tenantID, investigationID, action)
 }
 
-// ClarificationLapse is the minimal timer of AMB-05. Red stub: not built.
+// ClarificationLapse is the minimal timer of AMB-05 (REQ-AMB-006; INV-30). A round reads the next lapse from Postgres (a read activity), sleeps with Temporal's own timer until it is due,
+// and asks the write activity to apply it, which re-reads Postgres and applies it only if it is still due: so an answer or a resume that came while the timer slept moves nothing, and
+// the next round reads the new due time. It ends when nothing more is due (NOT_WAITING), when the investigation is EXPIRED, or after MaxRounds (REARM: the caller starts a new run from
+// Postgres). It does no I/O, reads no wall clock, decides no lapse and holds no state of its own: after a restart the timers are re-armed from Postgres (Waiting), never from
+// Temporal's history.
 func ClarificationLapse(ctx workflow.Context, in LapseInput) (LapseResult, error) {
-	return LapseResult{}, errors.New("workflows: ClarificationLapse is not built")
+	if in.TenantID == "" || in.InvestigationID == "" || in.ActivityTimeout <= 0 || in.MaxRounds <= 0 {
+		return LapseResult{}, errors.New("workflows: ClarificationLapse needs a tenant, an investigation, an activity timeout and a bound on its rounds")
+	}
+	var res LapseResult
+	for round := 0; round < in.MaxRounds; round++ {
+		var due LapseDue
+		if err := workflow.ExecuteActivity(readOptions(ctx, "ReadLapseDue", in.ActivityTimeout), "ReadLapseDue", in.TenantID, in.InvestigationID).Get(ctx, &due); err != nil {
+			return res, fmt.Errorf("workflows: ReadLapseDue %s: %w", in.InvestigationID, err)
+		}
+		if due.Action == "" {
+			res.Status = LapseStatusNotWaiting
+			return res, nil
+		}
+		if wait := due.DueAt.Sub(workflow.Now(ctx)); wait > 0 {
+			if err := workflow.Sleep(ctx, wait); err != nil {
+				return res, err
+			}
+		}
+		var done LapseApplied
+		if err := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "ApplyLapse", in.TenantID, in.InvestigationID, due.Action).Get(ctx, &done); err != nil {
+			return res, fmt.Errorf("workflows: ApplyLapse %s: %w", in.InvestigationID, err)
+		}
+		if !done.Applied {
+			continue
+		}
+		res.Applied = append(res.Applied, due.Action)
+		if due.Action == lapseExpire {
+			res.Status = LapseStatusExpired
+			return res, nil
+		}
+	}
+	res.Status = LapseStatusRearm
+	return res, nil
 }
+
+// lapseExpire is the name of the terminal action (orchestrator/lapse.ExpireDormant).
+const lapseExpire = "EXPIRE"

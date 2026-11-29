@@ -30,3 +30,24 @@ Updated 2026-11-28. All data is SYNTHETIC. Plan owner: C1+AG; built by C2 on the
 - Exact next step: the Architect rules the 72-hour start; C1 or EL builds the Temporal timer and the Postgres read over `lapse.Config.Next`, then the resume re-reads.
 - Files to read first: `services/core/orchestrator/lapse/`, `orchestrator/transitions.yaml` (lines 19 to 21, 55 to 56).
 - Do not touch: `orchestrator/table.go`.
+
+## Session 2026-11-29 · C1 · AMB-05 · the Temporal timer and the Postgres read (stacked on C2's lapse rule, noema#1091)
+
+### Session summary
+- What changed: `lapse.Config.NextDue` (the time of the next lapse, agreeing with `Next` at its boundary); `workflows.ClarificationLapse`, the minimal timer (read the next lapse from Postgres, sleep with Temporal's own timer, apply it through a write activity that re-reads Postgres, go round again; ends NOT_WAITING, EXPIRED or REARM after `MaxRounds`); the two activities (`ReadLapseDue` a read, `ApplyLapse` a write, one attempt, both in the retry table); `orchestrator/lapse/pgread`: the facts of an investigation (state from its row as the orchestrator login, times from the Record as the record_read login), `NextLapse` (the `workflows.LapseReader`), and `Waiting` (the restart reconciliation read).
+- Why: AMB-05's expiry by "a minimal Temporal timer ... with Postgres as the authority", on C2's pure rule. The Architect's A790 ruling (the 72 hours start at the last activity) is the reading `lapse` already takes.
+- Risks: nothing starts the workflow or registers it with a worker yet, and nothing implements `LapseApplier` (below); a pack that never writes CLARIFICATION_REQUESTED leaves `OptionsIssued` zero, and `NextLapse` then fails closed (`ErrFacts`) instead of guessing. The workflow holds no state: a restart re-arms from `Waiting`.
+- Tests added (REQ-AMB-006, US-11; INV-12, INV-30, AGENT-16): 4 in `lapse/due_test.go`, 8 in `workflows/lapse_test.go` (Temporal test environment, simulated clock, no wait), 8 in `pgread/pgread_test.go` (real PostgreSQL). Red at `87d5fe5f6`. Hand mutants: 6 run, 6 killed (one survivor was a dead guard and was removed).
+- Debt entries: none. Conflicts raised: none.
+
+### Not built, named (the plan row's "Done when" is still not met)
+1. **`LapseApplier`** (the write): it must re-read Postgres and, if the lapse is still due at its own clock, append `CLARIFICATION_EXPIRED` (no state change) or move the investigation through the store's `AppendChange` (`AWAITING_CLARIFICATION` to `DORMANT`, `DORMANT` to `EXPIRED`) as `core-workflows`. Whether `CLARIFICATION_EXPIRED` is Trust's (`core-trust`, as the CLARIFY decision is, A786) or the orchestrator's is not ruled: the safer reading is that the orchestrator records the lapse of a timer it owns, but the Architect decides.
+2. **Who writes `CLARIFICATION_REQUESTED` and `CLARIFICATION_ANSWERED`** (the times the read depends on): the CLARIFY decision writer (A786, another PR) and the SLOT handler (A786).
+3. **The durations**: `lapse.New(optionsTTL, dormantAfter, expireAfter)` takes them from the pack or the tenant; the pack member is not defined (a pack-schema decision, the same kind as RES-03's advice map).
+4. **The worker start site and the reconciliation caller**: EL's (A788). `Waiting` is the read; the caller starts one `ClarificationLapse` per id with a workflow id derived from tenant and investigation, so two starts are one.
+5. **The resume** (re-authentication, re-reading all evidence, the candidate set version, `INVESTIGATION_RESUMED`) is not built here.
+
+## Pre-work for the next agent
+- Exact next step: the `LapseApplier` over the store's `AppendChange` and the Record appender, once the Architect rules the emitter of `CLARIFICATION_EXPIRED`.
+- Files to read first: `workflows/lapse.go`, `orchestrator/lapse/pgread/pgread.go`, `orchestrator/lapse/due.go`.
+- Do not touch: `orchestrator/table.go`.
