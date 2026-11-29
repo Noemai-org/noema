@@ -12,7 +12,7 @@ Updated 2026-11-29. All data is SYNTHETIC. Owner: C2. Order: A790 (committed in 
 - **Order of merge:** one pull request for both sides, because an old core client refuses a three-member answer.
 - **Not built, and why:**
   1. Recording `PROVIDER_FAILOVER` in the Record from `Compiled.Failovers`: the Interpreter's recorder and the event's emitter (`core-workflows` through the orchestrator login: which event types its database role may append has not been read here), and the reconstruction projection (`record/reconstruct`, Tier 1). A later slice, with the owner of the Record's projection.
-  2. A compile in which every provider failed: its answer is the `PROVIDER_UNAVAILABLE` envelope, which has a fixed shape and carries no failovers; so the all-down case of PUS-04 records only the rejection (noema#1090), not the failovers that led to it. Decision needed (Architect): add the same optional member to the envelope, or leave it to the model service's own metric (`noema_provider_failover_total`, which exists).
+  2. ~~A compile in which every provider failed carries no failovers~~: **A798 rules it: the `PROVIDER_UNAVAILABLE` envelope carries the optional `failovers` too (additive).** Built in the stacked pull request (STACKED ON this one): `errors.v2` `ErrorEnvelope` gains the member, the route fills it from the same collection, and the core's client keeps it on `CompileError.Failovers` for that code alone.
   3. EC-E15 end to end (a failover that reads the turn differently is a new Intent Object version; resolution and Trust run again): needs the INP-01 composition (EL).
 
 ## Session 2026-11-29 · C2 · UND-08
@@ -27,3 +27,7 @@ Updated 2026-11-29. All data is SYNTHETIC. Owner: C2. Order: A790 (committed in 
 - Exact next step: the Architect rules item 2; the Interpreter's recorder appends `PROVIDER_FAILOVER` per failover before the gate (Record first), after the emitter and the projection are settled.
 - Files to read first: `services/model/noema_model/understanding/compiler/failovers.py`, `services/core/understanding/client.go` (`decodeFailovers`).
 - Do not touch: the harness's failover order and timeouts (AGENT-28).
+
+## Session 2026-11-29 · C2 · UND-08 · A798: the envelope
+- Built: the `errors.v2` envelope member and its models (Go, Pydantic, TypeScript regenerated), the route's `_envelope(..., failovers)`, the client's `envelopeFailovers`. Tests: 7 invalid and 1 valid contract fixtures; 3 model tests (a dead pair of providers through the real compiler answers 502 with the failovers; an all-down answer with none has no member; other errors never carry one); 4 client tests. Red at `8be523c3f` (assertions; CI red not observed: queue). Hand mutants: model 2 run, 2 killed; core 5 run, 5 killed.
+- Still not built: recording `PROVIDER_FAILOVER` in the Record from `CompileError.Failovers` and `Compiled.Failovers` (the Interpreter's recorder, the emitter's role and the reconstruction projection); EC-E15 end to end.

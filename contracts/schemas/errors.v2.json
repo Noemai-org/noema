@@ -121,6 +121,15 @@
       "properties": {
         "error": {
           "$ref": "#/$defs/ErrorBody"
+        },
+        "failovers": {
+          "description": "A798 (interim, relayed; UND-08, REQ-INT-002, PUS-04; OD-P-146): the provider failovers of the turn, carried by the compile route's PROVIDER_UNAVAILABLE envelope only; ids and codes for the core's log, never a decision input (INV-02). Optional, and present only when a provider failed over; at most 32.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/ProviderFailover"
+          }
         }
       },
       "required": [
@@ -174,6 +183,34 @@
         "CALLBACK_DELIVERY_FAILED",
         "INTERNAL_SAFETY_BLOCK"
       ]
+    },
+    "ProviderFailover": {
+      "description": "One provider failover: the provider that failed, the one asked next and why (the Record's ProviderFailoverReason: PROVIDER_ERROR, TIMEOUT, REFUSED_REPLY).",
+      "type": "object",
+      "properties": {
+        "from_provider": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "to_provider": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,63}$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "PROVIDER_ERROR",
+            "TIMEOUT",
+            "REFUSED_REPLY"
+          ]
+        }
+      },
+      "required": [
+        "from_provider",
+        "to_provider",
+        "reason"
+      ],
+      "additionalProperties": false
     }
   },
   "$ref": "#/$defs/ErrorEnvelope"

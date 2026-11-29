@@ -194,6 +194,8 @@ TYPES: dict[str, Any] = {
     "errors.v2#ErrorCode": errors_v2.ErrorsV2ErrorCode,
     "errors.v2#ErrorEnvelope": errors_v2.ErrorsV2ErrorEnvelope,
     "errors.v2#NonRetryableErrorCode": errors_v2.ErrorsV2NonRetryableErrorCode,
+    "errors.v2#ProviderFailover": errors_v2.ErrorsV2ProviderFailover,
+    "errors.v2#ProviderFailover/properties/reason": errors_v2.ErrorsV2ProviderFailoverReason,
     "errors.v2#RetryableErrorCode": errors_v2.ErrorsV2RetryableErrorCode,
     "errors.v3": errors_v3.ErrorsV3,
     "errors.v3#ErrorBody": errors_v3.ErrorsV3ErrorBody,

@@ -3,6 +3,7 @@ import { arr, bool, closed, has, int, lit, mapOf, num, obj, oneOfLit, req, str, 
 import { parseCommonV1CorrelationId, type CommonV1CorrelationId } from "./common_v1.js";
 
 const PATTERN_0 = new RegExp("^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$", "u");
+const PATTERN_1 = new RegExp("^[A-Za-z][A-Za-z0-9_.-]{0,63}$", "u");
 
 const CHECK_0: Check = cIf(cProps({ code: cRef(parseErrorsV2RetryableErrorCode) }), cProps({ retryable: cConst(true) }), cProps({ retryable: cConst(false) }));
 
@@ -52,14 +53,40 @@ export function parseErrorsV2ErrorCode(v: unknown, p: string = "$"): ErrorsV2Err
 /** ErrorsV2ErrorEnvelope, generated from errors.v2.json#$defs/ErrorEnvelope. */
 export interface ErrorsV2ErrorEnvelope {
   error: ErrorsV2ErrorBody;
+  failovers?: ErrorsV2ProviderFailover[];
 }
 
 export function parseErrorsV2ErrorEnvelope(v: unknown, p: string = "$"): ErrorsV2ErrorEnvelope {
   const o = obj(v, p);
-  closed(o, ["error"], p);
+  closed(o, ["error", "failovers"], p);
   return {
     error: parseErrorsV2ErrorBody(req(o, "error", p), p + ".error"),
+    ...(has(o, "failovers") ? { failovers: arr(o["failovers"], p + ".failovers", (x, q) => parseErrorsV2ProviderFailover(x, q), {minItems: 1, maxItems: 32}) } : {}),
   };
+}
+
+/** ErrorsV2ProviderFailover, generated from errors.v2.json#$defs/ProviderFailover. One provider failover: the provider that failed, the one asked next and why (the Record's ProviderFailoverReason: PROVIDER_ERROR, TIMEOUT, REFUSED_REPLY). */
+export interface ErrorsV2ProviderFailover {
+  from_provider: string;
+  to_provider: string;
+  reason: ErrorsV2ProviderFailoverReason;
+}
+
+export function parseErrorsV2ProviderFailover(v: unknown, p: string = "$"): ErrorsV2ProviderFailover {
+  const o = obj(v, p);
+  closed(o, ["from_provider", "to_provider", "reason"], p);
+  return {
+    from_provider: str(req(o, "from_provider", p), p + ".from_provider", {pattern: PATTERN_1}),
+    to_provider: str(req(o, "to_provider", p), p + ".to_provider", {pattern: PATTERN_1}),
+    reason: parseErrorsV2ProviderFailoverReason(req(o, "reason", p), p + ".reason"),
+  };
+}
+
+/** ErrorsV2ProviderFailoverReason, generated from errors.v2.json#$defs/ProviderFailover/properties/reason. */
+export type ErrorsV2ProviderFailoverReason = "PROVIDER_ERROR" | "TIMEOUT" | "REFUSED_REPLY";
+
+export function parseErrorsV2ProviderFailoverReason(v: unknown, p: string = "$"): ErrorsV2ProviderFailoverReason {
+  return oneOfLit(v, p, ["PROVIDER_ERROR", "TIMEOUT", "REFUSED_REPLY"] as const);
 }
 
 /** ErrorsV2RetryableErrorCode, generated from errors.v2.json#$defs/RetryableErrorCode. Retryable only if sending the identical request again can succeed with no change by the caller (transient: unavailable, timeout, rate-limited, dependency down). */

@@ -92,6 +92,14 @@ class ErrorsV2NonRetryableErrorCode(StrEnum):
     INTERNAL_SAFETY_BLOCK = 'INTERNAL_SAFETY_BLOCK'
 
 
+class ErrorsV2ProviderFailoverReason(StrEnum):
+    """ErrorsV2ProviderFailoverReason Source: errors.v2.json#$defs/ProviderFailover/properties/reason"""
+
+    PROVIDER_ERROR = 'PROVIDER_ERROR'
+    TIMEOUT = 'TIMEOUT'
+    REFUSED_REPLY = 'REFUSED_REPLY'
+
+
 class ErrorsV2RetryableErrorCode(StrEnum):
     """Retryable only if sending the identical request again can succeed with no change by the caller (transient: unavailable, timeout, rate-limited, dependency down). Source: errors.v2.json#$defs/RetryableErrorCode"""
 
@@ -113,11 +121,21 @@ class ErrorsV2ErrorBody(ContractModel):
     details: list[ErrorsV2ErrorBodyDetailsItem] | None = Field(default=None)
 
 
+class ErrorsV2ProviderFailover(ContractModel):
+    """One provider failover: the provider that failed, the one asked next and why (the Record's ProviderFailoverReason: PROVIDER_ERROR, TIMEOUT, REFUSED_REPLY). Source: errors.v2.json#$defs/ProviderFailover"""
+
+    model_config = ConfigDict(extra="forbid")
+    from_provider: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9_.-]{0,63}\\Z')]
+    to_provider: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9_.-]{0,63}\\Z')]
+    reason: ErrorsV2ProviderFailoverReason
+
+
 class ErrorsV2ErrorEnvelope(ContractModel):
     """ErrorsV2ErrorEnvelope Source: errors.v2.json#$defs/ErrorEnvelope"""
 
     model_config = ConfigDict(extra="forbid")
     error: ErrorsV2ErrorBody
+    failovers: Annotated[list[ErrorsV2ProviderFailover], Field(min_length=1, max_length=32)] | None = Field(default=None)
 
 
 # ErrorsV2. Source: errors.v2.json
@@ -127,3 +145,4 @@ ErrorsV2: TypeAlias = ErrorsV2ErrorEnvelope
 ErrorsV2ErrorBody.model_rebuild()
 ErrorsV2ErrorBodyDetailsItem.model_rebuild()
 ErrorsV2ErrorEnvelope.model_rebuild()
+ErrorsV2ProviderFailover.model_rebuild()
