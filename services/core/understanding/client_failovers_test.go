@@ -41,20 +41,23 @@ func TestAnAnswerWhoseFailoversAreNotTheContractsIsMalformed(t *testing.T) {
 	one := func(m string) string { return `{` + answerBase + `,"failovers":[` + m + `]}` }
 	many := strings.TrimSuffix(strings.Repeat(`{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"},`, 33), ",")
 	cases := map[string]string{
-		"null":                       `{` + answerBase + `,"failovers":null}`,
-		"not an array":               `{` + answerBase + `,"failovers":{}}`,
-		"an entry that is a string":  one(`"alpha"`),
-		"an unknown member":          one(`{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT","text":"x"}`),
-		"a missing member":           one(`{"from_provider":"alpha","to_provider":"beta"}`),
-		"a reason outside the three": one(`{"from_provider":"alpha","to_provider":"beta","reason":"UNAVAILABLE"}`),
-		"a lower-case reason":        one(`{"from_provider":"alpha","to_provider":"beta","reason":"timeout"}`),
-		"an empty provider":          one(`{"from_provider":"","to_provider":"beta","reason":"TIMEOUT"}`),
-		"a provider with a space":    one(`{"from_provider":"al pha","to_provider":"beta","reason":"TIMEOUT"}`),
-		"a provider too long":        one(`{"from_provider":"` + strings.Repeat("a", 65) + `","to_provider":"beta","reason":"TIMEOUT"}`),
-		"a repeated member":          one(`{"from_provider":"alpha","from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"}`),
-		"too many entries":           `{` + answerBase + `,"failovers":[` + many + `]}`,
-		"another third member":       `{` + answerBase + `,"extra":[]}`,
-		"failovers twice":            `{` + answerBase + `,"failovers":[],"failovers":[]}`,
+		"null":                         `{` + answerBase + `,"failovers":null}`,
+		"not an array":                 `{` + answerBase + `,"failovers":{}}`,
+		"an entry that is a string":    one(`"alpha"`),
+		"an unknown member":            one(`{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT","text":"x"}`),
+		"a missing member":             one(`{"from_provider":"alpha","to_provider":"beta"}`),
+		"a reason outside the three":   one(`{"from_provider":"alpha","to_provider":"beta","reason":"UNAVAILABLE"}`),
+		"a lower-case reason":          one(`{"from_provider":"alpha","to_provider":"beta","reason":"timeout"}`),
+		"an empty provider":            one(`{"from_provider":"","to_provider":"beta","reason":"TIMEOUT"}`),
+		"a provider with a space":      one(`{"from_provider":"al pha","to_provider":"beta","reason":"TIMEOUT"}`),
+		"a provider too long":          one(`{"from_provider":"` + strings.Repeat("a", 65) + `","to_provider":"beta","reason":"TIMEOUT"}`),
+		"an empty next provider":       one(`{"from_provider":"alpha","to_provider":"","reason":"TIMEOUT"}`),
+		"a next provider with a space": one(`{"from_provider":"alpha","to_provider":"be ta","reason":"TIMEOUT"}`),
+		"four members":                 `{` + answerBase + `,"failovers":[],"extra":[]}`,
+		"a repeated member":            one(`{"from_provider":"alpha","from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"}`),
+		"too many entries":             `{` + answerBase + `,"failovers":[` + many + `]}`,
+		"another third member":         `{` + answerBase + `,"extra":[]}`,
+		"failovers twice":              `{` + answerBase + `,"failovers":[],"failovers":[]}`,
 	}
 	for name, body := range cases {
 		if _, err := answerOf(t, body); err == nil || failure(t, err) != understanding.FailureMalformed {

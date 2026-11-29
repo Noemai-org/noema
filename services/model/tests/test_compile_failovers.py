@@ -15,12 +15,14 @@ from noema_model.providers.llm.base import ProviderError, ProviderFailure
 from noema_model.understanding.compiler import CompileService
 from noema_model.understanding.compiler.compiler import PipelineCompiler
 from noema_model.understanding.compiler.failovers import MAX_FAILOVERS, collecting, note
-from tests.support import MASKING, ManualClock, ScriptedProvider, load_harness_config, raw_config, run
+from noema_model.harness.config import load_harness_config
+from tests.support import MASKING, ManualClock, ScriptedProvider, raw_config, run
 from tests.support_pipeline import FakeSource, full_routes
 from tests.test_compile_compiler import CANONICAL, CONFIG, LEXICON, Minter, Packs, g_a
-from tests.test_compile_route import ROUTE, Compiler, proposal
+from tests.test_compile_route import CANONICAL as ROUTE_CANONICAL
+from tests.test_compile_route import PACK_REF, ROUTE, Compiler, proposal
 
-ROUTE_BODY = {"canonical_input": CANONICAL, "pack_ref": "fin@1.0.0"}
+ROUTE_BODY = {"canonical_input": ROUTE_CANONICAL, "pack_ref": PACK_REF}
 
 
 def attempt(provider: str, outcome: AttemptOutcome) -> AttemptRecord:
@@ -65,7 +67,8 @@ def test_two_collections_do_not_see_each_others_failovers() -> None:
         note([call(attempt("alpha", AttemptOutcome.TIMEOUT), attempt("beta", AttemptOutcome.OK))])
         with collecting() as second:
             note([call(attempt("beta", AttemptOutcome.TIMEOUT), attempt("alpha", AttemptOutcome.OK))])
-    assert [f["from_provider"] for f in first] == ["alpha"] and [f["from_provider"] for f in second] == ["beta"]
+        note([call(attempt("gamma", AttemptOutcome.TIMEOUT), attempt("alpha", AttemptOutcome.OK))])  # after the inner one: back to the outer collection
+    assert [f["from_provider"] for f in first] == ["alpha", "gamma"] and [f["from_provider"] for f in second] == ["beta"]
 
 
 class FailingOverCompiler(Compiler):
@@ -84,8 +87,8 @@ def _client(compiler: Compiler) -> TestClient:
 
 def test_the_answer_carries_the_failovers_of_its_turn_and_nothing_else_changes() -> None:
     reply = json.dumps(proposal()).encode()
-    plain = _client(Compiler(reply=reply)).post(ROUTE, json={**ROUTE_BODY, "pack_ref": "fintech@1.0.0"})
-    over = _client(FailingOverCompiler(reply=reply)).post(ROUTE, json={**ROUTE_BODY, "pack_ref": "fintech@1.0.0"})
+    plain = _client(Compiler(reply=reply)).post(ROUTE, json=ROUTE_BODY)
+    over = _client(FailingOverCompiler(reply=reply)).post(ROUTE, json=ROUTE_BODY)
     assert plain.status_code == over.status_code == 200
     assert set(plain.json()) == {"intent_object", "canonical_input"}  # no failover: the member is absent, the answer is as before
     assert over.json()["failovers"] == [{"from_provider": "alpha", "to_provider": "beta", "reason": "TIMEOUT"}]
