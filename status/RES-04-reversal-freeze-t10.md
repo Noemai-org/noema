@@ -9,3 +9,7 @@
 ## Pre-work for the next agent
 - Exact next step: `TestAFreezeRowIsWrittenForAContradictionOnly` and `TestAReversalFreezeStaysUntilATrustDecisionClearsIt` (A789's table names them for C1 and C2) need a caller of `RecordFreezeSet`, which has none outside tests today; they follow when the Recorder writes the freeze row.
 - Do not touch: `reconcile.Result.Frozen` (still the contradiction's), the allow-list's source (`trust-limits` `allowed_under_freeze`).
+
+# Session 2026-11-29 · RES-04 · A794 (C1, interim, relayed): SOT-C-37 closed
+- A794 closes SOT-C-37: both a contradiction and a confirmed reversal freeze, with the same write allow-list (the escalation case and the evidence record, pack data, default empty). The clause of `freezesTarget` that waited on A793 stays. A contradiction freeze is lifted by an ALLOW whose sealed snapshot is no longer CONTRADICTORY_STATE (A793, #1035); a reversal freeze is never lifted automatically, only by an operator-resolved decision, built on the Trust side in #1116 (a `cause` of CONTRADICTION or REVERSAL on the freeze row, `NewReversalFreeze`, `NewReversalCleared`).
+- No code of this PR changes. Still not written: `TestAReversalFreezeStaysUntilATrustDecisionClearsIt`, which needs a caller of `RecordFreezeSet` (none outside tests); that caller builds its reversal row with `reconcile.NewReversalFreeze`.
