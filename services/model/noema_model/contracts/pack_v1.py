@@ -162,6 +162,7 @@ class PackV1(ContractModel):
     predicate_variables: dict[str, EvidenceDescriptorV1FieldType] | None = Field(default=None)
     understanding: PackV1Understanding | None = Field(default=None)
     outcome_bindings: Annotated[list[PackV1OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
+    explanation_advice: dict[str, Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)]] | None = Field(default=None)
 
 
 PackV1OutcomeBinding.model_rebuild()

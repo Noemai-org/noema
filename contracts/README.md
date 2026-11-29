@@ -102,6 +102,13 @@ Changes need both founders (CODEOWNERS). A contract change follows AGENT-15: ver
 - **What packcheck adds** (not expressible in the schema): every root names a node of the graph; every non-root node has an incoming edge; every node has at least one postcondition; every WRITE node has at least one precondition; a graph with more than one node is connected by its edges, so a flat list of endpoints fails.
 - **Migration note.** A new required property is breaking for a v1 document, hence a new major. A graph is v1 or v2: a v1 graph lacks `roots` and does not validate as v2. packcheck now loads every graph as v2. The only graphs are the three fintech files, which gain `roots` in the same change; the conformance packs carry no graph. `pack.v1.json` changes only the description of `action_graph_files`, which now names v2; validation is unchanged. No generated models exist yet (CON-03); they are generated when CON-03 lands.
 
+## pack.v1 gains an optional `explanation_advice` (A790, interim; RES-03, REQ-RES-003, POC-FR-14; OD-P-148)
+
+An optional top-level member of the pack: an object from a transaction classification (`enums.v1` `TransactionClassification`) to a non-empty, unique list of advice codes (`^[A-Z][A-Z0-9_]*$`). It is the advice the explanation facts carry for the sealed classification of a decision. Pack data with no default: the core holds no list of its own, a classification not listed carries none, and an absent member means no advice. The wording of the advice is the pack's `advice_do_not` templates (the Founders' or a native speaker's), not this member.
+
+- **Additive, stays `pack.v1`** (A698): a pack without the member validates as before. Regenerated: the Go and Pydantic models. The fintech pack lists the eight classifications of REQ-RES-003, each with `DO_NOT_RESEND` (`packs/tests/test_explanation_advice.py`), and its manifest pin is recomputed.
+- **Consumer:** the explanation row reader's `Config.Advice` (noema#1086); the composition that fills it from the loaded pack is EL's.
+
 ## Status (Session A, 24 Oct 2026)
 
 - **Built:** every schema in `INVENTORY.md`, with a valid and an invalid fixture each, the golden vectors, and the drift checks (`tools/contracts`, `tools/check_vectors.py`). Error codes are in `schemas/errors.v1.json`.
