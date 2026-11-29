@@ -73,6 +73,10 @@ type Store struct {
 // Save appends INTENT_ADMITTED and stores the row in one transaction, the event first (REQ-AUD-001, EC-E16). actor is the principal the intent belongs to, "<kind>:<id>"
 // from the authenticated session. An error means neither the event nor the row stands.
 func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error) {
+	return s.save(ctx, actor, a, nil)
+}
+
+func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answered) (Ref, error) {
 	if s == nil || s.Pool == nil || s.Appender == nil || s.Timeout <= 0 {
 		return Ref{}, errors.New(prefix + "the store needs a pool, an appender and a positive timeout")
 	}
@@ -104,6 +108,12 @@ func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error)
 		defer stop()
 		_ = tx.Rollback(rb)
 		return Ref{}, err
+	}
+	if ans != nil {
+		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAnswered,
+			ObjectRef: ans.ClarificationID, Payload: map[string]any{"clarification_id": ans.ClarificationID}}); err != nil {
+			return fail(err)
+		}
 	}
 	st, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAdmitted,
 		ObjectRef: a.IntentID, Payload: map[string]any{"intent_node": a.IntentNode, "intent_id": a.IntentID, "version": a.Version, "intent_hash": a.IntentHash}})
@@ -137,10 +147,19 @@ type Answered struct {
 	ClarificationID string // `clr_<id>`, common.v1 ClarificationId
 }
 
-// SaveAnswering is Save for the intent version an answered clarification makes: it appends CLARIFICATION_ANSWERED and INTENT_ADMITTED and stores the row in one transaction, the
-// answer's event first. Red stub: not built.
+const eventAnswered = "CLARIFICATION_ANSWERED"
+
+// clarificationRe is common.v1 ClarificationId.
+var clarificationRe = regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`)
+
+// SaveAnswering is Save for the intent version an answered clarification makes (A795 item 3): it appends CLARIFICATION_ANSWERED, then INTENT_ADMITTED, and stores the row, in one
+// transaction. The Record comes first; if any append or the row fails, none of the three stands. The answer's event carries the clarification's id and nothing of what the person
+// said (AGENT-13); its actor is the same session principal as the admission's.
 func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans Answered) (Ref, error) {
-	return Ref{}, errors.New(prefix + "not built")
+	if !clarificationRe.MatchString(ans.ClarificationID) {
+		return Ref{}, errors.New(prefix + "the answer names no clarification")
+	}
+	return s.save(ctx, actor, a, &ans)
 }
 
 // Reader reads admitted intents. Its Pool is the tenant login of the reader's own power (Trust or Execution; the orchestrator can read too): the tenant is the
