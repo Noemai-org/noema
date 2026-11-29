@@ -256,11 +256,11 @@
       "text": "Abeg resend the 10k to Lami for me, e no reach."
     },
     {
-      "boundary": null,
-      "gate_recording": null,
+      "boundary": "B23",
+      "gate_recording": "rec-0143",
       "item_id": "RL-023",
       "locale": "pcm",
-      "replay": "NO_RECORDING",
+      "replay": "SERVED",
       "text": "Reverse the money wey I send Gbenga, I send am by mistake."
     },
     {
