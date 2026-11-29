@@ -20,7 +20,7 @@ func evSettings(t *testing.T) envMap {
 		t.Fatal(err)
 	}
 	writeKey(t, keys, "core-evidence.ed25519.1.key", aSeed, 0o400)
-	return envMap{EnvEvidenceDSNDir: dsn, EnvEvidenceKeyFile: filepath.Join(keys, "core-evidence.ed25519.1.key"), EnvEvidenceKeyMaxActive: "2", EnvEvidenceRecordTimeout: "5000"}
+	return envMap{EnvEvidenceDSNDir: dsn, EnvEvidenceKeyFile: filepath.Join(keys, "core-evidence.ed25519.1.key"), EnvEvidenceKeyMaxActive: "2", EnvEvidenceRecordTimeout: "5000", EnvInvestigationRunTimeout: "30000"}
 }
 
 func evBuild(t *testing.T, e envMap) (interface{}, error) {
@@ -51,7 +51,7 @@ func TestWithNoEvidenceSettingThereIsNoRecorderAndNoError(t *testing.T) {
 
 // The record timeout is required once the evidence login is configured: absent, zero or invalid stops the start and names the setting, never the value.
 func TestTheRecordTimeoutIsRequiredAndNamedWhenInvalid(t *testing.T) {
-	for name, set := range map[string]string{"absent": "", "zero": "0", "negative": "-5", "text": "soon", "over an hour": "9999999"} {
+	for name, set := range map[string]string{"absent": "", "zero": "0", "negative": "-5", "text": "soon", "equal to the run timeout": "30000", "over the run timeout": "40000"} {
 		e := evSettings(t)
 		if set == "" {
 			delete(e, EnvEvidenceRecordTimeout)

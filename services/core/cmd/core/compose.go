@@ -303,7 +303,15 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	// A704: the injection screen of the payload reader. An absent limit is a named gap, an invalid one stops the process; no Record port is wired here (nil).
-	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, nil)
+	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	if closeEvRec != nil {
+		closers = append(closers, closeEvRec)
+	}
+	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
 	if err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
