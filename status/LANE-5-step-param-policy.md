@@ -9,3 +9,8 @@
 ## Pre-work for the next agent
 - Exact next step: the composition root calls `stepParamPolicyFromPack` over the verified pack and passes the result in `executionSeams.StepParams`.
 - Do not touch: the receipt schema bounds (`platform/ceilings`).
+
+# Session 2026-11-29 · LANE-5 · A798 (C1, interim, relayed): two bindings for one capability are refused
+- What changed: `stepParamPolicyFromPack` refuses (error, no policy) a pack with two `outcome_bindings` entries for one `capability_id`, whether or not they bind plan params. The pack's own check (`bound twice` in `tools/packcheck/checks.py`, `check_outcome_bindings`) is the first line; the Go side is defence in depth for a pack that skipped it. HASHED stays the default for a param the binding's `disclosure` does not list (pinned by `TestAParamTheDisclosureDoesNotListStaysHashedWhateverElseIsListed`; the default is unchanged).
+- Tests added (REQ-EXE-006; AGENT-13): `TestTwoBindingsForOneCapabilityGiveNoPolicy`, `TestAParamTheDisclosureDoesNotListStaysHashedWhateverElseIsListed`. Regression cases: the red at `51a404241`. Debt entries: none. Conflicts raised: none.
+- This is a code push after any READY: it needs a fresh SR READY at the new head.

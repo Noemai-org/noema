@@ -37,7 +37,8 @@ type packBinding struct {
 }
 
 // stepParamPolicyFromPack builds the Controller's StepParamPolicy from the verified pack bytes. A pack that cannot be read, a binding that is not as the contract says and a disclosure
-// that is none of the three words give an error and no policy (fail closed: nothing is dispatched without a policy, A774). A pack with no bindings gives an empty policy.
+// that is none of the three words give an error and no policy (fail closed: nothing is dispatched without a policy, A774), and so do two bindings for one capability (A798). A pack with no
+// bindings gives an empty policy.
 func stepParamPolicyFromPack(pack []byte) (controller.StepParamPolicy, error) {
 	var doc struct {
 		Bindings []packBinding `json:"outcome_bindings"`
@@ -46,7 +47,13 @@ func stepParamPolicyFromPack(pack []byte) (controller.StepParamPolicy, error) {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
 	policy := &stepParamPolicy{byCapability: map[string]map[string]controller.ParamHandling{}}
+	seen := map[string]bool{}
 	for _, b := range doc.Bindings {
+		if seen[b.CapabilityID] {
+			// A798: the pack's own check (`bound twice`) is the first line; a pack that skipped it must not have the later binding replace the earlier one's disclosures.
+			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
+		}
+		seen[b.CapabilityID] = true
 		bound := map[string]controller.ParamHandling{}
 		for _, source := range b.Variables {
 			param, ok := strings.CutPrefix(source, planParamSource)
