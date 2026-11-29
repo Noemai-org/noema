@@ -313,6 +313,8 @@
  "outcome-verdict/verdict_succeeded.json": "enum",
  "pack/case_reason_extra_member.json": "additionalProperties",
  "pack/case_reason_without_code.json": "required",
+ "pack/explanation_advice_class_lower_case.json": "enum",
+ "pack/explanation_advice_class_unknown.json": "enum",
  "pack/handoff_route_extra_member.json": "additionalProperties",
  "pack/handoff_route_reason_not_a_core_code.json": "enum",
  "pack/handoff_route_without_queue.json": "required",
