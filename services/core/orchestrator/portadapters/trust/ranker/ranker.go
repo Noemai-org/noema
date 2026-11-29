@@ -6,31 +6,26 @@
 // falls to 0 over the pack's tolerance in seconds; recipient is the match the candidates read computed in core (the request's surface against the name; no name is here); relationship is 1
 // when the beneficiary source matched; type_direction is 1 when the direction is the expected one. A feature with nothing to compare scores 0, which can only lower a score.
 //
-// The score in basis points is the exact total times 10000, rounded DOWN, so rounding never lifts a candidate over the floor.
+// The arithmetic is platform/candidaterank's (A797): the same integer basis-point features and the same single flooring of the sum, so there is one definition of the score. The temporal gap is
+// rounded UP to whole seconds (A797), so a fraction of a second never makes a candidate look closer to the window than it is.
 package ranker
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 )
 
-// ErrConfig is returned when the pack's ranking data is absent or not exact: a weight that is not a decimal, weights that do not sum to one, a negative tolerance.
+// ErrConfig is returned when the pack's ranking data is absent or not exact: a weight that is not a whole number of basis points, weights that do not sum to one, a negative tolerance.
 var ErrConfig = errors.New("ranker: the pack's ranking data is missing or not exact")
 
-var features = [...]string{"amount", "recipient", "temporal", "relationship", "type_direction"}
-
-// Ranker implements trustport.CandidateRanker.
-type Ranker struct {
-	weights       [len(features)]*big.Rat
-	matchRatioTol *big.Rat
-	timeTol       *big.Rat
-}
+// Ranker implements trustport.CandidateRanker over candidaterank.Config.
+type Ranker struct{ cfg candidaterank.Config }
 
 var _ trustport.CandidateRanker = (*Ranker)(nil)
 
@@ -49,87 +44,78 @@ func New(pack []byte) (*Ranker, error) {
 		return nil, ErrConfig
 	}
 	rk := doc.Understanding.Ranking
-	r := &Ranker{}
-	total := new(big.Rat)
-	for i, f := range features {
-		w, ok := new(big.Rat).SetString(rk.Weights[f])
-		if !ok || w.Sign() < 0 || len(rk.Weights) != len(features) {
+	if len(rk.Weights) != 5 {
+		return nil, ErrConfig
+	}
+	var w [5]int64
+	for i, name := range []string{"amount", "recipient", "temporal", "relationship", "type_direction"} {
+		v, err := candidaterank.ParseBP(rk.Weights[name])
+		if err != nil {
 			return nil, ErrConfig
 		}
-		r.weights[i] = w
-		total.Add(total, w)
+		w[i] = v
 	}
-	if total.Cmp(big.NewRat(1, 1)) != 0 {
+	tol, err := candidaterank.ParseBP(rk.AmountToleranceRatio)
+	if err != nil || rk.TimeToleranceSeconds < 0 || w[0]+w[1]+w[2]+w[3]+w[4] != candidaterank.UnitBP {
 		return nil, ErrConfig
 	}
-	var ok bool
-	if r.matchRatioTol, ok = new(big.Rat).SetString(rk.AmountToleranceRatio); !ok || r.matchRatioTol.Sign() < 0 || rk.TimeToleranceSeconds < 0 {
-		return nil, ErrConfig
-	}
-	r.timeTol = new(big.Rat).SetInt64(rk.TimeToleranceSeconds)
-	return r, nil
+	return &Ranker{cfg: candidaterank.Config{
+		Weights:           candidaterank.Weights{AmountBP: w[0], RecipientBP: w[1], TemporalBP: w[2], RelationshipBP: w[3], TypeDirectionBP: w[4]},
+		AmountToleranceBP: tol, TimeToleranceSeconds: rk.TimeToleranceSeconds,
+	}}, nil
 }
 
-// ramp is 1 at distance 0, falling in a straight line to 0 at the tolerance; 0 beyond it and when there is no tolerance.
-func ramp(distance, tolerance *big.Rat) *big.Rat {
-	if distance.Sign() == 0 {
-		return big.NewRat(1, 1)
+// wholeSecondsAway moves at toward the window so that its gap to the window is a whole number of seconds, rounded up: a candidate is never nearer than it is.
+func wholeSecondsAway(at, from, to time.Time) time.Time {
+	switch {
+	case at.Before(from):
+		gap := from.Sub(at)
+		return from.Add(-ceilSecond(gap))
+	case at.After(to):
+		gap := at.Sub(to)
+		return to.Add(ceilSecond(gap))
 	}
-	if tolerance.Sign() <= 0 || distance.Cmp(tolerance) >= 0 {
-		return new(big.Rat)
-	}
-	return new(big.Rat).Sub(big.NewRat(1, 1), new(big.Rat).Quo(distance, tolerance))
+	return at
 }
 
-func absDiff(a, b int64) *big.Rat {
-	d := new(big.Rat).SetInt64(a)
-	d.Sub(d, new(big.Rat).SetInt64(b))
-	return d.Abs(d)
+func ceilSecond(d time.Duration) time.Duration {
+	if rem := d % time.Second; rem != 0 {
+		return d + time.Second - rem
+	}
+	return d
 }
 
 // Rank scores every candidate; the scores are in the order of the rows, one each.
 func (r *Ranker) Rank(ctx context.Context, terms trustport.CandidateSearch, rows []contracts.CandidatesResponseV2Candidate) ([]trustport.CandidateScore, error) {
-	if r == nil || r.timeTol == nil {
+	if r == nil {
 		return nil, ErrConfig
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	target := candidaterank.Target{HasAmount: terms.HasAmount && terms.AmountMinor > 0, AmountMinor: terms.AmountMinor, Currency: terms.Unit, HasWindow: !terms.From.IsZero() && !terms.To.IsZero(), From: terms.From, To: terms.To}
 	out := make([]trustport.CandidateScore, 0, len(rows))
 	for _, c := range rows {
 		at, err := time.Parse(time.RFC3339, string(c.OccurredAt))
 		if err != nil {
 			return nil, err
 		}
-		f := [len(features)]*big.Rat{new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat), new(big.Rat)}
-		if terms.HasAmount && terms.AmountMinor > 0 && string(c.Currency) == terms.Unit {
-			wanted := new(big.Rat).SetInt64(terms.AmountMinor)
-			f[0] = ramp(absDiff(int64(c.AmountMinor), terms.AmountMinor), new(big.Rat).Mul(r.matchRatioTol, wanted))
+		if target.HasWindow {
+			at = wholeSecondsAway(at, terms.From, terms.To)
 		}
+		recipient := int64(0)
 		if terms.CounterpartySurface != "" && c.RecipientMatch.Denominator > 0 {
-			f[1] = big.NewRat(c.RecipientMatch.Numerator, c.RecipientMatch.Denominator)
-		}
-		if !terms.From.IsZero() && !terms.To.IsZero() {
-			switch {
-			case !at.Before(terms.From) && !at.After(terms.To):
-				f[2] = big.NewRat(1, 1)
-			default:
-				gap := terms.From.Sub(at)
-				if at.After(terms.To) {
-					gap = at.Sub(terms.To)
-				}
-				f[2] = ramp(new(big.Rat).SetInt64(int64(gap/time.Second)), r.timeTol)
+			share, err := candidaterank.ShareBP(c.RecipientMatch.Numerator, c.RecipientMatch.Denominator)
+			if err != nil {
+				return nil, err
 			}
+			recipient = share
 		}
-		if c.BeneficiaryAliasMatch != nil && *c.BeneficiaryAliasMatch {
-			f[3] = big.NewRat(1, 1)
-		}
-		total := new(big.Rat)
-		for i := range features {
-			total.Add(total, new(big.Rat).Mul(r.weights[i], f[i]))
-		}
-		bp := new(big.Int).Quo(new(big.Int).Mul(total.Num(), big.NewInt(10_000)), total.Denom())
-		out = append(out, trustport.CandidateScore{CandidateID: c.CandidateId, ScoreBP: bp.Int64()})
+		cand := candidaterank.Candidate{ID: c.CandidateId, AmountMinor: int64(c.AmountMinor), Currency: string(c.Currency), OccurredAt: at, RecipientBP: recipient,
+			AliasMatch: c.BeneficiaryAliasMatch != nil && *c.BeneficiaryAliasMatch, Direction: string(c.Direction)}
+		f := candidaterank.Features{AmountBP: r.cfg.AmountFeatureBP(target, cand), RecipientBP: cand.RecipientBP, TemporalBP: r.cfg.TemporalFeatureBP(target, cand),
+			RelationshipBP: candidaterank.RelationshipFeatureBP(cand), TypeDirectionBP: candidaterank.TypeDirectionFeatureBP(target, cand)}
+		out = append(out, trustport.CandidateScore{CandidateID: c.CandidateId, ScoreBP: r.cfg.ScoreBP(f)})
 	}
 	return out, nil
 }

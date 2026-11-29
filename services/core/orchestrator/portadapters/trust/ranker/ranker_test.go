@@ -9,6 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ranker"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 )
 
 // The weights and tolerances below are TEST values (SYNTHETIC), the adopted ones of PERD REQ-AMB-003; the ranker holds none of its own (INV-14, AGENT-16).
@@ -95,6 +96,49 @@ func TestMissingOrInexactRankingDataIsRefused(t *testing.T) {
 	} {
 		if _, err := ranker.New([]byte(pack)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// A797: the temporal gap is rounded UP to whole seconds, so a fraction of a second never makes a candidate look closer to the window. 1.5 s outside scores as 2 s outside.
+func TestTheTemporalGapIsRoundedUpToWholeSeconds(t *testing.T) {
+	r, _ := ranker.New([]byte(packJSON))
+	tm := terms()
+	at := tm.From.Add(-1500 * time.Millisecond)
+	row := row("cand_1", 1, at, 0, 1, false)
+	row.OccurredAt = contracts.CommonV1Timestamp(at.Format("2006-01-02T15:04:05.000Z07:00"))
+	got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV2Candidate{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2 s of 7200 s: temporal = floor(10000 x 7198 / 7200) = 9997 bp; the weight 0.20 gives 1999 bp (floored once).
+	if got[0].ScoreBP != 1999 {
+		t.Errorf("score %d; want 1999 (the gap counted as 2 s)", got[0].ScoreBP)
+	}
+}
+
+// A797: the ranking port and platform/candidaterank are one definition of the score. Over a grid of whole-second candidates the port's score is candidaterank's, feature by feature.
+func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
+	r, _ := ranker.New([]byte(packJSON))
+	cfg := candidaterank.Config{Weights: candidaterank.Weights{AmountBP: 3500, RecipientBP: 2500, TemporalBP: 2000, RelationshipBP: 1000, TypeDirectionBP: 1000}, AmountToleranceBP: 100, TimeToleranceSeconds: 7200}
+	tm := terms()
+	target := candidaterank.Target{HasAmount: true, AmountMinor: tm.AmountMinor, Currency: tm.Unit, HasWindow: true, From: tm.From, To: tm.To}
+	for _, amount := range []int64{100000, 100123, 100999, 101000, 99000, 50000} {
+		for _, offset := range []time.Duration{0, -time.Hour, time.Hour, -2 * time.Hour, 3 * time.Hour, -4 * time.Hour, 5*time.Hour + 1800*time.Second} {
+			for _, num := range []int64{0, 1, 2, 3} {
+				at := t0.Add(offset)
+				c := row("cand_1", amount, at, num, 3, offset%2 == 0)
+				got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV2Candidate{c})
+				if err != nil {
+					t.Fatal(err)
+				}
+				share, _ := candidaterank.ShareBP(num, 3)
+				cand := candidaterank.Candidate{AmountMinor: amount, Currency: "NGN", OccurredAt: at, RecipientBP: share, AliasMatch: offset%2 == 0}
+				f := candidaterank.Features{AmountBP: cfg.AmountFeatureBP(target, cand), RecipientBP: share, TemporalBP: cfg.TemporalFeatureBP(target, cand), RelationshipBP: candidaterank.RelationshipFeatureBP(cand)}
+				if want := cfg.ScoreBP(f); got[0].ScoreBP != want {
+					t.Fatalf("amount %d offset %v num %d: score %d, candidaterank %d", amount, offset, num, got[0].ScoreBP, want)
+				}
+			}
 		}
 	}
 }
