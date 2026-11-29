@@ -24,6 +24,9 @@ type Facts struct {
 	GrantIntentHash    string // the grant's intent hash
 	PlanHash           string // the grant's plan hash
 	StepParams         map[string]string
+	// Epoch is the logical-resolution epoch stored with the admitted intent the grant's decision was made on (A798: the stored epoch, not a live read, so the verification replays
+	// deterministically, INV-21). 0 means the intent has no stored row for the reader: an EPOCH binding is then refused (INV-19).
+	Epoch int
 }
 
 // Reader reads the Facts of a grant as the tenant. An absent row is ErrNotFound.
