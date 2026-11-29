@@ -30,7 +30,9 @@ class ReduceWorkflow(unittest.TestCase):
         self.assertEqual(self.doc["jobs"]["push"]["permissions"], {"contents": "write", "actions": "read"})
         push = "\n".join(str(step.get("run", "")) for step in self.doc["jobs"]["push"]["steps"])
         self.assertNotRegex(push, r"python|pip |make |npm |go test|bash \./|sh \./")
-        self.assertEqual(self.doc["jobs"]["reduce"]["steps"][0]["with"], {"persist-credentials": False})
+        for job in self.doc["jobs"].values():  # PLT-05: no checkout leaves the token on disk; the push step takes it from its own environment
+            self.assertEqual(job["steps"][0]["with"], {"persist-credentials": False})
+        self.assertIn("GH_TOKEN: ${{ github.token }}", self.text)
 
     def test_one_named_artifact_the_reducer_and_its_check(self) -> None:  # A784, A261
         self.assertRegex(self.script, r'SOURCE_RUN_ID: "46196532115"')
@@ -41,7 +43,7 @@ class ReduceWorkflow(unittest.TestCase):
     def test_a_new_branch_never_forced_and_no_pull_request(self) -> None:  # A784
         self.assertRegex(self.script, r"FIXTURE_BRANCH: fixtures/compile-run-10")
         self.assertRegex(self.script, r'git ls-remote --exit-code --heads origin "\$FIXTURE_BRANCH"')
-        self.assertRegex(self.script, r'git push origin "\$FIXTURE_BRANCH"')
+        self.assertRegex(self.script, r'git push "https://x-access-token:\$\{GH_TOKEN\}@github\.com/\$\{GH_REPO\}\.git" "\$FIXTURE_BRANCH"')
         self.assertNotRegex(self.script, r"--force|-f origin|\+refs|--force-with-lease")
         self.assertNotRegex(self.script, r"gh pr |pulls|create-pull-request|gh api -X POST|pull-requests")
 

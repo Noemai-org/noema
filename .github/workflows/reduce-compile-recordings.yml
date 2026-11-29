@@ -71,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          persist-credentials: true
+          persist-credentials: false
       - name: Take the reduced files, nothing else, and push them to a new branch (no force, no pull request)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,5 +89,6 @@ jobs:
           git add services/model/tests/fixtures/replay
           git diff --cached --name-only | grep -qv '^services/model/tests/fixtures/replay/' && { echo "::error::a file outside the replay fixtures is staged"; exit 1; }
           git commit -m "UND-15: reduced recordings of live compile run $SOURCE_RUN_ID (A784), synthetic" -m "Made by reduce-compile-recordings.yml run $GITHUB_RUN_ID from the artifact bench-live-compile-$SOURCE_RUN_ID."
-          git push origin "$FIXTURE_BRANCH"
+          # The token reaches this one command only (PLT-05: no checkout leaves it on disk); the runner masks it in the log.
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GH_REPO}.git" "$FIXTURE_BRANCH"
           echo "Pushed $FIXTURE_BRANCH. No pull request was opened." >> "$GITHUB_STEP_SUMMARY"
