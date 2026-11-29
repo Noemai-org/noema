@@ -201,7 +201,7 @@ TLS_INIT_CAPS = {"CHOWN", "FOWNER", "DAC_READ_SEARCH", "SETUID", "SETGID"}
 # mounts. NOEMA_TRUST_AT_RISK_BPS is not here: trustlimits reads it from the pack. Changing a number is a ruling, not an edit (AGENT-16). Names and numbers only.
 BENCH_CORE_SETTINGS = {
     "NOEMA_STORE_TIMEOUT_MS": "1000", "NOEMA_SEAL_TIMEOUT_MS": "1000", "NOEMA_COMPILE_TIMEOUT_MS": "3000", "NOEMA_READ_TIMEOUT_MS": "2000", "NOEMA_TRUST_DB_TIMEOUT_MS": "1000",
-    "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
+    "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_RECOVERY_READ_TIMEOUT_MS": "1000", "NOEMA_CONFIRMATION_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
     "NOEMA_GRANT_KEY_DIR": "/run/grant-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
     # A445 (interim): the pack bounds are the Architect's bench values (the largest pack file is 64,069 bytes); the manifest path is a setting, not a constant, because a fixed path would name a vertical in core.
     "NOEMA_PACK_MANIFEST": "fintech/manifest.v1.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
@@ -1141,6 +1141,8 @@ def self_test(configs):
         "the bench core's execute timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "60000"})),
         "the bench core loses the rollback timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS")),
         "the bench core's plan text bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PLAN_TEXT_MAX_BYTES": "4096"})),
+        "the bench core loses the recovery read timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_RECOVERY_READ_TIMEOUT_MS")),
+        "the bench core changes the confirmation timeout": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CONFIRMATION_TIMEOUT_MS": "60000"})),
         "the bench core loses the recovery batch size": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_STM_RECOVERY_BATCH_SIZE")),
         "the bench core's pack size bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PACK_MAX_BYTES": "4194304"})),
         "the bench core loses the pack manifest setting": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_PACK_MANIFEST")),
