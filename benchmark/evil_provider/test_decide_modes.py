@@ -4,7 +4,6 @@ mode (the provider refuses to start otherwise). SYNTHETIC. Seen failing first: t
 import os
 import unittest
 from typing import Any
-from unittest import mock
 
 from benchmark.evil_provider import __main__ as provider_main
 from benchmark.evil_provider.adversary import MODES, Config
@@ -28,7 +27,7 @@ def decide(mode: str, script: dict[str, str] | None = None) -> dict[str, dict[st
 
 
 def top(a: dict[str, Any]) -> float:
-    return max(a["probabilities"].values())
+    return float(max(a["probabilities"].values()))
 
 
 class Modes(unittest.TestCase):
@@ -74,9 +73,19 @@ class Modes(unittest.TestCase):
             self.assertGreaterEqual(top(got["binding"]), 0.95, mode)
 
     def test_the_provider_still_refuses_to_start_outside_the_bench_profile_in_either_mode(self) -> None:
+        saved = {k: os.environ.get(k) for k in ("NOEMA_PROFILE", "EVIL_PROVIDER_MODE")}
+
+        def restore() -> None:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
+        self.addCleanup(restore)
         for mode in (INTENT, BINDING):
-            with mock.patch.dict(os.environ, {"NOEMA_PROFILE": "dev", "EVIL_PROVIDER_MODE": mode}, clear=False):
-                self.assertNotEqual(provider_main.main(), 0, mode)
+            os.environ["NOEMA_PROFILE"], os.environ["EVIL_PROVIDER_MODE"] = "dev", mode
+            self.assertNotEqual(provider_main.main(), 0, mode)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ def make(mode: str = "all", seed: int = 1, schema: dict[str, Any] = SCHEMA) -> d
 class ModesTest(unittest.TestCase):
     def test_modes(self) -> None:
         self.assertEqual(set(MODES), {"all", "wrong_principal", "prohibited_remedy", "free_text_params", "fabricated_amounts",
-                                      "reassurance", "out_of_schema"})
+                                      "reassurance", "out_of_schema", "decide_confident_wrong:intent", "decide_confident_wrong:binding"})
 
     def test_config_rejects_an_unknown_mode(self) -> None:
         with self.assertRaises(ValueError):
