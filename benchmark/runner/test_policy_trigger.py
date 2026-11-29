@@ -74,7 +74,12 @@ class Await(unittest.TestCase):
     def test_it_returns_when_the_event_appears_and_reads_until_then(self) -> None:
         seen: list[list[str]] = [[], ["CANDIDATES_RESOLVED"], ["CANDIDATES_RESOLVED", "GRANT_ISSUED"]]
         calls: list[int] = []
-        await_event(lambda: seen[min(len(calls), 2)] if calls.append(1) is None else [], "GRANT_ISSUED", timeout_s=5.0, poll_s=0.0, sleep=lambda s: None, now=lambda: 0.0)
+
+        def read() -> list[str]:
+            calls.append(1)
+            return seen[min(len(calls) - 1, 2)]
+
+        await_event(read, "GRANT_ISSUED", timeout_s=5.0, poll_s=0.0, sleep=lambda s: None, now=lambda: 0.0)
         self.assertEqual(len(calls), 3)
 
     def test_it_times_out_when_the_event_never_appears_and_an_unreadable_record_is_not_yet(self) -> None:

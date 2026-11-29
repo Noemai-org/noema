@@ -10,6 +10,8 @@ are driven, is an error too."""
 import re
 from typing import Any
 
+from benchmark.runner.policy import DOCUMENT_ID
+
 Json = dict[str, Any]
 _DURATION = re.compile(r"^P(T(\d+H)?(\d+M)?(\d+S)?|\d+D(T(\d+H)?(\d+M)?(\d+S)?)?)$")
 _NOW = {"+00:00", "+00:00:00"}
@@ -17,7 +19,7 @@ WEBHOOKS = frozenset({"settlement_updated", "reversal_posted"})  # A667: the two
 RESUMES = frozenset({"same_channel"})
 
 
-def driven(event: str, *, webhooks: bool = False) -> bool:
+def driven(event: str, *, webhooks: bool = False, policy: bool = False) -> bool:
     """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
@@ -32,6 +34,8 @@ def driven(event: str, *, webhooks: bool = False) -> bool:
         return argument in RESUMES
     if kind == "webhook":
         return webhooks and argument in WEBHOOKS
+    if kind == "policy_publish_after_grant":
+        return policy and DOCUMENT_ID.fullmatch(argument) is not None  # A796: placed by the trigger (trigger.py, run.py), only with a publisher and only for an id; the plain `policy_publish` has no place to be driven at
     return False
 
 

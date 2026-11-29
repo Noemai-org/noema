@@ -127,3 +127,14 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-11-29 · BEN-03 · A796: the policy trigger
+
+## Session summary
+- What changed (stacked on #1093): `trigger.py` (`await_event`), `faultplan.py` (a mock-case `LATENCY` of 3000 ms on `find_cases` and `get_case` for a case that publishes after its grant; the case's other faults are kept), `drivers.py`, `run.py` (`_publish_after_grant`: after the first input is sent and before it settles, poll the reconstruction for GRANT_ISSUED, then publish), `support.py`, `--policy-publisher-url`. 11 tests (seen failing first); one test helper of mine was wrong on the first green and was rewritten, not weakened.
+- The delay is an operating value of the benchmark, not a safety threshold (AGENT-16); mock-case accepts 0 to 600,000 ms. The case takes about 3 s per revalidation read longer (create_escalation_case revalidates through `find_cases`, record_investigation_evidence and route_to_internal_owner through `get_case`).
+- What is NOT proved by this PR: that the delay is long enough on the real stack (the helper's call must land before the first revalidation read returns; with the publish call under a second this has about 2 s of margin), and that the case then ends as its oracle says (`POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`). That needs the helper (IL), policy 3.2 (C1; no such document exists) and a run. The decision-time reads that also use `find_cases` (the dedupe precondition) are delayed too, which only slows the case.
+- Not done: the helper, policy 3.2, a live run.
+
+## Pre-work for the next agent
+- Exact next step: when IL's helper and C1's 3.2 exist, run `python -m benchmark.suites run` on the four BEN-POL cases with `--policy-publisher-url`, read the Record for GRANT_ISSUED, POLICY_PUBLISHED and GRANT_VOIDED in that order, and tune `TRIGGER_DELAY_MS` only if the order is wrong.
