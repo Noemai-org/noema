@@ -1,6 +1,7 @@
 """UND-15 / A784 (REQ-INT-002; A261, A320): `fixtures reduce-artifact`, the one command IL's `reduce-compile-recordings.yml` runs on a downloaded `bench-live-compile-<run id>` artifact. It names no
 path of the run itself: the artifact's `recordings/` directory is the source, the destination is `<dst-root>/compile-gh<run id>`, the manifest's run id must be `compile-gh<run id>` (the recorder's default), the
 head SHA must be a full lowercase SHA-1, and nothing is left behind by a refusal. All data is SYNTHETIC (AGENT-25)."""
+import json
 import os
 import tempfile
 import unittest
@@ -23,7 +24,7 @@ def make_artifact(root: Path, run_id: str = f"compile-gh{GH}") -> Path:
     rec = Recorder(out, run_id=run_id, provider="openai", model_id="gpt-6-luna", now=lambda: NOW)
     for case, ids in (("G-A", ["intent_node"]), ("G-B", ["s0"]), ("G-C", ["g0"])):
         rec.case_id = case
-        rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(ids), status=200, reply=full_reply(__import__("json").dumps(answers(ids))), failure=None,
+        rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(ids), status=200, reply=full_reply(json.dumps(answers(ids))), failure=None,
                         projected_micros=2000, cost_micros=100)
     rec.write_manifest(PIN)
     (out / "run.json").write_text("{}", encoding="utf-8")

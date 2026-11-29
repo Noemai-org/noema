@@ -12,6 +12,7 @@ import copy
 import hashlib
 import json
 import re
+import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -75,6 +76,34 @@ def reduce_run(src: Path, dst: Path, *, head_sha: str) -> None:
     (dst / "manifest.json").write_text(dump(manifest), encoding="utf-8")
     for name, doc in docs.items():
         (dst / name).write_text(dump(doc), encoding="utf-8")
+
+
+_GH_RUN = re.compile(r"[0-9]{1,20}")
+
+
+def reduce_artifact(artifact: Path, *, github_run_id: str, head_sha: str, dst_root: Path) -> Path:
+    """The one command of IL's reduce workflow (A784). The source is the artifact's `recordings/` directory (a real directory, not a link), the destination is `dst_root/compile-gh<run id>` (a run id
+    of digits only, so it cannot leave the root), and the manifest's run id must be `compile-gh<run id>`, the recorder's default: an artifact of another run is refused. The reduction is `reduce_run`'s; the
+    result is read back with `load_fixtures`, and a destination this call made and the check refused is removed again, so a refusal leaves nothing. Returns the destination."""
+    if _GH_RUN.fullmatch(github_run_id) is None:
+        raise RecordingsRefused("BAD_RUN_ID", "the GitHub run id is not digits")
+    src = artifact / "recordings"
+    if src.is_symlink() or not src.is_dir():
+        raise RecordingsRefused("NO_RECORDINGS", "the artifact has no recordings directory")
+    run_id = f"compile-gh{github_run_id}"
+    manifest = _object(_read(src, "manifest.json"), "manifest.json", "MANIFEST_INVALID")
+    if manifest.get("run_id") != run_id:
+        raise RecordingsRefused("RUN_ID_MISMATCH", "the manifest is not of the run named")
+    dst = dst_root / run_id
+    existed = dst.exists()
+    reduce_run(src, dst, head_sha=head_sha)
+    try:
+        load_fixtures(dst)
+    except RecordingsRefused:
+        if not existed:
+            shutil.rmtree(dst)
+        raise
+    return dst
 
 
 def _refuse(name: str, what: str) -> RecordingsRefused:
@@ -146,7 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "reduce-artifact":
-            print("not implemented")
+            dst = reduce_artifact(args.artifact, github_run_id=args.github_run_id, head_sha=args.head_sha, dst_root=args.dst_root)
+            print(f"reduced the artifact of run {args.github_run_id} into {dst}")
         elif args.command == "reduce":
             reduce_run(args.src, args.dst, head_sha=args.head_sha)
             print(f"reduced {args.src} into {args.dst}")
