@@ -31,7 +31,9 @@ func TestTheRecorderIsGivenTheRecordLoginAndTheSealedFactsWhenTheRecordReadsAreG
 		return false
 	}
 	in := twIn(t)
-	twEnv(&in, map[string]string{EnvTrustReconcileTimeout: "750"})
+	keys := t.TempDir()
+	writeKey(t, keys, "core-trust.ed25519.1.key", aSeed, 0o400) // the Record's signing key of Trust: the freeze row appends under it
+	twEnv(&in, map[string]string{EnvTrustReconcileTimeout: "750", EnvTrustKeyDir: keys, EnvTrustKeyMaxActive: "2"})
 	without, err := wireTrustInputs(in)
 	if err != nil {
 		t.Fatal(err)

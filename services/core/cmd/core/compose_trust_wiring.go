@@ -144,7 +144,15 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	begin, facts := in.Begin, in.Facts
+	if isNilValue(begin) && isNilValue(facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
+		if b, f, err := buildRecordFacts(in, ti, inputs); err != nil {
+			return trustWired{}, err
+		} else if b != nil && f != nil {
+			begin, facts = b, f
+		}
+	}
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: begin, Facts: facts}
 	if planGiven {
 		di.PlanTextMaxBytes = int(planBound)
 	}
