@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
@@ -252,11 +253,16 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 		}
 		v = step.Params[s.Name]
 	case FromSubject:
-		// A783: the intent's resolved subject, whole, exactly as the reference the NextEpoch port requires. The core checks the shape only and names no vertical or kind (INV-14).
-		if s.Name != "" || !isResourceRef(in.Subject) {
+		// A783, A785: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`. The variable the verifier looks cases up by takes the ID PART, split by the contract's one parser
+		// (the whole reference stays for the epoch read, SubjectOf). The core checks the shape only and names no vertical or kind (INV-14).
+		if s.Name != "" {
 			return "", false, ErrBinding
 		}
-		v = in.Subject
+		_, _, id, err := contracts.ParseResourceRef(in.Subject)
+		if err != nil {
+			return "", false, ErrBinding
+		}
+		v = id
 	case FromEpoch:
 		// A740: the subject's current logical-resolution epoch, read by the caller through the NextEpoch port. It names no param; a missing, zero or negative epoch is not bound: it is never 1 by default (INV-19).
 		if s.Name != "" || in.Epoch == nil || *in.Epoch < 1 {
@@ -307,23 +313,8 @@ func SubjectOf(in Inputs) (string, error) {
 	if err != nil || !bound || v == "" {
 		return "", ErrBinding
 	}
+	if src.Kind == FromSubject {
+		return in.Subject, nil // A785: the epoch read takes the whole reference; value() has checked it is one, and bound the id part
+	}
 	return v, nil
-}
-
-// isResourceRef reports whether v has the shape `<vertical>.<kind>:<id>`: a non-empty vertical and kind joined by a dot, one colon, and a non-empty id with no colon, space or control character.
-func isResourceRef(v string) bool {
-	head, id, ok := strings.Cut(v, ":")
-	if !ok || id == "" || strings.Contains(id, ":") {
-		return false
-	}
-	vertical, kind, ok := strings.Cut(head, ".")
-	if !ok || vertical == "" || kind == "" {
-		return false
-	}
-	for _, r := range v {
-		if unicode.IsSpace(r) || unicode.IsControl(r) {
-			return false
-		}
-	}
-	return true
 }

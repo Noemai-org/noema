@@ -12,3 +12,9 @@
 ## Pre-work for the next agent
 - Exact next step: (1) `outcome/store` reads the subject of the decision's intent into `Facts.Subject` (the pack's `subject_slot`, `understanding.SubjectOf`); (2) the Architect rules on the question above; (3) `cmd/core` composes `epochport.New` as `outcomeRequestSeams.Epochs` (#1073's note, EL).
 - Do not touch: `outcome/verifier`.
+
+# Session 2026-11-29 · OUT-01 · A785 (C1, interim, relayed): the whole reference for the epoch read, the id part for the case lookup
+- What changed: `contracts.ParseResourceRef` (hand-written beside the generated `CommonV1ResourceRef`, like `ParseIntentRef`) is the one parser of `<vertical>.<kind>:<id>`; its test reads the pattern of `common.v1.json#ResourceRef` and checks the parser and the contract agree. In `outcome/request`, the SUBJECT source binds the id part (the variable the verifier's predicate and case lookup use, and the request's `TransactionRef`); `SubjectOf` still returns the whole reference for the NextEpoch port. The private `isResourceRef` is gone. The builder's import guard now lists `internal/contracts`, which its own doc comment already named. No vertical or kind word is in core.
+- Changed expectations (not weakened): `TestTheBuilderBindsTheSubjectReferenceItIsGiven` and the grant test expected the whole reference for both the epoch read and the request's subject (A783). They now expect the whole reference for the epoch read and the id part for the request (A785). The refusal cases are unchanged and stricter (the contract's own charset and 64-character id bound).
+- Red at `3895e0ef0`. Hand mutants (restored): the whole reference bound, `SubjectOf` returning the id, a colon allowed in the id, an id bound of 99: each fails a test.
+- Not done: the store reader does not yet fill `Facts.Subject`; `epochport` is not composed as `GrantRequests.Epochs` (EL).
