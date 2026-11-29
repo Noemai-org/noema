@@ -47,6 +47,8 @@ type TrustParts struct {
 	Dispatches intake.Dispatches
 	Keys       *grants.Keys
 	Service    *intake.Service
+	// Logins is the one set of per-tenant Trust logins buildTrust opened, kept so the composition shares it (the confirmation route, recovery) and never opens a second (A798).
+	Logins map[string]*pgxpool.Pool
 }
 
 // TrustAdapters are the intake ports buildTrust does not build itself (every port of intake.Ports but Dispatches, which it builds from the Record reader), the service clock
@@ -103,6 +105,7 @@ func buildTrust(ctx context.Context, env Env, records reconstruct.TenantDBs, ada
 		closer()
 		return TrustParts{}, noop, err
 	}
+	parts.Logins = loginPool
 	return parts, closer, nil
 }
 

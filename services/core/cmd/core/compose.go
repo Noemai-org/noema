@@ -381,6 +381,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = parts.Trust
+			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
+			c.TrustLogins = parts.Logins
+			if len(parts.Logins) > 0 {
+				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, cerr
+				}
+			}
 		}
 	}
 	return c, parts, closeAll, nil
