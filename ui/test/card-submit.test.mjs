@@ -61,7 +61,8 @@ test("A786: SLOT text goes to the existing conversation message route with the c
 
 test("A786: malformed text or IDs fail before any request, and a 503 is not success or automatically retried", async () => {
   let calls = 0;
-  await withServer((request, response) => { calls++; request.resume(); response.writeHead(503).end("synthetic diagnostic"); }, async (baseUrl) => {
+  const envelope = await readFile(new URL("../../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json", import.meta.url));
+  await withServer((request, response) => { calls++; request.resume(); response.writeHead(503, { "content-type": "application/json" }).end(envelope); }, async (baseUrl) => {
     const input = { baseUrl, sessionToken: bearer, conversationRef: conversation, clarificationId: "clr_SyntheticA", text: "Yesterday", requestId: cardRequestId };
     for (const bad of [{ clarificationId: "bad" }, { conversationRef: "bad" }, { text: "" }, { text: "x".repeat(2001) }, { requestId: "bad" }]) {
       assert.equal(await submitTextClarification({ ...input, ...bad }), "unavailable");
