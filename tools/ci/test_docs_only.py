@@ -22,13 +22,32 @@ GATED = {"arch-lint.yml": ["arch-lint"], "compose.yml": ["grantdrill", "compose"
 
 class Classification(unittest.TestCase):
     def test_a_docs_or_status_only_change_skips_the_heavy_jobs(self) -> None:
-        for files in (["status/ENV-04.md"], ["docs/README.md", "status/VOI-02.md"], ["README.md"], ["services/core/README.md"], ["status/new-file.txt"]):
+        for files in (["status/ENV-04.md"], ["docs/README.md", "status/VOI-02.md"], ["README.md"], ["services/core/README.md"]):
             self.assertFalse(docs_only.heavy_needed(files), files)
 
     def test_any_code_or_workflow_or_checked_markdown_runs_them(self) -> None:
         for files in (["services/core/main.go"], ["status/A.md", "Makefile"], [".github/workflows/core.yml"], ["tools/ci/check_pins.py"], ["contracts/README.md"], ["packs/fintech/README.md"],
                       ["tools/lint/README.md"], [".github/pull_request_template.md"], ["deploy/compose/README.md"], ["benchmark/README.md", "benchmark/x.py"], ["AGENTS.md", "services/model/x.py"]):
             self.assertTrue(docs_only.heavy_needed(files), files)
+
+    def test_a_status_file_that_is_not_markdown_is_code(self) -> None:  # A798
+        for files in (["status/new-file.txt"], ["status/run.sh"], ["status/A.md", "status/check.py"]):
+            self.assertTrue(docs_only.heavy_needed(files), files)
+
+    def test_the_diff_lists_a_rename_as_both_paths(self) -> None:  # A798: a code file renamed to a .md file must not look like a docs change
+        seen: list[list[str]] = []
+
+        def fake(cmd, **_kw):  # type: ignore[no-untyped-def]
+            seen.append(cmd)
+            return type("R", (), {"returncode": 0, "stdout": "services/core/main.go\ndocs/main.md\n"})()
+
+        real = docs_only.subprocess.run
+        docs_only.subprocess.run = fake  # type: ignore[assignment]
+        try:
+            docs_only.main(["docs_only.py", "pull_request", "abc"])
+        finally:
+            docs_only.subprocess.run = real  # type: ignore[assignment]
+        self.assertIn("--no-renames", seen[0])
 
     def test_nothing_known_runs_them(self) -> None:  # an empty or unreadable list is never a reason to skip
         self.assertTrue(docs_only.heavy_needed([]))

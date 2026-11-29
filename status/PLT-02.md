@@ -41,3 +41,6 @@ None sent or accepted for this task.
 - **Tests, red first:** `tools/ci/test_docs_only.py` (8 tests; run by `safeguards`) failed before the script existed. Three hand mutants are killed (a code tree dropped from the list, the event check removed, the gate removed from `arch-lint`).
 - **A770's exception to AGENT-11 and A455:** this PR's own red was seen locally, not in CI, because the runners are queued ("red not observed in CI: queue"). The local red is the failing run of `test_docs_only.py` before `docs_only.py` existed.
 - **Not claimed:** that the gated jobs report skipped on a docs-only pull request: that is shown by the first such pull request after this merges.
+
+## Session 2026-11-29 · PLT-02 · A798: #1056 fixes
+- `docs_only.py`: `git diff --name-only --no-renames` (a code file renamed to a `.md` file lists both paths, so it is not a docs change), and under `status/` only `*.md` skips the heavy jobs (any other status file is code). Tests: `status/new-file.txt` moved from the skip list to the code list (the one assertion edited, as A798 asks), plus two new tests; two hand mutants killed. Red not observed in CI (A770 queue).
