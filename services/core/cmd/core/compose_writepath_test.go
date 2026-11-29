@@ -1,0 +1,151 @@
+package main
+
+// A788 (interim, relayed; REQ-STM-001, REQ-EXE-001; INV-03, INV-12, INV-14, AGENT-16): the composition builds the Execution side per tenant and gives the Input Gateway's write runner its
+// ports. Every part that another lane still builds (the Dispatcher and the Revalidator, A707; the intent and plan sources; the Outcome verifier) is a NAMED GAP with fixed text and no
+// stand-in; the step param policy is read from the verified pack (A774). Identifiers are SYNTHETIC.
+
+import (
+	"context"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
+)
+
+func wpPack(t *testing.T) PackSource {
+	t.Helper()
+	v := tiVerified(t)
+	p, err := trustpack.LoadVerified(v.Pack, v.ActionGraphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(Env) (*trustpack.Pack, error) { return p, nil }
+}
+
+func wpIn(t *testing.T, tenants ...string) writePathIn {
+	t.Helper()
+	d, parts := sideParts(t, tenants...)
+	clk := clock.NewManual(time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC))
+	return writePathIn{Env: sideEnv(d, nil), Clock: clk, IDs: ids.New(clk, nil), Parts: parts, Keys: (&loaded{}).load, Pack: wpPack(t)}
+}
+
+func wpEnv(in writePathIn) writePathIn {
+	e := envMap{EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "1"}
+	base := in.Env
+	in.Env = Env{Getenv: func(n string) string {
+		if v := e[n]; v != "" {
+			return v
+		}
+		return base.Getenv(n)
+	}, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+	return in
+}
+
+func gapsOf(w *writePath) string { return strings.Join(w.Gaps(), "|") }
+
+// What no lane has built is named, in the order of the Execution side, and what the composition holds is not: the clock, the ids, the grant keys and the step param policy are given.
+func TestTheWritePathNamesExactlyWhatNoLaneHasBuiltYet(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || w == nil {
+		t.Fatalf("write path %v, err %v", w, err)
+	}
+	want := "execution: dispatcher missing|execution: revalidator missing|execution: intent source missing|execution: plan source missing|execution: verifier not built|execution: bindings not built"
+	if got := gapsOf(w); got != want {
+		t.Errorf("gaps %q; want %q", got, want)
+	}
+	if wp := w.Ports(Components{}); wp.Executor != nil || wp.Verifier != nil {
+		t.Errorf("write ports %+v: a part-built set must be the zero WritePorts", wp)
+	}
+}
+
+type wpDispatcher struct{}
+
+func (wpDispatcher) Dispatch(context.Context, controller.DispatchRequest) controller.TransportResult {
+	return controller.TransportResult{}
+}
+
+// With every seam given, the write ports are complete, and each tenant's Controller carries the pack's step param policy (A774), the grant keys and the dispatcher it was given.
+func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePacksPolicy(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa", "ten_bb"))
+	st := sideStub{}
+	in.Seams = writePathSeams{Dispatcher: st, Revalidator: st, Intents: st, Plans: st, Verifier: st}
+	in.Components.Ports.Trust = nil
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || w == nil {
+		t.Fatalf("write path %v, err %v", w, err)
+	}
+	if got := gapsOf(w); got != "execution: bindings not built" {
+		t.Fatalf("gaps %q; want only the Trust Bindings (no Trust port is composed in this test)", got)
+	}
+	if len(w.side.Controllers) != 2 {
+		t.Fatalf("controllers %d; want one for each tenant", len(w.side.Controllers))
+	}
+	for tenant, ctl := range w.side.Controllers {
+		got, err := ctl.StepParams.Bound("fin.cap.route_to_internal_owner")
+		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingHashed {
+			t.Errorf("%s: step params %v, %v; want the pack's two bound params, hashed", tenant, got, err)
+		}
+	}
+}
+
+// A grant key setting that is absent is the named gap; one that is present is loaded through the loader, never read here (INV-29).
+func TestTheGrantKeysComeFromTheLoaderOrAreANamedGap(t *testing.T) {
+	in := wpIn(t, "ten_aa")
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || !strings.Contains(gapsOf(w), "execution: grant keys missing") {
+		t.Fatalf("no key settings: gaps %q, err %v; want the grant keys named", gapsOf(w), err)
+	}
+	l := &loaded{}
+	in = wpEnv(wpIn(t, "ten_aa"))
+	in.Keys = l.load
+	if _, err := buildWritePath(context.Background(), in); err != nil || l.calls != 1 || l.dir != "/synthetic/grant-keys" || l.maxActive != 1 {
+		t.Errorf("loader called %d times with %q and %d, err %v; want once with the settings", l.calls, l.dir, l.maxActive, err)
+	}
+}
+
+// With no Execution parts, the whole side is the one gap "execution: not configured" and no error.
+func TestWithNoExecutionPartsTheWritePathIsTheOneGap(t *testing.T) {
+	in := wpIn(t, "ten_aa")
+	in.Parts = nil
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil || !strings.HasPrefix(gapsOf(w), "execution: not configured") {
+		t.Errorf("gaps %q, err %v; want execution: not configured first", gapsOf(w), err)
+	}
+}
+
+// The seam the Surfaces take gives the same ports the write path built.
+func TestThePortsComeFromTheWritePathAndOnlyWhenComplete(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa"))
+	st := sideStub{}
+	in.Seams = writePathSeams{Dispatcher: st, Revalidator: st, Intents: st, Plans: st, Verifier: st}
+	w, err := buildWritePath(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var _ func(Components) orchestrator.WritePorts = w.Ports
+	if wp := w.Ports(Components{}); wp.Executor != nil {
+		t.Errorf("Bindings is a gap, so the ports are incomplete and must be the zero WritePorts: %+v", wp)
+	}
+}
+
+func TestTheSurfacesSeamIsTheWritePathsUnlessSomeoneGaveOne(t *testing.T) {
+	w := &writePath{}
+	if got := surfaceSeamsWith(SurfaceSeams{}, w); got.Write == nil {
+		t.Error("no Write given: the Surfaces must take the write path's ports")
+	}
+	own := func(Components) orchestrator.WritePorts { return orchestrator.WritePorts{Journal: tenantJournal{}} }
+	got := surfaceSeamsWith(SurfaceSeams{Write: own}, w)
+	if got.Write == nil || got.Write(Components{}).Journal == nil {
+		t.Error("a Write that was given must stay")
+	}
+	if got := surfaceSeamsWith(SurfaceSeams{}, nil); got.Write != nil {
+		t.Error("no write path: no Write is invented")
+	}
+}
