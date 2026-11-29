@@ -12,7 +12,7 @@ var ErrNoClient = errors.New("bridge: the site has no client of the case system"
 
 // Site is the build site of the Execution side's two case ports (A707, interim, relayed; REQ-EXE-003, REQ-EXE-006; INV-03, INV-14). Its methods name only controller types, so
 // whoever implements it (cmd/core, over a client from the composition, which may not import adapters) never has to name an adapter. Each call gives the Dispatcher or the Revalidator
-// over the SAME client, so E7 reads and E9 writes reach one target. Red stub: not built.
+// over the SAME client, so E7 reads and E9 writes reach one target.
 type Site interface {
 	Dispatcher() (controller.Dispatcher, error)
 	Revalidator() (controller.Revalidator, error)
@@ -27,12 +27,18 @@ type CaseSite struct {
 
 var _ Site = CaseSite{}
 
-// Dispatcher implements Site. Red stub: not built.
+// Dispatcher implements Site.
 func (s CaseSite) Dispatcher() (controller.Dispatcher, error) {
-	return nil, errors.New("bridge: not built")
+	if s.Case == nil {
+		return nil, ErrNoClient
+	}
+	return CaseDispatcher{Case: s.Case, Records: s.Records}, nil
 }
 
-// Revalidator implements Site. Red stub: not built.
+// Revalidator implements Site.
 func (s CaseSite) Revalidator() (controller.Revalidator, error) {
-	return nil, errors.New("bridge: not built")
+	if s.Case == nil {
+		return nil, ErrNoClient
+	}
+	return CaseRevalidator{Case: s.Case, Records: s.Records}, nil
 }
