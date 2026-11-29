@@ -18,6 +18,7 @@ class RecordEventV3Emitter(StrEnum):
     CORE_OUTCOME = 'core-outcome'
     CORE_RECORD = 'core-record'
     CORE_EVIDENCE = 'core-evidence'
+    CORE_EXPLAINER = 'core-explainer'
     CORE_WORKFLOWS = 'core-workflows'
     MODEL_SERVICE = 'model-service'
     BENCHMARK_RUNNER = 'benchmark-runner'
