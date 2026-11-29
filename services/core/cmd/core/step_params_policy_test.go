@@ -107,3 +107,51 @@ func TestTheExecutionSideNamesAMissingPolicyAndGivesEachControllerTheOneItWasGiv
 		}
 	}
 }
+
+// A798 (interim; the Architect on #1064; REQ-EXE-006, AGENT-13): two bindings for one capability are refused (the pack's own check `bound twice` is the first line; this is the second, so a
+// pack that skipped it cannot have the later binding silently replace the earlier one's disclosures). A param a binding's disclosure does not list stays HASHED. Every value is SYNTHETIC.
+func withDuplicateBinding(t *testing.T, pack []byte, capability string) []byte {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal(pack, &doc); err != nil {
+		t.Fatal(err)
+	}
+	bindings := doc["outcome_bindings"].([]any)
+	for _, b := range bindings {
+		if m := b.(map[string]any); m["capability_id"] == capability {
+			doc["outcome_bindings"] = append(bindings, b)
+			break
+		}
+	}
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestTwoBindingsForOneCapabilityGiveNoPolicy(t *testing.T) {
+	v := tiVerified(t)
+	for _, capability := range []string{
+		"fin.cap.route_to_internal_owner", // binds plan params
+		"fin.cap.log_complaint_reference", // binds SUBJECT and EPOCH only: no plan param, still one binding too many
+		"fin.cap.record_investigation_evidence",
+	} {
+		if p, err := stepParamPolicyFromPack(withDuplicateBinding(t, v.Pack, capability)); err == nil || p != nil {
+			t.Errorf("%s bound twice: %v, %v; want an error and no policy", capability, p, err)
+		}
+	}
+}
+
+func TestAParamTheDisclosureDoesNotListStaysHashedWhateverElseIsListed(t *testing.T) {
+	v := tiVerified(t)
+	const cap = "fin.cap.record_investigation_evidence"
+	p, err := stepParamPolicyFromPack(withDisclosure(t, v.Pack, cap, map[string]any{"payload": "VERBATIM"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Bound(cap)
+	if err != nil || got["payload"] != controller.HandlingVerbatim || got["case_id"] != controller.HandlingHashed {
+		t.Errorf("bound %v, %v; want payload VERBATIM (listed) and case_id HASHED (the default)", got, err)
+	}
+}
