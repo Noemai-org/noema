@@ -1,9 +1,9 @@
 package request_test
 
-// A783 (interim, relayed; REQ-VER-001, REQ-OUT-001; INV-04, INV-12, INV-14, INV-19): the SUBJECT source of an outcome binding. The pack's `subject_resource: SUBJECT` takes the intent's
-// resolved subject exactly as its reference `<vertical>.<kind>:<id>`, supplied by the reader, so that the same value is the verifier's subject variable and the subject the NextEpoch port
-// is asked about (the port refuses anything that is not that reference, so a bare id would refuse every EPOCH request). The core checks only the shape of the reference and holds no vertical
-// or kind word. A subject the reader did not find, or that is not a reference, is ErrBinding and nothing is read. All data is SYNTHETIC.
+// A783 and A785 (interim, relayed; REQ-VER-001, REQ-OUT-001; INV-04, INV-12, INV-14, INV-19): the SUBJECT source of an outcome binding. The pack's `subject_resource: SUBJECT` takes the
+// intent's resolved subject as its reference `<vertical>.<kind>:<id>`, supplied by the reader. A785: the NextEpoch port is asked about the WHOLE reference (it refuses anything else),
+// while the request's subject variable and transaction reference, which the verifier looks cases up by, are the ID PART of it, split by the contract's one parser
+// (contracts.ParseResourceRef). The core holds no vertical or kind word. A subject the reader did not find, or that is not a reference, is ErrBinding and nothing is read. All data is SYNTHETIC.
 
 import (
 	"errors"
@@ -12,7 +12,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/request"
 )
 
-const subjectRef = "syn.thing:TX1"
+const (
+	subjectRef = "syn.thing:TX1"
+	subjectID  = "TX1" // the id part of subjectRef: what the case lookup is keyed by
+)
 
 func withSubjectBinding(in request.Inputs) request.Inputs {
 	b := map[string]request.Source{}
@@ -25,10 +28,11 @@ func withSubjectBinding(in request.Inputs) request.Inputs {
 	return in
 }
 
-func TestTheBuilderBindsTheSubjectReferenceItIsGiven(t *testing.T) {
+// A785: the variable and the transaction reference are the id part; the whole reference is not bound.
+func TestTheBuilderBindsTheIDPartOfTheSubjectReferenceItIsGiven(t *testing.T) {
 	r := build(t, withSubjectBinding(good()))
-	if r.Bindings["subject_resource"] != subjectRef || r.TransactionRef != subjectRef {
-		t.Errorf("subject_resource = %q, transaction ref = %q; want the reference %q for both", r.Bindings["subject_resource"], r.TransactionRef, subjectRef)
+	if r.Bindings["subject_resource"] != subjectID || r.TransactionRef != subjectID {
+		t.Errorf("subject_resource = %q, transaction ref = %q; want the id part %q for both", r.Bindings["subject_resource"], r.TransactionRef, subjectID)
 	}
 }
 
@@ -67,8 +71,8 @@ func subjectRig(n int) (*rig, *epochsFake) {
 	return r, e
 }
 
-// The whole reference is what the port is asked about, and the same value is the request's subject: one value for both.
-func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesThePortTheWholeReference(t *testing.T) {
+// A785: the whole reference is what the port is asked about, and the id part of that same reference is the request's subject: one reference, two parts of it.
+func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesThePortTheWholeReferenceAndTheRequestTheID(t *testing.T) {
 	r, e := subjectRig(4)
 	got, err := epochCall(r, e)
 	if err != nil {
@@ -77,8 +81,8 @@ func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesThePortTheWholeReference(t *
 	if e.calls != 1 || e.subjectRef != subjectRef || e.tenant != tenant || e.principal != princ {
 		t.Errorf("port asked %d times as (%q, %q) for %q; want once as (%q, %q) for %q", e.calls, e.tenant, e.principal, e.subjectRef, tenant, princ, subjectRef)
 	}
-	if got.Bindings["subject_resource"] != subjectRef || got.Bindings["subject_epoch"] != "4" || got.TransactionRef != subjectRef {
-		t.Errorf("bindings %v, transaction ref %q; want the reference %q and epoch 4", got.Bindings, got.TransactionRef, subjectRef)
+	if got.Bindings["subject_resource"] != subjectID || got.Bindings["subject_epoch"] != "4" || got.TransactionRef != subjectID {
+		t.Errorf("bindings %v, transaction ref %q; want the id part %q and epoch 4", got.Bindings, got.TransactionRef, subjectID)
 	}
 }
 

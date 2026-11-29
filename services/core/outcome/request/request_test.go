@@ -270,7 +270,8 @@ func TestAnIncompleteDefinitionOrIdentifierIsRefused(t *testing.T) {
 func TestTheBuilderImportsNoPowerAndNoIO(t *testing.T) {
 	allowed := map[string]bool{
 		"errors": true, "fmt": true, "sort": true, "strings": true, "unicode": true,
-		"github.com/Noemai-org/noema/services/core/outcome/verifier": true,
+		"github.com/Noemai-org/noema/services/core/outcome/verifier":   true,
+		"github.com/Noemai-org/noema/services/core/internal/contracts": true, // the contracts are on the doc comment's own list (A785: the one resource-reference parser)
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
