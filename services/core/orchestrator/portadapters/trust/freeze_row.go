@@ -7,9 +7,12 @@ package trustport
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5"
 
@@ -22,6 +25,21 @@ const (
 	eventSet      = "CONTRADICTION_FREEZE_SET"
 	eventCleared  = "CONTRADICTION_FREEZE_CLEARED"
 )
+
+// recordRefRe is the Record's own shape of an object reference (record/chain: `<prefix>_<id>`). A target is a resource reference (`<vertical>.<kind>:<id>`, what a plan step names) and has
+// another shape, so the Record cannot hold it as the row's object reference.
+var recordRefRe = regexp.MustCompile(`^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`)
+
+// freezeObjectRef is the object reference of the freeze rows of a target (A783). A target that already has the Record's shape is its own reference; any other, such as a step's resource
+// reference, is `frz_` and the first 32 hex digits of the SHA-256 of the target. The same target always gives the same reference, so a step's target string and the target a freeze was
+// recorded for meet at one reference; the payload's `target_ref` keeps the target itself and is checked against it on every read (A756), so a collision cannot freeze or clear another target.
+func freezeObjectRef(target string) string {
+	if recordRefRe.MatchString(target) {
+		return target
+	}
+	sum := sha256.Sum256([]byte(target))
+	return "frz_" + hex.EncodeToString(sum[:])[:32]
+}
 
 // ErrFreezeConfig is returned by the freeze row when it is not wired.
 var ErrFreezeConfig = errors.New("trustport: the freeze row needs a transaction source, a reader and an appender")
@@ -90,7 +108,7 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 	var set chain.Row
 	cause := reconcile.CauseContradiction
 	for _, r := range rows {
-		if r.ObjectRef != target || (r.EventType != eventSet && r.EventType != eventCleared) {
+		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
@@ -155,7 +173,7 @@ func (f *FreezeRow) RecordFreezeSet(ctx context.Context, s reconcile.FreezeSet) 
 	if !cause.Valid() {
 		return ErrFreezeCause
 	}
-	return f.append(ctx, s.TenantID, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: s.Target,
+	return f.append(ctx, s.TenantID, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: freezeObjectRef(s.Target),
 		Payload: map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
 }
 
@@ -224,7 +242,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	default:
 		return ErrClearingDecision // a lift that skipped NewFreezeCleared and names neither kind lifts nothing (Codex on #1035)
 	}
-	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: c.Target,
+	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
 		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
@@ -238,7 +256,7 @@ func (f *FreezeRow) clearByOperator(ctx context.Context, tx pgx.Tx, c reconcile.
 	if cause != reconcile.CauseReversal || !reconcile.OperatorName(c.Operator) || c.FreezeRow == "" || c.FreezeRow != set.EventID || c.DecisionID != "" {
 		return ErrClearingDecision
 	}
-	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: set.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: c.Target,
+	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: set.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
 		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "operator_id": c.Operator, "freeze_row": c.FreezeRow}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
