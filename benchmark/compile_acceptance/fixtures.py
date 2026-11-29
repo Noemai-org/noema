@@ -136,11 +136,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     red.add_argument("src", type=Path)
     red.add_argument("dst", type=Path)
     red.add_argument("--head-sha", required=True)
+    art = sub.add_parser("reduce-artifact")
+    art.add_argument("artifact", type=Path)
+    art.add_argument("--github-run-id", required=True)
+    art.add_argument("--head-sha", required=True)
+    art.add_argument("--dst-root", type=Path, required=True)
     chk = sub.add_parser("check")
     chk.add_argument("directory", type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.command == "reduce":
+        if args.command == "reduce-artifact":
+            print("not implemented")
+        elif args.command == "reduce":
             reduce_run(args.src, args.dst, head_sha=args.head_sha)
             print(f"reduced {args.src} into {args.dst}")
         else:
