@@ -171,3 +171,40 @@ func TestTheOptionsLifeRunsFromTheirIssueAndNotFromTheLastActivity(t *testing.T)
 		t.Errorf("at the options' 10 minutes: %q, %v; want ExpireOptions", got, err)
 	}
 }
+
+// A798 (the Architect, 29 Nov 2026; interim, relayed): zero options issued must not error. An investigation that waits with no clarification options open (the question is not an option
+// list, or none was issued) has no options to expire, and dormancy still evaluates from the last activity.
+func TestAWaitingInvestigationWithNoOptionsIssuedGoesDormantFromItsLastActivity(t *testing.T) {
+	in := lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0}
+	c := cfg(t)
+	for _, tc := range []struct {
+		after time.Duration
+		want  lapse.Action
+	}{{optionsTTL, lapse.None}, {dormant - time.Nanosecond, lapse.None}, {dormant, lapse.GoDormant}, {dormant + time.Hour, lapse.GoDormant}} {
+		got, err := c.Next(in, t0.Add(tc.after))
+		if err != nil || got != tc.want {
+			t.Errorf("after %v: %q, %v; want %q and no error", tc.after, got, err, tc.want)
+		}
+	}
+}
+
+func TestNoOptionsIssuedMeansNoOptionsToExpireWhateverTheExpiredFlagSays(t *testing.T) {
+	for _, expired := range []bool{false, true} {
+		in := lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsExpired: expired}
+		if got, err := cfg(t).Next(in, t0.Add(dormant-time.Second)); err != nil || got == lapse.ExpireOptions {
+			t.Errorf("expired=%v: %q, %v; want nothing to expire", expired, got, err)
+		}
+	}
+}
+
+func TestADormancyStillNeedsALastActivityNotAfterNow(t *testing.T) {
+	c := cfg(t)
+	for name, in := range map[string]lapse.Investigation{
+		"no activity time, no options": {State: "AWAITING_CLARIFICATION"},
+		"activity in the future":       {State: "AWAITING_CLARIFICATION", LastActivity: t0.Add(time.Hour)},
+	} {
+		if got, err := c.Next(in, t0); !errors.Is(err, lapse.ErrFacts) || got != lapse.None {
+			t.Errorf("%s: %q, %v; want ErrFacts and no action", name, got, err)
+		}
+	}
+}
