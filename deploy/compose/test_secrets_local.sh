@@ -91,4 +91,15 @@ done
 [ ! -e "$rel/certs/ca.key" ] || fail "a relative directory: the CA's private key was left behind"
 [ -z "$(find "$rel" -name 'ca.key' -o -name '.work.*' | head -n 1)" ] || fail "a relative directory: a work area or a CA key remains"
 rm -rf "$rel"
+# A799: the policy publisher's login secrets are made only when asked, one file per tenant, and kept on a second run; the folder always exists (postgres mounts it).
+pw_work="$(mktemp -d)"; cp "$here/secrets_local.sh" "$here/tls_local.sh" "$pw_work/"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" sh secrets_local.sh >/dev/null ) || fail "publisher: the script failed without the setting"
+[ -d "$pw_work/secrets/policy_publisher_logins" ] && [ -z "$(ls "$pw_work/secrets/policy_publisher_logins")" ] || fail "publisher: files were made without NOEMA_POLICY_PUBLISHER, or the folder is missing"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null ) || fail "publisher: the script failed with the setting"
+[ "$(ls "$pw_work/secrets/policy_publisher_logins" | tr '\n' ' ')" = "ten_aa ten_bb " ] || fail "publisher: one secret per tenant was not made"
+[ "$(cat "$pw_work"/secrets/policy_publisher_logins/ten_aa "$pw_work"/secrets/policy_publisher_logins/ten_bb "$pw_work"/secrets/noema_tenant_login_password | sort -u | wc -l)" = "3" ] || fail "publisher: two of its secrets, or one and the tenant password, are equal"
+first="$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")"
+( cd "$pw_work" && NOEMA_TENANTS="ten_aa ten_bb" NOEMA_POLICY_PUBLISHER=1 sh secrets_local.sh >/dev/null )
+[ "$(cat "$pw_work/secrets/policy_publisher_logins/ten_aa")" = "$first" ] || fail "publisher: an existing secret was replaced"
+rm -rf "$pw_work"
 echo "secrets_local.sh: ok"

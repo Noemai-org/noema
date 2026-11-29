@@ -398,6 +398,7 @@ services:
       PGPASSFILE: /tmp/pgpass
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
       NOEMA_EMITTERS: "${NOEMA_EMITTERS:-core-edge}"
+      NOEMA_POLICY_PUBLISHER: "${NOEMA_POLICY_PUBLISHER:-}"
     secrets: [migrator_password_file]
     depends_on:
       tenants-create:

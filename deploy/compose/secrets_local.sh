@@ -96,5 +96,18 @@ for tenant in ${NOEMA_TENANTS:-}; do
   done
 done
 
+# The bench policy publisher's login secrets (A799): one file per tenant, only when NOEMA_POLICY_PUBLISHER is set. Missing files are made with a random value; existing files are kept.
+mkdir -p "$dir/policy_publisher_logins"
+chmod 755 "$dir/policy_publisher_logins"
+if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    f="$dir/policy_publisher_logins/${tenant}"
+    if [ ! -s "$f" ]; then
+      python3 -c 'import secrets; print(secrets.token_hex(24))' > "$f"
+    fi
+    chmod 644 "$f"
+  done
+fi
+
 # The local mTLS material between the core and the model service (noema#555): a throwaway CA, the model's server certificate and the core's client certificate. Kept if complete.
 sh "$here/tls_local.sh"

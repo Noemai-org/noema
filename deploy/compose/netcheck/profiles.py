@@ -128,6 +128,8 @@ NETWORKS = {
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
     "ops-dsn-init": set(),
+    "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
+    "policy-publisher-dsn-init": set(),
     "ops-keys-init": set(),
     "evil-provider": {"provider_egress"},
     "mock-case-credentials": set(),
@@ -146,7 +148,7 @@ NETWORKS = {
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
-SIDECARS = {"ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+SIDECARS = {"policy-publisher-dsn-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider"}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
@@ -270,7 +272,7 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} holds a secret; it reads files only (A527, INV-29)")
     if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
         bad.append(f"{profile}: {name} carries a credential variable; a password is read from a file (A527, A536, INV-29)")
-    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH))):
+    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH, "policy-publisher"))):
         mounts = [v for v in vols if v.get("source") == volume]
         if mounts and name not in (writer,) + readers:
             bad.append(f"{profile}: {name} mounts the {volume} volume; only {writer} (writes) and {', '.join(readers)} (read-only) may (INV-29, A527)")
@@ -348,7 +350,7 @@ def oneshot_problems(profile, name, svc, held, vols):
         if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or svc.get("cap_add") or not svc.get("read_only"):
             bad.append(f"{profile}: {name} must drop ALL capabilities, add none and have a read-only root filesystem (A353)")
         fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"])
-        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS"} if name == TENANTS_PROVISION else set())
+        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
         if not isinstance(env, dict) or set(env) != set(fixed) | extra or any(str(env.get(k)) != v for k, v in fixed.items()):
             bad.append(f"{profile}: {name}'s environment must be exactly {sorted(set(fixed) | extra)} with {fixed}: the login, the host and the password FILE, never a password (A527, A353)")
         deps = svc.get("depends_on") or {}
@@ -478,6 +480,14 @@ BENCH_OVERLAYS = ("bench-model.yml", "bench-stack.yml")
 OPS_OVERLAY = "bench-ops.yml"  # A775: the optional ops listener and its admin-login one-shot; checked as the bench stack with this overlay
 OPS_SERVICES = {"ops", "ops-dsn-init", "ops-keys-init"}
 OPS_VOLUME = "ops_admin_emitter_dsns"
+PUB_OVERLAY = "bench-policy-publisher.yml"  # A796, A799: the optional bench policy publisher and the one-shot that writes its login
+PUB_SERVICES = {"policy-publisher", "policy-publisher-dsn-init"}
+PUB_VOLUME = "policy_publisher_dsns"
+PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/packs",
+           "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/core-trust-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
+           "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
+           "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash come from the caller; the limits are PROPOSED, not ruled
+PUB_DUMMY_PACK = {"NOEMA_BENCH_POLICY_PACK_FILE": "pack32.json", "NOEMA_BENCH_POLICY_PACK_SHA256": "a" * 64}  # static checks only; no real pack hash is invented
 BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000", "NOEMA_BENCH_GID": "1000", "NOEMA_BENCH_MAX_BODY_BYTES": "1024"}
 
 
@@ -496,14 +506,16 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
     if with_ops:
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
+    if with_publisher:
+        files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
     cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile, "config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {})} if profile == "bench" else None)
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **(PUB_DUMMY_PACK if with_publisher else {})} if profile == "bench" else None)
     if out.returncode != 0:
         raise SystemExit(f"docker compose config failed for profile {profile}: {out.stderr.strip()[:300]}")
     return json.loads(out.stdout)
@@ -513,10 +525,14 @@ def have_ops(cfg):
     return bool(set(cfg["services"]) & OPS_SERVICES)
 
 
+def have_publisher(cfg):
+    return bool(set(cfg["services"]) & PUB_SERVICES)
+
+
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set())
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
     for name in sorted(have - want):
@@ -544,7 +560,7 @@ def check(cfg, profile):
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
             bad.append(f"{profile}: the model's uvicorn must run with --no-access-log (its access log carries the client port, a digit run the leak scan would report)")
         for flag in ("privileged", "cap_add", "devices"):
-            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
+            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "policy-publisher-dsn-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
                 bad.append(f"{profile}: {name} sets {flag}")
         for flag in ("pid", "ipc", "userns_mode"):
             if svc.get(flag) == "host":
@@ -810,6 +826,38 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-dsn-init mounts {targets}; it must mount the script and the emitter secrets read-only and the ops volume writable, nothing else")
             if sorted(svc.get("cap_add") or []) != ["CHOWN", "FOWNER", "SETGID", "SETUID"] or sorted(svc.get("cap_drop") or []) != ["ALL"]:
                 bad.append(f"{profile}: ops-dsn-init keeps a different set of capabilities than CHOWN, FOWNER, SETUID and SETGID")
+        # A796, A799: the bench policy publisher (the bench-policy-publisher.yml overlay). It holds its own login's DSN, the core-trust keys and the packs, each read-only, runs as the core's unprivileged user with
+        # nothing writable and no capability, publishes no port and holds no Compose secret. `policy-publisher-dsn-init` writes its volume from its own secret folder and holds nothing else.
+        if name == "policy-publisher":
+            env = dict(svc.get("environment") or {})
+            pack_file, pack_sha = env.pop("NOEMA_POLICY_PUBLISHER_PACK_FILE", None), env.pop("NOEMA_POLICY_PUBLISHER_PACK_SHA256", None)
+            if env != PUB_ENV or not pack_file or not re.fullmatch(r"[0-9a-f]{64}", str(pack_sha)):
+                bad.append(f"{profile}: policy-publisher must set exactly {sorted(PUB_ENV) + ['NOEMA_POLICY_PUBLISHER_PACK_FILE', 'NOEMA_POLICY_PUBLISHER_PACK_SHA256']}: the one document fin.pol@3.2, a pack file pinned by a 64-hex hash, and the proposed limits (A796, A799)")
+            vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
+            got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in vols)
+            if got != sorted([("/run/packs", True, "packs"), ("/run/policy-publisher-dsn", True, PUB_VOLUME), ("/run/core-trust-keys", True, "core_trust_keys")]):
+                bad.append(f"{profile}: policy-publisher mounts {got}; it must mount exactly the packs, its own login volume and the core-trust keys, each read-only (A799)")
+            if svc.get("secrets") or svc.get("ports"):
+                bad.append(f"{profile}: policy-publisher holds a Compose secret or publishes a port; it does neither (A799)")
+            if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add") or list(svc.get("entrypoint") or []) != ["/usr/local/bin/policypublisher"]:
+                bad.append(f"{profile}: policy-publisher must run /usr/local/bin/policypublisher as 65532:65532 with a read-only root and every capability dropped")
+            for step in ("policy-publisher-dsn-init", "tenant-init", "policy-publish"):
+                if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
+                    bad.append(f"{profile}: policy-publisher must wait for {step} to complete successfully, or it starts without its login, its tenant or the active policy")
+        if name == "policy-publisher-dsn-init":
+            if str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")) != "policy_publisher:/out/policy-publisher" or svc.get("secrets"):
+                bad.append(f"{profile}: policy-publisher-dsn-init must run the policy_publisher job only and hold no Compose secret (A799)")
+            targets = sorted((str(v.get("target")), bool(v.get("read_only"))) for v in (svc.get("volumes") or []) if isinstance(v, dict))
+            if targets != sorted([("/init/init.py", True), ("/out/policy-publisher", False), ("/run/policy_publisher_logins", True)]):
+                bad.append(f"{profile}: policy-publisher-dsn-init mounts {targets}; it must mount the script and the publisher's secrets read-only and its own volume writable, nothing else")
+            if sorted(svc.get("cap_add") or []) != ["CHOWN", "FOWNER", "SETGID", "SETUID"] or sorted(svc.get("cap_drop") or []) != ["ALL"]:
+                bad.append(f"{profile}: policy-publisher-dsn-init keeps a different set of capabilities than CHOWN, FOWNER, SETUID and SETGID")
+        if name not in ("policy-publisher", "policy-publisher-dsn-init") and any(isinstance(v, dict) and v.get("source") == PUB_VOLUME for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the policy publisher's login volume; only policy-publisher (read-only) and its one-shot may (A799, INV-29)")
+        if name not in ("postgres", "policy-publisher-dsn-init") and any(str(v.get("source", "")).rstrip("/").endswith("policy_publisher_logins") for v in (svc.get("volumes") or []) if isinstance(v, dict)):
+            bad.append(f"{profile}: {name} mounts the policy publisher's login secrets; only postgres and its one-shot may (A799, INV-29)")
+        if name not in ("policy-publisher-dsn-init",) and "policy_publisher:" in str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "") if isinstance(svc.get("environment"), dict) else ""):
+            bad.append(f"{profile}: {name} runs the policy_publisher DSN job; only policy-publisher-dsn-init may (A799)")
         if name == "ops-keys-init":
             if str((svc.get("environment") or {}).get("CORE_KEYS_FILES", "")) != "core_admin_ed25519_seed_1=/out/admin/admin.ed25519.1.key" or [x if isinstance(x, str) else x.get("source") for x in (svc.get("secrets") or [])] != ["core_admin_ed25519_seed_1"]:
                 bad.append(f"{profile}: ops-keys-init must turn the admin seed, and only that secret, into admin.ed25519.1.key (A775)")
@@ -945,6 +993,31 @@ def self_test(configs):
         "the core mounts the admin login volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_admin_emitter_dsns", "target": "/run/x", "read_only": True})),
         "trust-dsn-init runs the admin job": ("bench+ops", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": "trust_rw:/out/trust admin:/out/edge"})),
         "ops loses its sibling": ("bench+ops", lambda c: c["services"].pop("ops-dsn-init")),
+        "the publisher loses its pinned hash": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].pop("NOEMA_POLICY_PUBLISHER_PACK_SHA256")),
+        "the publisher's hash is not a hash": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_PACK_SHA256": "latest"})),
+        "the publisher approves another document": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.1"})),
+        "the publisher publishes for another tenant": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_TENANT": "ten_other"})),
+        "the publisher changes its run bound": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "3600000"})),
+        "the publisher names an extra setting": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_X": "1"})),
+        "the publisher mounts its login volume writable": ("bench+publisher", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publisher"]["volumes"] if v.get("target") == "/run/policy-publisher-dsn"]),
+        "the publisher mounts the packs writable": ("bench+publisher", lambda c: [v.update({"read_only": False}) for v in c["services"]["policy-publisher"]["volumes"] if v.get("target") == "/run/packs"]),
+        "the publisher mounts the trust DSN volume": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["volumes"].append({"type": "volume", "source": "trust_dsns", "target": "/run/x", "read_only": True})),
+        "the publisher holds a Compose secret": ("bench+publisher", lambda c: c["services"]["policy-publisher"].update({"secrets": [{"source": "noema_tenant_login_password"}]})),
+        "the publisher publishes a port": ("bench+publisher", lambda c: c["services"]["policy-publisher"].update({"ports": [{"host_ip": "127.0.0.1", "published": "8444"}]})),
+        "the publisher joins the oracle network": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["networks"].update({"bench_net": None})),
+        "the publisher runs as root": ("bench+publisher", lambda c: c["services"]["policy-publisher"].update({"user": "0:0"})),
+        "the publisher keeps its capabilities": ("bench+publisher", lambda c: c["services"]["policy-publisher"].pop("cap_drop")),
+        "the publisher writes its root": ("bench+publisher", lambda c: c["services"]["policy-publisher"].update({"read_only": False})),
+        "the publisher starts before its login is written": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["depends_on"].pop("policy-publisher-dsn-init")),
+        "the publisher starts before the active policy exists": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["depends_on"].pop("policy-publish")),
+        "the core mounts the publisher's login volume": ("bench+publisher", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "policy_publisher_dsns", "target": "/run/x", "read_only": True})),
+        "the core mounts the publisher's login secrets": ("bench+publisher", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/policy_publisher_logins", "target": "/run/x", "read_only": True})),
+        "the publisher's one-shot also runs the trust job": ("bench+publisher", lambda c: c["services"]["policy-publisher-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": "policy_publisher:/out/policy-publisher trust_rw:/out/x"})),
+        "the publisher's one-shot holds the shared tenant password": ("bench+publisher", lambda c: c["services"]["policy-publisher-dsn-init"].update({"secrets": [{"source": "noema_tenant_login_password"}]})),
+        "the publisher's one-shot gains a network": ("bench+publisher", lambda c: c["services"]["policy-publisher-dsn-init"].update({"network_mode": "bridge"})),
+        "the publisher's one-shot mounts the emitter secrets": ("bench+publisher", lambda c: c["services"]["policy-publisher-dsn-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/emitter_logins", "target": "/run/emitter_logins", "read_only": True})),
+        "trust-dsn-init runs the publisher job": ("bench+publisher", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": "trust_rw:/out/trust policy_publisher:/out/edge"})),
+        "the publisher loses its one-shot": ("bench+publisher", lambda c: c["services"].pop("policy-publisher-dsn-init")),
         "ops loses its switch timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_SWITCH_TIMEOUT_MS")),
         "ops header timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_HEADER_TIMEOUT_MS": "60000"})),
         "ops read timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_READ_TIMEOUT_MS": "0"})),
@@ -1290,11 +1363,15 @@ def main():
     # The bench stack with the optional Intron key overlay (A377 to A379): the same rules, and the key mount is the model's alone.
     configs["bench+intron"] = resolved("bench", with_intron=True)
     configs["bench+ops"] = resolved("bench", with_ops=True)
+    configs["bench+publisher"] = resolved("bench", with_publisher=True)
     found = check(configs["bench+intron"], "bench") + intron_overlay_text_problems((COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8"))
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional Intron key overlay")
     failures += found
     found = check(configs["bench+ops"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional ops listener overlay (A775)")
+    failures += found
+    found = check(configs["bench+publisher"], "bench")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the optional bench policy publisher overlay (A796, A799)")
     failures += found
     # The names the core reads are the Env... constants of its model client (noema#563). When that file is in this tree the two lists must be the same set, so the Compose file and the
     # code cannot drift apart again; on a tree without it (before noema#563 merges) only the Compose side is checked, and this line says so.
