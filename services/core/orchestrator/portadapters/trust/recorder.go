@@ -98,7 +98,9 @@ type RecorderConfig struct {
 	Entropy        io.Reader
 	GrantLifetime  time.Duration
 	RecordLifetime time.Duration
-	Escalation     recorder.EscalationSet
+	// ConfirmationTTLCeiling is the pack's `confirmation_ttl_ceiling_ms` as a duration (A561, A724). Zero: the Writer writes no CONFIRM request (fail closed).
+	ConfirmationTTLCeiling time.Duration
+	Escalation             recorder.EscalationSet
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
@@ -127,7 +129,7 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime}
+	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling}
 	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 
@@ -207,9 +209,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	// A663, A581, A590 (interim, relayed): an ESCALATE whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
 	// turn and the verified principal; the facts are not asked. Only such an ESCALATE names a turn, and it must (a well-formed one), or nothing is opened.
-	early := r.Decision.Outcome() == decide.Escalate && !r.Decision.HasCompleteBasis()
+	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject) && !r.Decision.HasCompleteBasis()
 	if r.TurnID != "" && !early || early && !recTurnRe.MatchString(r.TurnID) {
-		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE names a turn, and it names a well-formed one", ErrRecordRequest)
+		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE or REJECT names a turn, and it names a well-formed one", ErrRecordRequest)
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,

@@ -10,7 +10,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
-	"github.com/Noemai-org/noema/services/core/platform/ids"
+	idgen "github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
@@ -55,7 +55,7 @@ func mapConfirmationError(err error) error {
 }
 
 // buildConfirmations builds the route's config. Without the bound, the logins or the appender it is a named gap; a bound that is present and invalid is the error (no value in it).
-func buildConfirmations(env Env, clk clock.Clock, gen *ids.Generator, logins map[string]*pgxpool.Pool, app *chain.Appender, log *slog.Logger) (*confirmationRouteConfig, string, error) {
+func buildConfirmations(env Env, clk clock.Clock, gen *idgen.Generator, logins map[string]*pgxpool.Pool, app *chain.Appender, log *slog.Logger) (*confirmationRouteConfig, string, error) {
 	if env.Getenv(EnvConfirmationTimeout) == "" {
 		return nil, "confirmations: " + EnvConfirmationTimeout + " missing", nil
 	}
@@ -71,4 +71,27 @@ func buildConfirmations(env Env, clk clock.Clock, gen *ids.Generator, logins map
 		stores[tenant] = trustpg2.Requests{Pool: pool, IDs: gen, Events: trustpg2.RecordEvents{Appender: app}}
 	}
 	return &confirmationRouteConfig{Requests: stores, Answers: stores, Clock: clk, Timeout: timeout, Logger: log}, "", nil
+}
+
+// buildConfirmationRoute sets Components.Confirmations over the tenants' Trust logins and the core-trust appender, on whichever path builds Trust. Without the appender key, the bound or the
+// logins the route is not built and /readyz names it; an invalid setting is the error. It sets nothing when the route is already set.
+func buildConfirmationRoute(env Env, clk clock.Clock, ids chain.IDSource, logins map[string]*pgxpool.Pool, logger *slog.Logger, c *Components) error {
+	gen, ok := ids.(*idgen.Generator)
+	if !ok || c.Confirmations != nil {
+		return nil
+	}
+	var app *chain.Appender
+	ring, _, err := decisionSigningRing(env)
+	if err != nil {
+		return err
+	}
+	if ring != nil {
+		app = &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	}
+	cfg, _, err := buildConfirmations(env, clk, gen, logins, app, logger)
+	if err != nil {
+		return err
+	}
+	c.Confirmations = cfg
+	return nil
 }

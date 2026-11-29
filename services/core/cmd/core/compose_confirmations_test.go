@@ -59,3 +59,19 @@ func TestTheStoresErrorsMapToTheRoutes(t *testing.T) {
 	}
 	_ = confirm.StoredRequest{}
 }
+
+// A798 (A341): the confirmation route is built on the healthy path too, where every Trust adapter is built and there is no UnbuiltAdaptersError, and on the path that still names gaps.
+func TestTheConfirmationRouteIsBuiltWhenTrustIsFullyBuilt(t *testing.T) {
+	keys := t.TempDir()
+	writeKey(t, keys, "core-trust.ed25519.1.key", aSeed, 0o400)
+	e := mcEnv(t)
+	e[EnvTrustKeyDir], e[EnvTrustKeyMaxActive], e[EnvConfirmationTimeout] = keys, "2", "1000"
+	c, _, closer, err := mcBuild(t, e, mcDeps(&loaded{}, &mcCalls{}))
+	if err != nil {
+		t.Fatalf("the process must start: %v", err)
+	}
+	defer closer()
+	if c.Confirmations == nil {
+		t.Error("the confirmation route is not built on the healthy path")
+	}
+}
