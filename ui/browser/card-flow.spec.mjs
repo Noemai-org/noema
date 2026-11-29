@@ -11,9 +11,14 @@ const script = (await build({ stdin: { contents: `
   import { createElement } from 'react';
   import { createRoot } from 'react-dom/client';
   import { CardFlow } from './src/card-flow.ts';
-  import { submitClarification, submitConfirmation } from './src/card-submit.ts';
+  import { SlotCard } from './src/slot-card.ts';
+  import { submitClarification, submitConfirmation, submitTextClarification } from './src/card-submit.ts';
   import { readEventStream } from './src/sse-reader.ts';
   const root = createRoot(document.getElementById('app'));
+  window.presentSlot = async () => {
+    const card = await (await fetch('/slot')).json();
+    root.render(createElement(SlotCard, { card, onAnswer: (clarificationId, text, requestId) => submitTextClarification({ baseUrl: location.origin, sessionToken: 'synthetic-session', conversationRef: 'inv_SyntheticA', clarificationId, text, requestId }) }));
+  };
   window.present = async type => {
     const stream = await fetch('/event/' + type);
     await readEventStream(stream, event => {
@@ -47,9 +52,11 @@ test.beforeAll(async () => {
   if (!address) throw new Error("Local test interface unavailable");
   const clarification = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/clarification.json", "utf8"));
   const confirmation = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/confirmation.json", "utf8"));
+  const slot = await readFile("../contracts/fixtures/valid/clarification/slot_with_question_text.json");
   const unavailable = await readFile("../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json");
   server = createServer(async (req, res) => {
     if (req.url === "/") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><div id="app"></div><script src="/bundle.js"></script>');
+    if (req.url === "/slot") return res.writeHead(200, { "content-type": "application/json" }).end(slot);
     if (req.url === "/bundle.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(script);
     if (req.url === "/event/clarification" || req.url === "/event/confirmation") {
       const event = req.url.endsWith("clarification") ? clarification : confirmation;
@@ -100,4 +107,19 @@ test("A783: core-shaped confirmation submits its ID and shows fixed expired text
   expect(requests).toHaveLength(1);
   expect(requests[0]).toEqual({ path: "/v1/confirmations/cfr_01J9X3C6D7", body: { request_id: "cfr_01J9X3C6D7", response: "ACCEPT" } });
   await expect(page.getByText("synthetic server detail")).toHaveCount(0);
+});
+
+
+test("A792: SLOT submits core ID and text, retrying the same request after a real 503", async ({ page }) => {
+  await page.goto(origin); await page.evaluate(() => window.presentSlot());
+  await expect(page.getByText("On which day, or at what time, did this happen?")).toBeVisible();
+  await expect(page.getByText("fin.clarify.when")).toHaveCount(0);
+  await page.getByLabel("Your answer").fill("Yesterday afternoon");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[0].body).toEqual(requests[1].body);
+  expect(requests[0].body.clarification_id).toBe("clr_8Slot1");
+  expect(requests[0].body.text).toBe("Yesterday afternoon");
+  expect(requests[0].path).toBe("/v1/conversations/inv_SyntheticA/messages");
 });
