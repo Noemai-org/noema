@@ -137,6 +137,7 @@ class RunEnv:
     sessions: SessionProvider
     run_id: str
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
+    provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
     settle_timeout_s: float = 30.0
