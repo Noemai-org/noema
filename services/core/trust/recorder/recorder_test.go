@@ -107,7 +107,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w := &recorder.Writer{Keys: keys, Issuer: issuer, Appender: newAppender(t, admin, clk, idg), Clock: clk, IDs: idg, RecordLifetime: 15 * time.Minute,
-		Escalation: recorder.NewEscalationSet(packEscalationCapabilities(t)...)}
+		ConfirmationTTLCeiling: 10 * time.Minute, Escalation: recorder.NewEscalationSet(packEscalationCapabilities(t)...)}
 	return &world{dsn: dsn, admin: admin, trust: testpg.TenantLogin(t, admin, dsn, "trust_rw", tenant), reader: testpg.TenantLogin(t, admin, dsn, "record_read", tenant), keys: keys, w: w}
 }
 
@@ -400,8 +400,9 @@ func TestRequestsTheWriterCannotHonourAreRefusedBeforeAnythingIsWritten(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.w.Write(ctx(t), tx, request(t, refusal, early)); !errors.Is(err, recorder.ErrNoEvaluatedBasis) {
-		t.Errorf("a refusal before any read: %v", err)
+	// A680: a refusal before any read is the early REJECT, which needs its turn and principal (early_reject_test.go); with none the request is refused.
+	if _, err := w.w.Write(ctx(t), tx, request(t, refusal, early)); !errors.Is(err, recorder.ErrRequest) {
+		t.Errorf("a refusal before any read with no turn: %v", err)
 	}
 }
 
