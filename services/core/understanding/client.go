@@ -51,6 +51,15 @@ type CompileRequest struct {
 type Compiled struct {
 	IntentObject   json.RawMessage
 	CanonicalInput json.RawMessage
+	// Failovers are the provider failovers of this turn, as the model service reported them (A790, REQ-INT-002): ids and codes only, for the Record's log. Nothing decides on them (INV-02).
+	Failovers []Failover
+}
+
+// Failover is one provider failover of a compile: the provider that failed, the one asked next and why (PROVIDER_ERROR, TIMEOUT or REFUSED_REPLY, the Record's ProviderFailoverReason).
+type Failover struct {
+	FromProvider string
+	ToProvider   string
+	Reason       string
 }
 
 // ClientConfig is what NewClient needs. The caller builds HTTP with the mTLS identity of the core (PERD 18.4, boundary 2); the client holds no credential.
