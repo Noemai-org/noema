@@ -57,9 +57,22 @@ func (c FreezeCause) OrDefault() FreezeCause {
 	return c
 }
 
-// NewReversalFreeze builds the row for a confirmed reversal. Red stub (A794): not built.
+// NewReversalFreeze builds the row for a confirmed reversal (A794, A789): the same facts as a contradiction's, with the cause REVERSAL. The evidence is sorted and without duplicates. A
+// reversal freeze has no matrix pairs, so it has no labels.
 func NewReversalFreeze(tenantID, target, rulesetID, ruleID string, evidence []string) (FreezeSet, error) {
-	return FreezeSet{}, errors.New("reconcile: not built")
+	if tenantID == "" || target == "" || rulesetID == "" {
+		return FreezeSet{}, ErrFreezeFacts
+	}
+	seen := map[string]bool{}
+	var ev []string
+	for _, id := range evidence {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ev = append(ev, id)
+		}
+	}
+	sort.Strings(ev)
+	return FreezeSet{TenantID: tenantID, Target: target, RulesetID: rulesetID, RuleID: ruleID, Evidence: ev, Cause: CauseReversal}, nil
 }
 
 // NewFreezeSet builds the row for a contradictory result. Anything else is ErrNotContradictory: a waiting result, an unknown outcome or a converged state never freezes. The row is built from
@@ -115,9 +128,21 @@ type FreezeLift struct {
 	FreezeRow string
 }
 
-// NewReversalCleared builds the clearing of a reversal freeze. Red stub (A794): not built.
+// OperatorName reports that the name is one an operator lift may carry: the verified certificate's name (INV-12), with no space, no control character and no colon (the actor's separator).
+func OperatorName(s string) bool {
+	return s != "" && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) || r == ':' }) < 0
+}
+
+// NewReversalCleared builds the clearing of a reversal freeze (A794, A799): an operator-resolved decision. It names the operator, whose name the operator listener takes from the verified
+// certificate and never from the request (INV-12), and the freeze row it clears, the event id of the SET. It carries no Trust decision id: no Trust escalation or resolution lifts a reversal.
 func NewReversalCleared(tenantID, target, operator, freezeRow string) (FreezeLift, error) {
-	return FreezeLift{}, errors.New("reconcile: not built")
+	if tenantID == "" || target == "" {
+		return FreezeLift{}, ErrFreezeFacts
+	}
+	if !OperatorName(operator) || freezeRow == "" || strings.IndexFunc(freezeRow, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) >= 0 {
+		return FreezeLift{}, ErrNotCleared
+	}
+	return FreezeLift{TenantID: tenantID, Target: target, By: ClearedByOperator, Operator: operator, FreezeRow: freezeRow}, nil
 }
 
 // decisionPrefix is the prefix of a decision id (`<prefix>_<ULID>`, PERD 32.3).

@@ -126,3 +126,23 @@ func TestARowWithAnUnknownCauseReadsAsUnknownWhichIsFrozen(t *testing.T) {
 		t.Fatalf("state %v, want FreezeUnknown (an unknown cause is doubt, and doubt stays frozen)", got)
 	}
 }
+
+// Written after the red (the adapter's own check, which the constructor's check does not cover): a lift built as a literal, skipping NewReversalCleared, is checked again.
+func TestAnOperatorLiftBuiltByHandIsCheckedAgain(t *testing.T) {
+	w := newFrzWorld(t)
+	w.setCause(t, reconcile.CauseReversal)
+	row := w.events(t)[0].EventID
+	for name, lift := range map[string]reconcile.FreezeLift{
+		"an operator with a space":    {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops alice", FreezeRow: row},
+		"no operator":                 {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, FreezeRow: row},
+		"no freeze row":               {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops-alice"},
+		"a Trust decision id as well": {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops-alice", FreezeRow: row, DecisionID: "dec_01J9X3"},
+	} {
+		if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
+			t.Errorf("%s: error %v; want ErrClearingDecision", name, err)
+		}
+	}
+	if got := w.state(t); got != reconcile.FreezeRecorded {
+		t.Fatalf("state %v, want FreezeRecorded", got)
+	}
+}

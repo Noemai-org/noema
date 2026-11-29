@@ -35,6 +35,9 @@ const classificationContradictory = "CONTRADICTORY_STATE"
 // ErrClearingDecision is returned when the decision named by a clearing does not exist for the tenant or is not of the kind that lifts a freeze.
 var ErrClearingDecision = errors.New("trustport: the decision does not lift a freeze")
 
+// ErrFreezeCause is returned when a freeze is recorded with a cause that is neither CONTRADICTION nor REVERSAL.
+var ErrFreezeCause = errors.New("trustport: a freeze row has the cause CONTRADICTION or REVERSAL")
+
 // ErrFreezeCorrelation is returned when a freeze is recorded with no correlation: a clearing is tied to the investigation the SET names.
 var ErrFreezeCorrelation = errors.New("trustport: a freeze is recorded with the correlation of its investigation")
 
@@ -76,29 +79,52 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 	if err != nil {
 		return reconcile.FreezeUnknown, fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, _, err := freezeOf(rows, target)
+	state, _, _, err := freezeOf(rows, target)
 	return state, err
 }
 
-// freezeOf gives the state the latest freeze row of the target gives and the SET it follows, if any. A row that does not name the target it is recorded for is an error (A756): the answer
-// is then unknown, which is frozen.
-func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, error) {
+// freezeOf gives the state the latest freeze row of the target gives, the SET it follows and that SET's cause. A row that does not name the target it is recorded for, and a row with a cause
+// that is neither CONTRADICTION nor REVERSAL, is an error: the answer is then unknown, which is frozen. A row with no cause is a contradiction (every row written before the member existed).
+func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, reconcile.FreezeCause, error) {
 	state := reconcile.FreezeNone
 	var set chain.Row
+	cause := reconcile.CauseContradiction
 	for _, r := range rows {
 		if r.ObjectRef != target || (r.EventType != eventSet && r.EventType != eventCleared) {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
-			return reconcile.FreezeUnknown, chain.Row{}, errFreezeRow
+			return reconcile.FreezeUnknown, chain.Row{}, "", errFreezeRow
+		}
+		c, ok := payloadCause(r)
+		if !ok {
+			return reconcile.FreezeUnknown, chain.Row{}, "", errFreezeRow
 		}
 		if r.EventType == eventSet {
-			state, set = reconcile.FreezeRecorded, r
+			state, set, cause = reconcile.FreezeRecorded, r, c
 		} else {
 			state = reconcile.FreezeCleared
 		}
 	}
-	return state, set, nil
+	return state, set, cause, nil
+}
+
+// payloadCause reads the row's cause: an absent one is CONTRADICTION, a present one must be one of the two causes.
+func payloadCause(r chain.Row) (reconcile.FreezeCause, bool) {
+	if r.Payload == nil {
+		return "", false
+	}
+	var p struct {
+		Cause *string `json:"cause"`
+	}
+	if err := json.Unmarshal([]byte(*r.Payload), &p); err != nil {
+		return "", false
+	}
+	if p.Cause == nil {
+		return reconcile.CauseContradiction, true
+	}
+	c := reconcile.FreezeCause(*p.Cause)
+	return c, c.Valid()
 }
 
 var errFreezeRow = errors.New("trustport: a freeze row does not name the target it is recorded for")
@@ -125,8 +151,12 @@ func (f *FreezeRow) RecordFreezeSet(ctx context.Context, s reconcile.FreezeSet) 
 	if s.CorrelationID == "" {
 		return ErrFreezeCorrelation // the SET names the investigation it belongs to: a SET that names none is not written
 	}
+	cause := s.Cause.OrDefault()
+	if !cause.Valid() {
+		return ErrFreezeCause
+	}
 	return f.append(ctx, s.TenantID, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: s.Target,
-		Payload: map[string]any{"target_ref": s.Target, "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
+		Payload: map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
 }
 
 // RecordFreezeCleared appends CONTRADICTION_FREEZE_CLEARED for the target when a freeze is recorded for it and the named decision lifts it: an ESCALATE for an escalation, an ALLOW for
@@ -153,12 +183,18 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err != nil {
 		return fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, set, err := freezeOf(rows, c.Target)
+	state, set, cause, err := freezeOf(rows, c.Target)
 	if err != nil {
 		return err
 	}
 	if state != reconcile.FreezeRecorded {
 		return ErrNothingToClear
+	}
+	if c.By == reconcile.ClearedByOperator {
+		return f.clearByOperator(ctx, tx, c, set, cause)
+	}
+	if cause == reconcile.CauseReversal {
+		return ErrClearingDecision // a reversal freeze is never lifted by a Trust escalation or resolution (A794): only an operator-resolved decision lifts it
 	}
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
@@ -189,7 +225,21 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 		return ErrClearingDecision // a lift that skipped NewFreezeCleared and names neither kind lifts nothing (Codex on #1035)
 	}
 	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: c.Target,
-		Payload: map[string]any{"target_ref": c.Target, "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
+		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
+		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
+	}
+	return tx.Commit(ctx)
+}
+
+// clearByOperator lifts a REVERSAL freeze by an operator-resolved decision (A794, A799): it names the operator, whose name the operator listener took from the verified certificate (INV-12),
+// and the freeze row it clears, which must be the recorded SET. A contradiction freeze is never lifted this way. Trust appends it as itself, in the investigation of the SET, Record first
+// and in the same transaction as the lock and the read.
+func (f *FreezeRow) clearByOperator(ctx context.Context, tx pgx.Tx, c reconcile.FreezeLift, set chain.Row, cause reconcile.FreezeCause) error {
+	if cause != reconcile.CauseReversal || !reconcile.OperatorName(c.Operator) || c.FreezeRow == "" || c.FreezeRow != set.EventID || c.DecisionID != "" {
+		return ErrClearingDecision
+	}
+	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: set.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: c.Target,
+		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "operator_id": c.Operator, "freeze_row": c.FreezeRow}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
 	return tx.Commit(ctx)
