@@ -29,6 +29,7 @@
  "arm-turn/unknown_field.json": "additionalProperties",
  "arm-turn/unknown_mode.json": "enum",
  "candidates-request/amount_range_float.json": "type",
+ "candidates-request/expected_direction_off_enum.json": "enum",
  "candidates-request/extra_filter_field.json": "additionalProperties",
  "candidates-request/extra_top_level_field.json": "additionalProperties",
  "candidates-request/missing_time_window.json": "required",

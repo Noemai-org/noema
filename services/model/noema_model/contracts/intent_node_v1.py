@@ -18,6 +18,13 @@ class IntentNodeV1DisambiguationAttributeOrderItem(ContractModel):
     label_template: Annotated[str, StringConstraints(min_length=1, max_length=160)]
 
 
+class IntentNodeV1DisambiguationExpectedDirection(StrEnum):
+    """A778 D2 (additive, v1): the direction of the transaction the node's intent is about, when the pack knows it. It is sent on the candidates request and scores the direction feature of the ranking; absent, the feature sc... Source: intent-node.v1.json#/properties/disambiguation/properties/expected_direction"""
+
+    OUTGOING = 'OUTGOING'
+    INCOMING = 'INCOMING'
+
+
 class IntentNodeV1DisambiguationStrategy(StrEnum):
     """IntentNodeV1DisambiguationStrategy Source: intent-node.v1.json#/properties/disambiguation/properties/strategy"""
 
@@ -57,6 +64,7 @@ class IntentNodeV1Disambiguation(ContractModel):
     options_key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None = Field(default=None)
     display_template: Annotated[str, StringConstraints(min_length=1, max_length=160)] | None = Field(default=None)
     attribute_order: Annotated[list[IntentNodeV1DisambiguationAttributeOrderItem], Field(min_length=1, max_length=8)] | None = Field(default=None)
+    expected_direction: IntentNodeV1DisambiguationExpectedDirection | None = Field(default=None)
 
 
 class IntentNodeV1SlotsItem(ContractModel):
