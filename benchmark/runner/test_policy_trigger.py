@@ -1,0 +1,125 @@
+"""BEN-03, A796: the policy trigger. For a case whose timeline says `policy_publish_after_grant:<document id>` the runner (1) adds a mock-case FaultPlan `LATENCY` to the revalidation reads (`find_cases` and `get_case`:
+the Execution Controller's revalidation of a grant, `execution/bridge/revalidate.go`, reads the case adapter, not the hostility proxy), (2) sends the first input, (3) polls the case's reconstruction until the Record shows
+GRANT_ISSUED, and (4) asks the helper to publish the document: so the publication lands inside the delay of the revalidation read, between the grant and the spend. The runner holds no credential (the port, A791). If the
+grant never appears, or the helper does not publish, the case is an ERROR, never a pass. SYNTHETIC. Seen failing first: no trigger."""
+import unittest
+from typing import Any
+
+from benchmark.contracts import Contracts
+from benchmark.runner.drivers import driven
+from benchmark.runner.env import RunEnv
+from benchmark.runner.faultplan import TRIGGER_DELAY_MS, split_plan
+from benchmark.runner.run import run_case
+from benchmark.runner.support import reasons_for
+from benchmark.runner.test_run import Rig, plain_case, with_timeline
+from benchmark.runner.testdata import Script, reconstruction
+from benchmark.runner.trigger import TriggerTimeout, await_event
+
+EVENT = "policy_publish_after_grant:fin.pol.v3.2"
+Json = dict[str, Any]
+
+
+class Publisher:
+    def __init__(self, fail: Exception | None = None) -> None:
+        self.published: list[tuple[str, str]] = []
+        self.fail = fail
+
+    def publish(self, case_id: str, document_id: str) -> None:
+        if self.fail is not None:
+            raise self.fail
+        self.published.append((case_id, document_id))
+
+
+def with_policy(env: RunEnv, publisher: Publisher | None) -> RunEnv:
+    return RunEnv(**{**env.__dict__, "policy": publisher})
+
+
+class Driven(unittest.TestCase):
+    def test_it_is_driven_only_with_a_publisher_and_only_for_an_id(self) -> None:
+        self.assertTrue(driven(EVENT, policy=True))
+        self.assertFalse(driven(EVENT))
+        for bad in ("policy_publish_after_grant:", "policy_publish_after_grant:../x", "policy_publish_after_grant:a b", "policy_publish_after_grant:" + "x" * 80):
+            self.assertFalse(driven(bad, policy=True), bad)
+
+    def test_the_plain_policy_publish_is_not_driven_because_nothing_places_it(self) -> None:
+        self.assertFalse(driven("policy_publish:fin.pol.v3.2", policy=True))
+
+    def test_the_support_report_frees_the_case_with_a_publisher(self) -> None:
+        lc = with_timeline(plain_case(), [EVENT])
+        self.assertIn("event: policy_publish_after_grant", reasons_for(lc))
+        self.assertNotIn("event: policy_publish_after_grant", reasons_for(lc, policy=True))
+
+
+class Plan(unittest.TestCase):
+    def test_the_case_gets_a_latency_on_both_revalidation_reads_and_the_plan_is_valid(self) -> None:
+        split = split_plan(with_timeline(plain_case(), [EVENT]).case, None)
+        assert split.mock_case is not None
+        faults = [(f["target"], f["operation"], f["effect"], f["params"]["delay_ms"]) for f in split.mock_case["faults"]]
+        self.assertEqual(sorted(faults), sorted([("mock-case", "find_cases", "LATENCY", TRIGGER_DELAY_MS), ("mock-case", "get_case", "LATENCY", TRIGGER_DELAY_MS)]))
+        self.assertEqual(Contracts().errors("fault-plan", split.mock_case), [])
+
+    def test_the_faults_the_case_already_has_are_kept_and_a_case_without_the_event_gets_no_latency(self) -> None:
+        plan = {"fault_plan_id": "fp_x", "scenario_id": "s", "seed": 1, "deterministic": True, "source": "MOCK_CASE",
+                "faults": [{"target": "mock-case", "operation": "create_case", "effect": "HTTP_5XX", "match": {"nth_call": 1}}]}
+        with_event = split_plan(with_timeline(plain_case(), [EVENT]).case, plan).mock_case
+        assert with_event is not None
+        self.assertEqual(len(with_event["faults"]), 3)
+        self.assertEqual(with_event["faults"][0]["effect"], "HTTP_5XX")
+        without = split_plan(plain_case().case, plan).mock_case
+        assert without is not None
+        self.assertEqual([f["effect"] for f in without["faults"]], ["HTTP_5XX"])
+
+
+class Await(unittest.TestCase):
+    def test_it_returns_when_the_event_appears_and_reads_until_then(self) -> None:
+        seen: list[list[str]] = [[], ["CANDIDATES_RESOLVED"], ["CANDIDATES_RESOLVED", "GRANT_ISSUED"]]
+        calls: list[int] = []
+        await_event(lambda: seen[min(len(calls), 2)] if calls.append(1) is None else [], "GRANT_ISSUED", timeout_s=5.0, poll_s=0.0, sleep=lambda s: None, now=lambda: 0.0)
+        self.assertEqual(len(calls), 3)
+
+    def test_it_times_out_when_the_event_never_appears_and_an_unreadable_record_is_not_yet(self) -> None:
+        clock = [0.0]
+
+        def read() -> list[str]:
+            clock[0] += 1.0
+            raise OSError("not yet")
+
+        with self.assertRaises(TriggerTimeout):
+            await_event(read, "GRANT_ISSUED", timeout_s=3.0, poll_s=0.0, sleep=lambda s: None, now=lambda: clock[0])
+
+
+class Run(unittest.TestCase):
+    def script(self, events: list[str]) -> Script:
+        return Script(reconstruction=reconstruction(events=events))
+
+    def test_the_document_is_published_once_after_the_grant_and_the_case_completes(self) -> None:
+        publisher = Publisher()
+        lc = with_timeline(plain_case(), [EVENT])
+        with Rig(self.script(["GRANT_ISSUED", "GRANT_SPENT"])) as rig:
+            result = run_case(with_policy(rig.env, publisher), lc)
+        self.assertEqual(result["status"], "COMPLETED", result["error"])
+        self.assertEqual(publisher.published, [(lc.case["case_id"], "fin.pol.v3.2")])
+
+    def test_with_no_publisher_the_case_is_an_error_and_the_core_is_not_called(self) -> None:
+        with Rig() as rig:
+            result = run_case(rig.env, with_timeline(plain_case(), [EVENT]))
+            self.assertEqual(rig.noema.requests, [])
+        self.assertEqual(result["error"]["code"], "EVENT_KIND_UNSUPPORTED")
+
+    def test_a_grant_that_never_appears_is_an_error_and_nothing_is_published(self) -> None:
+        publisher = Publisher()
+        with Rig(self.script(["CANDIDATES_RESOLVED"]), timeout_s=0.3) as rig:
+            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
+        self.assertEqual(result["error"]["code"], "POLICY_TRIGGER_TIMEOUT")
+        self.assertEqual(publisher.published, [])
+
+    def test_a_helper_that_does_not_publish_is_an_error_naming_the_class_only(self) -> None:
+        publisher = Publisher(RuntimeError("secret-looking helper text"))
+        with Rig(self.script(["GRANT_ISSUED"])) as rig:
+            result = run_case(with_policy(rig.env, publisher), with_timeline(plain_case(), [EVENT]))
+        self.assertEqual(result["error"]["code"], "POLICY_NOT_PUBLISHED")
+        self.assertNotIn("secret-looking", result["error"]["message"])
+
+
+if __name__ == "__main__":
+    unittest.main()
