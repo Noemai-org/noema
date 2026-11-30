@@ -349,7 +349,11 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			closers = append(closers, closeLogins)
-			c.TrustLogins = logins   // the one shared set, kept for recovery's reader (A696)
+			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
+			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			pack, err := d.Pack(env) // the same memoized answer the adapter source got: never a second read of the pack
 			if err != nil && !errors.Is(err, errPackNotConfigured) {
 				closeAll()
@@ -393,6 +397,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = parts.Trust
+			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
+			c.TrustLogins = parts.Logins
+			if len(parts.Logins) > 0 {
+				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, cerr
+				}
+			}
 		}
 	}
 	return c, parts, closeAll, nil
