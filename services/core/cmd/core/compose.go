@@ -21,6 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	admissionsport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/admissions"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -306,7 +307,15 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	// A704: the injection screen of the payload reader. An absent limit is a named gap, an invalid one stops the process; no Record port is wired here (nil).
-	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, nil)
+	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	if closeEvRec != nil {
+		closers = append(closers, closeEvRec)
+	}
+	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
 	if err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -346,7 +355,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
+			var verified packload.Pack // the one verified load the pack above was built from, with the files the manifest pins (A722)
+			if d.Verified != nil {
+				if verified, err = d.Verified(env); err != nil && !errors.Is(err, errPackNotConfigured) {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
+				}
+			}
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
