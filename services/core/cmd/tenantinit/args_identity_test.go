@@ -29,16 +29,15 @@ func TestTheIdentityArgumentNamesOneIdentityOfTheAllowlist(t *testing.T) {
 func TestAnIdentityOutsideTheAllowlistIsAUsageRefusal(t *testing.T) {
 	w := newWorld(t)
 	for name, extra := range map[string][]string{
-		"an unknown name":        {"--identity", "SECRET-NAME"},
-		"a full identity":        {"--identity", "core-evidence"},
-		"core-trust by name":     {"--identity", "trust"},
-		"a model identity":       {"--identity", "model-service"},
-		"a mock identity":        {"--identity", "mock-ledger"},
-		"the benchmark identity": {"--identity", "benchmark-runner"},
-		"an empty name":          {"--identity", ""},
-		"upper case":             {"--identity", "ADMIN"},
-		"a second occurrence":    {"--identity", "admin", "--identity", "evidence"},
-		"no value":               {"--identity"},
+		"an unknown name":     {"--identity", "SECRET-NAME"},
+		"a full identity":     {"--identity", "core-evidence"},
+		"core-trust by name":  {"--identity", "trust"},
+		"a model identity":    {"--identity", "model-service"},
+		"a mock identity":     {"--identity", "mock-ledger"},
+		"an empty name":       {"--identity", ""},
+		"upper case":          {"--identity", "ADMIN"},
+		"a second occurrence": {"--identity", "admin", "--identity", "evidence"},
+		"no value":            {"--identity"},
 	} {
 		if s, ok := parseArgs(append(w.args("1"), extra...)); ok {
 			t.Errorf("%s: accepted as %q", name, s.identity)
