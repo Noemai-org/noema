@@ -21,6 +21,7 @@ var errArgument = errors.New("tenantinit: an argument is refused")
 type settings struct {
 	dsnFile, keyDir string
 	keyMaxActive    int
+	identity        string
 }
 
 // onceString is a single-value flag: empty is refused, and so is a second occurrence.
