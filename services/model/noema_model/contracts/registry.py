@@ -82,6 +82,7 @@ from . import (
     sse_event_v1,
     trust_limits_v1,
     trust_limits_v2,
+    trust_limits_v3,
     trust_profile_v1,
 )
 
@@ -378,5 +379,6 @@ TYPES: dict[str, Any] = {
     "sse-event.v1#Progress": sse_event_v1.SseEventV1Progress,
     "trust-limits.v1": trust_limits_v1.TrustLimitsV1,
     "trust-limits.v2": trust_limits_v2.TrustLimitsV2,
+    "trust-limits.v3": trust_limits_v3.TrustLimitsV3,
     "trust-profile.v1": trust_profile_v1.TrustProfileV1,
 }

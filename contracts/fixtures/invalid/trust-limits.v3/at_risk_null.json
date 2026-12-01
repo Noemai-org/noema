@@ -1,0 +1,11 @@
+{
+  "schema_version": "3.0",
+  "pack_id": "fin",
+  "label": "SYNTHETIC",
+  "ambiguity_absolute_floor_bp": 7000,
+  "clock_at_risk_remaining_bp": null,
+  "confirmation_ttl_ceiling_ms": 600000,
+  "clarification_options_expiry_ms": 600000,
+  "clarification_dormancy_ms": 1800000,
+  "clarification_expiry_ms": 259200000
+}

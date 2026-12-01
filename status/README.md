@@ -27,6 +27,7 @@ One file per task, `status/<task-id>.md`. It is the log of every message a sessi
 - `SEC-09-dsn-files.md` (helper session, 22 Nov 2026): the DSN directories and the model and Temporal client private keys are read through the shared checked reader `keyfiles.ReadFile` (mode 0400, owner, no link, bounded); what is moved, what is not and why.
 - `STM-01-compose-pack-source.md` (lane 1 of the G1 final composition, 23 Nov 2026): the production pack source (the manifest-verified pack, `trustpack.LoadVerified`), `PackVersion`, and what stays a named gap (Candidates).
 - `AMB-01.md` (Core Engineer 2, 26 Nov 2026): the `CANDIDATES_RESOLVED` payload with scores (`Resolution.AuditPayload()` in `platform/candidaterank`), the Done-when tests of AMB-01 (determinism, margin, floor, crowd), and the three decisions that block appending the event.
+- `AMB-05-clarification-limits.md` (Core Engineer 1, 1 Dec 2026): `trust-limits.v3` with the three required clarification times (A803 item 1), the loader accessors, the pack values and the pin; the A596 against A803 reading in noema#1127.
 - `status/roles/` (31 Oct 2026): one file per role agent, each written only by its role, so that role status never conflicts. These task files above stay as history.
 - `CON-digit-tightenings.md` (Core Engineer 1, 18 Nov 2026): three tightenings of the public digit-run pattern (U+001C to U+001F, comma-joined ten digits, the exact ULID minted-ID branch), the migration note, the open reference-branch question and what noema#709's consumers must do.
 
