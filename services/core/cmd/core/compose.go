@@ -301,7 +301,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	} else {
 		c.UnderstandingUnbuilt = gap
 	}
-	// A612: a pack whose trust limits are not exactly trust-limits.v2 starts nothing; there is no default.
+	// A612: a pack whose trust limits are not exactly trust-limits.v3 starts nothing; there is no default.
 	if err := checkPackLimits(env); err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err

@@ -28,7 +28,7 @@ class BenchTenants(unittest.TestCase):
 
     def test_the_secret_step_of_bench_up_sees_the_same_list_postgres_gets(self) -> None:
         up = recipe("bench-up")
-        self.assertRegex(up, r'NOEMA_TENANTS="\$\(BENCH_TENANTS\)" deploy/compose/secrets_local\.sh')
+        self.assertRegex(up, r'NOEMA_TENANTS="\$\(BENCH_TENANTS\)"( NOEMA_EMITTERS="\$\(BENCH_EMITTERS\)")? deploy/compose/secrets_local\.sh')
         self.assertNotRegex(up, r"(?m)^\tdeploy/compose/secrets_local\.sh")  # no call without the list
 
     def test_compose_gets_the_same_list(self) -> None:
