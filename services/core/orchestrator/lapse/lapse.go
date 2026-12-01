@@ -59,14 +59,15 @@ type Investigation struct {
 // AWAITING_CLARIFICATION: the options expire at OptionsTTL after they were issued (once: CLARIFICATION_EXPIRED is not recorded twice, and it is recorded before the state changes), and the
 // investigation goes DORMANT at DormantAfter after its last activity. DORMANT: it is EXPIRED at ExpireAfter after its last activity (safer reading, AGENT-20: the earlier of the two
 // readings of "72 hours without a resume"; the plan's text does not say whether the 72 hours start at the last activity or at dormancy). Any other state never lapses. A lapse is due AT
-// its time, never before. Facts that cannot be judged (no time, a time after now, a waiting investigation with no options issued) are an error, never a lapse and never "nothing is due".
+// its time, never before. Facts that cannot be judged (no last activity, a time after now) are an error, never a lapse and never "nothing is due"; no options issued (a zero time) is not one: there is nothing to expire and dormancy evaluates from the last activity (A798).
 func (c Config) Next(in Investigation, now time.Time) (Action, error) {
 	switch in.State {
 	case "AWAITING_CLARIFICATION":
-		if in.LastActivity.IsZero() || in.LastActivity.After(now) || in.OptionsIssued.IsZero() || in.OptionsIssued.After(now) {
+		if in.LastActivity.IsZero() || in.LastActivity.After(now) || in.OptionsIssued.After(now) {
 			return None, ErrFacts
 		}
-		if !in.OptionsExpired && now.Sub(in.OptionsIssued) >= c.OptionsTTL {
+		// A798: no options issued (a zero time) is not an error: there are no options to expire, and dormancy below still evaluates from the last activity.
+		if !in.OptionsIssued.IsZero() && !in.OptionsExpired && now.Sub(in.OptionsIssued) >= c.OptionsTTL {
 			return ExpireOptions, nil
 		}
 		if now.Sub(in.LastActivity) >= c.DormantAfter {
