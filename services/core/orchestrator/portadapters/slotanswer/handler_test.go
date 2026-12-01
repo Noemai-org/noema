@@ -293,3 +293,50 @@ func TestARetryNamingAnotherClarificationOrAnotherPrincipalIsStillRefused(t *tes
 		}
 	}
 }
+
+// A806, Codex on 591dd691: once the answer is durably saved, the recovery path stays open after the question expires; a new answer, or another clarification's, does not.
+func TestARetryAfterTheQuestionExpiredStillRunsTrustAgain(t *testing.T) {
+	r := newRig(t)
+	r.ask.ExpiresAt = now
+	r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64) // the stored version moved on
+	r.prior.AnsweredBy = "clr_01ABC"                       // ... because this very clarification created it
+	res, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday")
+	if err != nil {
+		t.Fatalf("the retry of a saved answer after the expiry: %v; want Trust to run again", err)
+	}
+	if !r.called("reevaluate") || r.called("interpret") || r.called("save") {
+		t.Errorf("calls %v; want Trust only, no interpreter and no second save", r.calls)
+	}
+	if res.Outcome == "" {
+		t.Errorf("result %+v; want Trust's outcome", res)
+	}
+}
+
+func TestAnExpiredQuestionIsStillRefusedUnlessItsOwnSavedAnswerIsBeingRecovered(t *testing.T) { // A806, A591, INV-12
+	for name, c := range map[string]struct {
+		mut  func(*rig)
+		want error
+	}{
+		"expired, version created from another clarification": {func(r *rig) {
+			r.ask.ExpiresAt = now
+			r.prior.AnsweredBy = "clr_01OTHER"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrExpired},
+		"expired, no answer saved yet": {func(r *rig) { r.ask.ExpiresAt = now }, slotanswer.ErrExpired},
+		"expired, another principal's saved version": {func(r *rig) {
+			r.ask.ExpiresAt = now
+			r.prior.Intent = otherPrincipal(t)
+			r.prior.AnsweredBy = "clr_01ABC"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrNotFound},
+	} {
+		r := newRig(t)
+		c.mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v; want %v", name, err, c.want)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; nothing may be reached", name, r.calls)
+		}
+	}
+}
