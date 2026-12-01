@@ -18,10 +18,12 @@ import (
 const doc = "fin.pol@3.2"
 
 type fixture struct {
-	srv   *server
-	calls atomic.Int32
-	args  [][]string
-	mu    sync.Mutex
+	srv     *server
+	snapDir string
+	snap    []byte
+	calls   atomic.Int32
+	args    [][]string
+	mu      sync.Mutex
 }
 
 func newFixture(t *testing.T, reply func(call int) string) *fixture {
@@ -39,6 +41,12 @@ func newFixture(t *testing.T, reply func(call int) string) *fixture {
 		n := int(f.calls.Add(1))
 		f.mu.Lock()
 		f.args = append(f.args, append([]string{binary}, args...))
+		for i, a := range args { // the command is given a private copy of the pack file: record where and what it holds while it runs
+			if a == "--pack-dir" {
+				f.snapDir = args[i+1]
+				f.snap, _ = os.ReadFile(filepath.Join(args[i+1], "pack32.json"))
+			}
+		}
 		f.mu.Unlock()
 		return []byte(reply(n)), nil
 	})
@@ -65,7 +73,7 @@ func TestThePinnedDocumentIsPublishedOnceWithTheCommandsOwnFlags(t *testing.T) {
 	if code != 200 || !strings.Contains(out, `"published"`) {
 		t.Fatalf("%d %s", code, out)
 	}
-	want := []string{"/usr/local/bin/policypublish", "--tenant", "ten_aa", "--pack-dir", f.srv.s.packDir, "--pack-file", "pack32.json", "--dsn-file", "/run/dsn/x", "--key-dir", "/run/keys", "--key-max-active", "1"}
+	want := []string{"/usr/local/bin/policypublish", "--tenant", "ten_aa", "--pack-dir", f.snapDir, "--pack-file", "pack32.json", "--dsn-file", "/run/dsn/x", "--key-dir", "/run/keys", "--key-max-active", "1"}
 	if strings.Join(f.args[0], " ") != strings.Join(want, " ") {
 		t.Fatalf("args %v", f.args[0])
 	}
@@ -73,6 +81,19 @@ func TestThePinnedDocumentIsPublishedOnceWithTheCommandsOwnFlags(t *testing.T) {
 		if strings.Contains(out, leak) {
 			t.Fatalf("the answer names %q: %s", leak, out)
 		}
+	}
+}
+
+// Codex on noema#1121: the command reads a private copy of exactly the bytes that were checked, never the mounted path, and the copy is removed afterwards.
+func TestTheCommandGetsAPrivateCopyOfTheCheckedBytes(t *testing.T) {
+	f := newFixture(t, func(int) string { return published })
+	want, _ := os.ReadFile(filepath.Join(f.srv.s.packDir, "pack32.json"))
+	post(f, body("run1", "c", doc))
+	if f.snapDir == "" || f.snapDir == f.srv.s.packDir || string(f.snap) != string(want) {
+		t.Fatalf("snapshot dir %q holds %q", f.snapDir, f.snap)
+	}
+	if _, err := os.Stat(f.snapDir); err == nil {
+		t.Fatal("the private copy was not removed")
 	}
 }
 

@@ -4,8 +4,8 @@
 // the policypublish command with its OWN credentials (its database login's DSN file and the core-trust key directory, both read-only mounts). It answers `published` or `already_published` and
 // nothing else counts. No operator certificate is involved (A796). It adds no capability of its own:
 //
-//   - one document: the configured document ID (the bench: fin.pol@3.2) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256, checked on every request, so a pack
-//     that changed on disk is refused, never published;
+//   - one document: the configured document ID (the bench: fin.pol@3.2) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256: each request reads the file once, checks those bytes and gives the command a private copy of exactly them, so a pack
+//     that changed on disk is refused, and one changed after the check cannot reach the command;
 //   - one publish per run ID: the first request of a run executes the command once, whatever its outcome; later requests of the same run are answered from that outcome and execute nothing;
 //   - it reads nothing of the request but three short identifiers, answers with a fixed vocabulary, and never echoes a path, a DSN, a login, a key or the command's output.
 //
@@ -54,6 +54,7 @@ const (
 	maxMillis      = 600000
 	maxBodyCeiling = 4096
 	maxOutput      = 64 << 10
+	maxPack        = 8 << 20
 )
 
 var (
@@ -176,17 +177,29 @@ func newServer(s settings, run Runner) *server {
 	return &server{s: s, run: run, runs: map[string]bool{}}
 }
 
-func (v *server) packHashMatches() bool {
+// snapshot reads the pack file once, checks those bytes against the pinned hash and writes exactly those bytes into a private directory, which the command is given instead of the mounted one
+// (Codex on noema#1121): a file replaced on the host after the check can never reach the command, because the command reads the copy, not the path that was checked. It returns the directory
+// (the caller removes it) or false when the file is missing, over the size bound or not the pinned bytes.
+func (v *server) snapshot() (string, bool) {
 	f, err := os.Open(filepath.Join(v.s.packDir, v.s.packFile)) // the name is a validated single path element
 	if err != nil {
-		return false
+		return "", false
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(f, 8<<20)); err != nil {
-		return false
+	data, err := io.ReadAll(io.LimitReader(f, maxPack+1))
+	sum := sha256.Sum256(data)
+	if err != nil || len(data) > maxPack || hex.EncodeToString(sum[:]) != v.s.packSHA {
+		return "", false
 	}
-	return hex.EncodeToString(h.Sum(nil)) == v.s.packSHA
+	dir, err := os.MkdirTemp("", "policypublisher-")
+	if err != nil {
+		return "", false
+	}
+	if os.WriteFile(filepath.Join(dir, v.s.packFile), data, 0o400) != nil {
+		_ = os.RemoveAll(dir)
+		return "", false
+	}
+	return dir, true
 }
 
 func reply(w http.ResponseWriter, code int, a answer) {
@@ -228,13 +241,15 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.runs[req.RunID] = false // the run's one execution is spent before it starts, so a crash or a timeout is never a second try
-	if !v.packHashMatches() {
+	dir, ok := v.snapshot()
+	if !ok {
 		reply(w, http.StatusConflict, answer{Result: "refused", Reason: "pack_not_pinned"})
 		return
 	}
+	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(r.Context(), v.s.runTimeout)
 	defer cancel()
-	out, _ := v.run(ctx, v.s.binary, []string{"--tenant", v.s.tenant, "--pack-dir", v.s.packDir, "--pack-file", v.s.packFile, "--dsn-file", v.s.dsnFile,
+	out, _ := v.run(ctx, v.s.binary, []string{"--tenant", v.s.tenant, "--pack-dir", dir, "--pack-file", v.s.packFile, "--dsn-file", v.s.dsnFile,
 		"--key-dir", v.s.keyDir, "--key-max-active", strconv.Itoa(v.s.keyMaxActive)})
 	var line struct {
 		Result string `json:"result"`

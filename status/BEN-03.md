@@ -127,3 +127,17 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121, `cmd/policypublisher`. Codex P2 (time of check, time of use): the helper hashed the pack file by path and the command reopened the path, so a file replaced on the host between the two could be published under the approved id. Fixed: each request reads the file once, checks those bytes against the pin, writes exactly them into a private directory and gives the command that copy; the directory is removed after the run. New test (the command's `--pack-dir` is the copy, it holds the checked bytes, and it is gone afterwards); 4 hand mutants killed (the original path passed, the copy kept, the hash check dropped, other bytes written).
+- Risks, and how they are contained: the helper needs a writable `/tmp` (the overlay gives it a tmpfs; noema#1122).
+- Tests added (REQ-TRU-005, INV-12, INV-22): `TestTheCommandGetsAPrivateCopyOfTheCheckedBytes`.
+- Regression cases added: the same test.
+- Debt entries: DEBT-63 (the login is `trust_rw`, not narrower).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the 3.2 pack file name and hash from noema#1109 into the overlay's caller variables.
+- Do not touch: `cmd/policypublish`.
