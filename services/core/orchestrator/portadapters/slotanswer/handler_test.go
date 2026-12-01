@@ -241,3 +241,55 @@ func TestASaveThatFailsDoesNotRunTrustAndABadRequestReachesNothing(t *testing.T)
 		t.Errorf("a context with no deadline: %v; want ErrIncomplete", err)
 	}
 }
+
+// A806: the handler is idempotent after the save. A transient Trust failure leaves v(N+1) stored; the retry of the same clarification skips the save and the interpreter and runs Trust again.
+func TestARetryAfterAReevaluateFailureSkipsTheSaveAndRunsTrustAgain(t *testing.T) {
+	r := newRig(t)
+	r.intErr = errors.New("synthetic transient")
+	if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); err == nil {
+		t.Fatal("the first answer: no error from a failed re-evaluation")
+	}
+	saved := r.saved
+	// The store now holds v2, created from clr_01ABC.
+	r.prior = slotanswer.Prior{Intent: saved, IntentNode: r.prior.IntentNode, SubjectRef: r.prior.SubjectRef, Epoch: r.prior.Epoch, AnsweredBy: "clr_01ABC"}
+	r.intErr = nil
+	r.calls = nil
+	res, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday")
+	if err != nil {
+		t.Fatalf("the retry: %v; want Trust to run again over the stored version", err)
+	}
+	want := []string{"question:ten_demo:clr_01ABC", "latest:ten_demo:int_01J9X3", "reevaluate:int_01J9X3@2"}
+	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("retry calls %v, want %v (no interpreter, no second save)", r.calls, want)
+	}
+	if res.IntentRef != "int_01J9X3@2" || res.Outcome != "ESCALATE" {
+		t.Errorf("retry result %+v; want int_01J9X3@2 and Trust's outcome", res)
+	}
+}
+
+func TestARetryNamingAnotherClarificationOrAnotherPrincipalIsStillRefused(t *testing.T) { // A806, A591, INV-12
+	for name, c := range map[string]struct {
+		mut  func(*rig)
+		want error
+	}{
+		"v2 created from another clarification": {func(r *rig) {
+			r.prior.AnsweredBy = "clr_01OTHER"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrSuperseded},
+		"v2 created by no answer": {func(r *rig) { r.prior.AnsweredBy = ""; r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64) }, slotanswer.ErrSuperseded},
+		"another principal's v2": {func(r *rig) {
+			r.prior.Intent = otherPrincipal(t)
+			r.prior.AnsweredBy = "clr_01ABC"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrNotFound},
+	} {
+		r := newRig(t)
+		c.mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v; want %v", name, err, c.want)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; the interpreter, the store and Trust must not be reached", name, r.calls)
+		}
+	}
+}

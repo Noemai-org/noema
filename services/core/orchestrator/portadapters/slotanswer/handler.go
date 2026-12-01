@@ -50,12 +50,14 @@ type Interpreter interface {
 	SlotValue(ctx context.Context, s understanding.Session, slot, text string) (json.RawMessage, error)
 }
 
-// Prior is the stored latest version of an intent, as the Trust login of the session's tenant reads it.
+// Prior is the stored latest version of an intent, as the Trust login of the session's tenant reads it. AnsweredBy is the id of the clarification whose answer created this version, read
+// from the CLARIFICATION_ANSWERED event the version was saved with; it is empty for a version no answer created (A806).
 type Prior struct {
 	Intent     understanding.AdmittedIntent
 	IntentNode string
 	SubjectRef string
 	Epoch      int
+	AnsweredBy string
 }
 
 // Intents reads the latest version of an intent and saves the next one (intentstore: the event and the row in one transaction).
