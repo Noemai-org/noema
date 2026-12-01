@@ -57,7 +57,7 @@
     {
       "kind": "limits",
       "path": "fintech/limits/trust_limits.json",
-      "sha256": "71c20c63a91d6be63f5ded0f34e9235a5c0d29ef94f323ad9766a18f2146fae7"
+      "sha256": "17119141d9dcbe0b0003cebc16d8f92a36c7e21b813b4f748a9503994cd1c1b6"
     },
     {
       "kind": "injection_patterns",

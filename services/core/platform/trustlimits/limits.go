@@ -1,4 +1,4 @@
-// Package trustlimits reads the two provisional limits the Trust steps use, from the pack's trust-limits.v2 document: the ambiguity absolute floor and the clock AT_RISK threshold
+// Package trustlimits reads the two provisional limits the Trust steps use, from the pack's trust-limits.v3 document: the ambiguity absolute floor and the clock AT_RISK threshold
 // (TRU-06, REQ-AMB-003, REQ-TRU-006, AGENT-16; Architect ruling A205 Q1). Both are integer basis points (0 to 10000, A166). Both values are NON-CANONICAL until GOV-06 adopts them.
 // There is no default: a document that is not exactly the contract is an error, and the zero Limits is not loaded and its accessors refuse.
 //
@@ -18,7 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 )
 
-// Both members are BasisPoints in trust-limits.v2: an integer from 0 to 10000 (intent-slot.v2 $defs/BasisPoints). The generated type does not check values, so Load does, against
+// Both members are BasisPoints in trust-limits.v3: an integer from 0 to 10000 (intent-slot.v2 $defs/BasisPoints). The generated type does not check values, so Load does, against
 // the bounds of ruling A233 that platform/ceilings holds: the ambiguity floor is at least 7000 (it may only tighten), the AT_RISK share is 1000 to 5000. Zero is below every
 // bound: a floor of 0 passes every candidate and an AT_RISK threshold of 0 means a clock is never AT_RISK, so a pack could switch a safety limit off (Security Reviewer on noema#574).
 const maxBasisPoints = 10000
@@ -26,7 +26,7 @@ const maxBasisPoints = 10000
 // maxDocumentBytes bounds what Load reads; the contract is five short members.
 const maxDocumentBytes = 1 << 16
 
-// Error is the typed error of Load: the document is not exactly trust-limits.v2. Reason never carries the document.
+// Error is the typed error of Load: the document is not exactly trust-limits.v3. Reason never carries the document.
 type Error struct {
 	Reason string
 	Err    error
@@ -44,8 +44,10 @@ func refuse(reason string, cause error) *Error { return &Error{Reason: reason, E
 type Limits struct {
 	floor, atRisk int
 	confirmCeilMS int
-	label         string
-	loaded        bool
+	// The three clarification times (A803 item 1), in milliseconds.
+	clarOptionsMS, clarDormancyMS, clarExpiryMS int
+	label                                       string
+	loaded                                      bool
 }
 
 // ErrNotLoaded is returned by an accessor of a Limits that did not come from Load.
@@ -85,17 +87,37 @@ func (l Limits) ConfirmationTTLCeilingMS() (int, error) {
 	return l.confirmCeilMS, nil
 }
 
-// The three clarification times of A803 item 1 are not built yet (the red commit of PCK-05): each accessor refuses.
-var errClarificationNotBuilt = errors.New("trustlimits: the clarification times are not built")
+// ClarificationOptionsExpiryMS is the time, in milliseconds, after which the options of a clarification expire (A803 item 1, interim; REQ-AMB-006, AGENT-16). It is the pack's own
+// value: the loader holds no number and no default. A Limits that was not loaded returns ErrNotLoaded, never a value: a zero would expire the options at once.
+func (l Limits) ClarificationOptionsExpiryMS() (int, error) {
+	if !l.loaded {
+		return 0, ErrNotLoaded
+	}
+	return l.clarOptionsMS, nil
+}
 
-func (l Limits) ClarificationOptionsExpiryMS() (int, error) { return 0, errClarificationNotBuilt }
-func (l Limits) ClarificationDormancyMS() (int, error)      { return 0, errClarificationNotBuilt }
-func (l Limits) ClarificationExpiryMS() (int, error)        { return 0, errClarificationNotBuilt }
+// ClarificationDormancyMS is the time, in milliseconds, of silence after which an open clarification is DORMANT (A803 item 1, interim; REQ-AMB-006, AGENT-16). A Limits that was not
+// loaded returns ErrNotLoaded, never a value: a zero would make a clarification dormant at once.
+func (l Limits) ClarificationDormancyMS() (int, error) {
+	if !l.loaded {
+		return 0, ErrNotLoaded
+	}
+	return l.clarDormancyMS, nil
+}
 
-// packIDShape is the pattern of pack_id in trust-limits.v2.json. The generated type does not check patterns, so Load does (\z, not $).
+// ClarificationExpiryMS is the time, in milliseconds, after which a clarification expires and cannot be resumed (A803 item 1, interim; REQ-AMB-006, AGENT-16). A Limits that was not
+// loaded returns ErrNotLoaded, never a value: a zero would expire a clarification at once.
+func (l Limits) ClarificationExpiryMS() (int, error) {
+	if !l.loaded {
+		return 0, ErrNotLoaded
+	}
+	return l.clarExpiryMS, nil
+}
+
+// packIDShape is the pattern of pack_id in trust-limits.v3.json. The generated type does not check patterns, so Load does (\z, not $).
 var packIDShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\z`)
 
-// Load reads one trust-limits.v2 document for the pack named by wantPackID (the pack the caller is loading for, never taken from the document). Any deviation from the
+// Load reads one trust-limits.v3 document for the pack named by wantPackID (the pack the caller is loading for, never taken from the document). Any deviation from the
 // contract, a document of another pack included, is a *Error and the returned Limits is the zero value.
 func Load(r io.Reader, wantPackID string) (Limits, error) {
 	b, err := io.ReadAll(io.LimitReader(r, maxDocumentBytes+1))
@@ -105,7 +127,7 @@ func Load(r io.Reader, wantPackID string) (Limits, error) {
 	if len(b) > maxDocumentBytes {
 		return Limits{}, refuse("the document is larger than the contract allows", nil)
 	}
-	var d contracts.TrustLimitsV2
+	var d contracts.TrustLimitsV3
 	if err := d.UnmarshalJSON(b); err != nil {
 		return Limits{}, refuse("not exactly the contract", err)
 	}
@@ -130,7 +152,28 @@ func Load(r io.Reader, wantPackID string) (Limits, error) {
 	if err != nil {
 		return Limits{}, err
 	}
-	return Limits{floor: floor, atRisk: atRisk, confirmCeilMS: ceil, label: string(d.Label), loaded: true}, nil
+	options, err := positiveInt("clarification_options_expiry_ms", d.ClarificationOptionsExpiryMs)
+	if err != nil {
+		return Limits{}, err
+	}
+	dormancy, err := positiveInt("clarification_dormancy_ms", d.ClarificationDormancyMs)
+	if err != nil {
+		return Limits{}, err
+	}
+	expiry, err := positiveInt("clarification_expiry_ms", d.ClarificationExpiryMs)
+	if err != nil {
+		return Limits{}, err
+	}
+	return Limits{floor: floor, atRisk: atRisk, confirmCeilMS: ceil, clarOptionsMS: options, clarDormancyMS: dormancy, clarExpiryMS: expiry, label: string(d.Label), loaded: true}, nil
+}
+
+// positiveInt checks a member the contract bounds from below only (A803 item 1): at least 1, and a value the platform's int can hold. No upper bound is ruled, so none is set here
+// (AGENT-16: an agent does not set a threshold); the pack's value is reviewed as data.
+func positiveInt(member string, v int64) (int, error) {
+	if v < 1 || int64(int(v)) != v {
+		return 0, refuse(member+" is not a positive whole number of milliseconds (A803)", nil)
+	}
+	return int(v), nil
 }
 
 // boundedInt checks an integer member of the document against the bounds the rulings fix (platform/ceilings).

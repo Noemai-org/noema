@@ -87,7 +87,7 @@ func TestTheLimitsOfTheRealPackLoadWithTheirAnchorMapping(t *testing.T) {
 }
 
 // A612: a limits file that is not exactly trust-limits.v3, or not pinned, or ambiguous, is an error and no Limits; there is no default.
-func TestALimitsFileThatIsNotExactlyV2IsRefused(t *testing.T) {
+func TestALimitsFileThatIsNotExactlyV3IsRefused(t *testing.T) {
 	cases := map[string]func(m map[string][]byte, path string){
 		"no limits file is pinned": func(m map[string][]byte, path string) {
 			for k := range m {
