@@ -31,6 +31,19 @@ type Switcher interface {
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
 
+// FreezeResolver clears a reversal freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
+// tenant names the freeze row, appends CONTRADICTION_FREEZE_CLEARED in one transaction, and returns ErrFreezeNotFound for a decision or a row that is not the tenant's and ErrFreezeRefused for a
+// decision that does not name the row or does not lift the freeze.
+type FreezeResolver interface {
+	Resolve(ctx context.Context, tenantID, correlationID, freezeEventID, decisionID string, c controlplane.Caller) error
+}
+
+// Errors of a freeze resolution.
+var (
+	ErrFreezeNotFound = errors.New("opslistener: no such decision or freeze row for this tenant")
+	ErrFreezeRefused  = errors.New("opslistener: the decision does not clear this freeze row")
+)
+
 // Config is the listener's whole configuration. Every field is required.
 type Config struct {
 	ServerCertFile string
@@ -55,6 +68,8 @@ type Config struct {
 	// stops working within that time (there is no revocation list).
 	WriteTimeout    time.Duration
 	MaxCertValidity time.Duration
+	// Freezes resolves a reversal freeze (A799, A802). Required.
+	Freezes FreezeResolver
 }
 
 var (
@@ -81,7 +96,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
-		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
