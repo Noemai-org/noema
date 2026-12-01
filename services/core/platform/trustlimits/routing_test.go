@@ -1,6 +1,6 @@
 package trustlimits_test
 
-// A544 (interim; REQ-RES-002, REQ-TRU-006; INV-14, AGENT-16): trust-limits.v1 gains four optional members that are routing data of the pack (the escalation reason of a classification,
+// A544 (interim; REQ-RES-002, REQ-TRU-006; INV-14, AGENT-16): trust-limits.v3 gains four optional members that are routing data of the pack (the escalation reason of a classification,
 // the capabilities a freeze allows, the reason of a clock phase, the entity a clock anchor is read from). The loader still reads exactly the contract: a document that carries them is
 // accepted and its two limits are unchanged, and a member the contract does not have is still refused. Nothing here reads the routing: its consumers are other packages' (EL). SYNTHETIC.
 
@@ -11,7 +11,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/trustlimits"
 )
 
-const routed = `{"schema_version":"2.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,` +
+const routed = `{"schema_version":"3.0","pack_id":"fin","label":"SYNTHETIC","ambiguity_absolute_floor_bp":7000,"clock_at_risk_remaining_bp":2500,"confirmation_ttl_ceiling_ms":600000,"clarification_options_expiry_ms":600000,"clarification_dormancy_ms":1800000,"clarification_expiry_ms":259200000,` +
 	`"escalation_reasons":[{"classification":"CONTRADICTORY_STATE","reason_code":"fin.reason.contradictory_state"}],` +
 	`"allowed_under_freeze":["fin.cap.create_escalation_case"],` +
 	`"phase_routes":[{"phase":"BREACHED","reason_code":"fin.reason.sla_breached"}],` +

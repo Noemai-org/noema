@@ -31,5 +31,11 @@
   "outcome_binding_plan_param_without_name.json": "pattern",
   "outcome_binding_variable_name_upper_case.json": "pattern",
   "outcome_binding_disclosure_unknown.json": "enum",
-  "outcome_binding_epoch_with_a_value.json": "pattern"
+  "outcome_binding_epoch_with_a_value.json": "pattern",
+  "explanation_advice_class_unknown.json": "additionalProperties",
+  "explanation_advice_class_lower_case.json": "additionalProperties",
+  "explanation_advice_empty_list.json": "minItems",
+  "explanation_advice_code_lower_case.json": "pattern",
+  "explanation_advice_code_repeated.json": "uniqueItems",
+  "explanation_advice_empty_map.json": "minProperties"
 }
