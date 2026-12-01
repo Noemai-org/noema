@@ -102,6 +102,14 @@ Changes need both founders (CODEOWNERS). A contract change follows AGENT-15: ver
 - **What packcheck adds** (not expressible in the schema): every root names a node of the graph; every non-root node has an incoming edge; every node has at least one postcondition; every WRITE node has at least one precondition; a graph with more than one node is connected by its edges, so a flat list of endpoints fails.
 - **Migration note.** A new required property is breaking for a v1 document, hence a new major. A graph is v1 or v2: a v1 graph lacks `roots` and does not validate as v2. packcheck now loads every graph as v2. The only graphs are the three fintech files, which gain `roots` in the same change; the conformance packs carry no graph. `pack.v1.json` changes only the description of `action_graph_files`, which now names v2; validation is unchanged. No generated models exist yet (CON-03); they are generated when CON-03 lands.
 
+## The compile answer gains an optional `failovers` member (A790, interim; UND-08, REQ-INT-002, PUS-04)
+
+The model service's compile answer, `{intent_object, canonical_input}`, has no schema file (the route and the core's client define it); this note is its change record (AGENT-15). It gains an optional member `failovers`: a list of at most 32 objects of exactly `from_provider` and `to_provider` (a provider name, a letter first, then letters, digits, `_`, `.` or `-`, at most 64 characters) and `reason` (one of `PROVIDER_ERROR`, `TIMEOUT`, `REFUSED_REPLY`, the Record's `ProviderFailoverReason`), in the order the failovers happened. It is **present only when a provider failed over** during the turn; an answer without it is what every answer was before.
+
+- **Additive, still the same answer.** The core's client read exactly two members; it now reads two or three, the third being `failovers` and nothing else. **Order of merge: the core's client change must be on `main` before the model service sends the member**, or the old client refuses the whole answer as MALFORMED; this change is one pull request for both.
+- **Data for the log only (SR's condition 8, INV-02).** The core never decides on it. It holds ids and codes, never a request, a reply or any text. A compile in which every provider failed returns the `PROVIDER_UNAVAILABLE` envelope, which carries no failovers.
+- **Not in this change:** recording `PROVIDER_FAILOVER` in the Record from it (the Interpreter's recorder and the reconstruction projection; a later change).
+
 ## Status (Session A, 24 Oct 2026)
 
 - **Built:** every schema in `INVENTORY.md`, with a valid and an invalid fixture each, the golden vectors, and the drift checks (`tools/contracts`, `tools/check_vectors.py`). Error codes are in `schemas/errors.v1.json`.
