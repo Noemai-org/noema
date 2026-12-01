@@ -1,5 +1,6 @@
 """BEN-12 (A771): which of the G2 stories' cases this build of the runner can run now, and what stops the rest, per story. It reuses the runner's own support check (`benchmark.runner.support.reasons_for`), so it
 cannot disagree with `--support` or with a run. A G2 story with no runnable case is named: the G2 table would have no row to pass for it. SYNTHETIC; generated layer only (INV-22). Seen failing first: no module."""
+import dataclasses
 import io
 import unittest
 from contextlib import redirect_stdout
@@ -60,3 +61,20 @@ class Readiness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InvalidCases(unittest.TestCase):
+    """Codex P2 on #1058: a schema-invalid case is in `suite.invalid`, not `suite.cases`; the accounting counts it and names it as blocked, since the runner marks the suite INCOMPLETE."""
+
+    def test_a_schema_invalid_case_counts_in_its_story_and_is_never_runnable(self) -> None:
+        suite = load_suite(suite_dir())
+        base = readiness(suite)
+        story = next(r["story"] for r in base["stories"] if r["cases"])
+        victim = next(e["case_id"] for e in suite.manifest["cases"] if story in e["covers"])
+        kept = [lc for lc in suite.cases if lc.case["case_id"] != victim]
+        broken = dataclasses.replace(suite, cases=kept, invalid=[(victim, ["fixture bad"])])
+        row = next(r for r in readiness(broken)["stories"] if r["story"] == story)
+        was = next(r for r in base["stories"] if r["story"] == story)
+        self.assertEqual(row["cases"], was["cases"])
+        self.assertNotIn(victim, row["runnable_cases"])
+        self.assertIn("schema_invalid", row["blocked_by"])
+
