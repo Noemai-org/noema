@@ -45,7 +45,6 @@ func TestAStateThatNeverLapsesHasNoDueTime(t *testing.T) {
 func TestFactsThatCannotBeJudgedHaveNoDueTime(t *testing.T) {
 	for name, in := range map[string]lapse.Investigation{
 		"waiting with no activity time": {State: "AWAITING_CLARIFICATION", OptionsIssued: t0},
-		"waiting with no options":       {State: "AWAITING_CLARIFICATION", LastActivity: t0},
 		"dormant with no activity time": {State: "DORMANT"},
 	} {
 		if at, act, err := cfg(t).NextDue(in); !errors.Is(err, lapse.ErrFacts) || act != lapse.None || !at.IsZero() {

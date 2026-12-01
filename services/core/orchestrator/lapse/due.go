@@ -8,11 +8,12 @@ import "time"
 func (c Config) NextDue(in Investigation) (time.Time, Action, error) {
 	switch in.State {
 	case "AWAITING_CLARIFICATION":
-		if in.LastActivity.IsZero() || in.OptionsIssued.IsZero() {
+		if in.LastActivity.IsZero() {
 			return time.Time{}, None, ErrFacts
 		}
 		dormantAt := in.LastActivity.Add(c.DormantAfter)
-		if !in.OptionsExpired {
+		// A zero OptionsIssued means no options are open (A798, as in Next): there is nothing to expire, so the next lapse is dormancy from the last activity.
+		if !in.OptionsExpired && !in.OptionsIssued.IsZero() {
 			if optionsAt := in.OptionsIssued.Add(c.OptionsTTL); !optionsAt.After(dormantAt) {
 				return optionsAt, ExpireOptions, nil
 			}
