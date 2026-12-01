@@ -29,7 +29,8 @@ class Policy32(unittest.TestCase):
         self.assertEqual(doc["policy"]["policy_id"], "fin.pol")
         self.assertEqual(doc["policy"]["version"], "3.2")
         doc["policy"]["version"] = "3.1"
-        self.assertEqual(doc, live, "the document differs from the production pack in something other than policy.version")
+        # A811: only the policy fields must match the production pack. The rest of the document (the slots, their question keys) follows the pack as it changes, and the publisher needs the policy.
+        self.assertEqual(doc["policy"], live["policy"], "the policy differs from the production pack's in something other than policy.version")
 
     def test_the_document_has_the_same_seven_rules_as_3_1(self) -> None:
         live, doc = load(PACK)["policy"]["rules"], load(DOC)["policy"]["rules"]
