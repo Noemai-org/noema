@@ -103,8 +103,16 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, error) {
 	state := reconcile.FreezeNone
 	var set chain.Row
+	ref := freezeObjectRef(target)
 	for _, r := range rows {
-		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
+		if r.EventType == eventCleared && r.WrittenBy == adminEmitter && r.ObjectRef != ref {
+			// A802: a clearing an operator made through the ops listener names the freeze row it clears, not the target. It clears the freeze only when that row is the latest SET of this target.
+			if state == reconcile.FreezeRecorded && set.EventID != "" && adminClearingNames(r, set.EventID) {
+				state = reconcile.FreezeCleared
+			}
+			continue
+		}
+		if r.ObjectRef != ref || (r.EventType != eventSet && r.EventType != eventCleared) {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
@@ -117,6 +125,20 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 		}
 	}
 	return state, set, nil
+}
+
+// adminEmitter is the identity of the control plane (the ops process): the only writer, besides core-trust, of a freeze clearing (A802).
+const adminEmitter = "admin"
+
+// adminClearingNames reports that the row's payload names the SET row by its event ID.
+func adminClearingNames(r chain.Row, setEventID string) bool {
+	if r.Payload == nil {
+		return false
+	}
+	var p struct {
+		FreezeEventID string `json:"freeze_event_id"`
+	}
+	return json.Unmarshal([]byte(*r.Payload), &p) == nil && p.FreezeEventID == setEventID
 }
 
 var errFreezeRow = errors.New("trustport: a freeze row does not name the target it is recorded for")
