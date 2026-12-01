@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit bb5ef7a0051ae88a86661af27018df7576274d67. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 59b29f25307365c8d2cd9ea017166a2fa834b954. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -477,6 +477,7 @@ Entries:
 - 2026-11-20 · a Go comment named the evidence-mapping manifest id and failed the INV-14 guard `test_the_core_does_not_hard_code_the_ids` (noema#773, noema#830); the guard bans the id string in any non-test `.go` file, comments included · before pushing a change under `services/core`, run `python3 -m unittest tools.packcheck.test_manifest -k hard_code`; write 'the pack's evidence mapping', never the id; a follow-up makes the guard a version-agnostic pattern · approved by: pending EL review
 - 2026-11-26 · a pull request ticked "the diff is inside the allowlist" from the owner's memory of the work, not from the branch's actual changes (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before ticking the allowlist box, run `git log main..HEAD` and read the pull request's file list, and tick it only against both · approved by: pending EL review
 - 2026-11-26 · a test that names a `ses_` session reference can read as a secret to the scanner and fail the secret-scan job after the push (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before pushing such a test in the `noema` repository, run the checksum-pinned gitleaks of its secret-scan job (`.github/workflows/safeguards.yml`, `tools/ci/install_tools.sh`, `tools/ci/gitleaks_range.py`) over the range from the pull request's base (normally `origin/main`) to `HEAD`, and push only when it reports nothing · approved by: pending EL review
+- 2026-11-29 · a `rapid` counterexample file (`testdata/rapid/**/*.fail`) was committed again (noema#1106), the third time after noema#592 and noema#600; the check in the 2026-11-15 line is a manual habit and it failed · IL adds a CI check that refuses any committed `testdata/rapid` file (A798); until it lands, run `git diff --name-only --cached | grep testdata/rapid` before every commit · approved by: pending EL review
 
 ## 16. Where things are
 
