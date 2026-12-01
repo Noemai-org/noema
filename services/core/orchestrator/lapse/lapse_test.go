@@ -207,3 +207,18 @@ func TestADormancyStillNeedsALastActivityNotAfterNow(t *testing.T) {
 		}
 	}
 }
+
+// Codex on #1091 (P2): the expired-and-cleared path. After CLARIFICATION_EXPIRED is recorded and the options are cleared, `OptionsIssued` is zero and `OptionsExpired` is true; dormancy
+// must still evaluate from the last activity (REQ-AMB-006, A798).
+func TestDormancyEvaluatesAfterTheOptionsExpiredAndWereCleared(t *testing.T) {
+	in := lapse.Investigation{State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsExpired: true}
+	c := cfg(t)
+	for _, tc := range []struct {
+		after time.Duration
+		want  lapse.Action
+	}{{dormant - time.Nanosecond, lapse.None}, {dormant, lapse.GoDormant}} {
+		if got, err := c.Next(in, t0.Add(tc.after)); err != nil || got != tc.want {
+			t.Errorf("after %v: %q, %v; want %q and no error", tc.after, got, err, tc.want)
+		}
+	}
+}

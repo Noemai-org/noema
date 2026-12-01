@@ -325,6 +325,80 @@ def check_recon_rules(doc: object) -> list[Problem]:
     return [("recon_rules", f"{where}: {what}") for where, what in found[:20]]
 
 
+# A774 (interim, relayed): how a bound plan param is disclosed in the receipt's step_params. A param the binding's `disclosure` does not list is HASHED, the safest of the three.
+DEFAULT_DISCLOSURE = "HASHED"
+# A param whose name has one of these words, or whose predicate variable is a Reference, is an identifier, an account or a name: VERBATIM is refused for it.
+IDENTIFIER_WORDS = frozenset({"id", "ref", "reference", "account", "name", "number", "iban", "msisdn", "phone", "email"})
+
+
+def disclosure_of(binding: dict, param: str) -> str:
+    """The disclosure of one bound plan param of a binding: the binding's own, else HASHED (A774)."""
+    return (binding.get("disclosure") or {}).get(param, DEFAULT_DISCLOSURE)
+
+
+def verbatim_allowed(param: str, variable_type: str | None) -> bool:
+    """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774)."""
+    if variable_type == "Reference":
+        return False
+    return not (set(param.split("_")) & IDENTIFIER_WORDS)
+
+
+def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
+    """A723 (interim, relayed; REQ-VER-001, REQ-EXE-006; INV-14): the pack's optional `outcome_bindings`. A binding is of a declared, non-prohibited write capability (a risk class above R0),
+    once; it names that capability's own `expected_outcome` and `retry_safety`; each variable is one the pack declares in `predicate_variables` and the outcome's success predicate reads;
+    and a `PLAN_PARAM:<param>` source names an input of the capability's own input schema. A message names the place and the rule, never a value. A pack with none is valid."""
+    out: list[Problem] = []
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    outcomes = {o["outcome_id"]: o for o in pack["outcome_definitions"]}
+    declared = pack.get("predicate_variables", {})
+    seen: set[str] = set()
+    for b in pack.get("outcome_bindings", []):
+        cap_id = b["capability_id"]
+        where = f"outcome_bindings[{cap_id}]"
+        if cap_id in seen:
+            out.append(("outcome_bindings", f"{where}: bound twice"))
+        seen.add(cap_id)
+        cap = caps.get(cap_id)
+        if cap is None:
+            out.append(("outcome_bindings", f"{where}: the capability is not declared"))
+            continue
+        if cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
+            out.append(("outcome_bindings", f"{where}: only a declared, non-prohibited write capability has a binding"))
+            continue
+        if b["outcome_id"] != cap["expected_outcome"]:
+            out.append(("outcome_bindings", f"{where}: outcome_id is not the capability's expected_outcome"))
+        if b["retry_safety"] != cap["retry_safety"]:
+            out.append(("outcome_bindings", f"{where}: retry_safety is not the capability's own"))
+        predicate = (outcomes.get(b["outcome_id"]) or {}).get("success_predicate", "")
+        try:
+            inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
+        except (OSError, ValueError, KeyError):
+            inputs = None
+        epochs = sorted(n for n, source in b["variables"].items() if source == "EPOCH")
+        if len(epochs) > 1:
+            out.append(("outcome_bindings", f"{where}: EPOCH binds more than one variable ({', '.join(epochs)}), once at most"))
+        for n in epochs:
+            kind = (declared.get(n) or {}).get("type")
+            if kind is not None and kind != "Integer":
+                out.append(("outcome_bindings", f"{where}: {n}: EPOCH is a whole number, so the variable must be Integer, found {kind}"))
+        if epochs and "SUBJECT" not in b["variables"].values():
+            out.append(("outcome_bindings", f"{where}: EPOCH is the subject's epoch, so the binding also binds a variable to SUBJECT"))
+        for name, source in sorted(b["variables"].items()):
+            if name not in declared:
+                out.append(("outcome_bindings", f"{where}: {name} is not a predicate variable the pack declares"))
+            elif not re.search(rf"(?<![\w.]){re.escape(name)}(?![\w])", predicate):
+                out.append(("outcome_bindings", f"{where}: the outcome's success predicate never reads {name}"))
+            if source.startswith("PLAN_PARAM:") and inputs is not None and source.split(":", 1)[1] not in inputs:
+                out.append(("outcome_bindings", f"{where}: {name}: the param is not an input of {cap_id}"))
+        params = {source.split(":", 1)[1]: name for name, source in b["variables"].items() if source.startswith("PLAN_PARAM:")}
+        for param, how in sorted((b.get("disclosure") or {}).items()):
+            if param not in params:
+                out.append(("outcome_bindings", f"{where}: disclosure names {param}, which is not a PLAN_PARAM of the binding"))
+            elif how == "VERBATIM" and not verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")):
+                out.append(("outcome_bindings", f"{where}: disclosure of {param} cannot be VERBATIM: it is an identifier, an account or a name"))
+    return out
+
+
 def check_subject_slot(pack: dict) -> list[Problem]:
     """A520 (interim; DEBT-54): an intent node's optional `subject_slot` names a Resource slot of the SAME node, the slot whose resolved reference is the subject of the intent (the
     core reads the name from the pack, INV-14). A node with no such slot declares none."""
@@ -586,6 +660,35 @@ def check_disambiguation(pack: dict) -> list[Problem]:
     return out
 
 
+def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
+    """A757 (AMB-04): every (node_id, slot name, question_key) the pack's slots declare, in the pack's order. The keys are pack data, never listed in code (INV-14)."""
+    return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
+
+
+def check_slot_questions(pack: dict) -> list[Problem]:
+    """A757 (interim; AMB-04; A563, A582): a slot's `question_key` names the template of the SLOT-mode question that asks the customer for its value. The key's shape is the schema's.
+    Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
+    key and the attribute questions, so one template never means two questions. Whether every locale has a text for it is checked with the templates."""
+    out: list[Problem] = []
+    taken: dict[str, list[str]] = {}
+    for node in pack["intent_nodes"]:
+        d = node.get("disambiguation") or {}
+        for key in [d["options_key"]] if "options_key" in d else []:
+            taken.setdefault(key, []).append(f"{node['node_id']}: options_key")
+        for a in d.get("attribute_order", []):
+            taken.setdefault(a["question_key"], []).append(f"{node['node_id']}: attribute {a['name']}")
+        for s in node.get("slots", []):
+            if "question_key" not in s:
+                continue
+            at = f"{node['node_id']}: slot {s['name']}"
+            if s.get("resolution") == "candidate_search":
+                out.append(("slot_questions", f"{at}: a candidate_search slot is never asked for by a SLOT question, so it carries no question_key"))
+            taken.setdefault(s["question_key"], []).append(at)
+    for key in sorted(k for k, users in taken.items() if len(users) > 1):
+        out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key])})"))
+    return out
+
+
 def check_understanding(pack: dict, pack_dir: Path, conformance: bool = False) -> list[Problem]:
     """REQ-AMB-003: a pack that ranks candidates carries its ranking data (missing weights fail pack validation at load), the weights sum to
     exactly 1, the floor and the tolerance lie in [0, 1], each ranking node names a matcher file that exists inside the pack's folder, and no
@@ -676,6 +779,7 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     out: list[Problem] = []
     folder = pack_dir / pack_slug(pack) / "templates"
     required = set(required_template_keys(pack, pack_dir))
+    asked = {k for _, _, k in slot_question_keys(pack)}  # A757: the text of a SLOT question, in every locale, beside the fallback summaries; a key with no slash is a question, not a summary
     for loc in template_locales(pack):
         path = folder / f"{loc}.json"
         if not path.is_file():
@@ -689,9 +793,9 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
         if not isinstance(doc, dict):
             out.append(("templates", f"{loc}: {path.name} must be an object keyed <outcome_id>/<classification>"))
             continue
-        for key in sorted(required - doc.keys()):
+        for key in sorted((required | asked) - doc.keys()):
             out.append(("templates", f"{loc}: no template for {key}"))
-        allowed = required | {f"{k}/{p}" for k in required for p in TEMPLATE_PARTS}
+        allowed = required | asked | {f"{k}/{p}" for k in required for p in TEMPLATE_PARTS}
         for key in sorted(doc.keys() - allowed):
             out.append(("templates", f"{loc}: template key {key} is not an outcome/classification (or one of its parts) of this pack"))
         for key in sorted(k for k in doc.keys() & allowed if not isinstance(doc[k], str) or not doc[k].strip()):
@@ -1103,11 +1207,11 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
 
 
 def check_limits_schema(limits: dict) -> list[Problem]:
-    """A609 (interim; AGENT-15, AGENT-16): the shipped trust-limits file is validated against the trust-limits.v2 JSON Schema itself, so a file without the ceiling, a v1-shaped file and a
+    """A609 (interim; AGENT-15, AGENT-16): the shipped trust-limits file is validated against the trust-limits.v3 JSON Schema itself, so a file without the ceiling or a clarification time, a v1 or v2 shaped file and a
     file with an unknown member fail here whatever the hand-written routing rules say. The message names the member, never a value."""
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
-    errs = validate.validator_for("trust-limits.v2", schemas, registry).iter_errors(limits)
+    errs = validate.validator_for("trust-limits.v3", schemas, registry).iter_errors(limits)
     return [("trust_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
@@ -1121,8 +1225,8 @@ def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
     def bad(msg: str) -> None:
         out.append(("trust_routing", msg))
 
-    if limits.get("schema_version") != "2.0":  # A596 (interim): trust-limits is v2 and a v1 file has no compatibility path
-        bad(f"schema_version {limits.get('schema_version')!r} is not 2.0: the pack's trust-limits document is trust-limits.v2 and a v1 file is refused (A596)")
+    if limits.get("schema_version") != "3.0":  # A596 and A803 (interim): trust-limits is v3 and a v1 or v2 file has no compatibility path
+        bad(f"schema_version {limits.get('schema_version')!r} is not 3.0: the pack's trust-limits document is trust-limits.v3 and a v1 or v2 file is refused (A596, A803)")
     if limits.get("pack_id") != pack["pack_id"]:
         bad(f"pack_id {limits.get('pack_id')!r} is not the pack's {pack['pack_id']!r}")
     produced = {r["code"]: r.get("produced_by") for r in pack["reason_catalogue"]}
@@ -1190,8 +1294,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     problems += graph_problems
     if problems:  # the other checks assume a well-formed pack
         return problems
-    problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.
