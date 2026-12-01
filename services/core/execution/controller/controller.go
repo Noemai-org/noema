@@ -181,6 +181,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return Outcome{Replayed: true}, nil
 	case spend.WritesDisabled:
 		return c.void(ctx, g, VoidWritesDisabled)
+	case spend.PolicySuperseded:
+		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
 	case !spend.Spent:

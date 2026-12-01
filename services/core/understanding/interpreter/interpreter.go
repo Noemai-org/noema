@@ -197,6 +197,9 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		var ce *understanding.CompileError
 		if errors.As(err, &ce) {
+			if ce.Failure == understanding.FailureProviderUnavailable {
+				return Result{}, i.providerUnavailable(ctx, in)
+			}
 			return Result{}, &CompileFailure{Failure: ce.Failure}
 		}
 		return Result{}, wrap(ErrCompile, err)
@@ -256,6 +259,17 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 		return Result{}, wrap(ErrSave, err)
 	}
 	return Result{Intent: adm.Intent, Ref: ref}, nil
+}
+
+// providerUnavailable ends a compile in which every provider failed (REQ-INT-002, PUS-04): REJECTED_AT_GATE with the reason PROVIDER_UNAVAILABLE, recorded first and then returned as the
+// gate's rejection. Nothing is guessed and nothing is saved. A Record that cannot take the event is ErrRecord, never an answer (EC-E16).
+func (i *Interpreter) providerUnavailable(ctx context.Context, in Input) error {
+	rej := &understanding.Rejection{Reasons: []understanding.Reason{understanding.ReasonProviderUnavailable}}
+	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
+	if err := i.c.Recorder.Rejected(ctx, subject, rej.Reasons); err != nil {
+		return wrap(ErrRecord, err)
+	}
+	return rej
 }
 
 // admitted is the store's view of an admitted intent: the columns the keys use, the hash the gate computed and the canonical document it covers.
