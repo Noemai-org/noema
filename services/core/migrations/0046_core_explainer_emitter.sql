@@ -1,4 +1,4 @@
--- 0044: the core-explainer emitter (A787; DEC-2026-11-29-architect-rulings-a784-a793; Tier 1). Forward-only.
+-- 0046: the core-explainer emitter (A787; DEC-2026-11-29-architect-rulings-a784-a793; Tier 1). Forward-only.
 --
 -- The explainer appends EXPLANATION_RENDERED and EXPLANATION_BLOCKED to the Record as its own identity, provisioned like core-evidence (A536 two-holder design, at most two ACTIVE keys).
 -- Two things stood in the way, and this migration changes only them:

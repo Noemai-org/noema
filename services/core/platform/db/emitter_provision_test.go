@@ -276,7 +276,7 @@ func TestATemporaryTenantLoginTableDoesNotCaptureAnEmitterMapping(t *testing.T) 
 	}
 }
 
-// A787, A798 (migration 0044): the explainer's login is bound to core-explainer as a record_emitter login, like admin's, and is not a power: the identity of a power is refused here, and
+// A787, A798 (migration 0046): the explainer's login is bound to core-explainer as a record_emitter login, like admin's, and is not a power: the identity of a power is refused here, and
 // a key of the identity can be registered.
 func TestProvisionEmitterLoginAcceptsCoreExplainerAndAKeyOfItCanBeRegistered(t *testing.T) {
 	w := newTenantWorld(t)

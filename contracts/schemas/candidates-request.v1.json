@@ -49,6 +49,14 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64
+        },
+        "expected_direction": {
+          "description": "A778 D2 (additive, v1): the direction the intent expects of the transaction it asks about, from the intent node's pack data, never from the customer's words. Absent: the caller has no expectation, and the direction feature of the ranking scores 0 for every candidate.",
+          "type": "string",
+          "enum": [
+            "OUTGOING",
+            "INCOMING"
+          ]
         }
       },
       "required": [
