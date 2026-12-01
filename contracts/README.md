@@ -132,6 +132,12 @@ Changes need both founders (CODEOWNERS). A contract change follows AGENT-15: ver
 - **Migration note.** Nothing that validated before stops validating: no schema or fixture uses the three words, and the Decision Record's `reason_codes` is an array of core or pack codes, so an old record is still valid. A consumer with its own copy of the closed list (a switch on `CoreReasonCode`) must add the three; the core's is `decide.coreCodes`. Packs may not reuse a core code (`packcheck`): no shipped pack holds the three. Regenerated: the Go, Pydantic and TypeScript models.
 - **Tests.** The Go test above; a valid fixture for each of the three (`contracts/fixtures/valid/enums/`).
 
+## enums.v1, one core reason code added: MISSING_SLOT (ruling A795 item 2, interim, relayed; both Founders)
+
+- **What changed.** `CoreReasonCode` gains `MISSING_SLOT` (additive, so the file stays `enums.v1.json`; the list goes from 21 to 22). It is the reason of a CLARIFY that asks for a slot the intent does not yet hold (A563). `decide.Core` accepts it through its own copy of the list, which the Go test below holds equal to the contract's.
+- **Migration note.** Nothing that validated before stops validating: no schema or fixture uses the word, and the Decision Record's `reason_codes` is an array of core or pack codes, so an old record stays valid. Regenerated: the Go and Pydantic enums and `tools/codegen/shape_refusals.json`. `state-registry.md` lists the code (the enum drift check holds the two equal).
+- **Tests.** `TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList` (the list is 22 and holds MISSING_SLOT, and Trust accepts it); the valid fixture `CoreReasonCode__accepts_missing_slot.json`.
+
 ## enums.v1, the transaction classification is its own closed list (OD-P-10, A272, A280)
 
 - **What changed.** `enums.v1.json` gains `TransactionClassification`, the twelve derived-state classifications of the PERD v1.18 state table, equal to `reconcile.Classification` in the core. `context-snapshot.v1` (`reconciliation.classification`) and `benchmark-case.v2` (`expected.classification`, nullable) refer to it instead of the pattern `^[A-Z][A-Z0-9_]*$`, which accepted any upper-case word, among them `OUTCOME_UNKNOWN`, an Execution Receipt state. Edited in place before the tag (A272), so the files keep their names.
