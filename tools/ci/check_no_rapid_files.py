@@ -22,7 +22,8 @@ def violations(paths: list[str]) -> list[str]:
     found = []
     for path in paths:
         parts = path.split("/")
-        if "rapid" in parts and "testdata" in parts and parts.index("testdata") + 1 == parts.index("rapid") and path not in BASELINE:
+        # every adjacent pair, not the first index of each name (SR on noema#1108): `services/rapid/x/testdata/rapid/T/a.fail` has an earlier `rapid`
+        if any(parts[i] == "testdata" and parts[i + 1] == "rapid" for i in range(len(parts) - 1)) and path not in BASELINE:
             found.append(f"{path}: a rapid counterexample file is committed (AGENTS.md section 15); keep it only for a real defect, with its regression test, by adding it to BASELINE in tools/ci/check_no_rapid_files.py")
     return found
 

@@ -30,6 +30,8 @@ import (
 const (
 	// EnvTrustDBTimeout is how long one read of the Trust readers may take, in whole milliseconds (A330: the _MS suffix). Required, no default (AGENT-16).
 	EnvTrustDBTimeout = "NOEMA_TRUST_DB_TIMEOUT_MS"
+	// EnvTrustReconcileTimeout is how long one call of the Reconciler adapter may take, in whole milliseconds. Required, no default (AGENT-16).
+	EnvTrustReconcileTimeout = "NOEMA_TRUST_RECONCILE_TIMEOUT_MS"
 	// EnvGrantKeyDir names the directory of the Decision Grant HMAC key files (INV-29). The loader reads it; this code never reads a key.
 	EnvGrantKeyDir = "NOEMA_GRANT_KEY_DIR"
 	// EnvGrantKeyMaxActive is how many grant keys may be mounted at once: the rotation overlap (REQ-SEC-005). A positive integer with no default.
@@ -47,6 +49,8 @@ type TrustParts struct {
 	Dispatches intake.Dispatches
 	Keys       *grants.Keys
 	Service    *intake.Service
+	// Logins is the one set of per-tenant Trust logins buildTrust opened, kept so the composition shares it (the confirmation route, recovery) and never opens a second (A798).
+	Logins map[string]*pgxpool.Pool
 }
 
 // TrustAdapters are the intake ports buildTrust does not build itself (every port of intake.Ports but Dispatches, which it builds from the Record reader), the service clock
@@ -103,6 +107,7 @@ func buildTrust(ctx context.Context, env Env, records reconstruct.TenantDBs, ada
 		closer()
 		return TrustParts{}, noop, err
 	}
+	parts.Logins = loginPool
 	return parts, closer, nil
 }
 

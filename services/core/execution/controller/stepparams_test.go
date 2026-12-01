@@ -191,3 +191,50 @@ func TestAPolicyThatFailsStopsTheRunBeforeTheSpend(t *testing.T) {
 		}
 	}
 }
+
+// Codex on #1038 (P2; REQ-EXE-006, REQ-AUD-006): the receipt schema's `maxLength` counts characters (code points), not UTF-8 bytes. A string of exactly the limit in a multibyte
+// script is schema-valid and must not be refused; one character more is. A SYNTHETIC value.
+func TestTheLengthLimitCountsCharactersAndNotBytes(t *testing.T) {
+	v := map[string]controller.ParamHandling{"a": controller.HandlingVerbatim}
+	atLimit := strings.Repeat("é", controller.MaxStepParamLength)
+	got, err := controller.DiscloseParams(map[string]any{"a": atLimit}, v)
+	if err != nil || got["a"] != atLimit {
+		t.Fatalf("%d characters (%d bytes): %v, %v; want the value and no error", controller.MaxStepParamLength, len(atLimit), got, err)
+	}
+	over := strings.Repeat("é", controller.MaxStepParamLength+1)
+	if _, err := controller.DiscloseParams(map[string]any{"a": over}, v); !errors.Is(err, controller.ErrStepParams) {
+		t.Errorf("%d characters: want ErrStepParams, got %v", controller.MaxStepParamLength+1, err)
+	}
+}
+
+// SR on #1087 (REQ-EXE-006, REQ-AUD-006): the limit now counts characters, so a maximal schema-valid `step_params` is larger in bytes than before. No downstream bound is on the receipt
+// document in bytes (the `json` column is jsonb and `signed_jcs` is bytea, with no size CHECK, migrations 0001 and 0013; the Record's RECEIPT event holds the same document). This pins the
+// worst case of the member itself, so a change of either limit, or of the canonical encoding, is seen here. The worst value is a control character, which the canonical encoding writes as
+// six bytes (\u00XX), more than the four of a non-BMP character; eight such values of 128 characters are eight times 770 bytes. A SYNTHETIC value; the 8 KiB figure is a tripwire of this
+// test and not a product threshold (AGENT-16).
+func TestTheWorstCaseStepParamsHaveABoundedEncodedSize(t *testing.T) {
+	const keyLen = 8 // "param_00" to "param_07"; the schema bounds no key length, and a bound name is the verified pack's data
+	params, bound := map[string]any{}, map[string]controller.ParamHandling{}
+	for i := 0; i < controller.MaxStepParams; i++ {
+		name := "param_0" + string(rune('0'+i))
+		params[name] = strings.Repeat("\x01", controller.MaxStepParamLength)
+		bound[name] = controller.HandlingVerbatim
+	}
+	got, err := controller.DiscloseParams(params, bound)
+	if err != nil || len(got) != controller.MaxStepParams {
+		t.Fatalf("a maximal valid step_params: %d members, %v; want %d and no error", len(got), err, controller.MaxStepParams)
+	}
+	enc, err := crypto.CanonicalJSON(got)
+	if err != nil {
+		t.Fatalf("canonical encoding: %v", err)
+	}
+	const perControlChar = 6 // \u0001
+	value := 2 + controller.MaxStepParamLength*perControlChar
+	want := 2 + (controller.MaxStepParams - 1) + controller.MaxStepParams*(2+keyLen+1+value) // braces, commas, then "key":"value" for each
+	if len(enc) != want {
+		t.Errorf("worst-case canonical size %d bytes; want %d (eight values of %d characters at %d bytes each, keys of %d)", len(enc), want, controller.MaxStepParamLength, perControlChar, keyLen)
+	}
+	if len(enc) > 8<<10 {
+		t.Errorf("worst-case canonical size %d bytes exceeds the 8 KiB this test pins; a limit or the encoding changed: check the receipt and the RECEIPT event", len(enc))
+	}
+}
