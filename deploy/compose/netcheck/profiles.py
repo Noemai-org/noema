@@ -488,7 +488,7 @@ PUB_VOLUME = "policy_publisher_dsns"
 PUB_ENV = {"NOEMA_POLICY_PUBLISHER_LISTEN_ADDR": "0.0.0.0:8444", "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID": "fin.pol@3.2", "NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/policies", "NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1_policy_3_2.json", "NOEMA_POLICY_PUBLISHER_PACK_SHA256": "45815818487c29452f8931a22cb3d08256d09a811af454c018b05720e65a9f12",
            "NOEMA_POLICY_PUBLISHER_DSN_FILE": "/run/policy-publisher-dsn/ten_alpha", "NOEMA_POLICY_PUBLISHER_KEY_DIR": "/run/core-trust-keys", "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE": "1",
            "NOEMA_POLICY_PUBLISHER_BINARY": "/usr/local/bin/policypublish", "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS": "120000", "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS": "5000",
-           "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
+           "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS": "5000", "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES": "1024", "NOEMA_POLICY_PUBLISHER_MAX_RUNS": "256", "NOEMA_POLICY_PUBLISHER_TENANT": "ten_alpha"}  # the pack file and its hash are C1's 3.2 document (A805); the limits are the Architect's (A804)
 BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000", "NOEMA_BENCH_GID": "1000", "NOEMA_BENCH_MAX_BODY_BYTES": "1024"}
 
 
@@ -835,6 +835,9 @@ def check(cfg, profile):
             policy_file = COMPOSE_FILE.parent.parent.parent / "benchmark" / "policies" / PUB_ENV["NOEMA_POLICY_PUBLISHER_PACK_FILE"]
             if policy_file.is_file() and hashlib.sha256(policy_file.read_bytes()).hexdigest() != PUB_ENV["NOEMA_POLICY_PUBLISHER_PACK_SHA256"]:
                 bad.append(f"{profile}: the pinned hash of {policy_file.name} in PUB_ENV and the overlay is not the file's SHA-256; change both in the same pull request that changes the file (A805)")
+            build = svc.get("build") or {}
+            if svc.get("image") != "noema-policy-publisher:dev" or str(build.get("target")) != "bench-tools":
+                bad.append(f"{profile}: policy-publisher must run its own bench-only image, noema-policy-publisher:dev built from the bench-tools stage; the core's image never holds the publisher (A813)")
             if [str(t).split(":")[0] for t in (svc.get("tmpfs") or [])] != ["/tmp"]:
                 bad.append(f"{profile}: policy-publisher must have exactly one tmpfs, /tmp, for the private copy of the checked pack bytes; nothing else is writable")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
@@ -1040,6 +1043,9 @@ def self_test(configs):
         "the publisher gains a second tmpfs": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["tmpfs"].append("/run/x")),
         "the publisher names the packs directory": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_PACK_DIR": "/run/packs"})),
         "the publisher names another pack file": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].update({"NOEMA_POLICY_PUBLISHER_PACK_FILE": "fintech_v1.json"})),
+        "the publisher runs the core's image": ("bench+publisher", lambda c: c["services"]["policy-publisher"].update({"image": "noema-core:dev"})),
+        "the publisher builds another stage": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["build"].update({"target": "build"})),
+        "the publisher loses its run cap": ("bench+publisher", lambda c: c["services"]["policy-publisher"]["environment"].pop("NOEMA_POLICY_PUBLISHER_MAX_RUNS")),
         "the publisher loses its one-shot": ("bench+publisher", lambda c: c["services"].pop("policy-publisher-dsn-init")),
         "ops loses its write timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_WRITE_TIMEOUT_MS")),
         "ops certificate validity changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "8760"})),

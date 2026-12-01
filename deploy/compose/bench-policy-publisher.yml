@@ -1,5 +1,5 @@
 # Optional bench overlay (A796, A799; BEN-03): the bench-only policy publisher and the one-shot that writes its login. SYNTHETIC.
-# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_POLICY_PUBLISHER is set, and only once the core image holds `/usr/local/bin/policypublisher` (noema#1121) and
+# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_POLICY_PUBLISHER is set, and only once noema#1121 has merged (it builds the publisher into its own bench-only image, the `bench-tools` stage) and
 # `benchmark/policies/fintech_v1_policy_3_2.json` exists (C1's noema#1109, A805). The pack file name and its SHA-256 below are read from that branch; a netcheck rule fails if the file's hash ever differs from the pin. Setting it also makes the publisher's OWN login per tenant (policy_publisher__<tenant>, its own secret file), which postgres creates only on a fresh data volume: `make reset` first.
 #
 # Who holds what: the publisher (the benchmark runner asks it; the runner holds no credential) holds its own login's DSN, the `core-trust` keys and the packs, all read-only, and runs the
@@ -34,9 +34,13 @@ services:
       - ./secrets/policy_publisher_logins:/run/policy_publisher_logins:ro
 
   # The publisher: an HTTP front for `policypublish` (services/core/cmd/policypublisher). edge_net so the benchmark runner can ask it, data_net so the command reaches the database; no published port.
-  # The one approved document is fin.pol@3.2 and its pack file is pinned by hash; one publish per run ID. The image is the core's; the entrypoint is `policypublisher`.
+  # The one approved document is fin.pol@3.2 and its pack file is pinned by hash; one publish per run ID. The image is its own, bench-only (A813); the entrypoint is `policypublisher`.
   policy-publisher:
-    image: noema-core:dev
+    # Its own bench-only image (A813: the core's image never holds the publisher): the `bench-tools` stage of services/core/Dockerfile.
+    image: noema-policy-publisher:dev
+    build:
+      context: ../../services/core
+      target: bench-tools
     profiles: [bench]
     networks: [edge_net, data_net]
     user: "65532:65532"
@@ -72,6 +76,8 @@ services:
       NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS: "5000"
       NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS: "5000"
       NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES: "1024"
+      # A813: the most run IDs the publisher remembers (a full map refuses a new run). PROPOSED value, the Architect confirms: a suite run is one run ID, so 256 covers many runs of one publisher.
+      NOEMA_POLICY_PUBLISHER_MAX_RUNS: "256"
     # The helper copies the checked pack bytes into a private directory under /tmp for the command (Codex on noema#1121); nothing else is writable.
     tmpfs:
       - /tmp:mode=1777,size=16m
