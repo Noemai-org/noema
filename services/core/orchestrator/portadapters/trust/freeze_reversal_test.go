@@ -146,3 +146,18 @@ func TestAnOperatorLiftBuiltByHandIsCheckedAgain(t *testing.T) {
 		t.Fatalf("state %v, want FreezeRecorded", got)
 	}
 }
+
+// A802 and SR on 26d198bc (BD-05, AGENT-22): the clearing of a reversal freeze is written by `admin` through EL's route, never by Trust on the route's word. Trust refuses a lift by an
+// operator even when it names an operator and the freeze row, and writes nothing.
+func TestTrustRefusesAnOperatorLiftEvenWhenItNamesTheOperatorAndTheFreezeRow(t *testing.T) {
+	w := newFrzWorld(t)
+	w.setCause(t, reconcile.CauseReversal)
+	set := w.events(t)[0]
+	lift := reconcile.FreezeLift{TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedBy("OPERATOR"), Operator: "ops-alice.example", FreezeRow: set.EventID}
+	if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
+		t.Fatalf("error %v; want ErrClearingDecision (Trust does not write an operator's clearing, A802)", err)
+	}
+	if got := w.state(t); got != reconcile.FreezeRecorded || len(w.events(t)) != 1 {
+		t.Fatalf("state %v with %d freeze events; want FreezeRecorded and only the SET", got, len(w.events(t)))
+	}
+}
