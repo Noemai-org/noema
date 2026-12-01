@@ -128,9 +128,9 @@ def test_the_live_transport_sends_plain_http_only_when_the_profile_allows_it() -
         return None
 
     refused = run(post(False))
-    assert refused is not None and refused.failure is ProviderFailure.REJECTED  # nothing was sent
+    assert refused is not None and refused.kind is ProviderFailure.REJECTED  # nothing was sent
     reached = run(post(True))
-    assert reached is not None and reached.failure is not ProviderFailure.REJECTED  # it tried the wire (the host does not resolve)
+    assert reached is not None and reached.kind is not ProviderFailure.REJECTED  # it tried the wire (the host does not resolve)
 
 
 @pytest.mark.parametrize("profile,allowed", [("bench", True), ("test", True), ("demo", False), ("dev", False), ("ci", False), (None, False)])
@@ -147,7 +147,7 @@ def test_the_assembly_gives_the_live_transport_http_only_in_bench_and_test(profi
 
     err = run(post())
     assert err is not None
-    assert (err.failure is not ProviderFailure.REJECTED) is allowed
+    assert (err.kind is not ProviderFailure.REJECTED) is allowed
 
 
 def test_a_copy_of_the_config_is_not_changed_by_loading_it(synthetic: Path) -> None:

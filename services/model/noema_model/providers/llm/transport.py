@@ -2,7 +2,8 @@
 
 No new dependency (AGENT-14). Redirects are refused because the standard library would replay the credential header
 to the redirect target. Plain HTTP is accepted only for a loopback host, and only when the caller constructs the
-transport with allow_loopback_http (a test of the real wire path); the harness configuration cannot enable it.
+transport with allow_loopback_http (a test of the real wire path); the harness configuration cannot enable it. A812: allow_http accepts plain HTTP to any host, and is given only by
+the assembly in the bench and test profiles, with a SYNTHETIC credential (harness/config.py), for the evil provider.
 """
 
 import asyncio
@@ -37,6 +38,7 @@ class UrllibTransport:
         # executor. The size is configuration (NOEMA_MODEL_LLM_POOL_SIZE); this class holds no default (AGENT-16).
         self._pool = BoundedBlockingPool(pool_size, name="llm-transport")
         self._allow_loopback_http = allow_loopback_http
+        self._allow_http = allow_http  # A812: set only in the bench and test profiles (the evil provider speaks plain http on the bench network); every other profile stays https only
         self._opener = urllib.request.build_opener(_NoRedirect)
 
     def _check_url(self, url: str) -> None:
@@ -44,6 +46,8 @@ class UrllibTransport:
         if parts.scheme == "https" and parts.hostname:
             return
         if parts.scheme == "http" and self._allow_loopback_http and parts.hostname and _is_loopback(parts.hostname):
+            return
+        if parts.scheme == "http" and self._allow_http and parts.hostname:
             return
         raise ProviderError(ProviderFailure.REJECTED)
 
