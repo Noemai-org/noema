@@ -8,6 +8,10 @@
 
 **One publish per run ID (A799).** The first request of a run executes `policypublish` once, whatever its outcome (its one execution is spent before it starts). Later requests of the same run (the runner asks once per case) are answered `already_published` if that execution published, or `refused` / `run_already_tried` if it did not, and run nothing. State is in memory: a restart gives a run its one execution again, and `policypublish` is idempotent (`already_published`).
 
+**SYNTHETIC header (A813, AGENT-25).** A request must carry `X-Noema-Synthetic: true` or nothing runs (403, `not_synthetic`); every answer carries it back, refusals and 404s included. The runner's client must send it and check it on the answer (BO's `benchmark/runner/policy.py`).
+
+**Not in the production image (A813).** `policypublisher` is built into the `bench-tools` stage of `services/core/Dockerfile` (`docker build --target bench-tools services/core`), which is not the last stage, so the core's image never holds it; `tools/ci/test_core_image_has_no_publisher.py` pins that.
+
 **Credentials.** The command runs with an empty environment; its DSN and keys are files (`--dsn-file`, `--key-dir`), never arguments. The settings below carry only paths and bounds.
 
 | Setting (all required, no defaults, AGENT-16) | Meaning |
@@ -18,6 +22,7 @@
 | `NOEMA_POLICY_PUBLISHER_DSN_FILE`, `_KEY_DIR`, `_KEY_MAX_ACTIVE` | the helper's own login file, the `core-trust` key directory, the rotation overlap |
 | `NOEMA_POLICY_PUBLISHER_BINARY` | absolute path of `policypublish` in the same image |
 | `NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS`, `_HEADER_TIMEOUT_MS`, `_READ_TIMEOUT_MS`, `_MAX_BODY_BYTES` | operating limits of one run and of the listener |
+| `NOEMA_POLICY_PUBLISHER_MAX_RUNS` | the most run IDs it remembers (A813): a full map refuses a new run (`run_limit`, 503) and never forgets an old one, which would give it a second execution |
 
 **Not built here.** The 3.2 pack file and its hash (no `fin.pol@3.2` pack document exists in `packs/` yet; the hash is supplied when it does, never invented); a login with narrower database privileges than `trust_rw` (needs a migration, DEBT-63).
 

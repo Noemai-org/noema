@@ -36,25 +36,29 @@ import (
 )
 
 const (
-	envListen      = "NOEMA_POLICY_PUBLISHER_LISTEN_ADDR"
-	envDocument    = "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID"
-	envTenant      = "NOEMA_POLICY_PUBLISHER_TENANT"
-	envPackDir     = "NOEMA_POLICY_PUBLISHER_PACK_DIR"
-	envPackFile    = "NOEMA_POLICY_PUBLISHER_PACK_FILE"
-	envPackSHA     = "NOEMA_POLICY_PUBLISHER_PACK_SHA256"
-	envDSNFile     = "NOEMA_POLICY_PUBLISHER_DSN_FILE"
-	envKeyDir      = "NOEMA_POLICY_PUBLISHER_KEY_DIR"
-	envKeyActive   = "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE"
-	envBinary      = "NOEMA_POLICY_PUBLISHER_BINARY"
-	envRunTimeout  = "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS"
-	envHeaderTO    = "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS"
-	envReadTO      = "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS"
-	envMaxBody     = "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES"
-	route          = "/v1/bench/policy-publish"
-	maxMillis      = 600000
-	maxBodyCeiling = 4096
-	maxOutput      = 64 << 10
-	maxPack        = 8 << 20
+	envListen     = "NOEMA_POLICY_PUBLISHER_LISTEN_ADDR"
+	envDocument   = "NOEMA_POLICY_PUBLISHER_DOCUMENT_ID"
+	envTenant     = "NOEMA_POLICY_PUBLISHER_TENANT"
+	envPackDir    = "NOEMA_POLICY_PUBLISHER_PACK_DIR"
+	envPackFile   = "NOEMA_POLICY_PUBLISHER_PACK_FILE"
+	envPackSHA    = "NOEMA_POLICY_PUBLISHER_PACK_SHA256"
+	envDSNFile    = "NOEMA_POLICY_PUBLISHER_DSN_FILE"
+	envKeyDir     = "NOEMA_POLICY_PUBLISHER_KEY_DIR"
+	envKeyActive  = "NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE"
+	envBinary     = "NOEMA_POLICY_PUBLISHER_BINARY"
+	envRunTimeout = "NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS"
+	envHeaderTO   = "NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS"
+	envReadTO     = "NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS"
+	envMaxBody    = "NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES"
+	envMaxRuns    = "NOEMA_POLICY_PUBLISHER_MAX_RUNS"
+	route         = "/v1/bench/policy-publish"
+	// syntheticHeader marks every request and every answer of a bench-only service as SYNTHETIC (A813, AGENT-25): the request must carry it with the value `true` or nothing runs, and every answer carries it back.
+	syntheticHeader = "X-Noema-Synthetic"
+	maxMillis       = 600000
+	maxBodyCeiling  = 4096
+	maxOutput       = 64 << 10
+	maxPack         = 8 << 20
+	maxRunsCeiling  = 1000000
 )
 
 var (
@@ -69,13 +73,13 @@ var (
 
 type settings struct {
 	listen, document, tenant, packDir, packFile, packSHA, dsnFile, keyDir, binary string
-	keyMaxActive, maxBody                                                         int
+	keyMaxActive, maxBody, maxRuns                                                int
 	runTimeout, headerTimeout, readTimeout                                        time.Duration
 }
 
 // loadSettings reads every setting. All absent ones are named together; one that is present and invalid is an error naming it.
 func loadSettings(getenv func(string) string) (settings, error) {
-	names := []string{envListen, envDocument, envTenant, envPackDir, envPackFile, envPackSHA, envDSNFile, envKeyDir, envKeyActive, envBinary, envRunTimeout, envHeaderTO, envReadTO, envMaxBody}
+	names := []string{envListen, envDocument, envTenant, envPackDir, envPackFile, envPackSHA, envDSNFile, envKeyDir, envKeyActive, envBinary, envRunTimeout, envHeaderTO, envReadTO, envMaxBody, envMaxRuns}
 	var missing []string
 	for _, n := range names {
 		if getenv(n) == "" {
@@ -117,6 +121,9 @@ func loadSettings(getenv func(string) string) (settings, error) {
 		return settings{}, err
 	}
 	if s.maxBody, err = whole(envMaxBody, maxBodyCeiling); err != nil {
+		return settings{}, err
+	}
+	if s.maxRuns, err = whole(envMaxRuns, maxRunsCeiling); err != nil {
 		return settings{}, err
 	}
 	for _, t := range []struct {
@@ -209,6 +216,7 @@ func reply(w http.ResponseWriter, code int, a answer) {
 }
 
 func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set(syntheticHeader, "true")
 	if r.URL.Path != route {
 		http.NotFound(w, r)
 		return
@@ -216,6 +224,10 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		reply(w, http.StatusMethodNotAllowed, answer{Result: "refused", Reason: "method_not_allowed"})
+		return
+	}
+	if r.Header.Get(syntheticHeader) != "true" {
+		reply(w, http.StatusForbidden, answer{Result: "refused", Reason: "not_synthetic"})
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(v.s.maxBody)))
@@ -238,6 +250,10 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, http.StatusConflict, answer{Result: "refused", Reason: "run_already_tried"})
+		return
+	}
+	if len(v.runs) >= v.s.maxRuns { // the map never evicts: forgetting a run would give it a second execution; a full map refuses new runs (SR on noema#1121, A813)
+		reply(w, http.StatusServiceUnavailable, answer{Result: "refused", Reason: "run_limit"})
 		return
 	}
 	v.runs[req.RunID] = false // the run's one execution is spent before it starts, so a crash or a timeout is never a second try

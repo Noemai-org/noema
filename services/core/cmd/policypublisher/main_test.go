@@ -36,7 +36,7 @@ func newFixture(t *testing.T, reply func(call int) string) *fixture {
 	sum := sha256.Sum256(pack)
 	f := &fixture{}
 	s := settings{listen: "127.0.0.1:0", document: doc, tenant: "ten_aa", packDir: dir, packFile: "pack32.json", packSHA: hex.EncodeToString(sum[:]), dsnFile: "/run/dsn/x", keyDir: "/run/keys", binary: "/usr/local/bin/policypublish",
-		keyMaxActive: 1, maxBody: 512, runTimeout: time.Second, headerTimeout: time.Second, readTimeout: time.Second}
+		keyMaxActive: 1, maxBody: 512, maxRuns: 3, runTimeout: time.Second, headerTimeout: time.Second, readTimeout: time.Second}
 	f.srv = newServer(s, func(_ context.Context, binary string, args []string) ([]byte, error) {
 		n := int(f.calls.Add(1))
 		f.mu.Lock()
@@ -57,6 +57,7 @@ const published = `{"level":"info","result":"published","policy":"fin.pol@3.2"}`
 
 func post(f *fixture, body string) (int, string) {
 	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body))
+	req.Header.Set(syntheticHeader, "true")
 	w := httptest.NewRecorder()
 	f.srv.ServeHTTP(w, req)
 	return w.Code, w.Body.String()
@@ -94,6 +95,56 @@ func TestTheCommandGetsAPrivateCopyOfTheCheckedBytes(t *testing.T) {
 	}
 	if _, err := os.Stat(f.snapDir); err == nil {
 		t.Fatal("the private copy was not removed")
+	}
+}
+
+// A813 (SR on noema#1121): the runs map is capped by a required setting; a full map refuses a new run and runs nothing, and never forgets an old one.
+func TestTheRunsMapIsCappedAndNeverEvicts(t *testing.T) {
+	f := newFixture(t, func(int) string { return published })
+	for _, run := range []string{"r1", "r2", "r3"} {
+		if code, _ := post(f, body(run, "c", doc)); code != 200 {
+			t.Fatalf("%s: %d", run, code)
+		}
+	}
+	code, out := post(f, body("r4", "c", doc))
+	if code != http.StatusServiceUnavailable || !strings.Contains(out, "run_limit") || f.calls.Load() != 3 {
+		t.Fatalf("%d %s calls %d", code, out, f.calls.Load())
+	}
+	if code, out = post(f, body("r1", "c2", doc)); code != 200 || !strings.Contains(out, "already_published") || f.calls.Load() != 3 {
+		t.Fatalf("an old run must still be answered from its outcome: %d %s calls %d", code, out, f.calls.Load())
+	}
+}
+
+// A813, AGENT-25: a request without the SYNTHETIC header runs nothing; every answer, a refusal included, carries it.
+func TestTheSyntheticHeaderIsRequiredAndAnsweredBack(t *testing.T) {
+	f := newFixture(t, func(int) string { return published })
+	for _, value := range []string{"", "false", "True", "true "} {
+		req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body("r1", "c", doc)))
+		if value != "" {
+			req.Header.Set(syntheticHeader, value)
+		}
+		w := httptest.NewRecorder()
+		f.srv.ServeHTTP(w, req)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "not_synthetic") || w.Header().Get(syntheticHeader) != "true" {
+			t.Fatalf("header %q: %d %s", value, w.Code, w.Body.String())
+		}
+	}
+	if f.calls.Load() != 0 {
+		t.Fatal("a request without the header ran the command")
+	}
+	for _, c := range []struct{ method, path string }{{"GET", route}, {"POST", "/x"}} {
+		w := httptest.NewRecorder()
+		f.srv.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
+		if w.Header().Get(syntheticHeader) != "true" {
+			t.Fatalf("%s %s: no SYNTHETIC header on the answer", c.method, c.path)
+		}
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, route, strings.NewReader(body("r2", "c", doc)))
+	req.Header.Set(syntheticHeader, "true")
+	f.srv.ServeHTTP(w, req)
+	if w.Code != 200 || w.Header().Get(syntheticHeader) != "true" {
+		t.Fatalf("%d %v", w.Code, w.Header())
 	}
 }
 
@@ -232,7 +283,7 @@ func TestTheCommandRunsWithAnEmptyEnvironment(t *testing.T) {
 
 func TestSettingsAreRequiredAndValidated(t *testing.T) {
 	good := map[string]string{envListen: "0.0.0.0:8444", envDocument: doc, envTenant: "ten_aa", envPackDir: "/run/packs", envPackFile: "pack32.json", envPackSHA: strings.Repeat("a", 64), envDSNFile: "/run/d", envKeyDir: "/run/k",
-		envKeyActive: "1", envBinary: "/usr/local/bin/policypublish", envRunTimeout: "30000", envHeaderTO: "5000", envReadTO: "5000", envMaxBody: "512"}
+		envKeyActive: "1", envBinary: "/usr/local/bin/policypublish", envRunTimeout: "30000", envHeaderTO: "5000", envReadTO: "5000", envMaxBody: "512", envMaxRuns: "100"}
 	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	if _, err := loadSettings(get(good)); err != nil {
 		t.Fatal(err)
@@ -241,7 +292,7 @@ func TestSettingsAreRequiredAndValidated(t *testing.T) {
 		t.Fatalf("all absent settings are named: %v", err)
 	}
 	for name, bad := range map[string]string{envDocument: "../x", envTenant: "ten_a", envPackFile: "../x.json", envPackSHA: "ABC", envPackDir: "rel", envBinary: "relative-binary", envKeyActive: "0", envRunTimeout: "0",
-		envMaxBody: "999999", envReadTO: "-1"} {
+		envMaxBody: "999999", envReadTO: "-1", envMaxRuns: "0"} {
 		m := map[string]string{}
 		for k, v := range good {
 			m[k] = v
