@@ -51,6 +51,15 @@ type CompileRequest struct {
 type Compiled struct {
 	IntentObject   json.RawMessage
 	CanonicalInput json.RawMessage
+	// Failovers are the provider failovers of this turn, as the model service reported them (A790, REQ-INT-002): ids and codes only, for the Record's log. Nothing decides on them (INV-02).
+	Failovers []Failover
+}
+
+// Failover is one provider failover of a compile: the provider that failed, the one asked next and why (PROVIDER_ERROR, TIMEOUT or REFUSED_REPLY, the Record's ProviderFailoverReason).
+type Failover struct {
+	FromProvider string
+	ToProvider   string
+	Reason       string
 }
 
 // ClientConfig is what NewClient needs. The caller builds HTTP with the mTLS identity of the core (PERD 18.4, boundary 2); the client holds no credential.
@@ -128,14 +137,23 @@ func mustJSON(s string) json.RawMessage {
 	return b
 }
 
-// decodeCompiled reads `{intent_object, canonical_input}` strictly: both members, nothing else, no repeated member, nothing after the document.
+// maxFailovers is the most failovers an answer may carry (the model service cuts its list at the same number); more is MALFORMED.
+const maxFailovers = 32
+
+var (
+	providerIDRe    = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9_.-]{0,63}\z`)
+	failoverReasons = map[string]bool{"PROVIDER_ERROR": true, "TIMEOUT": true, "REFUSED_REPLY": true} // record-event ProviderFailoverReason
+)
+
+// decodeCompiled reads `{intent_object, canonical_input}` and the optional `failovers` strictly (A790): both required members, at most the one optional member, no repeated member, nothing
+// after the document. The failovers are checked entry by entry and the whole answer is MALFORMED if any is not the contract's.
 func decodeCompiled(data []byte) (Compiled, error) {
 	bad := &CompileError{Failure: FailureMalformed}
 	if err := wholeDocument(data); err != nil {
 		return Compiled{}, bad
 	}
 	var members map[string]json.RawMessage
-	if err := json.Unmarshal(data, &members); err != nil || len(members) != 2 {
+	if err := json.Unmarshal(data, &members); err != nil || len(members) < 2 || len(members) > 3 {
 		return Compiled{}, bad
 	}
 	if repeatedMember(data) {
@@ -146,7 +164,53 @@ func decodeCompiled(data []byte) (Compiled, error) {
 	if !ok1 || !ok2 || isNull(intent) || isNull(input) {
 		return Compiled{}, bad
 	}
-	return Compiled{IntentObject: append(json.RawMessage(nil), intent...), CanonicalInput: append(json.RawMessage(nil), input...)}, nil
+	out := Compiled{IntentObject: append(json.RawMessage(nil), intent...), CanonicalInput: append(json.RawMessage(nil), input...)}
+	if len(members) == 3 {
+		raw, ok := members["failovers"]
+		if !ok {
+			return Compiled{}, bad
+		}
+		fs, ok := decodeFailovers(raw)
+		if !ok {
+			return Compiled{}, bad
+		}
+		out.Failovers = fs
+	}
+	return out, nil
+}
+
+// decodeFailovers reads the list: an array of at most maxFailovers objects of exactly `from_provider`, `to_provider` and `reason`, no member repeated, each provider id of the shape of
+// a provider name and each reason one of the Record's three.
+func decodeFailovers(raw json.RawMessage) ([]Failover, bool) {
+	if isNull(raw) {
+		return nil, false
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil || len(items) > maxFailovers {
+		return nil, false
+	}
+	out := make([]Failover, 0, len(items))
+	for _, item := range items {
+		if repeatedMember(item) {
+			return nil, false
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(item, &m); err != nil || len(m) != 3 {
+			return nil, false
+		}
+		var f Failover
+		for key, dst := range map[string]*string{"from_provider": &f.FromProvider, "to_provider": &f.ToProvider, "reason": &f.Reason} {
+			v, ok := m[key]
+			if !ok || json.Unmarshal(v, dst) != nil {
+				return nil, false
+			}
+		}
+		if !providerIDRe.MatchString(f.FromProvider) || !providerIDRe.MatchString(f.ToProvider) || !failoverReasons[f.Reason] {
+			return nil, false
+		}
+		out = append(out, f)
+	}
+	return out, true
 }
 
 func isNull(b json.RawMessage) bool { return bytes.Equal(bytes.TrimSpace(b), []byte("null")) }
