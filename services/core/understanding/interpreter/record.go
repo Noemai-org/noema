@@ -73,6 +73,11 @@ func (r *RecordRecorder) Rejected(ctx context.Context, s Subject, reasons []unde
 		Payload: map[string]any{"reason_codes": codes}})
 }
 
+// Failover appends PROVIDER_FAILOVER for one failover of a compile (A790, A798): the reason is the event's own, the two provider ids are its payload, and nothing else of the turn is.
+func (r *RecordRecorder) Failover(ctx context.Context, s Subject, f understanding.Failover) error {
+	return errors.New(prefix + "not implemented")
+}
+
 // OverrideAttempt appends SECURITY_EVENT of kind PRINCIPAL_OVERRIDE_ATTEMPT with the NAMES of the identity members the model service returned and the gate overwrote
 // (REQ-INP-002). A name outside the three the gate reports is refused, and a value is never recorded.
 func (r *RecordRecorder) OverrideAttempt(ctx context.Context, s Subject, fields []string) error {

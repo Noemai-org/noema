@@ -75,6 +75,12 @@ type Recorder interface {
 	OverrideAttempt(ctx context.Context, s Subject, fields []string) error
 }
 
+// FailoverRecorder appends PROVIDER_FAILOVER for one provider failover of a compile (A790, A798, REQ-INT-002, PUS-04). The reason is one of the Record's three and the providers are ids,
+// never text. An error means nothing was appended.
+type FailoverRecorder interface {
+	Failover(ctx context.Context, s Subject, f understanding.Failover) error
+}
+
 // Saver stores an admitted intent and appends INTENT_ADMITTED with it (intentstore.Store implements it).
 type Saver interface {
 	Save(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
@@ -93,8 +99,11 @@ type Config struct {
 	Gate     Admitter
 	Recorder Recorder
 	Saver    Saver
-	Subject  func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
-	Epochs   Epochs
+	// Failovers is optional: with it, the failovers the model service reported for the turn are recorded before the gate and the save; without it they are not recorded (the metric of the
+	// model service stays), and nothing else changes.
+	Failovers FailoverRecorder
+	Subject   func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
+	Epochs    Epochs
 }
 
 // Interpreter compiles, admits, records and saves.

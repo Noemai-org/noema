@@ -221,3 +221,40 @@ func TestWhatTheRecorderCannotServeIsRefusedBeforeItIsWritten(t *testing.T) {
 		t.Error("a recorder with no pool, appender or timeout wrote")
 	}
 }
+
+// A790, A798 (REQ-INT-002, PUS-04): a provider failover is PROVIDER_FAILOVER with the reason in the event's own `reason` member and the two provider ids as its payload, written by the
+// orchestrator's emitter for the login's tenant, and nothing else of the turn.
+func TestAFailoverIsAppendedAsProviderFailoverWithItsReasonAndTheProviderIds(t *testing.T) {
+	w := newDBWorld(t)
+	if err := w.recorder(tenantA).Failover(ctx(t), subject(tenantA), understanding.Failover{FromProvider: "alpha", ToProvider: "beta", Reason: "TIMEOUT"}); err != nil {
+		t.Fatal(err)
+	}
+	evs := w.events()
+	if len(evs) != 1 {
+		t.Fatalf("%d events, want 1", len(evs))
+	}
+	e := evs[0]
+	if e.EventType != "PROVIDER_FAILOVER" || e.WrittenBy != "core-workflows" || e.Actor != actor || e.Corr != corr || e.Body["tenant_id"] != tenantA || e.Body["reason"] != "TIMEOUT" || e.ObjectRef != "gat_4c21f9" {
+		t.Errorf("event %+v", e)
+	}
+	if want := map[string]any{"from_provider": "alpha", "to_provider": "beta"}; !reflect.DeepEqual(e.Payload, want) {
+		t.Errorf("payload %v, want only the two provider ids %v", e.Payload, want)
+	}
+}
+
+func TestAFailoverWithAReasonOrProviderTheRecordDoesNotAcceptIsRefusedBeforeItIsWritten(t *testing.T) {
+	w := newDBWorld(t)
+	for name, f := range map[string]understanding.Failover{
+		"a reason outside the three": {FromProvider: "alpha", ToProvider: "beta", Reason: "UNAVAILABLE"},
+		"no reason":                  {FromProvider: "alpha", ToProvider: "beta"},
+		"a provider with a space":    {FromProvider: "al pha", ToProvider: "beta", Reason: "TIMEOUT"},
+		"no provider":                {ToProvider: "beta", Reason: "TIMEOUT"},
+	} {
+		if err := w.recorder(tenantA).Failover(ctx(t), subject(tenantA), f); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if n := len(w.events()); n != 0 {
+		t.Errorf("%d events written for refused failovers", n)
+	}
+}
