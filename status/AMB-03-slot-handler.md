@@ -23,3 +23,19 @@
 - Exact next step: the intents adapter's `Latest` fills `AnsweredBy` from the CLARIFICATION_ANSWERED event of the latest version (same Trust login, same tenant).
 - Open questions (Architect): should a retry after the question's expiry still re-run Trust over an answer that was saved in time? Kept refused (`ErrExpired`) until ruled.
 - Do not touch: `understanding/slotanswer.go` (#1049).
+
+# Session 2026-12-01 15:20 WAT · AMB-03 (Codex on 591dd691: the expiry and the recovery)
+
+## Session summary
+- What changed: `slotanswer.Handler.Answer` reads the intent and checks the principal first, then recovers an answer this clarification already saved (skips the interpreter and the save, runs Trust again), and only then applies the question's expiry to a new answer. An expired question of another principal is `ErrNotFound`, not `ErrExpired` (A590, INV-12). A806 stands; the Codex P2 at `handler.go:103` is addressed.
+- Why: a retry after the question expired returned `ErrExpired`, so Trust could not be re-run for an answer already saved.
+- Risks, and how they are contained: the expiry is not checked on the recovery path, which applies no new answer and writes nothing but Trust's own evaluation; another clarification's version, a version no answer created and a new answer still meet `ErrExpired` or `ErrSuperseded` before anything is called.
+- Tests added (REQ-AMB-005; INV-12): `TestARetryAfterTheQuestionExpiredStillRunsTrustAgain`, `TestAnExpiredQuestionIsStillRefusedUnlessItsOwnSavedAnswerIsBeingRecovered`. Red `e7a4501e9`. Hand mutants: 3 run (expiry before the recovery, no expiry check, no principal check), 3 killed.
+- Regression cases added: the two tests above.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the intents adapter over `intentstore` must fill `Prior.AnsweredBy` (from the CLARIFICATION_ANSWERED event of the latest version), or the retry still ends as `ErrSuperseded` (fail closed).
+- Open questions (owner): none new.
+- Files to read first: `services/core/orchestrator/portadapters/slotanswer/handler.go`.
+- Do not touch: the Interpreter port and the gate.
