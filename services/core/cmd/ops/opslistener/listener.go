@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
@@ -135,6 +137,7 @@ func (l *Listener) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:clear", l.serve(false))
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	return mux
 }
 
@@ -218,6 +221,57 @@ func (l *Listener) serve(on bool) http.HandlerFunc {
 		default:
 			reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 		}
+	}
+}
+
+var (
+	freezeEventRe = regexp.MustCompile(`\Arecev_[0-9A-Za-z]{2,32}\z`)
+	decisionIDRe  = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
+)
+
+// maxFreezeBody bounds the body of the freeze route: one object with one short ID.
+const maxFreezeBody = 256
+
+// resolveFreeze clears a reversal freeze (A799, A802). Identity is the verified certificate's name (INV-12): the body names the decision and nothing else, and a body that names anyone or
+// anything more is refused. The resolver checks that the decision names the freeze row.
+func (l *Listener) resolveFreeze(w http.ResponseWriter, r *http.Request) {
+	caller, ok := l.callerOf(r)
+	if !ok {
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	tenantID, freezeID := r.PathValue("tenant"), r.PathValue("freeze")
+	if !tenantRe.MatchString(tenantID) || !freezeEventRe.MatchString(freezeID) || r.Body == nil {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFreezeBody))
+	dec.DisallowUnknownFields()
+	var in struct {
+		DecisionID string `json:"decision_id"`
+	}
+	if err := dec.Decode(&in); err != nil || dec.More() || !decisionIDRe.MatchString(in.DecisionID) {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	corr, err := l.cfg.CorrelationIDs()
+	if err != nil || corr == "" {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	switch err := l.cfg.Freezes.Resolve(r.Context(), tenantID, corr, freezeID, in.DecisionID, caller); {
+	case err == nil:
+		reply(w, http.StatusOK, `{"freeze":"resolved"}`)
+	case errors.Is(err, ErrFreezeNotFound):
+		reply(w, http.StatusNotFound, `{"error":"not_found"}`)
+	case errors.Is(err, ErrFreezeRefused):
+		reply(w, http.StatusConflict, `{"error":"refused"}`)
+	default:
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
 }
 
