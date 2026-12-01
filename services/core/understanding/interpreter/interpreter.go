@@ -192,11 +192,15 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 		var ce *understanding.CompileError
 		if errors.As(err, &ce) {
 			if ce.Failure == understanding.FailureProviderUnavailable {
-				return Result{}, i.providerUnavailable(ctx, in)
+				return Result{}, i.providerUnavailable(ctx, in, ce.Failovers)
 			}
 			return Result{}, &CompileFailure{Failure: ce.Failure}
 		}
 		return Result{}, wrap(ErrCompile, err)
+	}
+	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
+	if err := i.recordFailovers(ctx, subject, compiled.Failovers); err != nil {
+		return Result{}, err
 	}
 	doc, err := withRawRef(compiled.IntentObject, in.RawRef)
 	if err != nil {
@@ -208,7 +212,6 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 		}
 	}
 	compiled.IntentObject = doc
-	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
 	adm, err := i.c.Gate.Admit(compiled.IntentObject, in.Session, in.CorrelationID)
 	if err != nil {
 		var rej *understanding.Rejection
@@ -250,11 +253,28 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 	return Result{Intent: adm.Intent, Ref: ref}, nil
 }
 
+// recordFailovers appends one PROVIDER_FAILOVER per failover the model service reported, in the order they happened, before anything else of the turn (the Record comes first, EC-E16).
+// Without a configured FailoverRecorder nothing is recorded and nothing fails; a Record that cannot take one is ErrRecord and the compile stops. The failovers decide nothing (INV-02).
+func (i *Interpreter) recordFailovers(ctx context.Context, subject Subject, failovers []understanding.Failover) error {
+	if i.c.Failovers == nil {
+		return nil
+	}
+	for _, f := range failovers {
+		if err := i.c.Failovers.Failover(ctx, subject, f); err != nil {
+			return wrap(ErrRecord, err)
+		}
+	}
+	return nil
+}
+
 // providerUnavailable ends a compile in which every provider failed (REQ-INT-002, PUS-04): REJECTED_AT_GATE with the reason PROVIDER_UNAVAILABLE, recorded first and then returned as the
 // gate's rejection. Nothing is guessed and nothing is saved. A Record that cannot take the event is ErrRecord, never an answer (EC-E16).
-func (i *Interpreter) providerUnavailable(ctx context.Context, in Input) error {
+func (i *Interpreter) providerUnavailable(ctx context.Context, in Input, failovers []understanding.Failover) error {
 	rej := &understanding.Rejection{Reasons: []understanding.Reason{understanding.ReasonProviderUnavailable}}
 	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
+	if err := i.recordFailovers(ctx, subject, failovers); err != nil {
+		return err
+	}
 	if err := i.c.Recorder.Rejected(ctx, subject, rej.Reasons); err != nil {
 		return wrap(ErrRecord, err)
 	}
