@@ -128,6 +128,7 @@ NETWORKS = {
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
     "ops-dsn-init": set(),
+    "ops-tls-init": set(),
     "ops-keys-init": set(),
     "evil-provider": {"provider_egress"},
     "mock-case-credentials": set(),
@@ -146,7 +147,7 @@ NETWORKS = {
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
-SIDECARS = {"ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
+SIDECARS = {"ops-tls-init", "ops-keys-init", "ops-dsn-init", "core-tls-init", "mock-case-credentials", "hostility-proxy-credentials", "webhook-relay-credentials", "standin-credentials", "grant-keys-init", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init"}
 ORACLE_SIDE = {"mock-case", "mock-case-db", "hostility-proxy", "hostility-proxy-anchor", "standin", "standin-anchor", "bench-runner"}
 PROVIDER_SIDE = {"model", "evil-provider"}
 # Provider credentials live only in the model service (INV-29, AGENT-05; A249 as relayed for Intron): an environment variable or a Compose secret whose name is a provider's key or
@@ -182,7 +183,7 @@ ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "host
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
 # The mTLS material between the core and the model service (noema#555), from deploy/compose/tls_local.sh: each side mounts its own key and the CA certificate, never the other's key.
 TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
-              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "ops.key", "operator-ca.crt"}}  # A775: the operator side; the service CA is never here (A721)
+              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
 TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"}}
 # The settings of the core's client of the model service (noema#555, noema#563): the core reads exactly these five and refuses to build its client unless all five are set (no default,
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
@@ -476,7 +477,7 @@ TEMPORAL_TLS_SETTINGS = ("TEMPORAL_TLS_FRONTEND_CERT", "TEMPORAL_TLS_FRONTEND_KE
                          "TEMPORAL_TLS_SERVER_CERT", "TEMPORAL_TLS_SERVER_KEY", "TEMPORAL_TLS_INTERNODE_SERVER_NAME")
 BENCH_OVERLAYS = ("bench-model.yml", "bench-stack.yml")
 OPS_OVERLAY = "bench-ops.yml"  # A775: the optional ops listener and its admin-login one-shot; checked as the bench stack with this overlay
-OPS_SERVICES = {"ops", "ops-dsn-init", "ops-keys-init"}
+OPS_SERVICES = {"ops", "ops-dsn-init", "ops-keys-init", "ops-tls-init"}
 OPS_VOLUME = "ops_admin_emitter_dsns"
 BENCH_ENV = {"NOEMA_BENCH_OUT": "/tmp/noema-bench-out", "NOEMA_BENCH_UID": "1000", "NOEMA_BENCH_GID": "1000", "NOEMA_BENCH_MAX_BODY_BYTES": "1024"}
 
@@ -544,7 +545,7 @@ def check(cfg, profile):
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
             bad.append(f"{profile}: the model's uvicorn must run with --no-access-log (its access log carries the client port, a digit run the leak scan would report)")
         for flag in ("privileged", "cap_add", "devices"):
-            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
+            if svc.get(flag) and not (flag == "cap_add" and name in (TRUST_DSN_INIT, KEYS_INIT, OPERATOR_INIT, TRUST_KEYS_INIT, TLS_INIT, "ops-dsn-init", "ops-keys-init", "ops-tls-init")):  # each one-shot adds exactly the set its own rule pins, checked by its own rule below
                 bad.append(f"{profile}: {name} sets {flag}")
         for flag in ("pid", "ipc", "userns_mode"):
             if svc.get(flag) == "host":
@@ -785,19 +786,19 @@ def check(cfg, profile):
         # the operator CA (never the service CA), its own server certificate and key, no Compose secret and no other volume, and runs as the core's unprivileged user with nothing writable.
         # `ops-dsn-init` writes that volume and holds nothing else; no other service runs the `admin` job.
         if name == "ops":
-            want_env = {"NOEMA_OPS_SWITCH_TIMEOUT_MS": "5000", "NOEMA_OPS_HEADER_TIMEOUT_MS": "5000", "NOEMA_OPS_READ_TIMEOUT_MS": "5000", "NOEMA_OPS_IDLE_TIMEOUT_MS": "30000", "NOEMA_OPS_MAX_HEADER_BYTES": "8192", "NOEMA_OPS_LISTEN_ADDR": "0.0.0.0:8443", "NOEMA_OPS_KEY_DIR": "/run/ops-keys", "NOEMA_OPS_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_DSN_DIR": "/run/ops-dsn", "NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/ops.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls/ops.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt"}
+            want_env = {"NOEMA_OPS_WRITE_TIMEOUT_MS": "5000", "NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "24", "NOEMA_OPS_SWITCH_TIMEOUT_MS": "5000", "NOEMA_OPS_HEADER_TIMEOUT_MS": "5000", "NOEMA_OPS_READ_TIMEOUT_MS": "5000", "NOEMA_OPS_IDLE_TIMEOUT_MS": "30000", "NOEMA_OPS_MAX_HEADER_BYTES": "8192", "NOEMA_OPS_LISTEN_ADDR": "0.0.0.0:8443", "NOEMA_OPS_KEY_DIR": "/run/ops-keys", "NOEMA_OPS_KEY_MAX_ACTIVE": "2", "NOEMA_OPS_DSN_DIR": "/run/ops-dsn", "NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/ops.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls-key/ops.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt"}
             if dict(svc.get("environment") or {}) != want_env:
                 bad.append(f"{profile}: ops must set exactly {sorted(want_env)} to A775's values")
             vols = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
             got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] if v.get("type") == "bind" else str(v.get("source"))) for v in vols)
-            want_vols = sorted([("/run/ops-keys", True, "ops_admin_keys"), ("/run/ops-dsn", True, OPS_VOLUME), ("/run/ops-tls/ops.crt", True, "ops.crt"), ("/run/ops-tls/ops.key", True, "ops.key"), ("/run/ops-tls/operator-ca.crt", True, "operator-ca.crt")])
+            want_vols = sorted([("/run/ops-keys", True, "ops_admin_keys"), ("/run/ops-dsn", True, OPS_VOLUME), ("/run/ops-tls/ops.crt", True, "ops.crt"), ("/run/ops-tls-key", True, "ops_tls_key"), ("/run/ops-tls/operator-ca.crt", True, "operator-ca.crt")])
             if got != want_vols:
                 bad.append(f"{profile}: ops mounts {got}; it must mount exactly {want_vols}, each read-only (the operator CA, never the service CA)")
             if svc.get("secrets"):
                 bad.append(f"{profile}: ops holds a Compose secret; it holds none (A699)")
             if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or svc.get("cap_add"):
                 bad.append(f"{profile}: ops must run as 65532:65532 with a read-only root and every capability dropped")
-            for step in ("ops-dsn-init", "ops-keys-init"):
+            for step in ("ops-dsn-init", "ops-keys-init", "ops-tls-init"):
                 if (svc.get("depends_on") or {}).get(step, {}).get("condition") != "service_completed_successfully":
                     bad.append(f"{profile}: ops must wait for {step} to complete successfully, or it starts without its login or its key")
             if svc.get("ports"):
@@ -810,6 +811,21 @@ def check(cfg, profile):
                 bad.append(f"{profile}: ops-dsn-init mounts {targets}; it must mount the script and the emitter secrets read-only and the ops volume writable, nothing else")
             if sorted(svc.get("cap_add") or []) != ["CHOWN", "FOWNER", "SETGID", "SETUID"] or sorted(svc.get("cap_drop") or []) != ["ALL"]:
                 bad.append(f"{profile}: ops-dsn-init keeps a different set of capabilities than CHOWN, FOWNER, SETUID and SETGID")
+        # Codex on noema#1063: the listener reads its TLS key through the checked secret reader (owned by the process, mode 0400), so a one-shot copies the host file into a volume for 65532; the host file is
+        # held by that one-shot alone and the volume by it (writable) and `ops` (read-only).
+        if name == "ops-tls-init":
+            env = dict(svc.get("environment") or {})
+            if env != {"CORE_TLS_SRC": "/in/ops.key", "CORE_TLS_OUT": "/out", "CORE_TLS_NAME": "ops.key", "CORE_TLS_UID": "65532", "CORE_TLS_GID": "65532"} or svc.get("secrets") or svc.get("ports"):
+                bad.append(f"{profile}: ops-tls-init must copy /in/ops.key to /out/ops.key for 65532:65532, hold no Compose secret and publish no port")
+            got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in (svc.get("volumes") or []) if isinstance(v, dict))
+            if got != sorted([("/init/init.py", True, "init.py"), ("/in/ops.key", True, "ops.key"), ("/out", False, "ops_tls_key")]):
+                bad.append(f"{profile}: ops-tls-init mounts {got}; it must mount the script and the one host file ops.key read-only and the ops_tls_key volume writable, nothing else")
+            if str(svc.get("user")) != "0:0" or svc.get("network_mode") != "none" or not svc.get("read_only") or set(svc.get("cap_drop") or []) != {"ALL"} or set(svc.get("cap_add") or []) != TLS_INIT_CAPS:
+                bad.append(f"{profile}: ops-tls-init must run as root with no network, a read-only root, every capability dropped and exactly {sorted(TLS_INIT_CAPS)} added (never DAC_OVERRIDE)")
+        if name not in ("ops", "ops-tls-init") and any(isinstance(v, dict) and v.get("source") == "ops_tls_key" for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the ops TLS key volume; only ops (read-only) and ops-tls-init may (INV-29)")
+        if name != "ops-tls-init" and any(isinstance(v, dict) and v.get("type") == "bind" and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] == "ops.key" for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the host file ops.key; only ops-tls-init may, and ops reads the copy it makes")
         if name == "ops-keys-init":
             if str((svc.get("environment") or {}).get("CORE_KEYS_FILES", "")) != "core_admin_ed25519_seed_1=/out/admin/admin.ed25519.1.key" or [x if isinstance(x, str) else x.get("source") for x in (svc.get("secrets") or [])] != ["core_admin_ed25519_seed_1"]:
                 bad.append(f"{profile}: ops-keys-init must turn the admin seed, and only that secret, into admin.ed25519.1.key (A775)")
@@ -945,6 +961,17 @@ def self_test(configs):
         "the core mounts the admin login volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_admin_emitter_dsns", "target": "/run/x", "read_only": True})),
         "trust-dsn-init runs the admin job": ("bench+ops", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": "trust_rw:/out/trust admin:/out/edge"})),
         "ops loses its sibling": ("bench+ops", lambda c: c["services"].pop("ops-dsn-init")),
+        "ops loses its write timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_WRITE_TIMEOUT_MS")),
+        "ops certificate validity changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_MAX_CERT_VALIDITY_HOURS": "8760"})),
+        "ops reads its key from the host file": ("bench+ops", lambda c: c["services"]["ops"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ops.key", "target": "/run/ops-tls/ops.key", "read_only": True})),
+        "ops starts before its key is staged": ("bench+ops", lambda c: c["services"]["ops"]["depends_on"].pop("ops-tls-init")),
+        "ops mounts its key volume writable": ("bench+ops", lambda c: [v.update({"read_only": False}) for v in c["services"]["ops"]["volumes"] if v.get("target") == "/run/ops-tls-key"]),
+        "ops-tls-init writes for root": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["environment"].update({"CORE_TLS_UID": "0"})),
+        "ops-tls-init may override file permissions": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["cap_add"].append("DAC_OVERRIDE")),
+        "ops-tls-init gains a network": ("bench+ops", lambda c: c["services"]["ops-tls-init"].update({"network_mode": "bridge"})),
+        "ops-tls-init mounts the core's key as well": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/model.key", "target": "/in/m.key", "read_only": True})),
+        "the core mounts the ops key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_tls_key", "target": "/run/x", "read_only": True})),
+        "ops-tls-init is dropped": ("bench+ops", lambda c: c["services"].pop("ops-tls-init")),
         "ops loses its switch timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_SWITCH_TIMEOUT_MS")),
         "ops header timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_HEADER_TIMEOUT_MS": "60000"})),
         "ops read timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_READ_TIMEOUT_MS": "0"})),
