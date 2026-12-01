@@ -98,7 +98,9 @@ type RecorderConfig struct {
 	Entropy        io.Reader
 	GrantLifetime  time.Duration
 	RecordLifetime time.Duration
-	Escalation     recorder.EscalationSet
+	// ConfirmationTTLCeiling is the pack's `confirmation_ttl_ceiling_ms` as a duration (A561, A724). Zero: the Writer writes no CONFIRM request (fail closed).
+	ConfirmationTTLCeiling time.Duration
+	Escalation             recorder.EscalationSet
 	// TxTimeout bounds the whole of one Record (facts, transaction, write) by a time of the adapter's own, so that a caller with a distant deadline cannot hold a transaction
 	// open (AGENT-16). The earlier of this and the caller's deadline wins. It has no default: zero or negative is ErrConfig. Its value is the Architect's.
 	TxTimeout time.Duration
@@ -110,6 +112,8 @@ type RecorderAdapter struct {
 	begin  TxBeginner
 	facts  RecordFactSource
 	writer RecordWriter
+	// escalation is the pack's escalation plan, which the Writer holds too: the adapter uses it only to refuse an unusable request before a transaction opens (A534).
+	escalation recorder.EscalationSet
 
 	txTimeout time.Duration
 }
@@ -125,8 +129,8 @@ func NewRecorderAdapter(c RecorderConfig) (*RecorderAdapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrConfig, err)
 	}
-	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime}
-	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, txTimeout: c.TxTimeout}, nil
+	w := &recorder.Writer{Keys: c.Keys, Issuer: issuer, Appender: c.Appender, Clock: c.Clock, IDs: c.IDs, Escalation: c.Escalation, RecordLifetime: c.RecordLifetime, ConfirmationTTLCeiling: c.ConfirmationTTLCeiling}
+	return &RecorderAdapter{begin: c.Begin, facts: c.Facts, writer: w, escalation: c.Escalation, txTimeout: c.TxTimeout}, nil
 }
 
 // Record writes the decision and its grants in one transaction. The checks that need no database run first, so a refused request opens no transaction. If the context ends
@@ -193,7 +197,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	if r.TenantID == "" || r.PrincipalID == "" || r.Evaluated == nil {
 		return recorder.Request{}, ErrRecordRequest
 	}
-	if err := outcomeShape(r); err != nil {
+	if err := outcomeShape(r, a.escalation); err != nil {
 		return recorder.Request{}, err
 	}
 	digest, err := r.Evaluated.Digest()
@@ -205,9 +209,9 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	// A663, A581, A590 (interim, relayed): an ESCALATE whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
 	// turn and the verified principal; the facts are not asked. Only such an ESCALATE names a turn, and it must (a well-formed one), or nothing is opened.
-	early := r.Decision.Outcome() == decide.Escalate && !r.Decision.HasCompleteBasis()
+	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject) && !r.Decision.HasCompleteBasis()
 	if r.TurnID != "" && !early || early && !recTurnRe.MatchString(r.TurnID) {
-		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE names a turn, and it names a well-formed one", ErrRecordRequest)
+		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE or REJECT names a turn, and it names a well-formed one", ErrRecordRequest)
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
@@ -252,9 +256,22 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 
 // outcomeShape is A456 (interim, relayed, not yet committed): the port serves every outcome. An ALLOW names its plan hash (a read has no steps but has its plan and its hash, A205
 // Q3; a write's steps are the intake's to count). Every other outcome has no plan hash and no step, so no grant (INV-03), and only a CONFIRM carries a confirmation request.
-func outcomeShape(r intake.RecordRequest) error {
+func outcomeShape(r intake.RecordRequest, escalation recorder.EscalationSet) error {
 	if err := declinedShape(r); err != nil {
 		return err
+	}
+	// The escalation action decision (A503, rescoped by A534, interim, relayed): a decision carrying a step of the pack's escalation plan names the ESCALATE disposition recorded before it,
+	// and a decision with no step names none. A decision whose steps are all outside the escalation plan (a complaint write) names none. A mismatch is an unusable request, refused before any
+	// transaction opens; the Writer checks the rest (the disposition exists, is the tenant's and the intent's, and every step is in the plan).
+	if r.DispositionDecisionID != "" && len(r.Steps) == 0 {
+		return fmt.Errorf("%w: a decision with no step names no escalation disposition", ErrRecordRequest)
+	}
+	if r.DispositionDecisionID == "" {
+		for _, s := range r.Steps {
+			if escalation.Contains(s.CapabilityID) {
+				return fmt.Errorf("%w: a step of the escalation plan needs its escalation disposition", ErrRecordRequest)
+			}
+		}
 	}
 	if r.Decision.Outcome() == decide.Allow {
 		if !recHashRe.MatchString(r.PlanHash) {

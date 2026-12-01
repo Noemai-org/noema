@@ -266,11 +266,12 @@ func TestAnIncompleteDefinitionOrIdentifierIsRefused(t *testing.T) {
 }
 
 // The builder owns no clock, no I/O and no power: its imports are the standard library's pure parts, the verifier's own types
-// and the contracts. It imports nothing under trust/, execution/ or evidence/ (the verifier-independence lint, SoT s51).
+// and the pure resource-reference parser. It imports nothing under trust/, execution/ or evidence/ (the verifier-independence lint, SoT s51).
 func TestTheBuilderImportsNoPowerAndNoIO(t *testing.T) {
 	allowed := map[string]bool{
 		"errors": true, "fmt": true, "sort": true, "strings": true, "unicode": true,
-		"github.com/Noemai-org/noema/services/core/outcome/verifier": true,
+		"github.com/Noemai-org/noema/services/core/outcome/verifier":     true,
+		"github.com/Noemai-org/noema/services/core/platform/resourceref": true, // the one resource-reference parser, pure (A785)
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
@@ -290,6 +291,9 @@ func TestTheBuilderImportsNoPowerAndNoIO(t *testing.T) {
 		}
 		for _, imp := range af.Imports {
 			p := strings.Trim(imp.Path.Value, `"`)
+			if p == "context" && f == "reader.go" { // the Reader port takes a context (slice 4); the pure builder, request.go, still may not
+				continue
+			}
 			if !allowed[p] {
 				t.Errorf("%s imports %q: not on the builder's list (no clock, no I/O, no other power)", f, p)
 			}
