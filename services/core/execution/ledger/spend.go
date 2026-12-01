@@ -156,12 +156,12 @@ func (l *Ledger) raiseCollision(ctx context.Context, cmd controller.SpendCommand
 
 // policySuperseded reads, inside the spend transaction, the newest published version of the grant's own policy and reports that it is not the grant's (D8, A297; INV-26). E4 read the
 // same publication before the spend; reading it again here makes the version check and the spend one serialisable decision, so a policy published between the two voids the grant instead of
-// letting it run under a superseded version: exactly one of "published first" and "spent first" wins. A grant that names no policy version, or a policy with no publication, is left to E4,
-// which voids both before the spend (fail closed there).
+// letting it run under a superseded version: exactly one of "published first" and "spent first" wins. A policy with no publication is left to E4, which voids it before the spend (fail closed there). A grant that names no policy version is
+// refused here (A798): the result is the same refusal, nothing written and the grant left ISSUED for the Controller to void.
 func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool, error) {
-	id, _, ok := strings.Cut(g.PolicyVersion, "@")
-	if !ok {
-		return false, nil
+	id, version, ok := strings.Cut(g.PolicyVersion, "@")
+	if !ok || id == "" || version == "" {
+		return true, nil // A798: a grant that carries no policy version (or one without a policy id or a version) is refused at the spend: a missing version never reads as an unsuperseded one
 	}
 	var newest string
 	err := tx.QueryRow(ctx, `SELECT version FROM policy_publication WHERE tenant_id = $1 AND policy_id = $2 ORDER BY version_key DESC LIMIT 1`, g.TenantID, id).Scan(&newest)
