@@ -19,3 +19,14 @@
 - Exact next step: set `Clarifications` in `cmd/core/wire_trust.go` with `trustport.NewClarifyHistory` over the tenant's Record reader and the pack's expiry, once the pack members and #1059 land; fill `SlotOrder` in `intents.go`.
 - Files to read first: `trust/intake/clarify_record.go`, `orchestrator/portadapters/trust/clarify_history.go`.
 - Do not touch: the migration 0045 (#1114's).
+
+# Session 2026-12-01 21:35 WAT · TRU-02 (A803 item 1, A808: the question expiry reads the pack's accessor)
+
+## Session summary
+- What changed (PR link: #1128): `intake.LimitsExpiry` answers `ClarificationFacts.Expiry` from the tenant's trust limits through a consumer-side `ExpiryLimits` (the accessor `ClarificationExpiryMS`, merged in #1127). A missing lookup, a missing limits, an accessor error, or a value that is not positive is an error and no duration (fail closed, INV-16); no number is held here (AGENT-16).
+- Tests added (REQ-AMB-006; INV-16): `ports_clarify_limits_test.go`. Hand mutants: 3 run (zero accepted, seconds for milliseconds, a lookup error ignored): all killed.
+- Open question (Architect): the port has no mode, so every question gets the clarification expiry (72 hours). A803 item 1 may mean the options expiry (10 minutes) for an OPTIONS or ATTRIBUTE question.
+- Risks, debt, conflicts: none new.
+
+## Pre-work for the next agent
+- Exact next step: the composition builds `ClarificationFacts` (the two Record reads and `LimitsExpiry`) per tenant in `cmd/core`, over the verified pack's limits.

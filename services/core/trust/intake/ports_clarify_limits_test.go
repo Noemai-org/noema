@@ -38,4 +38,12 @@ func TestAnExpiryThatCannotBeReadIsAnErrorAndNeverAZeroOrADefault(t *testing.T) 
 			t.Errorf("%s: %v, %v; want an error and no duration", name, got, err)
 		}
 	}
+	for name, le := range map[string]intake.LimitsExpiry{
+		"no limits for the tenant": {Limits: func(context.Context, string) (intake.ExpiryLimits, error) { return nil, boom }},
+		"an accessor that fails":   {Limits: func(context.Context, string) (intake.ExpiryLimits, error) { return expiryLimits{err: boom}, nil }},
+	} {
+		if _, err := le.Expiry(context.Background(), "ten_demo"); !errors.Is(err, boom) {
+			t.Errorf("%s: error %v; want the cause kept", name, err)
+		}
+	}
 }

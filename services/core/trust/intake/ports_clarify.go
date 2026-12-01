@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -43,5 +44,27 @@ type LimitsExpiry struct {
 
 // Expiry is how long a question stays open: the pack's clarification expiry.
 func (l LimitsExpiry) Expiry(ctx context.Context, tenantID string) (time.Duration, error) {
-	return 0, ErrBadClarifyFacts
+	if l.Limits == nil {
+		return 0, ErrBadClarifyFacts
+	}
+	limits, err := l.Limits(ctx, tenantID)
+	if err != nil || limits == nil {
+		return 0, fmt.Errorf("intake: the tenant's trust limits: %w", errOrBad(err))
+	}
+	ms, err := limits.ClarificationExpiryMS()
+	if err != nil {
+		return 0, fmt.Errorf("intake: the clarification expiry: %w", err)
+	}
+	if ms <= 0 {
+		return 0, ErrBadClarifyFacts
+	}
+	return time.Duration(ms) * time.Millisecond, nil
+}
+
+// errOrBad is err, or ErrBadClarifyFacts when a lookup gave neither limits nor an error.
+func errOrBad(err error) error {
+	if err != nil {
+		return err
+	}
+	return ErrBadClarifyFacts
 }
