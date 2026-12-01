@@ -27,21 +27,21 @@ func insertKeyed(t *testing.T, pool *pgxpool.Pool, id, outcome, intentID string,
 	return err
 }
 
-// A null-basis ESCALATE or REJECT of a turn and a principal is stored (A709, A680: the early gate writes an ESCALATE, and a refusal at T1 to T9 is a REJECT, both keyed by the turn).
-func TestAnEarlyEscalateOrRejectMayNameATurnAndAPrincipal(t *testing.T) {
+// A795 item 1 (interim, relayed; migration 0045 widens 0043's CHECK): a null-basis ESCALATE, REJECT or CLARIFY of a turn and a principal is stored (the early gate writes an ESCALATE, a refusal at
+// T1 to T9 is a REJECT, A680, and an early CLARIFY asks for a missing slot before evidence is read, A563). All rows are SYNTHETIC.
+func TestAnEarlyEscalateRejectOrClarifyMayNameATurnAndAPrincipal(t *testing.T) {
 	pool := basisWorld(t)
-	for i, outcome := range []string{"ESCALATE", "REJECT"} {
+	for i, outcome := range []string{"ESCALATE", "REJECT", "CLARIFY"} {
 		if err := insertKeyed(t, pool, "dec_ta"+string(rune('a'+i)), outcome, "int_ta"+string(rune('a'+i)), allKeys("null"), dbTurnA, "usr_88213"); err != nil {
 			t.Errorf("%s: %v; want the row stored", outcome, err)
 		}
 	}
 }
 
-// A709 and A680 (interim, relayed; migration 0043 tightens 0040's CHECK): only an ESCALATE or a REJECT names a turn and a principal. CLARIFY, WAIT and UNKNOWN with a turn are refused by the
-// database, as an ALLOW or a CONFIRM already was.
-func TestOnlyAnEscalateOrRejectMayNameATurnAndAPrincipal(t *testing.T) {
+// A795 item 1: only an ESCALATE, a REJECT or a CLARIFY names a turn and a principal. WAIT and UNKNOWN with a turn are refused by the database, as an ALLOW or a CONFIRM already is.
+func TestOnlyAnEscalateRejectOrClarifyMayNameATurnAndAPrincipal(t *testing.T) {
 	pool := basisWorld(t)
-	for i, outcome := range []string{"CLARIFY", "WAIT", "UNKNOWN"} {
+	for i, outcome := range []string{"WAIT", "UNKNOWN"} {
 		err := insertKeyed(t, pool, "dec_o"+string(rune('a'+i)), outcome, "int_o"+string(rune('a'+i)), allKeys("null"), dbTurnA, "usr_88213")
 		if code, name := constraintOf(err); code != "23514" || name != earlyShape {
 			t.Errorf("%s with a turn: got %v, want a check violation of %s", outcome, err, earlyShape)
@@ -63,6 +63,10 @@ func TestTheTurnAndThePrincipalHaveOneShape(t *testing.T) {
 		{"a turn on an ALLOW", "ALLOW", realBasis, dbTurnA, "usr_88213"},
 		{"a turn on a CONFIRM", "CONFIRM", realBasis, dbTurnA, "usr_88213"},
 		{"a turn on a decision with a snapshot", "ESCALATE", realBasis, dbTurnA, "usr_88213"},
+		{"a turn on a CLARIFY with a snapshot", "CLARIFY", realBasis, dbTurnA, "usr_88213"},
+		{"a CLARIFY with a turn and no principal", "CLARIFY", allKeys("null"), dbTurnA, nil},
+		{"a CLARIFY with a principal and no turn", "CLARIFY", allKeys("null"), nil, "usr_88213"},
+		{"a CLARIFY with an upper-case turn", "CLARIFY", allKeys("null"), "0B8F3C1E-5D2A-4E7B-9C41-6A1D2F3E4B50", "usr_88213"},
 		{"an upper-case turn", "ESCALATE", allKeys("null"), "0B8F3C1E-5D2A-4E7B-9C41-6A1D2F3E4B50", "usr_88213"},
 		{"a turn with a trailing newline", "ESCALATE", allKeys("null"), dbTurnA + "\n", "usr_88213"},
 		{"a malformed principal", "ESCALATE", allKeys("null"), dbTurnA, "88213"},
