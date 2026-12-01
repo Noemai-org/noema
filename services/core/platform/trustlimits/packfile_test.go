@@ -32,6 +32,9 @@ func TestAStartupLoadOfTheShippedFileSucceeds(t *testing.T) {
 	if got, cerr := l.ConfirmationTTLCeilingMS(); cerr != nil || got != 600000 {
 		t.Errorf("ceiling %d, %v", got, cerr)
 	}
+	if got, cerr := l.ClarificationExpiryMS(); cerr != nil || got != 259200000 {
+		t.Errorf("clarification expiry %d, %v", got, cerr)
+	}
 }
 
 func TestAStartupLoadRefusesAMalformedV1OrIncompleteFileAndAnAbsentOne(t *testing.T) {
@@ -39,9 +42,13 @@ func TestAStartupLoadRefusesAMalformedV1OrIncompleteFileAndAnAbsentOne(t *testin
 	cases := map[string]string{
 		"not json":            `{`,
 		"empty":               ``,
-		"v1 shaped":           strings.Replace(strings.Replace(good, `"schema_version": "2.0"`, `"schema_version": "1.0"`, 1), `"confirmation_ttl_ceiling_ms": 600000`, `"label": "SYNTHETIC"`, 1),
-		"v1 with the ceiling": strings.Replace(good, `"schema_version": "2.0"`, `"schema_version": "1.0"`, 1),
+		"v1 shaped":           strings.Replace(strings.Replace(good, `"schema_version": "3.0"`, `"schema_version": "1.0"`, 1), `"confirmation_ttl_ceiling_ms": 600000`, `"label": "SYNTHETIC"`, 1),
+		"v1 with the ceiling": strings.Replace(good, `"schema_version": "3.0"`, `"schema_version": "1.0"`, 1),
 		"no ceiling":          strings.Replace(good, `"confirmation_ttl_ceiling_ms": 600000`, `"label": "SYNTHETIC"`, 1),
+		"a v2 document":       strings.Replace(good, `"schema_version": "3.0"`, `"schema_version": "2.0"`, 1),
+		"no options expiry":   strings.Replace(good, `"clarification_options_expiry_ms": 600000`, `"label": "SYNTHETIC"`, 1),
+		"no dormancy":         strings.Replace(good, `"clarification_dormancy_ms": 1800000`, `"label": "SYNTHETIC"`, 1),
+		"no expiry":           strings.Replace(good, `"clarification_expiry_ms": 259200000`, `"label": "SYNTHETIC"`, 1),
 		"unknown member":      strings.Replace(good, `"pack_id": "fin"`, `"pack_id": "fin", "an_unknown_member": 1`, 1),
 		"another pack":        strings.Replace(good, `"pack_id": "fin"`, `"pack_id": "other"`, 1),
 	}
