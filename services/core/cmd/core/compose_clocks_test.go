@@ -1,7 +1,7 @@
 package main
 
 // STM-01 compose, Clocks (A612, A684 step 1, A544, A447, A345 S3; interim, relayed, not yet committed). REQ-STM-001, REQ-TRU-006, REQ-OPS-003; INV-14, INV-16, INV-19, INV-21; AGENT-13,
-// AGENT-16. The core loads the pack's trust limits (trust-limits.v2) from the bytes the manifest pinned and REFUSES TO START when they are not exactly the contract: it never falls back to
+// AGENT-16. The core loads the pack's trust limits (trust-limits.v3) from the bytes the manifest pinned and REFUSES TO START when they are not exactly the contract: it never falls back to
 // a default. The Clocks adapter (T12) is built from the verified pack's clocks, the at-risk fraction of the limits, the anchor mapping of the limits over the sealed snapshot's lists, and
 // the phase routes of the limits (none given: nothing routed). A part that is absent leaves Clocks a named gap. Every value is SYNTHETIC.
 
@@ -86,7 +86,7 @@ func TestTheLimitsOfTheRealPackLoadWithTheirAnchorMapping(t *testing.T) {
 	}
 }
 
-// A612: a limits file that is not exactly trust-limits.v2, or not pinned, or ambiguous, is an error and no Limits; there is no default.
+// A612: a limits file that is not exactly trust-limits.v3, or not pinned, or ambiguous, is an error and no Limits; there is no default.
 func TestALimitsFileThatIsNotExactlyV2IsRefused(t *testing.T) {
 	cases := map[string]func(m map[string][]byte, path string){
 		"no limits file is pinned": func(m map[string][]byte, path string) {
@@ -101,6 +101,23 @@ func TestALimitsFileThatIsNotExactlyV2IsRefused(t *testing.T) {
 		"malformed": func(m map[string][]byte, path string) { m[path] = []byte(`{`) },
 		"no ceiling": func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { delete(d, "confirmation_ttl_ceiling_ms") })
+		},
+		"a v2 document": func(m map[string][]byte, path string) {
+			m[path] = ckEdit(t, m[path], func(d map[string]any) {
+				d["schema_version"] = "2.0"
+				delete(d, "clarification_options_expiry_ms")
+				delete(d, "clarification_dormancy_ms")
+				delete(d, "clarification_expiry_ms")
+			})
+		},
+		"no options expiry": func(m map[string][]byte, path string) {
+			m[path] = ckEdit(t, m[path], func(d map[string]any) { delete(d, "clarification_options_expiry_ms") })
+		},
+		"no dormancy": func(m map[string][]byte, path string) {
+			m[path] = ckEdit(t, m[path], func(d map[string]any) { delete(d, "clarification_dormancy_ms") })
+		},
+		"no expiry": func(m map[string][]byte, path string) {
+			m[path] = ckEdit(t, m[path], func(d map[string]any) { delete(d, "clarification_expiry_ms") })
 		},
 		"an unknown member": func(m map[string][]byte, path string) {
 			m[path] = ckEdit(t, m[path], func(d map[string]any) { d["extra"] = 1 })

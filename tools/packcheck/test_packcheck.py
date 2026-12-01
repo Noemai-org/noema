@@ -488,10 +488,11 @@ class TrustRouting(unittest.TestCase):
         self.assertEqual(self.run_check(), [])
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
 
-    def test_the_limits_document_is_trust_limits_v2_and_a_v1_document_is_refused(self):
-        """A596 (interim): trust-limits is v2 and there is no compatibility path: the pack's file says 2.0 and packcheck refuses a v1 file."""
-        self.assertEqual(self.limits["schema_version"], "2.0")
+    def test_the_limits_document_is_trust_limits_v3_and_a_v1_or_v2_document_is_refused(self):
+        """A596 and A803 (interim): trust-limits is v3 and there is no compatibility path: the pack's file says 3.0 and packcheck refuses a v1 or a v2 file."""
+        self.assertEqual(self.limits["schema_version"], "3.0")
         self.fails(lambda d: d.__setitem__("schema_version", "1.0"), "schema_version")
+        self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
     def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
@@ -560,7 +561,7 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l.__setitem__("pack_id", "xyz"), "pack_id")
 
 class ShippedLimitsSchema(unittest.TestCase):
-    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v2 JSON Schema itself, not
+    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v3 JSON Schema itself, not
     only against the hand-written routing rules. A file missing the ceiling, a v1-shaped file and a file with an unknown member each make packcheck fail."""
 
     LIMITS = PACKS / "fintech/limits/trust_limits.json"
@@ -589,8 +590,32 @@ class ShippedLimitsSchema(unittest.TestCase):
             f.write_text(json.dumps(doc))
             return checks.run(dst / "fintech_v1.json")
 
-    def test_the_shipped_file_is_valid_against_the_v2_schema(self):
+    def test_the_shipped_file_is_valid_against_the_v3_schema(self):
         self.assertEqual(self.schema_problems(), [])
+
+    def test_the_shipped_file_holds_the_three_clarification_times_of_the_perd(self):
+        """A803 item 1 (interim; REQ-AMB-006): options expiry 10 minutes, dormancy 30 minutes, expiry 72 hours, as the pack's own data."""
+        self.assertEqual(self.limits["clarification_options_expiry_ms"], 600000)
+        self.assertEqual(self.limits["clarification_dormancy_ms"], 1800000)
+        self.assertEqual(self.limits["clarification_expiry_ms"], 259200000)
+
+    def test_a_file_missing_a_clarification_time_or_holding_a_bad_one_fails(self):
+        for member in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+            with self.subTest(member=member, case="missing"):
+                problems = self.schema_problems(lambda d, m=member: d.pop(m))
+                self.assertIn(member, " | ".join(msg for _, msg in problems))
+                self.assertTrue(self.run_on_copy(lambda d, m=member: d.pop(m)), "checks.run accepted a limits file without " + member)
+            for bad in (0, -1, 600000.5, "600000", None, True):
+                with self.subTest(member=member, value=bad):
+                    self.assertTrue(self.schema_problems(lambda d, m=member, v=bad: d.__setitem__(m, v)))
+
+    def test_a_v2_shaped_file_fails(self):
+        def v2(d):
+            d["schema_version"] = "2.0"
+            for m in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+                d.pop(m)
+        self.assertTrue(self.schema_problems(v2))
+        self.assertTrue(self.run_on_copy(v2), "checks.run accepted a v2-shaped limits file")
 
     def test_a_file_missing_the_ceiling_fails(self):
         problems = self.schema_problems(lambda d: d.pop("confirmation_ttl_ceiling_ms"))
@@ -609,7 +634,7 @@ class ShippedLimitsSchema(unittest.TestCase):
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("an_unknown_member", 1)))
         self.assertTrue(self.run_on_copy(lambda d: d.__setitem__("an_unknown_member", 1)), "checks.run accepted a limits file with an unknown member")
 
-    def test_the_schema_is_the_v2_json_schema_not_a_hand_written_rule(self):
+    def test_the_schema_is_the_v3_json_schema_not_a_hand_written_rule(self):
         """A value the JSON Schema bounds (the ceiling above 600000) fails through the schema even though no hand-written packcheck rule names it."""
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("confirmation_ttl_ceiling_ms", 600001)))
 

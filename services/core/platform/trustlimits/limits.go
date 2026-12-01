@@ -85,6 +85,13 @@ func (l Limits) ConfirmationTTLCeilingMS() (int, error) {
 	return l.confirmCeilMS, nil
 }
 
+// The three clarification times of A803 item 1 are not built yet (the red commit of PCK-05): each accessor refuses.
+var errClarificationNotBuilt = errors.New("trustlimits: the clarification times are not built")
+
+func (l Limits) ClarificationOptionsExpiryMS() (int, error) { return 0, errClarificationNotBuilt }
+func (l Limits) ClarificationDormancyMS() (int, error)      { return 0, errClarificationNotBuilt }
+func (l Limits) ClarificationExpiryMS() (int, error)        { return 0, errClarificationNotBuilt }
+
 // packIDShape is the pattern of pack_id in trust-limits.v2.json. The generated type does not check patterns, so Load does (\z, not $).
 var packIDShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\z`)
 
