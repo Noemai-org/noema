@@ -203,7 +203,7 @@ BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NO
 bench-up:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-up: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
 	@test -n "$(BENCH_MAX_BODY_BYTES)" || { echo "bench-up: BENCH_MAX_BODY_BYTES is required (no default: the body limit is not an approved number)" >&2; exit 2; }
-	NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" deploy/compose/secrets_local.sh
+	NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
 	$(BENCH_ENV) $(BENCH_COMPOSE) up -d --build --wait

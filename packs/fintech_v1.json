@@ -33,7 +33,8 @@
         {
           "name": "when",
           "type": "TimeRef",
-          "required": false
+          "required": false,
+          "question_key": "fin.clarify.when"
         },
         {
           "name": "question_type",
@@ -2364,5 +2365,31 @@
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     }
-  ]
+  ],
+  "explanation_advice": {
+    "DEBIT_POSTED_CREDIT_UNCONFIRMED": [
+      "DO_NOT_RESEND"
+    ],
+    "SETTLEMENT_PENDING": [
+      "DO_NOT_RESEND"
+    ],
+    "REVERSAL_PENDING": [
+      "DO_NOT_RESEND"
+    ],
+    "EXECUTION_OUTCOME_UNKNOWN": [
+      "DO_NOT_RESEND"
+    ],
+    "CONTRADICTORY_STATE": [
+      "DO_NOT_RESEND"
+    ],
+    "POSSIBLE_DUPLICATE": [
+      "DO_NOT_RESEND"
+    ],
+    "EVENT_ORDER_UNCERTAIN": [
+      "DO_NOT_RESEND"
+    ],
+    "INSUFFICIENT_EVIDENCE": [
+      "DO_NOT_RESEND"
+    ]
+  }
 }

@@ -16,18 +16,18 @@ import (
 
 // compose_clocks.go builds the Clocks input (T12) of the Trust intake and checks the pack's trust limits at start-up (STM-01; A612, A684 step 1, A544, A447, A345 S3; interim, relayed, not
 // yet committed; REQ-STM-001, REQ-TRU-006, REQ-OPS-003; INV-14, INV-16, INV-19, INV-21; AGENT-13, AGENT-16). The limits are read from the bytes the manifest pinned (packload.Pack.Limits)
-// through trustlimits.LoadPackFile, which accepts exactly trust-limits.v2. A refusal is an error and the process does not start; there is no default and no setting (A330). The core names
-// no pack file: the one pinned file that is exactly trust-limits.v2 is the limits file, and zero or several of them is a refusal. The at-risk fraction, the anchor mapping and the phase
+// through trustlimits.LoadPackFile, which accepts exactly trust-limits.v3. A refusal is an error and the process does not start; there is no default and no setting (A330). The core names
+// no pack file: the one pinned file that is exactly trust-limits.v3 is the limits file, and zero or several of them is a refusal. The at-risk fraction, the anchor mapping and the phase
 // routes are those of that file; the clocks are the pack's. Anchors are read over the sealed snapshot's lists, which need the list convention, the payload source and the injection
 // screen: without any of them Clocks is a named gap, as Policies is.
 
 // trustLimitsOf loads the pack's trust limits. wantPackID is the pack's own id, never the limits file's. The error text is fixed: no path, no value.
-func trustLimitsOf(v packload.Pack) (trustlimits.Limits, contracts.TrustLimitsV2, error) {
+func trustLimitsOf(v packload.Pack) (trustlimits.Limits, contracts.TrustLimitsV3, error) {
 	var head struct {
 		PackID string `json:"pack_id"`
 	}
 	if err := json.Unmarshal(v.Pack, &head); err != nil || head.PackID == "" {
-		return trustlimits.Limits{}, contracts.TrustLimitsV2{}, inputsFail("the pack's id cannot be read to check its trust limits", err)
+		return trustlimits.Limits{}, contracts.TrustLimitsV3{}, inputsFail("the pack's id cannot be read to check its trust limits", err)
 	}
 	var found trustlimits.Limits
 	var foundPath string
@@ -43,11 +43,11 @@ func trustLimitsOf(v packload.Pack) (trustlimits.Limits, contracts.TrustLimitsV2
 		count++
 	}
 	if count != 1 {
-		return trustlimits.Limits{}, contracts.TrustLimitsV2{}, inputsFail("the pack pins no single file that is exactly trust-limits.v2", lastErr)
+		return trustlimits.Limits{}, contracts.TrustLimitsV3{}, inputsFail("the pack pins no single file that is exactly trust-limits.v3", lastErr)
 	}
-	var doc contracts.TrustLimitsV2
+	var doc contracts.TrustLimitsV3
 	if err := doc.UnmarshalJSON(v.Limits[foundPath]); err != nil {
-		return trustlimits.Limits{}, contracts.TrustLimitsV2{}, inputsFail("the pack's trust limits cannot be read", err)
+		return trustlimits.Limits{}, contracts.TrustLimitsV3{}, inputsFail("the pack's trust limits cannot be read", err)
 	}
 	return found, doc, nil
 }
@@ -65,7 +65,7 @@ func sortedKeys(m map[string][]byte) []string {
 type clocksParts struct {
 	Pack  []byte
 	Limit trustlimits.Limits
-	Doc   contracts.TrustLimitsV2
+	Doc   contracts.TrustLimitsV3
 	Lists intakesources.EvidenceLists
 }
 
