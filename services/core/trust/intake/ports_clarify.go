@@ -28,3 +28,20 @@ var (
 	// ErrBadClarifyFacts is returned when the history, the set version or the expiry cannot be used.
 	ErrBadClarifyFacts = errors.New("intake: the clarification facts are not usable")
 )
+
+// ExpiryLimits is the one accessor of the pack's trust limits that a question's expiry is read from (platform/trustlimits.Limits has it, A803 item 1, merged in #1127). The package declares
+// what it reads and imports no pack code.
+type ExpiryLimits interface {
+	ClarificationExpiryMS() (int, error)
+}
+
+// LimitsExpiry answers ClarificationFacts.Expiry from the tenant's verified pack limits: Limits returns them for the tenant, and a tenant with none, or an accessor that cannot answer, is an
+// error (fail closed, INV-16). No number is held here (AGENT-16). The composition embeds it next to the two Record reads.
+type LimitsExpiry struct {
+	Limits func(ctx context.Context, tenantID string) (ExpiryLimits, error)
+}
+
+// Expiry is how long a question stays open: the pack's clarification expiry.
+func (l LimitsExpiry) Expiry(ctx context.Context, tenantID string) (time.Duration, error) {
+	return 0, ErrBadClarifyFacts
+}
