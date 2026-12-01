@@ -7,6 +7,7 @@ package lapse
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -93,5 +94,17 @@ type Limits interface {
 
 // FromLimits builds the Config from the pack's three times (A803 item 1, A808; AGENT-16: no number here). An accessor that cannot answer is an error and no Config.
 func FromLimits(l Limits) (Config, error) {
-	return Config{}, ErrConfig
+	options, err := l.ClarificationOptionsExpiryMS()
+	if err != nil {
+		return Config{}, fmt.Errorf("lapse: the options expiry: %w", err)
+	}
+	dormancy, err := l.ClarificationDormancyMS()
+	if err != nil {
+		return Config{}, fmt.Errorf("lapse: the dormancy: %w", err)
+	}
+	expiry, err := l.ClarificationExpiryMS()
+	if err != nil {
+		return Config{}, fmt.Errorf("lapse: the expiry: %w", err)
+	}
+	return New(time.Duration(options)*time.Millisecond, time.Duration(dormancy)*time.Millisecond, time.Duration(expiry)*time.Millisecond)
 }

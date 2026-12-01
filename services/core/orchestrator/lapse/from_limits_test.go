@@ -10,12 +10,19 @@ import (
 
 type fakeLimits struct {
 	options, dormancy, expiry int
-	err                       error
+	err                       error // every accessor
+	errOn                     string
 }
 
-func (f fakeLimits) ClarificationOptionsExpiryMS() (int, error) { return f.options, f.err }
-func (f fakeLimits) ClarificationDormancyMS() (int, error)      { return f.dormancy, f.err }
-func (f fakeLimits) ClarificationExpiryMS() (int, error)        { return f.expiry, f.err }
+func (f fakeLimits) fail(which string) error {
+	if f.err != nil && (f.errOn == "" || f.errOn == which) {
+		return f.err
+	}
+	return nil
+}
+func (f fakeLimits) ClarificationOptionsExpiryMS() (int, error) { return f.options, f.fail("options") }
+func (f fakeLimits) ClarificationDormancyMS() (int, error)      { return f.dormancy, f.fail("dormancy") }
+func (f fakeLimits) ClarificationExpiryMS() (int, error)        { return f.expiry, f.fail("expiry") }
 
 // REQ-AMB-006, A803 item 1, A808: the Config is built from the pack's three times, read through the accessors; the lapse package holds no number.
 func TestTheConfigIsBuiltFromThePacksThreeTimes(t *testing.T) {
@@ -39,13 +46,23 @@ func TestAnAccessorThatCannotAnswerGivesNoConfig(t *testing.T) { // INV-16: fail
 	}
 }
 
+func TestEachAccessorThatCannotAnswerAloneGivesNoConfig(t *testing.T) {
+	boom := errors.New("not loaded")
+	for _, which := range []string{"options", "dormancy", "expiry"} {
+		c, err := lapse.FromLimits(fakeLimits{options: 600000, dormancy: 1800000, expiry: 259200000, err: boom, errOn: which})
+		if !errors.Is(err, boom) || c != (lapse.Config{}) {
+			t.Errorf("%s: %+v, %v; want the accessor's error and no config", which, c, err)
+		}
+	}
+}
+
 func TestTimesThatAreNotPositiveAndOrderedGiveNoConfig(t *testing.T) { // the order of A808, checked again where the timer is built
 	for name, f := range map[string]fakeLimits{
-		"zero options":           {0, 1800000, 259200000, nil},
-		"negative dormancy":      {600000, -1, 259200000, nil},
-		"dormancy over expiry":   {600000, 259200000, 1800000, nil},
-		"dormancy equals expiry": {600000, 259200000, 259200000, nil},
-		"options over dormancy":  {2000000, 1800000, 259200000, nil},
+		"zero options":           {0, 1800000, 259200000, nil, ""},
+		"negative dormancy":      {600000, -1, 259200000, nil, ""},
+		"dormancy over expiry":   {600000, 259200000, 1800000, nil, ""},
+		"dormancy equals expiry": {600000, 259200000, 259200000, nil, ""},
+		"options over dormancy":  {2000000, 1800000, 259200000, nil, ""},
 	} {
 		if c, err := lapse.FromLimits(f); !errors.Is(err, lapse.ErrConfig) || c != (lapse.Config{}) {
 			t.Errorf("%s: %+v, %v; want ErrConfig and no config", name, c, err)

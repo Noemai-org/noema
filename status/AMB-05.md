@@ -66,3 +66,13 @@ Updated 2026-11-28. All data is SYNTHETIC. Plan owner: C1+AG; built by C2 on the
 - Red `cc53bac9` (own commit, after the merge). Hand mutants: 3 run, 3 killed (zero issue errors again; zero issue schedules an options expiry; no last-activity check).
 - The durations (options expiry, dormancy, expiry) are taken from `lapse.New(...)`; the pack's required trust-limits members (A803 item 1) are added by their own PR; this PR holds no number.
 - A code push: a fresh SR READY is needed.
+
+# Session 2026-12-01 21:30 WAT · AMB-05 (A803 item 1, A808: the Config reads the pack's three times)
+
+## Session summary
+- What changed (PR link: #1099): `lapse.FromLimits(Limits)` builds the `Config` from the pack's three clarification times (`ClarificationOptionsExpiryMS`, `ClarificationDormancyMS`, `ClarificationExpiryMS` of `platform/trustlimits.Limits`, merged by #1127), through a consumer-side interface, so `lapse` imports no pack code and holds no number (AGENT-16). An accessor that cannot answer is an error and no Config; the ordering and positivity of `New` still apply. #1091 has merged and this PR's base is `main`.
+- Tests added (REQ-AMB-006; INV-16): `from_limits_test.go` (five tests). Hand mutants: 4 run (options and dormancy swapped, seconds for milliseconds, the dormancy error ignored, and the first accessor error): all killed; the third survived the first test and is killed by `TestEachAccessorThatCannotAnswerAloneGivesNoConfig`.
+- Risks: none new. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition that starts the timer (the applier and start site, a named follow-up) calls `FromLimits(trustlimits.Limits)` for the tenant's pack.
