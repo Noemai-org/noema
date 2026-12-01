@@ -39,3 +39,14 @@
 - Open questions (owner): none new.
 - Files to read first: `services/core/orchestrator/portadapters/slotanswer/handler.go`.
 - Do not touch: the Interpreter port and the gate.
+
+# Session 2026-12-01 15:45 WAT · AMB-03 (SR on e7a4501e: the mode check after the principal)
+
+## Session summary
+- What changed (PR link: #1105): `Answer` now reads the intent and compares the session's principal before it checks the question's mode, so another principal's question is `ErrNotFound` whatever its mode or expiry (A590, INV-12). The order is: the principal, the mode, the recovery of an answer this clarification already saved (no expiry check), the expiry, superseded. The red (`802aced10`) decides the order of the retry; the Architect may overrule it.
+- Why: SR NOT READY at `e7a4501e`: principal B learned from "not a slot question" or "expired" that principal A's `clr_` id exists.
+- Tests added (REQ-AMB-005; INV-12): `TestAnotherPrincipalsQuestionIsNotFoundWhateverItsModeOrExpiry` (four cases). Hand mutants: 3 run (mode before the principal, no mode check, no expiry check), 3 killed.
+- Risks, debt, conflicts: none new.
+
+## Pre-work for the next agent
+- Exact next step: the intents adapter fills `Prior.AnsweredBy`, read only for the session's tenant.

@@ -99,7 +99,7 @@ type Result struct {
 var clarificationIDRe = regexp.MustCompile(`\Aclr_[0-9A-Za-z]{2,32}\z`)
 
 // Answer handles one SLOT answer, for the session's own tenant and principal. The order is the safety of it: the request is checked (nothing is called for a bad one); the question is
-// found for the tenant; it must be a SLOT question; the intent must be the principal's (the expiry is checked after that, and not at all for the recovery of an answer already saved, A806) and still the version the question was asked about (a question is used once: once
+// found for the tenant; the intent must be the principal's (so a question of another principal is "no such question" whatever its mode or expiry, A590, INV-12), then it must be a SLOT question (the expiry is checked after that, and not at all for the recovery of an answer already saved, A806) and still the version the question was asked about (a question is used once: once
 // the answer is saved the latest version moves on, so a second answer finds the intent superseded); only then the Interpreter is asked, with the untrusted text; the core builds v(N+1)
 // from the stored intent (understanding.SupersedeWithSlot, which never overwrites a slot the intent holds); the gate admits it or the answer is rejected and nothing is saved; the
 // next version is saved; Trust runs again over it (A743). A failure after the save reports the error and the saved intent stays: a retry of the same clarification finds the stored
@@ -119,9 +119,6 @@ func (h Handler) Answer(ctx context.Context, s understanding.Session, clarificat
 	if !found {
 		return Result{}, ErrNotFound
 	}
-	if q.Mode != string(contracts.ClarificationV1ModeSLOT) {
-		return Result{}, ErrNotSlotQuestion
-	}
 	now := h.Clock.Now()
 	prior, ok, err := h.Intents.Latest(ctx, s.TenantID, q.IntentID)
 	if err != nil {
@@ -129,6 +126,9 @@ func (h Handler) Answer(ctx context.Context, s understanding.Session, clarificat
 	}
 	if !ok || prior.Intent.Object().Principal.PrincipalId != contracts.CommonV1PrincipalId(s.PrincipalID) {
 		return Result{}, ErrNotFound // another principal's question is not found, never "refused", expired or not: it reveals nothing (A590, INV-12)
+	}
+	if q.Mode != string(contracts.ClarificationV1ModeSLOT) {
+		return Result{}, ErrNotSlotQuestion
 	}
 	moved := prior.Intent.Hash() != q.IntentHash
 	if moved && prior.AnsweredBy == clarificationID {
