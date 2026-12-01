@@ -1206,6 +1206,9 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
     return out
 
 
+MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
+
+
 def check_limits_schema(limits: dict) -> list[Problem]:
     """A609 (interim; AGENT-15, AGENT-16): the shipped trust-limits file is validated against the trust-limits.v3 JSON Schema itself, so a file without the ceiling or a clarification time, a v1 or v2 shaped file and a
     file with an unknown member fail here whatever the hand-written routing rules say. The message names the member, never a value."""
@@ -1213,6 +1216,22 @@ def check_limits_schema(limits: dict) -> list[Problem]:
     registry = validate.make_registry(schemas)
     errs = validate.validator_for("trust-limits.v3", schemas, registry).iter_errors(limits)
     return [("trust_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
+def check_clarification_times(limits: dict) -> list[Problem]:
+    """A808 (interim; AMB-05, REQ-AMB-006, AGENT-16): the three clarification times are in the order options expiry < dormancy < expiry, and the expiry is at most 259200000 ms (72 hours). Only the order
+    and that ceiling are checked: the values are the pack's (A803) and a missing or ill-typed member is the schema's finding (check_limits_schema), not a second message here. A message names the members, never a value."""
+    options, dormancy, expiry = (limits.get(k) for k in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"))
+    if not all(type(v) is int for v in (options, dormancy, expiry)):
+        return []
+    out: list[Problem] = []
+    if not options < dormancy:
+        out.append(("clarification_times", "clarification_options_expiry_ms is not below clarification_dormancy_ms: the options of a question must expire before the investigation can go dormant (A808)"))
+    if not dormancy < expiry:
+        out.append(("clarification_times", "clarification_dormancy_ms is not below clarification_expiry_ms: an investigation must be able to go dormant before it expires (A808)"))
+    if expiry > MAX_CLARIFICATION_EXPIRY_MS:
+        out.append(("clarification_times", f"clarification_expiry_ms is above {MAX_CLARIFICATION_EXPIRY_MS} ms (72 hours), the most a clarification may stay resumable (A808)"))
+    return out
 
 
 def check_trust_routing(pack: dict, limits: dict) -> list[Problem]:
@@ -1306,7 +1325,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
         except ValueError as exc:
             problems.append(("trust_routing", str(exc)))
         else:
-            problems += check_limits_schema(limits) + check_trust_routing(pack, limits)
+            problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems

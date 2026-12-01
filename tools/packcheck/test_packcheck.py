@@ -566,11 +566,11 @@ class ClarificationTimes(unittest.TestCase):
         def setv(a, b, c):
             return lambda lim: lim.update({o: a, d: b, e: c})
 
-        self.fails(setv(1800000, 1800000, 259200000), "options expiry")  # equal to dormancy
-        self.fails(setv(2000000, 1800000, 259200000), "options expiry")  # above dormancy
-        self.fails(setv(600000, 259200000, 259200000), "dormancy")  # dormancy equal to expiry
-        self.fails(setv(600000, 300000000, 259200000), "dormancy")  # dormancy above expiry (also above the ceiling)
-        self.fails(setv(259200000, 600000, 1800000), "options expiry")  # reversed
+        self.fails(setv(1800000, 1800000, 259200000), "clarification_options_expiry_ms is not below")  # equal to dormancy
+        self.fails(setv(2000000, 1800000, 259200000), "clarification_options_expiry_ms is not below")  # above dormancy
+        self.fails(setv(600000, 259200000, 259200000), "clarification_dormancy_ms is not below")  # dormancy equal to expiry
+        self.fails(setv(600000, 300000000, 259200000), "clarification_dormancy_ms is not below")  # dormancy above expiry (also above the ceiling)
+        self.fails(setv(259200000, 600000, 1800000), "clarification_options_expiry_ms is not below")  # reversed
 
     def test_an_expiry_above_72_hours_is_refused_and_72_hours_is_allowed(self):
         self.fails(lambda lim: lim.update({"clarification_expiry_ms": 259200001}), "259200000")
