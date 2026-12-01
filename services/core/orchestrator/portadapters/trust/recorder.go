@@ -205,15 +205,15 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	if digest != r.BasisDigest {
 		return recorder.Request{}, ErrBasisDigest
 	}
-	// A663, A581, A590 (interim, relayed): an ESCALATE whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
+	// A663, A581, A590 (interim, relayed): an ESCALATE, REJECT or CLARIFY whose basis is incomplete has no sealed snapshot and no policy to take facts from. It is recorded with its basis null and keyed by the
 	// turn and the verified principal; the facts are not asked. Only such an ESCALATE names a turn, and it must (a well-formed one), or nothing is opened.
-	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject) && !r.Decision.HasCompleteBasis()
+	early := (r.Decision.Outcome() == decide.Escalate || r.Decision.Outcome() == decide.Reject || r.Decision.Outcome() == decide.Clarify) && !r.Decision.HasCompleteBasis()
 	if r.TurnID != "" && !early || early && !recTurnRe.MatchString(r.TurnID) {
-		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE or REJECT names a turn, and it names a well-formed one", ErrRecordRequest)
+		return recorder.Request{}, fmt.Errorf("%w: only an early ESCALATE, REJECT or CLARIFY names a turn, and it names a well-formed one", ErrRecordRequest)
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID}, nil
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
 		return recorder.Request{}, ErrPlanHash
