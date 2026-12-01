@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -61,7 +62,9 @@ type trustWiringIn struct {
 	OwnershipReader ownershipport.ScopedReader
 	Screen          ScreenDeps
 	// Verified is the one verified load the pack was built from, with the bytes of every file the manifest pins (A722): the Clocks adapter reads the limits file from it.
-	Verified     packload.Pack
+	Verified packload.Pack
+	// RecordReads is the Record's per-tenant read login, through which the freeze row and the Recorder's facts read the chain. Nil: a named gap.
+	RecordReads  reconstruct.TenantDBs
 	ListEntities map[string]intakesources.ListSpec
 	Begin        trustport.TxBeginner
 	Facts        trustport.RecordFactSource
@@ -145,6 +148,13 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	di, err := decisionInputsFrom(in)
 	if err != nil {
 		return trustWired{}, err
+	}
+	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
+		if b, f, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+			return trustWired{}, ferr
+		} else if b != nil && f != nil {
+			di.Begin, di.Facts = b, f
+		}
 	}
 	if planGiven {
 		di.PlanTextMaxBytes = int(planBound)
