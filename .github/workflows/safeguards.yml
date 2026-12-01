@@ -13,6 +13,19 @@ permissions:
   contents: read
   pull-requests: read
 jobs:
+  # A770 (on A455): the runners are saturated, so a pull request that changes only documentation or status notes skips the heavy jobs below. Push and dispatch runs always run them.
+  changed:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.docs_only.outputs.run }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: docs_only
+        run: python3 -I tools/ci/docs_only.py "${{ github.event_name }}" "${{ github.event.pull_request.base.sha }}"
   checks:
     # An "edited" event fires for a title, body or base change. Only a body change can alter the PR trace result,
     # so a title-only edit skips the job (a skipped job reports success). Every other step skips on "edited".
@@ -33,6 +46,11 @@ jobs:
       - name: Install the pinned YAML parser
         if: github.event.action != 'edited'
         run: python3 -m pip install --require-hashes "--only-binary=:all:" --no-deps -r tools/ci/requirements.lock
+      # A667 (MEM-02): the regression-link tests below run the real script, which builds the generated suite to see that a linked case exists, so this job needs the benchmark's pinned requirements
+      # (jsonschema), hash-checked like the benchmark job's. Without them the check fails (ImportError); it never passes unread.
+      - name: Install the benchmark's pinned requirements (the regression-link suite build)
+        if: github.event.action != 'edited'
+        run: python3 -m pip install --require-hashes -r benchmark/requirements.lock
       # Only the commits of this change: a pull request's commits (base..head) or the commits a push adds. gitleaks's
       # own default scans every ref, so an unrelated branch would fail every pull request. The range is printed.
       - name: Secret scan (gitleaks), the commits of this change only
@@ -58,6 +76,12 @@ jobs:
       - name: Secret-name check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_secret_refs.py
+      - name: The fixture-loader workflow is main-only, gated and reads no secret (ENV-16)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_tushe_fixture_workflow.py
+      - name: The docs-only skip of the heavy jobs is safe by default (A770)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_docs_only.py
       - name: Every TEN_RESULT line is checked by a workflow (A274)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_ten_result_grep.py
@@ -74,6 +98,9 @@ jobs:
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
         run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow
+      - name: The database image's libsodium download retries and keeps its SHA-256 check (A530)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_pgsodium_dockerfile.py
       - name: Workflow permissions (least privilege, REQ-SEC-007)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_workflow_permissions.py
@@ -86,6 +113,9 @@ jobs:
       - name: G1 leak scan with a planted canary (noema#436, criterion 8)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_g1_leakscan.py
+      - name: The job-log scan's own allow file (noema#899)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_g1_joblog_allow.py
       - name: Compile-acceptance workflow guard (noema#546)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_bench_live_compile.py
@@ -116,6 +146,9 @@ jobs:
         run: |
           body="$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}" --jq '.body // ""')"
           PR_BODY="$body" python3 -I tools/ci/check_pr_trace.py
+      - name: PR template and its guard (AGT-01, REQ-AGT-003)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_pr_template.py && python3 -I tools/ci/test_safeguards_agt01.py
       - name: Vendored-copy script tests (the current PERD is resolved, not hardcoded)
         if: github.event.action != 'edited'
         run: python3 -I -m unittest discover -s tools/vendor -p 'test_*.py'
@@ -123,7 +156,8 @@ jobs:
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/run_canaries.py "$RUNNER_TEMP/bin/gitleaks"
   images:
-    if: github.event.action != 'edited'
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && (github.event.action != 'edited')
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -154,7 +188,8 @@ jobs:
   codegen-diff:
     # CON-03 (REQ-API-001, AGENT-15): regenerate the Go and Pydantic types from contracts/schemas and fail on any difference, on any
     # file added by hand to a generated directory, and on a generator that does not pass its own tests. gofmt comes with Go.
-    if: github.event.action != 'edited'
+    needs: changed
+    if: needs.changed.outputs.run == 'true' && (github.event.action != 'edited')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

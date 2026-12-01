@@ -2,10 +2,17 @@
 //
 // Implements: REQ-TRU-008, REQ-TRU-001, REQ-AUD-001, REQ-SEC-005, REQ-TRU-010, REQ-EXE-008 (Trust side only), REQ-OPS-002 (Trust side only), REQ-TRU-009 (the confirmation request of a CONFIRM).
 //
-// May import: platform/{clock,crypto,ids}, internal/contracts, record/chain, trust/confirm, trust/decide, trust/grants.
+// May import: platform/{clock,crypto,ids}, internal/contracts, record/chain, trust/clocks, trust/confirm, trust/decide, trust/grants.
 //
 // Must never: commit or roll back the caller's transaction; issue a grant for a decision that is not ALLOW; write a decision whose basis is not the set the
 // evaluation recorded (TRU-13); use a tenant, an identity or a key that the request names for another purpose than the one it is checked for.
+//
+// A CLARIFY (A563, A786; REQ-AMB-004): the Writer writes the question as the clarification.v1 object of the Decision Record (clarification.go). The question is the decision's (decide.Clarification:
+// OPTIONS, ATTRIBUTE or SLOT mode, the pack's template key, the options and "none of these" the core built); the slot, the candidate set, the expiry and the round are the caller's
+// (Request.Clarification, a NewClarification) and are required for a CLARIFY and for no other outcome; the writer mints the clr_ ID. DECISION_MADE names it and CLARIFICATION_REQUESTED
+// follows in the same transaction; a retry of the same input returns the stored question with its ID and writes no second event (A186). The contract's mode rules are checked here because
+// the generated decoder does not know them: SLOT offers nothing and names no candidate set (A582, A593); OPTIONS and ATTRIBUTE name theirs. A CLARIFY with an incomplete basis (a question
+// asked before the evidence is read) is not written: the early key of migration 0040 and its CHECK (0043) allow only ESCALATE and REJECT (listed for a ruling).
 //
 // Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; DECISION_MADE is appended; the
 // signed Decision Record (decision-record.v2) is inserted; then for each step the grant is issued, inserted, and its GRANT_ISSUED event appended. Any failure
@@ -41,7 +48,10 @@
 // others could never be accepted; the decision record and the grant still bind the one policy the request names), that the binding can be computed (trust/confirm.BindingHash refuses an empty value or one outside its character set), the requirement, a
 // requester, and that the expiry is after the writer's own clock; any failure is ErrRequest. Then, on the new-decision path only, it mints the cfr_ ID with its own generator (the caller
 // never supplies one) and computes the binding hash itself (never a caller's), names the request in the DECISION_MADE payload (confirmation_request_id) and appends CONFIRMATION_REQUESTED
-// right after DECISION_MADE, by the Trust emitter, in the same transaction: the decision, its request and its events commit together or not at all. The payload is confirmation_request_id,
+// right after DECISION_MADE, by the Trust emitter, in the same transaction: the decision, its request and its events commit together or not at all. Since A552 (interim, relayed, not yet committed)
+// the request is also a ROW of confirmation_request (migration 0032) written in that transaction, before the event: its expiry is the DATABASE clock plus the request's TTL (the request's ExpiresAt
+// minus the writer's clock), the event carries the expiry the row has, and the row supersedes the head of the action's chain (the request no other supersedes, for the same tenant, intent,
+// capability and target), so a fresh request after an expiry or an answer keeps the chain linear; the database refuses a successor of an open request, which is ErrConfirmationRequestOpen. The payload is confirmation_request_id,
 // decision_id, binding_hash, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, approver_requirement, requester_id and
 // expires_at (an RFC 3339 timestamp, as in SoT 43.2a), all identifiers, hashes or the expiry (policy_version is the composite policy version in the content-hash form "sha256:<hex>", A367, a typed value the payload guard, A184, exempts), so the confirmation store can rebuild the request from the event; the object_ref is the
 // request ID. Result.ConfirmationRequestID is the minted ID; it is empty when a stored decision of the same input was returned (A186): that path creates no event and no second request, and
@@ -57,22 +67,24 @@
 // A186 and A366, the confirmation state of the key: one decision exists for an input tuple AND confirmation state, and migration 0034 enforces it (decision_record_input_state_key: the
 // tuple and COALESCE of decision_record.confirmation_request_id). The state is the confirmation request the decision rests on: for an ALLOW that follows a confirmation, the request the
 // spent confirmation resolved (read from confirmation_resolution; a confirmation not recorded for the tenant is ErrConfirmationNotValid); for a REJECT DECLINED_BY_APPROVER, the declined
-// request it names in Request.DeclinedRequestID (shape-checked: the writer cannot verify a decline, which is the confirmation store's); NULL for every other decision. So a stored CONFIRM
+// request it names in Request.DeclinedRequestID (shape-checked, and read as the tenant from confirmation_request: it must be a request of the tenant and of the decision's intent, else ErrDeclinedRequestNotValid and nothing is written, A507; the writer still cannot verify that the request was DECLINED, which is the answer table's); NULL for every other decision. So a stored CONFIRM
 // (NULL) and the ALLOW or the REJECT that rests on its request are two decisions of one snapshot, and a repeated Record of either returns the stored one (INV-21). On top of the key the
 // writer refuses, under the tuple's advisory lock, a decision of an outcome the tuple already has in another state (another confirmation, or none): ErrDecisionConflict, so two accepted
 // confirmations cannot give two grants on one input. An ALLOW or a REJECT that rests on no confirmation, on the tuple of a stored CONFIRM, is still ErrDecisionConflict (same state, other
 // outcome). DECISION_MADE names the state it rests on as confirmation_request_id.
 //
-// Disposition linkage (TRU-10; REQ-TRU-010, INV-25; PERD 23.1; ruling A297, interim). An action decision is the per-write-step decision of an escalation: the decision of one step of the
-// escalation plan, which names its ESCALATE disposition in Request.DispositionDecisionID. Two rules, both refused before anything is written (no row, no Record event; the caller still
-// rolls back). (1) A decision that names a disposition names an existing ESCALATE decision of its own tenant (read in the caller's transaction; a missing decision, another tenant's and one
-// with another outcome are one answer, ErrDispositionNotValid). The database's foreign key (migration 0012) says the same behind it and its failure maps to the same error. (2) Every step of
-// such a decision must carry a capability of the pack's escalation plan, which the composition root injects as Writer.Escalation (an EscalationSet built from pack data; this package holds no
-// capability ID, INV-14). A step outside the set is ErrStepOutsideEscalation; the zero set allows no step. A decision that names no disposition is written as before, with or without steps: PERD
-// 23.1 does not say whether such an ALLOW (the complaint write of another graph, for one) needs a disposition, so none is required (open reading, status/TRU-10.md). Building the set from the
-// pack's escalation plan is the production adapter's job and is not built here. The disposition's intent is not compared with the action decision's: the PERD gives the disposition "for the
-// investigation intent" and each step its own decision, so the two need not share an intent ID.
+// Disposition linkage (TRU-10; REQ-TRU-010, INV-25; PERD 23.1; rulings A297 and A317 to A328, interim). An action decision is the per-write-step decision of an escalation: the decision of
+// one step of the escalation plan, which names its ESCALATE disposition in Request.DispositionDecisionID. Three rules, all refused before anything is written (no row, no Record event; the
+// caller still rolls back). (1) Every decision that issues grants, an ALLOW with steps, must name a disposition: none is ErrDispositionRequired (A317 to A328: "every grant-issuing action
+// decision links a disposition"). (2) A decision that names a disposition names an existing ESCALATE decision of its own tenant (read in the caller's transaction; a missing decision, another
+// tenant's and one with another outcome are one answer, ErrDispositionNotValid). The database's foreign key (migration 0012) says the same behind it and its failure maps to the same error.
+// (3) Every step of such a decision must carry a capability of the pack's escalation plan, which the composition root injects as Writer.Escalation (an EscalationSet built from pack data;
+// this package holds no capability ID, INV-14). A step outside the set is ErrStepOutsideEscalation; the zero set allows no step. A decision with no steps (a refusal, a WAIT, an ALLOW of a
+// disclosure) needs no disposition. Consequence, for the Architect (status/TRU-10.md): a write outside the escalation plan, the complaint write of another graph for one, can no longer be
+// recorded with grants through Write: it would need an ESCALATE disposition and a step in the escalation set. Building the set from the pack's escalation plan is the production adapter's
+// job and is not built here. The disposition's intent is not compared with the action decision's: the PERD gives the disposition "for the investigation intent" and each step its own
+// decision, so the two need not share an intent ID.
 //
-// Not built here: CLARIFY (its clarification is not mapped to the contract), a refusal before any evidence is read (decision-record.v2 requires a snapshot
+// Not built here: a refusal before any evidence is read (decision-record.v2 requires a snapshot
 // and a policy, which T1 to T6 do not have: a gap in the contract, named in status/TRU-05.md), KEY_ROTATED and key loading.
 package recorder

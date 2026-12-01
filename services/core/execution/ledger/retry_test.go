@@ -16,8 +16,12 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
@@ -59,6 +63,49 @@ func faultOnSpend(t *testing.T, w *world, sqlstate string, failFirst, sleepMS in
 		}
 		return last
 	}
+}
+
+// statementCounter is a pgx tracer that counts the statements the CLIENT issues, at the moment it issues them (TraceQueryStart), whatever the server does with them afterwards.
+// It is what the deadline test counts: a count taken at the server moves when a loaded server begins a statement the client sent before its context ended, which is not a new
+// attempt (ruling A611: count the client-issued statements, allow no extra attempt). It counts every statement, not only the final INSERT, because a spend attempt begins
+// earlier (the lock, BEGIN, the grant read) and a retry that starts after the deadline and stops before the INSERT must not go unseen. Inserts are counted apart, to bound the
+// number of attempts. The pool's own health-check ping (the empty statement ";") is not a spend statement and is left out.
+type statementCounter struct {
+	all     atomic.Int64
+	inserts atomic.Int64
+	// onInsert, when set before the pool is used, is called with the running count of INSERT statements at the moment the client issues one (A776: an event of the client, not a wall-clock instant).
+	onInsert func(n int64)
+}
+
+func (c *statementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	sql := strings.ToUpper(strings.TrimSpace(d.SQL))
+	if sql == ";" || sql == "" {
+		return ctx
+	}
+	c.all.Add(1)
+	if strings.HasPrefix(sql, "INSERT INTO GRANT_SPEND") {
+		n := c.inserts.Add(1)
+		if c.onInsert != nil {
+			c.onInsert(n)
+		}
+	}
+	return ctx
+}
+
+func (c *statementCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// poolCountingStatements is a pool of the world's login whose connections count the statements the client issues.
+func poolCountingStatements(t *testing.T, w *world) (*pgxpool.Pool, *statementCounter) {
+	t.Helper()
+	tr := &statementCounter{}
+	cfg := w.exec.Config()
+	cfg.ConnConfig.Tracer = tr
+	p, err := pgxpool.NewWithConfig(ctx(t), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	return p, tr
 }
 
 type spendOutcome struct {
@@ -316,42 +363,6 @@ func TestOnlyASerializationFailureIsRetried(t *testing.T) {
 				t.Fatalf("the spend was attempted %d times, want 1", got)
 			}
 		})
-	}
-}
-
-// The context deadline bounds all the attempts: with a thousand attempts allowed, every one of them slow and refused, the spend returns when the deadline does, an error,
-// and nothing goes on trying after it.
-func TestTheContextDeadlineStopsTheAttempts(t *testing.T) {
-	w := newWorld(t)
-	w.led.SerializationAttempts = 1000
-	probe := faultOnSpend(t, w, "40001", 1000000, 50)
-	g := w.issue(t, 1)
-	c, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-	defer cancel()
-	done := make(chan spendOutcome, 1)
-	go func() {
-		res, err := w.led.Spend(c, cmdFor(g))
-		done <- spendOutcome{res, err}
-	}()
-	var o spendOutcome
-	select {
-	case o = <-done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("Spend ran on after its context deadline")
-	}
-	if o.err == nil || o.res.Spent {
-		t.Fatalf("Spend = %+v, %v; want an error", o.res, o.err)
-	}
-	if !isDidNotCommit40001(o.err) && !errors.Is(o.err, context.DeadlineExceeded) && !errors.Is(o.err, context.Canceled) {
-		t.Errorf("the error is neither the did-not-commit error nor the context's: %v", o.err)
-	}
-	made := probe()
-	if made < 1 || made >= 1000 {
-		t.Fatalf("%d attempts were made inside a 500 ms deadline, want at least one and far fewer than 1000", made)
-	}
-	time.Sleep(300 * time.Millisecond)
-	if later := probe(); later != made {
-		t.Fatalf("attempts went on after Spend returned: %d, then %d", made, later)
 	}
 }
 

@@ -2,7 +2,7 @@
 //
 // The manifest lists the pack files the core loads, each with its SHA-256, and names the ids the core expects of the evidence mapping and the reconciliation rule set, so the core
 // hard-codes none of them (INV-14). Load reads the manifest and every listed file from one mounted directory and refuses the whole pack when anything differs from what the manifest
-// pins: a file changed after CI, a path that escapes the directory, a link in any component, a file of a listed kind that is not listed, an id that is not the manifest's.
+// pins: a file changed after CI, a path that escapes the directory, a link in any component, a file of a listed kind that is not listed, an id that is not the manifest's, an action graph the pack names and the manifest does not pin (or the other way round: A510, no unverified graph is ever served).
 // Nothing is returned for a refused pack, so a half-verified pack never reaches a parser.
 //
 // May import: the standard library only. Packs are data (SoT 51): this package never imports a pack and holds no name of a vertical, a folder or a file of one.
@@ -28,11 +28,25 @@ import (
 
 // Pack is a verified pack: the bytes each digest covers and the ids the manifest names (`<id>@<version>`, as the files carry them).
 type Pack struct {
-	Pack              []byte
-	EvidenceMapping   []byte
-	ReconRules        []byte
+	Pack            []byte
+	EvidenceMapping []byte
+	ReconRules      []byte
+	// PriorityRouting is the verified bytes of the priority routing member (PCK-09), nil when the manifest lists none.
+	PriorityRouting []byte
+	// RecipientMatcher is the verified bytes of the recipient matcher's data (A710), nil when the manifest below version 5 lists none. The matcher is built from these bytes and never from a second read.
+	RecipientMatcher  []byte
 	EvidenceMappingID string
 	ReconRuleSetID    string
+	// ActionGraphs holds the verified bytes of each action graph the pack names (A510), by the path the manifest pins. A graph that is not pinned is never here.
+	ActionGraphs map[string][]byte
+	// InjectionPatterns holds the verified bytes of the injection-screen pattern file the manifest pins (A645), and InjectionPatternsID the id the manifest expects of it. A file that is not pinned
+	// and verified is never here. A manifest below version 4 may list none (A664, interim): then both are empty and the pack carries no pattern data, so no screen can be built from it (the injection
+	// package has no empty Detector). The wiring passes these bytes to injection.Parse and never re-reads the file (A664 round 2). A551: read-only, derived from the verified bytes, no industry term.
+	InjectionPatterns   []byte
+	InjectionPatternsID string
+	// Limits holds the verified bytes of each limits file the manifest pins (A544), by the path the manifest pins. Which file is which, and what it holds, is the caller's: this package
+	// names none of them. A limits file that is not pinned is never here, and a folder of limits files with one unpinned refuses the pack (ErrUnlisted).
+	Limits map[string][]byte
 }
 
 // The kinds of refusal. Callers compare with errors.Is.
@@ -45,9 +59,10 @@ var (
 	ErrHash     = errors.New("packload: a file does not match its pinned SHA-256")
 	ErrUnlisted = errors.New("packload: a file of a listed kind is not listed")
 	ErrID       = errors.New("packload: a file carries another id than the manifest expects")
+	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping` or `recon_rules`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `recipient_matcher`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -69,7 +84,19 @@ const (
 	kindPack     = "pack"
 	kindMapping  = "evidence_mapping"
 	kindRules    = "recon_rules"
-	kindManifest = "manifest"
+	kindGraph    = "action_graph"
+	kindLimits   = "limits"
+	kindPatterns = "injection_patterns"
+	kindPriority = "priority_routing"
+	kindMatcher  = "recipient_matcher"
+
+	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
+	limitsFromVersion = 3
+	// patternsFromVersion is the first manifest version that must list the injection patterns (A664, interim; the A579 pattern, the version after the limits files' 3).
+	patternsFromVersion = 4
+	// matcherFromVersion is the first manifest version that must list the recipient matcher's data (A710, A695, OD-P-117; the A579 and A664 pattern, the version after the patterns' 4).
+	matcherFromVersion = 5
+	kindManifest       = "manifest"
 )
 
 var (
@@ -107,8 +134,9 @@ type manifestDoc struct {
 	Label      *string `json:"label"`
 	Note       *string `json:"note"`
 	Expected   *struct {
-		MappingID *string `json:"evidence_mapping_id"`
-		RulesID   *string `json:"recon_rule_set_id"`
+		MappingID  *string `json:"evidence_mapping_id"`
+		RulesID    *string `json:"recon_rule_set_id"`
+		PatternsID *string `json:"injection_patterns_id"`
 	} `json:"expected"`
 	Files []manifestFile `json:"files"`
 }
@@ -123,7 +151,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	if err != nil {
 		return Pack{}, refuse(ErrConfig, "")
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }() // read-only handle: nothing is flushed, so a close error cannot change what was read
 	raw, err := readPlain(root, manifest, maxBytes, ErrManifest, kindManifest)
 	if err != nil {
 		return Pack{}, err
@@ -134,6 +162,8 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	}
 	listed := map[string]bool{manifest: true}
 	bytesOf := map[string][]byte{}
+	graphs := map[string][]byte{}
+	limits := map[string][]byte{}
 	for _, f := range doc.Files {
 		listed[*f.Path] = true
 	}
@@ -146,23 +176,45 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 		if hex.EncodeToString(sum[:]) != *f.Sha256 {
 			return Pack{}, refuse(ErrHash, *f.Kind)
 		}
-		bytesOf[*f.Kind] = data
+		switch *f.Kind {
+		case kindGraph:
+			graphs[*f.Path] = data
+		case kindLimits:
+			limits[*f.Path] = data
+		default:
+			bytesOf[*f.Kind] = data
+		}
 	}
 	for _, f := range doc.Files {
 		if err := noUnlisted(root, *f.Path, *f.Kind, listed); err != nil {
 			return Pack{}, err
 		}
 	}
-	p := Pack{Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules],
+	p := Pack{Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
 	}
+	if err := checkGraphs(p.Pack, graphs); err != nil {
+		return Pack{}, err
+	}
+	// A664 (interim): a manifest below patternsFromVersion that lists no patterns serves none (nil bytes, empty id); a listed file is checked against its expected id like every other.
+	patternsID := ""
+	if doc.Expected.PatternsID != nil {
+		patternsID = *doc.Expected.PatternsID
+		id, ver, _, err := members(bytesOf[kindPatterns], "pack_id", "")
+		if err != nil || id+"@"+ver != patternsID {
+			return Pack{}, refuse(ErrID, kindPatterns)
+		}
+	}
+	p.InjectionPatterns, p.InjectionPatternsID = bytesOf[kindPatterns], patternsID
+	p.ActionGraphs = graphs
+	p.Limits = limits
 	return p, nil
 }
 
 // decodeManifest reads the manifest exactly as manifest.v1 has it: every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
-// their shape, and exactly one file of each of the three kinds with its digest and a path that is not listed twice.
+// their shape, exactly one file of each of the three single kinds, any number of action graphs (the pack file's own list decides which, in Load), each with its digest and a path that is not listed twice.
 func decodeManifest(raw []byte) (manifestDoc, error) {
 	bad := refuse(ErrManifest, kindManifest)
 	if repeatsAMember(raw) {
@@ -194,7 +246,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher {
 			return manifestDoc{}, bad
 		}
 		perKind[*f.Kind]++
@@ -203,7 +255,23 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		}
 		paths[*f.Path] = true
 	}
-	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 {
+	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 {
+		return manifestDoc{}, bad
+	}
+	// A579 (interim; SOT-C-33): a manifest of version 3 or later lists its limits files, and a pack whose manifest does not is refused. There is no opt-in.
+	if *doc.Version >= limitsFromVersion && perKind[kindLimits] == 0 {
+		return manifestDoc{}, bad
+	}
+	// A645, A664 (interim; the A579 pattern): the injection patterns are listed exactly once from manifest version patternsFromVersion and none or once below it, always together with their expected id
+	// and never one without the other. There is no opt-in for a gated version.
+	if n := perKind[kindPatterns]; n > 1 || (*doc.Version >= patternsFromVersion && n != 1) || (n == 1) != (doc.Expected.PatternsID != nil) {
+		return manifestDoc{}, bad
+	}
+	if id := doc.Expected.PatternsID; id != nil && (!idRe.MatchString(*id) || len(*id) > maxIDLen) {
+		return manifestDoc{}, bad
+	}
+	// A710 (A695, OD-P-117; the same pattern): the recipient matcher's data is listed exactly once from manifest version matcherFromVersion and none or once below it. There is no opt-in for a gated version.
+	if n := perKind[kindMatcher]; n > 1 || (*doc.Version >= matcherFromVersion && n != 1) {
 		return manifestDoc{}, bad
 	}
 	return doc, nil
@@ -266,7 +334,7 @@ func readPlain(root *os.Root, rel string, maxBytes int64, notUsable error, kind 
 	if err != nil {
 		return nil, refuse(notUsable, kind)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only handle, as above
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() {
 		return nil, refuse(notUsable, kind)
@@ -295,6 +363,12 @@ func noUnlisted(root *os.Root, rel, kind string, listed map[string]bool) error {
 		}, false)
 	}
 	ext := path.Ext(name)
+	if kind == kindMatcher {
+		// A710: the matcher's data sits among other files of its kind of folder (the pack's other lexicons), so a second matcher is a second file of the listed file's own name stem in that folder: the stem is
+		// read from the listed file, and the core names no file.
+		stem := strings.TrimSuffix(name, ext)
+		return scan(root, dir, dir+"/", kind, listed, func(entry string) bool { return path.Ext(entry) == ext && strings.HasPrefix(entry, stem) }, false)
+	}
 	return scan(root, dir, dir+"/", kind, listed, func(entry string) bool { return path.Ext(entry) == ext }, true)
 }
 
@@ -304,7 +378,7 @@ func scan(root *os.Root, dir, prefix, kind string, listed map[string]bool, of fu
 		return refuse(ErrFile, kind)
 	}
 	entries, err := d.ReadDir(-1)
-	d.Close()
+	_ = d.Close() // read-only directory handle; the ReadDir error below is the one that counts
 	if err != nil {
 		return refuse(ErrFile, kind)
 	}
@@ -359,4 +433,39 @@ func members(data []byte, idKey, extraKey string) (id, version, extra string, er
 		}
 	}
 	return id, v, extra, nil
+}
+
+// checkGraphs requires the action graphs the manifest pins to be exactly the ones the verified pack file names in `action_graph_files` (A510): a graph the pack names and the manifest does not
+// pin would be served unverified, and a graph pinned for a pack that does not name it is a file nobody asked for. A pack that names none, or has no such member, pins none. The pack file is read
+// only here, from the bytes its digest covers.
+func checkGraphs(packBytes []byte, pinned map[string][]byte) error {
+	bad := refuse(ErrGraph, kindGraph)
+	var doc struct {
+		Named json.RawMessage `json:"action_graph_files"`
+	}
+	if err := json.Unmarshal(packBytes, &doc); err != nil {
+		return bad
+	}
+	var named []string
+	if len(doc.Named) > 0 && string(doc.Named) != "null" {
+		if err := json.Unmarshal(doc.Named, &named); err != nil {
+			return bad
+		}
+	}
+	seen := make(map[string]bool, len(named))
+	for _, n := range named {
+		if seen[n] {
+			return bad
+		}
+		seen[n] = true
+		if _, ok := pinned[n]; !ok {
+			return bad
+		}
+	}
+	for p := range pinned {
+		if !seen[p] {
+			return bad
+		}
+	}
+	return nil
 }

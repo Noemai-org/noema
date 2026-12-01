@@ -24,8 +24,8 @@ const (
 	ConfirmationPending
 	// ConfirmationGiven: the profile asks for one and a valid ACCEPT resolved to a fresh evaluation (confirm.Proceed, INV-25), whose event the Confirmation names.
 	ConfirmationGiven
-	// ConfirmationDeclined: the profile asks for one and the approver declined it. In this version T13 does not decide on it: like any status it does not know, it ends the
-	// evaluation in UNKNOWN. SoT 43.2a step 4 makes a decline REJECT DECLINED_BY_APPROVER, but PERD 23.3 gives T13 the terminal result CONFIRM only: awaiting the Architect.
+	// ConfirmationDeclined: the profile asks for one and the approver declined it. T13 ends the evaluation in REJECT DECLINED_BY_APPROVER, recorded with the declined request's ID
+	// (A542, A557; SoT 43.2a step 4). A Declined answer with no well-formed RequestID, or one that carries a NewRequest, is not an answer: UNKNOWN, with no Record and no plan.
 	ConfirmationDeclined
 )
 
@@ -80,6 +80,17 @@ type PlanRequest struct {
 	IntentHash    string
 	IntentNode    string
 	WriteRequired bool
+	// Capabilities are the capability IDs to plan now (TRU-14). A first evaluation of a write names the authorized capabilities that are runnable when the service has a Runnable
+	// port (A511), never an empty list; with no such port it is empty and the planner plans the action graph's first step(s) as before.
+	// A continuation evaluation (EvaluateStep) names exactly the one capability whose step it decides; the planner plans that step and no other.
+	Capabilities []string
+	// PolicyParams are the parameters of the winning PERMIT rule of each capability, as T11 read them (capability ID to param name to value). The planner takes a graph
+	// `policy_param` from here and from nowhere else (A363, interim, relayed, not yet committed).
+	PolicyParams map[string]map[string]string
+	// Facts are values the caller learned from verified results (for example case_id), for a graph `fact` param; set only by a continuation evaluation.
+	Facts map[string]string
+	// EvidencePacket is the evidence packet for a graph `evidence_packet` param; set only by a continuation evaluation.
+	EvidencePacket string
 }
 
 // PlanStep is one step of a plan as plain values: the capability, the target and the hash of the parameters. Its index in Plan.Steps is its plan step number.
@@ -130,13 +141,20 @@ type RecordRequest struct {
 	// recompute the binding of that confirmation. It is NOT the grant's evidence_set_hash (the snapshot's set hash, which the adapter takes from the snapshot): the grant never carries
 	// it. Empty for an ALLOW that follows no confirmation and for every other decision.
 	ConfirmationBindingEvidenceHash string
-	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470); optional, and empty for every other decision. The Recorder's writer
-	// shape-checks it and refuses any other outcome that names one.
+	// DeclinedRequestID is the confirmation request (cfr_...) a REJECT DECLINED_BY_APPROVER rests on (A470, A542): required and well formed for that reject (the intake and the Recorder's
+	// adapter refuse an empty or malformed one) and empty for every other decision. The Recorder's writer shape-checks it and refuses any other outcome that names one.
 	DeclinedRequestID string
+	// DispositionDecisionID is the ESCALATE disposition (a decision with no step and no grant, recorded first through the Recorder) that an escalation action decision links (A503;
+	// PERD 23.1, REQ-TRU-010); optional, and empty for every decision this intake records itself: the escalation path records the disposition and passes its ID. The Recorder's writer
+	// keeps its rule that a disposition it is given is an existing same-tenant ESCALATE decision (ErrDispositionNotValid).
+	DispositionDecisionID string
 	// ConfirmationRequest is set only on a CONFIRM decision that creates the confirmation request (T13, Pending with a NewRequest): the eight bound values, the approver
 	// requirement, the requester and the expiry. The Recorder mints the request ID and computes the binding hash itself (SoT 43.2a); a CONFIRM that names an already open
 	// request carries none, and so does every other decision.
 	ConfirmationRequest *NewConfirmationRequest
+	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
+	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
+	TurnID string
 }
 
 // NewConfirmationRequest is a confirmation request to create, as plain values. The first eight are the binding of SoT 43.2a (confirm.BindingInput); the intake does not import
@@ -170,7 +188,7 @@ type RecordResult struct {
 //
 // The port is documented for every outcome (A456, A470): the decision ID comes back for every recorded outcome. A plan hash and steps are required only for ALLOW; a non-ALLOW with no
 // steps and no plan hash is recorded as it is, and a grant on a non-ALLOW is refused before any transaction. A REJECT, CONFIRM or UNKNOWN never carries a grant. A REJECT DECLINED_BY_APPROVER
-// may name the declined request in DeclinedRequestID.
+// must name the declined request in DeclinedRequestID (a cfr_ ID); every other decision carries none (A542, A597).
 type Recorder interface {
 	Record(ctx context.Context, r RecordRequest) (RecordResult, error)
 }

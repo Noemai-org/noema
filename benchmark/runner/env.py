@@ -33,6 +33,20 @@ class SessionProvider(Protocol):
     def token_for(self, principal_id: str, roles: list[str]) -> str: ...
 
 
+class WebhookSender(Protocol):
+    """Delivers one webhook event of a case to the environment (A667): `event` is one of `drivers.WEBHOOKS`. It raises when the delivery did not happen; the runner turns that into an ERROR,
+    never a skipped event. The transport behind it (a control endpoint of the environment, or a signed delivery to the relay) is not built here: it is the environment owner's to define."""
+
+    def deliver(self, case_id: str, event: str) -> None: ...
+
+
+class PolicyPublisher(Protocol):
+    """Asks the environment to publish one PRE-APPROVED policy document by its id (A791). The runner names no file, holds no credential and signs nothing: the publisher is the database role the helper runs as
+    (INV-12, A474). `publish` raises when the document was not published; the runner turns that into the case's ERROR, never a skipped event. No driver uses it yet: the trigger is the open point (status/BEN-03.md)."""
+
+    def publish(self, case_id: str, document_id: str) -> None: ...
+
+
 class UnavailableFixtureLoader:
     """The fixture loader puts a case's known facts into the synthetic enterprise (benchmark-fixture.v1.json). How a field maps to a Tushe call is the
     adapter task's; Tushe's sandbox is not reachable from this build, so there is no loader yet."""
@@ -129,6 +143,8 @@ class RunEnv:
     fixtures: FixtureLoader
     sessions: SessionProvider
     run_id: str
+    webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
+    policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
     settle_timeout_s: float = 30.0

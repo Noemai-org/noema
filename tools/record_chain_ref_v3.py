@@ -134,6 +134,8 @@ def record_event_fixtures() -> tuple[dict[str, dict], dict[str, dict], dict[str,
     # PERD 32.2 (A114): kinds of SECURITY_EVENT, not event types. REQ-EXE-008: a clear is by a person on the control plane (C-ADMIN); a refused clear is written for an authenticated caller.
     valid["security_event_kill_switch_cleared"] = one("admin", event_type="SECURITY_EVENT", kind="KILL_SWITCH_CLEARED", object_ref="ten_demo", actor="admin:usr_synth_014")
     valid["security_event_kill_switch_clear_refused"] = one("admin", event_type="SECURITY_EVENT", kind="KILL_SWITCH_CLEAR_REFUSED", object_ref="ten_demo")
+    # A664 (REQ-CTX-005, REQ-CTX-007): a truncated enterprise field is recorded by the Evidence Layer's login (core-evidence); the event names the item and carries no field content (AGENT-13).
+    valid["security_event_field_truncated"] = one("core-evidence", event_type="SECURITY_EVENT", kind="FIELD_TRUNCATED", object_ref="evi_0001")
     valid["security_event_confirmation_refused"] = one("core-edge", event_type="SECURITY_EVENT", kind="CONFIRMATION_REFUSED", object_ref="cnf_0001",
                                                        actor="customer:usr_synth_014")
     for reason in VOID_REASONS:
@@ -248,6 +250,18 @@ def reconstruction_fixtures() -> tuple[dict[str, dict], dict[str, dict], str]:
     valid["observed_state_with_a_classification"] = with_classification("EXECUTION_OUTCOME_UNKNOWN")
     invalid["classification_is_a_receipt_state"] = with_classification("OUTCOME_UNKNOWN")
     expect["classification_is_a_receipt_state.json"] = "enum"
+    # A503 (interim; US-06): a DECISION item may carry `disposition_decision_id`, the ESCALATE disposition an escalation action decision links, typed as a DecisionId. Built from the
+    # converted full write case, so the chain stays valid.
+    def with_disposition(value: str) -> dict:
+        doc = copy.deepcopy(base)
+        for section in doc["sections"]:
+            if section["kind"] == "DECISION":
+                section["items"][0]["facts"]["disposition_decision_id"] = value
+        return doc
+
+    valid["decision_with_its_disposition"] = with_disposition("dec_4B1")
+    invalid["disposition_decision_id_not_a_decision_id"] = with_disposition("int_8R4")
+    expect["disposition_decision_id_not_a_decision_id.json"] = "pattern"
     valid["id_fact_with_five_digits_in_a_row"] = with_fact(object_id="obj_01HX12345ABCDEFGHJKMNPQRST")  # a minted <prefix>_<ULID> is served as written (A193)
     invalid["text_fact_with_five_joined_digits"] = with_fact(text="the amount 12 345 was held")
     invalid["reason_codes_item_with_five_joined_digits"] = with_fact(reason_codes=["STATE_KNOWN", "ACCOUNT_1234-5678"])

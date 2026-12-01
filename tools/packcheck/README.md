@@ -10,7 +10,7 @@ Checks a pack before it is loaded (PCK-01, PCK-02, PCK-04; SoT 15.4, REQ-CAP-001
 - `checks.py` holds every check (one code path for the command line, the tests and CI); `predicate.py` parses and type-checks predicates.
 - Tests: `test_packcheck.py`, `test_predicate.py`; each crafted bad pack in `packs/fixtures/bad_packs/` names the check that must fail.
 
-- `python tools/packcheck manifest <manifest.json> [<pack-dir>]` (PCK-02, A333): the pack manifest. Fails on a changed SHA-256, a missing file, an unlisted file of a listed kind, an id the manifest names that the file does not carry, and a path that escapes the pack directory (`..`, absolute, symlink). `check_manifest` in `checks.py`; tests in `test_manifest.py`; schema `packs/schemas/manifest.v1.json`.
+- `python tools/packcheck manifest <manifest.json> [<pack-dir>]` (PCK-02, A333): the pack manifest. Fails on a changed SHA-256, a missing file, an unlisted file of a listed kind (the action graphs included), an action graph the pack names and the manifest does not pin or the other way round (A510), an id the manifest names that the file does not carry, and a path that escapes the pack directory (`..`, absolute, symlink). `check_manifest` in `checks.py`; tests in `test_manifest.py`; schema `packs/schemas/manifest.v1.json`.
 
 ## Constraints
 
@@ -21,3 +21,5 @@ Checks a pack before it is loaded (PCK-01, PCK-02, PCK-04; SoT 15.4, REQ-CAP-001
 
 - #59 adds the `understanding` and `matcher_ref` checks; they are not on `main` until it merges.
 - The Go predicate evaluator (T6.1) must pass the same corpus.
+
+**`trust_routing` (A544).** `packcheck validate` also reads the pack's `limits/trust_limits.json` (next to the pack file, in the folder of its name) and checks that the routing it names is the pack's own: an escalation reason is a catalogue code produced by a state mapping, a phase's is one produced by a clock mapping, a capability allowed under a freeze is declared and not prohibited, an anchor event is a pack clock's and its entity has an evidence descriptor, and no classification, phase or event is routed twice. It checks no value for being right.

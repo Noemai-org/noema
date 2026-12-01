@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,12 +13,19 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
+// reasonNoRunnable is the core reason code of a first evaluation with no runnable capability (A531).
+const reasonNoRunnable = "NO_RUNNABLE_CAPABILITY"
+
 // Errors of T10 to T12. None is a decision: the evaluation turns each into UNKNOWN INTERNAL_ERROR at the step (INV-16).
 var (
 	errNotReady   = errors.New("intake: the step ran before the evaluation held what it needs")
 	errNoSnapshot = errors.New("intake: there is no sealed evidence snapshot to reconcile")
 	errNoMapping  = errors.New("intake: the target is frozen for this capability and the pack maps nothing to escalate with")
 	errAnswer     = errors.New("intake: a port gave an answer the step cannot use")
+	// the two refusals of a continuation (TRU-14): not decisions, so they end the evaluation in UNKNOWN INTERNAL_ERROR like any other step failure (INV-16)
+	errStepNotWrite   = errors.New("intake: a continuation was asked for an intent that leads to no write")
+	errStepNotAllowed = errors.New("intake: the continuation's capability is not authorized and runnable now")
+	errNoHandoff      = errors.New("intake: no authorized capability is runnable and the pack routes no handoff for it")
 )
 
 // packReason makes the reason code `<vertical>.reason.<name>` a pack gave (T10 and T12 take nothing else from a pack, and core codes are never a pack's to give).
@@ -56,7 +64,18 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.Classification == "" {
 		return decide.FailStep(errAnswer)
 	}
+	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
 	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
+	if rec.WaitUntil != 0 {
+		// REQ-RES-005 (interim, relayed): every disagreement is still inside its convergence window, so the answer waits: no write and no verdict until the end of the window. A waiting answer is
+		// neither a verdict nor a freeze (INV-20), so one that names a settled classification, a freeze or an end that is not in the future is a defect and fails closed (INV-16). PERD 23.3 lets
+		// only T11 end an evaluation in WAIT, so T10 goes on with the end of the window and T11 ends in WAIT before it asks the policy anything.
+		if rec.WaitUntil <= e.now || rec.Frozen || rec.Classification != reconcile.InsufficientEvidence {
+			return decide.FailStep(errAnswer)
+		}
+		e.waitUntil = rec.WaitUntil
+		return decide.Continue()
+	}
 	if rec.EscalateReason == "" {
 		// Nothing maps this classification to an escalation. A frozen target: reads continue, and only a write the freeze blocks is refused, as a typed refusal and not an internal
 		// error (A225, A254: TARGET_FROZEN); an intent that names no capability asks for no write (the plan's capabilities are checked against the freeze again at T14). Any other
@@ -86,6 +105,14 @@ func goesOnUnmapped(c reconcile.Classification) bool {
 		return true
 	}
 	return false
+}
+
+// freezesTarget reports that the target is frozen for the writes of this evaluation: the reconciler says so (a contradiction, INV-20), or the classification is a confirmed reversal.
+// A789 (interim, relayed; REQ-RES-004; SOT-C-37 read as the fail-closed reading): a confirmed reversal freezes the target the way a contradiction does; the only writes that pass are the
+// capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). A freeze ROW is written for a contradiction only (A793): this is the
+// derived freeze, which holds while the classification does.
+func freezesTarget(rec Reconciliation) bool {
+	return rec.Frozen || rec.Classification == reconcile.ReversedConfirmed
 }
 
 // freezeBlocks reports that the target is frozen and the pack does not allow the requested capability under the freeze. It needs a capability: the caller refuses a frozen
@@ -135,11 +162,29 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	if e.bb == nil {
 		return decide.FailStep(errNotReady)
 	}
+	if e.waitUntil != 0 {
+		// The reconciliation answer waits inside a convergence window (T10): nothing is asked of the policy and nothing is permitted. The decision is WAIT until the end of the window (REQ-RES-005).
+		reason, err := decide.Core("INSUFFICIENT_EVIDENCE")
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		d, err := r.Wait(layers(decide.NotEvaluated), e.waitUntil, reason)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		return decide.Stop(d)
+	}
 	ids, err := e.policyCapabilities(ctx)
 	if err != nil {
 		return decide.FailStep(err)
 	}
+	if d, stop, err := e.rateLimited(ctx, r, ids); err != nil {
+		return decide.FailStep(err)
+	} else if stop {
+		return decide.Stop(d)
+	}
 	answers := make([]PolicyEvaluation, 0, len(ids))
+	params := map[string]map[string]string{}
 	for _, id := range ids {
 		res, err := e.svc.Ports.Policies.Evaluate(ctx, PolicyQuery{TenantID: e.req.Session.TenantID, IntentID: e.intentID, IntentVersion: e.version, IntentNode: e.intent.IntentNode,
 			CapabilityID: id, SnapshotID: e.snapshotID, Now: e.now})
@@ -152,6 +197,9 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 			}
 		}
 		answers = append(answers, res)
+		if res.PermitMatched && len(res.PermitParams) > 0 {
+			params[id] = cloneStrings(res.PermitParams) // the winning PERMIT rule's params, for the plan request (TRU-14)
+		}
 	}
 	res, err := combinePolicies(answers)
 	if err != nil {
@@ -165,6 +213,9 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		return decide.FailStep(err)
 	}
 	e.policyVersions = append([]decide.PolicyVersionRef(nil), res.Versions...)
+	if len(params) > 0 {
+		e.policyParams = params
+	}
 	if goOn {
 		return decide.Continue()
 	}
@@ -267,7 +318,7 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		statuses = append(statuses, st)
 	}
 	if len(statuses) == 0 {
-		return e.dispatchBudget(ctx, r)
+		return e.afterClocks(ctx, r)
 	}
 	routing, err := e.svc.Ports.Clocks.Route(ctx, q, statuses)
 	if err != nil {
@@ -280,9 +331,43 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 				return escalateCore(r, "CLOCK_BREACHED_UNROUTED", passed())
 			}
 		}
-		return e.dispatchBudget(ctx, r)
+		return e.afterClocks(ctx, r)
 	}
 	return escalate(r, routing.ReasonCode, decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
+}
+
+// afterClocks is what T12 asks once the clocks are done, in this order: is anything runnable (A531), then the dispatch budget (A224). Both may end the evaluation in ESCALATE, which T14
+// may not (PERD 23.3).
+func (e *evaluation) afterClocks(ctx context.Context, r decide.ResolvedIntent) decide.StepResult {
+	if res, stop := e.noRunnable(ctx, r); stop {
+		return res
+	}
+	return e.dispatchBudget(ctx, r)
+}
+
+// noRunnable is the end of a first evaluation of a write when no authorized capability is runnable now (A531, interim, relayed, not yet committed): neither PLAN_INVALID nor a WAIT but
+// the explicit result NO_RUNNABLE_CAPABILITY, and never a grant. The disposition stays ESCALATE when the pack routes that reason to a handoff (the orchestrator raises the ops alert on
+// the reason; Trust has no alert port); with no handoff routed, no port, or a port that fails, it is UNKNOWN. stop is false when something is runnable, and for a read, a continuation
+// and a service with no Runnable port, which ask nothing here.
+func (e *evaluation) noRunnable(ctx context.Context, r decide.ResolvedIntent) (res decide.StepResult, stop bool) {
+	ok, err := e.firstCapabilities(ctx)
+	switch {
+	case err != nil:
+		return decide.FailStep(err), true
+	case ok:
+		return decide.Continue(), false
+	}
+	if e.svc.Handoffs == nil {
+		return decide.FailStep(errNoHandoff), true
+	}
+	routed, err := e.svc.Handoffs.Routed(ctx, HandoffQuery{TenantID: e.intent.TenantID, IntentNode: e.intent.IntentNode, ReasonCode: reasonNoRunnable})
+	switch {
+	case err != nil:
+		return decide.FailStep(err), true
+	case !routed:
+		return decide.FailStep(errNoHandoff), true
+	}
+	return escalateCore(r, reasonNoRunnable, passed()), true
 }
 
 // dispatchBudget is the last question of T12 for a write: has any capability the intent authorizes used the ledger's dispatch budget on the target (A224, A254; Codex P2 on
@@ -337,6 +422,53 @@ func (e *evaluation) authorizedCapabilities(ctx context.Context) ([]string, erro
 		}
 	}
 	sort.Strings(set)
+	if e.step != nil {
+		if set, err = e.stepSet(ctx, set); err != nil {
+			return nil, err
+		}
+	}
 	e.authorized = set
 	return set, nil
+}
+
+// stepSet limits the authorized set of a continuation to its one capability (TRU-14): the capability must be in the set the intent and the tenant's policy authorize and in the
+// set the Runnable port says may run now. The port is asked once, with the facts the caller gave; an error, or a capability outside either set, is never a pass.
+func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string, error) {
+	st := e.step
+	if st.runnable == nil || st.capabilityID == "" || !slices.Contains(authorized, st.capabilityID) {
+		return nil, errStepNotAllowed
+	}
+	a := e.intent
+	ids, err := st.runnable.Runnable(ctx, RunnableQuery{TenantID: a.TenantID, IntentID: a.IntentID, IntentVersion: a.Version, IntentNode: a.IntentNode, SnapshotID: e.snapshotID, Facts: cloneStrings(st.facts), EvidencePacket: st.packet})
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(ids, st.capabilityID) {
+		return nil, errStepNotAllowed
+	}
+	return []string{st.capabilityID}, nil
+}
+
+// rateLimited is the per-principal rate check of T11 (REQ-TRU-012): a write whose principal has used up the hourly rate of any capability the plan may use is REJECT RATE_LIMITED,
+// before the policy is asked and before any grant. The tenant and the principal are the authenticated session's (INV-12). It asks only for a request that leads to a write (T3), and
+// only when the Rates port is composed: a nil port limits nothing. An error from the port is an error, never "not over the rate".
+func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, ids []string) (d decide.Decision, stop bool, err error) {
+	if e.svc.Rates == nil || !e.late.needsWrite {
+		return decide.Decision{}, false, nil
+	}
+	for _, id := range ids {
+		over, err := e.svc.Rates.Exceeded(ctx, RateQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.req.Session.PrincipalID, CapabilityID: id})
+		if err != nil {
+			return decide.Decision{}, false, err
+		}
+		if over {
+			code, err := decide.Core("RATE_LIMITED")
+			if err != nil {
+				return decide.Decision{}, false, err
+			}
+			d, err := r.Reject(layers(decide.Fail), code)
+			return d, true, err
+		}
+	}
+	return decide.Decision{}, false, nil
 }
