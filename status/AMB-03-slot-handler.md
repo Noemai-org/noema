@@ -10,3 +10,16 @@
 - Exact next step: (1) the Interpreter's SLOT call (the model service's schema for one slot); (2) the intents adapter: `Latest` over `intentstore.Reader` and `SaveNext` over `intentstore.Save` with the session's actor, the prior's node, subject and epoch; (3) the Trust re-evaluation adapter; (4) EL's route calls `Answer` when the message carries a `clarification_id`.
 - Open questions (Architect): the CLARIFICATION_ANSWERED event in the same transaction as the save (needs `intentstore` to take a transaction or an event).
 - Do not touch: `understanding/slotanswer.go` (#1049).
+
+# Session 2026-12-01 13:30 WAT · AMB-03 · A806 item 1: the SLOT handler is idempotent after the save
+
+## Session summary
+- What changed (PR #1105): `slotanswer.Prior` gains `AnsweredBy`, the id of the clarification whose answer created the stored version (read by the intents adapter from the CLARIFICATION_ANSWERED event the version was saved with; empty when no answer created it). `Answer`: when the stored latest version is not the one the question was asked about but was created from this very clarification id, it skips the Interpreter and the save and runs Trust again over the stored version (`reevaluate`), returning its outcome. Any other moved intent (created from another clarification, or by no answer) is still `ErrSuperseded`; the principal and tenant checks come first and are unchanged, so another principal's version is still `ErrNotFound`; the expiry check also comes first, so a retry after the question expired is still `ErrExpired` (the ruling is silent on that: the safer reading is kept and listed as a question).
+- Why: Codex P2 at `76dab92db` (handler.go:157) and A806 (DEC-2026-11-30-architect-rulings-a802-a807): "if the intent is already at version N+1 created from this clarification id, a retry skips the save and re-runs the Trust evaluation, returning its outcome."
+- Risks: the intents adapter does not fill `AnsweredBy` yet (the adapter over `intentstore` is not built; `intentstore.SaveAnswering`, #1110, writes the event). Until it does, `AnsweredBy` is empty and the retry is superseded, as before: fail closed.
+- Tests added (REQ-AMB-001, REQ-AMB-004; INV-02, INV-12; AGENT-09): `TestARetryAfterAReevaluateFailureSkipsTheSaveAndRunsTrustAgain` (the red), `TestARetryNamingAnotherClarificationOrAnotherPrincipalIsStillRefused` (guards; green on the old code too). Regression case: the red at `47f7608f6`. Four hand mutants, each caught (no created-from check, the retry path always, no principal check, the retry saves again). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the intents adapter's `Latest` fills `AnsweredBy` from the CLARIFICATION_ANSWERED event of the latest version (same Trust login, same tenant).
+- Open questions (Architect): should a retry after the question's expiry still re-run Trust over an answer that was saved in time? Kept refused (`ErrExpired`) until ruled.
+- Do not touch: `understanding/slotanswer.go` (#1049).
