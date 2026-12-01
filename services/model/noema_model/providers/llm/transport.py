@@ -32,7 +32,7 @@ def _is_loopback(host: str) -> bool:
 
 
 class UrllibTransport:
-    def __init__(self, *, pool_size: int, allow_loopback_http: bool = False) -> None:
+    def __init__(self, *, pool_size: int, allow_loopback_http: bool = False, allow_http: bool = False) -> None:
         # The blocking call runs on this transport's own bounded pool, never on the event loop and never on the shared default
         # executor. The size is configuration (NOEMA_MODEL_LLM_POOL_SIZE); this class holds no default (AGENT-16).
         self._pool = BoundedBlockingPool(pool_size, name="llm-transport")

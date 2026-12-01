@@ -189,7 +189,7 @@ def _names(raw: Any, providers: Mapping[str, ProviderConfig], where: str) -> tup
     return tuple(raw)
 
 
-def load_harness_config(raw: Any) -> HarnessConfig:
+def load_harness_config(raw: Any, *, profile: str | None = None) -> HarnessConfig:
     src = require_mapping(raw, "config")
     # A162 (option A): the longest unmasked digit run is the pack's masking-limits.v1 value, given to the Harness, not a number of this file. The old `masking` member of the
     # frozen configurations is accepted and ignored until the re-freeze removes it; a follow-up makes the loader refuse it.
