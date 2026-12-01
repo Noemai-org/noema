@@ -24,3 +24,8 @@ Updated 2026-11-29. All data is SYNTHETIC. Owner: C2. Order: A790 (committed in 
 - Exact next step: EL composes `rowreader.Config.Advice` from `explanation_advice`; the Founders or a native speaker write the `advice_do_not` sentences (en-NG as a draft with the review flag, as for A757).
 - Files to read first: `contracts/README.md` (the A790 note), `packs/tests/test_explanation_advice.py`.
 - Do not touch: the templates' wording.
+
+## Session 2026-12-01 · C2 · RES-03 · the shape must be closed
+- **CI at `d63693ad2` was red** (jobs `tests (1)` 141511911768, `model` 141507175448, and `core`): `TestTheGeneratedTypesRefuseWhatTheirShapeForbids` and `test_the_generated_models_refuse_what_their_shape_forbids`: `pack/explanation_advice_class_unknown.json` and `..._class_lower_case.json` break "enum" and the generated types accept them. The generators do not enforce `propertyNames`, so a class outside the list was accepted.
+- **Fix:** `explanation_advice` is a closed object with one optional member per classification of `enums.v1` `TransactionClassification` (each a `$ref` to a new `$defs/AdviceCodes`), `additionalProperties: false`. The two fixtures now break `additionalProperties`, which the generated types enforce (`expectations.json` updated). `tools/contracts/test_pack_explanation_advice.py` ties the members to the enum, so the list cannot drift. Models and `shape_refusals.json` regenerated.
+- Local: `tools/contracts` (372), the Go `internal/contracts` test, the model `test_contracts_generated.py`, packcheck and the pack tests pass; the fintech pack and its manifest pin are unchanged.

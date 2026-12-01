@@ -179,6 +179,7 @@ var Types = map[string]func() any{
 	"overlay-card.v1#ClarificationCard/properties/options/items": func() any { return new(OverlayCardV1ClarificationCardOptionsItem) },
 	"overlay-card.v1#ConfirmationCard":                           func() any { return new(OverlayCardV1ConfirmationCard) },
 	"pack.v1":                                                    func() any { return new(PackV1) },
+	"pack.v1#AdviceCodes":                                        func() any { return new(PackV1AdviceCodes) },
 	"pack.v1#ExactNumber":                                        func() any { return new(PackV1ExactNumber) },
 	"pack.v1#OutcomeBinding":                                     func() any { return new(PackV1OutcomeBinding) },
 	"pack.v1#OutcomeBinding/properties/disclosure/additionalProperties": func() any { return new(PackV1OutcomeBindingDisclosureValue) },
