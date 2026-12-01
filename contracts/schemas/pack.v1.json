@@ -189,6 +189,50 @@
       "items": {
         "$ref": "#/$defs/OutcomeBinding"
       }
+    },
+    "explanation_advice": {
+      "description": "A790 (interim, relayed; RES-03, REQ-RES-003, OD-P-148): the advice codes the explanation facts carry for a sealed classification, keyed by the classification. Pack data, with no default: the core holds no list of its own and a classification not listed carries none. Optional; absent means no advice. The wording of the advice is the pack's templates (`advice_do_not`), not this member. The keys are the classifications of `enums.v1` `TransactionClassification` (a closed object, one optional member each, so a class outside the list is refused by the shape; `tools/contracts/test_pack_explanation_advice.py` ties the members to that enum).",
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "SUCCESS_CONFIRMED": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "REJECTED_CONFIRMED": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "DEBIT_POSTED_CREDIT_UNCONFIRMED": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "SETTLEMENT_PENDING": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "REVERSAL_PENDING": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "REVERSED_CONFIRMED": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "POSSIBLE_DUPLICATE": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "PARTIAL": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "EXECUTION_OUTCOME_UNKNOWN": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "CONTRADICTORY_STATE": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "EVENT_ORDER_UNCERTAIN": {
+          "$ref": "#/$defs/AdviceCodes"
+        },
+        "INSUFFICIENT_EVIDENCE": {
+          "$ref": "#/$defs/AdviceCodes"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "required": [
@@ -444,6 +488,16 @@
         "retry_safety"
       ],
       "additionalProperties": false
+    },
+    "AdviceCodes": {
+      "description": "One or more advice codes (A790), each an upper-case code, listed once.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      }
     }
   }
 }

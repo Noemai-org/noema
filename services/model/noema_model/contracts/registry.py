@@ -261,6 +261,7 @@ TYPES: dict[str, Any] = {
     "overlay-card.v1#ClarificationCard/properties/options/items": overlay_card_v1.OverlayCardV1ClarificationCardOptionsItem,
     "overlay-card.v1#ConfirmationCard": overlay_card_v1.OverlayCardV1ConfirmationCard,
     "pack.v1": pack_v1.PackV1,
+    "pack.v1#AdviceCodes": pack_v1.PackV1AdviceCodes,
     "pack.v1#ExactNumber": pack_v1.PackV1ExactNumber,
     "pack.v1#OutcomeBinding": pack_v1.PackV1OutcomeBinding,
     "pack.v1#OutcomeBinding/properties/disclosure/additionalProperties": pack_v1.PackV1OutcomeBindingDisclosureValue,
