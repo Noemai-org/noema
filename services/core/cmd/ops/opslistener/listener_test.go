@@ -83,7 +83,7 @@ func newWorld(t *testing.T) *world {
 	w.cfg = opslistener.Config{
 		ServerCertFile: writeFile(t, dir, "server.crt", sc), ServerKeyFile: writeFile(t, dir, "server.key", sk), ClientCAFile: writeFile(t, dir, "operator-ca.crt", w.opCA.pem),
 		ReadFile: read, ReadSecret: read, Clock: fixedClock(), Switch: w.sw, CorrelationIDs: func() (string, error) { return corrID, nil }, HeaderTimeout: 5 * time.Second,
-		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192,
+		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, WriteTimeout: 5 * time.Second, MaxCertValidity: 24 * time.Hour,
 	}
 	w.srvPool = x509.NewCertPool()
 	w.srvPool.AddCert(w.srvCA.cert)
@@ -421,6 +421,8 @@ func TestNewRefusesAnIncompleteOrBadConfiguration(t *testing.T) { // AGENT-16, R
 		"no read timeout":                     {func(c *opslistener.Config) { c.ReadTimeout = 0 }, "ReadTimeout"},
 		"no idle timeout":                     {func(c *opslistener.Config) { c.IdleTimeout = 0 }, "IdleTimeout"},
 		"no header size bound":                {func(c *opslistener.Config) { c.MaxHeaderBytes = 0 }, "MaxHeaderBytes"},
+		"no write timeout":                    {func(c *opslistener.Config) { c.WriteTimeout = 0 }, "WriteTimeout"},
+		"no maximum certificate validity":     {func(c *opslistener.Config) { c.MaxCertValidity = 0 }, "MaxCertValidity"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -587,5 +589,23 @@ func TestOversizedHeadersAreRefused(t *testing.T) { // REQ-OPS-003
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no response to oversized headers")
+	}
+}
+
+// A783 (SR on #1013): an operator certificate valid for longer than the configured maximum is refused, so a lost certificate stops working within that time. One within it is accepted.
+func TestACertificateValidForLongerThanTheMaximumIsRefused(t *testing.T) { // INV-12, REQ-SEC-006
+	for name, c := range map[string]struct {
+		valid time.Duration
+		want  int
+	}{"one hour": {time.Hour, http.StatusOK}, "exactly the maximum": {24 * time.Hour, http.StatusOK}, "a year": {365 * 24 * time.Hour, http.StatusUnauthorized}} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.start()
+			_, _, pair := w.opCA.leaf(t, leafOpts{cn: operator, usages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, notBefore: synthNow.Add(-time.Minute), notAfter: synthNow.Add(-time.Minute + c.valid)})
+			code, _, err := w.do(w.client(pair), http.MethodPost, setPath, "")
+			if err != nil || code != c.want {
+				t.Fatalf("status %d, err %v; want %d", code, err, c.want)
+			}
+		})
 	}
 }

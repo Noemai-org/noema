@@ -1,6 +1,6 @@
 package db_test
 
-// EXE-06 (A799, A802; REQ-RES-002; INV-11, INV-12, INV-20), migration 0045: the tenant's admin emitter login reads, through freeze_clearing_decision_t, the outcome, the correlation and the
+// EXE-06 (A799, A802; REQ-RES-002; INV-11, INV-12, INV-20), migration 0047: the tenant's admin emitter login reads, through freeze_clearing_decision_t, the outcome, the correlation and the
 // freeze row ID of a decision of its own tenant, and nothing else. Another tenant's decision is the same answer as no decision, and a login that is not an admin login is refused.
 
 import (

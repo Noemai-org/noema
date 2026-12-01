@@ -1,4 +1,4 @@
--- 0045: the control plane reads the decision that clears a reversal freeze (EXE-06; REQ-RES-002, REQ-TRU-010; INV-11, INV-12, INV-20; ruling A799 and A802, interim). Forward-only. Tier 1 (migration).
+-- 0047: the control plane reads the decision that clears a reversal freeze (EXE-06; REQ-RES-002, REQ-TRU-010; INV-11, INV-12, INV-20; ruling A799 and A802, interim). Forward-only. Tier 1 (migration).
 --
 -- The operator route that resolves a reversal freeze runs in the ops process, whose only database identity is the tenant's admin emitter login (0011, 0042). It must check one decision: that
 -- it exists for the tenant, what its outcome is, the correlation it belongs to, and the freeze row it names (`freeze_event_id` of decision-record.v2, A802). That login has no read of
