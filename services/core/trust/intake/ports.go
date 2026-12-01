@@ -54,7 +54,10 @@ type AdmittedIntent struct {
 	// slot that is absent, unresolved or ambiguous has no entry, which a pack predicate reads as null. The adapter reads them from the stored document, never from the request (AGENT-09),
 	// and the intake passes the intent to the Writes port as it read it, so the node's `write_when` is evaluated over exactly these values.
 	Slots map[string]string
-	View  decide.IntentView
+	// SlotOrder is the required slots of the intent in the pack's declaration order, as the stored document lists them (A803 item 4). The adapter reads it from the stored document; the intake
+	// asks about the first of them that is not resolved. Empty for an adapter that does not give it.
+	SlotOrder []string
+	View      decide.IntentView
 }
 
 // Intents reads admitted intents. Get returns ErrNotFound for an unknown intent and for another tenant's, the same answer for both.
