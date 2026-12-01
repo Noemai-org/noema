@@ -476,3 +476,4 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## Session 2026-12-01 (second) · ENV-04 · SR on noema#1063: the Makefile order (A813)
 - The secret step's line is now `NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh`: the new assignment is before `NOEMA_TENANTS=`, so the pinned `NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh` stays contiguous. `test_bench_tenants.py` is not edited and passes (9 tests). Main merged in (conflict only in this file, both sections kept). SR's question: the netcheck rule that stops `trust-dsn-init` running the `admin` job is the mutation "trust-dsn-init runs the admin job" (self-test, 398 mutations, all caught).
+
