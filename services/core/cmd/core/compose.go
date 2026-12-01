@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/events"
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -51,6 +53,8 @@ type Components struct {
 	// ServedTenants is every tenant this deployment serves, as the session settings name them (NOEMA_SESSION_TENANTS). It is not a component: the Record reader is checked against
 	// it, and a served tenant with no Record login makes /readyz name "record logins" (A434).
 	ServedTenants []string
+	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
+	TrustLogins map[string]*pgxpool.Pool
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -345,6 +349,11 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			closers = append(closers, closeLogins)
+			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
+			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			pack, err := d.Pack(env) // the same memoized answer the adapter source got: never a second read of the pack
 			if err != nil && !errors.Is(err, errPackNotConfigured) {
 				closeAll()
@@ -388,6 +397,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = parts.Trust
+			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
+			c.TrustLogins = parts.Logins
+			if len(parts.Logins) > 0 {
+				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, cerr
+				}
+			}
 		}
 	}
 	return c, parts, closeAll, nil
