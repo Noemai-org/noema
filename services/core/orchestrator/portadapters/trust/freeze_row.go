@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -107,7 +108,7 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 	for _, r := range rows {
 		if r.EventType == eventCleared && r.WrittenBy == adminEmitter && r.ObjectRef != ref {
 			// A802: a clearing an operator made through the ops listener names the freeze row it clears, not the target. It clears the freeze only when that row is the latest SET of this target.
-			if state == reconcile.FreezeRecorded && set.EventID != "" && adminClearingNames(r, set.EventID) {
+			if state == reconcile.FreezeRecorded && set.EventID != "" && setHasCause(set, causeReversal) && adminActor(r) && adminClearingNames(r, set.EventID) {
 				state = reconcile.FreezeCleared
 			}
 			continue
@@ -129,6 +130,26 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 
 // adminEmitter is the identity of the control plane (the ops process): the only writer, besides core-trust, of a freeze clearing (A802).
 const adminEmitter = "admin"
+
+// causeReversal is the cause of the freeze an operator may resolve (A811): only a reversal freeze is cleared through the control plane; the payload member is `cause`.
+const causeReversal = "REVERSAL"
+
+// setHasCause reports that the SET row's payload names the cause the freeze was set for.
+func setHasCause(set chain.Row, cause string) bool {
+	if set.Payload == nil {
+		return false
+	}
+	var p struct {
+		Cause string `json:"cause"`
+	}
+	return json.Unmarshal([]byte(*set.Payload), &p) == nil && p.Cause == cause
+}
+
+// adminActor reports that the clearing's actor is `admin:<certificate name>` with a name (INV-12): the identity is the verified certificate's, never a bare `admin`.
+func adminActor(r chain.Row) bool {
+	name, ok := strings.CutPrefix(r.Actor, adminEmitter+":")
+	return ok && name != ""
+}
 
 // adminClearingNames reports that the row's payload names the SET row by its event ID.
 func adminClearingNames(r chain.Row, setEventID string) bool {
