@@ -27,10 +27,10 @@ func TestTheDigitCeilingIsTheMaskingLimitOfThePack(t *testing.T) {
 	}
 }
 
-// A561 (interim; PERD v1.23 section 67, "confirmation TTL 10 min"): the ceiling in code is the one number of trust-limits.v2's `maximum` for the confirmation TTL, ten minutes in
+// A561 (interim; PERD v1.23 section 67, "confirmation TTL 10 min"): the ceiling in code is the one number of trust-limits.v3's `maximum` for the confirmation TTL, ten minutes in
 // milliseconds, so the schema and the loader can never differ.
 func TestTheConfirmationCeilingIsTheSchemaMaximumAndTenMinutes(t *testing.T) {
-	b, err := os.ReadFile("../../../../contracts/schemas/trust-limits.v2.json")
+	b, err := os.ReadFile("../../../../contracts/schemas/trust-limits.v3.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,5 +70,25 @@ func TestTheReceiptStepParamBoundsAreTheSchemasBounds(t *testing.T) {
 	sp := doc.Properties.StepParams
 	if sp.MaxProperties != ceilings.MaxReceiptStepParams || sp.AdditionalProperties.MaxLength != ceilings.MaxReceiptStepParamLength {
 		t.Fatalf("schema %d and %d, ceilings %d and %d", sp.MaxProperties, sp.AdditionalProperties.MaxLength, ceilings.MaxReceiptStepParams, ceilings.MaxReceiptStepParamLength)
+	}
+}
+
+func TestTheClarificationRoundCeilingIsTheSchemaMaximum(t *testing.T) { // DEC-2026-10-17, clarification.v1
+	b, err := os.ReadFile("../../../../contracts/schemas/clarification.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s struct {
+		Properties struct {
+			Round struct {
+				Maximum *int64 `json:"maximum"`
+			} `json:"round"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	if m := s.Properties.Round.Maximum; m == nil || *m != ceilings.MaxClarificationRounds {
+		t.Fatalf("schema maximum %v, ceiling %d; want both the same", m, ceilings.MaxClarificationRounds)
 	}
 }

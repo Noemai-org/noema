@@ -24,6 +24,7 @@ type Facts struct {
 	GrantIntentHash    string // the grant's intent hash
 	PlanHash           string // the grant's plan hash
 	StepParams         map[string]string
+	Subject            string // the intent's resolved subject reference `<vertical>.<kind>:<id>` (A783); empty when the reader could not read one
 }
 
 // Reader reads the Facts of a grant as the tenant. An absent row is ErrNotFound.
@@ -112,6 +113,7 @@ func (s GrantRequests) For(ctx context.Context, tenantID, grantID string) (verif
 		Outcome:          out.Definition,
 		SubjectVariable:  out.SubjectVariable,
 		Bindings:         out.Bindings,
+		Subject:          f.Subject,
 	}
 	if NeedsEpoch(out.Bindings) {
 		// A740, A776: the pack's outcome binds the subject's epoch. The case list is read only for a grant that Build would accept, as the principal the grant was issued to in the grant's tenant (INV-12),

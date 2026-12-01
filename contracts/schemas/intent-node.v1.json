@@ -78,6 +78,11 @@
             "enum": [
               "capability"
             ]
+          },
+          "question_key": {
+            "description": "A757 (interim; AMB-04; A563, A582): the pack template id (as clarification.v1 question_key) of the SLOT-mode question that asks the customer for this slot's value when it is missing and there is nothing to choose from. Optional: a slot without it is never asked for. Not on a candidate_search slot, one key per slot, never the options_key or an attribute question's key (packcheck), and a text for it in every locale of the pack (packcheck, templates).",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$"
           }
         },
         "required": [
@@ -151,6 +156,14 @@
             ],
             "additionalProperties": false
           }
+        },
+        "expected_direction": {
+          "description": "A778 D2 (additive, v1): the direction of the transaction the node's intent is about, when the pack knows it. It is sent on the candidates request and scores the direction feature of the ranking; absent, the feature scores 0 for every candidate.",
+          "type": "string",
+          "enum": [
+            "OUTGOING",
+            "INCOMING"
+          ]
         }
       },
       "required": [
