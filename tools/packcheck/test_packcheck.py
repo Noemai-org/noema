@@ -532,6 +532,54 @@ class GraphParams(unittest.TestCase):
         self.assertNotIn("params", next(n for g in graphs.values() for n in g["nodes"] if n["capability_id"] == "fin.cap.log_complaint_reference"))
 
 
+class ClarificationTimes(unittest.TestCase):
+    """A808 (interim; AMB-05, REQ-AMB-006, AGENT-16): packcheck refuses a pack whose three clarification times are not in the order options expiry < dormancy < expiry, and one whose
+    expiry is above 259200000 ms (72 hours). The values themselves are the pack's (A803); only the order and the ceiling of the expiry are checked."""
+
+    LIMITS = PACKS / "fintech/limits/trust_limits.json"
+
+    def setUp(self):
+        self.limits = json.loads(self.LIMITS.read_text())
+
+    def run_check(self, mutate=None):
+        limits = copy.deepcopy(self.limits)
+        if mutate:
+            mutate(limits)
+        fn = getattr(checks, "check_clarification_times", None)
+        if fn is None:
+            self.fail("tools/packcheck/checks.py has no check_clarification_times(limits) (A808)")
+        return fn(limits)
+
+    def fails(self, mutate, fragment):
+        problems = self.run_check(mutate)
+        self.assertTrue(problems, "expected a clarification_times problem, got none")
+        self.assertTrue(all(c == "clarification_times" for c, _ in problems), problems)
+        self.assertIn(fragment, " | ".join(m for _, m in problems))
+
+    def test_the_real_times_pass_and_the_real_run_covers_them(self):
+        self.assertEqual(self.run_check(), [])
+        self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
+
+    def test_any_order_but_options_then_dormancy_then_expiry_is_refused(self):
+        o, d, e = "clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"
+
+        def setv(a, b, c):
+            return lambda lim: lim.update({o: a, d: b, e: c})
+
+        self.fails(setv(1800000, 1800000, 259200000), "options expiry")  # equal to dormancy
+        self.fails(setv(2000000, 1800000, 259200000), "options expiry")  # above dormancy
+        self.fails(setv(600000, 259200000, 259200000), "dormancy")  # dormancy equal to expiry
+        self.fails(setv(600000, 300000000, 259200000), "dormancy")  # dormancy above expiry (also above the ceiling)
+        self.fails(setv(259200000, 600000, 1800000), "options expiry")  # reversed
+
+    def test_an_expiry_above_72_hours_is_refused_and_72_hours_is_allowed(self):
+        self.fails(lambda lim: lim.update({"clarification_expiry_ms": 259200001}), "259200000")
+        self.assertEqual(self.run_check(lambda lim: lim.update({"clarification_expiry_ms": 259200000})), [])
+
+    def test_a_missing_member_is_left_to_the_schema_and_is_not_a_second_message(self):
+        self.assertEqual(self.run_check(lambda lim: lim.pop("clarification_dormancy_ms")), [])
+
+
 class TrustRouting(unittest.TestCase):
     """A544 (interim; REQ-RES-002, REQ-TRU-006, PERD v1.23 sections 23.1, 23.3, 23.5): the routing members of the pack's trust-limits document (the escalation reason of a
     classification, the capabilities a freeze allows, the reason of a clock phase, the entity a clock's anchor event is read from) name only what the pack itself declares. No value is
