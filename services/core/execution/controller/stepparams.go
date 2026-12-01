@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -115,7 +116,7 @@ func scalar(v any) (any, error) {
 }
 
 func bounded(s string) (string, error) {
-	if len(s) > MaxStepParamLength {
+	if utf8.RuneCountInString(s) > MaxStepParamLength { // the schema's maxLength counts characters (code points), not bytes
 		return "", fmt.Errorf("longer than %d characters", MaxStepParamLength)
 	}
 	return s, nil

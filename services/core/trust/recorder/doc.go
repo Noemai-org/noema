@@ -7,6 +7,13 @@
 // Must never: commit or roll back the caller's transaction; issue a grant for a decision that is not ALLOW; write a decision whose basis is not the set the
 // evaluation recorded (TRU-13); use a tenant, an identity or a key that the request names for another purpose than the one it is checked for.
 //
+// A CLARIFY (A563, A786; REQ-AMB-004): the Writer writes the question as the clarification.v1 object of the Decision Record (clarification.go). The question is the decision's (decide.Clarification:
+// OPTIONS, ATTRIBUTE or SLOT mode, the pack's template key, the options and "none of these" the core built); the slot, the candidate set, the expiry and the round are the caller's
+// (Request.Clarification, a NewClarification) and are required for a CLARIFY and for no other outcome; the writer mints the clr_ ID. DECISION_MADE names it and CLARIFICATION_REQUESTED
+// follows in the same transaction; a retry of the same input returns the stored question with its ID and writes no second event (A186). The contract's mode rules are checked here because
+// the generated decoder does not know them: SLOT offers nothing and names no candidate set (A582, A593); OPTIONS and ATTRIBUTE name theirs. A CLARIFY with an incomplete basis (a question
+// asked before the evidence is read) is not written: the early key of migration 0040 and its CHECK (0043) allow only ESCALATE and REJECT (listed for a ruling).
+//
 // Order inside Write, which is the order of the Record-first rule (PERD §32.4, EC-E16): the request and the basis are checked; DECISION_MADE is appended; the
 // signed Decision Record (decision-record.v2) is inserted; then for each step the grant is issued, inserted, and its GRANT_ISSUED event appended. Any failure
 // is returned and the caller rolls back, so the record, the grants and the events appear together or not at all. A failed append fails the write, so a
@@ -78,6 +85,6 @@
 // job and is not built here. The disposition's intent is not compared with the action decision's: the PERD gives the disposition "for the investigation intent" and each step its own
 // decision, so the two need not share an intent ID.
 //
-// Not built here: CLARIFY (its clarification is not mapped to the contract), a refusal before any evidence is read (decision-record.v2 requires a snapshot
+// Not built here: a refusal before any evidence is read (decision-record.v2 requires a snapshot
 // and a policy, which T1 to T6 do not have: a gap in the contract, named in status/TRU-05.md), KEY_ROTATED and key loading.
 package recorder

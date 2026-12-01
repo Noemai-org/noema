@@ -51,6 +51,10 @@ type Config struct {
 	ReadTimeout    time.Duration
 	IdleTimeout    time.Duration
 	MaxHeaderBytes int
+	// WriteTimeout bounds writing a response. MaxCertValidity is the longest validity an operator certificate may have (A783): a certificate valid for longer is refused, so a lost one
+	// stops working within that time (there is no revocation list).
+	WriteTimeout    time.Duration
+	MaxCertValidity time.Duration
 }
 
 var (
@@ -77,6 +81,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
@@ -121,7 +126,7 @@ func (l *Listener) Handler() http.Handler {
 // Serve answers on ln over mutual TLS until ctx ends, then stops gracefully and returns nil.
 func (l *Listener) Serve(ctx context.Context, ln net.Listener) error {
 	srv := &http.Server{Handler: l.Handler(), TLSConfig: l.TLSConfig(), ReadHeaderTimeout: l.cfg.HeaderTimeout,
-		ReadTimeout: l.cfg.ReadTimeout, IdleTimeout: l.cfg.IdleTimeout, MaxHeaderBytes: l.cfg.MaxHeaderBytes}
+		ReadTimeout: l.cfg.ReadTimeout, WriteTimeout: l.cfg.WriteTimeout, IdleTimeout: l.cfg.IdleTimeout, MaxHeaderBytes: l.cfg.MaxHeaderBytes}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -152,6 +157,9 @@ func (l *Listener) callerOf(r *http.Request) (controlplane.Caller, bool) {
 		inter.AddCert(c)
 	}
 	if _, err := leaf.Verify(x509.VerifyOptions{Roots: l.roots, Intermediates: inter, CurrentTime: l.cfg.Clock.Now(), KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}); err != nil {
+		return controlplane.Caller{}, false
+	}
+	if leaf.NotAfter.Sub(leaf.NotBefore) > l.cfg.MaxCertValidity { // there is no revocation: a lost certificate must expire soon (A783)
 		return controlplane.Caller{}, false
 	}
 	if !principalRe.MatchString(leaf.Subject.CommonName) {
