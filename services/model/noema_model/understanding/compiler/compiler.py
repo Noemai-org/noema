@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from noema_model.harness import Harness
 from noema_model.understanding.compiler.assemble import Identifiers, assemble
 from noema_model.understanding.compiler.lexicon import Lexicon, Normaliser
+from noema_model.understanding.compiler.failovers import note
 from noema_model.understanding.compiler.service import InputInvalid, ProviderUnavailable, ScreenNotRun
 from noema_model.understanding.pipeline import (
     CandidateSource,
@@ -105,6 +106,7 @@ class PipelineCompiler:
             candidate_set_version=_CANDIDATE_SET_VERSION,
         )
         result = await run_pipeline(inp, config, self._harness, self._source, Normaliser(self._lexicon, now).normalise, _no_pre_gate_errors)
+        note(result.calls)  # A790: the failovers of this turn, for the route's answer; data for the core's log and nothing the answer depends on
         if self._diagnostics is not None and result.proposal is not None:
             self._diagnostics(inp.correlation_id, _choices(result.proposal))
         if result.outcome is Outcome.REJECTED_AT_GATE:
