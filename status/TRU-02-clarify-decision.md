@@ -1,0 +1,12 @@
+# Session 2026-11-29 · TRU-02 · A563, A786 (C1, interim, relayed): the Recorder writes the CLARIFY decision
+
+## Session summary
+- What changed: `recorder.Writer` writes a CLARIFY. The clarification.v1 object of the Decision Record is built from the decision's question (`decide.Clarification`: OPTIONS, ATTRIBUTE or the new SLOT mode) and the caller's `Request.Clarification` (slot, candidate set, expiry, round); the writer mints the `clr_` ID. DECISION_MADE names it, CLARIFICATION_REQUESTED follows in the same transaction (identifiers, slot name, mode, round, expiry: never the labels), a retry of the same input returns the stored question and writes no second event (A186). `decide` gains `ModeSlot`: an unresolved intent clarifies in SLOT mode through the existing `Clarify` (no new constructor, so REQ-AMB-001's two constructors stay two). `platform/ceilings.MaxClarificationRounds` (2) mirrors clarification.v1's round maximum, with a test against the schema.
+- Why: A563 and A786 ruling 3. The SLOT answer handler (the next PR) looks the question up by its id.
+- Risks: (1) a CLARIFY with an INCOMPLETE basis (asked before the evidence is read, as A563's missing time window is) is NOT written: the early key (0040) and its CHECK (0043) allow only ESCALATE and REJECT, and decision-record.v2 requires a snapshot for the rest. Listed for a ruling. (2) The Recorder adapter and the intake do not yet pass the clarification facts (slot, candidate set, expiry, round): that plumbing is EL's composition and T7's, and is not in this PR. (3) The reason code of a SLOT clarify is the caller's; the core enum has none for a missing slot.
+- Tests added (REQ-AMB-004, REQ-TRU-001; INV-16, INV-21): `trust/recorder/clarify_test.go` (five, real PostgreSQL), `TestTheClarificationRoundCeilingIsTheSchemaMaximum`. Regression cases: the red at `f4404eea4`. One existing test file is unchanged; the red's SLOT builder `ClarifySlot` was dropped in the green for `Clarify` with `ModeSlot` (the red's call site changed with it). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the intake's T7 (and the missing-slot gate) passes `recorder.NewClarification` through the Recorder adapter; the SLOT handler (stacked PR) reads the question with `trustpg2.Clarifications.ByID`.
+- Open questions (Architect): the early CLARIFY basis; the reason code of a SLOT clarify.
+- Do not touch: `platform/ceilings` values.
