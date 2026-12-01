@@ -201,7 +201,7 @@ TLS_INIT_CAPS = {"CHOWN", "FOWNER", "DAC_READ_SEARCH", "SETUID", "SETGID"}
 # mounts. NOEMA_TRUST_AT_RISK_BPS is not here: trustlimits reads it from the pack. Changing a number is a ruling, not an edit (AGENT-16). Names and numbers only.
 BENCH_CORE_SETTINGS = {
     "NOEMA_STORE_TIMEOUT_MS": "1000", "NOEMA_SEAL_TIMEOUT_MS": "1000", "NOEMA_COMPILE_TIMEOUT_MS": "3000", "NOEMA_READ_TIMEOUT_MS": "2000", "NOEMA_TRUST_DB_TIMEOUT_MS": "1000",
-    "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
+    "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_RECOVERY_READ_TIMEOUT_MS": "1000", "NOEMA_CONFIRMATION_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
     "NOEMA_GRANT_KEY_DIR": "/run/grant-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
     # A445 (interim): the pack bounds are the Architect's bench values (the largest pack file is 64,069 bytes); the manifest path is a setting, not a constant, because a fixed path would name a vertical in core.
     "NOEMA_PACK_MANIFEST": "fintech/manifest.v1.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
@@ -222,7 +222,7 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_OUTCOME_KEY_DIR": "/run/outcome-keys",
     "NOEMA_OUTCOME_KEY_MAX_ACTIVE": "2",
     # A722 and A704: the Evidence Layer's login directory, key file and overlap, and the five injection-screen limits (bytes for the pattern length; A722 supersedes "characters").
-    "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000",
+    "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000", "NOEMA_EXPLAINER_DSN_DIR": "/run/explainer-dsn", "NOEMA_EXPLAINER_KEY_FILE": "/run/explainer-keys/core-explainer.ed25519.1.key", "NOEMA_EXPLAINER_KEY_MAX_ACTIVE": "2",
     "NOEMA_INJECTION_MAX_PATTERNS": "64", "NOEMA_INJECTION_MAX_PATTERN_BYTES": "1024", "NOEMA_INJECTION_MAX_DOCUMENT_BYTES": "65536", "NOEMA_INJECTION_MAX_DEPTH": "8", "NOEMA_INJECTION_FIELD_CAP": "256",
     # A714: A658's eight events settings, the Execution timeouts and the plan text bound (resource limits, bench only, no default in code).
     "NOEMA_EVENTS_POLL_MS": "2000", "NOEMA_EVENTS_MAX_STREAM_MS": "300000", "NOEMA_EVENTS_WRITE_TIMEOUT_MS": "5000", "NOEMA_EVENTS_READ_TIMEOUT_MS": "2000",
@@ -391,9 +391,9 @@ def settings_order_problems(values):
 # A506: the DSN directories and the key directories. Each is written once by its one-shot (trust-dsn-init for the six DSN volumes, core-keys-init for the five key volumes) and mounted read-only by the
 # core and by nothing else; the five key values are held by core-keys-init only; the per-login emitter secrets are mounted by postgres and trust-dsn-init only.
 KEYS_INIT = "core-keys-init"
-DSN_VOLUMES = ("trust_dsns", "orchestrator_dsns", "record_read_dsns", "edge_dsns", "execution_dsns", "outcome_dsns", "evidence_dsns")
-KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys")
-KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1")
+DSN_VOLUMES = ("trust_dsns", "orchestrator_dsns", "record_read_dsns", "edge_dsns", "execution_dsns", "outcome_dsns", "evidence_dsns", "explainer_dsns")
+KEY_VOLUMES = ("orchestrator_keys", "edge_keys", "input_hash", "execution_keys", "outcome_keys", "evidence_keys", "explainer_keys")
+KEY_SECRETS = ("core_workflows_ed25519_seed_1", "core_edge_ed25519_seed_1", "input_hash_key", "core_execution_ed25519_seed_1", "core_outcome_ed25519_seed_1", "core_evidence_ed25519_seed_1", "core_explainer_ed25519_seed_1")
 NEVER_SET = {"NOEMA_TEMPORAL_TLS_CERT_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client certificate stays unset (A506)",
              "NOEMA_TEMPORAL_TLS_KEY_FILE": "the bench Temporal serves server-side TLS only (DEBT-46): the client key stays unset (A506)",
              "NOEMA_WRITE_SWAP_DECISIONS": "a test-only switch for the proposer-swap fixture, never a Compose setting (A506)"}
@@ -667,7 +667,7 @@ def check(cfg, profile):
             if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or sorted(str(c).upper() for c in (svc.get("cap_add") or [])) != ["CHOWN", "DAC_READ_SEARCH", "FOWNER", "SETGID", "SETUID"]:
                 bad.append(f"{profile}: {KEYS_INIT} must drop ALL capabilities and add back only CHOWN, DAC_READ_SEARCH, FOWNER, SETUID and SETGID: DAC_READ_SEARCH so it can READ the key secrets, which keep the host user's ownership and mode 0600 (Codex P1 on noema#874); never DAC_OVERRIDE (A506)")
             if set(held) != set(KEY_SECRETS):
-                bad.append(f"{profile}: {KEYS_INIT} must hold exactly the five key secrets {list(KEY_SECRETS)} (A506)")
+                bad.append(f"{profile}: {KEYS_INIT} must hold exactly the key secrets {list(KEY_SECRETS)} (A506)")
         if name == "core" and profile == "bench":
             for init in (TRUST_DSN_INIT, KEYS_INIT):
                 if (svc.get("depends_on") or {}).get(init, {}).get("condition") != "service_completed_successfully":
@@ -982,6 +982,14 @@ def self_test(configs):
         "the bench core mounts the evidence keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "evidence_keys"]),
         "the bench core mounts the evidence logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "evidence_dsns"]),
         "the model mounts the evidence keys": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "evidence_keys", "target": "/x", "read_only": True})),
+        "the bench core drops the explainer DSN volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "explainer_dsns"]})),
+        "the bench core drops the explainer key volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "explainer_keys"]})),
+        "the bench core mounts the explainer keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "explainer_keys"]),
+        "the model mounts the explainer keys": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "explainer_keys", "target": "/x", "read_only": True})),
+        "the model mounts the explainer logins": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "explainer_dsns", "target": "/x", "read_only": True})),
+        "the core holds the explainer seed": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_explainer_ed25519_seed_1", "target": "x"})),
+        "the bench core loses the explainer key overlap": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXPLAINER_KEY_MAX_ACTIVE")),
+        "the bench core points the explainer at the evidence key": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXPLAINER_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key"})),
         "the model mounts the evidence logins": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "evidence_dsns", "target": "/x", "read_only": True})),
         "the core holds the evidence seed": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_evidence_ed25519_seed_1", "target": "x"})),
         "the bench core's evidence key overlap changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "5"})),
@@ -1141,6 +1149,8 @@ def self_test(configs):
         "the bench core's execute timeout changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_EXECUTE_TIMEOUT_MS": "60000"})),
         "the bench core loses the rollback timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_ROLLBACK_TIMEOUT_MS")),
         "the bench core's plan text bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PLAN_TEXT_MAX_BYTES": "4096"})),
+        "the bench core loses the recovery read timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_RECOVERY_READ_TIMEOUT_MS")),
+        "the bench core changes the confirmation timeout": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_CONFIRMATION_TIMEOUT_MS": "60000"})),
         "the bench core loses the recovery batch size": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_STM_RECOVERY_BATCH_SIZE")),
         "the bench core's pack size bound changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_PACK_MAX_BYTES": "4194304"})),
         "the bench core loses the pack manifest setting": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_PACK_MANIFEST")),

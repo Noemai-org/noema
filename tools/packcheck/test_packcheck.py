@@ -254,7 +254,7 @@ class TemplateCoverage(unittest.TestCase):
         (root / "fintech/recon_rules").mkdir(parents=True)
         (root / "fintech/recon_rules/rules.v1.json").write_text((PACKS / "fintech/recon_rules/rules.v1.json").read_text())
         (root / "fintech/templates").mkdir()
-        keys = checks.required_template_keys(pack, root)
+        keys = checks.required_template_keys(pack, root) + [k for _, _, k in checks.slot_question_keys(pack)]
         for loc in checks.template_locales(pack):
             if loc == skip_locale:
                 continue
@@ -296,6 +296,21 @@ class TemplateCoverage(unittest.TestCase):
             self.assertIn(victim, problems[0][1])
             self.assertIn("yo", problems[0][1])
 
+    def test_a_missing_slot_question_text_fails_and_names_it_and_its_locale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = self.pack_dir(Path(tmp), drop=("pcm", "fin.clarify.when"))
+            problems = checks.check_templates(pack, Path(tmp))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("fin.clarify.when", problems[0][1])
+            self.assertIn("pcm", problems[0][1])
+
+    def test_a_key_with_no_slash_that_no_slot_declares_is_refused_and_a_blank_question_text_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = self.pack_dir(Path(tmp), extra=("en-NG", "fin.clarify.nobody_asks"), empty=("ha", "fin.clarify.when"))
+            joined = " | ".join(m for _, m in checks.check_templates(pack, Path(tmp)))
+            self.assertIn("fin.clarify.nobody_asks", joined)
+            self.assertIn("the template for fin.clarify.when is empty", joined)
+
     def test_a_template_for_a_part_of_the_answer_is_allowed_and_checked_like_the_summary(self):
         # A271: <outcome_id>/<classification>/<part> for a part of the closed list. A part is optional for now; when present it must be non-empty text, and a part name that is not
         # on the list, a part of a key the pack does not have, and a deeper path each fail. SYNTHETIC text.
@@ -335,6 +350,65 @@ class TemplateCoverage(unittest.TestCase):
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
         enforced = checks.run(PACKS / "fintech_v1.json", templates="enforce")
         self.assertTrue(enforced and all(c == "templates" for c, _ in enforced), enforced[:2])
+
+
+class SlotQuestions(unittest.TestCase):
+    """A757 (interim; AMB-04; A563, A582): a slot may name `question_key`, the pack template (plain language, a key of every locale file) of the SLOT-mode clarification that asks the customer for
+    its value when it is missing. The core never writes a key in code (INV-14). One key per slot, never shared with `options_key` or an attribute question, never on a slot that is resolved by a
+    candidate search (nothing to ask there), and a text for it in every locale (checked with the templates). SYNTHETIC."""
+
+    def problems(self, mutate):
+        base, graphs = real()
+        mutate(base)
+        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "slot_questions"]
+
+    @staticmethod
+    def slot(pack, name, node=0):
+        return next(s for s in pack["intent_nodes"][node]["slots"] if s["name"] == name)
+
+    def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
+        base, _ = real()
+        self.assertEqual(checks.slot_question_keys(base), [("fin.payments.exception.investigate", "when", "fin.clarify.when")])
+        self.assertEqual(self.problems(lambda d: None), [])
+
+    def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
+        text = json.loads((PACKS / "fintech/templates/en-NG.json").read_text())["fin.clarify.when"]
+        self.assertTrue(text.strip().endswith("?") and text.count("?") == 1, text)
+        self.assertFalse(any(ch.isdigit() or ch in "{}" for ch in text), text)
+        self.assertLessEqual(len(text), 120)
+
+    def test_a_question_key_on_a_candidate_search_slot_is_refused(self):
+        found = self.problems(lambda d: self.slot(d, "subject_resource").__setitem__("question_key", "fin.clarify.which"))
+        self.assertTrue(any("subject_resource" in m and "candidate" in m for m in found), found)
+
+    def test_two_slots_may_not_share_a_key(self):
+        found = self.problems(lambda d: self.slot(d, "amount").__setitem__("question_key", "fin.clarify.when"))
+        self.assertTrue(any("fin.clarify.when" in m and "twice" in m for m in found), found)
+
+    def test_two_nodes_may_not_share_an_options_or_attribute_key_even_when_no_slot_uses_it(self):
+        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node.
+        base, _ = real()
+        original = next(n for n in base["intent_nodes"] if n.get("disambiguation"))
+        for taken in (original["disambiguation"]["options_key"], original["disambiguation"]["attribute_order"][0]["question_key"]):
+            twin = json.loads(json.dumps(original))
+            twin["node_id"] = "fin.synthetic.second_node"
+            pack = json.loads(json.dumps(base))
+            pack["intent_nodes"].append(twin)
+            found = [m for _, m in checks.check_slot_questions(pack)]
+            self.assertTrue(any(taken in m and "twice" in m for m in found), (taken, found))
+
+    def test_a_slot_key_may_not_be_the_options_key_or_an_attribute_question(self):
+        base, _ = real()
+        disambiguation = next(n for n in base["intent_nodes"] if n.get("disambiguation"))["disambiguation"]
+        for taken in (disambiguation["options_key"], disambiguation["attribute_order"][0]["question_key"]):
+            found = self.problems(lambda d, taken=taken: self.slot(d, "amount").__setitem__("question_key", taken))
+            self.assertTrue(any(taken in m for m in found), (taken, found))
+
+    def test_a_key_that_is_not_a_template_id_is_refused_by_the_contract_before_the_pack_check(self):
+        base, graphs = real()
+        for bad in ("", "When did you send it", "fin", "Fin.clarify.when"):
+            self.slot(base, "when")["question_key"] = bad
+            self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
 
 
 class SubjectSlot(unittest.TestCase):
@@ -488,10 +562,11 @@ class TrustRouting(unittest.TestCase):
         self.assertEqual(self.run_check(), [])
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
 
-    def test_the_limits_document_is_trust_limits_v2_and_a_v1_document_is_refused(self):
-        """A596 (interim): trust-limits is v2 and there is no compatibility path: the pack's file says 2.0 and packcheck refuses a v1 file."""
-        self.assertEqual(self.limits["schema_version"], "2.0")
+    def test_the_limits_document_is_trust_limits_v3_and_a_v1_or_v2_document_is_refused(self):
+        """A596 and A803 (interim): trust-limits is v3 and there is no compatibility path: the pack's file says 3.0 and packcheck refuses a v1 or a v2 file."""
+        self.assertEqual(self.limits["schema_version"], "3.0")
         self.fails(lambda d: d.__setitem__("schema_version", "1.0"), "schema_version")
+        self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
     def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
@@ -560,7 +635,7 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l.__setitem__("pack_id", "xyz"), "pack_id")
 
 class ShippedLimitsSchema(unittest.TestCase):
-    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v2 JSON Schema itself, not
+    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v3 JSON Schema itself, not
     only against the hand-written routing rules. A file missing the ceiling, a v1-shaped file and a file with an unknown member each make packcheck fail."""
 
     LIMITS = PACKS / "fintech/limits/trust_limits.json"
@@ -589,8 +664,32 @@ class ShippedLimitsSchema(unittest.TestCase):
             f.write_text(json.dumps(doc))
             return checks.run(dst / "fintech_v1.json")
 
-    def test_the_shipped_file_is_valid_against_the_v2_schema(self):
+    def test_the_shipped_file_is_valid_against_the_v3_schema(self):
         self.assertEqual(self.schema_problems(), [])
+
+    def test_the_shipped_file_holds_the_three_clarification_times_of_the_perd(self):
+        """A803 item 1 (interim; REQ-AMB-006): options expiry 10 minutes, dormancy 30 minutes, expiry 72 hours, as the pack's own data."""
+        self.assertEqual(self.limits["clarification_options_expiry_ms"], 600000)
+        self.assertEqual(self.limits["clarification_dormancy_ms"], 1800000)
+        self.assertEqual(self.limits["clarification_expiry_ms"], 259200000)
+
+    def test_a_file_missing_a_clarification_time_or_holding_a_bad_one_fails(self):
+        for member in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+            with self.subTest(member=member, case="missing"):
+                problems = self.schema_problems(lambda d, m=member: d.pop(m))
+                self.assertIn(member, " | ".join(msg for _, msg in problems))
+                self.assertTrue(self.run_on_copy(lambda d, m=member: d.pop(m)), "checks.run accepted a limits file without " + member)
+            for bad in (0, -1, 600000.5, "600000", None, True):
+                with self.subTest(member=member, value=bad):
+                    self.assertTrue(self.schema_problems(lambda d, m=member, v=bad: d.__setitem__(m, v)))
+
+    def test_a_v2_shaped_file_fails(self):
+        def v2(d):
+            d["schema_version"] = "2.0"
+            for m in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+                d.pop(m)
+        self.assertTrue(self.schema_problems(v2))
+        self.assertTrue(self.run_on_copy(v2), "checks.run accepted a v2-shaped limits file")
 
     def test_a_file_missing_the_ceiling_fails(self):
         problems = self.schema_problems(lambda d: d.pop("confirmation_ttl_ceiling_ms"))
@@ -609,7 +708,7 @@ class ShippedLimitsSchema(unittest.TestCase):
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("an_unknown_member", 1)))
         self.assertTrue(self.run_on_copy(lambda d: d.__setitem__("an_unknown_member", 1)), "checks.run accepted a limits file with an unknown member")
 
-    def test_the_schema_is_the_v2_json_schema_not_a_hand_written_rule(self):
+    def test_the_schema_is_the_v3_json_schema_not_a_hand_written_rule(self):
         """A value the JSON Schema bounds (the ceiling above 600000) fails through the schema even though no hand-written packcheck rule names it."""
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("confirmation_ttl_ceiling_ms", 600001)))
 
@@ -723,6 +822,138 @@ class CandidateLabels(unittest.TestCase):
     def test_a_plain_separator_between_placeholders_is_accepted(self):
         for sep in (" ", ", ", " - ", " to "):
             self.assertEqual(self.problems(lambda d, sep=sep: d.__setitem__("display_template", "{attr:amount_minor}" + sep + "{attr:account_last4}")), [], repr(sep))
+
+
+class OutcomeBindings(unittest.TestCase):
+    """A723 (interim, relayed; REQ-VER-001, REQ-EXE-006; INV-24): the pack's optional `outcome_bindings`: per write capability, the outcome definition it verifies against, where each
+    predicate variable of that definition gets its value (PLAN_PARAM:<param>, INTENT_ID or SUBJECT) and the capability's retry safety. The core holds none of it (INV-14). All data is SYNTHETIC."""
+
+    CAP = "fin.cap.route_to_internal_owner"
+
+    def hits(self, base):
+        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base) if c == "outcome_bindings"]
+
+    def with_binding(self, **changes):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
+        b.update(changes)
+        return base
+
+    def test_the_real_pack_binds_each_of_its_writes_that_can_be_bound(self):
+        base, _ = real()
+        got = {b["capability_id"]: b for b in base["outcome_bindings"]}
+        self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+        self.assertEqual(got[self.CAP]["variables"], {"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        self.assertEqual(self.hits(base), [])
+
+    def test_the_complaint_outcome_binds_its_epoch_from_the_subjects_current_epoch(self):
+        """A740 (interim, relayed): EPOCH is the fourth source, the subject's current logical resolution epoch (the NextEpoch port)."""
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
+        self.assertEqual(b["variables"], {"subject_resource": "SUBJECT", "logical_resolution_epoch": "EPOCH"})
+        self.assertEqual(self.hits(base), [])
+
+    def test_epoch_binds_only_an_integer_variable(self):
+        """SR on #1026 (A740): EPOCH is the subject's current logical resolution epoch, a whole number: a variable of another type is refused."""
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
+        b["variables"]["subject_resource"] = "SUBJECT"
+        b["variables"]["planned_queue"] = "EPOCH"
+        base["outcome_definitions"] = [dict(o, success_predicate=o["success_predicate"] + " and planned_queue == planned_queue") if o["outcome_id"] == b["outcome_id"] else o for o in base["outcome_definitions"]]
+        self.assertTrue(any("EPOCH" in m and "Integer" in m for m in self.hits(base)), self.hits(base))
+
+    def test_epoch_needs_a_subject_in_the_same_binding(self):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
+        del b["variables"]["subject_resource"]
+        self.assertTrue(any("EPOCH" in m and "SUBJECT" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a_binding_has_at_most_one_epoch(self):
+        base, _ = real()
+        base["predicate_variables"]["second_epoch"] = {"type": "Integer"}
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.log_complaint_reference")
+        b["variables"]["second_epoch"] = "EPOCH"
+        base["outcome_definitions"] = [dict(o, success_predicate=o["success_predicate"] + " and second_epoch == second_epoch") if o["outcome_id"] == b["outcome_id"] else o for o in base["outcome_definitions"]]
+        self.assertTrue(any("EPOCH" in m and "once" in m for m in self.hits(base)), self.hits(base))
+
+    def test_disclosure_says_how_a_bound_param_is_written_and_defaults_to_hashed(self):
+        """A774 (interim, relayed): an optional `disclosure` per binding, from a PLAN_PARAM of that binding to VERBATIM, MASKED or HASHED; a param it does not list is HASHED."""
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.record_investigation_evidence")
+        b["disclosure"] = {"case_id": "MASKED", "payload": "HASHED"}
+        self.assertEqual(self.hits(base), [])
+        self.assertEqual(checks.disclosure_of(b, "case_id"), "MASKED")
+        self.assertEqual(checks.disclosure_of(b, "payload"), "HASHED")
+        self.assertEqual(checks.disclosure_of({"variables": {}}, "any_param"), "HASHED")
+
+    def test_verbatim_is_refused_for_a_reference_an_identifier_an_account_or_a_name(self):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
+        b["disclosure"] = {"case_id": "VERBATIM"}
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
+        base, _ = real()
+        base["predicate_variables"]["case_id"] = {"type": "String"}
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
+        b["disclosure"] = {"case_id": "VERBATIM"}
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+        for name in ("account_number", "holder_name", "case_ref", "iban"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertTrue(checks.verbatim_allowed("payload", "String"))
+        self.assertFalse(checks.verbatim_allowed("payload", "Reference"))
+
+    def test_verbatim_is_accepted_for_a_param_that_is_not_an_identifier(self):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == "fin.cap.record_investigation_evidence")
+        b["disclosure"] = {"payload": "VERBATIM"}
+        self.assertEqual(self.hits(base), [])
+
+    def test_a_disclosure_names_only_a_plan_param_of_its_own_binding(self):
+        base, _ = real()
+        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
+        b["disclosure"] = {"payload": "HASHED"}
+        self.assertTrue(any("disclosure" in m and "payload" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a_binding_names_the_capabilitys_own_outcome_and_retry_safety(self):
+        base, _ = real()
+        caps = {c["capability_id"]: c for c in base["capabilities"]}
+        for b in base["outcome_bindings"]:
+            self.assertEqual(b["outcome_id"], caps[b["capability_id"]]["expected_outcome"], b["capability_id"])
+            self.assertEqual(b["retry_safety"], caps[b["capability_id"]]["retry_safety"], b["capability_id"])
+
+    def test_a_capability_the_pack_does_not_declare_is_refused(self):
+        self.assertTrue(any("not declared" in m for m in self.hits(self.with_binding(capability_id="fin.cap.not_declared"))))
+
+    def test_a_prohibited_or_read_only_capability_is_refused(self):
+        for cap in ("fin.cap.transfer_funds", "fin.cap.lookup_transaction"):
+            hits = self.hits(self.with_binding(capability_id=cap))
+            self.assertTrue(any(cap in m and "write" in m for m in hits), (cap, hits))
+
+    def test_an_outcome_other_than_the_capabilitys_is_refused(self):
+        self.assertTrue(any("expected_outcome" in m for m in self.hits(self.with_binding(outcome_id="fin.outcome.exception.case_opened"))))
+
+    def test_a_retry_safety_other_than_the_capabilitys_is_refused(self):
+        self.assertTrue(any("retry_safety" in m for m in self.hits(self.with_binding(retry_safety="NONE"))))
+
+    def test_a_variable_the_pack_does_not_declare_is_refused(self):
+        self.assertTrue(any("predicate variable" in m for m in self.hits(self.with_binding(variables={"case_id": "PLAN_PARAM:case_id", "not_a_variable": "SUBJECT"}))))
+
+    def test_a_variable_the_outcomes_predicate_never_reads_is_refused(self):
+        self.assertTrue(any("never reads" in m for m in self.hits(self.with_binding(variables={"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue", "intent_id": "INTENT_ID"}))))
+
+    def test_a_plan_param_that_is_not_an_input_of_the_capability_is_refused(self):
+        self.assertTrue(any("input" in m for m in self.hits(self.with_binding(variables={"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:queue_name"}))))
+
+    def test_a_capability_bound_twice_is_refused(self):
+        base, _ = real()
+        base["outcome_bindings"].append(dict(base["outcome_bindings"][0]))
+        self.assertTrue(any("twice" in m for m in self.hits(base)))
+
+    def test_a_pack_with_no_bindings_is_valid(self):
+        base, _ = real()
+        del base["outcome_bindings"]
+        self.assertEqual(self.hits(base), [])
 
 
 class HandoffRoutes(unittest.TestCase):
