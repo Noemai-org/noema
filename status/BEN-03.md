@@ -138,3 +138,14 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: when IL's helper and C1's 3.2 exist, run `python -m benchmark.suites run` on the four BEN-POL cases with `--policy-publisher-url`, read the Record for GRANT_ISSUED, POLICY_PUBLISHED and GRANT_VOIDED in that order, and tune `TRIGGER_DELAY_MS` only if the order is wrong.
+
+# Session 2026-12-01 20:30 WAT · BEN-03 · #1113 retargeted to main
+
+## Session summary
+- What changed: #1093 merged; #1113 retargeted to `main` and main merged into its branch (no conflicts, 18 trigger and policy tests pass). A re-run of the pre-retarget `pr-base-guard` run read the old base and failed; this note's push gives a fresh run at the right base.
+- Why: A796, A805 (`fin.pol@3.2` comes from C1's #1109, so the trigger's document id is the caller's).
+- Risks: none to the product. Tests added, regression cases, debt, conflicts: none in this section.
+
+## Pre-work for the next agent
+- Exact next step: after #1094 merges, merge main into `feat/BEN-03-decide-modes` (#1111), retarget it to `main`, read CI, flip.
+- Do not touch: the guard's workflow (`.github/`, IL).
