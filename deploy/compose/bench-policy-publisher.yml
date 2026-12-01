@@ -1,7 +1,6 @@
 # Optional bench overlay (A796, A799; BEN-03): the bench-only policy publisher and the one-shot that writes its login. SYNTHETIC.
-# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_POLICY_PUBLISHER is set (and NOEMA_BENCH_POLICY_PACK_FILE and NOEMA_BENCH_POLICY_PACK_SHA256, which Compose
-# requires: the 3.2 pack file in `packs/` and its SHA-256, supplied when that file exists, never invented here), and only once the core image holds `/usr/local/bin/policypublisher`
-# (noema#1121). Setting it also makes the publisher's OWN login per tenant (policy_publisher__<tenant>, its own secret file), which postgres creates only on a fresh data volume: `make reset` first.
+# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_POLICY_PUBLISHER is set, and only once the core image holds `/usr/local/bin/policypublisher` (noema#1121) and
+# `benchmark/policies/fintech_v1_policy_3_2.json` exists (C1's noema#1109, A805). The pack file name and its SHA-256 below are read from that branch; a netcheck rule fails if the file's hash ever differs from the pin. Setting it also makes the publisher's OWN login per tenant (policy_publisher__<tenant>, its own secret file), which postgres creates only on a fresh data volume: `make reset` first.
 #
 # Who holds what: the publisher (the benchmark runner asks it; the runner holds no credential) holds its own login's DSN, the `core-trust` keys and the packs, all read-only, and runs the
 # `policypublish` command with an empty environment. The core never mounts its volume; no other service does; it publishes no port; it exists in the bench profile only.
@@ -59,9 +58,10 @@ services:
       NOEMA_POLICY_PUBLISHER_LISTEN_ADDR: "0.0.0.0:8444"
       NOEMA_POLICY_PUBLISHER_DOCUMENT_ID: "fin.pol@3.2"
       NOEMA_POLICY_PUBLISHER_TENANT: "${STANDIN_TENANT_ID:-ten_alpha}"
-      NOEMA_POLICY_PUBLISHER_PACK_DIR: /run/packs
-      NOEMA_POLICY_PUBLISHER_PACK_FILE: "${NOEMA_BENCH_POLICY_PACK_FILE:?set NOEMA_BENCH_POLICY_PACK_FILE to the 3.2 pack file in packs/}"
-      NOEMA_POLICY_PUBLISHER_PACK_SHA256: "${NOEMA_BENCH_POLICY_PACK_SHA256:?set NOEMA_BENCH_POLICY_PACK_SHA256 to the SHA-256 of that file}"
+      NOEMA_POLICY_PUBLISHER_PACK_DIR: /run/policies
+      # A805: the bench-only 3.2 document of C1 (noema#1109): the production pack with only the policy version changed. Its name and hash are pinned here, not supplied by the caller.
+      NOEMA_POLICY_PUBLISHER_PACK_FILE: fintech_v1_policy_3_2.json
+      NOEMA_POLICY_PUBLISHER_PACK_SHA256: "45815818487c29452f8931a22cb3d08256d09a811af454c018b05720e65a9f12"
       NOEMA_POLICY_PUBLISHER_DSN_FILE: "/run/policy-publisher-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_POLICY_PUBLISHER_KEY_DIR: /run/core-trust-keys
       NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE: "1"
@@ -72,7 +72,10 @@ services:
       NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS: "5000"
       NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS: "5000"
       NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES: "1024"
+    # The helper copies the checked pack bytes into a private directory under /tmp for the command (Codex on noema#1121); nothing else is writable.
+    tmpfs:
+      - /tmp:mode=1777,size=16m
     volumes:
-      - ../../packs:/run/packs:ro
+      - ../../benchmark/policies:/run/policies:ro
       - policy_publisher_dsns:/run/policy-publisher-dsn:ro
       - core_trust_keys:/run/core-trust-keys:ro

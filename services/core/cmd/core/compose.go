@@ -21,6 +21,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	admissionsport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/admissions"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -306,7 +307,15 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		return Components{}, TrustParts{}, closeAll, err
 	}
 	// A704: the injection screen of the payload reader. An absent limit is a named gap, an invalid one stops the process; no Record port is wired here (nil).
-	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, nil)
+	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	if closeEvRec != nil {
+		closers = append(closers, closeEvRec)
+	}
+	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
 	if err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -340,13 +349,24 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			closers = append(closers, closeLogins)
-			c.TrustLogins = logins   // the one shared set, kept for recovery's reader (A696)
+			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
+			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			pack, err := d.Pack(env) // the same memoized answer the adapter source got: never a second read of the pack
 			if err != nil && !errors.Is(err, errPackNotConfigured) {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
+			var verified packload.Pack // the one verified load the pack above was built from, with the files the manifest pins (A722)
+			if d.Verified != nil {
+				if verified, err = d.Verified(env); err != nil && !errors.Is(err, errPackNotConfigured) {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
+				}
+			}
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -377,6 +397,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = parts.Trust
+			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
+			c.TrustLogins = parts.Logins
+			if len(parts.Logins) > 0 {
+				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, cerr
+				}
+			}
 		}
 	}
 	return c, parts, closeAll, nil
