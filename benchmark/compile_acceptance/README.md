@@ -13,6 +13,7 @@ The compile acceptance run (UND-16; noema#546; ruling A198). It runs the five go
 | `replay.py` | UND-15, the loader, the labels and the lookup of the recordings (below); no provider class |
 | `fixtures.py` | UND-15, the reduction of a run's recordings to committed fixtures and the strict reader of them (below) |
 | `__main__.py` | the command, below |
+| `remedy_labelled.v1.json`, `remedy_labelled.py` | A604: an offline set of 28 synthetic phrasings (en-NG and Pidgin), labelled by whether the customer explicitly asks for something to be done, for measuring the `requested_remedy` decision before any live run. Not the goldens, not the held-out set (INV-22). The strict reader is `load(path)` |
 | `leakscan.allow` | the two line patterns of a real output the leak scan would otherwise take for a number (epoch times and cost counts) |
 
 ## Diagnostics of a failed call (A359)
@@ -48,6 +49,10 @@ After the five goldens the run takes the five G1 inputs of `benchmark/replay/g1_
 
 **Regenerating the fixture:** `cd services/core && go test ./orchestrator/portadapters/interpreter/ -run TestWriteG1Fixture -args -g1-inputs ../../benchmark/replay/g1_inputs.json -g1-fixture ../../benchmark/replay/g1_canonical_inputs.json` (the paths are given on the command line: the core holds no benchmark-aware string, REQ-TST-006).
 
+## The labelled probe (A772, interim; amends A605)
+
+`--probe` (the workflow's `suite: probe`) runs BO's 28 labelled phrasings (`remedy_labelled.v1.json`: SYNTHETIC, a development set, neither the goldens nor the held-out set) once each, in place of the goldens, through the same compile service, recorder and budget guard, and scores the gate's decision for each from the compiler's own A602 line (`slot=requested_remedy_gate`: the answer the model selected, the probability of yes, the pack's threshold). The gate asserted a phrasing when the model answered yes and the probability of yes is at least the threshold. The report (`probe.json`, `probe.md`, the console) names **false assertions** (a phrasing that is not an explicit ask, asserted), **false negatives** (an explicit ask not asserted) and the same two for the **borderline** items, **apart**, as ids and counts: never a phrasing. Run 9 is allowed only if the first line reads `false assertions on the non-explicit phrasings: 0 of 14`, borderline ones counted. Exit 0 only for a clean probe, 1 for a false assertion, an error or the stop, 3 for no provider call. The proposal is not looked at, and the probe decides nothing and sets no threshold.
+
 ## Replay: the loader, the labels, the lookup (UND-15; A261)
 
 `load_recordings(dir)` reads one `recordings/` directory and refuses it unless it is exactly what the recorder wrote: the manifest and the files in a closed shape, `calls` equal to the rows and the files, no missing, extra, duplicated or reordered recording, every shared field of a file equal to its manifest row, no link, no `..`, no file over 1 MiB, strict JSON. `file_sha256=` pins the exact bytes of each file when the fixtures are committed. `label_recording` gives each recording `usable_as_fixture` (HTTP 200, no failure label, a completed reply holding one JSON message that meets the request's own schema and answers exactly the questions asked) or `evidence_only`, with a closed reason, the step (`harness_decide`, `pipeline_slot_mentions`), the question ids and the case id; it reads fields, never the meaning of a reply or an utterance. `ReplayStore.lookup(request_sha256)` returns a copy of the recorded reply of a fixture and raises `ReplayRefused` (`UNKNOWN_REQUEST`, `EVIDENCE_ONLY`, `BAD_KEY`) for anything else: it never guesses and sends nothing. Evidence of a run on these recordings carries the label "Understanding: recorded replay of live output" (`REPLAY_LABEL`). The loader also keeps the recorder's `failure_class` and `error` (type, code, param; never a message) of each recording and the manifest's `failure_classes` (A359, noema#779): all or none, a class is a name (`[A-Z][A-Z_]{1,39}`) so a new class such as POOL_REFUSED loads, the counts must equal the rows', and an error belongs only to a call that was not 2xx.
@@ -62,4 +67,9 @@ A live reply has not been parsed by this code: the first live run is that eviden
 
 ## Tests
 
-`python -m unittest discover -s benchmark -t . -p 'test_*.py'` (the benchmark job) and `cd services/model && pytest tests/test_compile_acceptance_build.py tests/test_compile_acceptance_pool.py` (the model job). `test_pool.py` holds the pool to the pipeline's five concurrent calls plus one spare (`POOL_SIZE` in `build.py`; UND-16).
+`python -m unittest discover -s benchmark -t . -p 'test_*.py'` (the benchmark job) and `cd services/model && pytest tests/test_compile_acceptance_build.py tests/test_compile_acceptance_pool.py` (the model job). `test_pool.py` holds the pool to the pipeline's six concurrent calls (five, and the slot gate of UND-18) plus one spare (`POOL_SIZE` in `build.py`; UND-16).
+
+
+## `summary.md` (UND-16, run #6)
+
+The runner writes `out/compile-acceptance/summary.md` beside `run.json`. Line one is `FAILING: <ids>` (every golden that was not MET; `FAILING: none` when all were), then a table of each golden and each record-only input with its status and the fixed text of its problem. It holds no utterance, proposal or number of five digits or more. The workflow's Summary step shows it in the job summary and its Result step quotes the `FAILING:` line in its error, only after a clean leak scan. A compile refused as invalid input names its closed class in the text, for example `InputInvalid:NO_TIME_WINDOW`.

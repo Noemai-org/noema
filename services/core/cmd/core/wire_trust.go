@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
@@ -28,6 +30,8 @@ import (
 const (
 	// EnvTrustDBTimeout is how long one read of the Trust readers may take, in whole milliseconds (A330: the _MS suffix). Required, no default (AGENT-16).
 	EnvTrustDBTimeout = "NOEMA_TRUST_DB_TIMEOUT_MS"
+	// EnvTrustReconcileTimeout is how long one call of the Reconciler adapter may take, in whole milliseconds. Required, no default (AGENT-16).
+	EnvTrustReconcileTimeout = "NOEMA_TRUST_RECONCILE_TIMEOUT_MS"
 	// EnvGrantKeyDir names the directory of the Decision Grant HMAC key files (INV-29). The loader reads it; this code never reads a key.
 	EnvGrantKeyDir = "NOEMA_GRANT_KEY_DIR"
 	// EnvGrantKeyMaxActive is how many grant keys may be mounted at once: the rotation overlap (REQ-SEC-005). A positive integer with no default.
@@ -45,6 +49,8 @@ type TrustParts struct {
 	Dispatches intake.Dispatches
 	Keys       *grants.Keys
 	Service    *intake.Service
+	// Logins is the one set of per-tenant Trust logins buildTrust opened, kept so the composition shares it (the confirmation route, recovery) and never opens a second (A798).
+	Logins map[string]*pgxpool.Pool
 }
 
 // TrustAdapters are the intake ports buildTrust does not build itself (every port of intake.Ports but Dispatches, which it builds from the Record reader), the service clock
@@ -96,30 +102,37 @@ func buildTrust(ctx context.Context, env Env, records reconstruct.TenantDBs, ada
 	if err != nil {
 		return TrustParts{}, noop, err
 	}
-	pools, err := trustpg.NewPools(loginPool)
+	parts, err := buildTrustOver(records, adapters, timeout, keys, loginPool)
 	if err != nil {
 		closer()
-		return TrustParts{}, noop, fmt.Errorf("cmd/core: %s: %w", EnvTrustDSNDir, err)
+		return TrustParts{}, noop, err
+	}
+	parts.Logins = loginPool
+	return parts, closer, nil
+}
+
+// buildTrustOver builds the parts over a set of Trust logins the caller opened and closes (the composition opens one set and shares it, so a second lazy set is never made). It opens no
+// pool and reads no environment: the bound and the keys come from trustSettings.
+func buildTrustOver(records reconstruct.TenantDBs, adapters TrustAdapters, timeout time.Duration, keys *grants.Keys, loginPool map[string]*pgxpool.Pool) (TrustParts, error) {
+	pools, err := trustpg.NewPools(loginPool)
+	if err != nil {
+		return TrustParts{}, fmt.Errorf("cmd/core: %s: %w", EnvTrustDSNDir, err)
 	}
 	intents, err := trustpg.NewIntents(pools, timeout)
 	if err != nil {
-		closer()
-		return TrustParts{}, noop, err
+		return TrustParts{}, err
 	}
 	recs, err := trustpg.NewRecords(pools, timeout)
 	if err != nil {
-		closer()
-		return TrustParts{}, noop, err
+		return TrustParts{}, err
 	}
 	keyDispatches, err := trustpg.NewKeyDispatches(recordDBs{records})
 	if err != nil {
-		closer()
-		return TrustParts{}, noop, err
+		return TrustParts{}, err
 	}
 	dispatches, err := trustport.NewDispatches(keyDispatches, orchestrator.PERDMaxDispatchesPerKey)
 	if err != nil {
-		closer()
-		return TrustParts{}, noop, err
+		return TrustParts{}, err
 	}
 	svc := &intake.Service{
 		Ports: intake.Ports{
@@ -131,7 +144,7 @@ func buildTrust(ctx context.Context, env Env, records reconstruct.TenantDBs, ada
 		PackVersion: adapters.PackVersion,
 	}
 	port := trustport.Port{Evaluator: svc, Intents: intents, Records: recs}
-	return TrustParts{Trust: port, Bindings: port, Dispatches: dispatches, Keys: keys, Service: svc}, closer, nil
+	return TrustParts{Trust: port, Bindings: port, Dispatches: dispatches, Keys: keys, Service: svc}, nil
 }
 
 // trustSettings checks every setting Trust needs and loads the grant keys: the Record reader, the key loader, the two directories and the two numbers, each required with no default
@@ -152,9 +165,9 @@ func trustSettings(env Env, records reconstruct.TenantDBs, loadKeys KeyLoader) (
 	if err != nil || ms < 1 {
 		return 0, nil, fmt.Errorf("cmd/core: %s must be a positive whole number of milliseconds", EnvTrustDBTimeout)
 	}
-	maxActive, err := strconv.Atoi(env.Getenv(EnvGrantKeyMaxActive))
-	if err != nil || maxActive < 1 {
-		return 0, nil, fmt.Errorf("cmd/core: %s must be a positive integer", EnvGrantKeyMaxActive)
+	maxActive, err := parseKeyOverlap(EnvGrantKeyMaxActive, env.Getenv(EnvGrantKeyMaxActive))
+	if err != nil {
+		return 0, nil, err
 	}
 	keys, err := loadKeys(env.Getenv(EnvGrantKeyDir), maxActive) // its errors never repeat a key's contents
 	if err != nil {

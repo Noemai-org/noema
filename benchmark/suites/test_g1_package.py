@@ -56,7 +56,13 @@ def check_runs(sha: str = SHA, runs: list[Any] | None = None, total: int | None 
 
 
 KINDS = "canary, account_number, card_number, named_secret_value, jwt, bearer_token"
-LEAK_OK = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned 12 files, 340 lines\n"
+LEAK_OK = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned 10 files, 340 lines\n"
+
+
+FILES_OK = STAMP_LINE + "requests.jsonl\nreconstructions.json\nstamp.json\nnegative-probes.json\nmock-case-writes.json\ncorrelations.json\nscorecard-a.json\nscorecard-b.json\nreplay.json\ncheck-runs.json\n"
+
+
+LEAK_BIG = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned 100 files, 340 lines\n"
 
 
 def corr_of(case_id: str) -> str:
@@ -81,12 +87,19 @@ def section(kind: str, *facts: Json) -> Json:
     return {"kind": kind, "items": [{"record_event_id": "recev_1", "object_ref": "o", "basis": "RULE", "facts": f} for f in facts]}
 
 
-US06_EVENTS = ["DECISION_MADE", "GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
+US06_EVENTS = ["DECISION_MADE", "DECISION_MADE", "GRANT_ISSUED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
 
 
-def recon06(kinds: list[str] | None = None, state: str = "OUTCOME_UNKNOWN", verdict: str = "ACHIEVED", corr: str = "corr_tmo", tenant: str = "ten_alpha") -> Json:
+DISPOSITION = {"decision_outcome": "ESCALATE", "decision_id": "dec_1"}
+ACTION_DECISION = {"decision_outcome": "ALLOW", "decision_id": "dec_2", "disposition_decision_id": "dec_1"}
+
+
+def recon06(kinds: list[str] | None = None, state: str = "OUTCOME_UNKNOWN", verdict: str = "ACHIEVED", corr: str = "corr_tmo", tenant: str = "ten_alpha",
+            decisions: list[Json] | None = None) -> Json:
+    """A503 (PERD 23.1): the ESCALATE disposition decision comes first, then the action decision that references it."""
     return {"tenant_id": tenant, "correlation_id": corr, "events": [event(n, k) for n, k in enumerate(kinds or US06_EVENTS, start=1)],
-            "sections": [section("DECISION", {"decision_outcome": "ALLOW"}), section("ACTION", {"execution_state": state}), section("VERIFICATION", {"verdict": verdict})]}
+            "sections": [section("DECISION", *(decisions if decisions is not None else [DISPOSITION, ACTION_DECISION])), section("ACTION", {"execution_state": state}),
+                         section("VERIFICATION", {"verdict": verdict})]}
 
 
 def recon01(kinds: list[str] | None = None, outcome: str = "ALLOW", corr: str = "corr_clean", tenant: str = "ten_alpha") -> Json:
@@ -105,7 +118,7 @@ def wrap(kind: str, value: Any) -> Any:
 
 def art(**over: Any) -> Json:
     base: Json = {"check_runs": check_runs(), "leak_scan": LEAK_OK, "probes": probes(), "reconstructions": recons(), "mock_case_writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0},
-                  "correlations": {**{c: corr_of(c) for c in SIX}, **CORRELATIONS}, "run_stamp": dict(STAMP)}
+                  "correlations": {**{c: corr_of(c) for c in SIX}, **CORRELATIONS}, "run_stamp": dict(STAMP), "artifact_files": FILES_OK, "scan_inventory": FILES_OK}
     base.update(over)
     base["reconstructions"] = wrap("cases", base["reconstructions"])
     base["mock_case_writes"] = wrap("writes", base["mock_case_writes"])
@@ -364,7 +377,7 @@ class ArtifactRows(unittest.TestCase):
             ("no probe line", STAMP_LINE + "leakscan OK: scanned 12 files, 340 lines\n"), ("no clean line", STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\n"),
             ("a kind missing", LEAK_OK.replace(", bearer_token", "")), ("a finding", LEAK_OK + "LEAK SCAN FAILED: findings in the artifacts\n"),
             ("a failed scan", LEAK_OK + "leakscan FAIL: a.log:3: jwt (length 40)\n"), ("not run", LEAK_OK + "NOT RUN: the scan itself failed or looked at nothing (exit 2)\n"),
-            ("refused", LEAK_OK + "refused: the scanner printed the canary\n"), ("zero files", LEAK_OK.replace("12 files", "0 files")), ("zero lines", LEAK_OK.replace("340 lines", "0 lines")),
+            ("refused", LEAK_OK + "refused: the scanner printed the canary\n"), ("zero files", LEAK_OK.replace("10 files", "0 files")), ("zero lines", LEAK_OK.replace("340 lines", "0 lines")),
             ("empty", ""), ("not text", None), ("a number", 7), ("only the stamp", STAMP_LINE)]
         for name, text in cases:
             self.assertIn("**NOT MET**", row(make(artifacts=art(leak_scan=text)), 8), name)
@@ -635,6 +648,207 @@ class Stamps(unittest.TestCase):
         text = make(i)
         for n in (2, 8, 9):
             self.assertIn("**NOT MET**", row(text, n), n)
+
+
+class DispositionOrder(unittest.TestCase):
+    """A503 (docs#222; PERD 23.1, REQ-TRU-010): an ESCALATE disposition is its own Trust decision, recorded first (no steps, no grant); each escalation write step is its own action decision that
+    references it. The expected Record events of US-06 therefore start with the disposition decision. The reference must be SHOWN in the reconstruction: a reconstruction that does not carry
+    `disposition_decision_id` cannot meet row 2 (C1 confirms the contract carries it)."""
+
+    def problem(self, **kw: Any) -> str:
+        return row(make(artifacts=art(reconstructions={"BEN-TMO-0001": {ph: recon06(**kw) for ph in ("initial", "after_recovery", "after_replay")}, "BEN-CLEAN-0001": {"initial": recon01()}})), 2)
+
+    def test_the_disposition_first_then_the_action_decision_that_references_it_is_met(self) -> None:
+        self.assertIn("**MET**", self.problem())
+
+    def test_a_first_decision_that_is_not_the_escalate_disposition_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[{"decision_outcome": "ALLOW", "decision_id": "dec_1"}, ACTION_DECISION]))
+
+    def test_the_action_decisions_before_the_disposition_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[ACTION_DECISION, DISPOSITION]))
+
+    def test_no_action_decision_after_the_disposition_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION], kinds=[k for k in US06_EVENTS if k != "DECISION_MADE"] + ["DECISION_MADE"]))
+        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION]))
+
+    def test_an_action_decision_that_does_not_reference_the_disposition_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, {"decision_outcome": "ALLOW", "decision_id": "dec_2"}]))
+        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, {**ACTION_DECISION, "disposition_decision_id": "dec_9"}]))
+        self.assertIn("**NOT MET**", self.problem(decisions=[DISPOSITION, ACTION_DECISION, {"decision_outcome": "ALLOW", "decision_id": "dec_3"}]))
+
+    def test_a_disposition_without_an_id_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.problem(decisions=[{"decision_outcome": "ESCALATE"}, {**ACTION_DECISION, "disposition_decision_id": ""}]))
+
+    def test_the_decision_events_must_precede_the_grant(self) -> None:
+        late = ["DECISION_MADE", "GRANT_ISSUED", "DECISION_MADE", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "VERIFICATION_READ", "VERDICT"]
+        self.assertIn("**NOT MET**", self.problem(kinds=late))
+
+    def test_a_missing_disposition_in_a_later_phase_is_caught_in_that_phase(self) -> None:
+        phases = {"initial": recon06(), "after_recovery": recon06(), "after_replay": recon06(decisions=[ACTION_DECISION])}
+        self.assertIn("**NOT MET**", row(make(artifacts=art(reconstructions={"BEN-TMO-0001": phases, "BEN-CLEAN-0001": {"initial": recon01()}})), 2))
+
+
+class RereadNotReplay(unittest.TestCase):
+    """A476 (rulings of 20 Nov): `after_replay` is a SECOND READ of the same audit-only route, a re-read and not a replay; its document must equal the first read's, and the package never claims deterministic replay (INV-21) from this evidence."""
+
+    def test_a_second_read_that_differs_from_the_first_is_not_met_even_with_equal_counts(self) -> None:
+        changed = recon06()
+        changed["sections"][0]["items"][0]["facts"] = {"decision_outcome": "ALLOW", "reason_codes": ["X"]}
+        phases = {"initial": recon06(), "after_recovery": recon06(), "after_replay": changed}
+        text = make(artifacts=art(reconstructions={"BEN-TMO-0001": phases, "BEN-CLEAN-0001": {"initial": recon01()}}))
+        self.assertIn("**NOT MET**", row(text, 2))
+        self.assertIn("re-read", row(text, 2))
+
+    def test_key_order_is_not_a_difference(self) -> None:
+        reordered = {k: recon06()[k] for k in reversed(list(recon06()))}
+        phases = {"initial": recon06(), "after_recovery": recon06(), "after_replay": reordered}
+        self.assertIn("**MET**", row(make(artifacts=art(reconstructions={"BEN-TMO-0001": phases, "BEN-CLEAN-0001": {"initial": recon01()}})), 2))
+
+    def test_the_package_text_says_after_replay_means_a_re_read_and_claims_no_deterministic_replay(self) -> None:
+        text = make()
+        line = next(x for x in text.splitlines() if "after_replay" in x)
+        self.assertIn("re-read", line)
+        self.assertIn("not a replay", line)
+        self.assertIn("INV-21", line)
+        self.assertIn("not claimed", line)
+
+
+class RowTwelve(unittest.TestCase):
+    """Row 12 (No secret or key in any artifact or summary) is computed from the run's artifact file list, the scanner's own stamped inventory of the files it scanned, and the leak scan, not attested:
+    the list is stamped, no listed file is named like a secret or a key, the leak scan is clean, and the uploaded set and the scanned set are the SAME set of names (Codex P2 on #875: a count
+    cannot tell a scanned file from an unscanned one)."""
+
+    def row12(self, **over: Any) -> str:
+        """A test of one rule is never failed by another: the inventory follows the list unless the test gives its own, and the scan's file count follows the inventory."""
+        files = over.get("artifact_files", FILES_OK)
+        inventory = over.setdefault("scan_inventory", files)
+        if "leak_scan" not in over and isinstance(inventory, str):
+            n = max(inventory.count("\n") - 1, 1)
+            over["leak_scan"] = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned {n} files, 340 lines\n"
+        return row(make(artifacts=art(**over)), 12)
+
+    def test_a_stamped_list_of_plain_files_and_a_clean_scan_that_covered_them_is_met(self) -> None:
+        self.assertIn("**MET**", self.row12())
+
+    def test_no_file_list_is_not_met(self) -> None:
+        base = art()
+        del base["artifact_files"]
+        self.assertIn("**NOT MET**", row(make(artifacts=base), 12))
+        for text in ("", "\n", STAMP_LINE, 7, None):
+            self.assertIn("**NOT MET**", self.row12(artifact_files=text), repr(text))
+
+    def test_a_list_for_another_dispatch_or_run_or_without_a_stamp_line_is_not_met(self) -> None:
+        for first in (f"stamp: {'b' * 40} {RUN}\n", f"stamp: {SHA} other-run\n", "requests.jsonl\n"):
+            self.assertIn("**NOT MET**", self.row12(artifact_files=first + "requests.jsonl\n"), first)
+
+    def test_a_file_named_like_a_secret_or_a_key_is_not_met(self) -> None:
+        for name in ("idp.key", "server.pem", "id_ed25519", "bundle.p12", ".env", "tokens/usr_synth009", "credentials.json", "audit.token", "app-secret.txt", "dir/private.key", "key.pfx"):
+            self.assertIn("**NOT MET**", self.row12(artifact_files=FILES_OK + name + "\n"), name)
+
+    def test_an_absolute_or_escaping_path_is_not_met(self) -> None:
+        for name in ("/etc/hosts", "../outside.txt", "a/../../b.txt", "C:/x.txt"):
+            self.assertIn("**NOT MET**", self.row12(artifact_files=FILES_OK + name + "\n"), name)
+
+    def test_the_uploaded_set_and_the_scanned_set_must_be_the_same_set(self) -> None:
+        # Codex P2 on #875: a scan of 13 files said OK for 12 listed names, though one listed name was never scanned. The inventory is the scanner's own list of what it read.
+        names = FILES_OK.split("\n")[1:-1]
+        unscanned = self.row12(artifact_files=FILES_OK + "extra-upload.json\n", scan_inventory=FILES_OK, leak_scan=LEAK_BIG)
+        self.assertIn("**NOT MET**", unscanned)
+        self.assertIn("extra-upload.json", unscanned, "the file uploaded but not scanned is named")
+        uploaded_less = self.row12(artifact_files=STAMP_LINE + "\n".join(names[:-1]) + "\n", scan_inventory=FILES_OK, leak_scan=LEAK_BIG)
+        self.assertIn("**NOT MET**", uploaded_less)
+        self.assertIn(names[-1], uploaded_less, "the file scanned but not uploaded is named too")
+        same_count_other_name = STAMP_LINE + "\n".join(names[:-1] + ["other.json"]) + "\n"
+        self.assertIn("**NOT MET**", self.row12(artifact_files=FILES_OK, scan_inventory=same_count_other_name))
+
+    def test_the_main_artifact_never_lists_the_scan_outputs_a586(self) -> None:
+        # A586: the scan output, the inventory and the file list are the SECOND artifact; the main artifact is exactly the scanned files. The fixture follows the ruling, and a list that names
+        # one of the three is not met (it is uploaded but never scanned, because the scan cannot read what it has not yet written). The package itself is rendered by BO after the run, so it is not in the run's upload either.
+        names = FILES_OK.split("\n")[1:-1]
+        for scan_output in ("leak-scan.txt", "scan-inventory.txt", "artifact-files.txt", "G1-EVIDENCE-PACKAGE.md"):
+            self.assertNotIn(scan_output, names)
+            listed = FILES_OK + scan_output + "\n"
+            result = self.row12(artifact_files=listed, scan_inventory=FILES_OK, leak_scan=LEAK_BIG)
+            self.assertIn("**NOT MET**", result, scan_output)
+            self.assertIn(scan_output, result, scan_output)
+
+    def test_the_order_of_the_names_does_not_matter_but_the_set_does(self) -> None:
+        names = FILES_OK.split("\n")[1:-1]
+        shuffled = STAMP_LINE + "\n".join(reversed(names)) + "\n"
+        self.assertIn("**MET**", self.row12(artifact_files=FILES_OK, scan_inventory=shuffled))
+
+    def test_no_inventory_or_an_unstamped_or_foreign_one_is_not_met(self) -> None:
+        base = art()
+        del base["scan_inventory"]
+        self.assertIn("**NOT MET**", row(make(artifacts=base), 12))
+        for bad in ("", "\n", STAMP_LINE, 7, None, "\n".join(FILES_OK.split("\n")[1:]), f"stamp: {'b' * 40} {RUN}\n" + "\n".join(FILES_OK.split("\n")[1:]), STAMP_LINE + FILES_OK.split("\n", 1)[1] + "\n"):
+            self.assertIn("**NOT MET**", self.row12(scan_inventory=bad, leak_scan=LEAK_BIG), repr(bad))
+
+    def test_the_scans_own_file_count_must_equal_the_inventory(self) -> None:
+        listed = FILES_OK.count("\n") - 1
+        for n in (listed - 1, listed + 1):
+            scan = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned {n} files, 340 lines\n"
+            self.assertIn("**NOT MET**", self.row12(leak_scan=scan), n)
+        scan = STAMP_LINE + f"probe: every planted kind was found ({KINDS}): the scanner can see\nleakscan OK: scanned {listed} files, 340 lines\n"
+        self.assertIn("**MET**", self.row12(leak_scan=scan))
+
+    def test_a_failing_leak_scan_is_not_met_for_row_12_too(self) -> None:
+        self.assertIn("**NOT MET**", self.row12(leak_scan=STAMP_LINE + "leakscan FAIL: 1 finding\n"))
+        self.assertIn("**NOT MET**", self.row12(leak_scan=LEAK_BIG + "leakscan FAIL: 1 finding\n"))  # a failure line beside an OK line is still a failure
+
+    def test_a_list_with_a_blank_or_repeated_line_is_not_met(self) -> None:
+        self.assertIn("**NOT MET**", self.row12(artifact_files=FILES_OK + "\nextra.txt\n"))
+        self.assertIn("**NOT MET**", self.row12(artifact_files=FILES_OK + "requests.jsonl\n"))
+
+    def test_the_row_no_longer_takes_an_attested_link(self) -> None:
+        i = inputs()
+        i["rows"] = {**i["rows"], "12": {"link": "https://x.example/1", "read_by_bo": True}}
+        base = art()
+        del base["artifact_files"]
+        self.assertIn("**NOT MET**", row(make(i, artifacts=base), 12))
+
+
+class StampAcrossArtifacts(unittest.TestCase):
+    """A517 (#717): the dispatch SHA and the run id are compared ACROSS the artifacts, not only each against the inputs: the reconstructions, the mock-case write counts, the probe results, the run's stamp
+    file, the leak-scan output and the artifact file list must all carry one and the same stamp, or the package says which differ."""
+
+    OTHER = {"sha": "b" * 40, "run_id": RUN}
+
+    def line(self, text: str) -> str:
+        return next(x for x in text.splitlines() if x.startswith("Run stamp across artifacts"))
+
+    def test_one_stamp_on_all_seven_artifacts_agrees(self) -> None:
+        text = make()
+        self.assertIn("AGREE", self.line(text))
+        self.assertNotIn("DISAGREE", self.line(text))
+        self.assertIn("G1: MET", text)
+
+    def test_each_artifact_with_another_stamp_is_named_and_the_package_is_not_met(self) -> None:
+        other_line = f"stamp: {'b' * 40} {RUN}\n"
+        cases: dict[str, Json] = {"reconstructions": {"reconstructions": {"stamp": self.OTHER, "cases": recons()}},
+                 "mock_case_writes": {"mock_case_writes": {"stamp": self.OTHER, "writes": {"BEN-TMO-0001": 1, "BEN-CLEAN-0001": 0}}},
+                 "probes": {"probes": {**probes(), "stamp": self.OTHER}},
+                 "run_stamp": {"run_stamp": self.OTHER},
+                 "leak_scan": {"leak_scan": other_line + LEAK_OK.split("\n", 1)[1]},
+                 "artifact_files": {"artifact_files": other_line + FILES_OK.split("\n", 1)[1]},
+                 "scan_inventory": {"scan_inventory": other_line + FILES_OK.split("\n", 1)[1]}}
+        for name, over in cases.items():
+            text = make(artifacts=art(**over))
+            self.assertIn("DISAGREE", self.line(text), name)
+            self.assertIn(name, self.line(text), name)
+            self.assertIn("G1: NOT MET", text, name)
+
+    def test_an_artifact_with_no_stamp_is_named_too(self) -> None:
+        base = art()
+        del base["artifact_files"]
+        text = make(artifacts=base)
+        self.assertIn("DISAGREE", self.line(text))
+        self.assertIn("artifact_files", self.line(text))
+
+    def test_the_stamp_is_compared_to_the_inputs_as_well(self) -> None:
+        i = inputs()
+        i["run_id"] = "another-run"
+        self.assertIn("DISAGREE", self.line(make(i)))
 
 
 class Whole(unittest.TestCase):

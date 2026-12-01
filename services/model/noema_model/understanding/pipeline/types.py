@@ -7,13 +7,15 @@ generated contract types (CON-03). Each is a function the caller supplies; none 
 """
 
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from fractions import Fraction
+from types import MappingProxyType
 from typing import Protocol
 
 from noema_model.harness import CallRecord
+from noema_model.platform.config import ConfigError
 from noema_model.understanding.pipeline.catalogue import NodeCatalogue
 from noema_model.understanding.resolution import (
     Candidate,
@@ -29,6 +31,18 @@ class ScreenStage(StrEnum):
 
     UTTERANCE = "UTTERANCE"
     CANDIDATES = "CANDIDATES"
+
+
+class InputInvalidReason(StrEnum):
+    """Why a request was refused as invalid input (UND-16, run #6). A closed set, internal to the model service: it is never part of an answer, which stays `INPUT_INVALID` for every one of them (AGENT-13).
+    It names a class and never carries a piece of the request."""
+
+    NOT_FINAL_TRANSCRIPT = "NOT_FINAL_TRANSCRIPT"  # REQ-INP-001
+    CANDIDATE_REQUEST_INVALID = "CANDIDATE_REQUEST_INVALID"  # the Evidence API refused the query as invalid
+    UNKNOWN_PACK = "UNKNOWN_PACK"
+    NOT_TEXT_CHANNEL = "NOT_TEXT_CHANNEL"
+    BAD_RECEIVED_AT = "BAD_RECEIVED_AT"
+    IDENTITY_INVALID = "IDENTITY_INVALID"
 
 
 class Outcome(StrEnum):
@@ -64,6 +78,14 @@ class PipelineConfig:
     out_of_scope_flag: str
     native_yes_threshold: Fraction | None
     state_flags: Mapping[ResolutionState, str]
+    slot_gates: Mapping[str, int] = MappingProxyType({})
+    """UND-18 (A603): slot name to the threshold, in integer basis points, at which a gate's yes counts. Pack data; empty when the pack gates nothing."""
+
+    def __post_init__(self) -> None:
+        """A gate is keyed by the slot's name, so the name must belong to one node: the same optional slot name in a second node would silently receive this gate and its question (review P2 of noema#932)."""
+        for name in self.slot_gates:
+            if sum(1 for node in self.catalogue.nodes.values() if any(s.name == name for s in node.slots)) > 1:
+                raise ConfigError(f"slot_gates: the slot {name} is declared by more than one node; a gate belongs to one")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +111,16 @@ class MentionProposal:
 
 
 @dataclass(frozen=True, slots=True)
+class GateRecord:
+    """What one gate decided, for the benchmark's job log (A772, A602): the answer the model selected (yes, no, or None when the reply carried none), the probability of yes in whole basis points (None when
+    it was missing or malformed) and the pack's threshold in whole basis points. Numbers and a flag only: never a word of the request (AGENT-13)."""
+
+    answered_yes: bool | None
+    yes_bp: int | None
+    threshold_bp: int
+
+
+@dataclass(frozen=True, slots=True)
 class Proposal:
     """What the models proposed. Every field is untrusted until the gate, the lexicon and Trust have judged it."""
 
@@ -99,6 +131,7 @@ class Proposal:
     locale: str | None
     code_switching: bool | None
     probabilities: Mapping[str, Mapping[str, float]]
+    gates: Mapping[str, GateRecord] = field(default_factory=dict)  # by slot name, for every gated slot of the node (A772)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,3 +195,4 @@ class PipelineResult:
     injection_signals: Mapping[str, bool]
     calls: tuple[CallRecord, ...]
     screen_not_run: tuple[ScreenStage, ...] = ()
+    input_invalid: InputInvalidReason | None = None

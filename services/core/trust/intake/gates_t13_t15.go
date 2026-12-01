@@ -5,6 +5,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -22,6 +23,7 @@ var (
 	decisionIDRe = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
 	grantIDRe    = regexp.MustCompile(`\Agrt_[0-9A-Za-z]{2,32}\z`)
 	requestIDRe  = regexp.MustCompile(`\Acfr_[0-9A-Za-z]{2,32}\z`)
+	turnIDRe     = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn (A581): a lower-case UUID
 	// requirementRe is the contract's ApproverRequirement (enums.v1.json): SELF, MAKER_CHECKER or ROLE:<role>.
 	requirementRe = regexp.MustCompile(`\A(?:SELF|MAKER_CHECKER|ROLE:[a-z][a-z0-9_]*)\z`)
 	// bindingValueRe is the character set a bound value may hold (trust/confirm refuses any other when it hashes the binding); the intake checks it first so that a value the
@@ -56,9 +58,8 @@ func (e *evaluation) withBasis(d decide.Decision) (decide.Decision, error) {
 
 // t13: the trust profile's approver confirmation. Not required: continue. Required and resolved (a valid ACCEPT that the confirmation store turned into this fresh evaluation,
 // INV-25): continue, and the grant will follow its event. Required and not resolved (Pending): the CONFIRM, recorded before it is returned (EC-E16), with the confirmation request
-// created in the same Record call when none is open. Any other answer is not an answer: that includes Declined, which ends in UNKNOWN like a status Trust does not know. The order
-// is that Declined becomes REJECT DECLINED_BY_APPROVER, but PERD 23.3 gives T13 the terminal result CONFIRM only, and trust/decide refuses any other outcome from T13: that is a
-// stop condition awaiting the Architect (status/TRU-07-confirm-t13.md), and UNKNOWN is the safer reading meanwhile.
+// created in the same Record call when none is open. Declined is the REJECT DECLINED_BY_APPROVER (t13Declined: recorded first, with no
+// steps and no grant, naming the request it rests on, A542); any other answer is not an answer and ends in UNKNOWN like a status Trust does not know.
 func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 	if e.intent == nil {
 		return decide.FailStep(errNoIntent)
@@ -96,7 +97,7 @@ func (e *evaluation) t13(ctx context.Context) decide.StepResult {
 // was answered; it never carries a new one), nothing is planned, and no grant exists for a refusal (INV-03). If the Recorder fails, nothing else happens and the evaluation ends in
 // UNKNOWN, never in a REJECT the caller could take as recorded.
 func (e *evaluation) t13Declined(ctx context.Context, c Confirmation) decide.StepResult {
-	if c.NewRequest != nil || c.RequestID != "" && !requestIDRe.MatchString(c.RequestID) {
+	if c.NewRequest != nil || !requestIDRe.MatchString(c.RequestID) { // A542: a decline names the request it rests on, as the Given answer does
 		return decide.FailStep(errAnswer)
 	}
 	reason, err := decide.Core("DECLINED_BY_APPROVER")
@@ -252,13 +253,73 @@ func (e *evaluation) t14(ctx context.Context) decide.StepResult {
 	return decide.Continue()
 }
 
+// planRequest is what Trust asks the Planner for: the intent, what T3 learned and, for a continuation, the one capability to plan with the facts and the evidence packet the
+// caller gave. The policy params are T11's, copied, for every capability it asked the policy about.
+func (e *evaluation) planRequest() PlanRequest {
+	a := e.intent
+	r := PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash, IntentNode: a.IntentNode,
+		WriteRequired: e.late.needsWrite}
+	if len(e.policyParams) > 0 {
+		r.PolicyParams = make(map[string]map[string]string, len(e.policyParams))
+		for id, p := range e.policyParams {
+			r.PolicyParams[id] = cloneStrings(p)
+		}
+	}
+	switch {
+	case e.step != nil:
+		r.Capabilities, r.Facts, r.EvidencePacket = []string{e.step.capabilityID}, cloneStrings(e.step.facts), e.step.packet
+	case e.firstRead:
+		// A511: a first evaluation of a write names the capabilities Trust itself says may be planned now. firstCapabilities has already refused an empty set, so a list that is
+		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
+		r.Capabilities = append([]string(nil), e.first...)
+	}
+	return r
+}
+
+// firstCapabilities reads, once per evaluation, the capabilities a first evaluation of a write may plan (A511): the authorized set (the intent's and the tenant's policy, T4 and T11)
+// intersected with what the Runnable port says may run now on the intent node's graph, sorted, without repeats. ok is false for an empty intersection: nothing authorized is runnable,
+// which is a plan that is not one (PLAN_INVALID), and the Planner is never asked with an empty list, which would mean "the first steps as before". An error from either port is
+// an error, never an empty set and never all. T12 asks it first (noRunnable, A531), so the empty set ends there as ESCALATE or UNKNOWN; the PLAN_INVALID below is the backstop for a
+// request that reaches T14 with an empty set. No port, a continuation (which has its own set) and a read (no write step) ask nothing and leave the request as it was.
+func (e *evaluation) firstCapabilities(ctx context.Context) (ok bool, err error) {
+	if e.step != nil || !e.late.needsWrite || e.svc.Runnable == nil {
+		return true, nil
+	}
+	if e.firstRead {
+		return len(e.first) > 0, nil
+	}
+	authorized, err := e.authorizedCapabilities(ctx)
+	if err != nil {
+		return false, err
+	}
+	a := e.intent
+	// A first evaluation has no verified result to carry, so the query's EvidencePacket stays empty here (A694); it is never defaulted.
+	ids, err := e.svc.Runnable.Runnable(ctx, RunnableQuery{TenantID: a.TenantID, IntentID: a.IntentID, IntentVersion: a.Version, IntentNode: a.IntentNode, SnapshotID: e.snapshotID})
+	if err != nil {
+		return false, err
+	}
+	var both []string
+	for _, id := range ids {
+		if slices.Contains(authorized, id) && !slices.Contains(both, id) {
+			both = append(both, id)
+		}
+	}
+	sort.Strings(both)
+	e.first, e.firstRead = both, true
+	return len(both) > 0, nil
+}
+
 // validPlan asks the Planner for the plan of the admitted intent and validates it: the Planner must not call it invalid, it must be well formed, and every step must agree with what
 // the earlier steps found (planAgrees). T14 and T13 (which needs the plan to bind a new confirmation request) use this one function. ok is false for a plan that is not valid
 // (PLAN_INVALID); an error is a dependency that failed, never a pass.
 func (e *evaluation) validPlan(ctx context.Context) (p Plan, ok bool, err error) {
-	a := e.intent
-	p, err = e.svc.Ports.Planner.Plan(ctx, PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
-		IntentNode: a.IntentNode, WriteRequired: e.late.needsWrite})
+	switch asked, err := e.firstCapabilities(ctx); {
+	case err != nil:
+		return Plan{}, false, err
+	case !asked:
+		return Plan{}, false, nil
+	}
+	p, err = e.svc.Ports.Planner.Plan(ctx, e.planRequest())
 	switch {
 	case errors.Is(err, ErrPlanInvalid):
 		return Plan{}, false, nil
@@ -299,6 +360,9 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 	authorized, err := e.authorizedCapabilities(ctx)
 	if err != nil {
 		return false, err
+	}
+	if e.step != nil && (len(p.Steps) != 1 || p.Steps[0].CapabilityID != e.step.capabilityID) {
+		return false, nil // a continuation is one step with one grant (A335)
 	}
 	for _, s := range p.Steps {
 		c, err := e.svc.Ports.Capabilities.Check(ctx, s.CapabilityID, e.req.Session.Role)
@@ -370,7 +434,8 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	}
 	res, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
-		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence})
+		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
+		DispositionDecisionID: e.recordedDisposition(steps)})
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -386,4 +451,106 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	}
 	e.late.recorded = RecordResult{DecisionID: res.DecisionID, GrantIDs: append([]string(nil), res.GrantIDs...)}
 	return decide.Stop(d)
+}
+
+// recordedDisposition is the disposition the Decision Record names (A562, REQ-TRU-010): the one the continuation follows, and only when a step of the decision is in the pack's escalation plan.
+// A read, a step outside the set, or a service with no escalation set names none (fail closed).
+func (e *evaluation) recordedDisposition(steps []RecordStep) string {
+	d := e.disposition()
+	if d == "" || e.svc.Escalation == nil {
+		return ""
+	}
+	for _, s := range steps {
+		if e.svc.Escalation.Contains(s.CapabilityID) {
+			return d
+		}
+	}
+	return ""
+}
+
+// disposition is the ESCALATE decision a continuation follows, as the caller named it (A534); empty for a first evaluation and for a continuation that names none.
+func (e *evaluation) disposition() string {
+	if e.step == nil {
+		return ""
+	}
+	return e.step.disposition
+}
+
+// recordEscalate records the ESCALATE that the evaluation has ACCEPTED, through the Recorder, before it is returned (A534, interim, relayed; EC-E16, INV-25): the decision with the evaluated
+// basis, no step, no plan, no confirmation request, no grant. It runs in run, after EvaluateBound, so the decision is the one that is returned: an ESCALATE that Evaluate turned into UNKNOWN
+// (the step may not end in ESCALATE, the context ended, the intent version differs) never reaches it, and the Record holds nothing for it (Codex and C2 on noema#903). When the Record fails,
+// when the context has ended since, or when the Recorder answers what a decision with no step cannot be (no or malformed decision ID, a grant, a request), the result is UNKNOWN
+// INTERNAL_ERROR, never an ESCALATE nobody recorded. The decision ID of the record is the result's.
+func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
+	failed := func() (decide.Decision, []decide.TraceEntry) {
+		if n := len(trace); n > 0 {
+			trace[n-1].Result = decide.StepFailed
+		}
+		return decide.InternalError(e.version), trace
+	}
+	if e.intent == nil || ctx.Err() != nil {
+		return failed()
+	}
+	d, err := e.withBasis(d)
+	if err != nil {
+		return failed()
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return failed()
+	}
+	a := e.intent
+	req := RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest}
+	if !d.HasCompleteBasis() {
+		// A663, A581, A590 (interim, relayed): an ESCALATE reached before the evidence and the policy were evaluated is recorded with its basis null, keyed by the turn. A request that names no
+		// well-formed turn cannot be keyed, so nothing is recorded and the evaluation ends in UNKNOWN INTERNAL_ERROR (A578), never an ESCALATE nobody recorded.
+		if !turnIDRe.MatchString(e.req.TurnID) {
+			return failed()
+		}
+		req.TurnID = e.req.TurnID
+	}
+	rec, err := e.svc.Ports.Recorder.Record(ctx, req)
+	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
+		return failed()
+	}
+	e.late.recorded = RecordResult{DecisionID: rec.DecisionID}
+	return d, trace
+}
+
+// recordRefusal records a refusal at T1 to T9 (A680, interim, relayed; A574, A581, A590; EC-E16, INV-25): a REJECT whose basis is incomplete, because the evidence and the policy were not
+// evaluated, is recorded through the Recorder before it is returned, in the null-basis form keyed by the turn of the request and the verified principal, with no step and no grant. It runs in
+// run, after EvaluateBound, so the decision is the one that is returned. A refusal that needs no record is returned as it is: one with a complete basis (T11; its basis is the policy's), one the
+// intake cannot key (no admitted intent, or a request that names no well-formed turn: the evaluation refuses as it always did and records nothing), and the declined approval of T13, which
+// recorded itself. When the Record fails, when the context has ended since, or when the Recorder answers what a refusal cannot be (no or malformed decision ID, a grant, a request), the
+// result is UNKNOWN INTERNAL_ERROR, never a REJECT the Record does not hold.
+func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
+	if e.intent == nil || d.HasCompleteBasis() || !turnIDRe.MatchString(e.req.TurnID) {
+		return d, trace
+	}
+	failed := func() (decide.Decision, []decide.TraceEntry) {
+		if n := len(trace); n > 0 {
+			trace[n-1].Result = decide.StepFailed
+		}
+		return decide.InternalError(e.version), trace
+	}
+	if ctx.Err() != nil {
+		return failed()
+	}
+	d, err := e.withBasis(d)
+	if err != nil {
+		return failed()
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return failed()
+	}
+	a := e.intent
+	rec, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, TurnID: e.req.TurnID})
+	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
+		return failed()
+	}
+	e.late.recorded = RecordResult{DecisionID: rec.DecisionID}
+	return d, trace
 }

@@ -21,6 +21,7 @@ from noema_model.understanding.pipeline.types import (
     CandidateSource,
     CandidateSourceError,
     Gate,
+    InputInvalidReason,
     MentionProposal,
     Normalise,
     NormalisedSlots,
@@ -43,10 +44,11 @@ def _stopped(
     outcome: Outcome, calls: list[CallRecord], flags: tuple[str, ...] = (), errors: tuple[str, ...] = (),
     proposal: Proposal | None = None, normalised: NormalisedSlots | None = None,
     signals: Mapping[str, bool] | None = None, screen_not_run: tuple[ScreenStage, ...] = (),
+    input_invalid: InputInvalidReason | None = None,
 ) -> PipelineResult:
     return PipelineResult(
         outcome=outcome, proposal=proposal, normalised=normalised, ambiguity_flags=flags, gate_errors=errors,
-        query=None, resolution=None, injection_signals=signals or {}, calls=tuple(calls), screen_not_run=screen_not_run,
+        query=None, resolution=None, injection_signals=signals or {}, calls=tuple(calls), screen_not_run=screen_not_run, input_invalid=input_invalid,
     )
 
 
@@ -90,7 +92,7 @@ async def run_pipeline(
     gate: Gate,
 ) -> PipelineResult:
     if inp.channel == "voice" and not inp.transcript_is_final:
-        return _stopped(Outcome.REJECTED_AT_GATE, [], errors=(GATE_INPUT_INVALID,))  # REQ-INP-001: only final transcripts
+        return _stopped(Outcome.REJECTED_AT_GATE, [], errors=(GATE_INPUT_INVALID,), input_invalid=InputInvalidReason.NOT_FINAL_TRANSCRIPT)  # REQ-INP-001: only final transcripts
     calls: list[CallRecord] = []
 
     # 1. The node.
@@ -108,7 +110,8 @@ async def run_pipeline(
     # 2. The independent steps, together. A rejection in any of them stops the turn, the screening included (A372): a screen that
     # did not run leaves no signal, and no signal must never read as 'screened and clean'.
     gathered = await asyncio.gather(
-        steps.enumerated_slots(harness, config.catalogue, node, inp),
+        steps.enumerated_slots(harness, config.catalogue, node, inp, config.slot_gates),
+        steps.gate_slots(harness, node, inp, config.slot_gates),
         steps.propose_flags(harness, config.proposable_flags, inp, config.native_yes_threshold),
         steps.detect_locale(harness, config.locales, inp),
         steps.slot_mentions(harness, node, inp),
@@ -128,9 +131,22 @@ async def run_pipeline(
         # A437: the utterance screen is the last of the five steps; if it is among the refusals it is named, whatever else was refused (the turn keeps the first refusal's code).
         not_run = (ScreenStage.UTTERANCE,) if isinstance(gathered[-1], HarnessRejection) else ()
         return _stopped(Outcome.REJECTED_AT_GATE, calls, errors=(rejections[0].code,), screen_not_run=not_run)
-    (slot_values, slot_probs, c_slots), (flags, flag_probs, c_flags), (locale, switching, locale_probs, c_locale), (
+    (slot_values, slot_probs, c_slots), (gate_passed, gate_probs, gate_records, c_gate), (flags, flag_probs, c_flags), (locale, switching, locale_probs, c_locale), (
         mentions, c_mentions), (signals, c_screen) = gathered  # type: ignore[misc]
-    calls.extend(c for c in (c_slots, c_flags, c_locale, c_mentions, c_screen) if c is not None)
+    calls.extend(c for c in (c_slots, c_gate, c_flags, c_locale, c_mentions, c_screen) if c is not None)
+    slot_values, slot_probs = dict(slot_values), {**slot_probs, **gate_probs}
+
+    # 2b. Stage 2 of a gated slot (UND-18, A603): the pick, only for the gates that passed, with no abstention. A slot whose gate did not pass is absent: doubt abstains.
+    for slot in steps.gated_slots(node, config.slot_gates):
+        slot_values[slot.name] = None
+    if gate_passed:
+        try:
+            picked, pick_probs, pick_calls = await steps.pick_gated(harness, config.catalogue, node, inp, gate_passed)
+        except HarnessRejection as rejection:
+            return _rejected(rejection, calls)
+        calls.extend(pick_calls)
+        slot_values.update(picked)
+        slot_probs.update(pick_probs)
 
     raised = set(flags)
     if steps.required_reference_gaps(node, slot_values):
@@ -144,6 +160,7 @@ async def run_pipeline(
         locale=locale,
         code_switching=switching,
         probabilities=probabilities,
+        gates=dict(gate_records),
     )
 
     # 3. The deterministic lexicon, then the gate.
@@ -159,10 +176,9 @@ async def run_pipeline(
         return PipelineResult(Outcome.PROPOSED, proposal, normalised, proposal.ambiguity_flags, (), None, None, signals, tuple(calls))
     query = build_query(inp, normalised, search.resource_kind, config)
     if query.time_window is None:
-        # The read contract requires a time window (REQ-CTX-006), so a request with none is invalid input: it is refused at
-        # the gate and nothing is read. NO_TRANSACTION_MATCH (REQ-AMB-002) is for a search that ran and came back empty.
-        return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_INPUT_INVALID,),
-                        proposal=proposal, normalised=normalised, signals=signals)
+        # A535 (interim): no default window and no refusal (AGENT-16). The Evidence read needs a window (REQ-CTX-006), so with none nothing is read and there is no resolution; the
+        # proposal carries the resource slot UNRESOLVED and the time slot as the lexicon read it, and Trust asks the customer (CLARIFY). NO_TRANSACTION_MATCH (REQ-AMB-002) stays for a search that ran and came back empty.
+        return PipelineResult(Outcome.PROPOSED, proposal, normalised, proposal.ambiguity_flags, (), None, None, signals, tuple(calls))
     try:
         candidates = await source.fetch(query)
     except CandidateScopeError:
@@ -170,7 +186,7 @@ async def run_pipeline(
                         proposal=proposal, normalised=normalised, signals=signals)
     except CandidateRequestInvalid:
         return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_INPUT_INVALID,),
-                        proposal=proposal, normalised=normalised, signals=signals)
+                        proposal=proposal, normalised=normalised, signals=signals, input_invalid=InputInvalidReason.CANDIDATE_REQUEST_INVALID)
     except CandidateSourceError:
         return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_EVIDENCE_UNAVAILABLE,),
                         proposal=proposal, normalised=normalised, signals=signals)

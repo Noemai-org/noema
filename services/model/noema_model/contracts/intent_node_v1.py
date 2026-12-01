@@ -9,6 +9,22 @@ from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1Semver, CommonV1SlotName, CommonV1Vertical
 
+class IntentNodeV1DisambiguationAttributeOrderItem(ContractModel):
+    """IntentNodeV1DisambiguationAttributeOrderItem Source: intent-node.v1.json#/properties/disambiguation/properties/attribute_order/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    name: CommonV1SlotName
+    question_key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')]
+    label_template: Annotated[str, StringConstraints(min_length=1, max_length=160)]
+
+
+class IntentNodeV1DisambiguationExpectedDirection(StrEnum):
+    """A778 D2 (additive, v1): the direction of the transaction the node's intent is about, when the pack knows it. It is sent on the candidates request and scores the direction feature of the ranking; absent, the feature sc... Source: intent-node.v1.json#/properties/disambiguation/properties/expected_direction"""
+
+    OUTGOING = 'OUTGOING'
+    INCOMING = 'INCOMING'
+
+
 class IntentNodeV1DisambiguationStrategy(StrEnum):
     """IntentNodeV1DisambiguationStrategy Source: intent-node.v1.json#/properties/disambiguation/properties/strategy"""
 
@@ -45,6 +61,10 @@ class IntentNodeV1Disambiguation(ContractModel):
     auto_resolve_margin: Annotated[int | float, Field(ge=0, le=1)]
     max_candidates_before_escalate: Annotated[int, Field(ge=1)]
     matcher_ref: Annotated[str, StringConstraints(pattern='\\A[a-z0-9_]+(/[a-z0-9_]+)*\\.json\\Z')] | None = Field(default=None)
+    options_key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None = Field(default=None)
+    display_template: Annotated[str, StringConstraints(min_length=1, max_length=160)] | None = Field(default=None)
+    attribute_order: Annotated[list[IntentNodeV1DisambiguationAttributeOrderItem], Field(min_length=1, max_length=8)] | None = Field(default=None)
+    expected_direction: IntentNodeV1DisambiguationExpectedDirection | None = Field(default=None)
 
 
 class IntentNodeV1SlotsItem(ContractModel):
@@ -58,6 +78,7 @@ class IntentNodeV1SlotsItem(ContractModel):
     resolution: IntentNodeV1SlotsItemResolution | None = Field(default=None)
     vocabulary: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)] | None = Field(default=None)
     references: IntentNodeV1SlotsItemReferences | None = Field(default=None)
+    question_key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None = Field(default=None)
 
 
 class IntentNodeV1(ContractModel):
@@ -69,15 +90,19 @@ class IntentNodeV1(ContractModel):
     pack_version: CommonV1Semver
     parent: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None = Field(default=None)
     display_name: Annotated[str, StringConstraints(min_length=1)]
+    description: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = Field(default=None)
     slots: list[IntentNodeV1SlotsItem]
     disambiguation: IntentNodeV1Disambiguation | None = Field(default=None)
     lexicon_refs: list[CommonV1PackId] | None = Field(default=None)
     trust_profile: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+\\Z')] | None
     outcome_definitions: list[CommonV1PackId]
     write_when: CommonV1Predicate | None = Field(default=None)
+    subject_slot: CommonV1SlotName | None = Field(default=None)
     examples: list[Annotated[str, StringConstraints(min_length=1)]]
+    action_graph: CommonV1PackId | None = Field(default=None)
 
 
 IntentNodeV1Disambiguation.model_rebuild()
+IntentNodeV1DisambiguationAttributeOrderItem.model_rebuild()
 IntentNodeV1SlotsItem.model_rebuild()
 IntentNodeV1.model_rebuild()

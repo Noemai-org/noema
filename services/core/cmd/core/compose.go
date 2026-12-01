@@ -12,12 +12,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/edge"
+	"github.com/Noemai-org/noema/services/core/edge/events"
 	"github.com/Noemai-org/noema/services/core/edge/session"
 	"github.com/Noemai-org/noema/services/core/inputgateway"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	admissionsport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/admissions"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/platform/redaction"
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -49,6 +53,8 @@ type Components struct {
 	// ServedTenants is every tenant this deployment serves, as the session settings name them (NOEMA_SESSION_TENANTS). It is not a component: the Record reader is checked against
 	// it, and a served tenant with no Record login makes /readyz name "record logins" (A434).
 	ServedTenants []string
+	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
+	TrustLogins map[string]*pgxpool.Pool
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -56,6 +62,17 @@ type Components struct {
 	TrustUnbuilt []string
 	// Confirmations is the confirmation route's ports (POST /v1/confirmations/{confirmation_request_id}, A341, noema#754); the route is mounted only with it.
 	Confirmations *confirmationRouteConfig
+	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
+	Events *events.Handler
+	// Understanding is what buildUnderstanding made, for the later Trust and Evidence wiring (RuleSet, Mapping, PackRef, SealTimeout). It is not a component: Ports.Interpreter is the one
+	// /readyz names. Zero while the Interpreter is not built.
+	Understanding UnderstandingParts
+	// UnderstandingUnbuilt names the Understanding settings that are missing when some are given (A486): /readyz names each after "interpreter" as "interpreter: NAME missing" (fixed text,
+	// no value). Not a component; empty when the Interpreter is built or none of its settings is given.
+	UnderstandingUnbuilt []string
+	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
+	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
+	InjectionFailures *recordFailureCounter
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
@@ -89,6 +106,9 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 			cfg.Logger = c.AccessLog // the one redacted process logger (redactedLog); a route with its own logger keeps it
 		}
 		routes = append(routes, confirmationRoute(cfg))
+	}
+	if c.Events != nil {
+		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesCustomer, Handler: c.Events})
 	}
 	if c.Records != nil {
 		routes = append(routes, edge.Route{
@@ -142,6 +162,7 @@ func missing(c Components, api http.Handler) []string {
 		{"record logins", recordLoginsPresent(c)},
 		{"input gateway", c.Gateway != nil},
 		{"confirmation route", c.Confirmations != nil},
+		{"events route", c.Events != nil},
 	}
 	var names []string
 	for _, p := range parts {
@@ -149,6 +170,11 @@ func missing(c Components, api http.Handler) []string {
 			continue
 		}
 		names = append(names, p.name)
+		if p.name == "interpreter" {
+			for _, n := range c.UnderstandingUnbuilt {
+				names = append(names, "interpreter: "+n+" missing")
+			}
+		}
 		if p.name == "trust" {
 			for _, n := range c.TrustUnbuilt {
 				names = append(names, "trust."+n)
@@ -266,6 +292,35 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		c.Ports.Recorder = recorder
 		c.Investigations = reader
 	}
+	// The Understanding half (A506, A512): built when its settings are complete, a named gap when some are missing (A486), fatal when one that is present is invalid (A469).
+	if und, gap, err := composeUnderstanding(env, clk, recorder, c.Ports.Admissions); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	} else if und.Interpreter != nil {
+		c.Understanding, c.Ports.Interpreter = und, und.Interpreter
+	} else {
+		c.UnderstandingUnbuilt = gap
+	}
+	// A612: a pack whose trust limits are not exactly trust-limits.v3 starts nothing; there is no default.
+	if err := checkPackLimits(env); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	// A704: the injection screen of the payload reader. An absent limit is a named gap, an invalid one stops the process; no Record port is wired here (nil).
+	evRec, closeEvRec, err := buildEvidenceRecorder(ctx, env, clk, ids)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	if closeEvRec != nil {
+		closers = append(closers, closeEvRec)
+	}
+	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
+	if err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
+	c.InjectionFailures = screen.Failures
 	var parts TrustParts
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
@@ -278,11 +333,58 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		case errors.As(err, &unbuilt) && len(unbuilt.Names) > 0:
 			// A named, expected gap (interim, relayed, not yet committed: EL's decision of 20 Nov, with A445): the process starts, Trust is not plugged (the orchestrator's Trust
 			// stays the one that refuses) and /readyz names it. The settings are still checked: an invalid one stops the process whether or not Trust can be plugged yet.
-			if _, _, err := trustSettings(env, records, d.LoadKeys); err != nil {
+			timeout, keys, err := trustSettings(env, records, d.LoadKeys)
+			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			c.TrustUnbuilt = unbuilt.Names
+			if d.WireTrust == nil || d.Pack == nil {
+				break
+			}
+			// The final composition (A643): the Trust inputs and the decisions are built over the ONE verified pack and the ONE set of Trust logins, and what is still missing is named.
+			logins, closeLogins, err := loginPools(ctx, env, EnvTrustDSNDir)
+			if err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			closers = append(closers, closeLogins)
+			c.TrustLogins = logins // the one shared set, kept for recovery's reader (A696)
+			if err := buildConfirmationRoute(env, clk, ids, logins, logger, &c); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			pack, err := d.Pack(env) // the same memoized answer the adapter source got: never a second read of the pack
+			if err != nil && !errors.Is(err, errPackNotConfigured) {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
+			}
+			var verified packload.Pack // the one verified load the pack above was built from, with the files the manifest pins (A722)
+			if d.Verified != nil {
+				if verified, err = d.Verified(env); err != nil && !errors.Is(err, errPackNotConfigured) {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
+				}
+			}
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
+			if err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			screen.annotate(&wired)
+			adapters = wired.fill(adapters)
+			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
+				break
+			}
+			if err := checkTrustAdapters(adapters); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			if parts, err = buildTrustOver(records, adapters, timeout, keys, logins); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			c.Ports.Trust = parts.Trust
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -295,6 +397,14 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			closers = append(closers, closeTrust)
 			c.Ports.Trust = parts.Trust
+			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
+			c.TrustLogins = parts.Logins
+			if len(parts.Logins) > 0 {
+				if cerr := buildConfirmationRoute(env, clk, ids, parts.Logins, logger, &c); cerr != nil {
+					closeAll()
+					return Components{}, TrustParts{}, closeAll, cerr
+				}
+			}
 		}
 	}
 	return c, parts, closeAll, nil
@@ -316,17 +426,30 @@ type composeDeps struct {
 	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
 	WorkerDial       func(context.Context, *WorkerConfig) (Connection, error)
 	WorkerActivities func() *workflows.EscalateActivities
+	// Pack is the one source of the manifest-verified pack for the whole composition (A548, INV-16): the same call the TrustAdapters source makes, so the pack is loaded and verified once.
+	Pack PackSource
+	// Verified is the same single load as Pack (A722), with the pinned bytes the injection screen reads: the screen carries this pack and loads none of its own. Nil means the screen has no pack.
+	Verified VerifiedSource
+	// WireTrust builds the Trust inputs and the decisions over the pack and the shared Trust logins (compose_trust_wiring.go). Nil means the composition builds none of them.
+	WireTrust func(trustWiringIn) (trustWired, error)
+	// Surfaces are the parts the surfaces lane takes from other tasks (compose_surfaces.go); the zero value names each as a gap.
+	Surfaces SurfaceSeams
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
 // activities, are added here as each merges and never from a fake; until then the Trust adapter source gives only the clock, so a process asked for Trust starts without it and /readyz names each adapter
 // it lacks (UnbuiltAdaptersError), and a configured worker without activities is not started (A442). Nothing is dialled here.
 func productionDeps() composeDeps {
+	verified := memoVerified(loadVerified) // loaded and verified once: the adapter source, the wiring and the injection screen share the one answer (A548, A722, INV-16)
+	pack := memoPackSource(packFromVerified(verified))
 	return composeDeps{
 		LoadKeys:         loadGrantKeys,
-		TrustAdapters:    trustAdaptersSource(productionPack),
+		TrustAdapters:    trustAdaptersSource(pack),
 		WorkerDial:       dialTemporal,
 		WorkerActivities: func() *workflows.EscalateActivities { return nil },
+		Pack:             pack,
+		Verified:         verified,
+		WireTrust:        wireTrustInputs,
 	}
 }
 
@@ -469,6 +592,7 @@ type Process struct {
 	API         http.Handler
 	Handler     http.Handler
 	Worker      *RunningWorker
+	Surfaces    *Surfaces
 	Close       func()
 }
 
@@ -516,22 +640,30 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, d.Surfaces, logger)
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
 	rw, err := buildComposedWorker(ctx, env, d)
 	if err != nil {
+		closeSurfaces()
 		closeComponents()
 		return p, err
 	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {
 		rw.Stop()
+		closeSurfaces()
 		closeComponents()
 		return p, err
 	}
-	p.Components, p.Trust, p.Worker, p.API = c, parts, rw, api
-	p.Handler = newMux(processReadinessGap(c, api, rw, workerMissing(env)), api)
-	p.Close = func() {
-		rw.Stop()
-		closeComponents()
+	p.Components, p.Trust, p.Worker, p.API, p.Surfaces = c, parts, rw, api, surf
+	p.Handler = newMux(withSurfaceReadiness(processReadinessGap(c, api, rw, workerMissing(env)), surf), api)
+	p.Close = processCloser(rw, surf.Recovery, closeSurfaces, closeComponents)
+	if surf.Recovery != nil {
+		surf.Recovery.Start(ctx)
 	}
 	return p, nil
 }

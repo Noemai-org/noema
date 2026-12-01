@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -37,6 +36,8 @@ const (
 // orchestratorRecorder is an orchestrator.Recorder over one investigation store per tenant. A tenant with no store is an error and never another tenant's store (INV-12).
 type orchestratorRecorder struct {
 	stores map[string]*investigations.Store
+	// pools is the per-tenant orchestrator logins the stores run on, kept for recovery's reader (A696).
+	pools map[string]*pgxpool.Pool
 }
 
 var _ orchestrator.Recorder = (*orchestratorRecorder)(nil)
@@ -96,9 +97,9 @@ func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	if records == nil {
 		return nil, nil, errors.New("cmd/core: the orchestrator's Recorder confirms an input against the Record and needs the Record reader (" + EnvRecordReadDSNDir + ")")
 	}
-	maxActive, err := strconv.Atoi(env.Getenv(EnvOrchestratorKeyMaxActive))
-	if err != nil || maxActive < 1 {
-		return nil, nil, fmt.Errorf("cmd/core: %s must be a positive integer", EnvOrchestratorKeyMaxActive)
+	maxActive, err := parseKeyOverlap(EnvOrchestratorKeyMaxActive, env.Getenv(EnvOrchestratorKeyMaxActive))
+	if err != nil {
+		return nil, nil, err
 	}
 	ring, err := signing.LoadRing(orchestratorIdentity, env.Getenv(EnvOrchestratorKeyDir), signing.Options{MaxActive: maxActive}) // its errors never repeat a key's contents
 	if err != nil {
@@ -113,7 +114,7 @@ func buildRecorder(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 	for tenant, pool := range pools {
 		stores[tenant] = newStore(pool, clk, ids, ring, inputs)
 	}
-	return &orchestratorRecorder{stores: stores}, closer, nil
+	return &orchestratorRecorder{stores: stores, pools: pools}, closer, nil
 }
 
 func newStore(pool *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, ring *signing.Ring, inputs investigations.Inputs) *investigations.Store {

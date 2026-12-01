@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,20 +35,6 @@ var (
 	ErrRequestNotBuilt = errors.New("trustpg2: not built")
 )
 
-// NewRequest is a confirmation request to store (the fields of trustport.NewConfirmationRequest).
-type NewRequest struct {
-	TenantID      string
-	CorrelationID string
-	IntentID      string
-	Version       int // at least 1
-	Binding       confirm.BindingInput
-	Requirement   string
-	RequesterID   string
-	// TTL is how long the request lives, counted by the DATABASE clock from the moment it is stored. There is no time field: the store never sends a time (A368 (ii)).
-	TTL        time.Duration
-	Supersedes string
-}
-
 // AnswerRecord is an approver's answer as stored.
 type AnswerRecord struct {
 	EventID string
@@ -67,26 +54,27 @@ type AnswerInput struct {
 	ApproverID string
 	Roles      []string
 	Response   confirm.Response
+	// ApproverKind is the actor kind of the Record event of the answer: the role the session gave the answerer (a principal kind of the Record's actors table, such as approver or
+	// customer), never a request field (INV-12, A724).
+	ApproverKind string
 	// There is no time field: answered_at is the database's now() (A368 (ii)). The store records the roles as the session gave them and does not re-check eligibility: the route is the check.
 }
 
-// RequestedEvent, ReceivedEvent and ExpiredEvent are what the Record gets (CONFIRMATION_REQUESTED, CONFIRMATION_RECEIVED, CONFIRMATION_EXPIRED).
+// ReceivedEvent and ExpiredEvent are what the Record gets (CONFIRMATION_RECEIVED, CONFIRMATION_EXPIRED). CONFIRMATION_REQUESTED is the Recorder's: its Writer appends it in the
+// transaction of the CONFIRM decision (A552), so this store never does.
 type (
-	RequestedEvent struct {
-		TenantID, CorrelationID, RequestID, BindingHash, Requirement, Supersedes string
-	}
 	ReceivedEvent struct {
-		TenantID, CorrelationID, RequestID, EventID, ApproverID string
-		Accepted                                                bool
+		TenantID, CorrelationID, RequestID, EventID, ApproverID, ApproverKind string
+		Accepted                                                              bool
 	}
 	ExpiredEvent struct{ TenantID, CorrelationID, RequestID string }
 )
 
-// RequestEvents appends the Record events of the path. The store calls it before it commits: if the append fails, nothing is stored.
+// RequestEvents appends the Record events of the path in the store's own transaction (A710, A724): the store passes its transaction, so the event and the row commit together or not at
+// all. If the append fails, nothing is stored.
 type RequestEvents interface {
-	Requested(ctx context.Context, e RequestedEvent) error
-	Received(ctx context.Context, e ReceivedEvent) error
-	Expired(ctx context.Context, e ExpiredEvent) error
+	Received(ctx context.Context, tx pgx.Tx, e ReceivedEvent) error
+	Expired(ctx context.Context, tx pgx.Tx, e ExpiredEvent) error
 }
 
 // Requests stores confirmation requests and answers (migration 0032) as the Trust login of one tenant.
@@ -98,6 +86,7 @@ type Requests struct {
 
 var (
 	safeRe        = regexp.MustCompile(`^[A-Za-z0-9_.:@-]+$`)
+	kindRe        = regexp.MustCompile(`^[a-z]+$`)
 	requestIDRe   = regexp.MustCompile(`^cfr_[0-9A-Za-z]{2,32}$`)
 	requirementRe = regexp.MustCompile(`^(SELF|MAKER_CHECKER|ROLE:[A-Za-z0-9_.-]+)$`)
 )
@@ -179,42 +168,39 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 	return out, true, nil
 }
 
-// Open stores a new request and returns its ID. The Record event is appended inside the transaction, before the commit: if the append fails, nothing is stored.
-func (r Requests) Open(ctx context.Context, n NewRequest) (string, error) {
-	if err := r.ready(); err != nil {
-		return "", err
+// Lookup is the request the ID names, for this tenant only (A550: the request-by-id read of the confirmation route). It is a read: no event, no write. A request of another tenant (row
+// security hides it, and the tenant is in the predicate too), an unknown ID and a request the store does not hold are the same answer, not found (REQ-TRU-003). A malformed tenant or ID
+// and a context with no deadline are ErrRequestForm. The request is returned as stored, with its expiry at the database's precision and the database's own verdict on it (A607, A612):
+// whether it was answered or superseded is the answer path's to decide (A368 (iv)).
+func (r Requests) Lookup(ctx context.Context, tenantID, requestID string) (confirm.StoredRequest, bool, error) {
+	return r.lookup(ctx, tenantID, requestID, nil)
+}
+
+// lookup is Lookup judged at `at` instead of the database's now(), for the boundary tests only (export_test.go); Lookup passes nil.
+func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *time.Time) (confirm.StoredRequest, bool, error) {
+	if !hasDeadline(ctx) || r.Pool == nil || !safeRe.MatchString(tenantID) || !requestIDRe.MatchString(requestID) {
+		return confirm.StoredRequest{}, false, ErrRequestForm
 	}
-	hash, err := confirm.BindingHash(n.Binding)
-	switch {
-	case !hasDeadline(ctx), err != nil, !safeRe.MatchString(n.TenantID), !safeRe.MatchString(n.CorrelationID), !safeRe.MatchString(n.IntentID), n.Version < 1,
-		!requirementRe.MatchString(n.Requirement), !safeRe.MatchString(n.RequesterID), n.TTL <= 0, n.Supersedes != "" && !requestIDRe.MatchString(n.Supersedes):
-		return "", ErrRequestForm
+	var (
+		out     confirm.StoredRequest
+		expires time.Time
+	)
+	b := &out.Request.Binding
+	// The verdict is the database's: expires_at at or before its now() (or the instant a test names) is expired, so a request exactly at its expiry is expired (A607, A612). The expiry
+	// comes back as timestamptz, at the microsecond precision the database keeps; nothing here is rounded.
+	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
+			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now())
+		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID, at).
+		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return confirm.StoredRequest{}, false, nil
 	}
-	id, err := r.IDs.ID("cfr")
 	if err != nil {
-		return "", fmt.Errorf("trustpg2: make a request ID: %w", err)
+		return confirm.StoredRequest{}, false, fmt.Errorf("trustpg2: read the request: %w", err)
 	}
-	tx, err := r.Pool.Begin(ctx)
-	if err != nil {
-		return "", fmt.Errorf("trustpg2: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	b := n.Binding
-	if _, err := tx.Exec(ctx, `INSERT INTO confirmation_request (tenant_id, confirmation_request_id, correlation_id, intent_id, intent_version, principal_id, intent_hash, capability_id,
-			target_ref, params_hash, evidence_set_hash, plan_hash, policy_version, binding_hash, requirement, requester_id, expires_at, supersedes_request_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, now() + make_interval(secs => $17::float8), NULLIF($18, ''))`,
-		n.TenantID, id, n.CorrelationID, n.IntentID, n.Version, b.PrincipalID, b.IntentHash, b.CapabilityID, b.TargetRef, b.ParamsHash, b.EvidenceSetHash, b.PlanHash, b.PolicyVersion,
-		hash, n.Requirement, n.RequesterID, n.TTL.Seconds(), n.Supersedes); err != nil {
-		return "", mapErr("store the request", err)
-	}
-	if err := r.Events.Requested(ctx, RequestedEvent{TenantID: n.TenantID, CorrelationID: n.CorrelationID, RequestID: id, BindingHash: hash, Requirement: n.Requirement,
-		Supersedes: n.Supersedes}); err != nil {
-		return "", fmt.Errorf("trustpg2: record CONFIRMATION_REQUESTED: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return "", fmt.Errorf("trustpg2: commit: %w", err)
-	}
-	return id, nil
+	out.ExpiresAt = expires.UTC()
+	out.Request.ExpiresAt = expires.Unix() // the whole-second form for confirm.Resolve; the verdict above, not this, decides expiry
+	return out, true, nil
 }
 
 // Expire records CONFIRMATION_EXPIRED for the request, once, and only when the request has expired by the clock.
@@ -255,7 +241,7 @@ func (r Requests) Expire(ctx context.Context, tenantID, requestID string) error 
 		}
 		return nil // recorded before
 	}
-	if err := r.Events.Expired(ctx, ExpiredEvent{TenantID: tenantID, CorrelationID: correlation, RequestID: requestID}); err != nil {
+	if err := r.Events.Expired(ctx, tx, ExpiredEvent{TenantID: tenantID, CorrelationID: correlation, RequestID: requestID}); err != nil {
 		return fmt.Errorf("trustpg2: record CONFIRMATION_EXPIRED: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -271,8 +257,11 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 	if err := r.ready(); err != nil {
 		return "", err
 	}
-	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) ||
+	if !hasDeadline(ctx) || !safeRe.MatchString(a.TenantID) || !requestIDRe.MatchString(a.RequestID) || !safeRe.MatchString(a.ApproverID) || strings.Contains(a.ApproverID, ":") ||
 		(a.Response != confirm.Accept && a.Response != confirm.Decline) {
+		return "", ErrRequestForm
+	}
+	if !kindRe.MatchString(a.ApproverKind) {
 		return "", ErrRequestForm
 	}
 	roles := make([]string, 0, len(a.Roles))
@@ -317,7 +306,7 @@ func (r Requests) Answer(ctx context.Context, a AnswerInput) (string, error) {
 		}
 		return stored, nil
 	}
-	if err := r.Events.Received(ctx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID,
+	if err := r.Events.Received(ctx, tx, ReceivedEvent{TenantID: a.TenantID, CorrelationID: correlation, RequestID: a.RequestID, EventID: event, ApproverID: a.ApproverID, ApproverKind: a.ApproverKind,
 		Accepted: a.Response == confirm.Accept}); err != nil {
 		return "", fmt.Errorf("trustpg2: record CONFIRMATION_RECEIVED: %w", err)
 	}

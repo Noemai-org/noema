@@ -25,12 +25,21 @@ type evaluation struct {
 	confirmationBindingEvidenceHash string
 	late                            lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
-	frozen             bool
+	frozen bool
+	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
+	waitUntil          int64
 	allowedUnderFreeze []string
 	// authorized is the capabilities the intent and the tenant's policy authorize (Capabilities.Authorized plus the intent's own capability), sorted, read once per evaluation
 	// by the first step that needs it (T11 for a write): T11 asks the policy about each (A306), T12 asks the dispatch budget for each, T14 refuses a plan step outside it
 	// (Codex P1 and P2 on noema#572). nil until first read.
 	authorized []string
+	// step is set only by a continuation evaluation (EvaluateStep): the one capability it decides. nil for Evaluate.
+	step *stepScope
+	// policyParams are the winning PERMIT rule's params T11 read, per capability (TRU-14); passed to the Planner.
+	policyParams map[string]map[string]string
+	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
+	first     []string
+	firstRead bool
 }
 
 func (e *evaluation) steps() decide.Steps {
@@ -117,6 +126,9 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 	}
 	e.late.needsWrite = needs
 	if !needs {
+		if e.step != nil {
+			return decide.FailStep(errStepNotWrite) // a continuation decides a write step; an intent that leads to none has no next step
+		}
 		return decide.Continue()
 	}
 	enabled, err := e.svc.Ports.Writes.Enabled(ctx, e.req.Session.TenantID)

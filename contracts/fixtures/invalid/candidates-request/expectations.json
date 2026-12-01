@@ -6,5 +6,6 @@
   "resource_kind_without_vertical.json": "pattern",
   "amount_range_float.json": "type",
   "counterparty_surface_too_long.json": "maxLength",
-  "counterparty_surface_empty.json": "minLength"
+  "counterparty_surface_empty.json": "minLength",
+  "expected_direction_off_enum.json": "enum"
 }

@@ -33,6 +33,10 @@ var (
 	ErrIntent = errors.New("trustpack: the admitted intent is not usable")
 	// ErrCapability is returned by Authorized for a capability the registry does not know or that is prohibited: such a capability roots no authorization.
 	ErrCapability = errors.New("trustpack: the capability cannot root an authorization")
+	// ErrGraph is returned by ActionGraphData for an empty graph ID or a graph the pack does not have.
+	ErrGraph = errors.New("trustpack: the pack has no such action graph")
+	// ErrHandoffQuery is returned by Handoffs.Routed for a question that names no intent node or no reason code.
+	ErrHandoffQuery = errors.New("trustpack: the handoff question names no intent node or no reason code")
 	// ErrEscalationGraph is returned by EscalationSetFromPack for a graph that is missing from the pack or that has no WRITE node.
 	ErrEscalationGraph = errors.New("trustpack: the escalation graph is missing or has no write node")
 )
@@ -44,7 +48,11 @@ func packErr(format string, args ...any) error {
 // Pack is the pack's data as the adapters read it, loaded once and read-only after that, so it is safe to share. The zero value is not a pack: every adapter built from it, or from
 // a nil *Pack, refuses.
 type Pack struct {
-	reg *registry.Registry
+	// raw is the pack file as LoadPack read and decoded it: the one copy of its bytes (PackBytes).
+	raw []byte
+	// limits is the verified bytes of the limits files the manifest pins, by pinned path (LoadVerifiedWithLimits); nil when none were given.
+	limits map[string][]byte
+	reg    *registry.Registry
 	// capRoles is each capability's descriptor roles (authority.roles_allowed), by capability ID.
 	capRoles map[string]map[string]struct{}
 	// nodes is each intent node's trust profile roles; a node with no profile has no entry in roles and is out of scope.
@@ -56,6 +64,20 @@ type Pack struct {
 	// rooted is, for a capability that is the capability of a declared root node, the capability IDs of every node that depends on that root, the root included, sorted, over
 	// every graph that declares it a root.
 	rooted map[string][]string
+	// owned is, for each intent node whose trust profile says the principal must own a slot, what the pack says of that ownership, read at load and judged by OwnershipKinds.
+	owned map[string]nodeOwnership
+	// writeNodes is each intent node's write_when and slot declarations, as the pack file wrote them, read at load and returned as a copy by WriteWhens.
+	writeNodes map[string]WriteWhen
+	// graphData is each action graph as data, by graph ID, read at load and returned as a copy by ActionGraphData.
+	graphData map[string]GraphData
+	// nodeHeads is each intent node's action graph ID and slot declarations, and planGraphs each action graph's steps with their params, both read at load and returned as copies
+	// by NodePlans.
+	nodeHeads  map[string]nodeHead
+	planGraphs map[string]planGraph
+	// handoffs is the pack's handoff routes, sorted, read at load and returned as a copy by HandoffRoutes.
+	handoffs []HandoffRoute
+	// ref is `<pack id>@<pack version>` as the pack file carries them (Ref).
+	ref string
 }
 
 type nodeAuthority struct {
@@ -98,11 +120,15 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the capability registry refuses the pack: %v", err)
 	}
-	p := &Pack{reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}}
+	p := &Pack{raw: raw, reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}, owned: map[string]nodeOwnership{}, writeNodes: map[string]WriteWhen{}, graphData: map[string]GraphData{}, nodeHeads: map[string]nodeHead{}, planGraphs: map[string]planGraph{}}
+	p.ref = string(doc.PackId) + "@" + string(doc.PackVersion)
 	for _, d := range doc.Capabilities {
 		p.capRoles[string(d.CapabilityId)] = setOf(d.Authority.RolesAllowed)
 	}
 	if err := p.loadNodes(doc); err != nil {
+		return nil, err
+	}
+	if err := p.loadHandoffs(doc); err != nil {
 		return nil, err
 	}
 	if doc.ActionGraphFiles != nil {
@@ -115,12 +141,16 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 
 func (p *Pack) loadNodes(doc contracts.PackV1) error {
 	profiles := map[string]map[string]struct{}{}
+	mustOwn := map[string][]string{}
 	for _, tp := range doc.TrustProfiles {
 		id := string(tp.ProfileId)
 		if _, dup := profiles[id]; dup {
 			return packErr("a trust profile is repeated")
 		}
 		profiles[id] = setOf(tp.Authority.RolesAllowed)
+		for _, name := range tp.Authority.PrincipalMustOwn {
+			mustOwn[id] = append(mustOwn[id], string(name))
+		}
 	}
 	for _, n := range doc.IntentNodes {
 		id := string(n.NodeId)
@@ -130,6 +160,8 @@ func (p *Pack) loadNodes(doc contracts.PackV1) error {
 		if _, dup := p.nodes[id]; dup {
 			return packErr("an intent node is repeated")
 		}
+		p.writeNodes[id] = readWriteWhen(n)
+		p.nodeHeads[id] = readNodeHead(n)
 		if n.TrustProfile == nil {
 			p.nodes[id] = nodeAuthority{}
 			continue
@@ -139,6 +171,9 @@ func (p *Pack) loadNodes(doc contracts.PackV1) error {
 			return packErr("an intent node names a trust profile the pack does not have")
 		}
 		p.nodes[id] = nodeAuthority{profiled: true, roles: roles}
+		if own := mustOwn[*n.TrustProfile]; len(own) > 0 {
+			p.owned[id] = readOwnership(own, n.Slots)
+		}
 	}
 	return nil
 }
@@ -218,6 +253,8 @@ func (p *Pack) loadGraph(id string, g contracts.ActionGraphV2, rooted map[string
 	if len(writes) > 0 {
 		p.writes[id] = sortedKeys(writes)
 	}
+	p.graphData[id] = readGraphData(g)
+	p.planGraphs[id] = readPlanGraph(g)
 	return nil
 }
 
@@ -270,6 +307,15 @@ func (p *Pack) rootsGraph(capabilityID, graphID string) bool {
 }
 
 func (p *Pack) usable() bool { return p != nil && p.reg != nil }
+
+// RatePerPrincipalPerHour is the rate limit the capability's descriptor declares (REQ-TRU-012), for the Rates adapter. A pack that is not loaded, an unknown or a prohibited
+// capability and a descriptor with no limit all answer declared=false.
+func (p *Pack) RatePerPrincipalPerHour(id string) (limit int, declared bool) {
+	if !p.usable() {
+		return 0, false
+	}
+	return p.reg.RatePerPrincipalPerHour(id)
+}
 
 // capability is the registry's answer for an ID: whether it is registered at all (an allowed capability or a prohibited one: a prohibited capability is registered, REQ-CAP-002) and
 // whether it is prohibited. IDs match exactly, no case folding and no trimming.

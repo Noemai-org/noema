@@ -13,6 +13,10 @@ const (
 	// 1892 (2 to 4 candidates clarify, more than 4 escalate) and 6063 (changing it needs a full benchmark run and a decision record).
 	MaxClarificationOptions = 4
 
+	// MaxClarificationRounds is the most rounds a question about one slot may take, then it escalates: clarification.v1's `round` maximum (DEC-2026-10-17; "At most 2 rounds per slot").
+	// ceilings_test.go fails if it ever differs from the schema.
+	MaxClarificationRounds = 2
+
 	// MaxLabelDigitRun is the longest run of consecutive digits an option label may show: the last four of an account or transfer (AGENTS section 7, PERD 31.2; ruling A154 as
 	// corrected, which caps every outward surface at four). It is the same number as the const of masking-limits.v1; ceilings_test.go fails if the two ever differ.
 	MaxLabelDigitRun = 4
@@ -25,4 +29,15 @@ const (
 	// value 25 percent (2500, [REC], v1.23 line 2134) lies inside; below the least a clock is almost never AT_RISK, above the most almost always.
 	MinClockAtRiskRemainingBP = 1000
 	MaxClockAtRiskRemainingBP = 5000
+
+	// MaxConfirmationTTLMillis is the most a pack's confirmation TTL ceiling may be, in milliseconds: the PERD's 10 minutes (v1.23 section 67, the provisional defaults, row "Grants and
+	// confirmations": "confirmation TTL 10 min", adopted by DEC-2026-10-17, OD-P-31; ruling A561, interim). A pack may shorten it and never lengthen it. It is the same number as the
+	// `maximum` of confirmation_ttl_ceiling_ms in trust-limits.v3; ceilings_test.go fails if the two ever differ.
+	MaxConfirmationTTLMillis = 600000
+
+	// MaxReceiptStepParams and MaxReceiptStepParamLength are the bounds of the execution receipt's `step_params` member: at most 8 params, each string at most 128 characters (ruling A709,
+	// interim, relayed: the schema sets maxProperties and maxLength). They are the `maxProperties` and the `maxLength` of execution-receipt.v1; ceilings_test.go fails if they ever differ.
+	// A hash is 71 characters, so a hashed value always fits.
+	MaxReceiptStepParams      = 8
+	MaxReceiptStepParamLength = 128
 )

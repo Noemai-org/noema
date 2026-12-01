@@ -15,6 +15,24 @@ type Service struct {
 	Ports       Ports
 	Clock       clock.Clock
 	PackVersion string
+	// Runnable is optional (A511): which capabilities of the intent node's action graph may run now. When set, the first evaluation of a write asks it once, after T11, and the plan
+	// request names the authorized capabilities that are runnable; an empty intersection is PLAN_INVALID. Nil keeps the earlier request, which names none. It is a field of the
+	// service and not of Ports, as a continuation names its own (ContinuationRequest.Runnable): the composition sets it where it builds the plan contexts.
+	Runnable Runnable
+	// Handoffs is optional (A531): whether the pack routes a reason code to a handoff for the intent node. It is asked only when no authorized capability is runnable. Nil means no handoff.
+	Handoffs Handoffs
+	// Escalation is optional (A562): which capabilities belong to the pack's escalation plan. A decision records the ESCALATE disposition it follows only when one of its steps is in the set
+	// (REQ-TRU-010); a read or a step outside the set never carries one. Nil means no step is an escalation step, so none carries a disposition (fail closed). The composition builds it from pack data.
+	Escalation EscalationSteps
+	// Rates is optional (TRU-11, REQ-TRU-012): the per-principal rate check of T11. Nil means no capability is rate limited, so a deployment that has not composed the adapter limits nothing;
+	// a composed adapter that cannot answer is an error and T11 fails closed. It is a field of the Service and not of Ports because cmd/core wires every Ports field and refuses to start
+	// without it; the adapter is composed after the G1 run (status/TRU-11.md).
+	Rates Rates
+}
+
+// EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
+type EscalationSteps interface {
+	Contains(capabilityID string) bool
 }
 
 // Result is the outcome of one evaluation: the decision and the trace of the steps it reached.
@@ -49,6 +67,11 @@ func (s *Service) configured() error {
 // Evaluate runs T1 to T15 for r in the fixed order of PERD 23.3 and returns the one decision with its trace (REQ-TRU-002). A malformed intent reference is REJECT
 // INTENT_INVALID at T1 and reads nothing. Every other failure of a step is UNKNOWN INTERNAL_ERROR (trust/decide), never ALLOW. Steps T1 to T15 are built; T15 is the only step that can end in ALLOW.
 func (s *Service) Evaluate(ctx context.Context, r Request) (Result, error) {
+	return s.evaluate(ctx, r, nil)
+}
+
+// evaluate is Evaluate and EvaluateStep: step is nil for the first evaluation of an intent and names the one step of a continuation otherwise.
+func (s *Service) evaluate(ctx context.Context, r Request, step *stepScope) (Result, error) {
 	if err := s.configured(); err != nil {
 		return Result{}, err
 	}
@@ -67,19 +90,30 @@ func (s *Service) Evaluate(ctx context.Context, r Request) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	ev.step = step
 	return ev.run(ctx, ev.steps()), nil
 }
 
 // run evaluates steps in the fixed order against the evaluated set of this call. An ALLOW carries the decision ID and the grant IDs that T15 wrote before it was returned; a
-// CONFIRM that T13 recorded carries its decision ID and the confirmation request it names; a REJECT of a declined approval (A435) carries its decision ID alone.
+// CONFIRM that T13 recorded carries its decision ID and the confirmation request it names; a REJECT of a declined approval (A435) and an ESCALATE (A534) carry their decision ID alone.
 func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	d, trace := decide.EvaluateBound(ctx, e.version, steps, e.bb)
+	if d.Outcome() == decide.Escalate {
+		d, trace = e.recordEscalate(ctx, d, trace)
+	}
+	if d.Outcome() == decide.Reject && e.late.recorded.DecisionID == "" {
+		d, trace = e.recordRefusal(ctx, d, trace)
+	}
 	res := Result{Decision: d, Trace: trace}
 	switch d.Outcome() {
 	case decide.Allow, decide.Confirm:
 		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID
+	case decide.Escalate:
+		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant; its decision ID is what the action decisions
+		// that follow it name as their disposition.
+		res.DecisionID = e.late.recorded.DecisionID
 	case decide.Reject:
-		// A435 (interim, relayed, not yet committed): only a decline that T13 recorded is a recorded REJECT here; it carries its decision ID, no grant and no request.
+		// A435 (interim, relayed, not yet committed): a decline that T13 recorded carries its decision ID, no grant and no request; so does a refusal at T1 to T9 that recordRefusal recorded (A680).
 		res.DecisionID = e.late.recorded.DecisionID
 	}
 	return res

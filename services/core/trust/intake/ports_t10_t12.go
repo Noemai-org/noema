@@ -24,6 +24,9 @@ type Reconciliation struct {
 	// EscalateReason is the pack reason code the pack maps the classification to when it maps it to ESCALATE (a contradiction, an unknown outcome),
 	// in the form `<vertical>.reason.<name>`; empty when the pack maps it to nothing.
 	EscalateReason string
+	// WaitUntil is the Unix second the answer waits until, when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the answer is neither a
+	// verdict nor a freeze, the classification is INSUFFICIENT_EVIDENCE and T10 ends in WAIT. Zero: the answer does not wait.
+	WaitUntil int64
 }
 
 // Reconciler reconciles the sealed evidence snapshot of a tenant. The snapshot is the one T9 sealed; the adapter reads it and applies the pack's rule set.
@@ -58,6 +61,9 @@ type PolicyEvaluation struct {
 	PermitMatched bool
 	// ReevaluateAt is the time a WAIT is re-evaluated, Unix seconds, computed by the adapter from the rule's wait parameter; zero for any other effect.
 	ReevaluateAt int64
+	// PermitParams are the params of the winning PERMIT rule of the capability asked about (policy.Applied.Params, as strings), set whenever PermitMatched is true and
+	// that rule has params; nil otherwise. T11 keeps them per capability for the plan request (TRU-14). A deny never carries them.
+	PermitParams map[string]string
 }
 
 // Policies evaluates the tenant's active policy set. A condition that cannot be evaluated is an error, never a result (policy.ErrCondition).

@@ -7,9 +7,70 @@ import (
 	"fmt"
 )
 
+// PackV1AdviceCodes is generated from pack.v1.json#$defs/AdviceCodes.
+// One or more advice codes (A790), each an upper-case code, listed once.
+type PackV1AdviceCodes []string
+
 // PackV1ExactNumber is generated from pack.v1.json#$defs/ExactNumber.
 // A non-negative decimal or fraction written as a string, such as "0.35" or "7/20". Never a JSON number: a float would let the same file mean different things on different machines (INV-21; the model service's ranking r...
 type PackV1ExactNumber string
+
+// PackV1OutcomeBinding is generated from pack.v1.json#$defs/OutcomeBinding.
+type PackV1OutcomeBinding struct {
+	CapabilityId CommonV1PackId                                  `json:"capability_id"`
+	OutcomeId    CommonV1PackId                                  `json:"outcome_id"`
+	Variables    map[string]string                               `json:"variables"`
+	Disclosure   *map[string]PackV1OutcomeBindingDisclosureValue `json:"disclosure,omitempty"`
+	RetrySafety  EnumsV1RetrySafety                              `json:"retry_safety"`
+}
+
+var PackV1OutcomeBindingShape = objectShape{name: "PackV1OutcomeBinding", props: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true}, required: []string{"capability_id", "outcome_id", "variables", "retry_safety"}, nonNull: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true}, closed: true}
+
+func (t *PackV1OutcomeBinding) UnmarshalJSON(b []byte) error {
+	raw, err := PackV1OutcomeBindingShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV1OutcomeBinding
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV1OutcomeBinding: %w", err)
+	}
+	_ = raw
+	*t = PackV1OutcomeBinding(a)
+	return nil
+}
+
+func (t PackV1OutcomeBinding) MarshalJSON() ([]byte, error) {
+	type alias PackV1OutcomeBinding
+	a := alias(t)
+	if a.Variables == nil {
+		a.Variables = map[string]string{}
+	}
+	return json.Marshal(a)
+}
+
+// PackV1OutcomeBindingDisclosureValue is generated from pack.v1.json#$defs/OutcomeBinding/properties/disclosure/additionalProperties.
+type PackV1OutcomeBindingDisclosureValue string
+
+const (
+	PackV1OutcomeBindingDisclosureValueVERBATIM PackV1OutcomeBindingDisclosureValue = "VERBATIM"
+	PackV1OutcomeBindingDisclosureValueMASKED   PackV1OutcomeBindingDisclosureValue = "MASKED"
+	PackV1OutcomeBindingDisclosureValueHASHED   PackV1OutcomeBindingDisclosureValue = "HASHED"
+)
+
+func (e *PackV1OutcomeBindingDisclosureValue) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV1OutcomeBindingDisclosureValue: %w", err)
+	}
+	switch v := PackV1OutcomeBindingDisclosureValue(s); v {
+	case PackV1OutcomeBindingDisclosureValueVERBATIM, PackV1OutcomeBindingDisclosureValueMASKED, PackV1OutcomeBindingDisclosureValueHASHED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV1OutcomeBindingDisclosureValue: %q is not one of its values", s)
+}
 
 // PackV1Understanding is generated from pack.v1.json#$defs/Understanding.
 // Pipeline and ranking data the model service reads (PERD REQ-AMB-002, REQ-AMB-003, REQ-INT-005, §20.3; DEC-2026-10-20 D3 and D5). Every number is a value the PERD already gives, labelled in packs/fintech/understanding....
@@ -21,9 +82,10 @@ type PackV1Understanding struct {
 	IntentUnclearFlag string                                   `json:"intent_unclear_flag"`
 	OutOfScopeFlag    string                                   `json:"out_of_scope_flag"`
 	StateFlags        PackV1UnderstandingStateFlags            `json:"state_flags"`
+	SlotGates         *[]PackV1UnderstandingSlotGatesItem      `json:"slot_gates,omitempty"`
 }
 
-var PackV1UnderstandingShape = objectShape{name: "PackV1Understanding", props: map[string]bool{"ranking": true, "proposable_flags": true, "locales": true, "material_flags": true, "intent_unclear_flag": true, "out_of_scope_flag": true, "state_flags": true}, required: []string{"ranking", "proposable_flags", "locales", "material_flags", "intent_unclear_flag", "out_of_scope_flag", "state_flags"}, nonNull: map[string]bool{"ranking": true, "proposable_flags": true, "locales": true, "material_flags": true, "intent_unclear_flag": true, "out_of_scope_flag": true, "state_flags": true}, closed: true}
+var PackV1UnderstandingShape = objectShape{name: "PackV1Understanding", props: map[string]bool{"ranking": true, "proposable_flags": true, "locales": true, "material_flags": true, "intent_unclear_flag": true, "out_of_scope_flag": true, "state_flags": true, "slot_gates": true}, required: []string{"ranking", "proposable_flags", "locales", "material_flags", "intent_unclear_flag", "out_of_scope_flag", "state_flags"}, nonNull: map[string]bool{"ranking": true, "proposable_flags": true, "locales": true, "material_flags": true, "intent_unclear_flag": true, "out_of_scope_flag": true, "state_flags": true, "slot_gates": true}, closed: true}
 
 func (t *PackV1Understanding) UnmarshalJSON(b []byte) error {
 	raw, err := PackV1UnderstandingShape.check(b)
@@ -154,6 +216,29 @@ func (t *PackV1UnderstandingRankingWeights) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// PackV1UnderstandingSlotGatesItem is generated from pack.v1.json#$defs/Understanding/properties/slot_gates/items.
+type PackV1UnderstandingSlotGatesItem struct {
+	Slot                 string `json:"slot"`
+	AssertionThresholdBp int64  `json:"assertion_threshold_bp"`
+}
+
+var PackV1UnderstandingSlotGatesItemShape = objectShape{name: "PackV1UnderstandingSlotGatesItem", props: map[string]bool{"slot": true, "assertion_threshold_bp": true}, required: []string{"slot", "assertion_threshold_bp"}, nonNull: map[string]bool{"slot": true, "assertion_threshold_bp": true}, closed: true}
+
+func (t *PackV1UnderstandingSlotGatesItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV1UnderstandingSlotGatesItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV1UnderstandingSlotGatesItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV1UnderstandingSlotGatesItem: %w", err)
+	}
+	_ = raw
+	*t = PackV1UnderstandingSlotGatesItem(a)
+	return nil
+}
+
 // PackV1UnderstandingStateFlags is generated from pack.v1.json#$defs/Understanding/properties/state_flags.
 // The flag each non-resolving ranking state raises.
 type PackV1UnderstandingStateFlags struct {
@@ -202,6 +287,64 @@ func (t *PackV1CaseReasonsItem) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// PackV1ExplanationAdvice is generated from pack.v1.json#/properties/explanation_advice.
+// A790 (interim, relayed; RES-03, REQ-RES-003, OD-P-148): the advice codes the explanation facts carry for a sealed classification, keyed by the classification. Pack data, with no default: the core holds no list of its...
+type PackV1ExplanationAdvice struct {
+	SUCCESSCONFIRMED             *PackV1AdviceCodes `json:"SUCCESS_CONFIRMED,omitempty"`
+	REJECTEDCONFIRMED            *PackV1AdviceCodes `json:"REJECTED_CONFIRMED,omitempty"`
+	DEBITPOSTEDCREDITUNCONFIRMED *PackV1AdviceCodes `json:"DEBIT_POSTED_CREDIT_UNCONFIRMED,omitempty"`
+	SETTLEMENTPENDING            *PackV1AdviceCodes `json:"SETTLEMENT_PENDING,omitempty"`
+	REVERSALPENDING              *PackV1AdviceCodes `json:"REVERSAL_PENDING,omitempty"`
+	REVERSEDCONFIRMED            *PackV1AdviceCodes `json:"REVERSED_CONFIRMED,omitempty"`
+	POSSIBLEDUPLICATE            *PackV1AdviceCodes `json:"POSSIBLE_DUPLICATE,omitempty"`
+	PARTIAL                      *PackV1AdviceCodes `json:"PARTIAL,omitempty"`
+	EXECUTIONOUTCOMEUNKNOWN      *PackV1AdviceCodes `json:"EXECUTION_OUTCOME_UNKNOWN,omitempty"`
+	CONTRADICTORYSTATE           *PackV1AdviceCodes `json:"CONTRADICTORY_STATE,omitempty"`
+	EVENTORDERUNCERTAIN          *PackV1AdviceCodes `json:"EVENT_ORDER_UNCERTAIN,omitempty"`
+	INSUFFICIENTEVIDENCE         *PackV1AdviceCodes `json:"INSUFFICIENT_EVIDENCE,omitempty"`
+}
+
+var PackV1ExplanationAdviceShape = objectShape{name: "PackV1ExplanationAdvice", props: map[string]bool{"SUCCESS_CONFIRMED": true, "REJECTED_CONFIRMED": true, "DEBIT_POSTED_CREDIT_UNCONFIRMED": true, "SETTLEMENT_PENDING": true, "REVERSAL_PENDING": true, "REVERSED_CONFIRMED": true, "POSSIBLE_DUPLICATE": true, "PARTIAL": true, "EXECUTION_OUTCOME_UNKNOWN": true, "CONTRADICTORY_STATE": true, "EVENT_ORDER_UNCERTAIN": true, "INSUFFICIENT_EVIDENCE": true}, required: []string{}, nonNull: map[string]bool{"SUCCESS_CONFIRMED": true, "REJECTED_CONFIRMED": true, "DEBIT_POSTED_CREDIT_UNCONFIRMED": true, "SETTLEMENT_PENDING": true, "REVERSAL_PENDING": true, "REVERSED_CONFIRMED": true, "POSSIBLE_DUPLICATE": true, "PARTIAL": true, "EXECUTION_OUTCOME_UNKNOWN": true, "CONTRADICTORY_STATE": true, "EVENT_ORDER_UNCERTAIN": true, "INSUFFICIENT_EVIDENCE": true}, closed: true}
+
+func (t *PackV1ExplanationAdvice) UnmarshalJSON(b []byte) error {
+	raw, err := PackV1ExplanationAdviceShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV1ExplanationAdvice
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV1ExplanationAdvice: %w", err)
+	}
+	_ = raw
+	*t = PackV1ExplanationAdvice(a)
+	return nil
+}
+
+// PackV1HandoffRoutesItem is generated from pack.v1.json#/properties/handoff_routes/items.
+type PackV1HandoffRoutesItem struct {
+	ReasonCode  EnumsV1CoreReasonCode `json:"reason_code"`
+	OwnerQueue  string                `json:"owner_queue"`
+	IntentNodes *[]string             `json:"intent_nodes,omitempty"`
+}
+
+var PackV1HandoffRoutesItemShape = objectShape{name: "PackV1HandoffRoutesItem", props: map[string]bool{"reason_code": true, "owner_queue": true, "intent_nodes": true}, required: []string{"reason_code", "owner_queue"}, nonNull: map[string]bool{"reason_code": true, "owner_queue": true, "intent_nodes": true}, closed: true}
+
+func (t *PackV1HandoffRoutesItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV1HandoffRoutesItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV1HandoffRoutesItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV1HandoffRoutesItem: %w", err)
+	}
+	_ = raw
+	*t = PackV1HandoffRoutesItem(a)
+	return nil
+}
+
 // PackV1Policy is generated from pack.v1.json#/properties/policy.
 type PackV1Policy struct {
 	PolicyId CommonV1PackId `json:"policy_id"`
@@ -242,10 +385,11 @@ type PackV1 struct {
 	PackId              CommonV1Vertical                          `json:"pack_id"`
 	PackVersion         CommonV1Semver                            `json:"pack_version"`
 	Name                string                                    `json:"name"`
+	TenantZone          *string                                   `json:"tenant_zone,omitempty"`
 	IntentNodes         []IntentNodeV1                            `json:"intent_nodes"`
 	TrustProfiles       []TrustProfileV1                          `json:"trust_profiles"`
 	OutcomeDefinitions  []OutcomeDefinitionV1                     `json:"outcome_definitions"`
-	Capabilities        []CapabilityDescriptorV1                  `json:"capabilities"`
+	Capabilities        []CapabilityDescriptorV2                  `json:"capabilities"`
 	EvidenceSources     []EvidenceSourceV1                        `json:"evidence_sources"`
 	Policy              PackV1Policy                              `json:"policy"`
 	Clocks              []ClockV1                                 `json:"clocks"`
@@ -253,12 +397,15 @@ type PackV1 struct {
 	CaseReasons         *[]PackV1CaseReasonsItem                  `json:"case_reasons,omitempty"`
 	ActionGraphFiles    *[]string                                 `json:"action_graph_files,omitempty"`
 	RoutingAllowlist    *[]string                                 `json:"routing_allowlist,omitempty"`
+	HandoffRoutes       *[]PackV1HandoffRoutesItem                `json:"handoff_routes,omitempty"`
 	EvidenceDescriptors *[]EvidenceDescriptorV1                   `json:"evidence_descriptors,omitempty"`
 	PredicateVariables  *map[string]EvidenceDescriptorV1FieldType `json:"predicate_variables,omitempty"`
 	Understanding       *PackV1Understanding                      `json:"understanding,omitempty"`
+	OutcomeBindings     *[]PackV1OutcomeBinding                   `json:"outcome_bindings,omitempty"`
+	ExplanationAdvice   *PackV1ExplanationAdvice                  `json:"explanation_advice,omitempty"`
 }
 
-var PackV1Shape = objectShape{name: "PackV1", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true}, closed: true}
+var PackV1Shape = objectShape{name: "PackV1", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true}, closed: true}
 
 func (t *PackV1) UnmarshalJSON(b []byte) error {
 	raw, err := PackV1Shape.check(b)
@@ -288,7 +435,7 @@ func (t PackV1) MarshalJSON() ([]byte, error) {
 		a.OutcomeDefinitions = []OutcomeDefinitionV1{}
 	}
 	if a.Capabilities == nil {
-		a.Capabilities = []CapabilityDescriptorV1{}
+		a.Capabilities = []CapabilityDescriptorV2{}
 	}
 	if a.EvidenceSources == nil {
 		a.EvidenceSources = []EvidenceSourceV1{}
