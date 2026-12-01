@@ -340,3 +340,24 @@ func TestAnExpiredQuestionIsStillRefusedUnlessItsOwnSavedAnswerIsBeingRecovered(
 		}
 	}
 }
+
+// A590, INV-12, SR on e7a4501e: another principal's question is "no such question" whatever its mode or expiry; the mode of a question is told only to its owner.
+func TestAnotherPrincipalsQuestionIsNotFoundWhateverItsModeOrExpiry(t *testing.T) {
+	for name, mut := range map[string]func(*rig){
+		"an OPTIONS question":         func(r *rig) { r.ask.Mode = "OPTIONS" },
+		"an ATTRIBUTE question":       func(r *rig) { r.ask.Mode = "ATTRIBUTE" },
+		"an expired question":         func(r *rig) { r.ask.ExpiresAt = now },
+		"an expired OPTIONS question": func(r *rig) { r.ask.Mode = "OPTIONS"; r.ask.ExpiresAt = now },
+	} {
+		r := newRig(t)
+		r.prior.Intent = otherPrincipal(t)
+		r.ask.IntentHash = r.prior.Intent.Hash()
+		mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, slotanswer.ErrNotFound) {
+			t.Errorf("%s: error %v; want %v", name, err, slotanswer.ErrNotFound)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; nothing may be reached", name, r.calls)
+		}
+	}
+}
