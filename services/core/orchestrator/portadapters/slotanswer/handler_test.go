@@ -241,3 +241,123 @@ func TestASaveThatFailsDoesNotRunTrustAndABadRequestReachesNothing(t *testing.T)
 		t.Errorf("a context with no deadline: %v; want ErrIncomplete", err)
 	}
 }
+
+// A806: the handler is idempotent after the save. A transient Trust failure leaves v(N+1) stored; the retry of the same clarification skips the save and the interpreter and runs Trust again.
+func TestARetryAfterAReevaluateFailureSkipsTheSaveAndRunsTrustAgain(t *testing.T) {
+	r := newRig(t)
+	r.intErr = errors.New("synthetic transient")
+	if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); err == nil {
+		t.Fatal("the first answer: no error from a failed re-evaluation")
+	}
+	saved := r.saved
+	// The store now holds v2, created from clr_01ABC.
+	r.prior = slotanswer.Prior{Intent: saved, IntentNode: r.prior.IntentNode, SubjectRef: r.prior.SubjectRef, Epoch: r.prior.Epoch, AnsweredBy: "clr_01ABC"}
+	r.intErr = nil
+	r.calls = nil
+	res, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday")
+	if err != nil {
+		t.Fatalf("the retry: %v; want Trust to run again over the stored version", err)
+	}
+	want := []string{"question:ten_demo:clr_01ABC", "latest:ten_demo:int_01J9X3", "reevaluate:int_01J9X3@2"}
+	if strings.Join(r.calls, "|") != strings.Join(want, "|") {
+		t.Fatalf("retry calls %v, want %v (no interpreter, no second save)", r.calls, want)
+	}
+	if res.IntentRef != "int_01J9X3@2" || res.Outcome != "ESCALATE" {
+		t.Errorf("retry result %+v; want int_01J9X3@2 and Trust's outcome", res)
+	}
+}
+
+func TestARetryNamingAnotherClarificationOrAnotherPrincipalIsStillRefused(t *testing.T) { // A806, A591, INV-12
+	for name, c := range map[string]struct {
+		mut  func(*rig)
+		want error
+	}{
+		"v2 created from another clarification": {func(r *rig) {
+			r.prior.AnsweredBy = "clr_01OTHER"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrSuperseded},
+		"v2 created by no answer": {func(r *rig) { r.prior.AnsweredBy = ""; r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64) }, slotanswer.ErrSuperseded},
+		"another principal's v2": {func(r *rig) {
+			r.prior.Intent = otherPrincipal(t)
+			r.prior.AnsweredBy = "clr_01ABC"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrNotFound},
+	} {
+		r := newRig(t)
+		c.mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v; want %v", name, err, c.want)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; the interpreter, the store and Trust must not be reached", name, r.calls)
+		}
+	}
+}
+
+// A806, Codex on 591dd691: once the answer is durably saved, the recovery path stays open after the question expires; a new answer, or another clarification's, does not.
+func TestARetryAfterTheQuestionExpiredStillRunsTrustAgain(t *testing.T) {
+	r := newRig(t)
+	r.ask.ExpiresAt = now
+	r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64) // the stored version moved on
+	r.prior.AnsweredBy = "clr_01ABC"                       // ... because this very clarification created it
+	res, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday")
+	if err != nil {
+		t.Fatalf("the retry of a saved answer after the expiry: %v; want Trust to run again", err)
+	}
+	if !r.called("reevaluate") || r.called("interpret") || r.called("save") {
+		t.Errorf("calls %v; want Trust only, no interpreter and no second save", r.calls)
+	}
+	if res.Outcome == "" {
+		t.Errorf("result %+v; want Trust's outcome", res)
+	}
+}
+
+func TestAnExpiredQuestionIsStillRefusedUnlessItsOwnSavedAnswerIsBeingRecovered(t *testing.T) { // A806, A591, INV-12
+	for name, c := range map[string]struct {
+		mut  func(*rig)
+		want error
+	}{
+		"expired, version created from another clarification": {func(r *rig) {
+			r.ask.ExpiresAt = now
+			r.prior.AnsweredBy = "clr_01OTHER"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrExpired},
+		"expired, no answer saved yet": {func(r *rig) { r.ask.ExpiresAt = now }, slotanswer.ErrExpired},
+		"expired, another principal's saved version": {func(r *rig) {
+			r.ask.ExpiresAt = now
+			r.prior.Intent = otherPrincipal(t)
+			r.prior.AnsweredBy = "clr_01ABC"
+			r.ask.IntentHash = "sha256:" + strings.Repeat("0", 64)
+		}, slotanswer.ErrNotFound},
+	} {
+		r := newRig(t)
+		c.mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, c.want) {
+			t.Errorf("%s: error %v; want %v", name, err, c.want)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; nothing may be reached", name, r.calls)
+		}
+	}
+}
+
+// A590, INV-12, SR on e7a4501e: another principal's question is "no such question" whatever its mode or expiry; the mode of a question is told only to its owner.
+func TestAnotherPrincipalsQuestionIsNotFoundWhateverItsModeOrExpiry(t *testing.T) {
+	for name, mut := range map[string]func(*rig){
+		"an OPTIONS question":         func(r *rig) { r.ask.Mode = "OPTIONS" },
+		"an ATTRIBUTE question":       func(r *rig) { r.ask.Mode = "ATTRIBUTE" },
+		"an expired question":         func(r *rig) { r.ask.ExpiresAt = now },
+		"an expired OPTIONS question": func(r *rig) { r.ask.Mode = "OPTIONS"; r.ask.ExpiresAt = now },
+	} {
+		r := newRig(t)
+		r.prior.Intent = otherPrincipal(t)
+		r.ask.IntentHash = r.prior.Intent.Hash()
+		mut(r)
+		if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); !errors.Is(err, slotanswer.ErrNotFound) {
+			t.Errorf("%s: error %v; want %v", name, err, slotanswer.ErrNotFound)
+		}
+		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
+			t.Errorf("%s: calls %v; nothing may be reached", name, r.calls)
+		}
+	}
+}
