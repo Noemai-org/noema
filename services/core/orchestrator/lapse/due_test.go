@@ -74,3 +74,36 @@ func TestNextAgreesWithTheDueTimeAtItsBoundary(t *testing.T) {
 		}
 	}
 }
+
+// A806, A798 (Codex P2 on noema#1099): a waiting investigation with no options open (OptionsIssued zero, whatever the expired flag says) has nothing to expire, so its next lapse is
+// dormancy from its last activity, and NextDue agrees with Next on that. Facts that cannot be judged (no last activity) stay ErrFacts (INV-16). All data is SYNTHETIC.
+func TestAWaitingInvestigationWithNoOptionsOpenIsDueDormantFromItsLastActivity(t *testing.T) {
+	c := cfg(t)
+	for name, in := range map[string]lapse.Investigation{
+		"options expired, none open": {State: "AWAITING_CLARIFICATION", LastActivity: t0, OptionsExpired: true},
+		"no options ever issued":     {State: "AWAITING_CLARIFICATION", LastActivity: t0},
+	} {
+		at, act, err := c.NextDue(in)
+		if err != nil || act != lapse.GoDormant || !at.Equal(t0.Add(dormant)) {
+			t.Errorf("%s: %v, %q, %v; want dormancy at %v from the last activity", name, at, act, err, t0.Add(dormant))
+			continue
+		}
+		if got, err := c.Next(in, at); err != nil || got != lapse.GoDormant {
+			t.Errorf("%s: Next at the due time = %q, %v; want GO_DORMANT", name, got, err)
+		}
+		if got, err := c.Next(in, at.Add(-time.Nanosecond)); err != nil || got != lapse.None {
+			t.Errorf("%s: Next a nanosecond before = %q, %v; want none", name, got, err)
+		}
+	}
+}
+
+func TestAWaitingInvestigationWithNoOptionsOpenAndNoLastActivityIsStillAnErrorOfFacts(t *testing.T) {
+	for name, in := range map[string]lapse.Investigation{
+		"expired, no activity": {State: "AWAITING_CLARIFICATION", OptionsExpired: true},
+		"nothing at all":       {State: "AWAITING_CLARIFICATION"},
+	} {
+		if at, act, err := cfg(t).NextDue(in); !errors.Is(err, lapse.ErrFacts) || act != lapse.None || !at.IsZero() {
+			t.Errorf("%s: %v, %q, %v; want ErrFacts and nothing", name, at, act, err)
+		}
+	}
+}
