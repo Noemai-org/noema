@@ -35,6 +35,10 @@ def readiness(suite: Suite, *, webhooks: bool = False) -> Json:
                 blocked.update(reasons)
             else:
                 runnable.append(case_id)
+        for case_id, _errors in suite.invalid:
+            if story in tags.get(case_id, set()):
+                ids.append(case_id)
+                blocked["schema_invalid"] += 1
         rows.append({"story": story, "cases": len(ids), "runnable": len(runnable), "runnable_cases": sorted(runnable),
                      "blocked_by": dict(sorted(blocked.items(), key=lambda kv: (-kv[1], kv[0])))})
     return {"suite": suite.manifest.get("suite_id"), "webhooks": webhooks, "stories": rows, "no_runnable_case": [r["story"] for r in rows if r["cases"] and not r["runnable"]],
