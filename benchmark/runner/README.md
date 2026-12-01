@@ -62,3 +62,7 @@ A fault no producer has yet (today only one case: an injection into a case-syste
 ## Provider mode (A791)
 
 `--provider-mode MODE` says which evil-provider instance this run was started against (one instance per mode: `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance`, `out_of_schema`). A case whose timeline names `provider_mode:<MODE>` is run; a case of any other mode, or any `provider_mode` event when no mode is declared, is an ERROR (`EVENT_KIND_UNSUPPORTED`), never run against the wrong provider. The provider takes its mode from its own environment and sits on `provider_egress`, so the runner cannot read or set it: it trusts the flag, and the suite workflow starts the instance and sets the flag together. The suite for a mode is `evil-<mode>` (`python -m benchmark.suites run evil-<mode>`; the selector is `events_any`).
+
+## Policy publication (A791)
+
+`PolicyPublisher` (env.py) and `HttpPolicyPublisher` (policy.py) are the runner's side of a publication: it asks a helper to publish a pre-approved policy document by its id (`POST /v1/bench/policy-publish`, `{"document_id", "run_id", "case_id"}`), with no credential and no file name. Only `published` and `already_published` count. No timeline kind uses it yet: `policy_publish_after_grant` needs a trigger the runner can place between the grant and the spend, and the revalidation read for those cases goes to mock-case, not through the hostility proxy (status/BEN-03.md).
