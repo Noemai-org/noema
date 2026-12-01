@@ -28,6 +28,9 @@ type Service struct {
 	// a composed adapter that cannot answer is an error and T11 fails closed. It is a field of the Service and not of Ports because cmd/core wires every Ports field and refuses to start
 	// without it; the adapter is composed after the G1 run (status/TRU-11.md).
 	Rates Rates
+	// Clarifications is optional (A803, interim, relayed): the facts a CLARIFY is recorded with (the round, the candidate set's version, the expiry). Nil means a CLARIFY is returned and not
+	// recorded, as before; a composed service records it, and an answer it cannot give is an UNKNOWN, never a CLARIFY nobody recorded.
+	Clarifications ClarificationFacts
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
