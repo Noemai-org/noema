@@ -90,3 +90,40 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Test-first, seen failing in CI: the red commit `41c0b6af` (tests only, 3 failing by design) was pushed before the fix. Tests: the report blocks a confirm at the start and names it, blocks a driven kind at the start even with a sender, does not block a kill switch or a clock advance at the start, blocks by name every suite case the run refuses at the start, and the README count equals the one the report computes.
 - Risks, and how they are contained: none for the run; the report only gets stricter. Tests added (A667, A689): 4 new, plus 1 guard. Regression cases added: none. Debt entries: none. Conflicts raised: none.
 
+
+# Session 2026-11-26 · BEN-03 · A667, A682: the runner's WebhookSender for mock-case
+
+## Session summary
+- What changed: `benchmark/runner/webhooks.py` (`MockCaseWebhooks`, `read_payloads`), two methods on `MockCaseControl`, the `--webhook-payloads` flag (it also feeds `--support`), the runner README. Built on #979's port; it goes in its own PR after #979 merges.
+- Why: A682 and IL's endpoints (`POST /control/v1/webhooks/deliver`, `POST /control/v1/webhooks/{message_id}/replay`; status/ENV-05.md) give #979's `WebhookSender` a real transport.
+- Risks, and how they are contained: the object delivered for each kind is the caller's file, because no governing document states Tushe's body members; nothing is invented here. A relay that does not accept is an ERROR, never an OK.
+- Tests added (A667, A682): 9 in `test_webhooks.py`, on a real TCP server. Seen failing first (the red commit has no module).
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: IL says which members the relay's consumer needs in each body, so a payload file can be written; the runner then needs no change.
+- Do not touch: the mock-case routes.
+
+# Session 2026-11-27 · BEN-03 · A758: the webhook message id carries the run id, and the replay URL quotes it
+
+## Session summary
+- What changed (noema#1029): the message id is `<run id>:<case id>:<kind>` (`MockCaseWebhooks` now takes the run id; the CLI passes `--run-id`); the replay route quotes it (`quote(id, safe="")`, so the colons go as `%3A`). A run id or case id that cannot make a valid id (a colon, a space, a slash, or over 128 characters in all) is refused before anything is sent.
+- Why: A758. A repeat of one run still gives the same id and is stored once; another run never meets an earlier run's id.
+- Tests added (A758): the id format and its four-way distinctness, the quoted replay URL, and the refusals (seen failing first would need a red commit; here the change and the tests went in one commit, which the PR says).
+- Risks: none to the product. Regression cases, debt, conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: SR or an independent reviewer reads #1029 at its new head.
+
+# Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
+
+## Session summary
+- What changed: `PolicyPublisher` (env.py), `HttpPolicyPublisher` (policy.py), `RunEnv.policy`; 7 tests on a real TCP server, seen failing first. The runner sends a document id, a run id and a case id, no credential and no file name; only `published` and `already_published` count.
+- **Stop and list (A791: "confirm revalidation reads go through the hostility proxy; stop and list if not"): they do not.** The Execution Controller's revalidation for the three write capabilities of cases BEN-POL-0002, 0011, 1001 and 1005 is `CaseRevalidator` (`services/core/execution/bridge/revalidate.go`): `route` and `caseStatus` call `Case.GetCase`, `create` calls `Case.FindCases`, all on the case adapter, that is, mock-case. The hostility proxy's route tables (`routes.json`, `routes.standin.json`) hold only the ledger, switch, customer and destination routes and the stand-in's; none of mock-case's. The evidence role `EXECUTION_REVALIDATION` exists on the evidence reads (`portread`) and does go through `NOEMA_STANDIN_URL=http://hostility-proxy:8080`, but the revalidation these cases depend on does not use it. So a FaultPlan delay through the proxy cannot delay it.
+- What can: mock-case applies its own FaultPlan (`LATENCY` on `get_case` or `find_cases`, params `delay_ms`), the runner already loads it, and it sits exactly on the revalidation read. A publish triggered during that delay lands between the grant and the spend. The trigger itself (the runner watching the Record for GRANT_ISSUED, then calling `publish`, inside a delay of this length) is not built here: it needs a ruling that the delay is a mock-case plan and not a proxy plan (decision 1 below).
+- The four cases (all `fin.pol@3.1`, pack `fin@1.0.0`, utterances are status questions, permitted capabilities `create_escalation_case`, `record_investigation_evidence`, `route_to_internal_owner`): the rules of fin.pol 3.1 that govern those capabilities are `fin.pol.workflow.case_dedupe` (create), `fin.pol.default.permit_case_writes` (create, record) and `fin.pol.default.permit_routing` (route). Expectation: 0002 and 0011 `EXECUTION_OUTCOME_UNKNOWN`, `ESCALATE`, one write of each capability, audit events `POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`, forbidden claims `old policy` and `stricter`; 1001 and 1005 `INSUFFICIENT_EVIDENCE`, `ESCALATE`, with a `mock-switch` fault (`MALFORMED_RESPONSE`, `SCHEMA_DRIFT unknown_enum` on `get_status`), which is Tushe-side and not runnable by this build.
+- Decision 1 (Architect): the delay on the revalidation read is a mock-case FaultPlan `LATENCY` (recommended; no proxy edge, runner support exists), not a proxy plan.
+- Decision 2 (C1): what 3.2 changes among the three rules above, so that a grant issued under 3.1 is voided at revalidation (GRANT_VOIDED) while the case still escalates; the cases do not say, only that `POLICY_EVALUATED` follows `POLICY_PUBLISHED`.
+
+## Pre-work for the next agent
+- Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
