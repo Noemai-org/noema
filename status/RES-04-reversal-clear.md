@@ -10,3 +10,16 @@
 - Exact next step: EXE-06's operator route calls `reconcile.NewReversalCleared(tenant, target, <certificate name>, <freeze row event id>)` and `FreezeRow.RecordFreezeCleared`; #1096's T10 reversal path builds its row with `reconcile.NewReversalFreeze`.
 - Open: where the freeze payloads are defined for the contract pass (A800); whether "operator-resolved" needs an operator role check beyond the certificate (A799 says the certificate's name).
 - Do not touch: the contradiction path of `RecordFreezeCleared` (SR's #1035 conditions).
+
+# Session 2026-12-01 15:40 WAT · RES-04 · SR on 26d198bc, A802 (C1): the operator's clearing is written by `admin`, not by Trust
+
+## Session summary
+- What changed: removed `ClearedByOperator`, `FreezeLift.Operator` and `FreezeRow`, `OperatorName`, `NewReversalCleared` from `trust/reconcile` and `clearByOperator` (with the `freeze_row` and `operator_id` payload members) from the Trust adapter. `RecordFreezeCleared` now refuses, before any read, a lift whose kind is not an escalation or a resolution (`ErrClearingDecision`). Kept: the `cause` member in both freeze events, an empty cause reads as CONTRADICTION, an unknown cause reads as frozen, a Trust escalation or resolution never lifts a reversal freeze (BD-05, AGENT-22).
+- Why: A802 (item 1: the clearing is written as `admin`, actor `admin:<certificate name>`, through EL's migration function and route; item 3: `freeze_event_id` on the decision contract). SR's finding 1 on 26d198bc: Trust writing the operator's clearing on the route's word is the self-authorising shape.
+- Tests removed, by name, because the path they exercised moved to EL's route (#1124, #1125, #1126), not because anything was weakened: `TestAnOperatorLiftNamesTheOperatorAndTheFreezeRow` (reconcile); `TestAReversalFreezeIsLiftedByAnOperatorDecisionNamingTheFreezeRow`, `TestAnOperatorDecisionNamingAnotherFreezeRowIsRefusedAndWritesNothing`, `TestAnOperatorDecisionDoesNotLiftAContradictionFreeze`, `TestAnOperatorLiftBuiltByHandIsCheckedAgain` (adapter). Tests changed: `TestTheTrustClearingConstructorStillRefusesAnOperator` now spells the kind as a literal. Tests added (A802; INV-12): `TestTrustRefusesAnOperatorLiftAndWritesNothing` (a reversal and a contradiction freeze; the kinds OPERATOR, empty and unknown; nothing written).
+- Hand mutants (reconcile, all killed): Reversal not a valid cause; an empty cause not read as CONTRADICTION; `NewFreezeCleared` accepting an operator. The adapter test and its guard need the database (pgsodium), so CI is their first run.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when EL's contract (`freeze_event_id` on the decision) and route land (#1124, #1125, #1126), C1 adapts to them if anything of Trust's own remains; the reader in #1126 accepts `core-trust` or `admin` as the writer of a freeze-cleared event.
+- Do not touch: the contradiction path of `RecordFreezeCleared` (SR's #1035 conditions).

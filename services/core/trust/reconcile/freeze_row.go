@@ -113,8 +113,6 @@ type ClearedBy string
 const (
 	ClearedByResolution ClearedBy = "RESOLUTION"
 	ClearedByEscalation ClearedBy = "ESCALATION"
-	// ClearedByOperator is the operator-resolved decision that lifts a reversal freeze (A794, A799): the only way one is lifted.
-	ClearedByOperator ClearedBy = "OPERATOR"
 )
 
 // FreezeLift is the facts of CONTRADICTION_FREEZE_CLEARED: the target, who lifted it and the Decision Record that did.
@@ -123,26 +121,6 @@ type FreezeLift struct {
 	Target     string
 	By         ClearedBy
 	DecisionID string
-	// Operator and FreezeRow are those of an operator-resolved decision (ClearedByOperator): the operator's name from the verified certificate (INV-12) and the event id of the freeze row it clears.
-	Operator  string
-	FreezeRow string
-}
-
-// OperatorName reports that the name is one an operator lift may carry: the verified certificate's name (INV-12), with no space, no control character and no colon (the actor's separator).
-func OperatorName(s string) bool {
-	return s != "" && strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) || r == ':' }) < 0
-}
-
-// NewReversalCleared builds the clearing of a reversal freeze (A794, A799): an operator-resolved decision. It names the operator, whose name the operator listener takes from the verified
-// certificate and never from the request (INV-12), and the freeze row it clears, the event id of the SET. It carries no Trust decision id: no Trust escalation or resolution lifts a reversal.
-func NewReversalCleared(tenantID, target, operator, freezeRow string) (FreezeLift, error) {
-	if tenantID == "" || target == "" {
-		return FreezeLift{}, ErrFreezeFacts
-	}
-	if !OperatorName(operator) || freezeRow == "" || strings.IndexFunc(freezeRow, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) >= 0 {
-		return FreezeLift{}, ErrNotCleared
-	}
-	return FreezeLift{TenantID: tenantID, Target: target, By: ClearedByOperator, Operator: operator, FreezeRow: freezeRow}, nil
 }
 
 // decisionPrefix is the prefix of a decision id (`<prefix>_<ULID>`, PERD 32.3).

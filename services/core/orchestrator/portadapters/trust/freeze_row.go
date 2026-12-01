@@ -185,6 +185,9 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err := f.ready(); err != nil {
 		return err
 	}
+	if c.By != reconcile.ClearedByEscalation && c.By != reconcile.ClearedByResolution {
+		return ErrClearingDecision // Trust lifts a freeze only by its own recorded escalation or resolution; an operator's clearing is written by `admin` through the operator route (A802, BD-05, AGENT-22)
+	}
 	tx, err := f.c.Begin.Begin(ctx, c.TenantID)
 	if err != nil {
 		return fmt.Errorf("trustport: begin: %w", err)
@@ -208,11 +211,8 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if state != reconcile.FreezeRecorded {
 		return ErrNothingToClear
 	}
-	if c.By == reconcile.ClearedByOperator {
-		return f.clearByOperator(ctx, tx, c, set, cause)
-	}
 	if cause == reconcile.CauseReversal {
-		return ErrClearingDecision // a reversal freeze is never lifted by a Trust escalation or resolution (A794): only an operator-resolved decision lifts it
+		return ErrClearingDecision // a reversal freeze is never lifted by a Trust escalation or resolution (A794): only an operator-resolved decision lifts it, written by `admin` (A802)
 	}
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
@@ -244,20 +244,6 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	}
 	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
 		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
-		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
-	}
-	return tx.Commit(ctx)
-}
-
-// clearByOperator lifts a REVERSAL freeze by an operator-resolved decision (A794, A799): it names the operator, whose name the operator listener took from the verified certificate (INV-12),
-// and the freeze row it clears, which must be the recorded SET. A contradiction freeze is never lifted this way. Trust appends it as itself, in the investigation of the SET, Record first
-// and in the same transaction as the lock and the read.
-func (f *FreezeRow) clearByOperator(ctx context.Context, tx pgx.Tx, c reconcile.FreezeLift, set chain.Row, cause reconcile.FreezeCause) error {
-	if cause != reconcile.CauseReversal || !reconcile.OperatorName(c.Operator) || c.FreezeRow == "" || c.FreezeRow != set.EventID || c.DecisionID != "" {
-		return ErrClearingDecision
-	}
-	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: set.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
-		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "operator_id": c.Operator, "freeze_row": c.FreezeRow}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
 	return tx.Commit(ctx)

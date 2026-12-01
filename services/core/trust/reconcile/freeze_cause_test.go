@@ -1,7 +1,7 @@
 package reconcile_test
 
 // A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row has a cause. A reversal freeze is built from a confirmed reversal and is lifted only by an operator-resolved
-// decision that names the freeze row and the operator's name. All data is SYNTHETIC.
+// decision, which `admin` writes through EL's route (A802); Trust builds no such lift. All data is SYNTHETIC.
 
 import (
 	"errors"
@@ -36,28 +36,8 @@ func TestAReversalFreezeIsBuiltFromAConfirmedReversalWithItsFacts(t *testing.T) 
 	}
 }
 
-func TestAnOperatorLiftNamesTheOperatorAndTheFreezeRow(t *testing.T) {
-	l, err := reconcile.NewReversalCleared("ten_aa", "fin.transaction:TX1", "ops-alice.example", "evt_01J9X3")
-	if err != nil || l.By != reconcile.ClearedByOperator || l.Operator != "ops-alice.example" || l.FreezeRow != "evt_01J9X3" || l.DecisionID != "" {
-		t.Fatalf("lift %+v, err %v; want an OPERATOR lift naming the operator and the row, with no Trust decision id", l, err)
-	}
-	for name, args := range map[string][4]string{
-		"no operator":            {"ten_aa", "x:1", "", "evt_1"},
-		"an operator with space": {"ten_aa", "x:1", "ops alice", "evt_1"},
-		"an operator with colon": {"ten_aa", "x:1", "ops:alice", "evt_1"},
-		"a control character":    {"ten_aa", "x:1", "ops\nalice", "evt_1"},
-		"no freeze row":          {"ten_aa", "x:1", "ops-alice", ""},
-		"no tenant":              {"", "x:1", "ops-alice", "evt_1"},
-		"no target":              {"ten_aa", "", "ops-alice", "evt_1"},
-	} {
-		if _, err := reconcile.NewReversalCleared(args[0], args[1], args[2], args[3]); err == nil {
-			t.Errorf("%s: want an error", name)
-		}
-	}
-}
-
 func TestTheTrustClearingConstructorStillRefusesAnOperator(t *testing.T) {
-	if _, err := reconcile.NewFreezeCleared("ten_aa", "x:1", reconcile.ClearedByOperator, "dec_01J9X3"); !errors.Is(err, reconcile.ErrNotCleared) {
-		t.Errorf("error %v; want ErrNotCleared (an operator lift is built by NewReversalCleared only)", err)
+	if _, err := reconcile.NewFreezeCleared("ten_aa", "x:1", reconcile.ClearedBy("OPERATOR"), "dec_01J9X3"); !errors.Is(err, reconcile.ErrNotCleared) {
+		t.Errorf("error %v; want ErrNotCleared (Trust builds no operator lift; `admin` writes that clearing, A802)", err)
 	}
 }

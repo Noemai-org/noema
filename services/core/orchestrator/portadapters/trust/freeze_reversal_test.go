@@ -1,7 +1,7 @@
 package trustport
 
 // A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row carries a cause in its payload, CONTRADICTION or REVERSAL. A reversal freeze is lifted only by an
-// operator-resolved decision that names the freeze row, appended by Trust with the Record first; no Trust escalation or resolution lifts it. A row with no cause (every row written before
+// operator-resolved decision, which `admin` writes through EL's route (A802), never Trust; no Trust escalation or resolution lifts it. A row with no cause (every row written before
 // the member existed) reads as a contradiction; an unknown cause reads as unknown, which is frozen. All data is SYNTHETIC.
 
 import (
@@ -50,57 +50,6 @@ func TestAReversalFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) 
 	}
 }
 
-func TestAReversalFreezeIsLiftedByAnOperatorDecisionNamingTheFreezeRow(t *testing.T) {
-	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
-	set := w.events(t)[0]
-	lift, err := reconcile.NewReversalCleared(recTenant, frzTarget, "ops-alice.example", set.EventID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.row.RecordFreezeCleared(recCtx(t), lift); err != nil {
-		t.Fatalf("the operator's decision was refused: %v", err)
-	}
-	if got := w.state(t); got != reconcile.FreezeCleared {
-		t.Fatalf("state %v, want FreezeCleared", got)
-	}
-	ev := w.events(t)
-	if len(ev) != 2 || ev[1].EventType != "CONTRADICTION_FREEZE_CLEARED" || ev[1].ObjectRef != frzTarget || ev[1].WrittenBy != "core-trust" || ev[1].Actor != "core-trust" || ev[1].CorrelationID != set.CorrelationID {
-		t.Fatalf("Record events %+v; want the SET then a CLEARED by core-trust in the SET's investigation", ev)
-	}
-	p := payloadOf(t, ev[1])
-	if p["cleared_by"] != "OPERATOR" || p["operator_id"] != "ops-alice.example" || p["freeze_row"] != set.EventID || p["cause"] != "REVERSAL" || p["target_ref"] != frzTarget {
-		t.Errorf("CLEARED payload %v; want OPERATOR, the operator's name, the freeze row, the cause and the target", p)
-	}
-}
-
-func TestAnOperatorDecisionNamingAnotherFreezeRowIsRefusedAndWritesNothing(t *testing.T) {
-	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
-	lift, err := reconcile.NewReversalCleared(recTenant, frzTarget, "ops-alice.example", "evt_01NOTTHEFREEZEROW")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
-		t.Fatalf("error %v; want ErrClearingDecision", err)
-	}
-	if got := w.state(t); got != reconcile.FreezeRecorded || len(w.events(t)) != 1 {
-		t.Fatalf("state %v with %d freeze events; want FreezeRecorded and only the SET", got, len(w.events(t)))
-	}
-}
-
-func TestAnOperatorDecisionDoesNotLiftAContradictionFreeze(t *testing.T) {
-	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseContradiction)
-	lift, err := reconcile.NewReversalCleared(recTenant, frzTarget, "ops-alice.example", w.events(t)[0].EventID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
-		t.Fatalf("error %v; want ErrClearingDecision (a contradiction freeze is lifted by a Trust decision, A794)", err)
-	}
-}
-
 func TestARowWithNoCauseReadsAsContradictionAndStillClearsByEscalation(t *testing.T) {
 	w := newFrzWorld(t)
 	if err := w.row.append(recCtx(t), recTenant, chain.Event{TenantID: recTenant, CorrelationID: frzCorr, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: frzTarget,
@@ -127,37 +76,20 @@ func TestARowWithAnUnknownCauseReadsAsUnknownWhichIsFrozen(t *testing.T) {
 	}
 }
 
-// Written after the red (the adapter's own check, which the constructor's check does not cover): a lift built as a literal, skipping NewReversalCleared, is checked again.
-func TestAnOperatorLiftBuiltByHandIsCheckedAgain(t *testing.T) {
-	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
-	row := w.events(t)[0].EventID
-	for name, lift := range map[string]reconcile.FreezeLift{
-		"an operator with a space":    {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops alice", FreezeRow: row},
-		"no operator":                 {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, FreezeRow: row},
-		"no freeze row":               {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops-alice"},
-		"a Trust decision id as well": {TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedByOperator, Operator: "ops-alice", FreezeRow: row, DecisionID: "dec_01J9X3"},
-	} {
-		if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
-			t.Errorf("%s: error %v; want ErrClearingDecision", name, err)
-		}
-	}
-	if got := w.state(t); got != reconcile.FreezeRecorded {
-		t.Fatalf("state %v, want FreezeRecorded", got)
-	}
-}
-
 // A802 and SR on 26d198bc (BD-05, AGENT-22): the clearing of a reversal freeze is written by `admin` through EL's route, never by Trust on the route's word. Trust refuses a lift by an
-// operator even when it names an operator and the freeze row, and writes nothing.
-func TestTrustRefusesAnOperatorLiftEvenWhenItNamesTheOperatorAndTheFreezeRow(t *testing.T) {
-	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
-	set := w.events(t)[0]
-	lift := reconcile.FreezeLift{TenantID: recTenant, Target: frzTarget, By: reconcile.ClearedBy("OPERATOR"), Operator: "ops-alice.example", FreezeRow: set.EventID}
-	if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
-		t.Fatalf("error %v; want ErrClearingDecision (Trust does not write an operator's clearing, A802)", err)
-	}
-	if got := w.state(t); got != reconcile.FreezeRecorded || len(w.events(t)) != 1 {
-		t.Fatalf("state %v with %d freeze events; want FreezeRecorded and only the SET", got, len(w.events(t)))
+// operator, whatever else it carries, for a reversal freeze and for a contradiction freeze, and writes nothing.
+func TestTrustRefusesAnOperatorLiftAndWritesNothing(t *testing.T) {
+	for name, cause := range map[string]reconcile.FreezeCause{"a reversal freeze": reconcile.CauseReversal, "a contradiction freeze": reconcile.CauseContradiction} {
+		w := newFrzWorld(t)
+		w.setCause(t, cause)
+		for lname, by := range map[string]reconcile.ClearedBy{"OPERATOR": "OPERATOR", "empty": "", "unknown": "ADMIN"} {
+			lift := reconcile.FreezeLift{TenantID: recTenant, Target: frzTarget, By: by, DecisionID: "dec_01J9X3"}
+			if err := w.row.RecordFreezeCleared(recCtx(t), lift); !errors.Is(err, ErrClearingDecision) {
+				t.Errorf("%s, by %s: error %v; want ErrClearingDecision (Trust does not write an operator's clearing, A802)", name, lname, err)
+			}
+		}
+		if got := w.state(t); got != reconcile.FreezeRecorded || len(w.events(t)) != 1 {
+			t.Fatalf("%s: state %v with %d freeze events; want FreezeRecorded and only the SET", name, got, len(w.events(t)))
+		}
 	}
 }
