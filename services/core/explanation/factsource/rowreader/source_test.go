@@ -623,3 +623,61 @@ func TestTheNoWriteOutcomeMustBeAPackIdentifier(t *testing.T) {
 		}
 	}
 }
+
+// RES-03 (REQ-RES-003, POC-FR-14, US-04; INV-14, AGENT-16): the advice of the explanation facts is pack data keyed by the sealed classification: the configured codes for a listed
+// class, none for any other and none where nothing is configured. The core holds no resend vocabulary and no default list. All values are SYNTHETIC.
+
+const adviceCode = "SYN_HOLD"
+
+func withAdvice(m map[string][]string) func(*rowreader.Config) {
+	return func(c *rowreader.Config) { c.Advice = m }
+}
+
+func TestTheAdviceOfAListedClassificationIsInTheFacts(t *testing.T) {
+	w := newWorld(t, goodRows(), withAdvice(map[string][]string{"EXECUTION_OUTCOME_UNKNOWN": {adviceCode}}))
+	if got := w.facts(t).Advice; len(got) != 1 || got[0] != adviceCode {
+		t.Fatalf("advice %v, want [%s]", got, adviceCode)
+	}
+}
+
+func TestAnUnlistedClassificationOrNoConfigurationGivesNoAdvice(t *testing.T) {
+	for name, edit := range map[string]func(*rowreader.Config){
+		"another class listed":  withAdvice(map[string][]string{"SETTLEMENT_PENDING": {adviceCode}}),
+		"no advice configured":  withAdvice(nil),
+		"an empty map":          withAdvice(map[string][]string{}),
+		"a class listed by key": withAdvice(map[string][]string{"EXECUTION_OUTCOME_UNKNOWN_X": {adviceCode}}),
+	} {
+		got := newWorld(t, goodRows(), edit).facts(t).Advice
+		if got == nil || len(got) != 0 {
+			t.Errorf("%s: advice %#v, want an empty array", name, got)
+		}
+	}
+}
+
+func TestTheAdviceIsSortedAndIsACopyOfTheConfiguration(t *testing.T) {
+	in := map[string][]string{"EXECUTION_OUTCOME_UNKNOWN": {"SYN_B", "SYN_A"}}
+	w := newWorld(t, goodRows(), withAdvice(in))
+	got := w.facts(t).Advice
+	if len(got) != 2 || got[0] != "SYN_A" || got[1] != "SYN_B" {
+		t.Fatalf("advice %v, want [SYN_A SYN_B]", got)
+	}
+	got[0] = "CHANGED"
+	if in["EXECUTION_OUTCOME_UNKNOWN"][0] != "SYN_B" || w.facts(t).Advice[0] != "SYN_A" {
+		t.Error("the facts share the configuration's array")
+	}
+}
+
+func TestABadAdviceConfigurationIsRefused(t *testing.T) {
+	for name, m := range map[string]map[string][]string{
+		"a class that is not a classification": {"not a class": {adviceCode}},
+		"a code that is not a code":            {"EXECUTION_OUTCOME_UNKNOWN": {"lower_case"}},
+		"a repeated code":                      {"EXECUTION_OUTCOME_UNKNOWN": {adviceCode, adviceCode}},
+		"a class with no advice":               {"EXECUTION_OUTCOME_UNKNOWN": {}},
+	} {
+		c := cfg()
+		c.Advice = m
+		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v, want ErrConfig", name, err)
+		}
+	}
+}
