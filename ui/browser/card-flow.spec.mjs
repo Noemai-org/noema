@@ -123,3 +123,26 @@ test("A792: SLOT submits core ID and text, retrying the same request after a rea
   expect(requests[0].body.text).toBe("Yesterday afternoon");
   expect(requests[0].path).toBe("/v1/conversations/inv_SyntheticA/messages");
 });
+
+test("A792: SLOT retries the same text and request after the connection closes", async ({ page }) => {
+  closeFirst = true;
+  await page.goto(origin); await page.evaluate(() => window.presentSlot());
+  await page.getByLabel("Your answer").fill("Yesterday afternoon");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[0].body).toEqual(requests[1].body);
+  expect(requests[0].body.text).toBe("Yesterday afternoon");
+});
+
+test("A792: an invalid SLOT answer stays editable and is never sent", async ({ page }) => {
+  await page.goto(origin); await page.evaluate(() => window.presentSlot());
+  await page.getByLabel("Your answer").fill("a".repeat(2001));
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Please check your answer.")).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await page.getByLabel("Your answer").fill("Yesterday afternoon");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].body.text).toBe("Yesterday afternoon");
+});
