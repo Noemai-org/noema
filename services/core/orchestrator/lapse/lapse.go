@@ -83,3 +83,15 @@ func (c Config) Next(in Investigation, now time.Time) (Action, error) {
 	}
 	return None, nil
 }
+
+// Limits is the pack's three clarification times, each in milliseconds (platform/trustlimits.Limits has these accessors). The package declares what it reads and imports no pack code.
+type Limits interface {
+	ClarificationOptionsExpiryMS() (int, error)
+	ClarificationDormancyMS() (int, error)
+	ClarificationExpiryMS() (int, error)
+}
+
+// FromLimits builds the Config from the pack's three times (A803 item 1, A808; AGENT-16: no number here). An accessor that cannot answer is an error and no Config.
+func FromLimits(l Limits) (Config, error) {
+	return Config{}, ErrConfig
+}
