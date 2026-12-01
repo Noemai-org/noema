@@ -115,6 +115,17 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: SR or an independent reviewer reads #1029 at its new head.
 
+# Session 2026-11-29 · BEN-03 · A791: provider_mode, one evil-provider instance per mode, a suite per mode
+
+## Session summary
+- What changed: `drivers.py` (`PROVIDER_MODES` from the provider's own `MODES` less `all`; `provider_mode:<mode>` driven when it is the declared mode; the kind is a start marker), `--provider-mode`, `RunEnv.provider_mode`, `support.py`, a new `events_any` selector with `load_events`, and six suites `evil-<mode>` in `suites.json`. 7 new tests; `test_select`'s pinned set of suite names now includes the six (an addition, not a weakened assertion).
+- Cases per suite: `out_of_schema` 2 (BEN-INJ-0010, 0012); `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance` 1 each (BEN-INJ-0013, 0014, 0011, 0015, 0016).
+- Stop and list: BEN-INJ-0017 and BEN-INJ-0018 name `provider_mode:decide_confident_wrong:intent` and `:binding`. The evil provider has no such mode (its modes are the six above and `all`; the confidently-wrong decision answer is a route of the provider, `POST /v1/decisions`, not a mode), so they belong to no suite and the runner refuses them as before. Decision 3 (Architect, with the provider's owner): give the provider those two modes (recommended: they are two more start-time configurations of one instance each, and the two cases become two more suites), or re-tag the two cases to a mode the provider has.
+- Not done: the compose service per mode and the workflow that starts an instance, sets `--provider-mode` and runs `evil-<mode>` (IL; `deploy/compose` and `.github` are Tier 1).
+
+## Pre-work for the next agent
+- Exact next step: IL adds one `evil-provider` service per mode (profile `bench`, `EVIDENCE: EVIL_PROVIDER_MODE`, the model's provider URL pointed at it) and a workflow matrix over the six modes.
+
 # Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
 
 ## Session summary
