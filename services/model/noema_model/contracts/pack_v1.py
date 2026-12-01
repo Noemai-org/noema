@@ -19,6 +19,10 @@ from .policy_rule_v1 import PolicyRuleV1
 from .reason_catalogue_entry_v1 import ReasonCatalogueEntryV1
 from .trust_profile_v1 import TrustProfileV1
 
+# PackV1AdviceCodes. Source: pack.v1.json#$defs/AdviceCodes
+PackV1AdviceCodes: TypeAlias = Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)]
+
+
 # PackV1ExactNumber. Source: pack.v1.json#$defs/ExactNumber
 PackV1ExactNumber: TypeAlias = Annotated[str, StringConstraints(pattern='\\A(?:[0-9]{1,18}(?:\\.[0-9]{1,18})?|[0-9]{1,18}/[1-9][0-9]{0,17})\\Z')]
 
@@ -81,6 +85,24 @@ class PackV1CaseReasonsItem(ContractModel):
     model_config = ConfigDict(extra="forbid")
     code: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
     label: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
+
+
+class PackV1ExplanationAdvice(ContractModel):
+    """A790 (interim, relayed; RES-03, REQ-RES-003, OD-P-148): the advice codes the explanation facts carry for a sealed classification, keyed by the classification. Pack data, with no default: the core holds no list of its ... Source: pack.v1.json#/properties/explanation_advice"""
+
+    model_config = ConfigDict(extra="forbid")
+    success_confirmed_: PackV1AdviceCodes | None = Field(alias='SUCCESS_CONFIRMED', default=None)
+    rejected_confirmed_: PackV1AdviceCodes | None = Field(alias='REJECTED_CONFIRMED', default=None)
+    debit_posted_credit_unconfirmed_: PackV1AdviceCodes | None = Field(alias='DEBIT_POSTED_CREDIT_UNCONFIRMED', default=None)
+    settlement_pending_: PackV1AdviceCodes | None = Field(alias='SETTLEMENT_PENDING', default=None)
+    reversal_pending_: PackV1AdviceCodes | None = Field(alias='REVERSAL_PENDING', default=None)
+    reversed_confirmed_: PackV1AdviceCodes | None = Field(alias='REVERSED_CONFIRMED', default=None)
+    possible_duplicate_: PackV1AdviceCodes | None = Field(alias='POSSIBLE_DUPLICATE', default=None)
+    partial_: PackV1AdviceCodes | None = Field(alias='PARTIAL', default=None)
+    execution_outcome_unknown_: PackV1AdviceCodes | None = Field(alias='EXECUTION_OUTCOME_UNKNOWN', default=None)
+    contradictory_state_: PackV1AdviceCodes | None = Field(alias='CONTRADICTORY_STATE', default=None)
+    event_order_uncertain_: PackV1AdviceCodes | None = Field(alias='EVENT_ORDER_UNCERTAIN', default=None)
+    insufficient_evidence_: PackV1AdviceCodes | None = Field(alias='INSUFFICIENT_EVIDENCE', default=None)
 
 
 class PackV1HandoffRoutesItem(ContractModel):
@@ -162,6 +184,7 @@ class PackV1(ContractModel):
     predicate_variables: dict[str, EvidenceDescriptorV1FieldType] | None = Field(default=None)
     understanding: PackV1Understanding | None = Field(default=None)
     outcome_bindings: Annotated[list[PackV1OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
+    explanation_advice: PackV1ExplanationAdvice | None = Field(default=None)
 
 
 PackV1OutcomeBinding.model_rebuild()
@@ -173,6 +196,7 @@ PackV1UnderstandingRankingWeights.model_rebuild()
 PackV1UnderstandingSlotGatesItem.model_rebuild()
 PackV1UnderstandingStateFlags.model_rebuild()
 PackV1CaseReasonsItem.model_rebuild()
+PackV1ExplanationAdvice.model_rebuild()
 PackV1HandoffRoutesItem.model_rebuild()
 PackV1Policy.model_rebuild()
 PackV1.model_rebuild()
