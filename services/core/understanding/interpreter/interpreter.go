@@ -23,6 +23,7 @@ var errEpochNotPositive = errors.New(prefix + "the epoch port answered an epoch 
 
 var (
 	errBadPrior = errors.New(prefix + "the prior's document is not an object")
+	errNoResume = errors.New(prefix + "the saver cannot record a resume, so a follow-up is not saved")
 	errBadFlags = errors.New(prefix + "the follow-up's ambiguity_flags are not a list of text")
 )
 
@@ -93,14 +94,10 @@ type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
 
-// ResumingSaver is a Saver that also records a follow-up's INVESTIGATION_RESUMED in the same transaction as the save (A816; intentstore.Store implements it).
+// ResumingSaver is a Saver that also appends a follow-up's INVESTIGATION_RESUMED in the same transaction as the save (A816, like CLARIFICATION_ANSWERED, A795 item 3): the resume, then the admission,
+// then the row, or none of them. intentstore.Store implements it. A follow-up is saved only through it.
 type ResumingSaver interface {
 	SaveResuming(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
-}
-
-// Resumes appends INVESTIGATION_RESUMED for a follow-up: the investigation it resumed is named by the prior's intent id and version, and nothing of the request (REQ-INP-004; AGENT-13).
-type Resumes interface {
-	Resumed(ctx context.Context, s Subject, priorIntentID string, priorVersion int) error
 }
 
 // Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
@@ -112,9 +109,6 @@ type Config struct {
 	Saver    Saver
 	Subject  func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
 	Epochs   Epochs
-	// Resumed records INVESTIGATION_RESUMED when a follow-up (an Input with a Prior) has passed the gate, BEFORE the intent is saved (the Record comes first, EC-E16). Optional: nil records no resume
-	// (a first turn never does). An error means nothing was recorded and nothing is saved (ErrRecord). RecordRecorder implements it.
-	Resumed Resumes
 	// ContradictionFlag is the pack's ambiguity flag for a follow-up that contradicts the turn before it (the pack lists it as proposable; the core names none, INV-14). Empty: the core applies no rule
 	// and the model's flags stand. With a flag and a Prior the core decides it (A320, A404, A712): present exactly when a slot the prior had resolved now holds a different value; the model's flag is advisory.
 	ContradictionFlag string
@@ -254,12 +248,6 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			return Result{}, wrap(ErrRecord, err)
 		}
 	}
-	if in.Prior != nil && i.c.Resumed != nil {
-		// The follow-up has passed the gate: its resume is recorded now, before anything is saved (the Record comes first, EC-E16). A Record that cannot take it stops the save.
-		if err := i.c.Resumed.Resumed(ctx, subject, in.Prior.IntentID, in.Prior.Version); err != nil {
-			return Result{}, wrap(ErrRecord, err)
-		}
-	}
 	saved := admitted(adm.Intent)
 	if i.c.Subject != nil {
 		if subject, ok := i.c.Subject(adm.Intent); ok { // an intent whose subject is not resolved has no subject: epoch 1, nothing to ask
@@ -273,11 +261,24 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			saved.SubjectRef, saved.LogicalResolutionEpoch = subject, epoch
 		}
 	}
-	ref, err := i.c.Saver.Save(ctx, in.Actor, saved)
+	ref, err := i.save(ctx, in, saved)
 	if err != nil {
 		return Result{}, wrap(ErrSave, err)
 	}
 	return Result{Intent: adm.Intent, Ref: ref}, nil
+}
+
+// save stores the admitted intent. A follow-up (an Input with a Prior) goes through the Saver's SaveResuming, which appends INVESTIGATION_RESUMED in the same transaction (A816); a Saver that cannot
+// do that does not save a follow-up at all, so a follow-up is never stored without its event. A first turn is saved by Save.
+func (i *Interpreter) save(ctx context.Context, in Input, saved intentstore.Admitted) (intentstore.Ref, error) {
+	if in.Prior == nil {
+		return i.c.Saver.Save(ctx, in.Actor, saved)
+	}
+	rs, ok := i.c.Saver.(ResumingSaver)
+	if !ok {
+		return intentstore.Ref{}, errNoResume
+	}
+	return rs.SaveResuming(ctx, in.Actor, saved)
 }
 
 // providerUnavailable ends a compile in which every provider failed (REQ-INT-002, PUS-04): REJECTED_AT_GATE with the reason PROVIDER_UNAVAILABLE, recorded first and then returned as the
@@ -420,3 +421,5 @@ func withRawRef(doc []byte, rawRef string) ([]byte, error) {
 }
 
 var errBadSource = errors.New("the compiled intent has no usable source")
+
+var _ ResumingSaver = (*intentstore.Store)(nil)
