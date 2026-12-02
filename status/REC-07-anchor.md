@@ -5,7 +5,7 @@ Updated 2026-12-02. All data is SYNTHETIC. State: slice 1 in review (the anchor 
 # Session 2026-12-02 21:00 WAT · REC-07
 
 ## Session summary
-- What changed: new package `services/core/record/anchor` (publisher, S3 put-only writer and read-only reader with a stdlib SigV4 client, checker) and its tests.
+- What changed (https://github.com/Noemai-org/noema/pull/1153): new package `services/core/record/anchor` (publisher, S3 put-only writer and read-only reader with a stdlib SigV4 client, checker) and its tests.
 - Why: A830 (REC-07 assigned to C2, due Mon 7 Dec); REQ-AUD-007 (D19).
 - Risks, and how they are contained: see the PR body (the store credential is put-only; a missed anchor is never reported as anchored; the endpoint is derived from the region).
 - Tests added (REQ-AUD-007, INV-11, INV-21): `document_test.go`, `s3_test.go`, `publisher_test.go`, `checker_test.go`, and `aws_integration_test.go` (runs only in the `anchor-store` Environment).
