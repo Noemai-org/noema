@@ -73,10 +73,10 @@ type Store struct {
 // Save appends INTENT_ADMITTED and stores the row in one transaction, the event first (REQ-AUD-001, EC-E16). actor is the principal the intent belongs to, "<kind>:<id>"
 // from the authenticated session. An error means neither the event nor the row stands.
 func (s *Store) Save(ctx context.Context, actor string, a Admitted) (Ref, error) {
-	return s.save(ctx, actor, a, nil)
+	return s.save(ctx, actor, a, nil, nil)
 }
 
-func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answered) (Ref, error) {
+func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answered, res *resumed) (Ref, error) {
 	if s == nil || s.Pool == nil || s.Appender == nil || s.Timeout <= 0 {
 		return Ref{}, errors.New(prefix + "the store needs a pool, an appender and a positive timeout")
 	}
@@ -112,6 +112,12 @@ func (s *Store) save(ctx context.Context, actor string, a Admitted, ans *Answere
 	if ans != nil {
 		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventAnswered,
 			ObjectRef: ans.ClarificationID, Payload: map[string]any{"clarification_id": ans.ClarificationID}}); err != nil {
+			return fail(err)
+		}
+	}
+	if res != nil {
+		if _, err := s.Appender.Append(ctx, tx, chain.Event{TenantID: a.TenantID, CorrelationID: a.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: eventResumed,
+			ObjectRef: res.intentID, Payload: map[string]any{"prior_intent_id": res.intentID, "prior_version": res.version}}); err != nil {
 			return fail(err)
 		}
 	}
@@ -159,7 +165,26 @@ func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans
 	if !clarificationRe.MatchString(ans.ClarificationID) {
 		return Ref{}, errors.New(prefix + "the answer names no clarification")
 	}
-	return s.save(ctx, actor, a, &ans)
+	return s.save(ctx, actor, a, &ans, nil)
+}
+
+const eventResumed = "INVESTIGATION_RESUMED"
+
+// resumed is the investigation a follow-up resumes: the intent id and the version before the one saved.
+type resumed struct {
+	intentID string
+	version  int
+}
+
+// SaveResuming is Save for the intent version a follow-up makes (A816, interim, relayed; REQ-INP-004, REQ-AUD-001; EC-E16): it appends INVESTIGATION_RESUMED, then INTENT_ADMITTED, and stores the
+// row, in one transaction, as SaveAnswering does for an answer. The Record comes first; if any append or the row fails, none of the three stands. The resume names the investigation by the intent
+// id and the version before the saved one, both taken from the saved version itself (it must be version 2 or more and `supersedes` must be `<intent id>@<version - 1>`), so the event cannot
+// disagree with the row; it carries nothing of the request (AGENT-13). A version that is not a follow-up is refused before anything is written.
+func (s *Store) SaveResuming(ctx context.Context, actor string, a Admitted) (Ref, error) {
+	if a.Version < 2 || a.Supersedes != fmt.Sprintf("%s@%d", a.IntentID, a.Version-1) {
+		return Ref{}, errors.New(prefix + "a resume is the version after one of the same intent, linked by supersedes")
+	}
+	return s.save(ctx, actor, a, nil, &resumed{intentID: a.IntentID, version: a.Version - 1})
 }
 
 // Reader reads admitted intents. Its Pool is the tenant login of the reader's own power (Trust or Execution; the orchestrator can read too): the tenant is the

@@ -18,6 +18,7 @@ const (
 	eventRejected  = "INTENT_REJECTED_AT_GATE"
 	eventSecurity  = "SECURITY_EVENT"
 	kindOverride   = "PRINCIPAL_OVERRIDE_ATTEMPT"
+	kindCrossScope = "CROSS_SCOPE_ATTEMPT"
 	objectRefStart = "gat_"
 )
 
@@ -114,4 +115,22 @@ func (r *RecordRecorder) append(ctx context.Context, ev chain.Event) error {
 	return nil
 }
 
+// Denied appends SECURITY_EVENT of kind CROSS_SCOPE_ATTEMPT for a follow-up that named another principal's investigation (REQ-INP-004; understanding/resume.Denials): for the session's tenant and the
+// asking actor, with the chain it asked for as the subject. The payload names the scope only, never a principal or a reference of the other customer (AGENT-13). A missing tenant, actor or chain is
+// refused and nothing is appended.
+func (r *RecordRecorder) Denied(ctx context.Context, tenantID, actor, correlationID string) error {
+	if err := r.ready(); err != nil {
+		return err
+	}
+	s := Subject{TenantID: tenantID, Actor: actor, CorrelationID: correlationID}
+	ref, err := r.subject(s)
+	if err != nil {
+		return err
+	}
+	return r.append(ctx, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: emitter, Actor: s.Actor, EventType: eventSecurity, Kind: kindCrossScope, ObjectRef: ref,
+		Payload: map[string]any{"scope": "PRINCIPAL"}})
+}
+
 var _ Recorder = (*RecordRecorder)(nil)
+
+// Denied has the shape of understanding/resume.Denials; this package does not import resume, so the composition in cmd/core is where the assignment is checked.
