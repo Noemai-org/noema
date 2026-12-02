@@ -15,6 +15,9 @@ services:
     environment:
       BENCH_OUT: /bench-out
       NOEMA_MODEL_PROVIDER_PROFILE: "live"  # A695: the live bench run; the base file sets the same value
+      # A812: the environment profile of the model service. `bench` is what allows the bench-only transports (the replay one today; the evil provider over HTTP once C2's change lands); the demo, dev and ci
+      # profiles never get it. The harness configuration file (NOEMA_MODEL_HARNESS_CONFIG) is NOT set here: which file it is (a provider, a pin, a route) is a founder decision (AGENT-16), and A812 names none.
+      NOEMA_PROFILE: "bench"
       PYTHONPATH: /bench
     volumes:
       - ${NOEMA_BENCH_OUT:?set by make bench-model-up}/cost:/bench-out/cost
