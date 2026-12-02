@@ -123,7 +123,7 @@
           "$ref": "#/$defs/ErrorBody"
         },
         "failovers": {
-          "description": "A798 (interim, relayed; UND-08, REQ-INT-002, PUS-04; OD-P-146): the provider failovers of the turn, carried by the compile route's PROVIDER_UNAVAILABLE envelope only; ids and codes for the core's log, never a decision input (INV-02). Optional, and present only when a provider failed over; at most 32.",
+          "description": "A798 (interim, relayed; UND-08, REQ-INT-002, PUS-04; OD-P-146): the provider failovers of the turn, carried by the compile route's PROVIDER_UNAVAILABLE envelope only (A816: the schema refuses the member on any other code, and a present null); ids and codes for the core's log, never a decision input (INV-02). Optional, and present only when a provider failed over; at most 32.",
           "type": "array",
           "minItems": 1,
           "maxItems": 32,
@@ -135,7 +135,27 @@
       "required": [
         "error"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "The error envelope. A816: `failovers` is allowed only beside the code PROVIDER_UNAVAILABLE.",
+      "if": {
+        "required": [
+          "failovers"
+        ]
+      },
+      "then": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "const": "PROVIDER_UNAVAILABLE"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          }
+        }
+      }
     },
     "RetryableErrorCode": {
       "description": "Retryable only if sending the identical request again can succeed with no change by the caller (transient: unavailable, timeout, rate-limited, dependency down).",

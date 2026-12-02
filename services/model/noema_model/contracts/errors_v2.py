@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId
@@ -119,6 +119,7 @@ class ErrorsV2ErrorBody(ContractModel):
     retryable: bool
     correlation_id: CommonV1CorrelationId
     details: list[ErrorsV2ErrorBodyDetailsItem] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['details'])
 
 
 class ErrorsV2ProviderFailover(ContractModel):
@@ -131,11 +132,12 @@ class ErrorsV2ProviderFailover(ContractModel):
 
 
 class ErrorsV2ErrorEnvelope(ContractModel):
-    """ErrorsV2ErrorEnvelope Source: errors.v2.json#$defs/ErrorEnvelope"""
+    """The error envelope. A816: `failovers` is allowed only beside the code PROVIDER_UNAVAILABLE. Source: errors.v2.json#$defs/ErrorEnvelope"""
 
     model_config = ConfigDict(extra="forbid")
     error: ErrorsV2ErrorBody
     failovers: Annotated[list[ErrorsV2ProviderFailover], Field(min_length=1, max_length=32)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['failovers'])
 
 
 # ErrorsV2. Source: errors.v2.json

@@ -123,6 +123,7 @@ The model service's compile answer, `{intent_object, canonical_input}`, has no s
 
 - **Additive, stays `errors.v2`** (A698): an envelope without it validates as before. Regenerated: the Go, Pydantic and TypeScript models. Stacked on the success answer's member (the A790 note above); both are one story: the turn's failovers reach the core whether or not a provider answered.
 - **An envelope whose failovers are not the contract's is not trusted by the core**: it is read as any malformed envelope is (a server status is UNAVAILABLE).
+- **A816 (interim, relayed; Codex on noema#1123): `failovers` belongs to `PROVIDER_UNAVAILABLE` only, and a present `null` is refused in every language.** `ErrorEnvelope` gains `if: {required: [failovers]}` then `error.code` is the constant `PROVIDER_UNAVAILABLE`, so any other code with the member is invalid (fixture `failovers_on_another_code`); a present `null` is invalid (`failovers_null`, keyword `type`). The generated Pydantic models now refuse a present `null` for every optional, non-nullable member, as the Go ones always did (`tools/codegen/README.md`); the TypeScript parser carries the new rule. No member is added or removed, so the envelope stays `errors.v2`; regenerated: Pydantic (all modules with such a member, the `ContractModel` base), TypeScript (`errors_v2`).
 
 ## Status (Session A, 24 Oct 2026)
 
