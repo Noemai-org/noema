@@ -24,15 +24,21 @@ type EscalationRequest struct {
 // ErrEscalationNotOwn is returned when the Trust result of an ESCALATE does not name the run's own intent, or has no usable decision id: nothing is started.
 var ErrEscalationNotOwn = errors.New("orchestrator: the ESCALATE decision does not name this run's own intent")
 
+// WithEscalation sets the Escalation port of the runner and returns the runner (A827). Nil, the default, starts nothing.
+func (r *Runner) WithEscalation(e Escalation) *Runner {
+	r.esc = e
+	return r
+}
+
 // startEscalation is called after the run ended in ESCALATING.
 func (u *run) startEscalation(intentRef string, d Decision) error {
-	if u.r.p.Escalation == nil {
+	if u.r.esc == nil {
 		return nil
 	}
 	if !plainID(d.ID) || d.IntentRef == "" || d.IntentRef != intentRef {
 		return ErrEscalationNotOwn
 	}
-	if err := u.r.p.Escalation.Start(u.ctx, u.s, EscalationRequest{InvestigationID: u.inv.ID, DispositionDecisionID: d.ID, IntentRef: d.IntentRef}); err != nil {
+	if err := u.r.esc.Start(u.ctx, u.s, EscalationRequest{InvestigationID: u.inv.ID, DispositionDecisionID: d.ID, IntentRef: d.IntentRef}); err != nil {
 		return fmt.Errorf("orchestrator: start the escalation: %w", err)
 	}
 	return nil

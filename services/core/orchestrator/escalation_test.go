@@ -41,11 +41,11 @@ func runnerWith(t *testing.T, f *fakes, e orchestrator.Escalation) *orchestrator
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := orchestrator.NewRunner(&orchestrator.Machine{Table: tab}, orchestrator.Ports{Interpreter: f, Evidence: f, Trust: f, Explainer: f, Recorder: f, Admissions: f, Escalation: e})
+	r, err := orchestrator.NewRunner(&orchestrator.Machine{Table: tab}, orchestrator.Ports{Interpreter: f, Evidence: f, Trust: f, Explainer: f, Recorder: f, Admissions: f})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
+	return r.WithEscalation(e)
 }
 
 func TestAnEscalateThatNamesTheRunsOwnIntentStartsTheEscalationAfterEscalatingIsRecorded(t *testing.T) {

@@ -182,8 +182,6 @@ type Ports struct {
 	Explainer   Explainer
 	Recorder    Recorder
 	Admissions  Admissions
-	// Escalation is optional (A827): when set, a run that ends in ESCALATING on a Trust ESCALATE that names the run's own intent starts the escalation workflow. Nil starts nothing.
-	Escalation Escalation
 }
 
 // Errors of the runner. Callers compare with errors.Is.
