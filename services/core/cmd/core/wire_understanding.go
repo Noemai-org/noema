@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/resumestate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
@@ -113,6 +114,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
+	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 }
 
 // buildUnderstanding builds the half from the settings, the clock and the orchestrator's Recorder, whose per-tenant stores it reuses (the same login, the same signing ring). Every part is
@@ -210,6 +212,11 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
 	instances := make(tenantInterpreters, len(recorder.stores))
+	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
+	table, err := orchestrator.LoadTable()
+	if err != nil {
+		return UnderstandingParts{}, refused("transition table", err)
+	}
 	for tenant, store := range recorder.stores {
 		pool, ok := store.Pool.(*pgxpool.Pool) // the Recorder's pools are the tenants' own logins; the intent store needs the pool itself
 		if !ok || pool == nil || store.Appender == nil {
@@ -227,6 +234,15 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return UnderstandingParts{}, refused("Interpreter", err)
 		}
 		instances[tenant] = in
+		states, err := resumestate.New(store, table, storeTimeout)
+		if err != nil {
+			return UnderstandingParts{}, refused("follow-up resolver", err)
+		}
+		resolvers[tenant] = resume.Resolver{
+			Reader:  &intentstore.Reader{Pool: pool, Timeout: storeTimeout},
+			States:  states,
+			Denials: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
+		}
 	}
 	id, version := view.Ref()
 	packRef := id + "@" + version
@@ -234,7 +250,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout}, nil
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.
@@ -306,7 +322,12 @@ func (edgeSessions) Resolve(_ context.Context, s orchestrator.Session) (interpre
 	}, nil
 }
 
-// ResumeResolver is the follow-up resolver of one tenant (INP-01 slice 6; REQ-INP-004; INV-12). Stub: the red commit builds nothing.
+// ResumeResolver is the follow-up resolver of one tenant (INP-01 slice 6; REQ-INP-004; INV-12): the intent store's reader, the investigation row's state and the Interpreter's Record recorder
+// for a denial, all over that tenant's own orchestrator login. A tenant with no login has none: it is refused, never served by another tenant's resolver.
 func (p UnderstandingParts) ResumeResolver(tenantID string) (resume.Resolver, error) {
-	return resume.Resolver{}, ErrNoInterpreterForTenant
+	r, ok := p.resolvers[tenantID]
+	if !ok {
+		return resume.Resolver{}, ErrNoInterpreterForTenant
+	}
+	return r, nil
 }
