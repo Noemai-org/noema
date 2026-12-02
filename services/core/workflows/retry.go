@@ -35,8 +35,12 @@ var Activities = []Activity{
 		Why: "writes receipts (PERD 27.1); the next sweep tick is the retry; DEC-2026-10-20 D8"},
 	{Name: "IssueRouteGrant", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
 		Why: "asks Trust for a grant, which writes decision_grant; two attempts could issue two grants; DEC-2026-10-20 D8"},
+	{Name: "ApplyLapse", Kind: Write, Policy: RetryPolicy{MaximumAttempts: 1},
+		Why: "appends CLARIFICATION_EXPIRED or moves the investigation (PERD 28.2); two attempts could record twice; the next round re-reads Postgres; AMB-05, DEC-2026-10-20 D8"},
 	{Name: "ReadBackCase", Kind: Read, Policy: RetryPolicy{MaximumAttempts: 3, BackoffSeconds: []int{1, 3, 9}},
 		Why: "a read of mock-case by idempotency key, no side effect; same bounded retry as VerifyRead (REQ-VER-001, DEC-2026-10-17)"},
+	{Name: "ReadLapseDue", Kind: Read, Policy: RetryPolicy{MaximumAttempts: 3, BackoffSeconds: []int{1, 3, 9}},
+		Why: "a read of Postgres for the next lapse, no side effect; same bounded retry as VerifyRead (AMB-05, REQ-AMB-006)"},
 	{Name: "VerifyRead", Kind: Read, Policy: RetryPolicy{MaximumAttempts: 3, BackoffSeconds: []int{1, 3, 9}},
 		Why: "REQ-VER-001: three attempts with backoff of 1, 3 and 9 s of simulated time [ADOPTED DEC-2026-10-17]"},
 }
