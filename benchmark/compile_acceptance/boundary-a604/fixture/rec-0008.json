@@ -4,19 +4,27 @@
   "error": null,
   "failure": null,
   "failure_class": "OK",
+  "fixture": {
+    "head_sha": "19fa3fa851a4d5bf30bb4f076e21dee1dbee678e",
+    "label": "Understanding: recorded replay of live output",
+    "labels": {
+      "reason": "OK",
+      "usable_as_fixture": true
+    },
+    "original_file_sha256": "8c53573c625052f2fe8865b99b258065335d1aa2e971923574ab3fd2a920c7bb",
+    "reply_message_sha256": "32d149ad4f6aea55f30eec160dfa9f4cbc5b7406b6210f9247d69b411ec925ba",
+    "request_canonical_sha256": "e7110911cac3720889bf0c5fb7d62e827e850b0d75f1490fad7a8845a97ec675",
+    "run_id": "synthetic-boundary",
+    "synthetic": true
+  },
   "model_id": "gpt-6-luna",
   "projected_micros": 2280,
   "provider": "openai",
   "recorded_at": "2026-11-24T00:00:00Z",
   "recording_id": "rec-0008",
   "reply": {
-    "id": "resp_scripted",
     "model": "gpt-6-luna",
     "output": [
-      {
-        "summary": [],
-        "type": "reasoning"
-      },
       {
         "content": [
           {

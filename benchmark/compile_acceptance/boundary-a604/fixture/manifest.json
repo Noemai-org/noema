@@ -4,6 +4,13 @@
   "failure_classes": {
     "OK": 147
   },
+  "fixture": {
+    "head_sha": "19fa3fa851a4d5bf30bb4f076e21dee1dbee678e",
+    "label": "Understanding: recorded replay of live output",
+    "reduced": true,
+    "run_id": "synthetic-boundary",
+    "synthetic": true
+  },
   "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
   "model_id": "gpt-6-luna",
   "pin": {
