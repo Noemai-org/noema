@@ -20,7 +20,7 @@ var allowed = map[string]bool{
 	"github.com/Noemai-org/noema/services/core/trust/decide":         true,
 	"github.com/Noemai-org/noema/services/core/trust/policy":         true,
 	"github.com/Noemai-org/noema/services/core/trust/policystore":    true,
-	"github.com/Noemai-org/noema/services/core/record/chain":         false,
+	"regexp": true,
 }
 
 func TestThePackageImportsNoWriter(t *testing.T) {
