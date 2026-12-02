@@ -162,6 +162,11 @@ func (s *Store) SaveAnswering(ctx context.Context, actor string, a Admitted, ans
 	return s.save(ctx, actor, a, &ans)
 }
 
+// SaveResuming is Save for a follow-up's version (A816): the Record event INVESTIGATION_RESUMED, then INTENT_ADMITTED, then the row, in one transaction.
+func (s *Store) SaveResuming(ctx context.Context, actor string, a Admitted) (Ref, error) {
+	return Ref{}, errors.New(prefix + "not implemented")
+}
+
 // Reader reads admitted intents. Its Pool is the tenant login of the reader's own power (Trust or Execution; the orchestrator can read too): the tenant is the
 // login's, so another tenant's intent is not found rather than refused.
 type Reader struct {

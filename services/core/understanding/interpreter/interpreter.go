@@ -93,6 +93,11 @@ type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
 
+// ResumingSaver is a Saver that also records a follow-up's INVESTIGATION_RESUMED in the same transaction as the save (A816; intentstore.Store implements it).
+type ResumingSaver interface {
+	SaveResuming(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
+}
+
 // Resumes appends INVESTIGATION_RESUMED for a follow-up: the investigation it resumed is named by the prior's intent id and version, and nothing of the request (REQ-INP-004; AGENT-13).
 type Resumes interface {
 	Resumed(ctx context.Context, s Subject, priorIntentID string, priorVersion int) error
