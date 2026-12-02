@@ -23,6 +23,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
+	"github.com/Noemai-org/noema/services/core/understanding/resume"
 )
 
 // wire_understanding.go builds the Understanding half of the composition root (UND-04, wiring slice 1; rulings A320, A329, A330, A332, A333, A347, A356; REQ-INT-001, REQ-INT-002, REQ-INP-002,
@@ -303,4 +304,9 @@ func (edgeSessions) Resolve(_ context.Context, s orchestrator.Session) (interpre
 		Session:   understanding.Session{PrincipalID: s.PrincipalID, TenantID: s.TenantID, AuthnRef: s.AuthnRef, PrincipalType: s.PrincipalType, AssertedBy: s.AssertedBy},
 		ActorKind: s.PrincipalType,
 	}, nil
+}
+
+// ResumeResolver is the follow-up resolver of one tenant (INP-01 slice 6; REQ-INP-004; INV-12). Stub: the red commit builds nothing.
+func (p UnderstandingParts) ResumeResolver(tenantID string) (resume.Resolver, error) {
+	return resume.Resolver{}, ErrNoInterpreterForTenant
 }
