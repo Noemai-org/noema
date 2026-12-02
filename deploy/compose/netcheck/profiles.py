@@ -556,6 +556,11 @@ def check(cfg, profile):
         published = {(p.get("host_ip") or "0.0.0.0", str(p.get("published"))) for p in svc.get("ports", [])}
         if published != PUBLISHED.get(name, set()):
             bad.append(f"{profile}: {name} publishes {sorted(published)}, expected {sorted(PUBLISHED.get(name, set()))}")
+        # A812: the model service's environment profile is `bench` in the bench profile and is never `bench` in any other (the bench-only transports are refused there).
+        if name == "model":
+            got_profile = (svc.get("environment") or {}).get("NOEMA_PROFILE") if isinstance(svc.get("environment"), dict) else None
+            if (profile == "bench") != (got_profile == "bench"):
+                bad.append(f"{profile}: the model's NOEMA_PROFILE is {got_profile!r}; it must be 'bench' in the bench profile and never 'bench' in dev, ci or demo (A812)")
         if profile == "bench" and name == "model" and "--no-access-log" not in (svc.get("entrypoint") or []):
             # The G1 workflow captures the model's log and scans it (criterion 8). Uvicorn's access log names the client's ephemeral port on every request, and the health check makes one
             # every three seconds: five-digit ports are digit runs, so a clean run would fail its own scan (Codex P1 on noema#591).
@@ -996,6 +1001,10 @@ def self_test(configs):
         "the model loses its server certificate mount": ("dev", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if not str(v.get("source", "")).endswith("model.crt")]})),
         "the core mounts an admin emitter DSN directory": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "admin_emitter_dsn", "target": "/run/admin-emitter-dsn", "read_only": True})),
         "the model names an admin emitter DSN setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_ADMIN_EMITTER_DSN_DIR": "/x"})),
+        "the bench model loses its environment profile": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_PROFILE")),
+        "the bench model has another environment profile": ("bench", lambda c: c["services"]["model"]["environment"].update({"NOEMA_PROFILE": "ci"})),
+        "the demo model gets the bench profile": ("demo", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_PROFILE": "bench"})),
+        "the dev model gets the bench profile": ("dev", lambda c: c["services"]["model"].setdefault("environment", {}).update({"NOEMA_PROFILE": "bench"})),
         "ops loses a setting": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_TLS_KEY_FILE")),
         "ops names an extra setting": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_X": "1"})),
         "ops trusts the service CA as its operator CA": ("bench+ops", lambda c: [c["services"]["ops"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ca.crt", "target": "/run/ops-tls/ca.crt", "read_only": True}), c["services"]["ops"]["environment"].update({"NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/ca.crt"})]),
