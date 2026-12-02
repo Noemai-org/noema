@@ -188,3 +188,26 @@ func TestATenantWithNoAnchorsReportsZeroAnchors(t *testing.T) {
 }
 
 var _ = clock.System{}
+
+// A store that lists another tenant's object under this tenant's prefix is not trusted: the anchor is not this tenant's anchor.
+func TestAnAnchorListedUnderTheWrongTenantIsMalformed(t *testing.T) {
+	r := newRig(t)
+	rows := chainRows(t, "ten_Bbbb2222", 3, "")
+	r.h.heads["ten_Bbbb2222"] = Head{Seq: 3, Hash: rows[2].Hash}
+	p, err := r.p.Publish(tctx(t), "ten_Bbbb2222", KindScheduled, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := foreignReader{Reader: r.f.reader(t, r.clk), v: Version{Key: p.Key, VersionID: p.VersionID}}
+	res, err := (Checker{Reader: reader}).Check(tctx(t), testTenant, chainRows(t, testTenant, 3, ""))
+	if err != nil || len(res.Findings) != 1 || res.Findings[0].Kind != FindingMalformed {
+		t.Fatalf("err %v %+v", err, res)
+	}
+}
+
+type foreignReader struct {
+	Reader
+	v Version
+}
+
+func (f foreignReader) List(context.Context, string) ([]Version, error) { return []Version{f.v}, nil }

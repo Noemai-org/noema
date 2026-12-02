@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -36,7 +35,7 @@ func TestAWSTestBucketRoundTripAndRewriteDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tenant := fmt.Sprintf("ten_Rec07%d", time.Now().Unix())
+	tenant := fmt.Sprintf("ten_Rec07%d", clk.Now().Unix())
 	rows := chainRows(t, tenant, 6, "")
 	heads := &fakeHeads{heads: map[string]Head{tenant: {Seq: 6, Hash: rows[5].Hash}}}
 	p := &Publisher{Heads: heads, Store: w, Clock: clk, Alerts: &fakeAlerts{}, Metrics: &fakeMetrics{}, Config: testConfig, Wait: Sleep}

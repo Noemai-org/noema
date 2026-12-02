@@ -313,3 +313,33 @@ func TestRunKeepsTickingAfterATickThatMissed(t *testing.T) {
 		t.Fatalf("alerts %d, want one per tick", len(r.a.missed))
 	}
 }
+
+// emptyReceipt is a Putter that answers success with no version ID.
+type emptyReceipt struct{}
+
+func (emptyReceipt) Put(context.Context, string, []byte) (Receipt, error) { return Receipt{}, nil }
+
+func TestAPutterThatReturnsNoVersionIDHasNotAnchored(t *testing.T) {
+	r := newRig(t)
+	r.p.Store = emptyReceipt{}
+	if got, err := r.p.Publish(tctx(t), testTenant, KindScheduled, ""); !errors.Is(err, ErrMissed) || got != (Published{}) || len(r.a.missed) != 1 {
+		t.Fatalf("err %v got %+v alerts %v", err, got, r.a.missed)
+	}
+}
+
+// phantomHeads lists a tenant that has never written.
+type phantomHeads struct{ fakeHeads }
+
+func (p *phantomHeads) Tenants(ctx context.Context) ([]string, error) {
+	ids, err := p.fakeHeads.Tenants(ctx)
+	return append(ids, "ten_Phantom1"), err
+}
+
+func TestTickSkipsATenantThatNeverWroteWithoutAnAlert(t *testing.T) {
+	r := newRig(t)
+	r.p.Heads = &phantomHeads{fakeHeads: *r.h}
+	got, err := r.p.Tick(tctx(t))
+	if err != nil || len(got) != 1 || len(r.a.missed) != 0 {
+		t.Fatalf("err %v published %d alerts %v", err, len(got), r.a.missed)
+	}
+}

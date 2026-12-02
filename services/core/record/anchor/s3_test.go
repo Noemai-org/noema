@@ -5,6 +5,8 @@ package anchor
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -144,5 +146,23 @@ func TestEveryCallHasATimeout(t *testing.T) {
 	}
 	if _, err := w.Put(context.Background(), "k.json", []byte("{}")); err == nil || !strings.Contains(err.Error(), "deadline") {
 		t.Fatalf("a context with no deadline was accepted: %v", err)
+	}
+}
+
+// A redirect is never followed: the signed request, and so the credential's signature, goes to the one host derived from the region.
+func TestARedirectIsNotFollowed(t *testing.T) {
+	var hit bool
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit = true }))
+	defer other.Close()
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer redirector.Close()
+	s, err := newS3At(S3Config{Region: testRegion, Bucket: testBucket, KeyID: writerID, Secret: writerSecret, Clock: clock.NewManual(testStart())}, redirector.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Put(tctx(t), "k.json", []byte("{}")); err == nil || hit {
+		t.Fatalf("a redirect was followed or accepted: err %v, other host hit %v", err, hit)
 	}
 }

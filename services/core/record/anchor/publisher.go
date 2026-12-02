@@ -3,9 +3,19 @@ package anchor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
+
+const errPrefix = "anchor: "
+
+// Results of an anchor, the second label of noema_record_anchor_total.
+const (
+	resultAnchored = "ANCHORED"
+	resultMissed   = "MISSED"
 )
 
 // ErrMissed is returned for an anchor that was not stored. A missed anchor is never reported as anchored (SEC-14 A6).
@@ -59,8 +69,18 @@ type Config struct {
 	MaxBackoff     time.Duration
 }
 
-// Validate refuses a configuration with any field unset.
-func (c Config) Validate() error { return errNotBuilt }
+// Validate refuses a configuration with any field unset or a maximum backoff below the first.
+func (c Config) Validate() error {
+	switch {
+	case c.Interval <= 0, c.AttemptTimeout <= 0, c.Backoff <= 0, c.MaxBackoff <= 0:
+		return errors.New(errPrefix + "the interval, attempt timeout and backoffs must all be set and positive")
+	case c.Attempts < 1:
+		return errors.New(errPrefix + "at least one attempt is needed")
+	case c.MaxBackoff < c.Backoff:
+		return errors.New(errPrefix + "the maximum backoff is below the first backoff")
+	}
+	return nil
+}
 
 // Published is one stored anchor.
 type Published struct {
@@ -81,19 +101,148 @@ type Publisher struct {
 	Wait func(ctx context.Context, d time.Duration) error
 }
 
-// Publish anchors the tenant's current head.
-func (p *Publisher) Publish(ctx context.Context, tenantID string, kind Kind, runID string) (Published, error) {
-	return Published{}, errNotBuilt
+func (p *Publisher) ready(ctx context.Context) error {
+	if _, ok := ctx.Deadline(); !ok {
+		return errors.New(errPrefix + "the context needs a deadline")
+	}
+	if p == nil || p.Heads == nil || p.Store == nil || p.Clock == nil || p.Alerts == nil || p.Metrics == nil || p.Wait == nil {
+		return errors.New(errPrefix + "the publisher needs its heads, store, clock, alerts, metrics and wait")
+	}
+	return p.Config.Validate()
 }
 
-// Tick anchors every tenant's head once, as SCHEDULED. A missed tenant does not stop the others; the errors are joined.
-func (p *Publisher) Tick(ctx context.Context) ([]Published, error) { return nil, errNotBuilt }
+// Publish anchors the tenant's current head. It returns the anchor only when the store answered with a version ID; every other result is an error,
+// and a failure to store it is ErrMissed after the alert and the metric (SEC-14 A6).
+func (p *Publisher) Publish(ctx context.Context, tenantID string, kind Kind, runID string) (Published, error) {
+	if err := p.ready(ctx); err != nil {
+		return Published{}, err
+	}
+	if !chain.ValidTenantID(tenantID) {
+		return Published{}, errors.New(errPrefix + "the tenant ID is not valid")
+	}
+	if err := checkKind(kind, runID); err != nil {
+		return Published{}, fmt.Errorf("%s%w", errPrefix, err)
+	}
+	head, ok, err := p.Heads.Head(ctx, tenantID)
+	if err != nil {
+		return Published{}, p.missed(ctx, Missed{TenantID: tenantID, Kind: kind}, fmt.Errorf("read the head: %w", err))
+	}
+	if !ok {
+		return Published{}, ErrNoHead
+	}
+	doc := Document{Version: DocumentVersion, TenantID: tenantID, Seq: head.Seq, HeadHash: head.Hash, Kind: kind, RunID: runID, AnchoredAt: stamp(p.Clock.Now())}
+	body, err := doc.Canonical()
+	if err != nil {
+		return Published{}, p.missed(ctx, Missed{TenantID: tenantID, Seq: head.Seq, Kind: kind}, err)
+	}
+	var last error
+	tried := 0
+	for attempt := 1; attempt <= p.Config.Attempts; attempt++ {
+		tried++
+		rc, err := p.put(ctx, doc.Key(), body)
+		if err == nil {
+			p.Metrics.Anchor(string(kind), resultAnchored)
+			return Published{Document: doc, Key: doc.Key(), VersionID: rc.VersionID}, nil
+		}
+		last = err
+		if attempt == p.Config.Attempts {
+			break
+		}
+		if werr := p.Wait(ctx, p.backoff(attempt)); werr != nil {
+			last = errors.Join(last, werr)
+			break
+		}
+	}
+	return Published{}, p.missed(ctx, Missed{TenantID: tenantID, Seq: head.Seq, Kind: kind, Attempts: tried}, last)
+}
 
-// Run ticks every Config.Interval until ctx ends.
-func (p *Publisher) Run(ctx context.Context) error { return errNotBuilt }
+// put is one bounded attempt. A store that answers without a version ID has not given an address to verify against, so it has not anchored.
+func (p *Publisher) put(ctx context.Context, key string, body []byte) (Receipt, error) {
+	actx, cancel := context.WithTimeout(ctx, p.Config.AttemptTimeout)
+	defer cancel()
+	rc, err := p.Store.Put(actx, key, body)
+	if err != nil {
+		return Receipt{}, err
+	}
+	if rc.VersionID == "" {
+		return Receipt{}, errors.New("the store gave no version ID")
+	}
+	return rc, nil
+}
 
-// Sleep is a Wait that uses a timer.
-func Sleep(ctx context.Context, d time.Duration) error { return errNotBuilt }
+// backoff is Backoff doubled for each earlier attempt, capped at MaxBackoff.
+func (p *Publisher) backoff(attempt int) time.Duration {
+	d := p.Config.Backoff
+	for i := 1; i < attempt && d < p.Config.MaxBackoff; i++ {
+		d *= 2
+	}
+	return min(d, p.Config.MaxBackoff)
+}
+
+// missed counts the missed anchor, raises the alert on a context that outlives a cancelled run, and returns ErrMissed joined with the cause and the alert's own failure.
+func (p *Publisher) missed(ctx context.Context, m Missed, cause error) error {
+	p.Metrics.Anchor(string(m.Kind), resultMissed)
+	actx, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.Config.AttemptTimeout)
+	defer cancel()
+	err := fmt.Errorf("%w: %s anchor for %q at sequence %d: %w", ErrMissed, m.Kind, m.TenantID, m.Seq, cause)
+	if aerr := p.Alerts.AnchorMissed(actx, m); aerr != nil {
+		err = errors.Join(err, fmt.Errorf("%sraise the missed-anchor alert: %w", errPrefix, aerr))
+	}
+	return err
+}
+
+// Tick anchors every tenant's head once, as SCHEDULED. A missed tenant does not stop the others; the errors are joined. A tenant list that cannot be
+// read is a missed anchor for all tenants (the alert carries no tenant).
+func (p *Publisher) Tick(ctx context.Context) ([]Published, error) {
+	if err := p.ready(ctx); err != nil {
+		return nil, err
+	}
+	tenants, err := p.Heads.Tenants(ctx)
+	if err != nil {
+		return nil, p.missed(ctx, Missed{Kind: KindScheduled}, fmt.Errorf("list the tenants: %w", err))
+	}
+	var out []Published
+	var errs []error
+	for _, id := range tenants {
+		got, err := p.Publish(ctx, id, KindScheduled, "")
+		switch {
+		case err == nil:
+			out = append(out, got)
+		case errors.Is(err, ErrNoHead):
+		default:
+			errs = append(errs, err)
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
+// Run ticks every Config.Interval until ctx ends. A tick that misses has raised its alert; the loop carries on and tries again at the next tick.
+// Each tick has its own deadline, TickTimeout; the run's context supplies only the end.
+func (p *Publisher) Run(ctx context.Context) error {
+	for {
+		tctx, cancel := context.WithTimeout(ctx, p.tickTimeout())
+		_, _ = p.Tick(tctx)
+		cancel()
+		if err := p.Wait(ctx, p.Config.Interval); err != nil {
+			return err
+		}
+	}
+}
+
+// tickTimeout bounds one tick: every attempt of every tenant is already bounded by AttemptTimeout, so a tick is bounded by the interval.
+func (p *Publisher) tickTimeout() time.Duration { return p.Config.Interval }
+
+// Sleep is a Wait that uses a timer and ends with ctx.
+func Sleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
 
 // ErrNoHead is returned for a tenant that has never written: there is nothing to anchor, and that is not a missed anchor.
 var ErrNoHead = errors.New("anchor: the tenant has no chain head")
