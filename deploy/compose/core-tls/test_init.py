@@ -42,6 +42,16 @@ class InitCoreTls(unittest.TestCase):
         self.assertTrue(stat.S_ISREG(st.st_mode) and not f.is_symlink())
         self.assertEqual(f.read_text(encoding="utf-8"), PEM)
 
+    # A804 (Codex on noema#1063): the same step stages the ops listener's key under its own name.
+    def test_a_named_file_is_written_at_0400_and_a_bad_name_is_refused(self) -> None:
+        r = run(self.src, self.out, CORE_TLS_NAME="ops.key")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(stat.S_IMODE((self.out / "ops.key").stat().st_mode), 0o400)
+        self.assertFalse((self.out / "core-client.key").exists())
+        for bad in ("../x", "a/b", "", ".hidden", "UPPER", "x" * 70):
+            with self.subTest(bad):
+                self.assertNotEqual(run(self.src, self.out, CORE_TLS_NAME=bad).returncode, 0)
+
     def test_it_never_prints_the_key(self) -> None:
         r = run(self.src, self.out)
         self.assertNotIn("U1lOVEhFVElDLU5PVC1BLUtFWQ", r.stdout + r.stderr)

@@ -9,3 +9,7 @@ import (
 func workflowOptions() workflow.RegisterOptions {
 	return workflow.RegisterOptions{Name: workflows.EscalateWorkflowName}
 }
+
+func workflowOptionsNamed(name string) workflow.RegisterOptions {
+	return workflow.RegisterOptions{Name: name}
+}
