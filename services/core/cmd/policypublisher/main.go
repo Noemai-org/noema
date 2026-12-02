@@ -4,7 +4,7 @@
 // the policypublish command with its OWN credentials (its database login's DSN file and the core-trust key directory, both read-only mounts). It answers `published` or `already_published` and
 // nothing else counts. No operator certificate is involved (A796). It adds no capability of its own:
 //
-//   - one document: the configured document ID (the bench: fin.pol@3.2) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256: each request reads the file once, checks those bytes and gives the command a private copy of exactly them, so a pack
+//   - one document: the configured document ID (the bench's own, set by its compose overlay, never named here) is the whole allowlist, and the pack file it publishes is pinned by its SHA-256: each request reads the file once, checks those bytes and gives the command a private copy of exactly them, so a pack
 //     that changed on disk is refused, and one changed after the check cannot reach the command;
 //   - one publish per run ID: the first request of a run executes the command once, whatever its outcome; later requests of the same run are answered from that outcome and execute nothing;
 //   - it reads nothing of the request but three short identifiers, answers with a fixed vocabulary, and never echoes a path, a DSN, a login, a key or the command's output.
