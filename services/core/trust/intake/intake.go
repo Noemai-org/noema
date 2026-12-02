@@ -28,6 +28,9 @@ type Service struct {
 	// a composed adapter that cannot answer is an error and T11 fails closed. It is a field of the Service and not of Ports because cmd/core wires every Ports field and refuses to start
 	// without it; the adapter is composed after the G1 run (status/TRU-11.md).
 	Rates Rates
+	// Clarifications is optional (A803, interim, relayed): the facts a CLARIFY is recorded with (the round, the candidate set's version, the expiry). Nil means a CLARIFY is returned and not
+	// recorded, as before; a composed service records it, and an answer it cannot give is an UNKNOWN, never a CLARIFY nobody recorded.
+	Clarifications ClarificationFacts
 }
 
 // EscalationSteps says whether a capability is a step of the pack's escalation plan. The composition injects it; Trust holds no capability name (INV-14).
@@ -104,6 +107,9 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	if d.Outcome() == decide.Reject && e.late.recorded.DecisionID == "" {
 		d, trace = e.recordRefusal(ctx, d, trace)
 	}
+	if d.Outcome() == decide.Clarify {
+		d, trace = e.recordClarify(ctx, d, trace)
+	}
 	res := Result{Decision: d, Trace: trace}
 	switch d.Outcome() {
 	case decide.Allow, decide.Confirm:
@@ -111,6 +117,9 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	case decide.Escalate:
 		// A534 (interim, relayed, not yet committed): an ESCALATE the evaluation accepted was recorded before it was returned (recordEscalate in run), with no step and no grant; its decision ID is what the action decisions
 		// that follow it name as their disposition.
+		res.DecisionID = e.late.recorded.DecisionID
+	case decide.Clarify:
+		// A803 (interim, relayed): a CLARIFY the evaluation accepted was recorded before it was returned (recordClarify in run), early, with no step and no grant; with no ClarificationFacts it carries no ID.
 		res.DecisionID = e.late.recorded.DecisionID
 	case decide.Reject:
 		// A435 (interim, relayed, not yet committed): a decline that T13 recorded carries its decision ID, no grant and no request; so does a refusal at T1 to T9 that recordRefusal recorded (A680).
