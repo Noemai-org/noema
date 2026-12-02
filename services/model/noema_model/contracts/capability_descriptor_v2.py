@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1SlotName
@@ -114,6 +114,7 @@ class CapabilityDescriptorV2(ContractModel):
     limits: CapabilityDescriptorV2Limits | None = Field(default=None)
     prohibited: bool
     inverse_mapping: CapabilityDescriptorV2InverseMapping | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['audit', 'authority', 'blast_radius', 'compensation', 'concurrency_control', 'consequence_profile', 'expected_outcome', 'idempotency', 'input_schema', 'inverse_mapping', 'limits', 'policy_templates', 'preconditions', 'recovery', 'retry', 'retry_safety', 'revalidation_reads', 'side_effect_class', 'verification'])
 
 
 CapabilityDescriptorV2Authority.model_rebuild()

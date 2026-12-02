@@ -111,11 +111,13 @@ func (e *ErrorsV2ErrorCode) UnmarshalJSON(b []byte) error {
 }
 
 // ErrorsV2ErrorEnvelope is generated from errors.v2.json#$defs/ErrorEnvelope.
+// The error envelope. A816: `failovers` is allowed only beside the code PROVIDER_UNAVAILABLE.
 type ErrorsV2ErrorEnvelope struct {
-	Error ErrorsV2ErrorBody `json:"error"`
+	Error     ErrorsV2ErrorBody           `json:"error"`
+	Failovers *[]ErrorsV2ProviderFailover `json:"failovers,omitempty"`
 }
 
-var ErrorsV2ErrorEnvelopeShape = objectShape{name: "ErrorsV2ErrorEnvelope", props: map[string]bool{"error": true}, required: []string{"error"}, nonNull: map[string]bool{"error": true}, closed: true}
+var ErrorsV2ErrorEnvelopeShape = objectShape{name: "ErrorsV2ErrorEnvelope", props: map[string]bool{"error": true, "failovers": true}, required: []string{"error"}, nonNull: map[string]bool{"error": true, "failovers": true}, closed: true}
 
 func (t *ErrorsV2ErrorEnvelope) UnmarshalJSON(b []byte) error {
 	raw, err := ErrorsV2ErrorEnvelopeShape.check(b)
@@ -180,6 +182,53 @@ func (e *ErrorsV2NonRetryableErrorCode) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: ErrorsV2NonRetryableErrorCode: %q is not one of its values", s)
+}
+
+// ErrorsV2ProviderFailover is generated from errors.v2.json#$defs/ProviderFailover.
+// One provider failover: the provider that failed, the one asked next and why (the Record's ProviderFailoverReason: PROVIDER_ERROR, TIMEOUT, REFUSED_REPLY).
+type ErrorsV2ProviderFailover struct {
+	FromProvider string                         `json:"from_provider"`
+	ToProvider   string                         `json:"to_provider"`
+	Reason       ErrorsV2ProviderFailoverReason `json:"reason"`
+}
+
+var ErrorsV2ProviderFailoverShape = objectShape{name: "ErrorsV2ProviderFailover", props: map[string]bool{"from_provider": true, "to_provider": true, "reason": true}, required: []string{"from_provider", "to_provider", "reason"}, nonNull: map[string]bool{"from_provider": true, "to_provider": true, "reason": true}, closed: true}
+
+func (t *ErrorsV2ProviderFailover) UnmarshalJSON(b []byte) error {
+	raw, err := ErrorsV2ProviderFailoverShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ErrorsV2ProviderFailover
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ErrorsV2ProviderFailover: %w", err)
+	}
+	_ = raw
+	*t = ErrorsV2ProviderFailover(a)
+	return nil
+}
+
+// ErrorsV2ProviderFailoverReason is generated from errors.v2.json#$defs/ProviderFailover/properties/reason.
+type ErrorsV2ProviderFailoverReason string
+
+const (
+	ErrorsV2ProviderFailoverReasonPROVIDERERROR ErrorsV2ProviderFailoverReason = "PROVIDER_ERROR"
+	ErrorsV2ProviderFailoverReasonTIMEOUT       ErrorsV2ProviderFailoverReason = "TIMEOUT"
+	ErrorsV2ProviderFailoverReasonREFUSEDREPLY  ErrorsV2ProviderFailoverReason = "REFUSED_REPLY"
+)
+
+func (e *ErrorsV2ProviderFailoverReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ErrorsV2ProviderFailoverReason: %w", err)
+	}
+	switch v := ErrorsV2ProviderFailoverReason(s); v {
+	case ErrorsV2ProviderFailoverReasonPROVIDERERROR, ErrorsV2ProviderFailoverReasonTIMEOUT, ErrorsV2ProviderFailoverReasonREFUSEDREPLY:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ErrorsV2ProviderFailoverReason: %q is not one of its values", s)
 }
 
 // ErrorsV2RetryableErrorCode is generated from errors.v2.json#$defs/RetryableErrorCode.
