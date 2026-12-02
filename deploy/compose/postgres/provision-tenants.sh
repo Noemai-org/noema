@@ -35,6 +35,16 @@ SELECT CASE
 SQL
   done
 done
+# The policy publisher's own Trust-power login (A799, bench only): policy_publisher__<tenant>, mapped to the tenant with the power trust, so the database lets it publish and nothing else is changed.
+if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v tenant="$tenant" <<'SQL'
+SELECT CASE
+  WHEN EXISTS (SELECT 1 FROM tenant_login WHERE login_role = :'role' AND tenant_id = :'tenant' AND power = 'trust') THEN NULL
+  ELSE provision_tenant_login(:'role', 'trust', :'tenant') END;
+SQL
+  done
+fi
 # The logins of emitters that are not powers (DEBT-07): record_emitter__<tenant>__<emitter>, bound with provision_emitter_login.
 for tenant in ${NOEMA_TENANTS:-}; do
   for emitter in ${NOEMA_EMITTERS:-core-edge}; do
