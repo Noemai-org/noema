@@ -120,7 +120,11 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 		return u.result(""), fmt.Errorf("orchestrator: decide: %w", err)
 	}
 	if to, ok := decisionArrow[d.Outcome]; ok {
-		return u.finish(to)
+		res, err := u.finish(to)
+		if err != nil || d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE {
+			return res, err
+		}
+		return res, u.startEscalation(in.IntentRef, d)
 	}
 	if d.Outcome != contracts.EnumsV1DecisionOutcomeALLOW {
 		return u.result(""), fmt.Errorf("%w: decision outcome %q", ErrBadPortAnswer, d.Outcome)
