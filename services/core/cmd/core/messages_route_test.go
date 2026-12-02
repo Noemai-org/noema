@@ -106,8 +106,8 @@ func TestOnlyACustomerSessionMayAnswer(t *testing.T) {
 	a := &msgAnswerer{}
 	h, iss := msgAPI(t, a)
 	for _, role := range []session.Role{session.RoleApprover, session.RoleAudit} {
-		if rec := confPost(h, confToken(iss, role, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"x"}`); rec.Code != http.StatusForbidden {
-			t.Errorf("%s: status %d, want 403", role, rec.Code)
+		if rec := confPost(h, confToken(iss, role, "usr_77"), msgPath, `{"request_id":"3b1f2c9e-0d4a-4c8e-9b7a-1e2d3c4b5a69","clarification_id":"clr_ABC123","text":"x"}`); rec.Code != http.StatusNotFound { // the edge answers a role it does not allow as not found, the same as not authorised
+			t.Errorf("%s: status %d, want 404", role, rec.Code)
 		}
 	}
 	if rec := confPost(h, "", msgPath, `{}`); rec.Code != http.StatusUnauthorized || len(a.calls) != 0 {
