@@ -47,7 +47,7 @@ func main() {
 
 func run(args []string, out io.Writer, clk clock.Clock) error {
 	if len(args) == 0 {
-		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D")
+		return errors.New("usage: synthetic-idp keygen -dir DIR | issue -key FILE -kid KID -aud AUD -tenant T -principal P -role R [-role R] -ttl D [-auth-ago D -amr M [-amr M]]")
 	}
 	switch args[0] {
 	case "keygen":
@@ -116,6 +116,15 @@ func writeNew(path string, data []byte, mode os.FileMode) (err error) {
 	return nil
 }
 
+// approverAudience is the audience of the separate approval token (A828 item 4): a token an agent credential never receives, carrying auth_time and amr, which Trust reads only from the verified token.
+// Only a token for the role approver may have it, and only such a token may carry auth_time and amr.
+const approverAudience = "approver"
+
+var amrValue = regexp.MustCompile(`\A[a-z][a-z0-9_-]{1,15}\z`)
+
+// maxAuthAge bounds how long before the token's issue time the approver may have authenticated (a step-up an hour ago is not a step-up).
+const maxAuthAge = 24 * time.Hour
+
 type roles []string
 
 func (r *roles) String() string     { return strings.Join(*r, ",") }
@@ -130,6 +139,9 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	tenant := fs.String("tenant", "", "tenant")
 	principal := fs.String("principal", "", "the principal (becomes sub)")
 	ttl := fs.Duration("ttl", 0, "token lifetime")
+	authAgo := fs.Duration("auth-ago", -1, "approval token only: how long before now the approver authenticated (becomes auth_time)")
+	var methods roles
+	fs.Var(&methods, "amr", "approval token only: an authentication method (RFC 8176 style, e.g. pwd, otp, hwk), at least one")
 	var rs roles
 	fs.Var(&rs, "role", "the one role of the token: customer, ops, approver or audit (ruling A1: exactly one)")
 	if err := fs.Parse(args); err != nil {
@@ -142,6 +154,27 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 		if _, ok := session.ParseRole(r); !ok {
 			return fmt.Errorf("issue: %q is not a role", r)
 		}
+	}
+	claims := map[string]any{}
+	if *aud == approverAudience {
+		if rs[0] != "approver" {
+			return errors.New("issue: the approver audience is for the role approver only; agent credentials never receive it")
+		}
+		if *authAgo < 0 || *authAgo > maxAuthAge || len(methods) == 0 || len(methods) > 4 {
+			return errors.New("issue: an approval token needs -auth-ago (0 to 24h) and one to four -amr values")
+		}
+		for i, m := range methods {
+			if !amrValue.MatchString(m) {
+				return errors.New("issue: an -amr value is a short lower-case method name")
+			}
+			for _, earlier := range methods[:i] {
+				if earlier == m {
+					return errors.New("issue: an -amr value is given once")
+				}
+			}
+		}
+	} else if *authAgo >= 0 || len(methods) > 0 {
+		return errors.New("issue: -auth-ago and -amr belong to the approver audience only")
 	}
 	raw, err := os.ReadFile(*key)
 	if err != nil {
@@ -164,7 +197,12 @@ func issue(args []string, out io.Writer, clk clock.Clock) error {
 	if err != nil {
 		return fmt.Errorf("issue: %w", err)
 	}
-	c, err := json.Marshal(map[string]any{"sub": *principal, "aud": *aud, "iss": session.Issuer, "tenant_id": *tenant, "roles": []string(rs), "iat": now.Unix(), "exp": now.Add(*ttl).Unix()})
+	claims["sub"], claims["aud"], claims["iss"], claims["tenant_id"] = *principal, *aud, session.Issuer, *tenant
+	claims["roles"], claims["iat"], claims["exp"] = []string(rs), now.Unix(), now.Add(*ttl).Unix()
+	if *aud == approverAudience {
+		claims["auth_time"], claims["amr"] = now.Add(-*authAgo).Unix(), []string(methods)
+	}
+	c, err := json.Marshal(claims)
 	if err != nil {
 		return fmt.Errorf("issue: %w", err)
 	}
