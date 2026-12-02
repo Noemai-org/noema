@@ -276,3 +276,29 @@ func (f *FreezeRow) append(ctx context.Context, tenantID string, ev chain.Event)
 	}
 	return tx.Commit(ctx)
 }
+
+// freezeSet is one SET row that no clearing has lifted, with its cause.
+type freezeSet struct {
+	row   chain.Row
+	cause reconcile.FreezeCause
+}
+
+// freezeView is every freeze row of one target read as the union of its open SET rows (A831): a later contradiction freeze never masks an uncleared reversal freeze, and clearing a
+// contradiction never clears a reversal.
+type freezeView struct {
+	open []freezeSet
+	seen bool
+}
+
+// freezeViewOf reads the target's freeze rows. A row that does not name the target it is recorded for, and a row with an unknown cause, is an error (the answer is then unknown, which is
+// frozen). A CLEARED row that names a SET row (`freeze_event_id`) lifts that SET and every earlier open SET of its cause; one that names none (a row written before the member existed)
+// lifts every open SET of its cause, and a row with no cause is a contradiction.
+func freezeViewOf(rows []chain.Row, target string) (freezeView, error) {
+	return freezeView{}, errFreezeRow
+}
+
+// State is the recorded state of the union: recorded while any SET is open, cleared when rows exist and none is open, none when no row exists.
+func (v freezeView) State() reconcile.RecordedFreeze { return reconcile.FreezeUnknown }
+
+// Open returns the latest open SET of a cause.
+func (v freezeView) Open(cause reconcile.FreezeCause) (chain.Row, bool) { return chain.Row{}, false }
