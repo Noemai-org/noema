@@ -2,7 +2,7 @@
 // (a CLARIFY of SLOT mode) and answers in plain text. EL's route (POST /v1/conversations/{conversation_ref}/messages, a message that carries a clarification_id) calls Answer; nothing
 // here is HTTP.
 //
-// May import: understanding, orchestrator/portadapters/trustpg2 (the question's type), the standard library.
+// May import: understanding, orchestrator (the Reevaluator uses its Evidence and Trust ports), internal/contracts, orchestrator/portadapters/trustpg2 (the question's type), the standard library.
 //
 // Must never: trust the text (it is untrusted data that only supplies a slot value, A591; the Interpreter port turns it into a typed value and the gate judges the slot's name and type);
 // take a tenant or a principal from the request (they are the session's, INV-12); answer a question of another tenant or another principal; overwrite a slot the intent holds; run
