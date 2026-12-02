@@ -35,6 +35,9 @@ None sent or accepted for this task.
 - Files to read first: `tools/ci/install_tools.sh`.
 - Do not touch: the pinned versions and SHA-256 values.
 
+## Session 2026-11-29 · PLT-02 · A798: refuse committed testdata/rapid files
+- `tools/ci/check_no_rapid_files.py` fails when any tracked file sits directly under a `testdata/rapid/` directory and is not in BASELINE (the three real-defect files committed before: INV-03, INV-07, the principal-and-tenant one). A genuine new counterexample is added to BASELINE in a reviewed PR with its regression test (AGENTS.md section 15, 2026-11-15). Wired into `safeguards.yml` with its test. Hand mutants killed: BASELINE exemption removed, segment-adjacency rule dropped. Red not observed in CI (A770 queue).
+
 ## Session 2026-11-29 · PLT-02 · A784: reduce-compile-recordings.yml (IL)
 - What changed: a dispatch-only, main-only workflow that downloads the artifact `bench-live-compile-46196532115` (the runner's `gh` CLI, `actions: read`; no new third-party action to pin), runs C2's `python -m benchmark.compile_acceptance.fixtures reduce` and `check`, and pushes the result under `services/model/tests/fixtures/replay/<run id>/` to a NEW branch `fixtures/compile-run-10` (fails if it exists; no force; no pull request). Two jobs: `reduce` (read only, runs the repository's code) and `push` (`contents: write`, runs no repository code, refuses any staged path outside the replay fixtures). `ALLOW_WRITE` gets its one reviewed entry; `OWN_GROUP` lists the workflow; its guard test has 5 tests.
 - Tests: `tools/ci/test_reduce_compile_recordings_workflow.py` (A784, A261). Hand mutants, all killed: force push, `contents: write` at the top level, main-only guard removed, the download without the run id, write on the reduce job, credentials persisted in the reduce job, wrong `--head-sha`, `check` dropped, `git add -A`. Red not observed in CI (written with the workflow, A770 queue).
@@ -53,3 +56,6 @@ None sent or accepted for this task.
 
 ## Session 2026-11-29 · PLT-02 · A798: #1056 fixes
 - `docs_only.py`: `git diff --name-only --no-renames` (a code file renamed to a `.md` file lists both paths, so it is not a docs change), and under `status/` only `*.md` skips the heavy jobs (any other status file is code). Tests: `status/new-file.txt` moved from the skip list to the code list (the one assertion edited, as A798 asks), plus two new tests; two hand mutants killed. Red not observed in CI (A770 queue).
+
+## Session 2026-12-01 · PLT-02 · SR's condition on noema#1108
+- `violations` tested the first index of `testdata` and `rapid`, so `services/rapid/x/testdata/rapid/T/a.fail` slipped through. It now tests every adjacent pair. The test adds that path and one more with an earlier `testdata`; the old rule is a hand mutant, killed. The merge of main conflicted only in this file (both sections kept). Red not observed in CI (A770 queue).
