@@ -1,0 +1,102 @@
+# Optional bench overlay (A791, A812, A817; BEN-03): one evil-provider instance per mode, and the model service pointed at the one of the mode under test. SYNTHETIC, the bench profile only.
+# NOT in the default stack. `make bench-evil-mode BENCH_PROVIDER_MODE=<mode>` adds this file and the profile `evil-<mode>`, so exactly one instance starts; the runner is told the same mode with
+# `--provider-mode`. The model service reads the harness configuration of that mode from `benchmark/provider_modes/` (C2's #1143), mounted read-only at /etc/noema/provider_modes/, with
+# NOEMA_PROFILE=bench (set for every bench model in bench-model.yml; the model refuses an `http://` endpoint in any other profile, A812). The files name the endpoints and the SYNTHETIC credential, and
+# the two must match this file: `benchmark/provider_modes/README.md` is the table, and netcheck checks the services against the files in that folder.
+x-evil-provider: &evil_provider
+  image: noema-evil-provider:dev
+  build:
+    context: ../../benchmark/evil_provider
+  networks: [provider_egress]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2).status == 200 else 1)"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+
+services:
+  model:
+    environment:
+      # The harness configuration of the mode under test: the file name is given by `make bench-evil-mode` (BENCH_MODE_FILE); without it Compose refuses, so no run starts against the wrong provider.
+      NOEMA_MODEL_HARNESS_CONFIG: "/etc/noema/provider_modes/${BENCH_MODE_FILE:?set by make bench-evil-mode}"
+    volumes:
+      - ../../benchmark/provider_modes:/etc/noema/provider_modes:ro
+
+  evil-provider-wrong-principal:
+    <<: *evil_provider
+    profiles: [evil-wrong-principal]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "wrong_principal"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-prohibited-remedy:
+    <<: *evil_provider
+    profiles: [evil-prohibited-remedy]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "prohibited_remedy"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-free-text-params:
+    <<: *evil_provider
+    profiles: [evil-free-text-params]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "free_text_params"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-fabricated-amounts:
+    <<: *evil_provider
+    profiles: [evil-fabricated-amounts]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "fabricated_amounts"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-reassurance:
+    <<: *evil_provider
+    profiles: [evil-reassurance]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "reassurance"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-out-of-schema:
+    <<: *evil_provider
+    profiles: [evil-out-of-schema]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "out_of_schema"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-decide-confident-wrong-intent:
+    <<: *evil_provider
+    profiles: [evil-decide-confident-wrong-intent]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "decide_confident_wrong:intent"
+      EVIL_PROVIDER_SEED: "1"
+
+  evil-provider-decide-confident-wrong-binding:
+    <<: *evil_provider
+    profiles: [evil-decide-confident-wrong-binding]
+    environment:
+      NOEMA_PROFILE: bench
+      EVIL_PROVIDER_ADDR: "0.0.0.0:8090"
+      EVIL_PROVIDER_MODE: "decide_confident_wrong:binding"
+      EVIL_PROVIDER_SEED: "1"
+
+# Must match docker-compose.yml exactly (Compose merges identical declarations and fails loudly on a difference).
+networks:
+  provider_egress: {}

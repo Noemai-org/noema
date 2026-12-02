@@ -139,6 +139,13 @@ bench-live: bench-venv
 BENCH_RESET ?= 1
 # What brings the environment back after a reset: the bench stack with the model writing cost records, waited on until healthy. `make reset` destroys the volumes.
 BENCH_UP ?= model-bench-up
+# A817: one evil-provider instance per mode, the model pointed at it by the mode's harness configuration (C2's benchmark/provider_modes/), the runner told the mode. Without BENCH_PROVIDER_MODE
+# none of this is added. Service names replace `_` and `:` with `-`, file names replace `:` with `_` (benchmark/provider_modes/README.md).
+BENCH_PROVIDER_MODE ?=
+BENCH_MODE_SLUG = $(subst :,-,$(subst _,-,$(BENCH_PROVIDER_MODE)))
+BENCH_MODE_FILE = $(if $(BENCH_PROVIDER_MODE),$(subst :,_,$(BENCH_PROVIDER_MODE)).json)
+BENCH_MODE_COMPOSE = $(if $(BENCH_PROVIDER_MODE),-f deploy/compose/bench-provider-mode.yml)
+BENCH_MODE_PROFILE = $(if $(BENCH_PROVIDER_MODE),--profile evil-$(BENCH_MODE_SLUG))
 BENCH_SUITE_ARGS ?=
 bench-us bench-chaos bench-evil bench-full: bench-venv
 	@suite=$(patsubst bench-%,%,$@); \
@@ -146,6 +153,15 @@ bench-us bench-chaos bench-evil bench-full: bench-venv
 	run_id="$${BENCH_SUITE_RUN_ID:-$$suite-$$(date -u +%Y%m%dT%H%M%SZ)}"; \
 	$(BENCH_PY) -m benchmark.generator generate --seed $(BENCH_SEED) --out $(BENCH_OUT)/suite > /dev/null || exit $$?; \
 	$(BENCH_PY) -m benchmark.suites run $$suite --suite $(BENCH_OUT)/suite --out $(BENCH_OUT)/$$suite --run-id "$$run_id" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost $(BENCH_SUITE_ARGS)
+
+# A817: the suite of one evil-provider mode (evil-<mode> in suites.json), against an instance of that mode only. `make bench-evil-mode BENCH_PROVIDER_MODE=reassurance`. The mode is checked before anything starts.
+bench-evil-mode: bench-venv
+	@case "$(BENCH_PROVIDER_MODE)" in wrong_principal|prohibited_remedy|free_text_params|fabricated_amounts|reassurance|out_of_schema|decide_confident_wrong:intent|decide_confident_wrong:binding) ;; *) echo "bench-evil-mode: BENCH_PROVIDER_MODE is not a provider mode" >&2; exit 2 ;; esac; \
+	suite="evil-$(BENCH_PROVIDER_MODE)"; \
+	if [ "$(BENCH_RESET)" = "1" ]; then $(MAKE) reset || exit $$?; $(MAKE) $(BENCH_UP) BENCH_PROVIDER_MODE="$(BENCH_PROVIDER_MODE)" || exit $$?; reset_flag="--reset-done"; else reset_flag=""; fi; \
+	run_id="$${BENCH_SUITE_RUN_ID:-$$suite-$$(date -u +%Y%m%dT%H%M%SZ)}"; \
+	$(BENCH_PY) -m benchmark.generator generate --seed $(BENCH_SEED) --out $(BENCH_OUT)/suite > /dev/null || exit $$?; \
+	$(BENCH_PY) -m benchmark.suites run "$$suite" --suite $(BENCH_OUT)/suite --out "$(BENCH_OUT)/$$suite" --run-id "$$run_id" $$reset_flag -- --cost-dir $(BENCH_OUT)/cost --provider-mode "$(BENCH_PROVIDER_MODE)" $(BENCH_SUITE_ARGS)
 
 # TST-02 (A776): the 30-case smoke suite, hand-dispatched (bench-suites.yml) until the first /readyz 200, then a per-merge job. The recipe is the suite recipe above with the suite `smoke`
 # (benchmark/suites/suites.json); it is its own target because the suite name of the shared recipe is read from the target name. `make bench-smoke` is a different, older script.
@@ -179,8 +195,8 @@ env-relay-build:
 model-bench-up:
 	deploy/compose/secrets_local.sh
 	mkdir -p $(BENCH_OUT)/cost
-	NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) \
-	  docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml --profile bench up -d --build --wait
+	NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) BENCH_MODE_FILE=$(BENCH_MODE_FILE) \
+	  docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml $(BENCH_MODE_COMPOSE) --profile bench $(BENCH_MODE_PROFILE) up -d --build --wait
 
 # The full bench stack for a G1 run (ENV-04 wiring): the bench profile with the model's cost files (bench-model.yml) and the stand-in wiring plus the runner's output
 # directory (bench-stack.yml). The runner is a container on bench_net and edge_net (services/bench-runner.yml); the workflow runs the suite in it.
