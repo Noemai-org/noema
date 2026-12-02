@@ -23,3 +23,14 @@
 ## Pre-work for the next agent
 - Exact next step: when EL's contract (`freeze_event_id` on the decision) and route land (#1124, #1125, #1126), C1 adapts to them if anything of Trust's own remains; the reader in #1126 accepts `core-trust` or `admin` as the writer of a freeze-cleared event.
 - Do not touch: the contradiction path of `RecordFreezeCleared` (SR's #1035 conditions).
+
+# Session 2026-12-02 22:00 WAT · RES-04 (A831: the effective freeze is the union; A815: Trust's clearing names the SET row)
+
+## Session summary
+- What changed (PR #1116): the freeze rows of a target are read as the union of their open SET rows (`freezeViewOf`). A later contradiction freeze never masks an uncleared reversal freeze, and clearing a contradiction never clears a reversal. A CLEARED row names the SET it lifts (`freeze_event_id`, A815; the contract member `decision-record.v2` of #1124) and lifts that SET and every earlier open SET of its cause; a row that names none (written before) lifts the open SETs of its cause, and a row with no cause is a contradiction. Trust's clearing writes `cause: CONTRADICTION` and the `freeze_event_id` of the latest open contradiction SET; with only a reversal open it is refused (`ErrClearingDecision`). `freezeOf` is replaced.
+- Why: A831 (#1116): "a later contradiction freeze must not mask an uncleared reversal freeze. The effective freeze is the union, and clearing a contradiction never clears a reversal."
+- Tests (REQ-RES-002; INV-20): `freeze_union_test.go`: four pure tests over chain rows and one on the real Record (`TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow`, CI only: the database needs pgsodium). Hand mutants: 3 run, 3 killed.
+- Not done: T10 writing the REVERSAL row with `NewReversalFreeze` (A815: once EL's reader, #1126, exists).
+
+## Pre-work for the next agent
+- Exact next step: after #1126 merges, merge main here (both change `freeze_row.go`: keep the union view and EL's admin branch) and call `NewReversalFreeze` from T10.

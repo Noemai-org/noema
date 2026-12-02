@@ -97,34 +97,11 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 	if err != nil {
 		return reconcile.FreezeUnknown, fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, _, _, err := freezeOf(rows, target)
-	return state, err
-}
-
-// freezeOf gives the state the latest freeze row of the target gives, the SET it follows and that SET's cause. A row that does not name the target it is recorded for, and a row with a cause
-// that is neither CONTRADICTION nor REVERSAL, is an error: the answer is then unknown, which is frozen. A row with no cause is a contradiction (every row written before the member existed).
-func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, reconcile.FreezeCause, error) {
-	state := reconcile.FreezeNone
-	var set chain.Row
-	cause := reconcile.CauseContradiction
-	for _, r := range rows {
-		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
-			continue
-		}
-		if !payloadNamesTarget(r, target) {
-			return reconcile.FreezeUnknown, chain.Row{}, "", errFreezeRow
-		}
-		c, ok := payloadCause(r)
-		if !ok {
-			return reconcile.FreezeUnknown, chain.Row{}, "", errFreezeRow
-		}
-		if r.EventType == eventSet {
-			state, set, cause = reconcile.FreezeRecorded, r, c
-		} else {
-			state = reconcile.FreezeCleared
-		}
+	v, err := freezeViewOf(rows, target)
+	if err != nil {
+		return reconcile.FreezeUnknown, err
 	}
-	return state, set, cause, nil
+	return v.State(), nil
 }
 
 // payloadCause reads the row's cause: an absent one is CONTRADICTION, a present one must be one of the two causes.
@@ -204,15 +181,16 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err != nil {
 		return fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, set, cause, err := freezeOf(rows, c.Target)
+	v, err := freezeViewOf(rows, c.Target)
 	if err != nil {
 		return err
 	}
-	if state != reconcile.FreezeRecorded {
+	if v.State() != reconcile.FreezeRecorded {
 		return ErrNothingToClear
 	}
-	if cause == reconcile.CauseReversal {
-		return ErrClearingDecision // a reversal freeze is never lifted by a Trust escalation or resolution (A794): only an operator-resolved decision lifts it, written by `admin` (A802)
+	set, ok := v.Open(reconcile.CauseContradiction)
+	if !ok {
+		return ErrClearingDecision // only a reversal freeze is open: it is never lifted by a Trust escalation or resolution (A794); only an operator-resolved decision lifts it, written by `admin` (A802)
 	}
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
@@ -243,7 +221,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 		return ErrClearingDecision // a lift that skipped NewFreezeCleared and names neither kind lifts nothing (Codex on #1035)
 	}
 	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
-		Payload: map[string]any{"target_ref": c.Target, "cause": string(cause), "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
+		Payload: map[string]any{"target_ref": c.Target, "cause": string(reconcile.CauseContradiction), "freeze_event_id": set.EventID, "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
 	return tx.Commit(ctx)
@@ -294,11 +272,75 @@ type freezeView struct {
 // frozen). A CLEARED row that names a SET row (`freeze_event_id`) lifts that SET and every earlier open SET of its cause; one that names none (a row written before the member existed)
 // lifts every open SET of its cause, and a row with no cause is a contradiction.
 func freezeViewOf(rows []chain.Row, target string) (freezeView, error) {
-	return freezeView{}, errFreezeRow
+	var v freezeView
+	for _, r := range rows {
+		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
+			continue
+		}
+		if !payloadNamesTarget(r, target) {
+			return freezeView{}, errFreezeRow
+		}
+		c, ok := payloadCause(r)
+		if !ok {
+			return freezeView{}, errFreezeRow
+		}
+		v.seen = true
+		if r.EventType == eventSet {
+			v.open = append(v.open, freezeSet{row: r, cause: c})
+			continue
+		}
+		named := payloadFreezeEventID(r)
+		kept := v.open[:0:0]
+		cut := int64(-1) // the Seq of the SET a clearing names: it lifts that SET and every earlier open SET of the same cause
+		if named != "" {
+			for _, o := range v.open {
+				if o.row.EventID == named {
+					cut, c = o.row.Seq, o.cause
+				}
+			}
+		}
+		for _, o := range v.open {
+			lifted := o.cause == c && (named == "" || (cut >= 0 && o.row.Seq <= cut))
+			if !lifted {
+				kept = append(kept, o)
+			}
+		}
+		v.open = kept
+	}
+	return v, nil
+}
+
+// payloadFreezeEventID reads the SET row a clearing names, empty when it names none.
+func payloadFreezeEventID(r chain.Row) string {
+	if r.Payload == nil {
+		return ""
+	}
+	var p struct {
+		FreezeEventID string `json:"freeze_event_id"`
+	}
+	if json.Unmarshal([]byte(*r.Payload), &p) != nil {
+		return ""
+	}
+	return p.FreezeEventID
 }
 
 // State is the recorded state of the union: recorded while any SET is open, cleared when rows exist and none is open, none when no row exists.
-func (v freezeView) State() reconcile.RecordedFreeze { return reconcile.FreezeUnknown }
+func (v freezeView) State() reconcile.RecordedFreeze {
+	switch {
+	case len(v.open) > 0:
+		return reconcile.FreezeRecorded
+	case v.seen:
+		return reconcile.FreezeCleared
+	}
+	return reconcile.FreezeNone
+}
 
 // Open returns the latest open SET of a cause.
-func (v freezeView) Open(cause reconcile.FreezeCause) (chain.Row, bool) { return chain.Row{}, false }
+func (v freezeView) Open(cause reconcile.FreezeCause) (chain.Row, bool) {
+	for i := len(v.open) - 1; i >= 0; i-- {
+		if v.open[i].cause == cause {
+			return v.open[i].row, true
+		}
+	}
+	return chain.Row{}, false
+}
