@@ -59,3 +59,6 @@ None sent or accepted for this task.
 
 ## Session 2026-12-01 · PLT-02 · SR's condition on noema#1108
 - `violations` tested the first index of `testdata` and `rapid`, so `services/rapid/x/testdata/rapid/T/a.fail` slipped through. It now tests every adjacent pair. The test adds that path and one more with an earlier `testdata`; the old rule is a hand mutant, killed. The merge of main conflicted only in this file (both sections kept). Red not observed in CI (A770 queue).
+
+## Session 2026-12-02 · PLT-02 · A818: pr-base-guard reads the base from the live API
+- `pr-base-guard.yml` already listed `edited` among its trigger types (a retarget fires it); what it lacked was a live base: it read `github.event.pull_request.base.ref`, which a re-run of an older run replays. The step now reads `gh api repos/<repo>/pulls/<n> -q .base.ref` at run time with a read-only token (`pull-requests: read` added) and fails closed when the API gives nothing. A title-only edit is still skipped. `tools/ci/test_pr_base_guard_workflow.py` (4 tests, wired into safeguards) pins the trigger types, the live read, the fail-closed paths and the permissions; 4 hand mutants killed (wrong field, payload read, `edited` dropped, permission dropped). Red not observed in CI (A770 queue). Not run live: only a real retarget proves it.
