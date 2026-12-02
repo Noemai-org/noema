@@ -125,6 +125,12 @@ jobs:
       - name: The runner parsers refuse an abbreviated flag (A362)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_runner_parsers_refuse_abbreviations.py
+      - name: No committed rapid counterexample file (A798)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/check_no_rapid_files.py
+      - name: Rapid-file check tests
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_no_rapid_files.py
       - name: The core image holds no policy publisher (A813)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_core_image_has_no_publisher.py

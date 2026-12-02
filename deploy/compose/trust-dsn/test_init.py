@@ -196,6 +196,44 @@ class InitTrustDsn(unittest.TestCase):
             self.assertEqual(list(d.iterdir()), [], f"{key}: a file was left behind")
         self.assertNotIn(PASSWORD, r.stdout + r.stderr)
 
+    PUBLISHER_PASSWORD = "synthetic-publisher-login-secret"  # SYNTHETIC
+
+    def publisher_env(self) -> dict[str, str]:
+        pubs = Path(self.tmp.name) / "publishers"
+        pubs.mkdir(exist_ok=True)
+        for t in ("ten_aa", "ten_bb"):
+            (pubs / t).write_text(self.PUBLISHER_PASSWORD + "\n", encoding="utf-8")
+        out = Path(self.tmp.name) / "pub"
+        out.mkdir(exist_ok=True)
+        self.pub_out = out
+        return {"TRUST_DSN_PUBLISHERS": str(pubs), "TRUST_DSN_JOBS": f"policy_publisher:{out}"}
+
+    # A799: the publisher's own login, its own secret, and nothing of the shared tenant password in its file.
+    def test_the_policy_publisher_group_writes_its_own_login_with_its_own_secret(self) -> None:
+        env = self.publisher_env()
+        r = run(self.src, self.out, **env)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for t in ("ten_aa", "ten_bb"):
+            f = self.pub_out / t
+            self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o400)
+            self.assertEqual(f.read_text(encoding="utf-8").strip(), f"postgres://policy_publisher__{t}:{self.PUBLISHER_PASSWORD}@postgres:5432/noema")
+        self.assertNotIn(self.PUBLISHER_PASSWORD, r.stdout + r.stderr)
+
+    def test_a_job_without_the_publisher_never_reads_its_secrets(self) -> None:
+        env = self.jobs_env()
+        env["TRUST_DSN_PUBLISHERS"] = str(Path(self.tmp.name) / "does-not-exist")
+        self.assertEqual(run(self.src, self.out, **env).returncode, 0)
+
+    def test_a_missing_or_weak_publisher_secret_stops_the_step_and_leaves_no_file(self) -> None:
+        env = self.publisher_env()
+        (Path(env["TRUST_DSN_PUBLISHERS"]) / "ten_bb").unlink()
+        r = run(self.src, self.out, **env)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(list(self.pub_out.iterdir()), [])
+        (Path(env["TRUST_DSN_PUBLISHERS"]) / "ten_bb").write_text("short\n", encoding="utf-8")
+        self.assertNotEqual(run(self.src, self.out, **env).returncode, 0)
+        self.assertEqual(list(self.pub_out.iterdir()), [])
+
     def test_a_bad_job_is_refused_before_anything_is_written(self) -> None:
         env = self.jobs_env()
         good = env["TRUST_DSN_JOBS"]
