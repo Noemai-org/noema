@@ -106,14 +106,21 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 	var set chain.Row
 	ref := freezeObjectRef(target)
 	for _, r := range rows {
-		if r.EventType == eventCleared && r.WrittenBy == adminEmitter && r.ObjectRef != ref {
-			// A802: a clearing an operator made through the ops listener names the freeze row it clears, not the target. It clears the freeze only when that row is the latest SET of this target.
+		if r.EventType != eventSet && r.EventType != eventCleared {
+			continue
+		}
+		if r.EventType == eventCleared && r.WrittenBy == adminEmitter {
+			// A802, A831: every clearing the control plane wrote goes through the admin rules, whatever object reference it carries. It names the freeze row it clears, not the target, and clears
+			// the freeze only when that row is the latest SET of this target, that SET has cause REVERSAL, and the actor is `admin:<certificate name>`.
 			if state == reconcile.FreezeRecorded && set.EventID != "" && setHasCause(set, causeReversal) && adminActor(r) && adminClearingNames(r, set.EventID) {
 				state = reconcile.FreezeCleared
 			}
 			continue
 		}
-		if r.ObjectRef != ref || (r.EventType != eventSet && r.EventType != eventCleared) {
+		if r.WrittenBy != freezeEmitter { // A831: a freeze row counts only from the Trust emitter (or, for a clearing, `admin` above); any other writer's row is not read
+			continue
+		}
+		if r.ObjectRef != ref {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
