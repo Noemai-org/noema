@@ -92,12 +92,16 @@ services:
       # Tenant IDs (ten_...) that get a login per power at first start (DEBT-04 option A). Empty: none.
       NOEMA_TENANTS: ${NOEMA_TENANTS:-}
       NOEMA_EMITTERS: ${NOEMA_EMITTERS:-core-edge}
+      # A799, bench only: set to make the policy publisher's own login per tenant (bench-policy-publisher.yml). Empty: none.
+      NOEMA_POLICY_PUBLISHER: ${NOEMA_POLICY_PUBLISHER:-}
     secrets: [postgres_superuser_password, noema_core_password, temporal_password, noema_migrator_password, noema_verify_password, evidence_verify_password, noema_tenant_login_password]
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
       # One secret file per emitter login, <tenant>__<emitter> (ruling A4; DEBT-07). Read-only, mounted into postgres only.
       - ./secrets/emitter_logins:/run/secrets/emitter_logins:ro
+      # The policy publisher's login secrets (A799; empty unless the overlay is asked for). Read-only, mounted into postgres only.
+      - ./secrets/policy_publisher_logins:/run/secrets/policy_publisher_logins:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d noema"]
       interval: 3s

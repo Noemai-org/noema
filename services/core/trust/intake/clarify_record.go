@@ -1,0 +1,110 @@
+package intake
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/ceilings"
+	"github.com/Noemai-org/noema/services/core/trust/decide"
+)
+
+// recordClarify records the CLARIFY that the evaluation has ACCEPTED, through the Recorder, before it is returned (A803, A795, A786; EC-E16, INV-25), the way recordEscalate records an
+// ESCALATE: the decision with the evaluated basis, no step, no plan and no grant, keyed by the turn of the request. The facts of its question are Trust's own, from the Record and the
+// pack, never from the request or a model (INV-02, INV-12). A service with no ClarificationFacts returns the CLARIFY as it always did. When a fact cannot be got, when the question would be
+// asked once too often, when the context has ended, when the request names no turn, or when the Recorder answers what a CLARIFY cannot be, the result is UNKNOWN INTERNAL_ERROR and nothing is
+// recorded, never a CLARIFY nobody recorded.
+func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace []decide.TraceEntry) (decide.Decision, []decide.TraceEntry) {
+	if e.svc.Clarifications == nil {
+		return d, trace
+	}
+	failed := func() (decide.Decision, []decide.TraceEntry) {
+		if n := len(trace); n > 0 {
+			trace[n-1].Result = decide.StepFailed
+		}
+		return decide.InternalError(e.version), trace
+	}
+	if e.intent == nil || ctx.Err() != nil || !turnIDRe.MatchString(e.req.TurnID) || d.HasCompleteBasis() {
+		return failed()
+	}
+	facts, err := e.clarificationFacts(ctx, d)
+	if err != nil {
+		return failed()
+	}
+	d, err = e.withBasis(d)
+	if err != nil {
+		return failed()
+	}
+	digest, err := e.bb.Digest()
+	if err != nil {
+		return failed()
+	}
+	a := e.intent
+	rec, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, TurnID: e.req.TurnID, Clarification: &facts})
+	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
+		return failed()
+	}
+	e.late.recorded = RecordResult{DecisionID: rec.DecisionID}
+	return d, trace
+}
+
+// clarificationFacts builds the caller's part of the clarification (A803): the slot is the first required slot of the intent's declared order that is not resolved; the round is one plus the
+// questions the Record holds for the intent and the slot, refused above the ceiling and never clamped; the expiry is the pack's, added to the evaluation's one clock reading; a candidate-set
+// question names the set the Candidates adapter recorded and its version, and a SLOT question names neither.
+func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision) (NewClarification, error) {
+	q := d.Clarification()
+	if q == nil {
+		return NewClarification{}, ErrBadClarifyFacts
+	}
+	a, cf := e.intent, e.svc.Clarifications
+	slot := e.firstMissingSlot()
+	if slot == "" {
+		return NewClarification{}, ErrNoMissingSlot
+	}
+	asked, err := cf.Asked(ctx, a.TenantID, a.CorrelationID, slot)
+	if err != nil {
+		return NewClarification{}, fmt.Errorf("intake: read the questions asked: %w", err)
+	}
+	if asked < 0 {
+		return NewClarification{}, ErrBadClarifyFacts
+	}
+	if round := asked + 1; round > ceilings.MaxClarificationRounds {
+		return NewClarification{}, ErrClarifyRounds
+	}
+	expiry, err := cf.Expiry(ctx, a.TenantID)
+	if err != nil {
+		return NewClarification{}, fmt.Errorf("intake: read the question's expiry: %w", err)
+	}
+	seconds := int64(expiry / time.Second)
+	if seconds < 1 {
+		return NewClarification{}, ErrBadClarifyFacts
+	}
+	f := NewClarification{Slot: slot, ExpiresAt: e.now + seconds, Round: asked + 1}
+	if q.Mode == decide.ModeSlot {
+		return f, nil
+	}
+	if e.candidateSetID == "" {
+		return NewClarification{}, ErrBadClarifyFacts
+	}
+	version, err := cf.SetVersion(ctx, a.TenantID, a.CorrelationID, e.candidateSetID)
+	if err != nil {
+		return NewClarification{}, fmt.Errorf("intake: read the candidate set's version: %w", err)
+	}
+	if version < 1 {
+		return NewClarification{}, ErrBadClarifyFacts
+	}
+	f.CandidateSetID, f.CandidateSetVersion = e.candidateSetID, version
+	return f, nil
+}
+
+// firstMissingSlot is the first slot of the intent's declared order that the view holds as required and not resolved (A803 item 4); empty when there is none. The order is the pack's
+// declaration order as the stored document lists it, so the choice never depends on a map's or an alphabet's order (INV-21).
+func (e *evaluation) firstMissingSlot() string {
+	for _, name := range e.intent.SlotOrder {
+		if st, ok := e.intent.View.RequiredSlots[name]; ok && st != decide.SlotResolved {
+			return name
+		}
+	}
+	return ""
+}
