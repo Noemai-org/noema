@@ -52,6 +52,9 @@ const (
 	ReasonIdentitySetByModel Reason = "IDENTITY_SET_BY_MODEL"
 	ReasonHashUnavailable    Reason = "HASH_UNAVAILABLE" // the object holds a number the intent hash cannot cover (see ErrHashUnavailable)
 	ReasonIdentityNotInOrder Reason = "SESSION_INVALID"  // the session the caller passed is incomplete: a bug of the caller, never the model's
+	// ReasonProviderUnavailable is the reason of a compile in which every provider errored, timed out or returned a refused reply: REJECTED_AT_GATE (PROVIDER_UNAVAILABLE), never a guess
+	// (REQ-INT-002). It is not a refusal of the model's output: the Interpreter gives it, the gate never does.
+	ReasonProviderUnavailable Reason = "PROVIDER_UNAVAILABLE"
 )
 
 // Rejection is the error of a refused Intent Object: INTENT_REJECTED_AT_GATE with its reasons (REQ-INT-001 audit). The reasons are sorted and unique.

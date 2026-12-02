@@ -105,3 +105,5 @@ func TestTheRouterReadsForTheSessionsTenantOnly(t *testing.T) { // INV-12
 		t.Errorf("a refused call read: %v", calls)
 	}
 }
+
+// A798: the NextEpoch port is gone from the request source: the epoch is the one stored with the decision's intent (outcome/request, outcome/store), not a live read.

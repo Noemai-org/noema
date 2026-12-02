@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+	"github.com/Noemai-org/noema/services/core/platform/resourceref"
 )
 
 // Typed refusals. Each is a fixed text that names no identifier, no hash, no key and no acknowledgement (AGENT-13). A caller tests
@@ -40,6 +41,8 @@ const (
 	FromPrincipalID SourceKind = "PRINCIPAL_ID" // the principal the receipt's grant was issued to
 	FromPlanParam   SourceKind = "PLAN_PARAM"   // one param of the plan step of the executed capability
 	FromExternalAck SourceKind = "EXTERNAL_ACK" // the target's own acknowledgement; bound only for an ACKNOWLEDGED receipt
+	FromSubject     SourceKind = "SUBJECT"      // the intent's resolved subject, as the whole reference `<vertical>.<kind>:<id>` (A783), handed in as Inputs.Subject by the reader
+	FromEpoch       SourceKind = "EPOCH"        // the subject's current logical-resolution epoch (A740), read through the NextEpoch port by the caller and handed in as Inputs.Epoch
 )
 
 // Source is one binding specification: the pack names the variable, this says where its value is read.
@@ -109,8 +112,10 @@ type Inputs struct {
 	StepCapabilityID string // the capability the receipt executed: it picks the plan step
 	Capability       Capability
 	Outcome          Definition
+	Subject          string            // the intent's resolved subject reference, for a SUBJECT binding (A783); empty when the reader found none
 	SubjectVariable  string            // the predicate variable that names the subject whose cases are read
 	Bindings         map[string]Source // predicate variable to source, from the pack
+	Epoch            *int              // the subject's current logical-resolution epoch, from the NextEpoch port; nil when none was read. Only an EPOCH binding reads it
 }
 
 const acknowledged = "ACKNOWLEDGED"
@@ -247,6 +252,23 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 			return "", false, ErrBinding
 		}
 		v = step.Params[s.Name]
+	case FromSubject:
+		// A783, A785: the intent's resolved subject is the reference `<vertical>.<kind>:<id>`. The variable the verifier looks cases up by takes the ID PART, split by the contract's one parser
+		// (the whole reference stays for the epoch read, SubjectOf). The core checks the shape only and names no vertical or kind (INV-14).
+		if s.Name != "" {
+			return "", false, ErrBinding
+		}
+		_, _, id, err := resourceref.Parse(in.Subject)
+		if err != nil {
+			return "", false, ErrBinding
+		}
+		v = id
+	case FromEpoch:
+		// A740: the subject's current logical-resolution epoch, read by the caller through the NextEpoch port. It names no param; a missing, zero or negative epoch is not bound: it is never 1 by default (INV-19).
+		if s.Name != "" || in.Epoch == nil || *in.Epoch < 1 {
+			return "", false, ErrBinding
+		}
+		v = fmt.Sprintf("%d", *in.Epoch)
 	case FromExternalAck:
 		if in.Receipt.State != acknowledged {
 			return "", false, nil
@@ -261,4 +283,38 @@ func value(in Inputs, step Step, s Source) (string, bool, error) {
 		return "", false, ErrBinding
 	}
 	return v, true, nil
+}
+
+// NeedsEpoch reports whether any binding reads the epoch (A740): only then does a caller read the case list.
+func NeedsEpoch(bindings map[string]Source) bool {
+	for _, s := range bindings {
+		if s.Kind == FromEpoch {
+			return true
+		}
+	}
+	return false
+}
+
+// SubjectOf is the value of the subject variable as the inputs bind it, before any epoch is known: the subject whose epoch is read. It runs the same checks as Build first, so a receipt, plan or
+// expectation that Build would refuse is refused here and no epoch is read for it. The subject cannot itself be an epoch.
+func SubjectOf(in Inputs) (string, error) {
+	if err := check(in); err != nil {
+		return "", err
+	}
+	step, err := stepOf(in)
+	if err != nil {
+		return "", err
+	}
+	src, ok := in.Bindings[in.SubjectVariable]
+	if !ok || src.Kind == FromEpoch || in.SubjectVariable == "" {
+		return "", ErrBinding
+	}
+	v, bound, err := value(in, step, src)
+	if err != nil || !bound || v == "" {
+		return "", ErrBinding
+	}
+	if src.Kind == FromSubject {
+		return in.Subject, nil // A785: the epoch read takes the whole reference; value() has checked it is one, and bound the id part
+	}
+	return v, nil
 }
