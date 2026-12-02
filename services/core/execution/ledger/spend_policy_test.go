@@ -90,3 +90,32 @@ func TestPublishingDuringASpendLetsExactlyOneWin(t *testing.T) {
 		}
 	}
 }
+
+// A798 (interim; the Architect on #1085; REQ-TRU-005, REQ-EXE-001; INV-03, INV-17): a grant that carries no policy version is refused at the spend and nothing is written. Before, only a
+// grant with a version could be superseded, and one with none passed the check as "not superseded" (E4 voids it first in the Controller, but the spend is the one decision the database
+// makes, and a missing version must never read as an unsuperseded one). A malformed version, with no policy id or no version after the `@`, is the same refusal.
+func TestAGrantWithNoPolicyVersionIsRefusedAtTheSpendAndNothingIsWritten(t *testing.T) {
+	for name, version := range map[string]string{"empty": "", "no at sign": "no-at-sign", "no policy id": "@1.0", "no version": policy + "@"} {
+		w := newWorld(t)
+		w.publish(t, "1.0")
+		g := grantAt(w, t, 1, "1.0")
+		g.PolicyVersion = version
+		res, err := w.led.Spend(ctx(t), spendOf(g))
+		if err != nil || res.Spent || !res.PolicySuperseded {
+			t.Errorf("%s: result %+v, %v; want PolicySuperseded and nothing spent", name, res, err)
+			continue
+		}
+		if n := w.countOf(t, `SELECT count(*) FROM grant_spend WHERE tenant_id = $1 AND grant_id = $2`, tenant, g.GrantID); n != 0 {
+			t.Errorf("%s: grant_spend rows = %d, want 0", name, n)
+		}
+		if n := w.countOf(t, `SELECT count(*) FROM idempotency_record WHERE tenant_id = $1`, tenant); n != 0 {
+			t.Errorf("%s: idempotency records = %d, want 0", name, n)
+		}
+		if n := w.countOf(t, `SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2 AND status = 'ISSUED'`, tenant, g.GrantID); n != 1 {
+			t.Errorf("%s: the grant is no longer ISSUED", name)
+		}
+		if n := w.countOf(t, `SELECT count(*) FROM record_event WHERE tenant_id = $1 AND event_type IN ('GRANT_SPENT','DISPATCH_ATTEMPTED')`, tenant); n != 0 {
+			t.Errorf("%s: Record events of a spend = %d, want 0", name, n)
+		}
+	}
+}

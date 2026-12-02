@@ -113,6 +113,8 @@ var Types = map[string]func() any{
 	"errors.v2#ErrorCode":                                         func() any { return new(ErrorsV2ErrorCode) },
 	"errors.v2#ErrorEnvelope":                                     func() any { return new(ErrorsV2ErrorEnvelope) },
 	"errors.v2#NonRetryableErrorCode":                             func() any { return new(ErrorsV2NonRetryableErrorCode) },
+	"errors.v2#ProviderFailover":                                  func() any { return new(ErrorsV2ProviderFailover) },
+	"errors.v2#ProviderFailover/properties/reason":                func() any { return new(ErrorsV2ProviderFailoverReason) },
 	"errors.v2#RetryableErrorCode":                                func() any { return new(ErrorsV2RetryableErrorCode) },
 	"errors.v3":                                                   func() any { return new(ErrorsV3) },
 	"errors.v3#ErrorBody":                                         func() any { return new(ErrorsV3ErrorBody) },
@@ -179,6 +181,7 @@ var Types = map[string]func() any{
 	"overlay-card.v1#ClarificationCard/properties/options/items": func() any { return new(OverlayCardV1ClarificationCardOptionsItem) },
 	"overlay-card.v1#ConfirmationCard":                           func() any { return new(OverlayCardV1ConfirmationCard) },
 	"pack.v1":                                                    func() any { return new(PackV1) },
+	"pack.v1#AdviceCodes":                                        func() any { return new(PackV1AdviceCodes) },
 	"pack.v1#ExactNumber":                                        func() any { return new(PackV1ExactNumber) },
 	"pack.v1#OutcomeBinding":                                     func() any { return new(PackV1OutcomeBinding) },
 	"pack.v1#OutcomeBinding/properties/disclosure/additionalProperties": func() any { return new(PackV1OutcomeBindingDisclosureValue) },
@@ -295,5 +298,6 @@ var Types = map[string]func() any{
 	"sse-event.v1#Progress":                              func() any { return new(SseEventV1Progress) },
 	"trust-limits.v1":                                    func() any { return new(TrustLimitsV1) },
 	"trust-limits.v2":                                    func() any { return new(TrustLimitsV2) },
+	"trust-limits.v3":                                    func() any { return new(TrustLimitsV3) },
 	"trust-profile.v1":                                   func() any { return new(TrustProfileV1) },
 }

@@ -33,5 +33,6 @@
   "sig_key_id_missing.json": "required",
   "signature_missing.json": "required",
   "unknown_field.json": "additionalProperties",
-  "wait_without_reevaluate_at.json": "required"
+  "wait_without_reevaluate_at.json": "required",
+  "freeze_event_id_off_pattern.json": "pattern"
 }

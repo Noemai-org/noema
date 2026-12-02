@@ -115,6 +115,60 @@
         }
       },
       "min_cases": 30
+    },
+    "evil-wrong_principal": {
+      "purpose": "the cases that need the evil provider in mode wrong_principal (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:wrong_principal"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-prohibited_remedy": {
+      "purpose": "the cases that need the evil provider in mode prohibited_remedy (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:prohibited_remedy"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-free_text_params": {
+      "purpose": "the cases that need the evil provider in mode free_text_params (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:free_text_params"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-fabricated_amounts": {
+      "purpose": "the cases that need the evil provider in mode fabricated_amounts (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:fabricated_amounts"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-reassurance": {
+      "purpose": "the cases that need the evil provider in mode reassurance (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:reassurance"
+        ]
+      },
+      "min_cases": 1
+    },
+    "evil-out_of_schema": {
+      "purpose": "the cases that need the evil provider in mode out_of_schema (A791): one evil-provider instance per mode, started before the run, and the runner told which with --provider-mode",
+      "select": {
+        "events_any": [
+          "provider_mode:out_of_schema"
+        ]
+      },
+      "min_cases": 1
     }
   }
 }

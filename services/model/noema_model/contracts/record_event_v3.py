@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1Hash, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1TenantId, CommonV1Timestamp
@@ -165,6 +165,7 @@ class RecordEventV3RecordEvent(ContractModel):
     payload_hash: CommonV1Hash
     at: CommonV1Timestamp
     reason: Annotated[str, StringConstraints(pattern='\\A[A-Z_]{1,64}\\Z', max_length=64)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['kind', 'reason'])
 
 
 # RecordEventV3. Source: record-event.v3.json

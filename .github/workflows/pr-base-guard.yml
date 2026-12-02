@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
+  pull-requests: read
 jobs:
   pr-base-guard:
     name: pr-base-guard
@@ -25,9 +26,14 @@ jobs:
     steps:
       - name: The base branch must be the default branch
         env:
-          BASE: ${{ github.event.pull_request.base.ref }}
+          # A818: the base is read from the live API at run time, never from the event payload: a re-run replays the payload of the run it repeats, so a PR retargeted after that run would still read its old base.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           DEFAULT: ${{ github.event.repository.default_branch }}
         run: |
+          BASE="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" -q .base.ref)" || { echo "::error::The base branch could not be read from the API; the guard fails closed."; exit 1; }
+          if [ -z "$BASE" ]; then echo "::error::The API gave no base branch; the guard fails closed."; exit 1; fi
           if [ "$BASE" != "$DEFAULT" ]; then
             echo "::error::Every PR targets \`$DEFAULT\`. Stacking a PR on another PR's branch is what stranded C-5 and C-6 (see DEC-2026-10-18). Retarget this PR to \`$DEFAULT\`."
             echo "Every PR targets \`$DEFAULT\`. Stacking a PR on another PR's branch is what stranded C-5 and C-6 (see DEC-2026-10-18). Retarget this PR to \`$DEFAULT\`."

@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -18,6 +20,12 @@ const prefix = "interpreter: "
 const maxVersion = 1<<53 - 1
 
 var errEpochNotPositive = errors.New(prefix + "the epoch port answered an epoch below 1")
+
+var (
+	errBadPrior = errors.New(prefix + "the prior's document is not an object")
+	errNoResume = errors.New(prefix + "the saver cannot record a resume, so a follow-up is not saved")
+	errBadFlags = errors.New(prefix + "the follow-up's ambiguity_flags are not a list of text")
+)
 
 // The kinds of failure of Interpret. Callers compare with errors.Is. None of the messages carries the input, the proposal or an admitted document: a cause that may hold
 // one (a database error with a key, a model service answer) is kept for errors.Is and errors.As, never printed.
@@ -86,6 +94,12 @@ type Epochs interface {
 	EpochOf(ctx context.Context, tenantID, principalID, subjectRef string) (int, error)
 }
 
+// ResumingSaver is a Saver that also appends a follow-up's INVESTIGATION_RESUMED in the same transaction as the save (A816, like CLARIFICATION_ANSWERED, A795 item 3): the resume, then the admission,
+// then the row, or none of them. intentstore.Store implements it. A follow-up is saved only through it.
+type ResumingSaver interface {
+	SaveResuming(ctx context.Context, actor string, a intentstore.Admitted) (intentstore.Ref, error)
+}
+
 // Config is what New needs. The first four parts are required; there are no defaults. Subject and Epochs are optional and come together: with neither, an admitted intent is
 // saved with no subject and epoch 1 (the G1 path); with both, the subject of the intent is read from the pack's subject slot and its epoch from the case list.
 type Config struct {
@@ -95,6 +109,9 @@ type Config struct {
 	Saver    Saver
 	Subject  func(understanding.AdmittedIntent) (subjectRef string, ok bool) // understanding.SubjectOf(pack view)
 	Epochs   Epochs
+	// ContradictionFlag is the pack's ambiguity flag for a follow-up that contradicts the turn before it (the pack lists it as proposable; the core names none, INV-14). Empty: the core applies no rule
+	// and the model's flags stand. With a flag and a Prior the core decides it (A320, A404, A712): present exactly when a slot the prior had resolved now holds a different value; the model's flag is advisory.
+	ContradictionFlag string
 }
 
 // Interpreter compiles, admits, records and saves.
@@ -104,6 +121,9 @@ type Interpreter struct{ c Config }
 func New(c Config) (*Interpreter, error) {
 	if c.Compiler == nil || c.Gate == nil || c.Recorder == nil || c.Saver == nil {
 		return nil, errors.New(prefix + "a compiler, a gate, a recorder and a saver are all required")
+	}
+	if c.ContradictionFlag != "" && !flagRe.MatchString(c.ContradictionFlag) {
+		return nil, errors.New(prefix + "the contradiction flag is not an ambiguity flag id")
 	}
 	if (c.Subject == nil) != (c.Epochs == nil) {
 		return nil, errors.New(prefix + "a subject reader and an epoch port come together")
@@ -133,6 +153,8 @@ type Result struct {
 var (
 	actorRe = regexp.MustCompile(`^[a-z]+:[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 	corrRe  = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
+	// flagRe is the shape of an ambiguity flag id (the gate's own).
+	flagRe = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 	// priorIntentRe is the intent id the store holds (migration 0026): `int_` and 2 to 64 letters, digits or underscores.
 	priorIntentRe = regexp.MustCompile(`\A(?:int_[0-9A-Za-z_]{2,64})\z`)
 	// rawRefRe is the shape of the object_ref the core mints for an input (common.v1, A184). \A and \z: a trailing newline is not a match.
@@ -197,6 +219,11 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 		if doc, err = withChain(doc, in.Prior); err != nil {
 			return Result{}, wrap(ErrCompile, err)
 		}
+		if i.c.ContradictionFlag != "" {
+			if doc, err = withContradiction(doc, in.Prior.JSON, i.c.ContradictionFlag); err != nil {
+				return Result{}, wrap(ErrCompile, err)
+			}
+		}
 	}
 	compiled.IntentObject = doc
 	subject := Subject{TenantID: in.Session.TenantID, Actor: in.Actor, CorrelationID: in.CorrelationID}
@@ -234,11 +261,24 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			saved.SubjectRef, saved.LogicalResolutionEpoch = subject, epoch
 		}
 	}
-	ref, err := i.c.Saver.Save(ctx, in.Actor, saved)
+	ref, err := i.save(ctx, in, saved)
 	if err != nil {
 		return Result{}, wrap(ErrSave, err)
 	}
 	return Result{Intent: adm.Intent, Ref: ref}, nil
+}
+
+// save stores the admitted intent. A follow-up (an Input with a Prior) goes through the Saver's SaveResuming, which appends INVESTIGATION_RESUMED in the same transaction (A816); a Saver that cannot
+// do that does not save a follow-up at all, so a follow-up is never stored without its event. A first turn is saved by Save.
+func (i *Interpreter) save(ctx context.Context, in Input, saved intentstore.Admitted) (intentstore.Ref, error) {
+	if in.Prior == nil {
+		return i.c.Saver.Save(ctx, in.Actor, saved)
+	}
+	rs, ok := i.c.Saver.(ResumingSaver)
+	if !ok {
+		return intentstore.Ref{}, errNoResume
+	}
+	return rs.SaveResuming(ctx, in.Actor, saved)
 }
 
 // providerUnavailable ends a compile in which every provider failed (REQ-INT-002, PUS-04): REJECTED_AT_GATE with the reason PROVIDER_UNAVAILABLE, recorded first and then returned as the
@@ -283,6 +323,71 @@ func withChain(doc []byte, prior *intentstore.Admitted) ([]byte, error) {
 	return json.Marshal(top)
 }
 
+// valueMembers are the members of a slot that carry its value; a Party's only one is the name as the customer said it.
+var valueMembers = []string{"value", "unit", "window", "resolved_ref"}
+
+// withContradiction makes the pack's contradiction flag the core's decision (A320, A404, A712; INV-02): present in the follow-up's flags exactly when a slot the prior HAD resolved now holds a different
+// value, absent otherwise, whatever the model said. A slot the follow-up does not name, or names without a value, is not a contradiction (it is asked for); a resource counts only when both turns resolved it.
+// Other flags are kept as the model gave them (a duplicate among them stays, for the gate to refuse: nothing is repaired); the list is returned sorted. A document that is not an object is returned as it is, for the gate to refuse.
+func withContradiction(doc, prior []byte, flag string) ([]byte, error) {
+	var next, before map[string]json.RawMessage
+	if json.Unmarshal(doc, &next) != nil || next == nil {
+		return doc, nil
+	}
+	if json.Unmarshal(prior, &before) != nil || before == nil {
+		return nil, errBadPrior
+	}
+	var flags []string
+	if raw, ok := next["ambiguity_flags"]; ok && json.Unmarshal(raw, &flags) != nil {
+		return nil, errBadFlags
+	}
+	flags = slices.DeleteFunc(flags, func(f string) bool { return f == flag })
+	if contradicts(before, next) {
+		flags = append(flags, flag)
+	}
+	slices.Sort(flags)
+	if flags == nil {
+		flags = []string{}
+	}
+	out, err := json.Marshal(flags)
+	if err != nil {
+		return nil, err
+	}
+	next["ambiguity_flags"] = out
+	return json.Marshal(next)
+}
+
+func slotsOf(doc map[string]json.RawMessage) map[string]map[string]any {
+	var slots map[string]map[string]any
+	if json.Unmarshal(doc["slots"], &slots) != nil {
+		return nil
+	}
+	return slots
+}
+
+func contradicts(prior, next map[string]json.RawMessage) bool {
+	was, now := slotsOf(prior), slotsOf(next)
+	for name, p := range was {
+		n, ok := now[name]
+		if !ok || p["type"] != n["type"] {
+			continue
+		}
+		if p["type"] == "Resource" && (p["status"] != "RESOLVED" || n["status"] != "RESOLVED") {
+			continue
+		}
+		members := valueMembers
+		if p["type"] == "Party" {
+			members = []string{"surface_form"}
+		}
+		for _, m := range members {
+			if p[m] != nil && n[m] != nil && !reflect.DeepEqual(p[m], n[m]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // withRawRef writes the core's reference to the recorded input over whatever the model put in `source.raw_ref`, including the unset marker (A219). It runs after the model
 // service's schema gate and before the core's gate, so the gate and the store only ever see the core's value. It fails closed: a document with no `source`, a `source` that is
 // not an object, or a `raw_ref` that is not a string is an error, never passed through with the model's value. Only raw_ref is written; a document that is not an object at all
@@ -316,3 +421,5 @@ func withRawRef(doc []byte, rawRef string) ([]byte, error) {
 }
 
 var errBadSource = errors.New("the compiled intent has no usable source")
+
+var _ ResumingSaver = (*intentstore.Store)(nil)

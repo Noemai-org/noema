@@ -12,8 +12,9 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from noema_model.contracts.canonical_input_v2 import CanonicalInputV2
-from noema_model.contracts.errors_v2 import ErrorsV2ErrorBody, ErrorsV2ErrorCode, ErrorsV2ErrorEnvelope
+from noema_model.contracts.errors_v2 import ErrorsV2ErrorBody, ErrorsV2ErrorCode, ErrorsV2ErrorEnvelope, ErrorsV2ProviderFailover, ErrorsV2ProviderFailoverReason
 from noema_model.platform.telemetry.tracecontext import parent_context
+from noema_model.understanding.compiler.failovers import collecting
 from noema_model.understanding.compiler.service import CompileService, InputInvalid, ProviderUnavailable
 
 ROUTE = "/internal/v1/understanding:compile"
@@ -36,9 +37,14 @@ def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def _envelope(status: int, code: ErrorsV2ErrorCode, message: str, retryable: bool, correlation_id: str) -> JSONResponse:
-    """An errors.v2 envelope. The message is a fixed sentence: it never quotes the request, the proposal or a reason (AGENT-13)."""
-    body = ErrorsV2ErrorEnvelope(error=ErrorsV2ErrorBody(code=code, message=message, retryable=retryable, correlation_id=correlation_id))
+def _envelope(status: int, code: ErrorsV2ErrorCode, message: str, retryable: bool, correlation_id: str, failovers: list[dict[str, str]] | None = None) -> JSONResponse:
+    """An errors.v2 envelope. The message is a fixed sentence: it never quotes the request, the proposal or a reason (AGENT-13). `failovers` (A798) is the optional member of the
+    PROVIDER_UNAVAILABLE answer: the provider failovers the turn saw, ids and codes only, for the core's log; none given, none carried."""
+    error = ErrorsV2ErrorBody(code=code, message=message, retryable=retryable, correlation_id=correlation_id)
+    if failovers:  # not passed at all when there are none: the member is absent from the answer, never null
+        body = ErrorsV2ErrorEnvelope(error=error, failovers=[ErrorsV2ProviderFailover(from_provider=f["from_provider"], to_provider=f["to_provider"], reason=ErrorsV2ProviderFailoverReason(f["reason"])) for f in failovers])
+    else:
+        body = ErrorsV2ErrorEnvelope(error=error)
     return JSONResponse(body.to_json_obj(), status_code=status)
 
 
@@ -97,16 +103,20 @@ def register(app: FastAPI) -> None:
             return invalid
         if not str(canonical.get("schema_version", "")).startswith("2."):
             return invalid  # the contract's schema_version is the generic X.Y shape; this route takes canonical-input major 2 and no other
+        failovers: list[dict[str, str]] = []
         parent = parent_context(request.headers)  # REC-02: the core's trace, continued only if it is exactly a W3C traceparent; never an identity
         token = otel_context.attach(parent) if parent is not None else None
         try:
-            with request.app.state.telemetry.span("model.compile", corr, {"route": "compile"}):
+            with collecting() as failovers, request.app.state.telemetry.span("model.compile", corr, {"route": "compile"}):
                 intent_object = await service.run(canonical, pack_ref, open_intent)
         except InputInvalid:
             return invalid
         except ProviderUnavailable:
-            return _envelope(502, ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE, "No provider gave a usable answer.", True, corr)
+            return _envelope(502, ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE, "No provider gave a usable answer.", True, corr, failovers)
         finally:
             if token is not None:
                 otel_context.detach(token)
-        return JSONResponse({"intent_object": intent_object, "canonical_input": canonical})
+        answer: dict[str, Any] = {"intent_object": intent_object, "canonical_input": canonical}
+        if failovers:
+            answer["failovers"] = failovers  # A790: optional, present only when a provider failed over; ids and codes only, for the core's log
+        return JSONResponse(answer)

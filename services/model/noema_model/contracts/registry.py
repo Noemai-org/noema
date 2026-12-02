@@ -82,6 +82,7 @@ from . import (
     sse_event_v1,
     trust_limits_v1,
     trust_limits_v2,
+    trust_limits_v3,
     trust_profile_v1,
 )
 
@@ -194,6 +195,8 @@ TYPES: dict[str, Any] = {
     "errors.v2#ErrorCode": errors_v2.ErrorsV2ErrorCode,
     "errors.v2#ErrorEnvelope": errors_v2.ErrorsV2ErrorEnvelope,
     "errors.v2#NonRetryableErrorCode": errors_v2.ErrorsV2NonRetryableErrorCode,
+    "errors.v2#ProviderFailover": errors_v2.ErrorsV2ProviderFailover,
+    "errors.v2#ProviderFailover/properties/reason": errors_v2.ErrorsV2ProviderFailoverReason,
     "errors.v2#RetryableErrorCode": errors_v2.ErrorsV2RetryableErrorCode,
     "errors.v3": errors_v3.ErrorsV3,
     "errors.v3#ErrorBody": errors_v3.ErrorsV3ErrorBody,
@@ -261,6 +264,7 @@ TYPES: dict[str, Any] = {
     "overlay-card.v1#ClarificationCard/properties/options/items": overlay_card_v1.OverlayCardV1ClarificationCardOptionsItem,
     "overlay-card.v1#ConfirmationCard": overlay_card_v1.OverlayCardV1ConfirmationCard,
     "pack.v1": pack_v1.PackV1,
+    "pack.v1#AdviceCodes": pack_v1.PackV1AdviceCodes,
     "pack.v1#ExactNumber": pack_v1.PackV1ExactNumber,
     "pack.v1#OutcomeBinding": pack_v1.PackV1OutcomeBinding,
     "pack.v1#OutcomeBinding/properties/disclosure/additionalProperties": pack_v1.PackV1OutcomeBindingDisclosureValue,
@@ -377,5 +381,6 @@ TYPES: dict[str, Any] = {
     "sse-event.v1#Progress": sse_event_v1.SseEventV1Progress,
     "trust-limits.v1": trust_limits_v1.TrustLimitsV1,
     "trust-limits.v2": trust_limits_v2.TrustLimitsV2,
+    "trust-limits.v3": trust_limits_v3.TrustLimitsV3,
     "trust-profile.v1": trust_profile_v1.TrustProfileV1,
 }

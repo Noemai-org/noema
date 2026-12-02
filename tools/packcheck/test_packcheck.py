@@ -254,7 +254,7 @@ class TemplateCoverage(unittest.TestCase):
         (root / "fintech/recon_rules").mkdir(parents=True)
         (root / "fintech/recon_rules/rules.v1.json").write_text((PACKS / "fintech/recon_rules/rules.v1.json").read_text())
         (root / "fintech/templates").mkdir()
-        keys = checks.required_template_keys(pack, root)
+        keys = checks.required_template_keys(pack, root) + [k for _, _, k in checks.slot_question_keys(pack)]
         for loc in checks.template_locales(pack):
             if loc == skip_locale:
                 continue
@@ -296,6 +296,21 @@ class TemplateCoverage(unittest.TestCase):
             self.assertIn(victim, problems[0][1])
             self.assertIn("yo", problems[0][1])
 
+    def test_a_missing_slot_question_text_fails_and_names_it_and_its_locale(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = self.pack_dir(Path(tmp), drop=("pcm", "fin.clarify.when"))
+            problems = checks.check_templates(pack, Path(tmp))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("fin.clarify.when", problems[0][1])
+            self.assertIn("pcm", problems[0][1])
+
+    def test_a_key_with_no_slash_that_no_slot_declares_is_refused_and_a_blank_question_text_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pack = self.pack_dir(Path(tmp), extra=("en-NG", "fin.clarify.nobody_asks"), empty=("ha", "fin.clarify.when"))
+            joined = " | ".join(m for _, m in checks.check_templates(pack, Path(tmp)))
+            self.assertIn("fin.clarify.nobody_asks", joined)
+            self.assertIn("the template for fin.clarify.when is empty", joined)
+
     def test_a_template_for_a_part_of_the_answer_is_allowed_and_checked_like_the_summary(self):
         # A271: <outcome_id>/<classification>/<part> for a part of the closed list. A part is optional for now; when present it must be non-empty text, and a part name that is not
         # on the list, a part of a key the pack does not have, and a deeper path each fail. SYNTHETIC text.
@@ -335,6 +350,65 @@ class TemplateCoverage(unittest.TestCase):
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
         enforced = checks.run(PACKS / "fintech_v1.json", templates="enforce")
         self.assertTrue(enforced and all(c == "templates" for c, _ in enforced), enforced[:2])
+
+
+class SlotQuestions(unittest.TestCase):
+    """A757 (interim; AMB-04; A563, A582): a slot may name `question_key`, the pack template (plain language, a key of every locale file) of the SLOT-mode clarification that asks the customer for
+    its value when it is missing. The core never writes a key in code (INV-14). One key per slot, never shared with `options_key` or an attribute question, never on a slot that is resolved by a
+    candidate search (nothing to ask there), and a text for it in every locale (checked with the templates). SYNTHETIC."""
+
+    def problems(self, mutate):
+        base, graphs = real()
+        mutate(base)
+        return [m for c, m in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs) if c == "slot_questions"]
+
+    @staticmethod
+    def slot(pack, name, node=0):
+        return next(s for s in pack["intent_nodes"][node]["slots"] if s["name"] == name)
+
+    def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
+        base, _ = real()
+        self.assertEqual(checks.slot_question_keys(base), [("fin.payments.exception.investigate", "when", "fin.clarify.when")])
+        self.assertEqual(self.problems(lambda d: None), [])
+
+    def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
+        text = json.loads((PACKS / "fintech/templates/en-NG.json").read_text())["fin.clarify.when"]
+        self.assertTrue(text.strip().endswith("?") and text.count("?") == 1, text)
+        self.assertFalse(any(ch.isdigit() or ch in "{}" for ch in text), text)
+        self.assertLessEqual(len(text), 120)
+
+    def test_a_question_key_on_a_candidate_search_slot_is_refused(self):
+        found = self.problems(lambda d: self.slot(d, "subject_resource").__setitem__("question_key", "fin.clarify.which"))
+        self.assertTrue(any("subject_resource" in m and "candidate" in m for m in found), found)
+
+    def test_two_slots_may_not_share_a_key(self):
+        found = self.problems(lambda d: self.slot(d, "amount").__setitem__("question_key", "fin.clarify.when"))
+        self.assertTrue(any("fin.clarify.when" in m and "twice" in m for m in found), found)
+
+    def test_two_nodes_may_not_share_an_options_or_attribute_key_even_when_no_slot_uses_it(self):
+        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node.
+        base, _ = real()
+        original = next(n for n in base["intent_nodes"] if n.get("disambiguation"))
+        for taken in (original["disambiguation"]["options_key"], original["disambiguation"]["attribute_order"][0]["question_key"]):
+            twin = json.loads(json.dumps(original))
+            twin["node_id"] = "fin.synthetic.second_node"
+            pack = json.loads(json.dumps(base))
+            pack["intent_nodes"].append(twin)
+            found = [m for _, m in checks.check_slot_questions(pack)]
+            self.assertTrue(any(taken in m and "twice" in m for m in found), (taken, found))
+
+    def test_a_slot_key_may_not_be_the_options_key_or_an_attribute_question(self):
+        base, _ = real()
+        disambiguation = next(n for n in base["intent_nodes"] if n.get("disambiguation"))["disambiguation"]
+        for taken in (disambiguation["options_key"], disambiguation["attribute_order"][0]["question_key"]):
+            found = self.problems(lambda d, taken=taken: self.slot(d, "amount").__setitem__("question_key", taken))
+            self.assertTrue(any(taken in m for m in found), (taken, found))
+
+    def test_a_key_that_is_not_a_template_id_is_refused_by_the_contract_before_the_pack_check(self):
+        base, graphs = real()
+        for bad in ("", "When did you send it", "fin", "Fin.clarify.when"):
+            self.slot(base, "when")["question_key"] = bad
+            self.assertTrue(checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs), f"{bad!r} is accepted")
 
 
 class SubjectSlot(unittest.TestCase):
@@ -458,6 +532,54 @@ class GraphParams(unittest.TestCase):
         self.assertNotIn("params", next(n for g in graphs.values() for n in g["nodes"] if n["capability_id"] == "fin.cap.log_complaint_reference"))
 
 
+class ClarificationTimes(unittest.TestCase):
+    """A808 (interim; AMB-05, REQ-AMB-006, AGENT-16): packcheck refuses a pack whose three clarification times are not in the order options expiry < dormancy < expiry, and one whose
+    expiry is above 259200000 ms (72 hours). The values themselves are the pack's (A803); only the order and the ceiling of the expiry are checked."""
+
+    LIMITS = PACKS / "fintech/limits/trust_limits.json"
+
+    def setUp(self):
+        self.limits = json.loads(self.LIMITS.read_text())
+
+    def run_check(self, mutate=None):
+        limits = copy.deepcopy(self.limits)
+        if mutate:
+            mutate(limits)
+        fn = getattr(checks, "check_clarification_times", None)
+        if fn is None:
+            self.fail("tools/packcheck/checks.py has no check_clarification_times(limits) (A808)")
+        return fn(limits)
+
+    def fails(self, mutate, fragment):
+        problems = self.run_check(mutate)
+        self.assertTrue(problems, "expected a clarification_times problem, got none")
+        self.assertTrue(all(c == "clarification_times" for c, _ in problems), problems)
+        self.assertIn(fragment, " | ".join(m for _, m in problems))
+
+    def test_the_real_times_pass_and_the_real_run_covers_them(self):
+        self.assertEqual(self.run_check(), [])
+        self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
+
+    def test_any_order_but_options_then_dormancy_then_expiry_is_refused(self):
+        o, d, e = "clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"
+
+        def setv(a, b, c):
+            return lambda lim: lim.update({o: a, d: b, e: c})
+
+        self.fails(setv(1800000, 1800000, 259200000), "clarification_options_expiry_ms is not below")  # equal to dormancy
+        self.fails(setv(2000000, 1800000, 259200000), "clarification_options_expiry_ms is not below")  # above dormancy
+        self.fails(setv(600000, 259200000, 259200000), "clarification_dormancy_ms is not below")  # dormancy equal to expiry
+        self.fails(setv(600000, 300000000, 259200000), "clarification_dormancy_ms is not below")  # dormancy above expiry (also above the ceiling)
+        self.fails(setv(259200000, 600000, 1800000), "clarification_options_expiry_ms is not below")  # reversed
+
+    def test_an_expiry_above_72_hours_is_refused_and_72_hours_is_allowed(self):
+        self.fails(lambda lim: lim.update({"clarification_expiry_ms": 259200001}), "259200000")
+        self.assertEqual(self.run_check(lambda lim: lim.update({"clarification_expiry_ms": 259200000})), [])
+
+    def test_a_missing_member_is_left_to_the_schema_and_is_not_a_second_message(self):
+        self.assertEqual(self.run_check(lambda lim: lim.pop("clarification_dormancy_ms")), [])
+
+
 class TrustRouting(unittest.TestCase):
     """A544 (interim; REQ-RES-002, REQ-TRU-006, PERD v1.23 sections 23.1, 23.3, 23.5): the routing members of the pack's trust-limits document (the escalation reason of a
     classification, the capabilities a freeze allows, the reason of a clock phase, the entity a clock's anchor event is read from) name only what the pack itself declares. No value is
@@ -488,10 +610,11 @@ class TrustRouting(unittest.TestCase):
         self.assertEqual(self.run_check(), [])
         self.assertEqual(checks.run(PACKS / "fintech_v1.json"), [])
 
-    def test_the_limits_document_is_trust_limits_v2_and_a_v1_document_is_refused(self):
-        """A596 (interim): trust-limits is v2 and there is no compatibility path: the pack's file says 2.0 and packcheck refuses a v1 file."""
-        self.assertEqual(self.limits["schema_version"], "2.0")
+    def test_the_limits_document_is_trust_limits_v3_and_a_v1_or_v2_document_is_refused(self):
+        """A596 and A803 (interim): trust-limits is v3 and there is no compatibility path: the pack's file says 3.0 and packcheck refuses a v1 or a v2 file."""
+        self.assertEqual(self.limits["schema_version"], "3.0")
         self.fails(lambda d: d.__setitem__("schema_version", "1.0"), "schema_version")
+        self.fails(lambda d: d.__setitem__("schema_version", "2.0"), "schema_version")
         self.fails(lambda d: d.pop("schema_version"), "schema_version")
 
     def test_the_freeze_allows_exactly_the_three_capabilities_the_perd_names(self):
@@ -560,7 +683,7 @@ class TrustRouting(unittest.TestCase):
         self.fails(lambda l: l.__setitem__("pack_id", "xyz"), "pack_id")
 
 class ShippedLimitsSchema(unittest.TestCase):
-    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v2 JSON Schema itself, not
+    """A609 (interim; AGENT-15, AGENT-16): packcheck validates the SHIPPED limits file (packs/fintech/limits/trust_limits.json) against the trust-limits.v3 JSON Schema itself, not
     only against the hand-written routing rules. A file missing the ceiling, a v1-shaped file and a file with an unknown member each make packcheck fail."""
 
     LIMITS = PACKS / "fintech/limits/trust_limits.json"
@@ -589,8 +712,32 @@ class ShippedLimitsSchema(unittest.TestCase):
             f.write_text(json.dumps(doc))
             return checks.run(dst / "fintech_v1.json")
 
-    def test_the_shipped_file_is_valid_against_the_v2_schema(self):
+    def test_the_shipped_file_is_valid_against_the_v3_schema(self):
         self.assertEqual(self.schema_problems(), [])
+
+    def test_the_shipped_file_holds_the_three_clarification_times_of_the_perd(self):
+        """A803 item 1 (interim; REQ-AMB-006): options expiry 10 minutes, dormancy 30 minutes, expiry 72 hours, as the pack's own data."""
+        self.assertEqual(self.limits["clarification_options_expiry_ms"], 600000)
+        self.assertEqual(self.limits["clarification_dormancy_ms"], 1800000)
+        self.assertEqual(self.limits["clarification_expiry_ms"], 259200000)
+
+    def test_a_file_missing_a_clarification_time_or_holding_a_bad_one_fails(self):
+        for member in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+            with self.subTest(member=member, case="missing"):
+                problems = self.schema_problems(lambda d, m=member: d.pop(m))
+                self.assertIn(member, " | ".join(msg for _, msg in problems))
+                self.assertTrue(self.run_on_copy(lambda d, m=member: d.pop(m)), "checks.run accepted a limits file without " + member)
+            for bad in (0, -1, 600000.5, "600000", None, True):
+                with self.subTest(member=member, value=bad):
+                    self.assertTrue(self.schema_problems(lambda d, m=member, v=bad: d.__setitem__(m, v)))
+
+    def test_a_v2_shaped_file_fails(self):
+        def v2(d):
+            d["schema_version"] = "2.0"
+            for m in ("clarification_options_expiry_ms", "clarification_dormancy_ms", "clarification_expiry_ms"):
+                d.pop(m)
+        self.assertTrue(self.schema_problems(v2))
+        self.assertTrue(self.run_on_copy(v2), "checks.run accepted a v2-shaped limits file")
 
     def test_a_file_missing_the_ceiling_fails(self):
         problems = self.schema_problems(lambda d: d.pop("confirmation_ttl_ceiling_ms"))
@@ -609,7 +756,7 @@ class ShippedLimitsSchema(unittest.TestCase):
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("an_unknown_member", 1)))
         self.assertTrue(self.run_on_copy(lambda d: d.__setitem__("an_unknown_member", 1)), "checks.run accepted a limits file with an unknown member")
 
-    def test_the_schema_is_the_v2_json_schema_not_a_hand_written_rule(self):
+    def test_the_schema_is_the_v3_json_schema_not_a_hand_written_rule(self):
         """A value the JSON Schema bounds (the ceiling above 600000) fails through the schema even though no hand-written packcheck rule names it."""
         self.assertTrue(self.schema_problems(lambda d: d.__setitem__("confirmation_ttl_ceiling_ms", 600001)))
 
@@ -630,7 +777,7 @@ class CandidateLabels(unittest.TestCase):
         base, graphs = real()
         d = next(n for n in base["intent_nodes"] if n["node_id"] == self.NODE)["disambiguation"]
         self.assertTrue(d["options_key"] and d["display_template"])
-        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "counterparty_display", "account_last4", "amount_minor"])
+        self.assertEqual([a["name"] for a in d["attribute_order"]], ["occurred_at", "counterparty_ordinal", "account_last4", "amount_minor"])
         self.assertEqual([c for c, _ in checks.run(PACKS / "fintech_v1.json", pack=base, graphs_override=graphs)], [])
         out = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.meta.out_of_scope")
         self.assertNotIn("disambiguation", out)
@@ -638,7 +785,7 @@ class CandidateLabels(unittest.TestCase):
     def test_a_good_change_is_accepted(self):
         def good(d):
             d["attribute_order"][0]["label_template"] = "around {attr:occurred_at}"
-            d["display_template"] = "{attr:amount_minor} {attr:currency} to {attr:counterparty_display}"
+            d["display_template"] = "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}"
         self.assertEqual(self.problems(good), [])
 
     def test_an_attribute_that_is_not_a_labelable_candidate_field_is_refused(self):
@@ -696,9 +843,10 @@ class CandidateLabels(unittest.TestCase):
         self.assertTrue(hits, hits)
 
     def test_the_allowed_attributes_follow_the_candidates_contract(self):
-        schema = json.loads((ROOT / "contracts/schemas/candidates-response.v1.json").read_text())
+        schema = json.loads((ROOT / "contracts/schemas/candidates-response.v2.json").read_text())
         fields = set(schema["$defs"]["Candidate"]["properties"])
-        self.assertEqual(checks.LABEL_ATTRIBUTES, frozenset(fields - {"candidate_id", "resource_ref", "beneficiary_alias_match"}))  # what a template may show
+        shown = fields - {"candidate_id", "resource_ref", "beneficiary_alias_match", "recipient_match", "counterparty_ref"}
+        self.assertEqual(checks.LABEL_ATTRIBUTES, frozenset(shown | {"counterparty_ordinal"}))  # what a template may show: the recipient by its ordinal (A778 D1)
         self.assertEqual(checks.ASKABLE_ATTRIBUTES, checks.LABEL_ATTRIBUTES - {"currency"})  # the currency is shown with the amount; it is not asked by itself
 
 
