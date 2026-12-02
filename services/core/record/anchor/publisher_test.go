@@ -281,3 +281,35 @@ func TestSleepWaitsOrEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTickWhenTheTenantsCannotBeListedRaisesTheAlertForAllTenants(t *testing.T) {
+	r := newRig(t)
+	r.h.err = errors.New("database down")
+	got, err := r.p.Tick(tctx(t))
+	if !errors.Is(err, ErrMissed) || len(got) != 0 || r.f.count() != 0 {
+		t.Fatalf("err %v published %d stored %d", err, len(got), r.f.count())
+	}
+	if len(r.a.missed) != 1 || r.a.missed[0] != (Missed{Kind: KindScheduled}) || r.m.counts["SCHEDULED/MISSED"] != 1 {
+		t.Fatalf("alerts %+v metrics %v", r.a.missed, r.m.counts)
+	}
+}
+
+func TestRunKeepsTickingAfterATickThatMissed(t *testing.T) {
+	r := newRig(t)
+	r.h.err = errors.New("database down")
+	ctx, cancel := context.WithCancel(tctx(t))
+	n := 0
+	r.p.Wait = func(context.Context, time.Duration) error {
+		if n++; n == 3 {
+			cancel()
+			return ctx.Err()
+		}
+		return nil
+	}
+	if err := r.p.Run(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
+	}
+	if len(r.a.missed) != 3 {
+		t.Fatalf("alerts %d, want one per tick", len(r.a.missed))
+	}
+}
