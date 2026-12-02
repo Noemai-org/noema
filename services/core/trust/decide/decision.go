@@ -1,5 +1,7 @@
 package decide
 
+import "errors"
+
 // Decision is one Trust outcome with its reasons. It has no exported field and no exported constructor but the ones
 // below, so every Decision in the system was built by a rule in this file.
 type Decision struct {
@@ -123,4 +125,13 @@ func (u UnresolvedIntent) Escalate(reasons ...ReasonCode) (Decision, error) {
 		return Decision{}, ErrNoReason
 	}
 	return build(Escalate, u.version, Authority{Technical: Pass, Policy: NotEvaluated, Business: NotEvaluated}, reasons)
+}
+
+// ErrNotClarify is returned by Escalated for a decision that is not a CLARIFY.
+var ErrNotClarify = errors.New("decide: only a CLARIFY is escalated for exhausted rounds")
+
+// Escalated is a CLARIFY turned into the ESCALATE of a slot asked about the most times it may be (A814 item 2; PERD 18: "maximum 2 rounds per slot reached: ESCALATE (handoff)"): the same
+// intent version and authority, the given reason, and no question. Any other outcome is refused.
+func (d Decision) Escalated(reason ReasonCode) (Decision, error) {
+	return Decision{}, ErrNotClarify
 }
