@@ -56,3 +56,9 @@ State: slice 1 in review (Draft, stacked on noema#163). Owner per tasks.csv: C1;
 ## Pre-work for the next agent
 - Exact next step: noema#268 merges `main` and its `evidence_verify` test goes green; no change to that test.
 - Do not touch: migration 0015 (merged, forward-only).
+
+# Session 2026-11-29 · TRU-08 · A798 (C1, interim, relayed): a grant with no policy version is refused at the spend
+- What changed: `policySuperseded` (the spend transaction's read, `execution/ledger/spend.go`) returned "not superseded" for a grant whose `PolicyVersion` had no `@`. A grant that carries no policy version, or one without a policy id or without a version, now gives `PolicySuperseded` at the spend: nothing is written, the grant stays ISSUED, and the Controller voids it with the existing `POLICY_SUPERSEDED` (E4 already voids such a grant earlier; this makes the spend itself refuse it, since the spend is the one decision the database makes). A policy with no publication still goes to E4, as before; the behaviour for a grant with a version is unchanged.
+- Tests added (REQ-TRU-005, REQ-EXE-001; INV-03, INV-17): `TestAGrantWithNoPolicyVersionIsRefusedAtTheSpendAndNothingIsWritten` (empty, no `@`, no policy id, no version: no `grant_spend`, no idempotency record, grant still ISSUED, no `GRANT_SPENT` or `DISPATCH_ATTEMPTED`). Regression cases: the red at `69a3762d7`. Debt entries: none. Conflicts raised: none.
+- Hand mutant: dropping the new check (the old `!ok` return) fails three of the four cases. The "no version" case (`<policy>@`) already refused through the publication comparison before this change, so a mutant that keeps only `id == ""` survives that one case by design.
+- This is a code push after a possible READY: it needs a fresh SR READY at the new head.

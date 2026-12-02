@@ -170,3 +170,60 @@ func TestTheReaderSourceHoldsNoWrite(t *testing.T) {
 		t.Error("reader.go does not put the tenant in the WHERE")
 	}
 }
+
+// A798 (the Architect, 29 Nov 2026; interim, relayed): the reader gives the epoch stored with the admitted intent the grant's decision was made on (the intent of the decision's intent id and
+// intent hash), read as the tenant's outcome login through the columns migration 0048 grants it and no other. A grant whose intent has no stored row has no epoch (0).
+const rdIntentID = "int_synth01"
+
+func (w *world) seedIntent(t *testing.T, tenantID string, epoch int) {
+	t.Helper()
+	doc := `{"intent_id":"` + rdIntentID + `","tenant_id":"` + tenantID + `","correlation_id":"corr_synth01","version":1,"status":"VALIDATED","intent_node":"fin.payments.exception.investigate"}`
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
+		VALUES ($1, $2, 1, 'fin.payments.exception.investigate', $3, 'corr_synth01', $4::jsonb, $5, 'fin.transaction:TX1')`, tenantID, rdIntentID, testpg.FixtureIntentHash, doc, epoch); err != nil {
+		t.Fatalf("seed the intent: %v", err)
+	}
+}
+
+func TestTheReaderGivesTheEpochStoredWithTheDecisionsIntent(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	w.seedIntent(t, tenant, 3)
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Epoch != 3 {
+		t.Fatalf("epoch %d, err %v; want 3", f.Epoch, err)
+	}
+}
+
+func TestAGrantWhoseIntentHasNoStoredRowHasNoEpoch(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Epoch != 0 {
+		t.Fatalf("epoch %d, err %v; want 0 and the facts as before", f.Epoch, err)
+	}
+}
+
+func TestAnotherTenantsIntentGivesNoEpoch(t *testing.T) {
+	w := newWorld(t)
+	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
+	w.seedFacts(t, other, "grt_rd02", "rcp_rd02", map[string]any{"transaction_ref": "TX2"})
+	w.seedIntent(t, other, 5) // the same intent id and hash, in another tenant
+	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
+	if err != nil || f.Epoch != 0 {
+		t.Fatalf("epoch %d, err %v; want 0: another tenant's intent is not this tenant's", f.Epoch, err)
+	}
+}
+
+func TestTheOutcomeLoginReadsOnlyTheEpochColumnsOfAnAdmittedIntent(t *testing.T) {
+	w := newWorld(t)
+	for col, want := range map[string]bool{"tenant_id": true, "intent_id": true, "intent_hash": true, "logical_resolution_epoch": true, "json": false, "correlation_id": false, "subject_ref": false} {
+		var got bool
+		if err := w.admin.QueryRow(ctx(t), `SELECT has_column_privilege('outcome_rw', 'public.admitted_intent', $1, 'SELECT')`, col).Scan(&got); err != nil || got != want {
+			t.Errorf("outcome_rw SELECT on admitted_intent.%s = %v (err %v), want %v", col, got, err, want)
+		}
+	}
+	var table bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT has_table_privilege('outcome_rw', 'public.admitted_intent', 'INSERT, UPDATE, DELETE')`).Scan(&table); err != nil || table {
+		t.Errorf("outcome_rw may write admitted_intent: %v (err %v)", table, err)
+	}
+}

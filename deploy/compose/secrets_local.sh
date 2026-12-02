@@ -51,6 +51,11 @@ if [ ! -s "$dir/core_trust_ed25519_seed_1" ]; then
   ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_trust_ed25519_seed_1" )
 fi
 chmod 600 "$dir/core_trust_ed25519_seed_1"
+# The ops listener's admin signing seed (A775; identity admin), the same form; held by ops-keys-init only, and only when the ops overlay is started.
+if [ ! -s "$dir/core_admin_ed25519_seed_1" ]; then
+  ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_admin_ed25519_seed_1" )
+fi
+chmod 600 "$dir/core_admin_ed25519_seed_1"
 
 # The core's other key files (A506, interim): the orchestrator's (`core-workflows`) and the gateway's (`core-edge`) Ed25519 seeds and the input hash key, each 32 random bytes as 64 lower-case hexadecimal
 # characters (the form the loaders read: the seeds as core-workflows.ed25519.1.key and core-edge.ed25519.1.key, the hash key as one file of at least 32 bytes), kept if present, never printed. A
@@ -75,7 +80,11 @@ fi
 if [ ! -s "$dir/core_evidence_ed25519_seed_1" ]; then
   ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_evidence_ed25519_seed_1" )
 fi
-chmod 600 "$dir/core_workflows_ed25519_seed_1" "$dir/core_edge_ed25519_seed_1" "$dir/input_hash_key" "$dir/core_execution_ed25519_seed_1" "$dir/core_outcome_ed25519_seed_1" "$dir/core_evidence_ed25519_seed_1"
+# The explainer's signer (A787; identity core-explainer), its own seed, the same form.
+if [ ! -s "$dir/core_explainer_ed25519_seed_1" ]; then
+  ( umask 077; python3 -c 'import secrets; print(secrets.token_hex(32))' > "$dir/core_explainer_ed25519_seed_1" )
+fi
+chmod 600 "$dir/core_workflows_ed25519_seed_1" "$dir/core_edge_ed25519_seed_1" "$dir/input_hash_key" "$dir/core_execution_ed25519_seed_1" "$dir/core_outcome_ed25519_seed_1" "$dir/core_evidence_ed25519_seed_1" "$dir/core_explainer_ed25519_seed_1"
 
 # One secret file per emitter login (ruling A4): NOEMA_TENANTS x NOEMA_EMITTERS (default core-edge). Missing files are made with a random value;
 # existing files are kept. The folder is mounted read-only into postgres only; init.sh refuses a missing, empty or duplicated secret.
@@ -90,6 +99,19 @@ for tenant in ${NOEMA_TENANTS:-}; do
     chmod 644 "$f"
   done
 done
+
+# The bench policy publisher's login secrets (A799): one file per tenant, only when NOEMA_POLICY_PUBLISHER is set. Missing files are made with a random value; existing files are kept.
+mkdir -p "$dir/policy_publisher_logins"
+chmod 755 "$dir/policy_publisher_logins"
+if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    f="$dir/policy_publisher_logins/${tenant}"
+    if [ ! -s "$f" ]; then
+      python3 -c 'import secrets; print(secrets.token_hex(24))' > "$f"
+    fi
+    chmod 644 "$f"
+  done
+fi
 
 # The local mTLS material between the core and the model service (noema#555): a throwaway CA, the model's server certificate and the core's client certificate. Kept if complete.
 sh "$here/tls_local.sh"

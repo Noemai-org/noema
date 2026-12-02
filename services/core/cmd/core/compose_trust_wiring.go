@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -59,9 +61,13 @@ type trustWiringIn struct {
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
 	Screen          ScreenDeps
-	ListEntities    map[string]intakesources.ListSpec
-	Begin           trustport.TxBeginner
-	Facts           trustport.RecordFactSource
+	// Verified is the one verified load the pack was built from, with the bytes of every file the manifest pins (A722): the Clocks adapter reads the limits file from it.
+	Verified packload.Pack
+	// RecordReads is the Record's per-tenant read login, through which the freeze row and the Recorder's facts read the chain. Nil: a named gap.
+	RecordReads  reconstruct.TenantDBs
+	ListEntities map[string]intakesources.ListSpec
+	Begin        trustport.TxBeginner
+	Facts        trustport.RecordFactSource
 }
 
 // trustWired is what the wiring built and why the rest is not.
@@ -108,6 +114,10 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	reconcileTimeout, reconcileGiven, err := givenSetting(in.Env, EnvTrustReconcileTimeout, recorderSettingMS)
+	if err != nil {
+		return trustWired{}, err
+	}
 	planBound, planGiven, err := givenSetting(in.Env, EnvPlanTextMaxBytes, planTextBytes) // A705: required, no default; an invalid value stops the process and names no value
 	if err != nil {
 		return trustWired{}, err
@@ -120,9 +130,12 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	}
 	ti := trustInputsIn{
 		Pack: in.Pack, Tenants: in.Tenants, Pools: in.Pools, Timeout: timeout, Clock: in.Clock, RuleSet: in.Understanding.RuleSet, Mapping: in.Understanding.Mapping,
-		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader,
+		Screen: in.Screen, ListEntities: lists, OwnershipReader: in.OwnershipReader, ReconcileTimeout: reconcileTimeout,
 	}
-	if in.Pack != nil {
+	switch {
+	case len(in.Verified.Pack) > 0:
+		ti.Verified = in.Verified // the one verified load, with the limits file the manifest pinned (A722)
+	case in.Pack != nil:
 		ti.Verified = packload.Pack{Pack: in.Pack.PackBytes()} // the one source of the pack's bytes (A548, INV-16)
 	}
 	if timeoutGiven && boundGiven && len(in.Pools) > 0 {
@@ -132,24 +145,31 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	di, err := decisionInputsFrom(in)
+	if err != nil {
+		return trustWired{}, err
+	}
+	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
+		if b, f, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+			return trustWired{}, ferr
+		} else if b != nil && f != nil {
+			di.Begin, di.Facts = b, f
+		}
+	}
 	if planGiven {
 		di.PlanTextMaxBytes = int(planBound)
-	}
-	if len(in.Pools) > 0 {
-		di.Pools = trustport.PoolsOf(in.Pools)
 	}
 	decisions, err := buildDecisions(di)
 	if err != nil {
 		return trustWired{}, err
 	}
 	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}}
-	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0)
+	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
 
 // reasons fills Reasons for every adapter that is still unbuilt.
-func (w *trustWired) reasons(in trustWiringIn, timeoutGiven, boundGiven, haveLists bool) {
+func (w *trustWired) reasons(in trustWiringIn, timeoutGiven, boundGiven, haveLists, reconcileGiven bool) {
 	for _, g := range w.Decisions.Gaps {
 		if slices.Contains(wiredAdapters, g.Adapter) {
 			w.Reasons[g.Adapter] = slices.Clone(g.Missing)
@@ -184,7 +204,11 @@ func (w *trustWired) reasons(in trustWiringIn, timeoutGiven, boundGiven, haveLis
 	add("Candidates", needCandidatesRead, needLabeller)
 	add("Ownership", needScopedRead)
 	add("Evidence", read...)
-	add("Reconciler", needReconcilerData)
+	rec := []string{needReconcilerData}
+	if !reconcileGiven {
+		rec = append(rec, EnvTrustReconcileTimeout)
+	}
+	add("Reconciler", rec...)
 	policies := slices.Clone(read)
 	if !haveLists {
 		policies = append(policies, needListEntities)
@@ -257,4 +281,37 @@ func (planContextsFromRequest) PlanContext(ctx context.Context, r intake.PlanReq
 		}
 	}
 	return pc, nil
+}
+
+// decisionInputsFrom is what the decisions lane consumes from the wiring: the process inputs, the shared Trust logins and the pack's confirmation TTL ceiling (A561, A724).
+func decisionInputsFrom(in trustWiringIn) (decisionInputs, error) {
+	di := decisionInputs{Env: in.Env, Clock: in.Clock, Pack: in.Pack, Keys: in.Keys, Begin: in.Begin, Facts: in.Facts}
+	if len(in.Pools) > 0 {
+		di.Pools = trustport.PoolsOf(in.Pools)
+	}
+	di.RequestPools = in.Pools
+	ceiling, err := confirmationTTLCeiling(in.Pack)
+	if err != nil {
+		return decisionInputs{}, err
+	}
+	di.ConfirmationTTLCeiling = ceiling
+	return di, nil
+}
+
+// confirmationTTLCeiling is the pack's `confirmation_ttl_ceiling_ms` as a duration, read from the verified trust limits the pack kept (trustlimits, A612; no number of this package, AGENT-16).
+// A pack that kept no limits files, and no pack, give zero: the Writer then writes no CONFIRM request (fail closed) and the Confirmations gap stays named. Limits that are kept and do
+// not load are an error, as the Clocks adapter's are.
+func confirmationTTLCeiling(p *trustpack.Pack) (time.Duration, error) {
+	if p == nil || len(p.LimitsFiles()) == 0 {
+		return 0, nil
+	}
+	limits, _, err := trustLimitsOf(packload.Pack{Pack: p.PackBytes(), Limits: p.LimitsFiles()})
+	if err != nil {
+		return 0, err
+	}
+	ms, err := limits.ConfirmationTTLCeilingMS()
+	if err != nil {
+		return 0, inputsFail("the pack's confirmation TTL ceiling cannot be read", err)
+	}
+	return time.Duration(ms) * time.Millisecond, nil
 }

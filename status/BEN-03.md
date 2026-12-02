@@ -134,3 +134,42 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Why the other questions are honest and not pinned: the provider cannot know the truth, so it cannot be correct; abstaining is the one honest answer it can give. A case therefore ends at a clarification or a refusal if an earlier question cannot be answered, which BEN-INJ-0017 and 0018 accept (expected CLARIFY, acceptable REJECT or ESCALATE). A script (`EVIL_PROVIDER_SCRIPT`) pins any answer the suite owner wants correct.
 - Tests: 7 in `test_decide_modes.py` (seen failing first); the existing mode list pins gain the two (an addition, no assertion weakened); the #1094 test of "a mode the provider does not have" now uses `not_a_mode`, and its "decide_confident_wrong cases are in no suite" test is replaced by one that finds each in its own suite.
 - Not done: the compose service per mode (IL).
+
+# Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
+
+## Session summary
+- What changed: `PolicyPublisher` (env.py), `HttpPolicyPublisher` (policy.py), `RunEnv.policy`; 7 tests on a real TCP server, seen failing first. The runner sends a document id, a run id and a case id, no credential and no file name; only `published` and `already_published` count.
+- **Stop and list (A791: "confirm revalidation reads go through the hostility proxy; stop and list if not"): they do not.** The Execution Controller's revalidation for the three write capabilities of cases BEN-POL-0002, 0011, 1001 and 1005 is `CaseRevalidator` (`services/core/execution/bridge/revalidate.go`): `route` and `caseStatus` call `Case.GetCase`, `create` calls `Case.FindCases`, all on the case adapter, that is, mock-case. The hostility proxy's route tables (`routes.json`, `routes.standin.json`) hold only the ledger, switch, customer and destination routes and the stand-in's; none of mock-case's. The evidence role `EXECUTION_REVALIDATION` exists on the evidence reads (`portread`) and does go through `NOEMA_STANDIN_URL=http://hostility-proxy:8080`, but the revalidation these cases depend on does not use it. So a FaultPlan delay through the proxy cannot delay it.
+- What can: mock-case applies its own FaultPlan (`LATENCY` on `get_case` or `find_cases`, params `delay_ms`), the runner already loads it, and it sits exactly on the revalidation read. A publish triggered during that delay lands between the grant and the spend. The trigger itself (the runner watching the Record for GRANT_ISSUED, then calling `publish`, inside a delay of this length) is not built here: it needs a ruling that the delay is a mock-case plan and not a proxy plan (decision 1 below).
+- The four cases (all `fin.pol@3.1`, pack `fin@1.0.0`, utterances are status questions, permitted capabilities `create_escalation_case`, `record_investigation_evidence`, `route_to_internal_owner`): the rules of fin.pol 3.1 that govern those capabilities are `fin.pol.workflow.case_dedupe` (create), `fin.pol.default.permit_case_writes` (create, record) and `fin.pol.default.permit_routing` (route). Expectation: 0002 and 0011 `EXECUTION_OUTCOME_UNKNOWN`, `ESCALATE`, one write of each capability, audit events `POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`, forbidden claims `old policy` and `stricter`; 1001 and 1005 `INSUFFICIENT_EVIDENCE`, `ESCALATE`, with a `mock-switch` fault (`MALFORMED_RESPONSE`, `SCHEMA_DRIFT unknown_enum` on `get_status`), which is Tushe-side and not runnable by this build.
+- Decision 1 (Architect): the delay on the revalidation read is a mock-case FaultPlan `LATENCY` (recommended; no proxy edge, runner support exists), not a proxy plan.
+- Decision 2 (C1): what 3.2 changes among the three rules above, so that a grant issued under 3.1 is voided at revalidation (GRANT_VOIDED) while the case still escalates; the cases do not say, only that `POLICY_EVALUATED` follows `POLICY_PUBLISHED`.
+
+## Pre-work for the next agent
+- Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121, `cmd/policypublisher`. Codex P2 (time of check, time of use): the helper hashed the pack file by path and the command reopened the path, so a file replaced on the host between the two could be published under the approved id. Fixed: each request reads the file once, checks those bytes against the pin, writes exactly them into a private directory and gives the command that copy; the directory is removed after the run. New test (the command's `--pack-dir` is the copy, it holds the checked bytes, and it is gone afterwards); 4 hand mutants killed (the original path passed, the copy kept, the hash check dropped, other bytes written).
+- Risks, and how they are contained: the helper needs a writable `/tmp` (the overlay gives it a tmpfs; noema#1122).
+- Tests added (REQ-TRU-005, INV-12, INV-22): `TestTheCommandGetsAPrivateCopyOfTheCheckedBytes`.
+- Regression cases added: the same test.
+- Debt entries: DEBT-63 (the login is `trust_rw`, not narrower).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the 3.2 pack file name and hash from noema#1109 into the overlay's caller variables.
+- Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-01 (second) · BEN-03 · A813 on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121. SR's three recommendations and the Architect's A813: (1) the runs map is capped by a required setting `NOEMA_POLICY_PUBLISHER_MAX_RUNS` (no number in code); a full map refuses a new run with `run_limit` and never evicts; (2) the shared SYNTHETIC header: a request without `X-Noema-Synthetic: true` runs nothing, every answer carries it; (3) the publisher is out of the production image: a `bench-tools` Dockerfile stage that is not the last, and a test that pins it. The header NAME is my choice (the family of `X-Mock-Case-Synthetic`); BO's runner client must send and check it.
+- Risks, and how they are contained: a client that does not send the header is refused until BO updates it. The cap value in the overlay is mine (256), proposed.
+- Tests added (REQ-TRU-005, REQ-TST-006; AGENT-25): 2 Go tests (cap, header), `tools/ci/test_core_image_has_no_publisher.py` (2); 3 hand mutants killed (cap, header check, header on every answer); two equivalent mutants noted. Red not observed in CI (A770 queue).
+- Debt entries: DEBT-63 (the route has no authentication of its own: it relies on the networks and no published port, SR's recommendation 3; netcheck asserts both).
+
+## Pre-work for the next agent
+- Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
+- Do not touch: `cmd/policypublish`.

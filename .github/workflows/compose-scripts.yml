@@ -51,6 +51,9 @@ jobs:
       - name: test_secrets_local.sh (runner)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: sh deploy/compose/test_secrets_local.sh
+      - name: test_init_publisher.sh (runner; the policy publisher's own login, A799; a recording stand-in for psql)
+        if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
+        run: sh deploy/compose/postgres/test_init_publisher.sh
       - name: test_tls_local.sh (runner; the operator CA is not the service CA, A721)
         if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         run: sh deploy/compose/test_tls_local.sh

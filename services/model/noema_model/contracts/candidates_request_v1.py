@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
@@ -16,6 +17,13 @@ class CandidatesRequestV1AmountRange(ContractModel):
     min_minor: MoneyV1MinorAmount
     max_minor: MoneyV1MinorAmount
     currency: MoneyV1CurrencyCode
+
+
+class CandidatesRequestV1FiltersExpectedDirection(StrEnum):
+    """A778 D2 (additive, v1): the direction the intent expects of the transaction it asks about, from the intent node's pack data, never from the customer's words. Absent: the caller has no expectation, and the direction fe... Source: candidates-request.v1.json#/properties/filters/properties/expected_direction"""
+
+    OUTGOING = 'OUTGOING'
+    INCOMING = 'INCOMING'
 
 
 class CandidatesRequestV1FiltersTimeWindow(ContractModel):
@@ -33,6 +41,7 @@ class CandidatesRequestV1Filters(ContractModel):
     amount_range: CandidatesRequestV1AmountRange | None = Field(default=None)
     time_window: CandidatesRequestV1FiltersTimeWindow
     counterparty_surface: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None = Field(default=None)
+    expected_direction: CandidatesRequestV1FiltersExpectedDirection | None = Field(default=None)
 
 
 class CandidatesRequestV1(ContractModel):
