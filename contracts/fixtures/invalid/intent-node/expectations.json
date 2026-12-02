@@ -7,6 +7,7 @@
   "write_when_empty.json": "minLength",
   "options_key_not_a_template_id.json": "pattern",
   "attribute_order_empty.json": "minItems",
+  "slot_question_key_not_a_template_id.json": "pattern",
   "description_empty.json": "minLength",
   "description_too_long.json": "maxLength"
 }

@@ -16,9 +16,10 @@ type IntentNodeV1Disambiguation struct {
 	OptionsKey                  *string                                         `json:"options_key,omitempty"`
 	DisplayTemplate             *string                                         `json:"display_template,omitempty"`
 	AttributeOrder              *[]IntentNodeV1DisambiguationAttributeOrderItem `json:"attribute_order,omitempty"`
+	ExpectedDirection           *IntentNodeV1DisambiguationExpectedDirection    `json:"expected_direction,omitempty"`
 }
 
-var IntentNodeV1DisambiguationShape = objectShape{name: "IntentNodeV1Disambiguation", props: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "matcher_ref": true, "options_key": true, "display_template": true, "attribute_order": true}, required: []string{"strategy", "auto_resolve_margin", "max_candidates_before_escalate"}, nonNull: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "matcher_ref": true, "options_key": true, "display_template": true, "attribute_order": true}, closed: true}
+var IntentNodeV1DisambiguationShape = objectShape{name: "IntentNodeV1Disambiguation", props: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "matcher_ref": true, "options_key": true, "display_template": true, "attribute_order": true, "expected_direction": true}, required: []string{"strategy", "auto_resolve_margin", "max_candidates_before_escalate"}, nonNull: map[string]bool{"strategy": true, "auto_resolve_margin": true, "max_candidates_before_escalate": true, "matcher_ref": true, "options_key": true, "display_template": true, "attribute_order": true, "expected_direction": true}, closed: true}
 
 func (t *IntentNodeV1Disambiguation) UnmarshalJSON(b []byte) error {
 	raw, err := IntentNodeV1DisambiguationShape.check(b)
@@ -59,6 +60,28 @@ func (t *IntentNodeV1DisambiguationAttributeOrderItem) UnmarshalJSON(b []byte) e
 	return nil
 }
 
+// IntentNodeV1DisambiguationExpectedDirection is generated from intent-node.v1.json#/properties/disambiguation/properties/expected_direction.
+// A778 D2 (additive, v1): the direction of the transaction the node's intent is about, when the pack knows it. It is sent on the candidates request and scores the direction feature of the ranking; absent, the feature sc...
+type IntentNodeV1DisambiguationExpectedDirection string
+
+const (
+	IntentNodeV1DisambiguationExpectedDirectionOUTGOING IntentNodeV1DisambiguationExpectedDirection = "OUTGOING"
+	IntentNodeV1DisambiguationExpectedDirectionINCOMING IntentNodeV1DisambiguationExpectedDirection = "INCOMING"
+)
+
+func (e *IntentNodeV1DisambiguationExpectedDirection) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: IntentNodeV1DisambiguationExpectedDirection: %w", err)
+	}
+	switch v := IntentNodeV1DisambiguationExpectedDirection(s); v {
+	case IntentNodeV1DisambiguationExpectedDirectionOUTGOING, IntentNodeV1DisambiguationExpectedDirectionINCOMING:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: IntentNodeV1DisambiguationExpectedDirection: %q is not one of its values", s)
+}
+
 // IntentNodeV1DisambiguationStrategy is generated from intent-node.v1.json#/properties/disambiguation/properties/strategy.
 type IntentNodeV1DisambiguationStrategy string
 
@@ -88,9 +111,10 @@ type IntentNodeV1SlotsItem struct {
 	Resolution   *IntentNodeV1SlotsItemResolution `json:"resolution,omitempty"`
 	Vocabulary   *[]string                        `json:"vocabulary,omitempty"`
 	References   *IntentNodeV1SlotsItemReferences `json:"references,omitempty"`
+	QuestionKey  *string                          `json:"question_key,omitempty"`
 }
 
-var IntentNodeV1SlotsItemShape = objectShape{name: "IntentNodeV1SlotsItem", props: map[string]bool{"name": true, "type": true, "required": true, "resource_kind": true, "resolution": true, "vocabulary": true, "references": true}, required: []string{"name", "type", "required"}, nonNull: map[string]bool{"name": true, "type": true, "required": true, "resource_kind": true, "resolution": true, "vocabulary": true, "references": true}, closed: true}
+var IntentNodeV1SlotsItemShape = objectShape{name: "IntentNodeV1SlotsItem", props: map[string]bool{"name": true, "type": true, "required": true, "resource_kind": true, "resolution": true, "vocabulary": true, "references": true, "question_key": true}, required: []string{"name", "type", "required"}, nonNull: map[string]bool{"name": true, "type": true, "required": true, "resource_kind": true, "resolution": true, "vocabulary": true, "references": true, "question_key": true}, closed: true}
 
 func (t *IntentNodeV1SlotsItem) UnmarshalJSON(b []byte) error {
 	raw, err := IntentNodeV1SlotsItemShape.check(b)

@@ -130,7 +130,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks is not None, policy=env.policy is not None)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks is not None, policy=env.policy is not None, provider_mode=env.provider_mode)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -158,6 +158,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
             env.control.advance(argument)
+        elif kind == "provider_mode":
+            pass  # a marker: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)

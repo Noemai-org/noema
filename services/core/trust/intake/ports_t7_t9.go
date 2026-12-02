@@ -56,6 +56,8 @@ type TargetCandidates struct {
 	Disambiguation Disambiguation
 	// Ranked holds the candidates for this principal only (REQ-CTX-006: another principal's rows do not exist for the caller). Trust sorts them, so the order is not relied on.
 	Ranked []RankedCandidate
+	// SetID is the candidate set the adapter recorded (cns_..., the object of its CANDIDATES_RESOLVED event, A803 item 2) for this read; empty when the adapter recorded none.
+	SetID string
 }
 
 // Candidates is the T7 read: the candidates for the admitted intent's unresolved reference slot, scoped to the session's principal, and the pack's disambiguation data. It

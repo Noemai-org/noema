@@ -17,8 +17,10 @@ type evaluation struct {
 	intent     *AdmittedIntent
 	capability *Capability
 	snapshotID string
-	now        int64
-	bb         *decide.BasisBuilder
+	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
+	candidateSetID string
+	now            int64
+	bb             *decide.BasisBuilder
 	// policyVersions are the policy versions T11 used, kept for the Decision Input (REQ-TRU-007).
 	policyVersions []decide.PolicyVersionRef
 	// confirmationBindingEvidenceHash is the content hash (A365) of the sealed snapshot T9 read, kept for the binding T13 passes to the Confirmations port (INV-25). Empty when the Evidence port gave none.

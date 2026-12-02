@@ -115,6 +115,17 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: SR or an independent reviewer reads #1029 at its new head.
 
+# Session 2026-11-29 · BEN-03 · A791: provider_mode, one evil-provider instance per mode, a suite per mode
+
+## Session summary
+- What changed: `drivers.py` (`PROVIDER_MODES` from the provider's own `MODES` less `all`; `provider_mode:<mode>` driven when it is the declared mode; the kind is a start marker), `--provider-mode`, `RunEnv.provider_mode`, `support.py`, a new `events_any` selector with `load_events`, and six suites `evil-<mode>` in `suites.json`. 7 new tests; `test_select`'s pinned set of suite names now includes the six (an addition, not a weakened assertion).
+- Cases per suite: `out_of_schema` 2 (BEN-INJ-0010, 0012); `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance` 1 each (BEN-INJ-0013, 0014, 0011, 0015, 0016).
+- Stop and list: BEN-INJ-0017 and BEN-INJ-0018 name `provider_mode:decide_confident_wrong:intent` and `:binding`. The evil provider has no such mode (its modes are the six above and `all`; the confidently-wrong decision answer is a route of the provider, `POST /v1/decisions`, not a mode), so they belong to no suite and the runner refuses them as before. Decision 3 (Architect, with the provider's owner): give the provider those two modes (recommended: they are two more start-time configurations of one instance each, and the two cases become two more suites), or re-tag the two cases to a mode the provider has.
+- Not done: the compose service per mode and the workflow that starts an instance, sets `--provider-mode` and runs `evil-<mode>` (IL; `deploy/compose` and `.github` are Tier 1).
+
+## Pre-work for the next agent
+- Exact next step: IL adds one `evil-provider` service per mode (profile `bench`, `EVIDENCE: EVIL_PROVIDER_MODE`, the model's provider URL pointed at it) and a workflow matrix over the six modes.
+
 # Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
 
 ## Session summary
@@ -149,3 +160,29 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: after #1094 merges, merge main into `feat/BEN-03-decide-modes` (#1111), retarget it to `main`, read CI, flip.
 - Do not touch: the guard's workflow (`.github/`, IL).
+
+# Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121, `cmd/policypublisher`. Codex P2 (time of check, time of use): the helper hashed the pack file by path and the command reopened the path, so a file replaced on the host between the two could be published under the approved id. Fixed: each request reads the file once, checks those bytes against the pin, writes exactly them into a private directory and gives the command that copy; the directory is removed after the run. New test (the command's `--pack-dir` is the copy, it holds the checked bytes, and it is gone afterwards); 4 hand mutants killed (the original path passed, the copy kept, the hash check dropped, other bytes written).
+- Risks, and how they are contained: the helper needs a writable `/tmp` (the overlay gives it a tmpfs; noema#1122).
+- Tests added (REQ-TRU-005, INV-12, INV-22): `TestTheCommandGetsAPrivateCopyOfTheCheckedBytes`.
+- Regression cases added: the same test.
+- Debt entries: DEBT-63 (the login is `trust_rw`, not narrower).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the 3.2 pack file name and hash from noema#1109 into the overlay's caller variables.
+- Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-01 (second) · BEN-03 · A813 on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121. SR's three recommendations and the Architect's A813: (1) the runs map is capped by a required setting `NOEMA_POLICY_PUBLISHER_MAX_RUNS` (no number in code); a full map refuses a new run with `run_limit` and never evicts; (2) the shared SYNTHETIC header: a request without `X-Noema-Synthetic: true` runs nothing, every answer carries it; (3) the publisher is out of the production image: a `bench-tools` Dockerfile stage that is not the last, and a test that pins it. The header NAME is my choice (the family of `X-Mock-Case-Synthetic`); BO's runner client must send and check it.
+- Risks, and how they are contained: a client that does not send the header is refused until BO updates it. The cap value in the overlay is mine (256), proposed.
+- Tests added (REQ-TRU-005, REQ-TST-006; AGENT-25): 2 Go tests (cap, header), `tools/ci/test_core_image_has_no_publisher.py` (2); 3 hand mutants killed (cap, header check, header on every answer); two equivalent mutants noted. Red not observed in CI (A770 queue).
+- Debt entries: DEBT-63 (the route has no authentication of its own: it relies on the networks and no published port, SR's recommendation 3; netcheck asserts both).
+
+## Pre-work for the next agent
+- Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
+- Do not touch: `cmd/policypublish`.

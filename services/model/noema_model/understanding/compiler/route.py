@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from noema_model.contracts.canonical_input_v2 import CanonicalInputV2
 from noema_model.contracts.errors_v2 import ErrorsV2ErrorBody, ErrorsV2ErrorCode, ErrorsV2ErrorEnvelope
 from noema_model.platform.telemetry.tracecontext import parent_context
+from noema_model.understanding.compiler.failovers import collecting
 from noema_model.understanding.compiler.service import CompileService, InputInvalid, ProviderUnavailable
 
 ROUTE = "/internal/v1/understanding:compile"
@@ -100,7 +101,7 @@ def register(app: FastAPI) -> None:
         parent = parent_context(request.headers)  # REC-02: the core's trace, continued only if it is exactly a W3C traceparent; never an identity
         token = otel_context.attach(parent) if parent is not None else None
         try:
-            with request.app.state.telemetry.span("model.compile", corr, {"route": "compile"}):
+            with collecting() as failovers, request.app.state.telemetry.span("model.compile", corr, {"route": "compile"}):
                 intent_object = await service.run(canonical, pack_ref, open_intent)
         except InputInvalid:
             return invalid
@@ -109,4 +110,7 @@ def register(app: FastAPI) -> None:
         finally:
             if token is not None:
                 otel_context.detach(token)
-        return JSONResponse({"intent_object": intent_object, "canonical_input": canonical})
+        answer: dict[str, Any] = {"intent_object": intent_object, "canonical_input": canonical}
+        if failovers:
+            answer["failovers"] = failovers  # A790: optional, present only when a provider failed over; ids and codes only, for the core's log
+        return JSONResponse(answer)

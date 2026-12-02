@@ -301,7 +301,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	} else {
 		c.UnderstandingUnbuilt = gap
 	}
-	// A612: a pack whose trust limits are not exactly trust-limits.v2 starts nothing; there is no default.
+	// A612: a pack whose trust limits are not exactly trust-limits.v3 starts nothing; there is no default.
 	if err := checkPackLimits(env); err != nil {
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
@@ -366,7 +366,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 				}
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
