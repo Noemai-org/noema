@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // Escalation starts the escalation workflow of a recorded ESCALATE disposition (A827; REQ-TRU-010, REQ-RCV-003). It is optional in Ports: the composition wires it (EL, cmd/core), and a run with
@@ -25,5 +26,14 @@ var ErrEscalationNotOwn = errors.New("orchestrator: the ESCALATE decision does n
 
 // startEscalation is called after the run ended in ESCALATING.
 func (u *run) startEscalation(intentRef string, d Decision) error {
+	if u.r.p.Escalation == nil {
+		return nil
+	}
+	if !plainID(d.ID) || d.IntentRef == "" || d.IntentRef != intentRef {
+		return ErrEscalationNotOwn
+	}
+	if err := u.r.p.Escalation.Start(u.ctx, u.s, EscalationRequest{InvestigationID: u.inv.ID, DispositionDecisionID: d.ID, IntentRef: d.IntentRef}); err != nil {
+		return fmt.Errorf("orchestrator: start the escalation: %w", err)
+	}
 	return nil
 }
