@@ -133,5 +133,8 @@ var ErrNotClarify = errors.New("decide: only a CLARIFY is escalated for exhauste
 // Escalated is a CLARIFY turned into the ESCALATE of a slot asked about the most times it may be (A814 item 2; PERD 18: "maximum 2 rounds per slot reached: ESCALATE (handoff)"): the same
 // intent version and authority, the given reason, and no question. Any other outcome is refused.
 func (d Decision) Escalated(reason ReasonCode) (Decision, error) {
-	return Decision{}, ErrNotClarify
+	if d.outcome != Clarify {
+		return Decision{}, ErrNotClarify
+	}
+	return build(Escalate, d.intentVersion, d.authority, []ReasonCode{reason})
 }
