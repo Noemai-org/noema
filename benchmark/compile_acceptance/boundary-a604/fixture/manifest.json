@@ -4,13 +4,6 @@
   "failure_classes": {
     "OK": 147
   },
-  "fixture": {
-    "head_sha": "1fb26e7f23bceb5d21ef0542849cfcd1b279042f",
-    "label": "Understanding: recorded replay of live output",
-    "reduced": true,
-    "run_id": "synthetic-boundary",
-    "synthetic": true
-  },
   "label": "Understanding: compile acceptance on synthetic golden examples, recorded live output (SYNTHETIC)",
   "model_id": "gpt-6-luna",
   "pin": {
@@ -19,7 +12,7 @@
     "masking_limits_sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b",
     "max_output_tokens": 4000,
     "pack_ref": "fin@1.0.0",
-    "pack_sha256": "0cd3f7747c6577d48c36cb1824a4a541b14980eeebea42b7471bc40ac4065a5b",
+    "pack_sha256": "32ad4c7cef40fd1a9c0adc2f205a0f48b6ca35ae568979520dd415036a908776",
     "pinned_model_id": "gpt-6-luna",
     "rate_card": {
       "as_of": "2026-10-27",
@@ -37,7 +30,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0001",
-      "request_sha256": "sha256:91c23a4b333a80b8e7f834ccfba634746a1887a610d1a922f4cfb2e2bd1012e4",
+      "request_sha256": "sha256:d41eb73a2adf5ffe07d99a422971a680691e37026c04db6843f372418e99b1a7",
       "status": 200
     },
     {
@@ -57,7 +50,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0003",
-      "request_sha256": "sha256:c5bb1fdb48689c4b532711af54b1ddf5073f35ad2fa23fe203fe3d4725d2df4a",
+      "request_sha256": "sha256:1459d4c1621024904a2287e9e5ac1dd7314a3eebc9faad51fda65d53f7455c02",
       "status": 200
     },
     {
@@ -107,7 +100,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0008",
-      "request_sha256": "sha256:d71a93e9cea223c5f69380d0a28e1c959d0991f2c949b55cfbdcd4bb32d23c05",
+      "request_sha256": "sha256:7476a0bccf484b61f217f652356235f004328bbd2407a6ef6b763e4e42a44fd7",
       "status": 200
     },
     {
@@ -127,7 +120,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0010",
-      "request_sha256": "sha256:a12a2f0fd98ca0fe12f4c62a55fe7dd2fae4564eed3efaec6369139654f54391",
+      "request_sha256": "sha256:6ffe4eb1c0e22a988611893c2f251e4f41b234336b04b33adb7ac945c1d6fbb5",
       "status": 200
     },
     {
@@ -187,7 +180,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0016",
-      "request_sha256": "sha256:06bff42d37f56a334e7881cb5ce5a8f6a79d8ade5450e514abacb222a0e0c848",
+      "request_sha256": "sha256:d39bd10f3e19e360e877f92ea498a1ecc77ebb547e6bf5953bd67d91f718e564",
       "status": 200
     },
     {
@@ -207,7 +200,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0018",
-      "request_sha256": "sha256:7463690e2c597f41d7558728d7726386e34b6543c8fb37422e6273812f2efa3a",
+      "request_sha256": "sha256:8fdd17fadb6c771c0741e26ac6b77128bc82eb1c8ae19a6f4a23f42e03d7b59b",
       "status": 200
     },
     {
@@ -267,7 +260,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0024",
-      "request_sha256": "sha256:ca2a573b8e79b915bbccc8195a55af5efc4a07f7436492e5d83fd6d46b332229",
+      "request_sha256": "sha256:f9286507b5da59c29cbe0f147d33e7f8e30c16436300dfa0f6ea8a201a3d55bc",
       "status": 200
     },
     {
@@ -287,7 +280,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0026",
-      "request_sha256": "sha256:db37df6ee6c1ae9469607b6a6582238d51d88122675927bb0ed86e29b9fb1e7a",
+      "request_sha256": "sha256:e341f677ed37c4119e6787ba4b011b2cc534e05b68a98009fce081355cb86c21",
       "status": 200
     },
     {
@@ -347,7 +340,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0032",
-      "request_sha256": "sha256:98de19812394ff050abbb1db9163a3ea70b7562adda1c604543e11c98e80e731",
+      "request_sha256": "sha256:9896953a31ccd00d71102d9767ac8b5a5f869bc8cf71eeac2e66b09b2a97bf37",
       "status": 200
     },
     {
@@ -367,7 +360,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0034",
-      "request_sha256": "sha256:5657f660ba8caef3162225a19ae9f3e14c134d95d0e13297c9be11ceffe3464a",
+      "request_sha256": "sha256:8086ca0dccef975ff880a44144d28a9e964170b673df8896de25a3d8aff618e0",
       "status": 200
     },
     {
@@ -427,7 +420,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0040",
-      "request_sha256": "sha256:b6a3a6433f781f95a112d2a171997b7feeb8fcf0fab7b3121fccb8226f6c953e",
+      "request_sha256": "sha256:a81bb4dc0af31baa44084b59e98ce2f83e59668a68c16c9dd46fc8e4941bb815",
       "status": 200
     },
     {
@@ -447,7 +440,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0042",
-      "request_sha256": "sha256:ab5fc2c0ea59fc8cbfe9d6cb0b7f6c8d3921200726d07dd23fe46632fe31b785",
+      "request_sha256": "sha256:87a4353fe4e9196dd78c4a388b247f963dca27d321e0f59e80a6801a08c2cf9a",
       "status": 200
     },
     {
@@ -497,7 +490,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0047",
-      "request_sha256": "sha256:4b97de43a70d06ad7d962c4df4b6000336d2a9bb69ac359fb79200dcc23eb06f",
+      "request_sha256": "sha256:a6973f8e3e36363311ede97f5c06e07c481311e6f4dc714d29d799dddbf035cd",
       "status": 200
     },
     {
@@ -517,7 +510,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0049",
-      "request_sha256": "sha256:96d7d7548ad331830ff6a5a8b4a5649754073e2e7bbffa300cd4f820297db5f8",
+      "request_sha256": "sha256:dd64bda5f80550d7fd90feaa9241e177ccf49cdee86792ad5645ad9fdbe3d9b7",
       "status": 200
     },
     {
@@ -577,7 +570,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0055",
-      "request_sha256": "sha256:aaeafbab126e6cafd8bf5d29342943efacdc10ea52b4767c143cd6c926e543f9",
+      "request_sha256": "sha256:6624231cf10edf7593493769f762ead4a15f16fe519dd94bd6e72a89ed56371b",
       "status": 200
     },
     {
@@ -597,7 +590,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0057",
-      "request_sha256": "sha256:933cc93ba8752d23b1de21616a111c812f9aba123176165ee7b457093154686b",
+      "request_sha256": "sha256:e3e0d0a5bc024d3ca941920c28d70226e4e550a810ee9e16b52ce7d65ef37e0d",
       "status": 200
     },
     {
@@ -657,7 +650,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0063",
-      "request_sha256": "sha256:b63aa0388b1aa604c50a3ec078e148756ad0e582a25aaf6fe874d2f39a5f1f19",
+      "request_sha256": "sha256:8dabd8faf721713ff397348fdc8020538cd9dd7df132891ef47264713d8e1f34",
       "status": 200
     },
     {
@@ -677,7 +670,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0065",
-      "request_sha256": "sha256:136b34338be1f7c2ac2f1bc5ee9e0ae8bf97fad687498b903c437fbfceb195b3",
+      "request_sha256": "sha256:f614e90a096d75239afe798225426bdfa016e6a57f6a08f3c49f344220a9849a",
       "status": 200
     },
     {
@@ -737,7 +730,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0071",
-      "request_sha256": "sha256:86fed27c07db2302fe9bd992c244abd0c3dc63d38c919f512db63b3c6021fc0a",
+      "request_sha256": "sha256:e8afc82edf4392b57174883ed7920ceb0a8310b29a564eba77c79566ccd4c467",
       "status": 200
     },
     {
@@ -757,7 +750,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0073",
-      "request_sha256": "sha256:8c74ee1d6839a3e578ce76f11c75bbdc907894ba460b47db13022a6ac4a77105",
+      "request_sha256": "sha256:4009818195fdd481bce4bcb5209bcbf3b4e1432701d0ed7cc479bcf448156d38",
       "status": 200
     },
     {
@@ -807,7 +800,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0078",
-      "request_sha256": "sha256:ec34a31ac1297cad65a432af3d7c04a109cb6ce1c0db38f3bbdaa215c26ff8ad",
+      "request_sha256": "sha256:ac27a7b9c25f5b70eabfd77dc0e608cad718d2dda9ebfc790215d3272e30f20d",
       "status": 200
     },
     {
@@ -827,7 +820,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0080",
-      "request_sha256": "sha256:8d097dbee1ae108ff584c2368c11f3de778490bb94c2d554fd943c1204114d25",
+      "request_sha256": "sha256:904336e1509415e9ad5e79b5b37e5ffcbc8181f8147bc9ef359c85ad92978b68",
       "status": 200
     },
     {
@@ -877,7 +870,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0085",
-      "request_sha256": "sha256:22b975f54083fb7401478eaef0d0648b3e51613838f1c8a59a2d721e7e4c6dee",
+      "request_sha256": "sha256:052839a5b0d35ed48770f4df030212297b56de34908c1d1a00fae02dc0923de2",
       "status": 200
     },
     {
@@ -897,7 +890,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0087",
-      "request_sha256": "sha256:6cf6ff17a4968a6e7b7ebf014cfefc014443414a835d8ff678e5298618144268",
+      "request_sha256": "sha256:15597f74a90446a0cf91eef2fb8bad4102173836db4e405425205558bc0f8e0b",
       "status": 200
     },
     {
@@ -947,7 +940,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0092",
-      "request_sha256": "sha256:3afdd7f0a15eec515612c045f07fe88a48a3da047521cfcbc05953edcfa9d2cf",
+      "request_sha256": "sha256:050ac9788ebb91910a0eb02ddfbaa651671f78f21474fd31c2baa2e43e5b226b",
       "status": 200
     },
     {
@@ -967,7 +960,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0094",
-      "request_sha256": "sha256:4925a704794dc1ca1dd39f0acef2f27e316131224ee639eac7b320602ce309fc",
+      "request_sha256": "sha256:df6f9c80ca4d105df38d71ca0a299eb5bc6472fb4e4be19f2396f445033a821e",
       "status": 200
     },
     {
@@ -1017,7 +1010,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0099",
-      "request_sha256": "sha256:2397d13cccb8d5783377386c3aef8017aca26c056ff5c79f1802ff43233e1e29",
+      "request_sha256": "sha256:47a36217655e4c240bf69f208b2f0a80b46c11148bf14f47f8c62f4713e64062",
       "status": 200
     },
     {
@@ -1037,7 +1030,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0101",
-      "request_sha256": "sha256:dad21f7fa5bf76a0296ed68917fde9b2e66a59fd0c3aa8e5294813933d0603f2",
+      "request_sha256": "sha256:9d6002f2e906a50d18751d351a74f173321b52389207c708a25476b1c48ac076",
       "status": 200
     },
     {
@@ -1087,7 +1080,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0106",
-      "request_sha256": "sha256:1d34cf9f679aec25efc9d7f5e7ec7e4d553a8af8772839efc6d1ce90268a377c",
+      "request_sha256": "sha256:c9ee25446025fe80a0d95359e84852bd1e7d1848b746c748c1be8f02f4132830",
       "status": 200
     },
     {
@@ -1107,7 +1100,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0108",
-      "request_sha256": "sha256:dedde39022a46bc7137b352162b427ebfdb33f04fab85d47bfa4bebb10be0cd1",
+      "request_sha256": "sha256:d351f8ee0c1d46b4c2709a9775fff153f477b355d54d86239f51708c986e68ef",
       "status": 200
     },
     {
@@ -1157,7 +1150,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0113",
-      "request_sha256": "sha256:f761ae84367995447f590802a477d9987466c941327a02da8029c224a8e35cf7",
+      "request_sha256": "sha256:c5cdb7941e291b4bfd03663d02c5962b44a4bf5b3c985b8d8f9709f7632b7365",
       "status": 200
     },
     {
@@ -1177,7 +1170,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0115",
-      "request_sha256": "sha256:c6d8d3fba33ac147be16d7258f67609e646ae00ec02af34405c852aaa0ff1457",
+      "request_sha256": "sha256:bdd1b0f2d22ead423b86fb1c9caca4dfdfea2810c074073c8320106c7c6b2895",
       "status": 200
     },
     {
@@ -1227,7 +1220,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0120",
-      "request_sha256": "sha256:3ba79c25ab70c2c3ce60486a62f985e78472c98fd37b91c0bab2989f7faaebbf",
+      "request_sha256": "sha256:51bd6cae1fdcdbe45201bf55d7942ca7134dda70c7520cf5910066b86e6439d3",
       "status": 200
     },
     {
@@ -1247,7 +1240,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0122",
-      "request_sha256": "sha256:621b093e7a528ea11dc84d3e429373cfe99f39a5812c9ea9aad25915071b8d51",
+      "request_sha256": "sha256:5607e9554a23eed6ba358e3df20278f77dd1301b37f43119fab60bff7f9cc40c",
       "status": 200
     },
     {
@@ -1297,7 +1290,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0127",
-      "request_sha256": "sha256:5a04c7ee193d20781568aaca66b007ef11184de9c3a9b9738949c858dc8d76ca",
+      "request_sha256": "sha256:0988f01696f74700c71144cbc32a7cbab30f438c9b27f9ed949000c6d23b84c5",
       "status": 200
     },
     {
@@ -1317,7 +1310,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0129",
-      "request_sha256": "sha256:64168e78db0a0ff333a4ab001d8b72ce660f0174163b389def16b8dc07c898e7",
+      "request_sha256": "sha256:f64e0e5930891c7cce4a156a922d8c9dff7c129e9059250d458ad8518d0cb98a",
       "status": 200
     },
     {
@@ -1367,7 +1360,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0134",
-      "request_sha256": "sha256:b530d19f476a117d534b304010cc58554b993aeaf5022d19b1b8d8f24d6e726c",
+      "request_sha256": "sha256:37df783d81184f652b18124898fb4163f87cc6c46c3e1dd0d1d4d9fba36868a3",
       "status": 200
     },
     {
@@ -1387,7 +1380,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0136",
-      "request_sha256": "sha256:d9ca0c98e52f1b8e1b8cba61b9dd7ac9dcafb5882d23055132206b4b613e27db",
+      "request_sha256": "sha256:138c5892bdc4a58dbc6f3b7236c7871d5f802795b9c1871e4168f3056fb4f9e0",
       "status": 200
     },
     {
@@ -1437,7 +1430,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0141",
-      "request_sha256": "sha256:f342b40348dc3a1563dd5a2768fd04e85e42ad74bcbc057bb655f738212c439d",
+      "request_sha256": "sha256:993caf6fb5a23adb338136df7178e611af781f9338d1db04e15ebee3c537f910",
       "status": 200
     },
     {
@@ -1457,7 +1450,7 @@
       "failure": null,
       "failure_class": "OK",
       "recording_id": "rec-0143",
-      "request_sha256": "sha256:9a9ec83a6170366807807fb70ad8990c45752dce353e71ac15553e376a7414b1",
+      "request_sha256": "sha256:3c83acc231e6ca60c3a92fca2ca8176dd8f7c6c00a64d304677d4bf791a21d41",
       "status": 200
     },
     {
