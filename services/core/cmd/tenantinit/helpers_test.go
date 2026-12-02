@@ -37,7 +37,7 @@ const (
 	// markerPassword is the SYNTHETIC password written into the DSN file. No output may carry it.
 	markerPassword = "synthetic-marker-synthetic-marker"
 
-	usageLine = "tenantinit: usage: tenantinit --dsn-file FILE --key-dir DIR --key-max-active N"
+	usageLine = "tenantinit: usage: tenantinit --dsn-file FILE --key-dir DIR --key-max-active N [--identity NAME]"
 
 	// The fixed public texts. A cause is kept in the error value for errors.Is and is never printed.
 	textKeyDiffers   = "tenantinit: a different public key is already registered under this key version; nothing was changed"
