@@ -39,4 +39,18 @@ ls -A "$work/tls" | grep -q '^\.work' && fail "the work area was left behind"
 before="$(cksum "$work/tls/operator-ca.crt")"
 sh "$here/tls_local.sh" "$work/tls" >/dev/null
 [ "$before" = "$(cksum "$work/tls/operator-ca.crt")" ] || fail "a second run changed the operator CA"
+# A831 (the Architect, on noema#1063): the operator certificates are valid for at most 24 hours, and the operator side alone is made again when the client certificate is about to expire.
+for c in operator-client ops; do
+  openssl x509 -in "$work/tls/$c.crt" -noout -checkend 86401 >/dev/null 2>&1 && fail "$c is valid for more than 24 hours"
+  openssl x509 -in "$work/tls/$c.crt" -noout -checkend 3600 >/dev/null 2>&1 || fail "$c is already about to expire"
+done
+svc_before="$(cat "$work"/tls/ca.crt "$work"/tls/model.crt "$work"/tls/core-client.crt "$work"/tls/temporal.crt | cksum)"
+op_before="$(cksum < "$work/tls/operator-ca.crt")"
+sh "$here/tls_local.sh" "$work/tls" >/dev/null
+[ "$op_before" = "$(cksum < "$work/tls/operator-ca.crt")" ] || fail "a fresh operator side was made again"
+TLS_OPERATOR_MIN_REMAINING_SECONDS=90000 sh "$here/tls_local.sh" "$work/tls" >/dev/null
+[ "$op_before" != "$(cksum < "$work/tls/operator-ca.crt")" ] || fail "an operator certificate close to expiry did not make the operator side again"
+[ "$svc_before" = "$(cat "$work"/tls/ca.crt "$work"/tls/model.crt "$work"/tls/core-client.crt "$work"/tls/temporal.crt | cksum)" ] || fail "making the operator side again changed the service side"
+openssl verify -CAfile "$work/tls/operator-ca.crt" "$work/tls/operator-client.crt" "$work/tls/ops.crt" >/dev/null 2>&1 || fail "the remade operator certificates do not verify against the remade operator CA"
+for f in operator-ca.key ca.key; do [ ! -e "$work/tls/$f" ] || fail "$f was left behind"; done
 echo "test_tls_local.sh: ok"
