@@ -13,9 +13,12 @@ import sys
 SRC = os.environ.get("TRUST_DSN_SRC", "/run/secrets")
 OUT = os.environ.get("TRUST_DSN_OUT", "/out")
 EMITTERS = os.environ.get("TRUST_DSN_EMITTERS", "/run/emitter_logins")
+# A799 (bench only): the policy publisher's own login, `policy_publisher__<tenant>`, with its own secret file per tenant in PUBLISHERS (one file named by the tenant). Read only when that job is listed.
+PUBLISHERS = os.environ.get("TRUST_DSN_PUBLISHERS", "/run/policy_publisher_logins")
+PUBLISHER = "policy_publisher"
 # A506 (interim, from the code): the core loads four DSN directories, one file per tenant named by the tenant id. TRUST_DSN_JOBS is "<group>:<directory> ..."; without it there is one job, the
 # Trust login into TRUST_DSN_OUT. The first three groups use the shared tenant login password; `edge` is the per-login emitter secret of the core-edge login.
-GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "edge", "execution_rw", "outcome_rw", "evidence_rw", "admin")
+GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "edge", "execution_rw", "outcome_rw", "evidence_rw", "admin", "policy_publisher")
 WRITTEN: list[str] = []  # every file made by any job: a failure removes all of them, so no half-written set is left
 HOST, PORT, DATABASE = "postgres", "5432", "noema"
 TENANT = re.compile(r"^ten_[0-9A-Za-z]{2,32}$")  # the core's tenantFileRe, and provision-tenants.sh's rule
@@ -103,7 +106,7 @@ def main() -> None:
     plan = jobs()  # every job is checked before any file is written
     passwords: dict[tuple[str, str], str] = {}
     shared = ""
-    if any(group not in EMITTER_OF for group, _ in plan):
+    if any(group not in EMITTER_OF and group != PUBLISHER for group, _ in plan):
         try:
             with open(os.path.join(SRC, "noema_tenant_login_password"), "rb") as f:
                 shared = f.read().decode("utf-8", "replace").strip()
@@ -113,16 +116,18 @@ def main() -> None:
             fail("noema_tenant_login_password is not at least 16 letters, digits or . _ ~ - (a DSN would need quoting)")
     for group, _ in plan:
         for tenant in tenants:
-            if group not in EMITTER_OF:
+            if group not in EMITTER_OF and group != PUBLISHER:
                 passwords[(group, tenant)] = shared
                 continue
+            name = EMITTER_OF.get(group, PUBLISHER)
+            path = os.path.join(PUBLISHERS, tenant) if group == PUBLISHER else os.path.join(EMITTERS, f"{tenant}__{name}")
             try:
-                with open(os.path.join(EMITTERS, f"{tenant}__{EMITTER_OF[group]}"), "rb") as f:
+                with open(path, "rb") as f:
                     secret = f.read().decode("utf-8", "replace").strip()
             except OSError:
-                fail(f"a {EMITTER_OF[group]} login secret cannot be read")
+                fail(f"a {name} login secret cannot be read")
             if not PASSWORD.match(secret):
-                fail(f"a {EMITTER_OF[group]} login secret is not at least 16 letters, digits or . _ ~ - (a DSN would need quoting)")
+                fail(f"a {name} login secret is not at least 16 letters, digits or . _ ~ - (a DSN would need quoting)")
             passwords[(group, tenant)] = secret
     for group, out in plan:
         run_job(group, out, tenants, passwords, uid, gid)
