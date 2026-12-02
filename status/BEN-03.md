@@ -138,3 +138,29 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
+
+# Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121, `cmd/policypublisher`. Codex P2 (time of check, time of use): the helper hashed the pack file by path and the command reopened the path, so a file replaced on the host between the two could be published under the approved id. Fixed: each request reads the file once, checks those bytes against the pin, writes exactly them into a private directory and gives the command that copy; the directory is removed after the run. New test (the command's `--pack-dir` is the copy, it holds the checked bytes, and it is gone afterwards); 4 hand mutants killed (the original path passed, the copy kept, the hash check dropped, other bytes written).
+- Risks, and how they are contained: the helper needs a writable `/tmp` (the overlay gives it a tmpfs; noema#1122).
+- Tests added (REQ-TRU-005, INV-12, INV-22): `TestTheCommandGetsAPrivateCopyOfTheCheckedBytes`.
+- Regression cases added: the same test.
+- Debt entries: DEBT-63 (the login is `trust_rw`, not narrower).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the 3.2 pack file name and hash from noema#1109 into the overlay's caller variables.
+- Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-01 (second) · BEN-03 · A813 on noema#1121 (IL)
+
+## Session summary
+- What changed (PR links): noema#1121. SR's three recommendations and the Architect's A813: (1) the runs map is capped by a required setting `NOEMA_POLICY_PUBLISHER_MAX_RUNS` (no number in code); a full map refuses a new run with `run_limit` and never evicts; (2) the shared SYNTHETIC header: a request without `X-Noema-Synthetic: true` runs nothing, every answer carries it; (3) the publisher is out of the production image: a `bench-tools` Dockerfile stage that is not the last, and a test that pins it. The header NAME is my choice (the family of `X-Mock-Case-Synthetic`); BO's runner client must send and check it.
+- Risks, and how they are contained: a client that does not send the header is refused until BO updates it. The cap value in the overlay is mine (256), proposed.
+- Tests added (REQ-TRU-005, REQ-TST-006; AGENT-25): 2 Go tests (cap, header), `tools/ci/test_core_image_has_no_publisher.py` (2); 3 hand mutants killed (cap, header check, header on every answer); two equivalent mutants noted. Red not observed in CI (A770 queue).
+- Debt entries: DEBT-63 (the route has no authentication of its own: it relies on the networks and no published port, SR's recommendation 3; netcheck asserts both).
+
+## Pre-work for the next agent
+- Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
+- Do not touch: `cmd/policypublish`.
