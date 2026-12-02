@@ -209,6 +209,12 @@ class Py:
                 lines.append(f"    {attr}: {ty} = Field({', '.join(args)})")
             else:
                 lines.append(f"    {attr}: {ty}")
+        # An optional member that is not nullable may be absent but never null (A816, Codex on noema#1123): the Go types refuse a present null, so the Pydantic ones do too. `| None` above is
+        # the default of an absent member, not a permission for a present null; ContractModel refuses the members listed here.
+        nonnull = sorted({name for f in o.fields if not f.required and not self.nullable(f.type) for name in {f.prop, py_name(f.prop)[0]}})
+        if nonnull:
+            use.add("typing.ClassVar")
+            lines.append(f"    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset({nonnull!r})")
         if len(lines) == 4:
             lines.append("    pass")
         return "\n".join(lines) + "\n"
@@ -293,9 +299,9 @@ BASE = r'''"""The base of every generated model."""
 
 from __future__ import annotations
 
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 # JSON types are not coerced: "1" is not an integer and 1.0 is not an integer. Patterns use the Python regex engine because some
 # contract patterns use look-ahead. Patterns are emitted whole-string anchored (\\A...\\Z, tools/codegen/anchors.py): Python's `$` also matches before
@@ -305,6 +311,17 @@ CONFIG = ConfigDict(strict=True, regex_engine="python-re", populate_by_name=True
 
 class ContractModel(BaseModel):
     model_config = CONFIG
+    # The optional members of the class that are not nullable (their contract names and attribute names): absent is allowed, a present null is not (A816).
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_a_present_null(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for name in cls.__contract_nonnull__:
+                if name in data and data[name] is None:
+                    raise ValueError(f"{name}: an optional member that is present is never null")
+        return data
 
     @classmethod
     def from_json(cls, data: str | bytes) -> Self:

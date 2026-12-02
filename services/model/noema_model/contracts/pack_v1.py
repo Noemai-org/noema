@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .capability_descriptor_v2 import CapabilityDescriptorV2
@@ -85,6 +85,7 @@ class PackV1CaseReasonsItem(ContractModel):
     model_config = ConfigDict(extra="forbid")
     code: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
     label: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['label'])
 
 
 class PackV1ExplanationAdvice(ContractModel):
@@ -103,6 +104,7 @@ class PackV1ExplanationAdvice(ContractModel):
     contradictory_state_: PackV1AdviceCodes | None = Field(alias='CONTRADICTORY_STATE', default=None)
     event_order_uncertain_: PackV1AdviceCodes | None = Field(alias='EVENT_ORDER_UNCERTAIN', default=None)
     insufficient_evidence_: PackV1AdviceCodes | None = Field(alias='INSUFFICIENT_EVIDENCE', default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['CONTRADICTORY_STATE', 'DEBIT_POSTED_CREDIT_UNCONFIRMED', 'EVENT_ORDER_UNCERTAIN', 'EXECUTION_OUTCOME_UNKNOWN', 'INSUFFICIENT_EVIDENCE', 'PARTIAL', 'POSSIBLE_DUPLICATE', 'REJECTED_CONFIRMED', 'REVERSAL_PENDING', 'REVERSED_CONFIRMED', 'SETTLEMENT_PENDING', 'SUCCESS_CONFIRMED', 'contradictory_state_', 'debit_posted_credit_unconfirmed_', 'event_order_uncertain_', 'execution_outcome_unknown_', 'insufficient_evidence_', 'partial_', 'possible_duplicate_', 'rejected_confirmed_', 'reversal_pending_', 'reversed_confirmed_', 'settlement_pending_', 'success_confirmed_'])
 
 
 class PackV1HandoffRoutesItem(ContractModel):
@@ -112,6 +114,7 @@ class PackV1HandoffRoutesItem(ContractModel):
     reason_code: EnumsV1CoreReasonCode
     owner_queue: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
     intent_nodes: Annotated[list[Annotated[str, StringConstraints(min_length=1)]], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['intent_nodes'])
 
 
 class PackV1Policy(ContractModel):
@@ -132,6 +135,7 @@ class PackV1OutcomeBinding(ContractModel):
     variables: dict[str, Annotated[str, StringConstraints(pattern='\\A(INTENT_ID|SUBJECT|EPOCH|PLAN_PARAM:[a-z][a-z0-9_]*)\\Z')]]
     disclosure: dict[str, PackV1OutcomeBindingDisclosureValue] | None = Field(default=None)
     retry_safety: EnumsV1RetrySafety
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['disclosure'])
 
 
 class PackV1UnderstandingRanking(ContractModel):
@@ -157,6 +161,7 @@ class PackV1Understanding(ContractModel):
     out_of_scope_flag: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]
     state_flags: PackV1UnderstandingStateFlags
     slot_gates: Annotated[list[PackV1UnderstandingSlotGatesItem], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['slot_gates'])
 
 
 class PackV1(ContractModel):
@@ -185,6 +190,7 @@ class PackV1(ContractModel):
     understanding: PackV1Understanding | None = Field(default=None)
     outcome_bindings: Annotated[list[PackV1OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
     explanation_advice: PackV1ExplanationAdvice | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding'])
 
 
 PackV1OutcomeBinding.model_rebuild()

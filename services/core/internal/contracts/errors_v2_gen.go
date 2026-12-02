@@ -111,6 +111,7 @@ func (e *ErrorsV2ErrorCode) UnmarshalJSON(b []byte) error {
 }
 
 // ErrorsV2ErrorEnvelope is generated from errors.v2.json#$defs/ErrorEnvelope.
+// The error envelope. A816: `failovers` is allowed only beside the code PROVIDER_UNAVAILABLE.
 type ErrorsV2ErrorEnvelope struct {
 	Error     ErrorsV2ErrorBody           `json:"error"`
 	Failovers *[]ErrorsV2ProviderFailover `json:"failovers,omitempty"`

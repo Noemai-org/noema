@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, ClassVar, Literal, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 
@@ -27,6 +27,7 @@ class QualificationRunV1DifferingSlot(ContractModel):
     slot: Annotated[str, StringConstraints(min_length=1)]
     expected: Any | None = Field(default=None)
     observed: Any | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['expected', 'observed'])
 
 
 # QualificationRunV1IsoDate. Source: qualification-run.v1.json#$defs/IsoDate

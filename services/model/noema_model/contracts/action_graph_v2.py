@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Literal, TypeAlias, Union
+from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1Predicate, CommonV1Semver, CommonV1SlotName
@@ -65,6 +65,7 @@ class ActionGraphV2NodesItemParamsItem(ContractModel):
     fact: CommonV1SlotName | None = Field(default=None)
     policy_param: CommonV1SlotName | None = Field(default=None)
     evidence_packet: Literal[True] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['const', 'evidence_packet', 'fact', 'map', 'policy_param', 'slot'])
 
 
 class ActionGraphV2NodesItem(ContractModel):
@@ -81,6 +82,7 @@ class ActionGraphV2NodesItem(ContractModel):
     recovery_ref: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')] | None
     escalation_ref: ActionGraphV2NodesItemEscalationRef | None
     params: list[ActionGraphV2NodesItemParamsItem] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['params'])
 
 
 class ActionGraphV2(ContractModel):

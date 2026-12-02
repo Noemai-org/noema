@@ -26,5 +26,7 @@
   "failovers_not_an_array.json": "type",
   "failovers_empty.json": "minItems",
   "failovers_too_many.json": "maxItems",
-  "failovers_provider_with_a_space.json": "pattern"
+  "failovers_provider_with_a_space.json": "pattern",
+  "failovers_null.json": "type",
+  "failovers_on_another_code.json": "const"
 }

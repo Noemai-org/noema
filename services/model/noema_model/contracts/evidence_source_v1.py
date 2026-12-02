@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId
@@ -19,6 +19,7 @@ class EvidenceSourceV1(ContractModel):
     corroborating_for: list[Annotated[str, StringConstraints(min_length=1)]]
     never_authoritative_for: list[Annotated[str, StringConstraints(min_length=1)]] | None = Field(default=None)
     sensitivity: Annotated[str, StringConstraints(min_length=1)]
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['never_authoritative_for'])
 
 
 EvidenceSourceV1.model_rebuild()

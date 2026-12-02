@@ -30,6 +30,7 @@ ENV_REPLAY_FIXTURES = "NOEMA_MODEL_REPLAY_FIXTURES_DIR"  # the recorder's output
 PROFILES = frozenset({"dev", "ci", "bench", "demo", "test"})
 PROVIDER_PROFILES = frozenset({"live", "replay"})
 REPLAY_PROFILES = frozenset({"bench", "test"})
+HTTP_ENDPOINT_PROFILES = frozenset({"bench", "test"})  # A812: the only profiles in which a provider endpoint may be plain http (the evil provider); demo, dev and ci refuse it
 REPLAY_EVIDENCE_LABEL = "Understanding: recorded replay of live output"  # the row's Done-when: the evidence says it is a replay
 
 
