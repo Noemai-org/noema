@@ -52,6 +52,7 @@ func TestAnythingThatDoesNotMatchExactlyIsNoAnswer(t *testing.T) {
 		"an answer of a non-id":            {admission(1, aInt, 1, aCorr, aActor), answer(2, "not-a-clarification", aCorr, aActor), admission(3, aInt, 2, aCorr, aActor)},
 		"another intent's version":         {admission(1, aInt, 1, aCorr, aActor), answer(2, "clr_01ABC", aCorr, aActor), admission(3, "int_01J9X4", 2, aCorr, aActor)},
 		"an admission for another version": {admission(1, aInt, 1, aCorr, aActor), answer(2, "clr_01ABC", aCorr, aActor), admission(3, aInt, 3, aCorr, aActor)},
+		"a gap in the chain between them":  {admission(1, aInt, 1, aCorr, aActor), answer(2, "clr_01ABC", aCorr, aActor), admission(5, aInt, 2, aCorr, aActor)},
 		"no rows":                          nil,
 	} {
 		if got := intentstore.AnsweredBy(rows, aCorr, aInt, 2); got != "" {

@@ -3,6 +3,7 @@ package slotanswer
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -48,10 +49,58 @@ type StoredIntents struct {
 
 // Latest reads the latest stored version of the intent for the session's tenant, restored verbatim, and the clarification whose answer created it.
 func (s StoredIntents) Latest(ctx context.Context, sess understanding.Session, intentID string) (Prior, bool, error) {
-	return Prior{}, false, ErrNotBuilt
+	if s.Rows == nil || s.Chain == nil || s.Restorer == nil {
+		return Prior{}, false, ErrNotBuilt
+	}
+	a, err := s.Rows.LatestOf(ctx, sess.TenantID, intentID)
+	if errors.Is(err, intentstore.ErrNotFound) {
+		return Prior{}, false, nil
+	}
+	if err != nil {
+		return Prior{}, false, fmt.Errorf("slotanswer: read the intent: %w", err)
+	}
+	intent, err := s.Restorer.Restore(a.JSON, a.IntentHash)
+	if err != nil {
+		return Prior{}, false, fmt.Errorf("slotanswer: restore the stored intent: %w", err)
+	}
+	answeredBy := ""
+	if a.Version > 1 { // a first version is created by no answer, so the Record is not read for it
+		rows, err := s.Chain.Chain(ctx, sess.TenantID)
+		if err != nil {
+			return Prior{}, false, fmt.Errorf("slotanswer: read the Record: %w", err)
+		}
+		answeredBy = intentstore.AnsweredBy(rows, a.CorrelationID, a.IntentID, a.Version)
+	}
+	return Prior{Intent: intent, IntentNode: a.IntentNode, SubjectRef: a.SubjectRef, Epoch: a.LogicalResolutionEpoch, AnsweredBy: answeredBy}, true, nil
 }
 
 // SaveNext saves the next version with the clarification it answers.
 func (s StoredIntents) SaveNext(ctx context.Context, sess understanding.Session, prior Prior, next understanding.AdmittedIntent, clarificationID string) error {
-	return ErrNotBuilt
+	if s.Saver == nil || s.Actor == nil {
+		return ErrNotBuilt
+	}
+	if !clarificationIDRe.MatchString(clarificationID) {
+		return fmt.Errorf("slotanswer: the answer names no clarification")
+	}
+	if s.Subject != nil {
+		if ref, _ := s.Subject(next); ref != prior.SubjectRef {
+			return ErrSubjectChanged
+		}
+	}
+	actor, err := s.Actor(sess)
+	if err != nil {
+		return fmt.Errorf("slotanswer: the actor of the save: %w", err)
+	}
+	o := next.Object()
+	sup := ""
+	if o.Supersedes != nil {
+		sup = string(*o.Supersedes)
+	}
+	_, err = s.Saver.SaveAnswering(ctx, actor, intentstore.Admitted{TenantID: string(o.TenantId), IntentID: string(o.IntentId), Version: int(o.Version), Supersedes: sup,
+		IntentNode: prior.IntentNode, IntentHash: next.Hash(), CorrelationID: string(o.CorrelationId), JSON: next.JSON(), LogicalResolutionEpoch: prior.Epoch, SubjectRef: prior.SubjectRef},
+		intentstore.Answered{ClarificationID: clarificationID})
+	if err != nil {
+		return fmt.Errorf("slotanswer: save the answer: %w", err)
+	}
+	return nil
 }
