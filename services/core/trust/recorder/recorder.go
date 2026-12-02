@@ -503,14 +503,14 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" && !hashRe.MatchString(string(r.ConfirmationBindingEvidenceHash)) {
 		return decide.Basis{}, "", false, fmt.Errorf("%w: an ALLOW after a confirmation names no well-formed evidence value of its binding", ErrRequest)
 	}
-	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject) && !d.HasCompleteBasis() {
+	if (d.Outcome() == decide.Escalate || d.Outcome() == decide.Reject || d.Outcome() == decide.Clarify) && !d.HasCompleteBasis() {
 		return w.checkEarly(r)
 	}
 	if !d.HasCompleteBasis() {
 		return decide.Basis{}, "", false, ErrNoEvaluatedBasis
 	}
 	if r.TurnID != "" || r.TurnPrincipalID != "" {
-		return decide.Basis{}, "", false, fmt.Errorf("%w: only an early ESCALATE or REJECT names a turn and a principal", ErrRequest)
+		return decide.Basis{}, "", false, fmt.Errorf("%w: only an early ESCALATE, REJECT or CLARIFY names a turn and a principal", ErrRequest)
 	}
 	if err := r.Evaluated.Check(d); err != nil {
 		return decide.Basis{}, "", false, err
@@ -539,14 +539,14 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	return basis, policy, false, nil
 }
 
-// checkEarly is check for an early decision (A663, A581, A590): an ESCALATE whose basis is incomplete. It needs the turn and the verified principal as its key, names no confirmation, no
+// checkEarly is check for an early decision (A663, A581, A590, A795): an ESCALATE, REJECT or CLARIFY whose basis is incomplete. It needs the turn and the verified principal as its key, names no confirmation, no
 // confirmation request and no disposition (it has no step and no grant), and its evaluated set must still be the one the decision holds (TRU-13). It binds no policy and holds no snapshot.
 func (w *Writer) checkEarly(r Request) (decide.Basis, string, bool, error) {
 	if !turnRe.MatchString(r.TurnID) || !principalRe.MatchString(r.TurnPrincipalID) {
-		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE or REJECT names the turn and the verified principal in their contract forms", ErrRequest)
+		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE, REJECT or CLARIFY names the turn and the verified principal in their contract forms", ErrRequest)
 	}
 	if r.ConfirmationRequest != nil || r.ConfirmationEventID != "" || r.DispositionDecisionID != "" {
-		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE or REJECT names no confirmation and no disposition", ErrRequest)
+		return decide.Basis{}, "", false, fmt.Errorf("%w: an early ESCALATE, REJECT or CLARIFY names no confirmation and no disposition", ErrRequest)
 	}
 	if err := r.Evaluated.Check(r.Decision); err != nil {
 		return decide.Basis{}, "", false, err

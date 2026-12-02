@@ -162,7 +162,7 @@ type RecordRequest struct {
 	// request carries none, and so does every other decision.
 	ConfirmationRequest *NewConfirmationRequest
 	// Clarification is set only on a CLARIFY decision (A563, A786, A795; interim, relayed): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
-	// round. The Recorder's adapter requires it for a CLARIFY and refuses it on any other outcome; the Writer mints the clr_ ID. Nothing in this package builds it yet.
+	// round. The Recorder's adapter requires it for a CLARIFY and refuses it on any other outcome; the Writer mints the clr_ ID. recordClarify builds it (A803) when the Service has ClarificationFacts.
 	Clarification *NewClarification
 	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
 	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
