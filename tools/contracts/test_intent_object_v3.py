@@ -23,7 +23,7 @@ PINNED = {
     "intent-object.v1.json": "472e89bab3602dad03d4cb4ac95840a6b1cc0bec8a796f28fad0067c1d22b66d",
     "intent-object.v2.json": "cb9e534f4b14f82c035bf40db19ea89cc8be93d5612edd6ee3e8ed7f973b17a5",
     "intent-slot.v1.json": "33e54108f2b4dba0c65505891d9d9ad1ab52a3be306098a58901ced29964e611",
-    "common.v1.json": "9fd1e2e0acb5310b35d0d7222b774c15497f20b36b027c410e994826c29ea6bb",  # the one deliberate edit since v3: noema#543 (ruling A203), see contracts/README.md
+    "common.v1.json": "f71ddaa3d2b1801b115f95f22ea7f41ba21449ca4f0821683a5f098105ea3f88",  # two deliberate edits since v3: noema#543 (ruling A203) and SlotName maxLength 64 (ruling A814 item 4, noema#1141), see contracts/README.md
 }
 
 
