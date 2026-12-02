@@ -21,7 +21,7 @@ func unionRow(seq int64, kind, id string, payload map[string]any) chain.Row {
 	return chain.Row{Seq: seq, EventID: id, EventType: kind, ObjectRef: freezeObjectRef(unionTarget), CorrelationID: "corr_union01", Payload: &s}
 }
 
-func setRow(seq int64, id, cause string) chain.Row {
+func unionSet(seq int64, id, cause string) chain.Row {
 	p := map[string]any{}
 	if cause != "" {
 		p["cause"] = cause
@@ -29,7 +29,7 @@ func setRow(seq int64, id, cause string) chain.Row {
 	return unionRow(seq, eventSet, id, p)
 }
 
-func clearRow(seq int64, id, cause, freezeEventID string) chain.Row {
+func unionClear(seq int64, id, cause, freezeEventID string) chain.Row {
 	p := map[string]any{"cleared_by": "ESCALATION", "decision_id": "dec_union01"}
 	if cause != "" {
 		p["cause"] = cause
@@ -40,7 +40,7 @@ func clearRow(seq int64, id, cause, freezeEventID string) chain.Row {
 	return unionRow(seq, eventCleared, id, p)
 }
 
-func view(t *testing.T, rows ...chain.Row) freezeView {
+func unionView(t *testing.T, rows ...chain.Row) freezeView {
 	t.Helper()
 	v, err := freezeViewOf(rows, unionTarget)
 	if err != nil {
@@ -50,7 +50,7 @@ func view(t *testing.T, rows ...chain.Row) freezeView {
 }
 
 func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing.T) {
-	v := view(t, setRow(1, "evt_rev1", "REVERSAL"), setRow(2, "evt_con1", "CONTRADICTION"))
+	v := unionView(t, unionSet(1, "evt_rev1", "REVERSAL"), unionSet(2, "evt_con1", "CONTRADICTION"))
 	if v.State() != reconcile.FreezeRecorded {
 		t.Fatalf("state %v; want recorded", v.State())
 	}
@@ -64,11 +64,11 @@ func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing
 
 func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
 	for name, clear := range map[string]chain.Row{
-		"by the SET it names":           clearRow(3, "evt_clr1", "CONTRADICTION", "evt_con1"),
-		"by its cause, naming no SET":   clearRow(3, "evt_clr1", "CONTRADICTION", ""),
-		"with no cause, as before A794": clearRow(3, "evt_clr1", "", ""),
+		"by the SET it names":           unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"),
+		"by its cause, naming no SET":   unionClear(3, "evt_clr1", "CONTRADICTION", ""),
+		"with no cause, as before A794": unionClear(3, "evt_clr1", "", ""),
 	} {
-		v := view(t, setRow(1, "evt_rev1", "REVERSAL"), setRow(2, "evt_con1", "CONTRADICTION"), clear)
+		v := unionView(t, unionSet(1, "evt_rev1", "REVERSAL"), unionSet(2, "evt_con1", "CONTRADICTION"), clear)
 		if v.State() != reconcile.FreezeRecorded {
 			t.Errorf("%s: state %v; want recorded (the reversal stays)", name, v.State())
 		}
@@ -82,28 +82,28 @@ func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
 }
 
 func TestAClearingNamingASetLiftsItAndTheEarlierOpenSetsOfItsCauseOnly(t *testing.T) {
-	v := view(t, setRow(1, "evt_con1", "CONTRADICTION"), setRow(2, "evt_rev1", "REVERSAL"), setRow(3, "evt_con2", "CONTRADICTION"), setRow(4, "evt_con3", "CONTRADICTION"),
-		clearRow(5, "evt_clr1", "CONTRADICTION", "evt_con3"))
+	v := unionView(t, unionSet(1, "evt_con1", "CONTRADICTION"), unionSet(2, "evt_rev1", "REVERSAL"), unionSet(3, "evt_con2", "CONTRADICTION"), unionSet(4, "evt_con3", "CONTRADICTION"),
+		unionClear(5, "evt_clr1", "CONTRADICTION", "evt_con3"))
 	if _, ok := v.Open(reconcile.CauseContradiction); ok {
 		t.Error("an earlier contradiction SET is still open")
 	}
 	if _, ok := v.Open(reconcile.CauseReversal); !ok {
 		t.Error("the reversal freeze was cleared by a contradiction clearing")
 	}
-	v = view(t, setRow(1, "evt_con1", "CONTRADICTION"), setRow(2, "evt_con2", "CONTRADICTION"), clearRow(3, "evt_clr1", "CONTRADICTION", "evt_con1"))
+	v = unionView(t, unionSet(1, "evt_con1", "CONTRADICTION"), unionSet(2, "evt_con2", "CONTRADICTION"), unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"))
 	if r, ok := v.Open(reconcile.CauseContradiction); !ok || r.EventID != "evt_con2" {
 		t.Errorf("open contradiction %v %v; a clearing of an earlier SET must leave the later one open", r.EventID, ok)
 	}
 }
 
 func TestTheStateOfTheUnionWithNoRowsAClearedRowAndAnUnknownCause(t *testing.T) {
-	if s := view(t).State(); s != reconcile.FreezeNone {
+	if s := unionView(t).State(); s != reconcile.FreezeNone {
 		t.Errorf("no rows: %v; want none", s)
 	}
-	if s := view(t, setRow(1, "evt_con1", ""), clearRow(2, "evt_clr1", "CONTRADICTION", "evt_con1")).State(); s != reconcile.FreezeCleared {
+	if s := unionView(t, unionSet(1, "evt_con1", ""), unionClear(2, "evt_clr1", "CONTRADICTION", "evt_con1")).State(); s != reconcile.FreezeCleared {
 		t.Errorf("a cleared freeze: %v; want cleared", s)
 	}
-	if _, err := freezeViewOf([]chain.Row{setRow(1, "evt_x", "SOMETHING_ELSE")}, unionTarget); err == nil {
+	if _, err := freezeViewOf([]chain.Row{unionSet(1, "evt_x", "SOMETHING_ELSE")}, unionTarget); err == nil {
 		t.Error("an unknown cause is not an error: it must read as unknown, which is frozen")
 	}
 }
