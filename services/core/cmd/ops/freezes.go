@@ -57,18 +57,15 @@ func (f freezeResolver) Resolve(ctx context.Context, tenantID, correlationID, fr
 	if named == nil || *named != freezeEventID || (outcome != "ALLOW" && outcome != "ESCALATE") {
 		return opslistener.ErrFreezeRefused
 	}
-	if _, err := f.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: adminIdentity, Actor: adminIdentity + ":" + c.PrincipalID,
-		EventType: eventFreezeCleared, ObjectRef: freezeEventID,
-		Payload: map[string]any{"freeze_event_id": freezeEventID, "decision_id": decisionID, "cleared_by": clearedBy(outcome)}}); err != nil {
+	if _, err := f.Appender.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: adminIdentity, Actor: adminIdentity + ":" + c.PrincipalID,
+		EventType: eventFreezeCleared, ObjectRef: freezeEventID, Payload: clearedPayload(freezeEventID, decisionID)}); err != nil {
 		return fmt.Errorf("ops: append %s: %w", eventFreezeCleared, err)
 	}
 	return tx.Commit(ctx)
 }
 
-// clearedBy names how the decision lifts the freeze: an ESCALATE hands it to a person, an ALLOW resolves it (the vocabulary of the freeze row).
-func clearedBy(outcome string) string {
-	if outcome == "ESCALATE" {
-		return "ESCALATION"
-	}
-	return "RESOLUTION"
+// clearedPayload is the payload of the clearing: the row, the decision, and cleared_by OPERATOR (A815): a person at the control plane lifted the freeze, on a decision's authority. The event
+// carries the decision's own correlation (the investigation the decision belongs to), not the request's.
+func clearedPayload(freezeEventID, decisionID string) map[string]any {
+	return map[string]any{"freeze_event_id": freezeEventID, "decision_id": decisionID, "cleared_by": "OPERATOR"}
 }
