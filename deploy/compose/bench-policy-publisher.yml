@@ -1,0 +1,87 @@
+# Optional bench overlay (A796, A799; BEN-03): the bench-only policy publisher and the one-shot that writes its login. SYNTHETIC.
+# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_POLICY_PUBLISHER is set, and only once noema#1121 has merged (it builds the publisher into its own bench-only image, the `bench-tools` stage) and
+# `benchmark/policies/fintech_v1_policy_3_2.json` exists (C1's noema#1109, A805). The pack file name and its SHA-256 below are read from that branch; a netcheck rule fails if the file's hash ever differs from the pin. Setting it also makes the publisher's OWN login per tenant (policy_publisher__<tenant>, its own secret file), which postgres creates only on a fresh data volume: `make reset` first.
+#
+# Who holds what: the publisher (the benchmark runner asks it; the runner holds no credential) holds its own login's DSN, the `core-trust` keys and the packs, all read-only, and runs the
+# `policypublish` command with an empty environment. The core never mounts its volume; no other service does; it publishes no port; it exists in the bench profile only.
+# The login is a member of trust_rw (the publication path needs it), so it is separate in credential and holder, NOT narrower in privilege than the Trust login: DEBT-63.
+volumes:
+  policy_publisher_dsns: {}
+
+services:
+  # One-shot, as root, no network (the trust-dsn-init pattern): reads the publisher's per-tenant secret (policy_publisher_logins/<tenant>, read-only) and writes one DSN file per tenant, mode 0400,
+  # owner 65532, into the volume only the publisher reads. It holds no shared tenant password (no Compose secret) and runs the `policy_publisher` job only.
+  policy-publisher-dsn-init:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, SETUID, SETGID]
+    environment:
+      TRUST_DSN_PUBLISHERS: /run/policy_publisher_logins
+      TRUST_DSN_JOBS: "policy_publisher:/out/policy-publisher"
+      TRUST_DSN_UID: "65532"
+      TRUST_DSN_GID: "65532"
+      TRUST_DSN_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+    command: ["python3", "-I", "/init/init.py"]
+    volumes:
+      - ./trust-dsn/init.py:/init/init.py:ro
+      - policy_publisher_dsns:/out/policy-publisher
+      - ./secrets/policy_publisher_logins:/run/policy_publisher_logins:ro
+
+  # The publisher: an HTTP front for `policypublish` (services/core/cmd/policypublisher). edge_net so the benchmark runner can ask it, data_net so the command reaches the database; no published port.
+  # The one approved document is fin.pol@3.2 and its pack file is pinned by hash; one publish per run ID. The image is its own, bench-only (A813); the entrypoint is `policypublisher`.
+  policy-publisher:
+    # Its own bench-only image (A813: the core's image never holds the publisher): the `bench-tools` stage of services/core/Dockerfile.
+    image: noema-policy-publisher:dev
+    build:
+      context: ../../services/core
+      target: bench-tools
+    profiles: [bench]
+    networks: [edge_net, data_net]
+    user: "65532:65532"
+    entrypoint: ["/usr/local/bin/policypublisher"]
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      policy-publisher-dsn-init:
+        condition: service_completed_successfully
+      tenant-init:
+        condition: service_completed_successfully
+      policy-publish:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      NOEMA_POLICY_PUBLISHER_LISTEN_ADDR: "0.0.0.0:8444"
+      NOEMA_POLICY_PUBLISHER_DOCUMENT_ID: "fin.pol@3.2"
+      NOEMA_POLICY_PUBLISHER_TENANT: "${STANDIN_TENANT_ID:-ten_alpha}"
+      NOEMA_POLICY_PUBLISHER_PACK_DIR: /run/policies
+      # A805: the bench-only 3.2 document of C1 (noema#1109): the production pack with only the policy version changed. Its name and hash are pinned here, not supplied by the caller.
+      NOEMA_POLICY_PUBLISHER_PACK_FILE: fintech_v1_policy_3_2.json
+      NOEMA_POLICY_PUBLISHER_PACK_SHA256: "45815818487c29452f8931a22cb3d08256d09a811af454c018b05720e65a9f12"
+      NOEMA_POLICY_PUBLISHER_DSN_FILE: "/run/policy-publisher-dsn/${STANDIN_TENANT_ID:-ten_alpha}"
+      NOEMA_POLICY_PUBLISHER_KEY_DIR: /run/core-trust-keys
+      NOEMA_POLICY_PUBLISHER_KEY_MAX_ACTIVE: "1"
+      NOEMA_POLICY_PUBLISHER_BINARY: /usr/local/bin/policypublish
+      # Operating limits, PROPOSED and not yet ruled (AGENT-16): the run bound is policypublish's own (2 minutes); the header and read bounds repeat the ops listener's (A782); the body bound is about
+      # four times the longest request. The Architect confirms or replaces them.
+      NOEMA_POLICY_PUBLISHER_RUN_TIMEOUT_MS: "120000"
+      NOEMA_POLICY_PUBLISHER_HEADER_TIMEOUT_MS: "5000"
+      NOEMA_POLICY_PUBLISHER_READ_TIMEOUT_MS: "5000"
+      NOEMA_POLICY_PUBLISHER_MAX_BODY_BYTES: "1024"
+      # A813: the most run IDs the publisher remembers (a full map refuses a new run). PROPOSED value, the Architect confirms: a suite run is one run ID, so 256 covers many runs of one publisher.
+      NOEMA_POLICY_PUBLISHER_MAX_RUNS: "256"
+    # The helper copies the checked pack bytes into a private directory under /tmp for the command (Codex on noema#1121); nothing else is writable.
+    tmpfs:
+      - /tmp:mode=1777,size=16m
+    volumes:
+      - ../../benchmark/policies:/run/policies:ro
+      - policy_publisher_dsns:/run/policy-publisher-dsn:ro
+      - core_trust_keys:/run/core-trust-keys:ro

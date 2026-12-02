@@ -275,7 +275,7 @@ func migrationsWithout(t *testing.T, numbers ...string) fs.FS {
 // The immutability trigger never sees it: adding a column with a default is not an UPDATE.
 func TestAnUpgradeGivesTheRowsAlreadyThereEpochOne(t *testing.T) {
 	admin, _ := testpg.NewDatabase(t)
-	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0033", "0037")); err != nil {
+	if _, err := db.Migrate(ctx(t), admin, migrationsWithout(t, "0033", "0037", "0048")); err != nil {
 		t.Fatalf("migrate before 0033: %v", err)
 	}
 	if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, tenantA); err != nil {
