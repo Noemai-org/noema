@@ -7,6 +7,7 @@ import json
 import re
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.evil_provider.adversary import MODES
 
@@ -28,8 +29,9 @@ def file_of(mode: str) -> Path:
     return HERE / (re.sub(r"[^a-z0-9]+", "_", mode) + ".json")
 
 
-def load(mode: str) -> dict:
-    return json.loads(file_of(mode).read_text(encoding="utf-8"))
+def load(mode: str) -> dict[str, Any]:
+    out: dict[str, Any] = json.loads(file_of(mode).read_text(encoding="utf-8"))
+    return out
 
 
 class OneFilePerMode(unittest.TestCase):
@@ -53,11 +55,11 @@ class OneProviderEach(unittest.TestCase):
                 self.assertEqual(body["default"], [name], f"{mode} {route}")
                 self.assertEqual(body["by_locale"], {}, f"{mode} {route}")
 
-    def test_the_provider_is_named_for_its_mode_and_no_two_files_share_a_provider_name_or_endpoint(self) -> None:
+    def test_the_provider_is_named_for_its_mode_in_the_loaders_32_characters_and_no_two_files_share_a_provider_name_or_endpoint(self) -> None:
         names, endpoints = set(), set()
         for mode in EXPECTED_MODES:
             (name,) = load(mode)["providers"]
-            self.assertEqual(name, "evil_" + re.sub(r"[^a-z0-9]+", "_", mode), mode)
+            self.assertEqual(name, re.sub(r"[^a-z0-9]+", "_", mode), mode)  # at most 32 characters, the loader's rule
             names.add(name)
             endpoints.add(load(mode)["providers"][name]["endpoint"])
         self.assertEqual((len(names), len(endpoints)), (8, 8))
