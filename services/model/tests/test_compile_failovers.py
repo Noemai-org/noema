@@ -145,3 +145,26 @@ def test_the_real_compiler_with_every_provider_dead_answers_502_with_the_failove
     assert r.status_code == 502 and r.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
     found = r.json().get("failovers", [])
     assert found and all(set(f) == {"from_provider", "to_provider", "reason"} and f["from_provider"] in ("alpha", "beta") for f in found)
+
+
+# A831 (the Architect, 2 Dec 2026; interim, relayed): the Python side of the compile route enforces what errors.v2 says too: `failovers` only beside PROVIDER_UNAVAILABLE. The one builder of
+# the envelope refuses any other code with failovers, instead of sending an envelope the schema, the Go client and the UI parser would all refuse.
+import pytest  # noqa: E402
+
+from noema_model.contracts.errors_v2 import ErrorsV2ErrorCode  # noqa: E402
+from noema_model.understanding.compiler.route import _envelope  # noqa: E402
+
+ONE_FAILOVER = [{"from_provider": "alpha", "to_provider": "beta", "reason": "TIMEOUT"}]
+
+
+@pytest.mark.parametrize("code", [c for c in ErrorsV2ErrorCode if c is not ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE], ids=lambda c: c.value)
+def test_an_envelope_of_another_code_never_carries_failovers(code: ErrorsV2ErrorCode) -> None:
+    with pytest.raises(ValueError, match="PROVIDER_UNAVAILABLE"):
+        _envelope(500, code, "m", False, "corr_4c21f9", ONE_FAILOVER)
+
+
+def test_the_provider_unavailable_envelope_still_carries_them_and_no_failovers_is_no_member() -> None:
+    carried = _envelope(502, ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE, "m", True, "corr_4c21f9", ONE_FAILOVER)
+    assert json.loads(bytes(carried.body))["failovers"] == ONE_FAILOVER
+    for code in ErrorsV2ErrorCode:
+        assert "failovers" not in json.loads(bytes(_envelope(500, code, "m", code is ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE, "corr_4c21f9", None).body))
