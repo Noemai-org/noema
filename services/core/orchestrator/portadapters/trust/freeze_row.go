@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -120,6 +121,15 @@ func payloadCause(r chain.Row) (reconcile.FreezeCause, bool) {
 	}
 	c := reconcile.FreezeCause(*p.Cause)
 	return c, c.Valid()
+}
+
+// adminEmitter is the identity of the control plane (the ops process): the only writer, besides core-trust, of a freeze clearing (A802).
+const adminEmitter = "admin"
+
+// adminActor reports that the clearing's actor is `admin:<certificate name>` with a name (INV-12): the identity is the verified certificate's, never a bare `admin`.
+func adminActor(r chain.Row) bool {
+	name, ok := strings.CutPrefix(r.Actor, adminEmitter+":")
+	return ok && name != ""
 }
 
 var errFreezeRow = errors.New("trustport: a freeze row does not name the target it is recorded for")
@@ -273,8 +283,23 @@ type freezeView struct {
 // lifts every open SET of its cause, and a row with no cause is a contradiction.
 func freezeViewOf(rows []chain.Row, target string) (freezeView, error) {
 	var v freezeView
+	ref := freezeObjectRef(target)
 	for _, r := range rows {
-		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
+		if r.EventType != eventSet && r.EventType != eventCleared {
+			continue
+		}
+		if r.EventType == eventCleared && r.WrittenBy == adminEmitter {
+			// A802, A831: every clearing the control plane wrote goes through the admin rules, whatever object reference it carries. It names the freeze row it clears, not the target, and
+			// lifts it only when that row is an open SET of this target with cause REVERSAL and the actor is `admin:<certificate name>`; otherwise it clears nothing.
+			if adminActor(r) {
+				v.liftNamed(r)
+			}
+			continue
+		}
+		if r.WrittenBy != freezeEmitter { // A831: a freeze row counts only from the Trust emitter (or, for a clearing, `admin` above); any other writer's row is not read
+			continue
+		}
+		if r.ObjectRef != ref {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
@@ -308,6 +333,30 @@ func freezeViewOf(rows []chain.Row, target string) (freezeView, error) {
 		v.open = kept
 	}
 	return v, nil
+}
+
+// liftNamed applies an admin clearing: it lifts the open REVERSAL SET the row names, and every earlier open REVERSAL SET, and nothing else.
+func (v *freezeView) liftNamed(r chain.Row) {
+	named := payloadFreezeEventID(r)
+	if named == "" {
+		return
+	}
+	cut := int64(-1)
+	for _, o := range v.open {
+		if o.row.EventID == named && o.cause == reconcile.CauseReversal {
+			cut = o.row.Seq
+		}
+	}
+	if cut < 0 {
+		return
+	}
+	kept := v.open[:0:0]
+	for _, o := range v.open {
+		if !(o.cause == reconcile.CauseReversal && o.row.Seq <= cut) {
+			kept = append(kept, o)
+		}
+	}
+	v.open = kept
 }
 
 // payloadFreezeEventID reads the SET row a clearing names, empty when it names none.

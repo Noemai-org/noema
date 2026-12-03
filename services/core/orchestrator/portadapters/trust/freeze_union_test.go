@@ -18,7 +18,7 @@ func unionRow(seq int64, kind, id string, payload map[string]any) chain.Row {
 	payload["target_ref"] = unionTarget
 	b, _ := json.Marshal(payload)
 	s := string(b)
-	return chain.Row{Seq: seq, EventID: id, EventType: kind, ObjectRef: freezeObjectRef(unionTarget), CorrelationID: "corr_union01", Payload: &s}
+	return chain.Row{Seq: seq, EventID: id, EventType: kind, WrittenBy: freezeEmitter, ObjectRef: freezeObjectRef(unionTarget), CorrelationID: "corr_union01", Payload: &s}
 }
 
 func unionSet(seq int64, id, cause string) chain.Row {
