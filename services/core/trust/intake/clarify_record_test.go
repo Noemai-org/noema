@@ -7,6 +7,7 @@ package intake
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -128,10 +129,35 @@ func TestA803TheRoundIsOnePlusTheEarlierQuestionsOfTheSlotAndNeverAboveTheCeilin
 			t.Errorf("asked %d: %s, %d records; want a CLARIFY of round %d", asked, res.Decision.Outcome(), len(rec.reqs), round)
 		}
 	}
+}
+
+// A814 item 2 (interim, relayed; PERD 18: "maximum 2 rounds per slot reached: ESCALATE (handoff)"): a slot asked about the most times it may be is not asked again. The evaluation reaches an
+// ESCALATE with the core reason ROUNDS_EXHAUSTED before the round check, and records it like every early ESCALATE (null basis, keyed by the turn and the principal, no clarification facts).
+func TestA814ASlotAskedTheMostTimesIsEscalatedWithRoundsExhaustedAndRecorded(t *testing.T) {
 	cf := newClarFacts()
 	cf.asked = ceilings.MaxClarificationRounds
 	e, rec := clarEval(t, cf, []string{"counterparty"})
-	unknownAndUnrecorded(t, "a question asked the most times", runT7(t, e), rec)
+	res := runT7(t, e)
+	if res.Decision.Outcome() != decide.Escalate || res.DecisionID != "dec_synth0009" {
+		t.Fatalf("%s ID %q; want the recorded ESCALATE", res.Decision.Outcome(), res.DecisionID)
+	}
+	if codes := res.Decision.Reasons(); len(codes) != 1 || codes[0].String() != "ROUNDS_EXHAUSTED" {
+		t.Errorf("reason codes %v; want ROUNDS_EXHAUSTED alone", codes)
+	}
+	if len(rec.reqs) != 1 || rec.reqs[0].Clarification != nil || rec.reqs[0].TurnID != clTurn || rec.reqs[0].Decision.Outcome() != decide.Escalate {
+		t.Errorf("record requests %+v; want one early ESCALATE keyed by the turn and carrying no clarification", rec.reqs)
+	}
+}
+
+func TestA814AnEscalateThatTheRecorderRefusesIsUnknownAndUnrecorded(t *testing.T) { // EC-E16: never an ESCALATE nobody recorded
+	cf := newClarFacts()
+	cf.asked = ceilings.MaxClarificationRounds
+	e, rec := clarEval(t, cf, []string{"counterparty"})
+	rec.err = errors.New("synthetic")
+	res := runT7(t, e)
+	if res.Decision.Outcome() != decide.Unknown || res.DecisionID != "" {
+		t.Errorf("%s ID %q; want UNKNOWN and no ID", res.Decision.Outcome(), res.DecisionID)
+	}
 }
 
 func TestA803TheSlotIsTheFirstMissingRequiredSlotInDeclarationOrderNotAlphabetical(t *testing.T) { // A803 item 4
