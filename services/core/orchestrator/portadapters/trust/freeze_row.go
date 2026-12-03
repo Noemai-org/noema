@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -103,8 +104,23 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, error) {
 	state := reconcile.FreezeNone
 	var set chain.Row
+	ref := freezeObjectRef(target)
 	for _, r := range rows {
-		if r.ObjectRef != freezeObjectRef(target) || (r.EventType != eventSet && r.EventType != eventCleared) {
+		if r.EventType != eventSet && r.EventType != eventCleared {
+			continue
+		}
+		if r.EventType == eventCleared && r.WrittenBy == adminEmitter {
+			// A802, A831: every clearing the control plane wrote goes through the admin rules, whatever object reference it carries. It names the freeze row it clears, not the target, and clears
+			// the freeze only when that row is the latest SET of this target, that SET has cause REVERSAL, and the actor is `admin:<certificate name>`.
+			if state == reconcile.FreezeRecorded && set.EventID != "" && setHasCause(set, causeReversal) && adminActor(r) && adminClearingNames(r, set.EventID) {
+				state = reconcile.FreezeCleared
+			}
+			continue
+		}
+		if r.WrittenBy != freezeEmitter { // A831: a freeze row counts only from the Trust emitter (or, for a clearing, `admin` above); any other writer's row is not read
+			continue
+		}
+		if r.ObjectRef != ref {
 			continue
 		}
 		if !payloadNamesTarget(r, target) {
@@ -117,6 +133,40 @@ func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.
 		}
 	}
 	return state, set, nil
+}
+
+// adminEmitter is the identity of the control plane (the ops process): the only writer, besides core-trust, of a freeze clearing (A802).
+const adminEmitter = "admin"
+
+// causeReversal is the cause of the freeze an operator may resolve (A811): only a reversal freeze is cleared through the control plane; the payload member is `cause`.
+const causeReversal = "REVERSAL"
+
+// setHasCause reports that the SET row's payload names the cause the freeze was set for.
+func setHasCause(set chain.Row, cause string) bool {
+	if set.Payload == nil {
+		return false
+	}
+	var p struct {
+		Cause string `json:"cause"`
+	}
+	return json.Unmarshal([]byte(*set.Payload), &p) == nil && p.Cause == cause
+}
+
+// adminActor reports that the clearing's actor is `admin:<certificate name>` with a name (INV-12): the identity is the verified certificate's, never a bare `admin`.
+func adminActor(r chain.Row) bool {
+	name, ok := strings.CutPrefix(r.Actor, adminEmitter+":")
+	return ok && name != ""
+}
+
+// adminClearingNames reports that the row's payload names the SET row by its event ID.
+func adminClearingNames(r chain.Row, setEventID string) bool {
+	if r.Payload == nil {
+		return false
+	}
+	var p struct {
+		FreezeEventID string `json:"freeze_event_id"`
+	}
+	return json.Unmarshal([]byte(*r.Payload), &p) == nil && p.FreezeEventID == setEventID
 }
 
 var errFreezeRow = errors.New("trustport: a freeze row does not name the target it is recorded for")
