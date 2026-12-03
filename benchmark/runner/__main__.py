@@ -18,6 +18,7 @@ from benchmark.oracle_client.transport import read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
 
 from .api import PublicApi
+from .drivers import PROVIDER_MODES
 from .control import MockCaseControl
 from .cost import CostFiles
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
@@ -88,6 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--standin-url", help="the Noema-side stand-in for the Tushe-held data (bench_net); with the bench credential it provides the fixture loader. Evidence from such a run is labelled stand-in")
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted); with it the runner delivers those events through mock-case's bench control routes (A682)")
+    p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -115,8 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"refused: {error}")
         return 2
+    if args.provider_mode is not None and args.provider_mode not in PROVIDER_MODES:
+        print(f"refused: {args.provider_mode!r} is not a provider mode the evil provider has ({', '.join(PROVIDER_MODES)})")
+        return 2
     if args.support:
-        found = support_report(suite, webhooks=args.webhook_payloads is not None)
+        found = support_report(suite, webhooks=args.webhook_payloads is not None, provider_mode=args.provider_mode)
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -146,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
                           governance=RecordGovernance(args.model_writer), monetary=monetary)
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
                  fixtures=StandInFixtureLoader(args.standin_url, standin_credential) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id,
-                 admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir),
+                 admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id) if payloads is not None else None)
     summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
                         only=selected)

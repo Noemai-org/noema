@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1PackId, CommonV1SchemaVersion, CommonV1Timestamp
@@ -21,6 +21,7 @@ class InboundEventV1(ContractModel):
     occurred_at: CommonV1Timestamp
     received_at: CommonV1Timestamp | None = Field(default=None)
     payload: dict[str, Any]
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delivery_id', 'received_at', 'sequence'])
 
 
 InboundEventV1.model_rebuild()

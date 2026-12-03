@@ -64,37 +64,30 @@ func TestASubjectThatIsNotAReferenceOrASourceWithANameIsRefused(t *testing.T) {
 	}
 }
 
-func subjectRig(n int) (*rig, *epochsFake) {
-	r, e := epochRig(n)
+func subjectRig(epoch int) *rig {
+	r := storedRig(epoch)
 	r.oc.out.Bindings["subject_resource"] = request.Source{Kind: request.FromSubject}
 	r.rd.facts.Subject = subjectRef
-	return r, e
+	return r
 }
 
-// A785: the whole reference is what the port is asked about, and the id part of that same reference is the request's subject: one reference, two parts of it.
-func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesThePortTheWholeReferenceAndTheRequestTheID(t *testing.T) {
-	r, e := subjectRig(4)
-	got, err := epochCall(r, e)
+// A785 and A798: the id part of the reference is the request's subject, and the epoch is the one stored with the intent (Facts.Epoch); no port is asked for either.
+func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesTheRequestTheIDAndTheStoredEpoch(t *testing.T) {
+	got, err := subjectRig(4).call()
 	if err != nil {
 		t.Fatalf("refused: %v", err)
-	}
-	if e.calls != 1 || e.subjectRef != subjectRef || e.tenant != tenant || e.principal != princ {
-		t.Errorf("port asked %d times as (%q, %q) for %q; want once as (%q, %q) for %q", e.calls, e.tenant, e.principal, e.subjectRef, tenant, princ, subjectRef)
 	}
 	if got.Bindings["subject_resource"] != subjectID || got.Bindings["subject_epoch"] != "4" || got.TransactionRef != subjectID {
 		t.Errorf("bindings %v, transaction ref %q; want the id part %q and epoch 4", got.Bindings, got.TransactionRef, subjectID)
 	}
 }
 
-func TestAGrantWhoseReaderFoundNoSubjectIsRefusedBeforeAnyEpochRead(t *testing.T) {
+func TestAGrantWhoseReaderFoundNoSubjectIsRefusedBeforeAnyBinding(t *testing.T) {
 	for name, subj := range map[string]string{"none": "", "a bare id": "TX1"} {
-		r, e := subjectRig(4)
+		r := subjectRig(4)
 		r.rd.facts.Subject = subj
-		if _, err := epochCall(r, e); !errors.Is(err, request.ErrBinding) {
+		if _, err := r.call(); !errors.Is(err, request.ErrBinding) {
 			t.Errorf("%s: error %v; want ErrBinding", name, err)
-		}
-		if e.calls != 0 {
-			t.Errorf("%s: the epoch port was asked %d times for a subject that is not a reference", name, e.calls)
 		}
 	}
 }

@@ -113,6 +113,8 @@ var Types = map[string]func() any{
 	"errors.v2#ErrorCode":                                         func() any { return new(ErrorsV2ErrorCode) },
 	"errors.v2#ErrorEnvelope":                                     func() any { return new(ErrorsV2ErrorEnvelope) },
 	"errors.v2#NonRetryableErrorCode":                             func() any { return new(ErrorsV2NonRetryableErrorCode) },
+	"errors.v2#ProviderFailover":                                  func() any { return new(ErrorsV2ProviderFailover) },
+	"errors.v2#ProviderFailover/properties/reason":                func() any { return new(ErrorsV2ProviderFailoverReason) },
 	"errors.v2#RetryableErrorCode":                                func() any { return new(ErrorsV2RetryableErrorCode) },
 	"errors.v3":                                                   func() any { return new(ErrorsV3) },
 	"errors.v3#ErrorBody":                                         func() any { return new(ErrorsV3ErrorBody) },

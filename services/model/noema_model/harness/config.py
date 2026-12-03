@@ -22,6 +22,7 @@ from noema_model.platform.config import (
     require_str,
 )
 from noema_model.providers.llm.base import AdapterSettings, DecisionProvider, LLMProvider, Transport
+from noema_model.providers.llm.profile import HTTP_ENDPOINT_PROFILES
 from noema_model.providers.llm.registry import KINDS, NATIVE_KINDS
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -29,6 +30,8 @@ _PIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _ALIASES = ("latest", "default", "auto", "stable", "preview", "current", "newest")
 _ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 _EFFORTS = frozenset({"none", "minimal", "low", "medium", "high", "xhigh", "max"})
+# A812: the credential of a plain-http provider is a SYNTHETIC key, so a real key can never be sent in clear text.
+_SYNTHETIC_CREDENTIAL = re.compile(r"SYNTHETIC-[A-Z0-9_-]{1,64}")
 _REASONING_KINDS = frozenset({"openai_responses"})
 _LOCALE = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
 
@@ -95,7 +98,7 @@ class HarnessConfig:
     routes: Mapping[str, Route]
 
 
-def _provider(name: str, raw: Any) -> ProviderConfig:
+def _provider(name: str, raw: Any, profile: str | None) -> ProviderConfig:
     where = f"providers.{name}"
     src = require_mapping(raw, where)
     reject_unknown(
@@ -111,7 +114,10 @@ def _provider(name: str, raw: Any) -> ProviderConfig:
     if kind not in KINDS and not native:
         raise ConfigError(f"{where}.kind: unknown kind")
     endpoint = require_str(src, "endpoint", where)
-    if not endpoint.startswith("https://"):
+    # A812: plain http is accepted only for an endpoint of the bench and test profiles (the evil provider), never in demo, dev, ci or with no profile given; the scheme is matched
+    # in lower case exactly. Such a provider takes a credential FILE (checked synthetic when the providers are built), never an environment variable.
+    plain_http = endpoint.startswith("http://") and profile in HTTP_ENDPOINT_PROFILES
+    if not (endpoint.startswith("https://") or plain_http):
         raise ConfigError(f"{where}.endpoint: must be https")
     model_version = require_str(src, "model_version", where)
     check_pinned(model_version)
@@ -121,6 +127,8 @@ def _provider(name: str, raw: Any) -> ProviderConfig:
     has_file, has_env = "credential_file" in src, "credential_env" in src
     if has_file == has_env:
         raise ConfigError(f"{where}: exactly one of credential_file and credential_env is required")
+    if plain_http and has_env:
+        raise ConfigError(f"{where}.credential_env: an http endpoint takes a credential_file, never an environment variable")
     credential_file = require_str(src, "credential_file", where) if has_file else None
     credential_env = require_str(src, "credential_env", where) if has_env else None
     if credential_env is not None and not _ENV_NAME.match(credential_env):
@@ -189,7 +197,8 @@ def _names(raw: Any, providers: Mapping[str, ProviderConfig], where: str) -> tup
     return tuple(raw)
 
 
-def load_harness_config(raw: Any) -> HarnessConfig:
+def load_harness_config(raw: Any, *, profile: str | None = None) -> HarnessConfig:
+    """`profile` is `NOEMA_PROFILE` as the assembly read it (None when unset): it only decides whether a plain `http://` provider endpoint is allowed (A812)."""
     src = require_mapping(raw, "config")
     # A162 (option A): the longest unmasked digit run is the pack's masking-limits.v1 value, given to the Harness, not a number of this file. The old `masking` member of the
     # frozen configurations is accepted and ignored until the re-freeze removes it; a follow-up makes the loader refuse it.
@@ -206,7 +215,7 @@ def load_harness_config(raw: Any) -> HarnessConfig:
     reject_unknown(breaker, frozenset({"failure_threshold", "cooldown_ms"}), "breaker")
 
     providers_raw = require_mapping(src.get("providers"), "providers")
-    providers = {name: _provider(name, body) for name, body in providers_raw.items()}
+    providers = {name: _provider(name, body, profile) for name, body in providers_raw.items()}
     if not providers:
         raise ConfigError("providers: at least one provider is required")
 
@@ -261,6 +270,8 @@ def build_providers(
                 raise ConfigError(f"providers.{name}.credential_file: unreadable") from exc
             if not credential:
                 raise ConfigError(f"providers.{name}.credential_file: empty")
+        if cfg.endpoint.startswith("http://") and not _SYNTHETIC_CREDENTIAL.fullmatch(credential):
+            raise ConfigError(f"providers.{name}.credential_file: an http endpoint needs a synthetic credential")  # never the value (INV-29)
         settings = AdapterSettings(
             endpoint=cfg.endpoint,
             credential=credential,

@@ -54,7 +54,13 @@ func TestTheCoreReasonCodesTrustAcceptsAreExactlyTheContractsClosedList(t *testi
 	if _, err := decide.Core("MISSING_SLOT"); err != nil {
 		t.Errorf("A795: Trust refuses MISSING_SLOT as a core code: %v", err)
 	}
-	if len(listed) != 22 {
-		t.Errorf("the contract lists %d core codes, want 22: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531 and MISSING_SLOT of A795", len(listed))
+	if !seen["ROUNDS_EXHAUSTED"] {
+		t.Error("A814: the contract does not list ROUNDS_EXHAUSTED")
+	}
+	if _, err := decide.Core("ROUNDS_EXHAUSTED"); err != nil {
+		t.Errorf("A814: Trust refuses ROUNDS_EXHAUSTED as a core code: %v", err)
+	}
+	if len(listed) != 23 {
+		t.Errorf("the contract lists %d core codes, want 23: the 17 of v1.2, the three of A254 (the fourth name of A254, DECLINED_BY_APPROVER, was already one of the 17; A280 confirms 20), NO_RUNNABLE_CAPABILITY of A531 MISSING_SLOT of A795 and ROUNDS_EXHAUSTED of A814", len(listed))
 	}
 }

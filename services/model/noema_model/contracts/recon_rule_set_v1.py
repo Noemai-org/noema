@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal, TypeAlias
+from typing import Annotated, Any, ClassVar, Literal, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .enums_v1 import EnumsV1TransactionClassification
@@ -49,6 +49,7 @@ class ReconRuleSetV1SingleValued(ContractModel):
     entity: ReconRuleSetV1Name
     field: ReconRuleSetV1Name
     convergence_window_seconds: ReconRuleSetV1ConvergenceWindowSeconds | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['convergence_window_seconds'])
 
 
 class ReconRuleSetV1Fallback(ContractModel):
@@ -74,6 +75,7 @@ class ReconRuleSetV1FactRef(ContractModel):
     entity: ReconRuleSetV1Name
     field: ReconRuleSetV1Name
     value: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['value'])
 
 
 class ReconRuleSetV1FieldSpec(ContractModel):
@@ -82,6 +84,7 @@ class ReconRuleSetV1FieldSpec(ContractModel):
     model_config = ConfigDict(extra="forbid")
     type: ReconRuleSetV1FieldSpecType
     values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')]], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['values'])
 
 
 class ReconRuleSetV1IncompatiblePair(ContractModel):
@@ -93,6 +96,7 @@ class ReconRuleSetV1IncompatiblePair(ContractModel):
     b: ReconRuleSetV1FactRef
     unless: ReconRuleSetV1FactRef | None = Field(default=None)
     convergence_window_seconds: ReconRuleSetV1ConvergenceWindowSeconds | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['convergence_window_seconds', 'unless'])
 
 
 class ReconRuleSetV1Rule(ContractModel):

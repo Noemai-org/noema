@@ -22,7 +22,7 @@ import (
 )
 
 // Identities are the identities that hold a signing key (migration 0013, D2).
-var Identities = []string{"core-execution", "core-outcome", "core-trust", "core-evidence", "core-workflows", "core-edge", "core-record", "admin"}
+var Identities = []string{"core-execution", "core-outcome", "core-trust", "core-evidence", "core-explainer", "core-workflows", "core-edge", "core-record", "admin"}
 
 const tag = "noema/record-event/v1\n"
 
