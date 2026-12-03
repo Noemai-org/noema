@@ -21,7 +21,7 @@ services:
   model:
     environment:
       # The harness configuration of the mode under test: the file name is given by `make bench-evil-mode` (BENCH_MODE_FILE); without it Compose refuses, so no run starts against the wrong provider.
-      NOEMA_MODEL_HARNESS_CONFIG: "/etc/noema/provider_modes/${BENCH_MODE_FILE:?set by make bench-evil-mode}"
+      - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/${BENCH_MODE_FILE:?set by make bench-evil-mode}"
     volumes:
       - ../../benchmark/provider_modes:/etc/noema/provider_modes:ro
 
