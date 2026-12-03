@@ -5,7 +5,7 @@ COPY go.mod ./
 COPY . .
 # The core and the operator commands that run from the same image with their own entrypoint (never as the image's): the SEC-09 rotation drill (a CI job, synthetic keys only), policypublish (the
 # bench stack's policy-publish one-shot, A445) and tenantinit (the bench stack's tenant-init one-shot, A484, A489) and migrate (the bench stack's migrate one-shot, A484, A521) and, in the separate bench-tools stage only, policypublisher (the bench-only policy publisher overlay, A796, A813).
-RUN CGO_ENABLED=0 GOFLAGS=-trimpath go build -o /out/ ./cmd/core ./cmd/grantdrill ./cmd/policypublish ./cmd/policypublisher ./cmd/tenantinit ./cmd/migrate
+RUN CGO_ENABLED=0 GOFLAGS=-trimpath go build -o /out/ ./cmd/core ./cmd/grantdrill ./cmd/policypublish ./cmd/policypublisher ./cmd/brakehelper ./cmd/tenantinit ./cmd/migrate
 
 # The bench-only policy publisher image (A796, A813): `docker build --target bench-tools services/core`. It holds the publisher and the command it runs, and no core. It is NOT the last stage, so a
 # plain `docker build services/core` (the core's image, and the production one) never contains it (SR on noema#1121: a production image carries no publisher).
@@ -14,6 +14,13 @@ LABEL noema.service="policy-publisher-bench"
 COPY --from=build /out/policypublish /out/policypublisher /usr/local/bin/
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/policypublisher"]
+
+# The bench-only brake helper image (A837, A845): `docker build --target bench-brake services/core`. It holds the helper and nothing else, and is not the last stage either.
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS bench-brake
+LABEL noema.service="brake-helper-bench"
+COPY --from=build /out/brakehelper /usr/local/bin/
+USER nonroot:nonroot
+ENTRYPOINT ["/usr/local/bin/brakehelper"]
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 LABEL noema.service="core"
