@@ -52,7 +52,7 @@ func TestLoadConfigRefusesAnythingButTheWholeDocument(t *testing.T) {
 		"wrong schema version":   strings.Replace(good, `"1.0"`, `"2.0"`, 1),
 		"wrong pack":             strings.Replace(good, `"fin"`, `"other"`, 1),
 		"not labelled synthetic": strings.Replace(good, `"SYNTHETIC"`, `"PRODUCTION"`, 1),
-		"overflowing interval":   strings.Replace(good, `"interval_s":3600`, `"interval_s":9223372036`, 1),
+		"overflowing interval":   strings.Replace(good, `"interval_s":3600`, `"interval_s":9223372037`, 1),
 		"trailing data":          good + `{}`,
 	}
 	for name, doc := range cases {
