@@ -104,15 +104,25 @@ func TestNoExecutionPoolIsNoIntentSource(t *testing.T) {
 }
 
 func TestTheCompositionFillsTheIntentSourceOnlyWhenNoneWasGiven(t *testing.T) {
+	pool, err := pgxpool.New(context.Background(), "postgres://synthetic:synthetic@127.0.0.1:1/synthetic?pool_min_conns=0") // the pool connects lazily: nothing is dialled
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	parts := &executionParts{ExecutionPools: map[string]*pgxpool.Pool{"ten_aa": pool, "ten_nil": nil}}
 	given := &isIntentStub{}
-	if got := completeWriteSeams(writePathSeams{Intents: given}, &executionParts{ExecutionPools: map[string]*pgxpool.Pool{"ten_aa": nil}}); got.Intents != given {
+	if got := completeWriteSeams(writePathSeams{Intents: given}, parts); got.Intents != given {
 		t.Error("a source that was given was replaced")
 	}
 	if got := completeWriteSeams(writePathSeams{}, nil); got.Intents != nil {
 		t.Error("a source was made with no Execution side")
 	}
-	if got := completeWriteSeams(writePathSeams{}, &executionParts{ExecutionPools: map[string]*pgxpool.Pool{"ten_aa": nil}}); got.Intents == nil {
-		t.Error("no source was made although the tenant has an Execution login")
+	got := completeWriteSeams(writePathSeams{}, parts)
+	if got.Intents == nil {
+		t.Fatal("no source was made although the tenant has an Execution login")
+	}
+	if _, ok := got.Intents.(storeIntentSource).pools["ten_nil"]; ok {
+		t.Error("a tenant with no pool got a reader")
 	}
 }
 

@@ -48,6 +48,9 @@ type writePath struct {
 
 // completeWriteSeams fills the seams that cmd/core itself can build from the Execution side (A841): today the intent source. A seam that was given is kept; the others stay nil and are named gaps.
 func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams {
+	if s.Intents == nil && parts != nil {
+		s.Intents = intentSourceOver(parts.ExecutionPools)
+	}
 	return s
 }
 
