@@ -16,3 +16,5 @@
 - It writes nothing, appends nothing and publishes nothing: no write port exists, and `readonly_test.go` fails if a writer is imported.
 
 **Tests.** `cd services/core && go test -race -count=1 ./record/replay ./trust/intake`. No database is needed.
+
+**Scope for the POC (A839).** Replay stays at the policy stage. Any report or bundle that quotes it states "replay covers the policy stage only" (REC-15's incident bundle does). Input for REC-15: `status/REC-11-replay.md`.

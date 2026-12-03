@@ -16,3 +16,8 @@ Updated 2026-12-02. All data is SYNTHETIC. State: library and tests in review (s
 - Open questions (owner): whether the capability set of T11 is to be recorded with each decision (Architect, C1).
 - Files to read first: `services/core/record/replay/README.md`, `trust/intakeadapters/policies.go`, `trust/intake/policy_combine.go`.
 - Do not touch: `trust/intake/steps_t10_t12.go` (the stage's own logic; replay reads it, never copies it).
+
+## Inputs for REC-15 (A839, 3 Dec 2026)
+- REC-11 stays at the policy stage for the POC (A839, in DEC-2026-12-03-architect-rulings-a835-a842, docs#270). Replay covers the policy stage only: it does not re-derive steps T1 to T10 and T12 to T15.
+- REC-15's incident bundle states "replay covers the policy stage only" (A839, second bullet). REC-15 is EL's task; this file is the input from REC-11.
+- The capability set (T11) is added to the Trust decision payload by C1 only if time remains after EXE-13; otherwise it goes in the debt register (A839, first bullet). Until then a decision's capability set is not in the Record, so the library cannot replay it.
