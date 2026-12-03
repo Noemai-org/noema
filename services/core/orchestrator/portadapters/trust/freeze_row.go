@@ -54,6 +54,9 @@ const classificationContradictory = "CONTRADICTORY_STATE"
 // ErrClearingDecision is returned when the decision named by a clearing does not exist for the tenant or is not of the kind that lifts a freeze.
 var ErrClearingDecision = errors.New("trustport: the decision does not lift a freeze")
 
+// ErrFreezeCause is returned when a freeze is recorded with a cause that is neither CONTRADICTION nor REVERSAL.
+var ErrFreezeCause = errors.New("trustport: a freeze row has the cause CONTRADICTION or REVERSAL")
+
 // ErrFreezeCorrelation is returned when a freeze is recorded with no correlation: a clearing is tied to the investigation the SET names.
 var ErrFreezeCorrelation = errors.New("trustport: a freeze is recorded with the correlation of its investigation")
 
@@ -95,78 +98,38 @@ func (f *FreezeRow) RecordedFreeze(ctx context.Context, tenantID, target string)
 	if err != nil {
 		return reconcile.FreezeUnknown, fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, _, err := freezeOf(rows, target)
-	return state, err
+	v, err := freezeViewOf(rows, target)
+	if err != nil {
+		return reconcile.FreezeUnknown, err
+	}
+	return v.State(), nil
 }
 
-// freezeOf gives the state the latest freeze row of the target gives and the SET it follows, if any. A row that does not name the target it is recorded for is an error (A756): the answer
-// is then unknown, which is frozen.
-func freezeOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, chain.Row, error) {
-	state := reconcile.FreezeNone
-	var set chain.Row
-	ref := freezeObjectRef(target)
-	for _, r := range rows {
-		if r.EventType != eventSet && r.EventType != eventCleared {
-			continue
-		}
-		if r.EventType == eventCleared && r.WrittenBy == adminEmitter {
-			// A802, A831: every clearing the control plane wrote goes through the admin rules, whatever object reference it carries. It names the freeze row it clears, not the target, and clears
-			// the freeze only when that row is the latest SET of this target, that SET has cause REVERSAL, and the actor is `admin:<certificate name>`.
-			if state == reconcile.FreezeRecorded && set.EventID != "" && setHasCause(set, causeReversal) && adminActor(r) && adminClearingNames(r, set.EventID) {
-				state = reconcile.FreezeCleared
-			}
-			continue
-		}
-		if r.WrittenBy != freezeEmitter { // A831: a freeze row counts only from the Trust emitter (or, for a clearing, `admin` above); any other writer's row is not read
-			continue
-		}
-		if r.ObjectRef != ref {
-			continue
-		}
-		if !payloadNamesTarget(r, target) {
-			return reconcile.FreezeUnknown, chain.Row{}, errFreezeRow
-		}
-		if r.EventType == eventSet {
-			state, set = reconcile.FreezeRecorded, r
-		} else {
-			state = reconcile.FreezeCleared
-		}
+// payloadCause reads the row's cause: an absent one is CONTRADICTION, a present one must be one of the two causes.
+func payloadCause(r chain.Row) (reconcile.FreezeCause, bool) {
+	if r.Payload == nil {
+		return "", false
 	}
-	return state, set, nil
+	var p struct {
+		Cause *string `json:"cause"`
+	}
+	if err := json.Unmarshal([]byte(*r.Payload), &p); err != nil {
+		return "", false
+	}
+	if p.Cause == nil {
+		return reconcile.CauseContradiction, true
+	}
+	c := reconcile.FreezeCause(*p.Cause)
+	return c, c.Valid()
 }
 
 // adminEmitter is the identity of the control plane (the ops process): the only writer, besides core-trust, of a freeze clearing (A802).
 const adminEmitter = "admin"
 
-// causeReversal is the cause of the freeze an operator may resolve (A811): only a reversal freeze is cleared through the control plane; the payload member is `cause`.
-const causeReversal = "REVERSAL"
-
-// setHasCause reports that the SET row's payload names the cause the freeze was set for.
-func setHasCause(set chain.Row, cause string) bool {
-	if set.Payload == nil {
-		return false
-	}
-	var p struct {
-		Cause string `json:"cause"`
-	}
-	return json.Unmarshal([]byte(*set.Payload), &p) == nil && p.Cause == cause
-}
-
 // adminActor reports that the clearing's actor is `admin:<certificate name>` with a name (INV-12): the identity is the verified certificate's, never a bare `admin`.
 func adminActor(r chain.Row) bool {
 	name, ok := strings.CutPrefix(r.Actor, adminEmitter+":")
 	return ok && name != ""
-}
-
-// adminClearingNames reports that the row's payload names the SET row by its event ID.
-func adminClearingNames(r chain.Row, setEventID string) bool {
-	if r.Payload == nil {
-		return false
-	}
-	var p struct {
-		FreezeEventID string `json:"freeze_event_id"`
-	}
-	return json.Unmarshal([]byte(*r.Payload), &p) == nil && p.FreezeEventID == setEventID
 }
 
 var errFreezeRow = errors.New("trustport: a freeze row does not name the target it is recorded for")
@@ -193,8 +156,12 @@ func (f *FreezeRow) RecordFreezeSet(ctx context.Context, s reconcile.FreezeSet) 
 	if s.CorrelationID == "" {
 		return ErrFreezeCorrelation // the SET names the investigation it belongs to: a SET that names none is not written
 	}
+	cause := s.Cause.OrDefault()
+	if !cause.Valid() {
+		return ErrFreezeCause
+	}
 	return f.append(ctx, s.TenantID, chain.Event{TenantID: s.TenantID, CorrelationID: s.CorrelationID, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventSet, ObjectRef: freezeObjectRef(s.Target),
-		Payload: map[string]any{"target_ref": s.Target, "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
+		Payload: map[string]any{"target_ref": s.Target, "cause": string(cause), "ruleset_id": s.RulesetID, "rule_id": s.RuleID, "evidence": s.Evidence, "labels": s.Labels}})
 }
 
 // RecordFreezeCleared appends CONTRADICTION_FREEZE_CLEARED for the target when a freeze is recorded for it and the named decision lifts it: an ESCALATE for an escalation, an ALLOW for
@@ -204,6 +171,9 @@ func (f *FreezeRow) RecordFreezeSet(ctx context.Context, s reconcile.FreezeSet) 
 func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeLift) error {
 	if err := f.ready(); err != nil {
 		return err
+	}
+	if c.By != reconcile.ClearedByEscalation && c.By != reconcile.ClearedByResolution {
+		return ErrClearingDecision // Trust lifts a freeze only by its own recorded escalation or resolution; an operator's clearing is written by `admin` through the operator route (A802, BD-05, AGENT-22)
 	}
 	tx, err := f.c.Begin.Begin(ctx, c.TenantID)
 	if err != nil {
@@ -221,12 +191,16 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 	if err != nil {
 		return fmt.Errorf("trustport: read the freeze row: %w", err)
 	}
-	state, set, err := freezeOf(rows, c.Target)
+	v, err := freezeViewOf(rows, c.Target)
 	if err != nil {
 		return err
 	}
-	if state != reconcile.FreezeRecorded {
+	if v.State() != reconcile.FreezeRecorded {
 		return ErrNothingToClear
+	}
+	set, ok := v.Open(reconcile.CauseContradiction)
+	if !ok {
+		return ErrClearingDecision // only a reversal freeze is open: it is never lifted by a Trust escalation or resolution (A794); only an operator-resolved decision lifts it, written by `admin` (A802)
 	}
 	if !decisionFollows(rows, set, c.DecisionID) {
 		return ErrClearingDecision
@@ -257,7 +231,7 @@ func (f *FreezeRow) RecordFreezeCleared(ctx context.Context, c reconcile.FreezeL
 		return ErrClearingDecision // a lift that skipped NewFreezeCleared and names neither kind lifts nothing (Codex on #1035)
 	}
 	if _, err := f.c.Appender.Append(ctx, tx, chain.Event{TenantID: c.TenantID, CorrelationID: correlation, WrittenBy: freezeEmitter, Actor: freezeEmitter, EventType: eventCleared, ObjectRef: freezeObjectRef(c.Target),
-		Payload: map[string]any{"target_ref": c.Target, "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
+		Payload: map[string]any{"target_ref": c.Target, "cause": string(reconcile.CauseContradiction), "freeze_event_id": set.EventID, "cleared_by": string(c.By), "decision_id": c.DecisionID}}); err != nil {
 		return fmt.Errorf("trustport: append %s: %w", eventCleared, err)
 	}
 	return tx.Commit(ctx)
@@ -289,4 +263,133 @@ func (f *FreezeRow) append(ctx context.Context, tenantID string, ev chain.Event)
 		return fmt.Errorf("trustport: append %s: %w", ev.EventType, err)
 	}
 	return tx.Commit(ctx)
+}
+
+// freezeSet is one SET row that no clearing has lifted, with its cause.
+type freezeSet struct {
+	row   chain.Row
+	cause reconcile.FreezeCause
+}
+
+// freezeView is every freeze row of one target read as the union of its open SET rows (A831): a later contradiction freeze never masks an uncleared reversal freeze, and clearing a
+// contradiction never clears a reversal.
+type freezeView struct {
+	open []freezeSet
+	seen bool
+}
+
+// freezeViewOf reads the target's freeze rows. A row that does not name the target it is recorded for, and a row with an unknown cause, is an error (the answer is then unknown, which is
+// frozen). A CLEARED row that names a SET row (`freeze_event_id`) lifts that SET and every earlier open SET of its cause; one that names none (a row written before the member existed)
+// lifts every open SET of its cause, and a row with no cause is a contradiction.
+func freezeViewOf(rows []chain.Row, target string) (freezeView, error) {
+	var v freezeView
+	ref := freezeObjectRef(target)
+	for _, r := range rows {
+		if r.EventType != eventSet && r.EventType != eventCleared {
+			continue
+		}
+		if r.EventType == eventCleared && r.WrittenBy == adminEmitter {
+			// A802, A831: every clearing the control plane wrote goes through the admin rules, whatever object reference it carries. It names the freeze row it clears, not the target, and
+			// lifts it only when that row is an open SET of this target with cause REVERSAL and the actor is `admin:<certificate name>`; otherwise it clears nothing.
+			if adminActor(r) {
+				v.liftNamed(r)
+			}
+			continue
+		}
+		if r.WrittenBy != freezeEmitter { // A831: a freeze row counts only from the Trust emitter (or, for a clearing, `admin` above); any other writer's row is not read
+			continue
+		}
+		if r.ObjectRef != ref {
+			continue
+		}
+		if !payloadNamesTarget(r, target) {
+			return freezeView{}, errFreezeRow
+		}
+		c, ok := payloadCause(r)
+		if !ok {
+			return freezeView{}, errFreezeRow
+		}
+		v.seen = true
+		if r.EventType == eventSet {
+			v.open = append(v.open, freezeSet{row: r, cause: c})
+			continue
+		}
+		named := payloadFreezeEventID(r)
+		kept := v.open[:0:0]
+		cut := int64(-1) // the Seq of the SET a clearing names: it lifts that SET and every earlier open SET of the same cause
+		if named != "" {
+			for _, o := range v.open {
+				if o.row.EventID == named {
+					cut, c = o.row.Seq, o.cause
+				}
+			}
+		}
+		for _, o := range v.open {
+			lifted := o.cause == c && (named == "" || (cut >= 0 && o.row.Seq <= cut))
+			if !lifted {
+				kept = append(kept, o)
+			}
+		}
+		v.open = kept
+	}
+	return v, nil
+}
+
+// liftNamed applies an admin clearing: it lifts the open REVERSAL SET the row names, and every earlier open REVERSAL SET, and nothing else.
+func (v *freezeView) liftNamed(r chain.Row) {
+	named := payloadFreezeEventID(r)
+	if named == "" {
+		return
+	}
+	cut := int64(-1)
+	for _, o := range v.open {
+		if o.row.EventID == named && o.cause == reconcile.CauseReversal {
+			cut = o.row.Seq
+		}
+	}
+	if cut < 0 {
+		return
+	}
+	kept := v.open[:0:0]
+	for _, o := range v.open {
+		if !(o.cause == reconcile.CauseReversal && o.row.Seq <= cut) {
+			kept = append(kept, o)
+		}
+	}
+	v.open = kept
+}
+
+// payloadFreezeEventID reads the SET row a clearing names, empty when it names none.
+func payloadFreezeEventID(r chain.Row) string {
+	if r.Payload == nil {
+		return ""
+	}
+	var p struct {
+		FreezeEventID string `json:"freeze_event_id"`
+	}
+	if json.Unmarshal([]byte(*r.Payload), &p) != nil {
+		return ""
+	}
+	return p.FreezeEventID
+}
+
+// State is the recorded state of the union: recorded while any SET is open, cleared when rows exist and none is open, none when no row exists.
+func (v freezeView) State() reconcile.RecordedFreeze {
+	switch {
+	case len(v.open) > 0:
+		return reconcile.FreezeRecorded
+	case v.seen:
+		return reconcile.FreezeCleared
+	}
+	return reconcile.FreezeNone
+}
+
+// Open returns the latest open SET of a cause.
+func (v freezeView) Open(cause reconcile.FreezeCause) (chain.Row, bool) {
+	for i := len(v.open) - 1; i >= 0; i-- {
+		if v.open[i].cause == cause {
+			return v.open[i].row, true
+		}
+	}
+	return chain.Row{}, false
 }

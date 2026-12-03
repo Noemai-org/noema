@@ -30,7 +30,7 @@ func adminCleared(seq int64, id, freezeEvent, writer string) chain.Row {
 
 func TestAnAdminClearingThatNamesTheLatestSetRowClearsTheFreeze(t *testing.T) {
 	rows := []chain.Row{freezeSetRow(1, "recev_S1", "fin.tx:T1"), adminCleared(2, "recev_C1", "recev_S1", "admin")}
-	state, _, err := freezeOf(rows, "fin.tx:T1")
+	state, err := freezeStateOf(rows, "fin.tx:T1")
 	if err != nil || state != reconcile.FreezeCleared {
 		t.Fatalf("state %v, err %v; want cleared", state, err)
 	}
@@ -46,7 +46,7 @@ func TestAClearingThatDoesNotNameTheLatestSetRowOfTheTargetClearsNothing(t *test
 		"a SET of another cause":      {setRowCause(1, "recev_S1", "fin.tx:T1", "CONTRADICTION"), adminCleared(2, "recev_C1", "recev_S1", "admin")},
 		"an admin with no actor name": {freezeSetRow(1, "recev_S1", "fin.tx:T1"), withActor(adminCleared(2, "recev_C1", "recev_S1", "admin"), "admin")},
 	} {
-		state, _, err := freezeOf(rows, "fin.tx:T1")
+		state, err := freezeStateOf(rows, "fin.tx:T1")
 		if err == nil && state == reconcile.FreezeCleared {
 			t.Errorf("%s: the freeze was read as cleared", name)
 		}
@@ -55,8 +55,8 @@ func TestAClearingThatDoesNotNameTheLatestSetRowOfTheTargetClearsNothing(t *test
 
 func TestACoreTrustClearingStillClearsAsBefore(t *testing.T) {
 	p := `{"target_ref":"fin.tx:T1","cleared_by":"ESCALATION","decision_id":"dec_A1"}`
-	rows := []chain.Row{freezeSetRow(1, "recev_S1", "fin.tx:T1"), {Seq: 2, EventID: "recev_C1", EventType: eventCleared, WrittenBy: "core-trust", ObjectRef: freezeObjectRef("fin.tx:T1"), Payload: &p}}
-	if state, _, err := freezeOf(rows, "fin.tx:T1"); err != nil || state != reconcile.FreezeCleared {
+	rows := []chain.Row{setRowCause(1, "recev_S1", "fin.tx:T1", "CONTRADICTION"), {Seq: 2, EventID: "recev_C1", EventType: eventCleared, WrittenBy: "core-trust", ObjectRef: freezeObjectRef("fin.tx:T1"), Payload: &p}}
+	if state, err := freezeStateOf(rows, "fin.tx:T1"); err != nil || state != reconcile.FreezeCleared {
 		t.Fatalf("state %v, err %v", state, err)
 	}
 }
@@ -75,7 +75,7 @@ func TestAnAdminClearingOnTheTargetsOwnReferenceFollowsTheAdminRules(t *testing.
 		"an admin clearing on a SET of another cause":                       {setRowCause(1, "recev_S1", "fin.tx:T1", "CONTRADICTION"), onTarget("admin", "admin:ops-certificate-name")},
 		"a clearing from a writer that is neither core-trust nor admin":     {freezeSetRow(1, "recev_S1", "fin.tx:T1"), onTarget("core-edge", "core-edge")},
 	} {
-		if state, _, err := freezeOf(rows, "fin.tx:T1"); err == nil && state == reconcile.FreezeCleared {
+		if state, err := freezeStateOf(rows, "fin.tx:T1"); err == nil && state == reconcile.FreezeCleared {
 			t.Errorf("%s: the freeze was read as cleared", name)
 		}
 	}
@@ -84,7 +84,16 @@ func TestAnAdminClearingOnTheTargetsOwnReferenceFollowsTheAdminRules(t *testing.
 func TestAFreezeSetFromAnotherWriterThanTheTrustEmitterFreezesNothing(t *testing.T) {
 	forged := freezeSetRow(1, "recev_S1", "fin.tx:T1")
 	forged.WrittenBy = "core-edge"
-	if state, _, err := freezeOf([]chain.Row{forged}, "fin.tx:T1"); err == nil && state == reconcile.FreezeRecorded {
+	if state, err := freezeStateOf([]chain.Row{forged}, "fin.tx:T1"); err == nil && state == reconcile.FreezeRecorded {
 		t.Fatal("a SET from another writer was read as a freeze")
 	}
+}
+
+// freezeStateOf is the recorded state of the target's freeze rows as the union reads them (A831).
+func freezeStateOf(rows []chain.Row, target string) (reconcile.RecordedFreeze, error) {
+	v, err := freezeViewOf(rows, target)
+	if err != nil {
+		return reconcile.FreezeUnknown, err
+	}
+	return v.State(), nil
 }
