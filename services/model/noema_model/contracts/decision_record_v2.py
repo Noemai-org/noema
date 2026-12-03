@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .clarification_v1 import ClarificationV1
@@ -58,6 +58,7 @@ class DecisionRecordV2(ContractModel):
     expires_at: CommonV1Timestamp
     sig: CommonV1Sig
     freeze_event_id: CommonV1RecordEventId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification', 'freeze_event_id', 'reevaluate_at'])
 
 
 DecisionRecordV2Authority.model_rebuild()

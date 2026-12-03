@@ -12,7 +12,7 @@ from noema_model.harness import AttemptOutcome, AttemptRecord, CallRecord, Harne
 from noema_model.main import create_app
 from noema_model.platform.telemetry import InMemoryTelemetry
 from noema_model.providers.llm.base import ProviderError, ProviderFailure
-from noema_model.understanding.compiler import CompileService
+from noema_model.understanding.compiler import CompileService, ProviderUnavailable
 from noema_model.understanding.compiler.compiler import PipelineCompiler
 from noema_model.understanding.compiler.failovers import MAX_FAILOVERS, collecting, note
 from noema_model.harness.config import load_harness_config
@@ -105,3 +105,43 @@ def test_the_real_compiler_notes_the_failover_of_a_dead_first_provider() -> None
         run(service.run(CANONICAL, "fin@1.0.0", None))
     assert found and all(f == {"from_provider": "alpha", "to_provider": "beta", "reason": "PROVIDER_ERROR"} for f in found)
 
+
+
+# --- the all-providers-down answer (A798): the PROVIDER_UNAVAILABLE envelope carries the optional `failovers` too --------------------------------------------------------------------
+
+
+class DownCompiler(FailingOverCompiler):
+    """The route's collaborator when every provider failed: it notes the failover it saw and then raises, as the real compiler does."""
+
+    async def compile(self, canonical_input: Mapping[str, Any], pack_ref: str, open_intent: Mapping[str, Any] | None) -> bytes:
+        note([call(attempt("alpha", AttemptOutcome.UNAVAILABLE), attempt("beta", AttemptOutcome.TIMEOUT))])
+        raise ProviderUnavailable
+
+
+def test_the_all_down_envelope_carries_the_failovers_the_turn_saw() -> None:
+    r = _client(DownCompiler()).post(ROUTE, json=ROUTE_BODY)
+    assert r.status_code == 502
+    body = r.json()
+    assert body["error"]["code"] == "PROVIDER_UNAVAILABLE" and body["error"]["retryable"] is True
+    assert body["failovers"] == [{"from_provider": "alpha", "to_provider": "beta", "reason": "PROVIDER_ERROR"}]
+    assert set(body) == {"error", "failovers"}
+
+
+def test_an_all_down_envelope_with_no_failover_has_no_member_and_other_errors_never_carry_one() -> None:
+    plain = _client(Compiler(error=ProviderUnavailable())).post(ROUTE, json=ROUTE_BODY)
+    assert plain.status_code == 502 and set(plain.json()) == {"error"}
+    invalid = _client(Compiler(reply=b"{}")).post(ROUTE, json={"pack_ref": PACK_REF})  # a request the route refuses
+    assert invalid.status_code == 422 and set(invalid.json()) == {"error"}
+
+
+def test_the_real_compiler_with_every_provider_dead_answers_502_with_the_failovers() -> None:
+    routes = {n: {"default": ["alpha", "beta"], "by_locale": {}} for n in full_routes()}
+    dead_a = ScriptedProvider("alpha", [ProviderError(ProviderFailure.UNAVAILABLE, 503)])
+    dead_b = ScriptedProvider("beta", [ProviderError(ProviderFailure.TIMEOUT)])
+    harness = Harness(load_harness_config(raw_config(providers=("alpha", "beta"), routes=routes)), {"alpha": dead_a, "beta": dead_b}, ManualClock(), InMemoryTelemetry(), masking=MASKING)
+    compiler = PipelineCompiler({"fin@1.0.0": CONFIG}, LEXICON, harness, FakeSource(), Minter())
+    service = CompileService(compiler, Packs(), max_proposal_bytes=65536, timeout_s=30.0, max_request_bytes=65536)
+    r = TestClient(create_app(check=lambda: (True, "ok"), compile_service=service), raise_server_exceptions=False).post(ROUTE, json={"canonical_input": CANONICAL, "pack_ref": "fin@1.0.0"})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "PROVIDER_UNAVAILABLE"
+    found = r.json().get("failovers", [])
+    assert found and all(set(f) == {"from_provider", "to_provider", "reason"} and f["from_provider"] in ("alpha", "beta") for f in found)

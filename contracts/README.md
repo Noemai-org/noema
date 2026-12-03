@@ -117,6 +117,14 @@ The model service's compile answer, `{intent_object, canonical_input}`, has no s
 - **Data for the log only (SR's condition 8, INV-02).** The core never decides on it. It holds ids and codes, never a request, a reply or any text. A compile in which every provider failed returns the `PROVIDER_UNAVAILABLE` envelope, which carries no failovers.
 - **Not in this change:** recording `PROVIDER_FAILOVER` in the Record from it (the Interpreter's recorder and the reconstruction projection; a later change).
 
+## errors.v2 gains an optional `failovers` on the envelope (A798, interim; UND-08, REQ-INT-002, PUS-04; OD-P-146)
+
+`ErrorEnvelope` of `errors.v2` gains an optional top-level member `failovers`: one to 32 `ProviderFailover` objects of exactly `from_provider`, `to_provider` (a provider name, as in the compile answer's member) and `reason` (`PROVIDER_ERROR`, `TIMEOUT` or `REFUSED_REPLY`). It is carried **only by the compile route's `PROVIDER_UNAVAILABLE` answer** (A798: "the all-providers-down envelope carries the optional `failovers` member too"), present only when a provider failed over during the turn, and the core's client keeps it for that code alone (any other code drops it). Ids and codes only, for the log: nothing decides on it (INV-02).
+
+- **Additive, stays `errors.v2`** (A698): an envelope without it validates as before. Regenerated: the Go, Pydantic and TypeScript models. Stacked on the success answer's member (the A790 note above); both are one story: the turn's failovers reach the core whether or not a provider answered.
+- **An envelope whose failovers are not the contract's is not trusted by the core**: it is read as any malformed envelope is (a server status is UNAVAILABLE).
+- **A816 (interim, relayed; Codex on noema#1123): `failovers` belongs to `PROVIDER_UNAVAILABLE` only, and a present `null` is refused in every language.** `ErrorEnvelope` gains `if: {required: [failovers]}` then `error.code` is the constant `PROVIDER_UNAVAILABLE`, so any other code with the member is invalid (fixture `failovers_on_another_code`); a present `null` is invalid (`failovers_null`, keyword `type`). The generated Pydantic models now refuse a present `null` for every optional, non-nullable member, as the Go ones always did (`tools/codegen/README.md`); the TypeScript parser carries the new rule. No member is added or removed, so the envelope stays `errors.v2`; regenerated: Pydantic (all modules with such a member, the `ContractModel` base), TypeScript (`errors_v2`).
+
 ## Status (Session A, 24 Oct 2026)
 
 - **Built:** every schema in `INVENTORY.md`, with a valid and an invalid fixture each, the golden vectors, and the drift checks (`tools/contracts`, `tools/check_vectors.py`). Error codes are in `schemas/errors.v1.json`.

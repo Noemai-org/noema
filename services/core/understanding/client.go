@@ -33,7 +33,11 @@ const (
 )
 
 // CompileError is the error of Compile. It never carries the request or the response body (AGENT-13).
-type CompileError struct{ Failure Failure }
+type CompileError struct {
+	Failure Failure
+	// Failovers are the provider failovers of the turn the PROVIDER_UNAVAILABLE envelope carried (A798): ids and codes, for the log; the class is the same with or without them.
+	Failovers []Failover
+}
 
 func (e *CompileError) Error() string {
 	return prefix + "the compile call failed: " + string(e.Failure)
@@ -247,7 +251,11 @@ func failureOf(status int, data []byte) error {
 	if err := json.Unmarshal(data, &env); err == nil {
 		switch env.Error.Code {
 		case contracts.ErrorsV2ErrorCodePROVIDERUNAVAILABLE:
-			return &CompileError{Failure: FailureProviderUnavailable}
+			fs, ok := envelopeFailovers(env.Failovers)
+			if !ok {
+				break // an envelope whose failovers are not the contract's is not trusted: it is read as any malformed envelope is
+			}
+			return &CompileError{Failure: FailureProviderUnavailable, Failovers: fs}
 		case contracts.ErrorsV2ErrorCodeINPUTINVALID:
 			return &CompileError{Failure: FailureInputInvalid}
 		}
@@ -256,4 +264,23 @@ func failureOf(status int, data []byte) error {
 		return &CompileError{Failure: FailureUnavailable}
 	}
 	return &CompileError{Failure: FailureMalformed}
+}
+
+// envelopeFailovers reads the optional failovers of a PROVIDER_UNAVAILABLE envelope (A798): absent is none; present is one to maxFailovers entries whose providers have the shape of a provider
+// name (the reason is the generated enum's). Anything else is not ok.
+func envelopeFailovers(in *[]contracts.ErrorsV2ProviderFailover) ([]Failover, bool) {
+	if in == nil {
+		return nil, true
+	}
+	if len(*in) < 1 || len(*in) > maxFailovers {
+		return nil, false
+	}
+	out := make([]Failover, 0, len(*in))
+	for _, f := range *in {
+		if !providerIDRe.MatchString(f.FromProvider) || !providerIDRe.MatchString(f.ToProvider) || !failoverReasons[string(f.Reason)] {
+			return nil, false
+		}
+		out = append(out, Failover{FromProvider: f.FromProvider, ToProvider: f.ToProvider, Reason: string(f.Reason)})
+	}
+	return out, true
 }
