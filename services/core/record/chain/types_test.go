@@ -63,8 +63,8 @@ func TestWriterSetsEqualTheV3SchemaEnums(t *testing.T) {
 // the ten identities of the section 41.1 table, the seven section 34.1 logical services with an adapter identity, and the six
 // principal kinds (the Founder's decision of 27 October 2026). fault-controller and fixture-loader are benchmark-only and are not emitters.
 func TestTheClosedSetsAreThoseOfPERD32_1(t *testing.T) {
-	// 16 of the 17: the benchmark runner's identity (section 41.1) is in the contract and not accepted by the core writer (types.go).
-	wantEmitters := sortedCopy([]string{"core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-workflows",
+	// 17 of the 18 (the 17 of PERD 32.1 and the explainer's identity of A787): the benchmark runner's identity (section 41.1) is in the contract and not accepted by the core writer (types.go).
+	wantEmitters := sortedCopy([]string{"core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-explainer", "core-workflows",
 		"model-service", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"})
 	if got := chain.Emitters(); !reflect.DeepEqual(got, wantEmitters) {
 		t.Fatalf("emitters %v, want %v", got, wantEmitters)
@@ -121,8 +121,8 @@ func TestTheCoreAcceptsExactlyTheRuntimeEmittersOfTheTable(t *testing.T) {
 	if got := chain.ContractEmitters(); !reflect.DeepEqual(got, sortedCopy(all)) || !reflect.DeepEqual(got, sortedCopy(schema.Defs["Emitter"].Enum)) {
 		t.Fatalf("the contract lists %v, the table %v", sortedCopy(schema.Defs["Emitter"].Enum), sortedCopy(all))
 	}
-	if len(all) != 17 || len(runtime) != 16 || len(refused) != 1 {
-		t.Fatalf("%d emitters in the contract, %d accepted by the core, %d refused; want 17, 16 and 1", len(all), len(runtime), len(refused))
+	if len(all) != 18 || len(runtime) != 17 || len(refused) != 1 {
+		t.Fatalf("%d emitters in the contract, %d accepted by the core, %d refused; want 18, 17 and 1", len(all), len(runtime), len(refused))
 	}
 	for _, n := range table.NotEmitters {
 		for _, set := range [][]string{chain.Emitters(), chain.ContractEmitters(), schema.Defs["Emitter"].Enum} {
