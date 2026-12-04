@@ -35,6 +35,10 @@ CommonV1CorrelationId: TypeAlias = Annotated[str, StringConstraints(pattern='\\A
 CommonV1DecisionId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Adec_[0-9A-Za-z]{2,32}\\Z')]
 
 
+# CommonV1DelegationId. Source: common.v1.json#$defs/DelegationId
+CommonV1DelegationId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Adlg_[0-9A-Za-z]{2,32}\\Z')]
+
+
 # CommonV1EvidenceId. Source: common.v1.json#$defs/EvidenceId
 CommonV1EvidenceId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Aevr_[0-9A-Za-z]{2,32}\\Z')]
 

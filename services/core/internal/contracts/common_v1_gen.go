@@ -29,6 +29,9 @@ type CommonV1CorrelationId string
 // CommonV1DecisionId is generated from common.v1.json#$defs/DecisionId.
 type CommonV1DecisionId string
 
+// CommonV1DelegationId is generated from common.v1.json#$defs/DelegationId.
+type CommonV1DelegationId string
+
 // CommonV1EvidenceId is generated from common.v1.json#$defs/EvidenceId.
 // Evidence item ID.
 type CommonV1EvidenceId string

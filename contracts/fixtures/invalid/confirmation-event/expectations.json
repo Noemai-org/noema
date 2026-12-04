@@ -2,5 +2,7 @@
   "approver_from_text.json": "additionalProperties",
   "approver_missing.json": "required",
   "response_approve.json": "enum",
-  "response_expired.json": "enum"
+  "response_expired.json": "enum",
+  "n3_member_is_null.json": "type",
+  "n3_actor_kind_outside_the_list.json": "enum"
 }

@@ -31,5 +31,7 @@
   "unknown_mode.json": "enum",
   "version_1_with_supersedes.json": "type",
   "version_2_without_supersedes.json": "type",
-  "version_zero.json": "minimum"
+  "version_zero.json": "minimum",
+  "n3_member_is_null.json": "type",
+  "n3_actor_kind_outside_the_list.json": "enum"
 }

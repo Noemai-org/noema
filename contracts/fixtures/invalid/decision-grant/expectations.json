@@ -9,5 +9,7 @@
   "not_single_use.json": "const",
   "params_hash_without_prefix.json": "pattern",
   "target_ref_without_kind.json": "pattern",
-  "unknown_field.json": "additionalProperties"
+  "unknown_field.json": "additionalProperties",
+  "n3_member_is_null.json": "type",
+  "n3_actor_kind_outside_the_list.json": "enum"
 }

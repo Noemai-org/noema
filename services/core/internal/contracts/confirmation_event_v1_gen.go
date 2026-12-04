@@ -19,9 +19,12 @@ type ConfirmationEventV1 struct {
 	Response              EnumsV1ConfirmationResponse   `json:"response"`
 	Channel               string                        `json:"channel"`
 	At                    CommonV1Timestamp             `json:"at"`
+	ActorKind             *EnumsV1ActorKind             `json:"actor_kind,omitempty"`
+	DelegationRef         *CommonV1DelegationId         `json:"delegation_ref,omitempty"`
+	Assurance             *EnumsV1Assurance             `json:"assurance,omitempty"`
 }
 
-var ConfirmationEventV1Shape = objectShape{name: "ConfirmationEventV1", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_event_id": true, "confirmation_request_id": true, "approver_principal_id": true, "response": true, "channel": true, "at": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "confirmation_event_id", "confirmation_request_id", "approver_principal_id", "response", "channel", "at"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_event_id": true, "confirmation_request_id": true, "approver_principal_id": true, "response": true, "channel": true, "at": true}, closed: true}
+var ConfirmationEventV1Shape = objectShape{name: "ConfirmationEventV1", props: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_event_id": true, "confirmation_request_id": true, "approver_principal_id": true, "response": true, "channel": true, "at": true, "actor_kind": true, "delegation_ref": true, "assurance": true}, required: []string{"schema_version", "tenant_id", "correlation_id", "confirmation_event_id", "confirmation_request_id", "approver_principal_id", "response", "channel", "at"}, nonNull: map[string]bool{"schema_version": true, "tenant_id": true, "correlation_id": true, "confirmation_event_id": true, "confirmation_request_id": true, "approver_principal_id": true, "response": true, "channel": true, "at": true, "actor_kind": true, "delegation_ref": true, "assurance": true}, closed: true}
 
 func (t *ConfirmationEventV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConfirmationEventV1Shape.check(b)

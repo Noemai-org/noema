@@ -225,6 +225,24 @@
         "MODE_1",
         "MODE_2"
       ]
+    },
+    "ActorKind": {
+      "description": "N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16).",
+      "type": "string",
+      "enum": [
+        "HUMAN",
+        "SERVICE",
+        "AGENT"
+      ]
+    },
+    "Assurance": {
+      "description": "N3 (CON-09, A828.1): how strongly the actor was authenticated for this act. A closed enum, not an object; set only by the approval-evidence verification of N2 (TRU-15). Absent means unspecified.",
+      "type": "string",
+      "enum": [
+        "UNSPECIFIED",
+        "SESSION",
+        "STEP_UP"
+      ]
     }
   }
 }

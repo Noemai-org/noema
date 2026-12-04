@@ -7,8 +7,8 @@ from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .clarification_v1 import ClarificationV1
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1IntentId, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1AuthorityResult, EnumsV1DecisionOutcome, EnumsV1LimitSetBy
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1DelegationId, CommonV1Hash, CommonV1IntentId, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
+from .enums_v1 import EnumsV1ActorKind, EnumsV1Assurance, EnumsV1AuthorityResult, EnumsV1DecisionOutcome, EnumsV1LimitSetBy
 
 class DecisionRecordV2Authority(ContractModel):
     """DecisionRecordV2Authority Source: decision-record.v2.json#/properties/authority"""
@@ -58,7 +58,10 @@ class DecisionRecordV2(ContractModel):
     expires_at: CommonV1Timestamp
     sig: CommonV1Sig
     freeze_event_id: CommonV1RecordEventId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification', 'freeze_event_id', 'reevaluate_at'])
+    actor_kind: EnumsV1ActorKind | None = Field(default=None)
+    delegation_ref: CommonV1DelegationId | None = Field(default=None)
+    assurance: EnumsV1Assurance | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'assurance', 'clarification', 'delegation_ref', 'freeze_event_id', 'reevaluate_at'])
 
 
 DecisionRecordV2Authority.model_rebuild()

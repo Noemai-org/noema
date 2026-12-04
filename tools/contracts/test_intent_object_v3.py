@@ -23,7 +23,7 @@ PINNED = {
     "intent-object.v1.json": "472e89bab3602dad03d4cb4ac95840a6b1cc0bec8a796f28fad0067c1d22b66d",
     "intent-object.v2.json": "cb9e534f4b14f82c035bf40db19ea89cc8be93d5612edd6ee3e8ed7f973b17a5",
     "intent-slot.v1.json": "33e54108f2b4dba0c65505891d9d9ad1ab52a3be306098a58901ced29964e611",
-    "common.v1.json": "f71ddaa3d2b1801b115f95f22ea7f41ba21449ca4f0821683a5f098105ea3f88",  # two deliberate edits since v3: noema#543 (ruling A203) and SlotName maxLength 64 (ruling A814 item 4, noema#1141), see contracts/README.md
+    "common.v1.json": "1ffaf204c27efca5c05a5f292f40261a2b59f2acfcffdf1f01a4883bd54deadc",  # three deliberate edits since v3: noema#543 (ruling A203), SlotName maxLength 64 (ruling A814 item 4, noema#1141) and DelegationId (CON-09, N3, A828.3), see contracts/README.md
 }
 
 
@@ -113,7 +113,8 @@ class BasisPoints(unittest.TestCase):
 
     def test_exactly_the_intended_places_differ_between_the_schemas(self):
         obj = diff(SCHEMAS["intent-object.v2.json"], SCHEMAS["intent-object.v3.json"])
-        allowed_obj = ("/$id", "/description", "/properties/schema_version", "/properties/source/properties/asr_confidence", "/properties/slots/additionalProperties")
+        allowed_obj = ("/$id", "/description", "/properties/schema_version", "/properties/source/properties/asr_confidence", "/properties/slots/additionalProperties",
+                       "/properties/principal/properties/actor_kind", "/properties/principal/properties/delegation_ref", "/properties/principal/properties/assurance")  # CON-09: N3, A828.3, three optional members
         stray = sorted(p for p in obj if not p.startswith(allowed_obj))
         self.assertEqual(stray, [], f"intent-object.v3 changes more than A166 (2) allows: {stray}")
         slot = diff(SCHEMAS["intent-slot.v1.json"], SCHEMAS["intent-slot.v2.json"])

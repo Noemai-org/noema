@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated
-from pydantic import ConfigDict, StringConstraints
+from typing import Annotated, ClassVar
+from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1PrincipalId, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1ConfirmationResponse
+from .common_v1 import CommonV1ConfirmationEventId, CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DelegationId, CommonV1PrincipalId, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
+from .enums_v1 import EnumsV1ActorKind, EnumsV1Assurance, EnumsV1ConfirmationResponse
 
 class ConfirmationEventV1(ContractModel):
     """SoT §43.2a step 2: the approver's response through an authenticated channel. The approver's principal comes from authentication, never from text. ACCEPT leads to a fresh Trust evaluation, not to a grant. For MAKER_CHE... Source: confirmation-event.v1.json"""
@@ -22,6 +22,10 @@ class ConfirmationEventV1(ContractModel):
     response: EnumsV1ConfirmationResponse
     channel: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z')]
     at: CommonV1Timestamp
+    actor_kind: EnumsV1ActorKind | None = Field(default=None)
+    delegation_ref: CommonV1DelegationId | None = Field(default=None)
+    assurance: EnumsV1Assurance | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'assurance', 'delegation_ref'])
 
 
 ConfirmationEventV1.model_rebuild()

@@ -22,6 +22,8 @@ ROWS = {
     "Policy rule template · `evaluation_time`": ("EvaluationTime", "all"),
     "Confirmation request · `approver_requirement`": ("ApproverRequirement", "all"),
     "Confirmation event response": ("ConfirmationResponse", "all"),
+    "Delegation · `actor_kind`": ("ActorKind", "all"),
+    "Delegation · `assurance`": ("Assurance", "all"),
     "Confirmation request · terminal state on expiry": ("ConfirmationTerminalState", "all"),
     "Evidence item · `fact_status`": ("FactStatus", "all"),
     "Execution Receipt · `execution_state`": ("ExecutionState", "all"),

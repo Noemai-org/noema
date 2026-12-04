@@ -366,3 +366,12 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** Tightening within v1 (A698), before any producer of the member exists: nothing on `main` writes `step_params` yet, so no stored receipt can fall outside the bounds. The Controller of this PR is the first producer and keeps to them: `platform/ceilings` holds the two numbers and `ceilings_test.go` fails if they differ from the schema.
 - **Check (not in the schema).** Which params are bound, and that an identifier is masked or hashed before it is written, is `execution/controller` (`DiscloseParams`, `StepParamPolicy`), tested in `stepparams_test.go`; the composition builds the policy from the pack's outcome definitions (no definition binds a plan param today).
 - **Tests.** `tools/contracts/test_receipt_step_params.py`, `execution/controller/stepparams_test.go`, `platform/ceilings/ceilings_test.go`.
+
+## N3 delegation members (5 Dec 2026)
+
+CON-09 (plan v1.35, N3; OD-P-151; A828.1, A828.3). Three optional members, `actor_kind`, `delegation_ref` and `assurance`, are declared **in place** (no new major) on `decision-record.v2`, `decision-grant.v1`, `confirmation-event.v1` and the sealed `principal` of `intent-object.v3`. `enums.v1` gains `ActorKind` (`HUMAN`, `SERVICE`, `AGENT`) and `Assurance` (`UNSPECIFIED`, `SESSION`, `STEP_UP`); `common.v1` gains `DelegationId` (`dlg_` plus the id body of every other id). The state registry carries both lists (docs#277).
+
+- **Absent, never null.** A JSON `null` in a hashed or signed document changes its canonical form, so `null` is refused and an omitted member changes nothing: no existing hash, signature, golden or fixture moves (the carriers keep their required lists and stay closed). An absent `actor_kind` is never read as `HUMAN`.
+- **No behaviour.** Nothing sets or reads a member before Mode 2 (POC-FR-16) except N2's verification of `assurance` (TRU-15).
+- **Migration note.** Additive and optional, so no version bump: a reader of the old document ignores nothing it needs; a writer that does not set the members writes the old bytes. `common.v1.json` is hash-pinned in `tools/contracts/test_intent_object_v3.py`; the pin carries this edit and names it. The generated Go and Pydantic models and `tools/codegen/shape_refusals.json` are regenerated, not edited.
+- **Not in this pass.** The Session types in Go (five unrelated structs) and the kill switch event payload (no schema yet) follow with TRU-15 and EXE-12. CON-10 (`enums.v2`, `decision-record.v3`) must carry the members forward.

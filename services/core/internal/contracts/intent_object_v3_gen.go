@@ -32,13 +32,16 @@ func (t *IntentObjectV3Pack) UnmarshalJSON(b []byte) error {
 
 // IntentObjectV3Principal is generated from intent-object.v3.json#/properties/principal.
 type IntentObjectV3Principal struct {
-	PrincipalId   CommonV1PrincipalId `json:"principal_id"`
-	PrincipalType string              `json:"principal_type"`
-	AuthnRef      CommonV1SessionId   `json:"authn_ref"`
-	AssertedBy    string              `json:"asserted_by"`
+	PrincipalId   CommonV1PrincipalId   `json:"principal_id"`
+	PrincipalType string                `json:"principal_type"`
+	AuthnRef      CommonV1SessionId     `json:"authn_ref"`
+	AssertedBy    string                `json:"asserted_by"`
+	ActorKind     *EnumsV1ActorKind     `json:"actor_kind,omitempty"`
+	DelegationRef *CommonV1DelegationId `json:"delegation_ref,omitempty"`
+	Assurance     *EnumsV1Assurance     `json:"assurance,omitempty"`
 }
 
-var IntentObjectV3PrincipalShape = objectShape{name: "IntentObjectV3Principal", props: map[string]bool{"principal_id": true, "principal_type": true, "authn_ref": true, "asserted_by": true}, required: []string{"principal_id", "principal_type", "authn_ref", "asserted_by"}, nonNull: map[string]bool{"principal_id": true, "principal_type": true, "authn_ref": true, "asserted_by": true}, closed: true}
+var IntentObjectV3PrincipalShape = objectShape{name: "IntentObjectV3Principal", props: map[string]bool{"principal_id": true, "principal_type": true, "authn_ref": true, "asserted_by": true, "actor_kind": true, "delegation_ref": true, "assurance": true}, required: []string{"principal_id", "principal_type", "authn_ref", "asserted_by"}, nonNull: map[string]bool{"principal_id": true, "principal_type": true, "authn_ref": true, "asserted_by": true, "actor_kind": true, "delegation_ref": true, "assurance": true}, closed: true}
 
 func (t *IntentObjectV3Principal) UnmarshalJSON(b []byte) error {
 	raw, err := IntentObjectV3PrincipalShape.check(b)
