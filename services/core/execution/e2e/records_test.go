@@ -31,7 +31,7 @@ func (s *trustStandIn) IssueRecord(ctx context.Context, capability, caseID, acti
 		params[k] = v
 	}
 	return s.issue(ctx, capability, caseID, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: action, ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: action, ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
 // escalatedCase runs the escalate case and returns the case the record capabilities act on.
@@ -288,7 +288,7 @@ func TestAGrantForOneCaseCannotAttachEvidenceToAnother(t *testing.T) {
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
 	g, err := st.trust.issue(bg(t), bridge.CapRecordInvestigationEvidence, caseID, map[string]any{"case_id": "case_other", "payload": evidencePayload},
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

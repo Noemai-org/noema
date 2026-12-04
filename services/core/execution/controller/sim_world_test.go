@@ -147,7 +147,7 @@ func PlanParams() map[string]any {
 func (w *World) PlanFor() controller.PlanStep {
 	return controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true,
-		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+		KeyFields: controller.KeyFields{SubjectRef: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
 }
 
 // IssueGrant stands in for Trust: it signs a fresh grant for the plan. n makes the grant ID and nonce unique.
