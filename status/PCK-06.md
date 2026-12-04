@@ -1,6 +1,6 @@
 # Status · PCK-06 · control references on policy rules (Core Engineer 2)
 
-Updated 2026-12-04. All data is SYNTHETIC. State: red head (tests and fixtures for `policy-rule.v2` and `pack.v2`); green (the two schemas, regenerated models, README note) follows.
+Updated 2026-12-04. All data is SYNTHETIC. State: red head pushed (tests and fixtures); green built locally (the two schemas, regenerated models, INVENTORY rows, README note), pushed 20 minutes or more after the red.
 
 # Session 2026-12-04 23:30 WAT · PCK-06
 

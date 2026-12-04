@@ -9,6 +9,7 @@ Every schema in `contracts/schemas/` has exactly one row, and every row names an
 | `common.v1.json` | §43 | §32.3 | REQ-API-001 | Shared patterns: ID, hash, timestamp, signature, namespaced pack ID |
 | `enums.v1.json` | §43.8, §15.3 | §25, §23.4 | REQ-API-001, REQ-CAP-001 | Capability and policy value lists; C-2 adds the rest |
 | `pack.v1.json` | §15.5 | §20.4, §25 (REQ-AMB-003, §20.3) | REQ-API-001, REQ-AG-001, REQ-AMB-003 | The whole pack as data. Optional `understanding` block (ranking weights, floor, tolerances, proposable and material flags, locales, state-to-flag map; PERD values only, see `packs/fintech/understanding.md`) added for the model service; AGENT-15 migration note: an optional property, no existing pack changes meaning |
+| `pack.v2.json` | §15.5 | §20.4, §25 | REQ-API-001, REQ-AUD-003 | PCK-06 (N9): pack.v1 with policy rules at `policy-rule.v2`; `schema_version` is `2.x`. The old file is untouched |
 | `intent-node.v1.json` | §15.3 | §20.1, §20.4 | REQ-INT-005, REQ-AG-001 | Two nodes in the fintech pack (DEC-2026-10-16 C2); `disambiguation.matcher_ref` (optional, pack-folder-relative) names the recipient matcher's data file (REQ-AMB-003, D5) |
 | `trust-profile.v1.json` | §15.3 | §23.2 | REQ-TRU-001, REQ-TRU-002 | |
 | `outcome-definition.v1.json` | §15.3, §43.7 | §29 | REQ-VER-001, REQ-VER-002 | |
@@ -17,6 +18,7 @@ Every schema in `contracts/schemas/` has exactly one row, and every row names an
 | `recon-rule-set.v1.json` | §22 | §22.3 | REQ-RES-001, REQ-RES-005 | The pack's reconciliation rule set; from rule-set version 2 each compared pair and single-valued field declares `convergence_window_seconds` (A659) |
 | `evidence-source.v1.json` | §15.5, §43.5 | §21.4 | REQ-CTX-001, REQ-CTX-003 | |
 | `policy-rule.v1.json` | §15.3 | §23.4 | REQ-TRU-001 | |
+| `policy-rule.v2.json` | §15.3 | §23.4 | REQ-TRU-001, REQ-AUD-003 | PCK-06 (N9, OD-P-156): adds the optional `control_refs` (opaque tags; a reference, not a claim). The old file is untouched |
 | `policy-version.v1.json` | §15.3, INV-26 | §23.4 | REQ-TRU-001 | |
 | `clock.v1.json` | §15.3 | §23.5 | REQ-TRU-001 | SYNTHETIC until validated by counsel |
 | `sla-evaluated-payload.v1.json` | §15.3, §23.5 | §23.5, §32.2 (REQ-TRU-006) | REQ-TRU-006, REQ-AUD-001 | The payload of the `SLA_EVALUATED` Record event (A681, OD-P-116): clock, label, phase, times in Unix seconds, elapsed and remaining seconds, and the routing (priority, owner queue, raised, reroute). A new file, so no existing contract changes meaning (AGENT-15 migration note: additive). SYNTHETIC |
