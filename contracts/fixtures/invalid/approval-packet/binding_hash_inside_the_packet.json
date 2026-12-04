@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "confirmation_request_id": "cfr_2Q8",
+  "decision_id": "dec_9F1",
+  "action": {
+    "capability_id": "fin.refund_correction",
+    "summary": "Correct the amount of a refund the enterprise already made",
+    "target": "refund ending 2144"
+  },
+  "amount": {
+    "total": {
+      "amount_minor": 2000000,
+      "currency": "NGN"
+    },
+    "derivation": [
+      {
+        "label": "Refund recorded by the enterprise",
+        "part": {
+          "amount_minor": 2500000,
+          "currency": "NGN"
+        },
+        "evidence_ref": "evs_51A"
+      },
+      {
+        "label": "Amount the customer was charged",
+        "part": {
+          "amount_minor": 500000,
+          "currency": "NGN"
+        },
+        "evidence_ref": "evs_51B"
+      }
+    ]
+  },
+  "eligibility": {
+    "reason_code": "fin.reason.charge_differs_from_refund",
+    "evidence_set_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "policy": {
+    "policy_version": "fin.pol@3.2"
+  },
+  "safety": {
+    "slot_status": "RESERVED",
+    "connector_tier": "A",
+    "risk_signals": [
+      "new_payee",
+      "high_amount"
+    ],
+    "delegation": {
+      "actor_kind": "AGENT",
+      "delegation_id": "dlg_9K2"
+    }
+  },
+  "next_step": {
+    "on_approve": "The correction is sent once through the connector and the outcome is verified before it is reported.",
+    "on_decline": "Nothing is written and the case is escalated to a person."
+  },
+  "hashes": {
+    "intent_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "params_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+    "plan_hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "evidence_set_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "binding_hash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "expires_at": "2026-10-01T09:58:00Z"
+}
