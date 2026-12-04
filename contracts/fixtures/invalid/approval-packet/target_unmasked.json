@@ -9,7 +9,7 @@
     "summary": "Correct the amount of a refund the enterprise already made",
     "target": "account 0123456789"
   },
-  "amount": {
+  "value": {
     "total": {
       "amount_minor": 2000000,
       "currency": "NGN"

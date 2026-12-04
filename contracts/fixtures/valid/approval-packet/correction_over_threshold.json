@@ -9,23 +9,48 @@
     "summary": "Correct the amount of a refund the enterprise already made",
     "target": "refund ending 2144"
   },
-  "amount": {
-    "total": { "amount_minor": 2000000, "currency": "NGN" },
+  "value": {
+    "total": {
+      "amount_minor": 2000000,
+      "currency": "NGN"
+    },
     "derivation": [
-      { "label": "Refund recorded by the enterprise", "part": { "amount_minor": 2500000, "currency": "NGN" }, "evidence_ref": "evs_51A" },
-      { "label": "Amount the customer was charged", "part": { "amount_minor": 500000, "currency": "NGN" }, "evidence_ref": "evs_51B" }
+      {
+        "label": "Refund recorded by the enterprise",
+        "part": {
+          "amount_minor": 2500000,
+          "currency": "NGN"
+        },
+        "evidence_ref": "evs_51A"
+      },
+      {
+        "label": "Amount the customer was charged",
+        "part": {
+          "amount_minor": 500000,
+          "currency": "NGN"
+        },
+        "evidence_ref": "evs_51B"
+      }
     ]
   },
   "eligibility": {
     "reason_code": "fin.reason.charge_differs_from_refund",
     "evidence_set_hash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
-  "policy": { "policy_version": "fin.pol@3.2" },
+  "policy": {
+    "policy_version": "fin.pol@3.2"
+  },
   "safety": {
     "slot_status": "RESERVED",
     "connector_tier": "A",
-    "risk_signals": ["new_payee", "high_amount"],
-    "delegation": { "actor_kind": "AGENT", "delegation_id": "dlg_9K2" }
+    "risk_signals": [
+      "new_payee",
+      "high_amount"
+    ],
+    "delegation": {
+      "actor_kind": "AGENT",
+      "delegation_id": "dlg_9K2"
+    }
   },
   "next_step": {
     "on_approve": "The correction is sent once through the connector and the outcome is verified before it is reported.",

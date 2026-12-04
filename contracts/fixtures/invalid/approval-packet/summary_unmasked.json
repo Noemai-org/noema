@@ -9,7 +9,7 @@
     "summary": "Pay 0123456789",
     "target": "refund ending 2144"
   },
-  "amount": {
+  "value": {
     "total": {
       "amount_minor": 2000000,
       "currency": "NGN"
