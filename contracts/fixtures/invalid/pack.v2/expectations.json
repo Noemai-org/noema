@@ -1,0 +1,6 @@
+{
+  "version_one_document.json": "pattern",
+  "control_refs_empty.json": "minItems",
+  "control_ref_with_newline.json": "pattern",
+  "compliance_claim_member.json": "additionalProperties"
+}
