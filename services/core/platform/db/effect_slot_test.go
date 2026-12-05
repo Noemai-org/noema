@@ -48,11 +48,50 @@ type slotResult struct {
 	Result string // A888: RESERVED, VERIFY_BY_KEY, ALREADY_CORRECTED or REMEDY_SLOT_TAKEN
 }
 
+// reserve is what the spend transaction does (A888, Codex P2 on noema#1181): the grant exists for the decision, is spent in this very transaction, and the slot is reserved in it. The grant is
+// created here when the test has not made it; the call is refused when the transaction cannot spend it.
 func (w *slotWorld) reserve(t testing.TB, pool *pgxpool.Pool, slot, capability, logical, grant, decision string) (slotResult, error) {
 	t.Helper()
+	w.newGrant(t, w.tenantOf(pool), decision, grant)
+	return w.spendAndReserve(t, pool, true, slot, capability, logical, grant, decision)
+}
+
+func (w *slotWorld) tenantOf(pool *pgxpool.Pool) string {
+	if pool == w.execB {
+		return "ten_b"
+	}
+	return "ten_a"
+}
+
+// newGrant makes a grant for an existing decision when there is none yet (the grant is Trust's; the tests use the admin login to stand in for it).
+func (w *slotWorld) newGrant(t testing.TB, tenant, decision, grant string) {
+	t.Helper()
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
+		 SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1, 'correlation_id', 'cor_' || $1) || `+testpg.GrantBoundSQL+`, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa'
+		 FROM decision_record d WHERE d.tenant_id = $2 AND d.decision_id = $3
+		 ON CONFLICT DO NOTHING`, grant, tenant, decision); err != nil {
+		t.Fatalf("new grant %s: %v", grant, err)
+	}
+}
+
+// spendAndReserve runs the reservation in one transaction, with the spend of the grant before it when `spend` is true.
+func (w *slotWorld) spendAndReserve(t testing.TB, pool *pgxpool.Pool, spend bool, slot, capability, logical, grant, decision string) (slotResult, error) {
+	t.Helper()
 	var r slotResult
-	err := pool.QueryRow(ctx(t), `SELECT slot_epoch, state, taken, result FROM effect_slot_reserve($1, $2, $3, $4, $5)`, slot, capability, logical, grant, decision).Scan(&r.Epoch, &r.State, &r.Taken, &r.Result)
-	return r, err
+	tx, err := pool.Begin(ctx(t))
+	if err != nil {
+		return r, err
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if spend {
+		if _, err := tx.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_'||grant_id, 1, now() FROM decision_grant WHERE grant_id = $1`, grant); err != nil {
+			return r, err
+		}
+	}
+	if err := tx.QueryRow(ctx(t), `SELECT slot_epoch, state, taken, result FROM effect_slot_reserve($1, $2, $3, $4, $5)`, slot, capability, logical, grant, decision).Scan(&r.Epoch, &r.State, &r.Taken, &r.Result); err != nil {
+		return r, err
+	}
+	return r, tx.Commit(ctx(t))
 }
 
 func (w *slotWorld) advance(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, to string) error {
@@ -234,12 +273,46 @@ func TestEffectSlotReserveResultsFollowA888(t *testing.T) {
 		if err != nil || r.Result != c.same || r.Epoch != 1 || r.Taken {
 			t.Fatalf("%s: the same key must answer %s, got %+v %v", c.slot, c.same, r, err)
 		}
-		for _, other := range []struct{ cap, lk string }{{refCap, "lk_" + c.slot}, {revCap, "lk_other"}} {
-			r, err = w.reserve(t, w.execA, c.slot, other.cap, other.lk, "grt_3_"+c.slot, "dec_2")
+		for i, other := range []struct{ cap, lk string }{{refCap, "lk_" + c.slot}, {revCap, "lk_other"}} {
+			r, err = w.reserve(t, w.execA, c.slot, other.cap, other.lk, fmt.Sprintf("grt_3_%d_%s", i, c.slot), "dec_2")
 			if err != nil || r.Result != "REMEDY_SLOT_TAKEN" || !r.Taken || r.Epoch != 1 {
 				t.Fatalf("%s: any other key must answer REMEDY_SLOT_TAKEN, got %+v %v", c.slot, r, err)
 			}
 		}
+	}
+}
+
+// Codex P2 on noema#1181 (A888, INV-03, INV-37): a slot is reserved only in the spend transaction of a grant of an ALLOW decision of this tenant. A call with made-up grant and decision ids writes nothing,
+// so it cannot take a slot from the legitimate holder.
+func TestEffectSlotReserveNeedsAGrantSpentInThisTransaction(t *testing.T) {
+	w := newSlotWorld(t)
+	w.newGrant(t, "ten_a", "dec_1", "grt_ok")
+	w.newGrant(t, "ten_a", "dec_2", "grt_other")
+	w.newGrant(t, "ten_b", "dec_b1", "grt_b")
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_'||grant_id, 1, now() FROM decision_grant WHERE grant_id = 'grt_ok'`); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name            string
+		spend           bool
+		grant, decision string
+	}{
+		{"made-up grant and decision ids", false, "grt_nope", "dec_nope"},
+		{"a real decision, a made-up grant", true, "grt_nope", "dec_1"},
+		{"a grant nobody spent", false, "grt_other", "dec_2"},
+		{"a grant spent in an earlier transaction", false, "grt_ok", "dec_1"},
+		{"a grant of another decision", true, "grt_other", "dec_1"},
+		{"another tenant's grant and decision", true, "grt_b", "dec_b1"},
+	} {
+		_, err := w.spendAndReserve(t, w.execA, c.spend, "slot_1", revCap, "lk_forged", c.grant, c.decision)
+		wantCode(t, err, "23", c.name)
+	}
+	if n := w.rows(t, "slot_1"); n != 0 {
+		t.Fatalf("a refused reservation writes nothing: %d rows", n)
+	}
+	r, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_legit", "dec_1")
+	if err != nil || r != (slotResult{1, "RESERVED", false, "RESERVED"}) {
+		t.Fatalf("the legitimate holder is not blocked by the refused calls: %+v %v", r, err)
 	}
 }
 
@@ -457,12 +530,12 @@ func TestEffectSlotConcurrentHoldersGiveOneSlotPerOriginal(t *testing.T) {
 func TestEffectSlotKeyUsesTheConnectorContractCharacterSet(t *testing.T) {
 	w := newSlotWorld(t)
 	for _, ok := range []string{"slot_1", "a.b:c|d-e_F9", "S"} {
-		if _, err := w.reserve(t, w.execA, ok, revCap, "lk_"+ok, "grt_1", "dec_1"); err != nil {
+		if _, err := w.reserve(t, w.execA, ok, revCap, "lk_"+ok, "grt_"+ok, "dec_1"); err != nil {
 			t.Fatalf("a slot key the connector contract allows (%q) is refused: %v", ok, err)
 		}
 	}
 	for _, bad := range []string{"has space", "slash/key", "quote'key", "new\nline", "tilde~key", "é"} {
-		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_2", "dec_1")
+		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_bad", "dec_1")
 		wantCode(t, err, "23514", "a slot key outside the connector contract's character set: "+bad)
 	}
 }
