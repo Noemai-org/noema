@@ -197,3 +197,70 @@ func TestTruthShowsEventsNotYetVisibleAndTheClock(t *testing.T) {
 		t.Fatalf("the benchmark's view holds every event, visible or not: %v", tr)
 	}
 }
+
+// Codex P2 on noema#1199 (A894): a redelivery of an already known event ID changes nothing, even when it ties another event's effective time.
+func TestARedeliveryOfAKnownEventIDNeverRevertsAStatus(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	before := read(t, st)
+	same := EventIn{Ref: ref, EventID: "ev-tie", Kind: "STATUS", Status: "RECEIVED", EffectiveAt: start, VisibleAt: start}
+	if err := st.AddEvent(ctx, same); err != nil {
+		t.Fatal(err)
+	}
+	settled := read(t, st)
+	if settled.Facts["status"] != "RECEIVED" || settled.VersionToken == before.VersionToken {
+		t.Fatalf("%v %s", settled.Facts, settled.VersionToken)
+	}
+	again := EventIn{Ref: ref, EventID: "ev-" + ref + "-0", Kind: "STATUS", Status: "NOT_RECEIVED", EffectiveAt: start, VisibleAt: start}
+	if err := st.AddEvent(ctx, again); err != nil {
+		t.Fatal(err)
+	}
+	if s := read(t, st); s.Facts["status"] != "RECEIVED" || s.VersionToken != settled.VersionToken {
+		t.Fatalf("a redelivery changed the state: %v %s", s.Facts, s.VersionToken)
+	}
+}
+
+// Two different events at the same effective time are ordered by event ID, whatever the order they were delivered in (A894).
+func TestEqualTimesAreOrderedByEventIDNotByDelivery(t *testing.T) {
+	ctx := context.Background()
+	at := "2026-10-01T09:40:30Z"
+	a := EventIn{Ref: ref, EventID: "ev-a", Kind: "STATUS", Status: "NOT_RECEIVED", EffectiveAt: at, VisibleAt: start}
+	b := EventIn{Ref: ref, EventID: "ev-b", Kind: "STATUS", Status: "RECEIVED", EffectiveAt: at, VisibleAt: start}
+	var got []any
+	for _, order := range [][]EventIn{{a, b}, {b, a}} {
+		st := open(t)
+		for _, e := range order {
+			if err := st.AddEvent(ctx, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := st.Advance(ctx, 60); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, read(t, st).Facts["status"])
+	}
+	if got[0] != "RECEIVED" || got[1] != "RECEIVED" {
+		t.Fatalf("ties go to the greater event ID in either delivery order: %v", got)
+	}
+}
+
+// A894: every change of status moves the version.
+func TestEveryStatusChangeMovesTheVersion(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	seen := map[string]bool{read(t, st).VersionToken: true}
+	for i, status := range []string{"RECEIVED", "NOT_RECEIVED", "RECEIVED"} {
+		e := EventIn{Ref: ref, EventID: "ev-step-" + string(rune('a'+i)), Kind: "STATUS", Status: status, EffectiveAt: "2026-10-01T09:40:0" + string(rune('1'+i)) + "Z", VisibleAt: start}
+		if err := st.AddEvent(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Advance(ctx, 10); err != nil {
+			t.Fatal(err)
+		}
+		s := read(t, st)
+		if s.Facts["status"] != status || seen[s.VersionToken] {
+			t.Fatalf("step %d: %v %s", i, s.Facts, s.VersionToken)
+		}
+		seen[s.VersionToken] = true
+	}
+}
