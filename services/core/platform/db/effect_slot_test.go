@@ -1,0 +1,548 @@
+package db_test
+
+import (
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+)
+
+// EXE-14 (REQ-EXE-009; INV-31, INV-37, AGENT-08; A851: UNIQUE (tenant_id, slot_key, slot_epoch)). SYNTHETIC data only.
+//
+// The effect slot is the place where one logical write per original (a failed debit, a charge) is decided before any dispatch. capability_id and logical_key are attributes of the slot and never part of its
+// key, so a reverse and a refund of one original meet in the same slot. A retry of the same logical write keeps its slot under a new grant; any other holder is refused. A slot is released, and its epoch
+// advances, only on authoritative absence and a new Trust decision. The tests run as the tenant's own Execution login, through the functions that are the only write path.
+
+type slotWorld struct {
+	admin *pgxpool.Pool
+	execA *pgxpool.Pool
+	execB *pgxpool.Pool
+	outA  *pgxpool.Pool // the tenant's Outcome login: the only writer of a finding (A888)
+}
+
+func newSlotWorld(t *testing.T) *slotWorld {
+	t.Helper()
+	admin, dsn := migratedDSN(t)
+	for _, q := range []string{
+		`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`,
+		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		 SELECT d, tn, ('{"decision_id":"'||d||'","tenant_id":"'||tn||'","outcome":"ALLOW","sig":{"key_id":"k1","value":"aa"}}')::jsonb || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa'
+		 FROM (VALUES ('dec_1','ten_a'), ('dec_2','ten_a'), ('dec_3','ten_a'), ('dec_b1','ten_b')) AS v(d, tn)`,
+		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		 VALUES ('dec_rej', 'ten_a', '{"decision_id":"dec_rej","tenant_id":"ten_a","outcome":"REJECT","sig":{"key_id":"k1","value":"aa"}}'::jsonb || ` + testpg.BoundFieldsSQL + `, 'REJECT', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`,
+	} {
+		if _, err := admin.Exec(ctx(t), q); err != nil {
+			t.Fatalf("seed: %v", err)
+		}
+	}
+	return &slotWorld{admin: admin, execA: testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_a"), execB: testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_b"), outA: testpg.TenantLogin(t, admin, dsn, "outcome_rw", "ten_a")}
+}
+
+type slotResult struct {
+	Epoch  int
+	State  string
+	Taken  bool
+	Result string // A888: RESERVED, VERIFY_BY_KEY, ALREADY_CORRECTED or REMEDY_SLOT_TAKEN
+}
+
+func (w *slotWorld) reserve(t testing.TB, pool *pgxpool.Pool, slot, capability, logical, grant, decision string) (slotResult, error) {
+	t.Helper()
+	var r slotResult
+	err := pool.QueryRow(ctx(t), `SELECT slot_epoch, state, taken, result FROM effect_slot_reserve($1, $2, $3, $4, $5)`, slot, capability, logical, grant, decision).Scan(&r.Epoch, &r.State, &r.Taken, &r.Result)
+	return r, err
+}
+
+func (w *slotWorld) advance(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, to string) error {
+	_, err := pool.Exec(ctx(t), `SELECT effect_slot_advance($1, $2, $3)`, slot, epoch, to)
+	return err
+}
+
+// finding records the Outcome finding (a find_effect answer of ABSENT_AUTHORITATIVE, with its as_of) as the tenant's Outcome login. Execution has no way to write one (A888).
+func (w *slotWorld) finding(pool *pgxpool.Pool, t testing.TB, id, slot string, epoch int) error {
+	_, err := pool.Exec(ctx(t), `SELECT effect_slot_record_finding($1, $2, $3, now(), 'read_' || $1)`, id, slot, epoch)
+	return err
+}
+
+// newDecision records a new ALLOW decision and a grant for it, after whatever happened before (created_at is the database's own clock).
+func (w *slotWorld) newDecision(t testing.TB, decision, grant string) {
+	t.Helper()
+	for _, q := range []string{
+		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
+		 VALUES ('` + decision + `', 'ten_a', ('{"decision_id":"` + decision + `","tenant_id":"ten_a","outcome":"ALLOW","sig":{"key_id":"k1","value":"aa"}}')::jsonb || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`,
+		`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
+		 VALUES ('` + grant + `', 'ten_a', '` + decision + `', 'n_` + grant + `', jsonb_build_object('decision_id', '` + decision + `', 'tenant_id', 'ten_a', 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || '` + grant + `', 'correlation_id', 'cor_' || '` + grant + `') || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`,
+	} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatalf("new decision %s: %v", decision, err)
+		}
+	}
+}
+
+// release is what the spend transaction of a NEW grant does (A888): spend the grant (one grant_spend row, then the status change, as E8 does) and release the slot in the same transaction,
+// citing the finding. Execution never frees a slot on its own decision.
+func (w *slotWorld) release(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, grant, decision, finding string) error {
+	t.Helper()
+	tx, err := pool.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := tx.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_'||grant_id, 1, now() FROM decision_grant WHERE grant_id = $1`, grant); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx(t), `UPDATE decision_grant SET status = 'SPENT' WHERE grant_id = $1`, grant); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx(t), `SELECT effect_slot_release($1, $2, $3, $4, $5)`, slot, epoch, grant, decision, finding); err != nil {
+		return err
+	}
+	return tx.Commit(ctx(t))
+}
+
+// released is the whole legitimate path: a finding by Outcome, then a new decision and grant, then the release inside the spend transaction.
+func (w *slotWorld) released(t testing.TB, slot string, epoch int, finding, decision, grant string) {
+	t.Helper()
+	if err := w.finding(w.outA, t, finding, slot, epoch); err != nil {
+		t.Fatalf("finding %s: %v", finding, err)
+	}
+	w.newDecision(t, decision, grant)
+	if err := w.release(w.execA, t, slot, epoch, grant, decision, finding); err != nil {
+		t.Fatalf("release on %s: %v", finding, err)
+	}
+}
+
+func (w *slotWorld) rows(t testing.TB, slot string) int {
+	t.Helper()
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM effect_slot WHERE slot_key = $1`, slot).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+const (
+	revCap = "fin.cap.reverse_failed_debit"
+	refCap = "fin.cap.refund_unmatched_charge"
+)
+
+// REQ-EXE-009, A851: the key is exactly (tenant_id, slot_key, slot_epoch); a second row with the same key is refused by the database, whatever the writer does.
+func TestEffectSlotKeyIsExactlyTenantSlotKeyAndEpoch(t *testing.T) {
+	w := newSlotWorld(t)
+	var def string
+	if err := w.admin.QueryRow(ctx(t), `SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c WHERE c.conrelid = 'effect_slot'::regclass AND c.contype = 'u'`).Scan(&def); err != nil {
+		t.Fatalf("the unique constraint: %v", err)
+	}
+	if def != "UNIQUE (tenant_id, slot_key, slot_epoch)" {
+		t.Fatalf("A851: the key is exactly (tenant_id, slot_key, slot_epoch), got %q", def)
+	}
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.admin.Exec(ctx(t), `INSERT INTO effect_slot (tenant_id, slot_key, slot_epoch, capability_id, logical_key, state, last_grant_id, holder_decision_id) VALUES ('ten_a', 'slot_1', 1, $1, 'lk_other', 'RESERVED', 'grt_9', 'dec_9')`, refCap)
+	wantCode(t, err, "23505", "a second row with the same key")
+}
+
+// REQ-EXE-009, INV-31: the first holder reserves; a retry of the same logical write keeps its slot under a new grant; any other holder, including another capability on the same original, is refused.
+func TestEffectSlotHolderRules(t *testing.T) {
+	w := newSlotWorld(t)
+	r, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1")
+	if err != nil || r != (slotResult{1, "RESERVED", false, "RESERVED"}) {
+		t.Fatalf("first reservation: %+v %v", r, err)
+	}
+	r, err = w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_2", "dec_2")
+	if err != nil || r != (slotResult{1, "RESERVED", false, "RESERVED"}) {
+		t.Fatalf("a retry of the same logical write keeps its slot under a new grant: %+v %v", r, err)
+	}
+	var last string
+	if err := w.admin.QueryRow(ctx(t), `SELECT last_grant_id FROM effect_slot WHERE slot_key = 'slot_1'`).Scan(&last); err != nil || last != "grt_2" {
+		t.Fatalf("the slot records the new grant: %q %v", last, err)
+	}
+	r, err = w.reserve(t, w.execA, "slot_1", refCap, "lk_1", "grt_3", "dec_2")
+	if err != nil || !r.Taken || r.Epoch != 1 {
+		t.Fatalf("another capability on the same original is refused (REMEDY_SLOT_TAKEN): %+v %v", r, err)
+	}
+	r, err = w.reserve(t, w.execA, "slot_1", revCap, "lk_other", "grt_4", "dec_2")
+	if err != nil || !r.Taken {
+		t.Fatalf("another logical write of the same capability is refused: %+v %v", r, err)
+	}
+	if n := w.rows(t, "slot_1"); n != 1 {
+		t.Fatalf("AC2: no path reserves two slots for one original: %d rows", n)
+	}
+}
+
+// REQ-EXE-009: the slot states and the arrows between them. An unknown outcome keeps the slot held.
+func TestEffectSlotStateGraph(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.advance(w.execA, t, "slot_1", 1, "APPLIED"), "23", "RESERVED to APPLIED skips DISPATCHED")
+	for _, to := range []string{"DISPATCHED", "UNKNOWN", "APPLIED"} {
+		if err := w.advance(w.execA, t, "slot_1", 1, to); err != nil {
+			t.Fatalf("advance to %s: %v", to, err)
+		}
+	}
+	for _, to := range []string{"RESERVED", "DISPATCHED", "UNKNOWN", "RELEASED"} {
+		wantCode(t, w.advance(w.execA, t, "slot_1", 1, to), "23", "APPLIED is final: to "+to)
+	}
+	if _, err := w.reserve(t, w.execA, "slot_2", revCap, "lk_2", "grt_5", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.advance(w.execA, t, "slot_2", 1, "DISPATCHED"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.advance(w.execA, t, "slot_2", 1, "UNKNOWN"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := w.reserve(t, w.execA, "slot_2", refCap, "lk_3", "grt_6", "dec_2")
+	if err != nil || !r.Taken || r.State != "UNKNOWN" || r.Result != "REMEDY_SLOT_TAKEN" {
+		t.Fatalf("INV-37: an unknown outcome keeps the slot held: %+v %v", r, err)
+	}
+	wantCode(t, w.advance(w.execA, t, "slot_2", 1, "RELEASED"), "23", "advance never releases: only the release function does, with its evidence")
+	if _, err := w.reserve(t, w.execA, "slot_3", revCap, "lk_4", "grt_7", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.advance(w.execA, t, "slot_3", 1, "RELEASED"), "23", "A888: a slot that was never dispatched has nothing to release on")
+}
+
+// A888: what a reserve answers when the slot is already held. The same key (capability and logical key) on a slot that was dispatched or whose outcome is unknown is told to verify by key and not to send;
+// on an applied slot, ALREADY_CORRECTED; any other key, REMEDY_SLOT_TAKEN. A retry on a slot that was only reserved keeps it.
+func TestEffectSlotReserveResultsFollowA888(t *testing.T) {
+	w := newSlotWorld(t)
+	for _, c := range []struct {
+		slot string
+		path []string
+		same string
+	}{
+		{"slot_r", nil, "RESERVED"},
+		{"slot_d", []string{"DISPATCHED"}, "VERIFY_BY_KEY"},
+		{"slot_u", []string{"DISPATCHED", "UNKNOWN"}, "VERIFY_BY_KEY"},
+		{"slot_a", []string{"DISPATCHED", "APPLIED"}, "ALREADY_CORRECTED"},
+	} {
+		if _, err := w.reserve(t, w.execA, c.slot, revCap, "lk_"+c.slot, "grt_"+c.slot, "dec_1"); err != nil {
+			t.Fatal(err)
+		}
+		for _, to := range c.path {
+			if err := w.advance(w.execA, t, c.slot, 1, to); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r, err := w.reserve(t, w.execA, c.slot, revCap, "lk_"+c.slot, "grt_2_"+c.slot, "dec_2")
+		if err != nil || r.Result != c.same || r.Epoch != 1 || r.Taken {
+			t.Fatalf("%s: the same key must answer %s, got %+v %v", c.slot, c.same, r, err)
+		}
+		for _, other := range []struct{ cap, lk string }{{refCap, "lk_" + c.slot}, {revCap, "lk_other"}} {
+			r, err = w.reserve(t, w.execA, c.slot, other.cap, other.lk, "grt_3_"+c.slot, "dec_2")
+			if err != nil || r.Result != "REMEDY_SLOT_TAKEN" || !r.Taken || r.Epoch != 1 {
+				t.Fatalf("%s: any other key must answer REMEDY_SLOT_TAKEN, got %+v %v", c.slot, r, err)
+			}
+		}
+	}
+}
+
+// A888, REQ-EXE-009, INV-37, AGENT-08: the slot is released in one place only, the spend transaction of a NEW grant, on a decision newer than an Outcome finding that cites the slot. Nothing else frees it.
+func TestEffectSlotReleaseNeedsANewGrantSpentInTheSameTransactionAfterAFinding(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	w.newDecision(t, "dec_old", "grt_old") // before the finding
+	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
+		t.Fatalf("Outcome records the finding: %v", err)
+	}
+	w.newDecision(t, "dec_new", "grt_new")
+	w.newDecision(t, "dec_new2", "grt_new2")
+
+	// called outside a spend transaction: refused (the grant is not spent in this transaction)
+	_, err := w.execA.Exec(ctx(t), `SELECT effect_slot_release('slot_1', 1, 'grt_new', 'dec_new', 'fnd_1')`)
+	wantCode(t, err, "23", "a release outside the grant's spend transaction")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_old", "dec_old", "fnd_1"), "23", "a decision no newer than the finding")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_1", "fnd_1"), "23", "the holder's own decision, and a grant that is not its decision's")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_rej", "fnd_1"), "23", "a decision that is not ALLOW")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_b1", "fnd_1"), "23", "another tenant's decision")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_nope", "fnd_1"), "23", "an unknown decision")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_new", "fnd_nope"), "23", "an unknown finding")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_new2", "dec_new", "fnd_1"), "23", "a grant that belongs to another decision")
+	if n := w.rows(t, "slot_1"); n != 1 || w.state(t, "slot_1", 1) != "UNKNOWN" {
+		t.Fatalf("a refused release writes nothing: %d rows, %s", n, w.state(t, "slot_1", 1))
+	}
+	if err := w.release(w.execA, t, "slot_1", 1, "grt_new", "dec_new", "fnd_1"); err != nil {
+		t.Fatalf("release in the spend transaction of a new grant on a decision newer than the finding: %v", err)
+	}
+	r, err := w.reserve(t, w.execA, "slot_1", refCap, "lk_9", "grt_7", "dec_new")
+	if err != nil || r != (slotResult{2, "RESERVED", false, "RESERVED"}) {
+		t.Fatalf("after a release the epoch advances and any holder may reserve it: %+v %v", r, err)
+	}
+	if n := w.rows(t, "slot_1"); n != 2 {
+		t.Fatalf("the released epoch stays as history: %d rows", n)
+	}
+}
+
+// Codex P2 on noema#1181 (A888): a DISPATCHED slot whose write was never answered may be released on a finding, as an UNKNOWN one may; a RESERVED one (never dispatched) has nothing to release on.
+func TestEffectSlotDispatchedIsReleasableOnAFindingAndReservedIsNot(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_d", revCap, "lk_d", "grt_d", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.advance(w.execA, t, "slot_d", 1, "DISPATCHED"); err != nil {
+		t.Fatal(err)
+	}
+	w.released(t, "slot_d", 1, "fnd_d", "dec_d2", "grt_d2")
+	if st := w.state(t, "slot_d", 1); st != "RELEASED" {
+		t.Fatalf("a dispatched slot with a finding is released: %s", st)
+	}
+	if _, err := w.reserve(t, w.execA, "slot_r", revCap, "lk_r", "grt_r", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.finding(w.outA, t, "fnd_r", "slot_r", 1), "23", "a finding on a slot that was never dispatched has nothing to rest on")
+	w.newDecision(t, "dec_r2", "grt_r2")
+	wantCode(t, w.release(w.execA, t, "slot_r", 1, "grt_r2", "dec_r2", "fnd_d"), "23", "another slot's finding releases nothing")
+	if st := w.state(t, "slot_r", 1); st != "RESERVED" {
+		t.Fatalf("a reserved slot stays reserved: %s", st)
+	}
+}
+
+// A888: a finding is Outcome's alone, and it is evidence, never a free instant. Execution cannot write one; a finding on a slot that is not held, from the future, or with no read reference is refused.
+func TestEffectSlotFindingIsWrittenByOutcomeOnly(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	wantCode(t, w.finding(w.execA, t, "fnd_x", "slot_1", 1), "42", "execution writes a finding")
+	_, err := w.outA.Exec(ctx(t), `SELECT effect_slot_record_finding('fnd_f', 'slot_1', 1, now() + interval '1 hour', 'read_f')`)
+	wantCode(t, err, "23", "a finding from the future")
+	_, err = w.outA.Exec(ctx(t), `SELECT effect_slot_record_finding('fnd_p', 'slot_1', 1, now() - interval '1 day', 'read_p')`)
+	wantCode(t, err, "23", "a finding from before the last dispatch")
+	_, err = w.outA.Exec(ctx(t), `SELECT effect_slot_record_finding('fnd_e', 'slot_1', 1, now(), '')`)
+	wantCode(t, err, "23", "a finding with no read reference")
+	wantCode(t, w.finding(w.outA, t, "fnd_n", "slot_nope", 1), "23", "a finding on a slot that does not exist")
+	if n := w.countFindings(t); n != 0 {
+		t.Fatalf("a refused finding writes nothing: %d rows", n)
+	}
+	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`UPDATE effect_slot_finding SET read_ref = 'x'`, `DELETE FROM effect_slot_finding`} {
+		_, err := w.admin.Exec(ctx(t), stmt)
+		wantCode(t, err, "23", "findings are insert-only: "+stmt)
+	}
+}
+
+// REQ-EXE-009: an APPLIED slot is never released, whatever the finding says.
+func TestEffectSlotAppliedIsNeverReleased(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"DISPATCHED", "APPLIED"} {
+		if err := w.advance(w.execA, t, "slot_1", 1, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantCode(t, w.finding(w.outA, t, "fnd_a", "slot_1", 1), "23", "an applied write has no absence to find")
+	w.newDecision(t, "dec_a2", "grt_a2")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_a2", "dec_a2", "fnd_a"), "23", "an applied slot is never released")
+	if st := w.state(t, "slot_1", 1); st != "APPLIED" {
+		t.Fatalf("the slot stays applied: %s", st)
+	}
+}
+
+// INV-12, REQ-SEC-004: the tenant comes from the login, never from an argument; tenants do not see or block each other.
+func TestEffectSlotIsTenantScoped(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	r, err := w.reserve(t, w.execB, "slot_1", refCap, "lk_b", "grt_b1", "dec_b1")
+	if err != nil || r != (slotResult{1, "RESERVED", false, "RESERVED"}) {
+		t.Fatalf("another tenant's same slot key is a different slot: %+v %v", r, err)
+	}
+	var n int
+	if err := w.execB.QueryRow(ctx(t), `SELECT count(*) FROM effect_slot`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("a login reads only its own tenant's slots: %d %v", n, err)
+	}
+}
+
+// REQ-EXE-009 (Security): no direct write path. Execution holds SELECT only; the functions are the writers; a row is never deleted or truncated and its key and attributes never change.
+func TestEffectSlotHasNoDirectWritePath(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO effect_slot (tenant_id, slot_key, slot_epoch, capability_id, logical_key, state, last_grant_id, holder_decision_id) VALUES ('ten_a', 'slot_9', 1, 'c', 'l', 'RESERVED', 'g', 'd')`,
+		`UPDATE effect_slot SET state = 'APPLIED'`,
+		`DELETE FROM effect_slot`,
+	} {
+		wantCode(t, w.execA.QueryRow(ctx(t), stmt).Scan(), "42", "execution_rw direct write: "+stmt)
+	}
+	for _, role := range []string{"trust_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_read"} {
+		wantCode(t, try(t, w.admin, role, `SELECT 1 FROM effect_slot`), "42", role+" reads the slot table")
+	}
+	for _, stmt := range []string{
+		`UPDATE effect_slot SET capability_id = 'fin.cap.other'`,
+		`UPDATE effect_slot SET logical_key = 'other'`,
+		`UPDATE effect_slot SET slot_key = 'other'`,
+		`DELETE FROM effect_slot`,
+		`TRUNCATE effect_slot`,
+	} {
+		_, err := w.admin.Exec(ctx(t), stmt)
+		wantCode(t, err, "23", "even the owner cannot: "+stmt)
+	}
+}
+
+// REQ-EXE-009 acceptance 1 (property test, red first): concurrent requests on one original, in any interleaving, end with exactly one slot row and one holder. 24 slot keys, 8 distinct logical writers
+// each (two capabilities), all released at once; and the same logical write retried concurrently under distinct grants keeps one row.
+func TestEffectSlotConcurrentHoldersGiveOneSlotPerOriginal(t *testing.T) {
+	w := newSlotWorld(t)
+	const keys, writers = 24, 8
+	var wg sync.WaitGroup
+	winners := make([]int, keys)
+	var mu sync.Mutex
+	start := make(chan struct{})
+	for k := 0; k < keys; k++ {
+		for i := 0; i < writers; i++ {
+			wg.Add(1)
+			go func(k, i int) {
+				defer wg.Done()
+				<-start
+				capID := revCap
+				if i%2 == 1 {
+					capID = refCap
+				}
+				r, err := w.reserve(t, w.execA, fmt.Sprintf("orig_%02d", k), capID, fmt.Sprintf("lk_%d", i), fmt.Sprintf("grt_%d_%d", k, i), "dec_1")
+				if err != nil {
+					t.Errorf("reserve: %v", err)
+					return
+				}
+				if !r.Taken {
+					mu.Lock()
+					winners[k]++
+					mu.Unlock()
+				}
+			}(k, i)
+		}
+	}
+	close(start)
+	wg.Wait()
+	for k := 0; k < keys; k++ {
+		if winners[k] != 1 {
+			t.Fatalf("original %d: %d holders won, want exactly one", k, winners[k])
+		}
+		if n := w.rows(t, fmt.Sprintf("orig_%02d", k)); n != 1 {
+			t.Fatalf("original %d: %d slot rows, want exactly one", k, n)
+		}
+	}
+	wg = sync.WaitGroup{}
+	start = make(chan struct{})
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			r, err := w.reserve(t, w.execA, "retry_1", revCap, "lk_same", fmt.Sprintf("grt_r%d", i), "dec_1")
+			if err != nil || r.Taken || r.Epoch != 1 {
+				t.Errorf("a concurrent retry of the same logical write: %+v %v", r, err)
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	if n := w.rows(t, "retry_1"); n != 1 {
+		t.Fatalf("one logical write, one row: %d", n)
+	}
+}
+
+// REQ-EXE-009, REQ-CAP-007, INV-37 (CON-11): the slot key is the key the connector contract carries in `apply`, so the table accepts exactly the characters that contract allows
+// (`^[A-Za-z0-9_.:|-]{1,200}$`). A key the connector would refuse must never hold a slot, or the slot could be reserved and never dispatched. The check is target-neutral: no connector, no vertical term.
+func TestEffectSlotKeyUsesTheConnectorContractCharacterSet(t *testing.T) {
+	w := newSlotWorld(t)
+	for _, ok := range []string{"slot_1", "a.b:c|d-e_F9", "S"} {
+		if _, err := w.reserve(t, w.execA, ok, revCap, "lk_"+ok, "grt_1", "dec_1"); err != nil {
+			t.Fatalf("a slot key the connector contract allows (%q) is refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"has space", "slash/key", "quote'key", "new\nline", "tilde~key", "é"} {
+		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_2", "dec_1")
+		wantCode(t, err, "23514", "a slot key outside the connector contract's character set: "+bad)
+	}
+}
+
+// slotInUnknown is a slot whose write has an unknown outcome: the state in which a release is considered.
+func slotInUnknown(t *testing.T, w *slotWorld, slot string) {
+	t.Helper()
+	if _, err := w.reserve(t, w.execA, slot, revCap, "lk_"+slot, "grt_"+slot, "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"DISPATCHED", "UNKNOWN"} {
+		if err := w.advance(w.execA, t, slot, 1, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// SR and Codex findings on noema#1181 (REQ-EXE-009, INV-37): a repeat release never overwrites the evidence of the first. The first release's decision, grant and finding stay; the second is refused,
+// and the stored evidence cannot be changed by a direct update either.
+func TestEffectSlotRepeatReleaseNeverOverwritesEvidence(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	w.released(t, "slot_1", 1, "fnd_1", "dec_n1", "grt_n1")
+	type ev struct{ dec, grant, finding string }
+	read := func() ev {
+		var e ev
+		if err := w.admin.QueryRow(ctx(t), `SELECT released_by_decision_id, released_by_grant_id, release_finding_id FROM effect_slot WHERE slot_key = 'slot_1' AND slot_epoch = 1`).Scan(&e.dec, &e.grant, &e.finding); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	first := read()
+	if first != (ev{"dec_n1", "grt_n1", "fnd_1"}) {
+		t.Fatalf("the evidence stored with the release: %+v", first)
+	}
+	wantCode(t, w.finding(w.outA, t, "fnd_2", "slot_1", 1), "23", "a released slot takes no further finding")
+	w.newDecision(t, "dec_n2", "grt_n2")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_n2", "dec_n2", "fnd_1"), "23", "a repeat release")
+	for _, stmt := range []string{
+		`UPDATE effect_slot SET released_by_decision_id = 'dec_n2' WHERE slot_key = 'slot_1' AND slot_epoch = 1`,
+		`UPDATE effect_slot SET release_finding_id = 'fnd_2' WHERE slot_key = 'slot_1' AND slot_epoch = 1`,
+		`UPDATE effect_slot SET released_by_grant_id = 'grt_n2' WHERE slot_key = 'slot_1' AND slot_epoch = 1`,
+	} {
+		if _, err := w.admin.Exec(ctx(t), stmt); err == nil {
+			t.Fatalf("the evidence of a released slot is changed by a direct update: %s", stmt)
+		}
+	}
+	if got := read(); got != first {
+		t.Fatalf("a repeat release overwrote the evidence: %+v, was %+v", got, first)
+	}
+}
+
+// Codex P1 on noema#1181 (A888, INV-37): a release carries its own evidence. A slot cannot be RELEASED without the decision, the grant and the finding that freed it, and a released slot
+// whose evidence is missing is refused by the table itself, not only by the function.
+func TestEffectSlotReleasedWithoutEvidenceIsRefusedByTheTable(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	_, err := w.admin.Exec(ctx(t), `UPDATE effect_slot SET state = 'RELEASED' WHERE slot_key = 'slot_1' AND slot_epoch = 1`)
+	wantCode(t, err, "23", "released with no evidence")
+	_, err = w.admin.Exec(ctx(t), `UPDATE effect_slot SET state = 'RELEASED', released_by_decision_id = 'dec_2', released_by_grant_id = 'grt_x' WHERE slot_key = 'slot_1' AND slot_epoch = 1`)
+	wantCode(t, err, "23", "released with no finding")
+	if st := w.state(t, "slot_1", 1); st != "UNKNOWN" {
+		t.Fatalf("the slot stays held: %s", st)
+	}
+}
+
+func (w *slotWorld) state(t testing.TB, slot string, epoch int) string {
+	t.Helper()
+	var st string
+	if err := w.admin.QueryRow(ctx(t), `SELECT state FROM effect_slot WHERE slot_key = $1 AND slot_epoch = $2`, slot, epoch).Scan(&st); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+func (w *slotWorld) countFindings(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM effect_slot_finding`).Scan(&n); err != nil {
+		t.Fatalf("effect_slot_finding: %v", err)
+	}
+	return n
+}
