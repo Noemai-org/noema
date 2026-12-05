@@ -37,3 +37,9 @@ State: PR open; see the session section below.
 
 # Session 2026-12-05 WAT (second) · PCK-07 · IL
 - Codex P1 on noema#1185: the first 2026-12-05 commit replaced the 2026-11-23 session note. The earlier sections are restored above, unchanged; session notes are appended, never replaced (AGENTS.md section 9).
+
+# Session 2026-12-05 WAT (third) · PCK-07 · IL (A877, N10, N11)
+- Blocking is a switch (`"blocking": false` in `neutrality_guard.json`), not a date; the PR that fixes the last finding turns it on.
+- N10: `cmd/grantdrill` takes its identifiers from an embedded neutral SYNTHETIC fixture. N11: five domain examples in comments reworded.
+- Left: 12 findings (11 forbidden imports, 1 classification set in `execution/bridge`), other N-fixes.
+- The 2026-11-23 session record was already restored.

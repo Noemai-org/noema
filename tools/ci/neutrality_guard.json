@@ -1,5 +1,5 @@
 {
-  "blocking_from": "2026-12-08",
+  "blocking": false,
   "go_roots": ["services/core"],
   "py_roots": ["services/model"],
   "schema_roots": ["contracts/schemas"],

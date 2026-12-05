@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Neutrality guards that test behaviour (PCK-07; REQ-TST-011; INV-14; A850, A860). Report-only first, blocking from a date in the config.
+"""Neutrality guards that test behaviour (PCK-07; REQ-TST-011; INV-14; A850, A860). Report-only first, blocking by a switch in the config.
 
 INV-14: neither deployable, nor the contracts, nor the migrations may hold a domain enum, a pack-id literal or a classification set; domain connectors are reached through generic ports; packs are data.
 The guard keeps NO list of domain words. Its vocabulary is read from the packs of the tree it scans (every pack id and every namespaced identifier a pack file holds), so a pack with other names is
@@ -11,14 +11,13 @@ guarded the same way, and a word that no pack uses is never a finding. A finding
   forbidden_import    a Go file outside the composition and the connector layer imports a connector-layer package (the layer and its allowed importers are in the config)
   pack_code           an executable file inside `packs/` (packs are data; `packs/tests` holds their tests)
 
-Comments, docstrings, tests, `testdata` and generated files are not code. The mode is a date in the config (`blocking_from`): before it the guard prints and exits 0, from it a finding exits 1. Moving that
-date is a data change, not a code edit. The zero-diff check (a pack-only change shows no diff under `services/`) is `core_frozen_diff.py` (TST-07), not this file.
+Comments, docstrings, tests, `testdata` and generated files are not code. The mode is a switch in the config (`blocking`, A877): false prints and exits 0, true makes a finding exit 1. The pull request that fixes
+the last finding turns it on; no date does. The zero-diff check (a pack-only change shows no diff under `services/`) is `core_frozen_diff.py` (TST-07), not this file.
 
-Usage: neutrality_guard.py [--root DIR] [--config FILE] [--today YYYY-MM-DD]
+Usage: neutrality_guard.py [--root DIR] [--config FILE]
 """
 import argparse
 import ast
-import datetime
 import json
 import re
 import sys
@@ -243,24 +242,25 @@ def scan(root: Path, config: dict) -> list:
     return sorted(findings, key=lambda f: (f.kind, f.path, f.line))
 
 
-def mode(today: datetime.date, config: dict) -> str:
-    return "blocking" if today >= datetime.date.fromisoformat(config["blocking_from"]) else "report-only"
+def mode(config: dict) -> str:
+    switch = config.get("blocking")
+    if not isinstance(switch, bool):
+        raise ValueError("the config's `blocking` must be true or false")
+    return "blocking" if switch else "report-only"
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     ap.add_argument("--config", type=Path)
-    ap.add_argument("--today")
     args = ap.parse_args(argv)
     config = json.loads((args.config or args.root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
-    today = datetime.date.fromisoformat(args.today) if args.today else datetime.datetime.now(datetime.timezone.utc).date()
-    m = mode(today, config)
+    m = mode(config)
     found = scan(args.root, config)
     counts = {}
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
-    print(f"neutrality-guard: mode {m} (blocking from {config['blocking_from']}); {len(found)} findings {json.dumps(counts, sort_keys=True)}")
+    print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
     for f in found:
         print(f"  {f.kind}: {f.path}:{f.line}: {f.detail}")
     if found and m == "blocking":

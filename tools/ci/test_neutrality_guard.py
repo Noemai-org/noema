@@ -1,7 +1,6 @@
 """The neutrality guards test behaviour, not word lists (PCK-07; REQ-TST-011; INV-14; A850, A860). Each test builds a small tree with a synthetic pack and a synthetic core and shows what the guard
 does with it. The vocabulary is read from the packs of the tree under test (nothing is typed into the guard), so a pack with other names is guarded the same way.
 Usage: python3 -I tools/ci/test_neutrality_guard.py"""
-import datetime
 import json
 import sys
 import tempfile
@@ -12,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import neutrality_guard as ng  # noqa: E402
 
 PACK = {"pack_id": "zed", "capabilities": [{"capability_id": "zed.cap.rewind_widget"}, {"capability_id": "zed.cap.hold_widget"}, {"capability_id": "zed.cap.touch_widget"}], "intent_nodes": [{"node_id": "zed.widgets.inspect"}]}
-CONFIG = {"blocking_from": "2026-12-08", "go_roots": ["services/core"], "py_roots": ["services/model"], "schema_roots": ["contracts/schemas"], "sql_roots": ["services/core/migrations"],
+CONFIG = {"blocking": False, "go_roots": ["services/core"], "py_roots": ["services/model"], "schema_roots": ["contracts/schemas"], "sql_roots": ["services/core/migrations"],
           "l3_layer": ["services/core/adapters"], "l3_may_be_imported_from": ["services/core/cmd", "services/core/adapters"]}
 
 
@@ -103,15 +102,18 @@ class Mode(unittest.TestCase):
         self.assertEqual([f for f in ng.scan(root, config) if f.path.startswith("services/core/cmd/grantdrill/")], [])
 
     def test_a_report_only_run_exits_zero_with_findings_and_a_blocking_run_does_not(self) -> None:
-        root = tree({"services/core/x/x.go": 'package x\n\nvar c = "zed"\n'})
-        (root / "tools" / "ci").mkdir(parents=True)
-        (root / "tools" / "ci" / "neutrality_guard.json").write_text(json.dumps(CONFIG), encoding="utf-8")
-        self.assertEqual(ng.main(["--root", str(root), "--today", "2026-12-05"]), 0)
-        self.assertEqual(ng.main(["--root", str(root), "--today", "2026-12-08"]), 1)
-        clean = tree({})
-        (clean / "tools" / "ci").mkdir(parents=True)
-        (clean / "tools" / "ci" / "neutrality_guard.json").write_text(json.dumps(CONFIG), encoding="utf-8")
-        self.assertEqual(ng.main(["--root", str(clean), "--today", "2026-12-08"]), 0)
+        def run(root: Path, blocking: bool) -> int:
+            (root / "tools" / "ci").mkdir(parents=True, exist_ok=True)
+            (root / "tools" / "ci" / "neutrality_guard.json").write_text(json.dumps({**CONFIG, "blocking": blocking}), encoding="utf-8")
+            return ng.main(["--root", str(root)])
+
+        root = tree({"services/core/x/x.go": 'package x
+
+var c = "zed"
+'})
+        self.assertEqual(run(root, False), 0)
+        self.assertEqual(run(root, True), 1)
+        self.assertEqual(run(tree({}), True), 0)
 
 
 if __name__ == "__main__":
