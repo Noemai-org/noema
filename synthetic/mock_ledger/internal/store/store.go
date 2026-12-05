@@ -75,6 +75,9 @@ type FindResult struct {
 	Subject string // the record the found effect changed
 }
 
+// maxCorrections is the most corrections action-connector.v1 lets one read carry (ReadStateResponse.corrections maxItems).
+const maxCorrections = 64
+
 // Store is safe for concurrent use.
 type Store struct {
 	pool *pgxpool.Pool
@@ -356,6 +359,13 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	}
 	if taken {
 		return refused("REMEDY_SLOT_TAKEN"), nil
+	}
+	var applied int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM effects WHERE subject = $1`, subject).Scan(&applied); err != nil {
+		return ApplyResult{}, err
+	}
+	if applied >= maxCorrections { // read_state lists them all and the contract allows no more (the record row is locked above)
+		return refused("CORRECTION_LIMIT"), nil
 	}
 	if r.ExpectedVersion != token(version) {
 		return ApplyResult{Result: "VERSION_CONFLICT", CurrentVersion: token(version)}, nil
