@@ -1,13 +1,16 @@
 # ENV-22 (A861): builds the pinned Apache Fineract, starts the `vellum` profile, seeds it (SYNTHETIC), runs the endpoint probe and uploads the recorded endpoints.json.
-# workflow_dispatch only. No secret, no provider, no write token; the stack is local to the runner and holds synthetic data and throwaway passwords. A probe finding that is a gap is recorded, not failed: the order wants it reported.
+# On a pull request that touches deploy/vellum/** (the Architect's order, so the stack runs before it merges) and by dispatch. No secret, no provider, no write token; the stack is local to the runner and holds synthetic data and throwaway passwords. A probe finding that is a gap is recorded, not failed: the order wants it reported.
 name: vellum-stack
 on:
+  pull_request:
+    paths:
+      - deploy/vellum/**
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: vellum-stack-${{ github.run_id }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   probe:
     runs-on: ubuntu-24.04

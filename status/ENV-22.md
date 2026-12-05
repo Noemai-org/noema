@@ -16,3 +16,4 @@
 - Codex P2 x2 on noema#1197: the probe reported replay, expiry and the version check as `proven` from requests that failed or never carried a stale version. Now: replay is proven only when the same transaction comes back; expiry is always `unobserved` (this probe does not wait); the version check is proven only when a stale version is refused and the current one accepted; a failed read or write is a gap. Red commit first.
 - `vellum-stack`'s concurrency group is per run (`checks` was red). noema#1194 merged, so #1197 is retargeted to `main`.
 - `vellum-stack` is a new `workflow_dispatch` workflow: GitHub dispatches it only once the file is on `main`, so the first real run comes after #1197 merges.
+- The workflow also runs on pull requests that touch deploy/vellum/** (Architect's order of 5 Dec), with the standard pull-request concurrency block.
