@@ -1,0 +1,144 @@
+package effectverify_test
+
+import (
+	"errors"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
+	"github.com/Noemai-org/noema/services/core/outcome/verifier"
+)
+
+// OUT-06 slice 1 (REQ-VER-006, REQ-VER-008; INV-04, INV-37, INV-38, INV-19; faults lying_ack and status_lag): the verdict of a governed write is decided from find_effect, read under the read credential after the settle
+// window, and from nothing the write returned. FOUND with a true predicate is the only way to ACHIEVED. ABSENT_AUTHORITATIVE is NOT_ACHIEVED and the only answer that proves absence. NOT_YET_KNOWN is never absence:
+// it is PENDING_EXTERNAL until the watch deadline and UNKNOWN after it. SYNTHETIC data only.
+
+var (
+	t0       = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	settled  = t0.Add(-time.Minute)
+	deadline = t0.Add(time.Hour)
+	yes, no  = true, false
+)
+
+func in(f effectverify.Finding) effectverify.Input {
+	return effectverify.Input{Finding: f, Now: t0, SettleUntil: settled, WatchDeadline: deadline}
+}
+
+func TestFindEffectDecidesTheVerdict(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     effectverify.Input
+		verdit verifier.Verdict
+		reason verifier.Reason
+		absent bool
+	}{
+		{"FOUND and the predicate is true", in(effectverify.Finding{Kind: effectverify.Found, Matches: &yes}), verifier.Achieved, verifier.ReasonPredicateTrue, false},
+		{"FOUND and the predicate is false", in(effectverify.Finding{Kind: effectverify.Found, Matches: &no}), verifier.NotAchieved, verifier.ReasonPredicateFalse, false},
+		{"FOUND and the predicate could not be evaluated", in(effectverify.Finding{Kind: effectverify.Found}), verifier.Unknown, verifier.ReasonPredicateUnknown, false},
+		{"ABSENT_AUTHORITATIVE (lying_ack: APPLIED was returned, nothing changed)", in(effectverify.Finding{Kind: effectverify.AbsentAuthoritative, AsOf: t0}), verifier.NotAchieved, verifier.ReasonVerifiedAbsent, true},
+		{"NOT_YET_KNOWN before the watch deadline (status_lag)", in(effectverify.Finding{Kind: effectverify.NotYetKnown}), verifier.PendingExternal, verifier.ReasonPendingCondition, false},
+		{"NOT_YET_KNOWN at the watch deadline", func() effectverify.Input {
+			i := in(effectverify.Finding{Kind: effectverify.NotYetKnown})
+			i.Now = deadline
+			return i
+		}(), verifier.Unknown, verifier.ReasonIncompleteRead, false},
+		{"NOT_YET_KNOWN with no usable deadline", func() effectverify.Input {
+			i := in(effectverify.Finding{Kind: effectverify.NotYetKnown})
+			i.WatchDeadline = time.Time{}
+			return i
+		}(), verifier.Unknown, verifier.ReasonWatchUnusable, false},
+		{"a read that failed", effectverify.Input{ReadErr: errors.New("timeout"), Now: t0, SettleUntil: settled, WatchDeadline: deadline}, verifier.Unknown, verifier.ReasonReadsExhausted, false},
+		{"an answer that is none of the three", in(effectverify.Finding{Kind: "MAYBE"}), verifier.Unknown, verifier.ReasonMalformedRead, false},
+	}
+	for _, c := range cases {
+		got, err := effectverify.Decide(c.in)
+		if err != nil || got.Verdict != c.verdit || got.Reason != c.reason || got.AbsenceProven != c.absent {
+			t.Errorf("%s: got %+v err %v, want %s/%s absent=%v", c.name, got, err, c.verdit, c.reason, c.absent)
+		}
+	}
+}
+
+// REQ-VER-006: nothing is read before the settle window has passed.
+func TestNothingIsDecidedInsideTheSettleWindow(t *testing.T) {
+	i := in(effectverify.Finding{Kind: effectverify.Found, Matches: &yes})
+	i.SettleUntil = t0.Add(time.Second)
+	_, err := effectverify.Decide(i)
+	var open *verifier.ErrSettleWindowOpen
+	if !errors.As(err, &open) || !open.ReadyAt.Equal(i.SettleUntil) {
+		t.Fatalf("inside the settle window: want ErrSettleWindowOpen until %v, got %v", i.SettleUntil, err)
+	}
+}
+
+// INV-37 property: over every combination of answer, predicate, error and clock, ACHIEVED needs FOUND with a true predicate and no read error; absence is proven only by ABSENT_AUTHORITATIVE; a NOT_YET_KNOWN is never a NOT_ACHIEVED.
+func TestOnlyAFoundEffectWithATruePredicateIsAchieved(t *testing.T) {
+	kinds := []effectverify.Kind{effectverify.Found, effectverify.AbsentAuthoritative, effectverify.NotYetKnown, ""}
+	preds := []*bool{nil, &yes, &no}
+	errs := []error{nil, errors.New("reset")}
+	nows := []time.Time{t0, deadline, deadline.Add(time.Hour)}
+	for _, k := range kinds {
+		for _, p := range preds {
+			for _, e := range errs {
+				for _, now := range nows {
+					i := effectverify.Input{Finding: effectverify.Finding{Kind: k, AsOf: t0, Matches: p}, ReadErr: e, Now: now, SettleUntil: settled, WatchDeadline: deadline}
+					got, err := effectverify.Decide(i)
+					if err != nil {
+						t.Fatalf("%+v: %v", i, err)
+					}
+					wantAchieved := e == nil && k == effectverify.Found && p != nil && *p
+					if (got.Verdict == verifier.Achieved) != wantAchieved {
+						t.Fatalf("%+v: verdict %s, achieved only on a found effect with a true predicate", i, got.Verdict)
+					}
+					if got.AbsenceProven != (e == nil && k == effectverify.AbsentAuthoritative) {
+						t.Fatalf("%+v: absence proven = %v", i, got.AbsenceProven)
+					}
+					if k == effectverify.NotYetKnown && got.Verdict == verifier.NotAchieved {
+						t.Fatalf("%+v: NOT_YET_KNOWN is never read as absent", i)
+					}
+				}
+			}
+		}
+	}
+}
+
+// REQ-VER-006, INV-38: the write response is never an input, and no file of the package reaches a write path or a write credential.
+func TestTheWriteResponseAndTheWriteCredentialAreOutOfReach(t *testing.T) {
+	for _, typ := range []reflect.Type{reflect.TypeOf(effectverify.Input{}), reflect.TypeOf(effectverify.Finding{})} {
+		for i := 0; i < typ.NumField(); i++ {
+			n := strings.ToLower(typ.Field(i).Name)
+			for _, banned := range []string{"receipt", "ack", "response", "write", "applied", "credential"} {
+				if strings.Contains(n, banned) {
+					t.Errorf("%s.%s: a verdict reads no write response or credential (%q)", typ.Name(), typ.Field(i).Name, banned)
+				}
+			}
+		}
+	}
+	files, _ := filepath.Glob("*.go")
+	fs := token.NewFileSet()
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		af, err := parser.ParseFile(fs, f, src, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range af.Imports {
+			p := strings.Trim(im.Path.Value, `"`)
+			for _, banned := range []string{"/execution", "/trust", "/adapters", "/platform/db"} {
+				if strings.Contains(p, banned) {
+					t.Errorf("%s imports %s: Outcome's decision reaches no write path (INV-38)", f, p)
+				}
+			}
+		}
+	}
+}
