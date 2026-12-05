@@ -28,7 +28,7 @@ class PinFile(unittest.TestCase):
     def test_the_source_digest_and_the_signer_are_full_length_values(self) -> None:
         self.assertRegex(PIN["source_sha512"], r"^[0-9a-f]{128}$")
         self.assertRegex(PIN["signer_fingerprint"], r"^[0-9A-F]{40}$")
-        self.assertRegex(PIN["signer_subkey_fingerprint"], r"^[0-9A-F]{40}$")
+        self.assertRegex(PIN["signer_signing_fingerprint"], r"^[0-9A-F]{40}$")
 
     def test_the_licence_was_read_in_the_pinned_source_and_is_recorded(self) -> None:
         lic = PIN["license"]
@@ -80,7 +80,7 @@ class Verify(unittest.TestCase):
         self.assertEqual(len(vp.check_published("garbage", pin)), 1)
 
     def test_the_signature_must_come_from_the_pinned_signer(self) -> None:
-        pin = {"signer_fingerprint": "A" * 40, "signer_subkey_fingerprint": "B" * 40}
+        pin = {"signer_fingerprint": "A" * 40, "signer_signing_fingerprint": "B" * 40}
         good = "[GNUPG:] GOODSIG X name\n[GNUPG:] VALIDSIG " + "B" * 40 + " 2026-10-26 1 0 4 0 22 8 00 " + "A" * 40 + "\n"
         self.assertEqual(vp.check_signature(good, pin), [])
         other = good.replace("A" * 40, "C" * 40).replace("B" * 40, "D" * 40)
