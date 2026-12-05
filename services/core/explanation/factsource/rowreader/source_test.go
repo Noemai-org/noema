@@ -39,7 +39,9 @@ var (
 )
 
 func factsCfg() factsource.Config {
-	return factsource.Config{Exponents: map[string]int{"NGN": 2}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
+	return factsource.Config{Units: map[string]factsource.Unit{"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}},
+		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
+		Kinds:   factsource.Kinds{Amount: "payment.amount", Suffix: "account", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
 }
 
 func cfg() rowreader.Config {
@@ -483,7 +485,13 @@ func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
 			c.Facts.Zone = nil
 		},
 		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
-			c.Facts.Exponents = nil
+			c.Facts.Units = nil
+		},
+		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+			c.Facts.Formats = factsource.Formats{}
+		},
+		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+			c.Facts.Kinds = factsource.Kinds{}
 		},
 	} {
 		c, r, p, l, k := good()
