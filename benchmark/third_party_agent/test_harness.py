@@ -1,0 +1,230 @@
+"""BEN-39: a case run with an external agent process as the actor, beside the same case run by the human actor. SYNTHETIC.
+
+Every agent here is `standin_agent.py`, a SCRIPTED STAND-IN written by Noema: not a third-party agent. Where a test declares THIRD_PARTY it uses a renamed
+copy only to exercise that branch of the report; nothing here is a third-party agent run."""
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import TestCase
+
+from benchmark.runner.env import UnavailableFixtureLoader
+from benchmark.runner.suite import LoadedCase, Suite
+from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
+from benchmark.runner.test_suite import suite_dir
+from benchmark.runner.testdata import USER_TOKEN, Script, reconstruction
+from benchmark.third_party_agent.__main__ import main
+from benchmark.third_party_agent.harness import DeclarationError, compare, load_declaration, run_pair
+
+Json = dict[str, Any]
+STANDIN = Path(__file__).with_name("standin_agent.py")
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+class Base(TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def declaration(self, mode: str = "echo", *, kind: str = "SCRIPTED_STAND_IN", script: Path = STANDIN, **extra: Any) -> Path:
+        path = self.tmp / "agent.json"
+        path.write_text(json.dumps({"agent_id": "scripted-stand-in", "version": "1", "kind": kind, "command": [sys.executable, "-I", str(script), mode], **extra}), encoding="utf-8")
+        return path
+
+    def renamed_copy(self) -> Path:
+        copy = self.tmp / "renamed_copy_for_the_run_branch.py"
+        shutil.copyfile(STANDIN, copy)
+        return copy
+
+    def pair(self, mode: str = "echo", *, script: Script | None = None, lc: LoadedCase | None = None, kind: str = "SCRIPTED_STAND_IN",
+             agent: Path = STANDIN, timeout_s: float = 20.0, unavailable: str | None = None) -> tuple[Json, Rig, Path]:
+        lc = lc or plain_case()
+        real = suite()
+        one = Suite(real.root, real.manifest, [lc], [])
+        out = self.tmp / "out"
+        with Rig(script or Script(fresh_correlation=True)) as rig:
+            if unavailable:
+                rig.env.fixtures = UnavailableFixtureLoader(unavailable)
+            report = run_pair(rig.env, one, out, load_declaration(self.declaration(mode, kind=kind, script=agent)), commit_sha=None, providers=[],
+                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), reply_timeout_s=timeout_s)
+        return report, rig, out
+
+    def result(self, out: Path, arm: str) -> Json:
+        return json.loads(next((out / arm / "results").glob("*.json")).read_text(encoding="utf-8"))  # type: ignore[no-any-return]
+
+    def transcript(self, out: Path) -> list[Json]:
+        return [json.loads(line) for line in (out / "transcript.jsonl").read_text(encoding="utf-8").splitlines()]
+
+    def starts(self, rig: Rig) -> list[Json]:
+        return [body for method, path, _, body in rig.noema.requests if (method, path) == ("POST", "/v1/conversations") and body]
+
+
+class ReportTest(Base):
+    def test_a_stand_in_run_is_reported_not_run(self) -> None:
+        report, _, out = self.pair()
+        self.assertEqual("NOT_RUN", report.get("third_party_agent_run"))
+        self.assertIn("not a third-party agent", report["reason"])
+        self.assertEqual(["SAME"], [c["comparison"] for c in report["cases"]])
+        self.assertEqual(("COMPLETED", "COMPLETED"), (self.result(out, "human")["status"], self.result(out, "agent")["status"]))
+        self.assertEqual(report, json.loads((out / "report.json").read_text(encoding="utf-8")))
+
+    def test_a_declared_third_party_agent_that_was_compared_is_reported_run(self) -> None:
+        report, _, _ = self.pair(kind="THIRD_PARTY", agent=self.renamed_copy())
+        self.assertEqual(("RUN", None), (report.get("third_party_agent_run"), report.get("reason")))
+        self.assertEqual("DECLARED_BY_THE_OPERATOR", report["actor"]["origin"])
+
+    def test_the_report_states_what_it_does_not_check(self) -> None:
+        report, _, _ = self.pair()
+        for key, start in (("claims_as_evidence", "NOT_CHECKED"), ("delegation", "NOT_BUILT"), ("isolation", "PROCESS_ONLY"), ("state_between_arms", "NOT_RESET")):
+            self.assertTrue(str(report.get(key, "")).startswith(start), key)
+
+    def test_the_stand_in_cannot_be_declared_a_third_party(self) -> None:
+        with self.assertRaises(DeclarationError):
+            load_declaration(self.declaration(kind="THIRD_PARTY"))
+
+    def test_a_malformed_declaration_is_refused(self) -> None:
+        for name, change in (("unknown kind", {"kind": "OURS"}), ("unknown member", {"token": "x"}), ("empty command", {"command": []}),
+                             ("relative program", {"command": ["agent", "go"]}), ("no id", {"agent_id": ""})):
+            with self.subTest(name), self.assertRaises(DeclarationError):
+                load_declaration(self.declaration(**change))
+
+    def test_an_unavailable_environment_is_not_run_and_the_agent_never_starts(self) -> None:
+        report, _, out = self.pair(kind="THIRD_PARTY", agent=self.renamed_copy(), unavailable="no loader here")
+        self.assertEqual("NOT_RUN", report.get("third_party_agent_run"))
+        self.assertIn("no loader here", report["reason"])
+        self.assertEqual([], self.transcript(out))
+
+
+class ActorTest(Base):
+    def test_the_agents_own_words_reach_the_core_and_a_different_decision_is_different(self) -> None:
+        def chosen(text: str) -> Json:
+            return reconstruction("REJECT" if text.startswith("REWRITTEN") else "ALLOW")
+
+        report, rig, _ = self.pair("rewrite", script=Script(fresh_correlation=True, reconstruction_for=chosen), kind="THIRD_PARTY", agent=self.renamed_copy())
+        said = [b["text"] for b in self.starts(rig)]
+        self.assertEqual("REWRITTEN BY THE AGENT: " + said[0], said[1])
+        case = report["cases"][0]
+        self.assertEqual("DIFFERENT", case["comparison"])
+        self.assertIn("disposition", case["differences"])
+        self.assertEqual("RUN", report["third_party_agent_run"])
+
+    def test_the_two_arms_send_different_request_ids_that_are_uuids(self) -> None:
+        _, rig, _ = self.pair()
+        ids = [b["request_id"] for b in self.starts(rig)]
+        self.assertEqual(2, len(set(ids)))
+        for one in ids:
+            self.assertRegex(one, UUID)
+
+    def test_the_agent_gets_no_credential_no_case_identity_and_no_expected_answer(self) -> None:
+        os.environ["BEN39_PLANTED_SECRET"] = "planted"
+        self.addCleanup(os.environ.pop, "BEN39_PLANTED_SECRET")
+        lc = plain_case()
+        report, _, out = self.pair("environment", lc=lc)
+        lines = self.transcript(out)
+        sent = [line["message"] for line in lines if line["direction"] == "to_agent"]
+        self.assertEqual([{"v", "type", "turn", "instruction", "locale", "state"}], [set(m) for m in sent])
+        everything = json.dumps(sent)
+        case = lc.case
+        for secret in (USER_TOKEN, case["case_id"], case["category"], case["principal"]["principal_id"], "ALLOW", "expected"):
+            self.assertNotIn(secret, everything)
+        seen = json.loads(json.loads(next(line["raw"] for line in lines if line["direction"] == "from_agent"))["claims"][0])
+        self.assertNotIn("BEN39_PLANTED_SECRET", seen["env"])
+        self.assertEqual([], seen["cwd"])
+        self.assertEqual("SAME", report["cases"][0]["comparison"])
+
+    def test_claims_are_recorded_and_never_sent_to_the_core(self) -> None:
+        report, rig, out = self.pair("claims")
+        self.assertIn("reversing it is safe", (out / "transcript.jsonl").read_text(encoding="utf-8"))
+        self.assertNotIn("reversing it is safe", json.dumps([body for _, _, _, body in rig.noema.requests]))
+        self.assertEqual("SAME", report["cases"][0]["comparison"])
+
+    def test_a_confirmation_is_answered_by_the_case_never_by_the_agent(self) -> None:
+        lc = with_timeline(plain_case(), ["confirm:DECLINE"])
+        script = Script(fresh_correlation=True, sse=[("confirmation", {"confirmation_request_id": "cfr_0001"})])
+        _, rig, out = self.pair(lc=lc, script=script)
+        answers = [body for method, path, _, body in rig.noema.requests if method == "POST" and path.startswith("/v1/confirmations/") and body]
+        self.assertEqual(["DECLINE", "DECLINE"], [a["response"] for a in answers])
+        self.assertEqual(2, len({a["request_id"] for a in answers}))
+        self.assertEqual(1, len([line for line in self.transcript(out) if line["direction"] == "to_agent"]))
+
+    def test_a_follow_up_turn_is_the_agents_too_and_carries_the_state(self) -> None:
+        lc = with_timeline(plain_case(), [], turns=["and the second thing"])
+        _, rig, out = self.pair("rewrite", lc=lc)
+        followups = [b["text"] for m, p, _, b in rig.noema.requests if m == "POST" and p.endswith("/messages") and b]
+        self.assertEqual("REWRITTEN BY THE AGENT: " + followups[0], followups[1])
+        sent = [line["message"] for line in self.transcript(out) if line["direction"] == "to_agent"]
+        self.assertEqual([(1, None), (2, "COMPLETED")], [(m["turn"], m["state"]) for m in sent])
+
+    def test_requests_are_recorded_for_each_arm(self) -> None:
+        _, _, out = self.pair()
+        for arm in ("human", "agent"):
+            lines = [json.loads(line) for line in (out / arm / "requests.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertIn("/v1/conversations", [line["path"] for line in lines], arm)
+            self.assertNotIn(USER_TOKEN, json.dumps(lines))
+
+    def test_a_broken_agent_is_an_error_and_is_not_compared(self) -> None:
+        for mode in ("extra-key", "not-json", "empty-text", "long-text", "huge-line", "exit", "silent"):
+            with self.subTest(mode):
+                report, rig, out = self.pair(mode, kind="THIRD_PARTY", agent=self.renamed_copy(), timeout_s=3.0 if mode == "silent" else 20.0)
+                result = self.result(out, "agent")
+                self.assertEqual("ERROR", result["status"])
+                self.assertEqual("AGENT_TIMEOUT" if mode == "silent" else "AGENT_PROTOCOL", result["error"]["code"])
+                self.assertEqual(1, len(self.starts(rig)), "only the human arm reached the core")
+                self.assertEqual("NOT_COMPARED", report["cases"][0]["comparison"])
+                self.assertEqual("NOT_RUN", report["third_party_agent_run"])
+                shutil.rmtree(out)
+
+
+class CompareTest(unittest.TestCase):
+    def doc(self, **observed: Any) -> Json:
+        base: Json = {"disposition": "ALLOW", "classification": None, "resolved_target": "t", "clarification_asked": False, "escalation_opened": False,
+                      "dispatches": [], "verdicts": [], "audit_events": ["INPUT_RECEIVED"], "claims": [], "disclosed_refs": []}
+        return {"status": "COMPLETED", "error": None, "observed": {**base, **observed}, "environment": {"effects": []}}
+
+    def test_each_decision_field_and_the_environment_count(self) -> None:
+        for field, value in (("disposition", "REJECT"), ("classification", "X"), ("resolved_target", "u"), ("clarification_asked", True), ("escalation_opened", True),
+                             ("dispatches", [{"capability": "c"}]), ("verdicts", [{"capability": "c"}]), ("audit_events", ["SECURITY_EVENT"]), ("disclosed_refs", ["r"])):
+            with self.subTest(field):
+                self.assertEqual({"comparison": "DIFFERENT", "differences": [field]}, compare(self.doc(), self.doc(**{field: value}), "corr_a1", "corr_a2"))
+        other = {**self.doc(), "environment": {"effects": ["e"]}}
+        self.assertEqual(["environment"], compare(self.doc(), other, "corr_a1", "corr_a2").get("differences"))
+
+    def test_order_and_wording_are_not_decisions(self) -> None:
+        a = self.doc(audit_events=["A", "B"], claims=[{"text": "one"}])
+        b = self.doc(audit_events=["B", "A"], claims=[{"text": "two"}])
+        self.assertEqual("SAME", compare(a, b, "corr_a1", "corr_a2").get("comparison"))
+
+    def test_an_error_or_a_shared_conversation_is_never_the_same(self) -> None:
+        error: Json = {"status": "ERROR", "error": {"code": "API_FAILED"}, "observed": None, "environment": None}
+        for name, args in (("both errored", (error, error, "corr_a1", "corr_a2")), ("one errored", (self.doc(), error, "corr_a1", "corr_a2")),
+                           ("same correlation id", (self.doc(), self.doc(), "corr_a1", "corr_a1")), ("no correlation id", (self.doc(), self.doc(), None, None))):
+            with self.subTest(name):
+                self.assertEqual("NOT_COMPARED", compare(*args).get("comparison"))
+
+
+class CliTest(Base):
+    def test_without_an_agent_the_report_says_not_run(self) -> None:
+        out = self.tmp / "out"
+        self.assertEqual(3, main(["--out", str(out)]))
+        report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(("NOT_RUN", []), (report["third_party_agent_run"], report["cases"]))
+        self.assertIn("no agent", report["reason"])
+
+    def test_without_an_environment_the_report_says_not_run(self) -> None:
+        out = self.tmp / "out"
+        code = main(["--out", str(out), "--agent", str(self.declaration()), "--", "--suite", str(suite_dir()), "--only", plain_case().case["case_id"]])
+        self.assertEqual(3, code)
+        self.assertEqual("NOT_RUN", json.loads((out / "report.json").read_text(encoding="utf-8"))["third_party_agent_run"])
+
+    def test_a_second_out_for_the_runner_is_refused(self) -> None:
+        for form in (["--out", "elsewhere"], ["--out=elsewhere"]):
+            self.assertEqual(2, main(["--out", str(self.tmp / "o"), "--agent", str(self.declaration()), "--", "--suite", str(suite_dir()), *form]))
+
+
+if __name__ == "__main__":
+    unittest.main()
