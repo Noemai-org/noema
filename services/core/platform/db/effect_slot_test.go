@@ -73,7 +73,7 @@ func (w *slotWorld) newDecision(t testing.TB, decision, grant string) {
 		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		 VALUES ('` + decision + `', 'ten_a', ('{"decision_id":"` + decision + `","tenant_id":"ten_a","outcome":"ALLOW","sig":{"key_id":"k1","value":"aa"}}')::jsonb || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`,
 		`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		 VALUES ('` + grant + `', 'ten_a', '` + decision + `', 'n_` + grant + `', jsonb_build_object('decision_id', '` + decision + `', 'tenant_id', 'ten_a') || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`,
+		 VALUES ('` + grant + `', 'ten_a', '` + decision + `', 'n_` + grant + `', jsonb_build_object('decision_id', '` + decision + `', 'tenant_id', 'ten_a', 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || '` + grant + `', 'correlation_id', 'cor_' || '` + grant + `') || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`,
 	} {
 		if _, err := w.admin.Exec(ctx(t), q); err != nil {
 			t.Fatalf("new decision %s: %v", decision, err)

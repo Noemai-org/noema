@@ -1,6 +1,6 @@
 # Status · EXE-14 · the effect slot, slice 1: the table and its functions (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed (the DB property and rule tests); green built (migration `0049_effect_slot.sql`, three functions, README note), pushed 20 minutes or more after the red.
+Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: red head ab52a00 pushed (the A888 tests), green after it (migration `0049_effect_slot.sql` edited in place, README note).
 
 # Session 2026-12-05 03:30 WAT · EXE-14
 
@@ -42,4 +42,19 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed (the D
 
 ## Pre-work for the next agent
 - Exact next step: slice 2 (spend wiring) on EXE-15 (noema#1166) and TRU-16 (noema#1176), with the Record events `EFFECT_SLOT_*` from record-event.v4 (the CON-10 second slice).
+- Do not touch: the slot key (A851).
+
+# Session 2026-12-05 20:50 WAT · EXE-14 (A888 rework of noema#1181)
+
+## Session summary
+- What changed: absence now comes from an Outcome finding (`effect_slot_finding`, written only by `effect_slot_record_finding`, EXECUTE for `outcome_rw`; it replaces `effect_slot_absence` and `effect_slot_record_absence`). A slot is released only by `effect_slot_release(slot, epoch, grant, decision, finding)`, which must run in the transaction that spends the new grant (the `grant_spend` row's xmin is the current transaction), on an ALLOW decision that is not the holder's, a grant of that decision that is not the slot's last grant, a finding of this slot from after its last transition, and a decision recorded after the finding. The arrow DISPATCHED to RELEASED is added; RESERVED to RELEASED is dropped. A release stores the decision, the grant and the finding, and a RELEASED row without all of them is refused by the table. `effect_slot_reserve` now returns `result`: RESERVED, VERIFY_BY_KEY (same key, DISPATCHED or UNKNOWN), ALREADY_CORRECTED (same key, APPLIED) or REMEDY_SLOT_TAKEN (any other key); `taken` is true exactly for REMEDY_SLOT_TAKEN. Migration 0049 is unmerged, so it was edited in place.
+- Why: A888; Codex P1 (release evidence) and P2 (DISPATCHED to RELEASED) on noema#1181.
+- Risks, and how they are contained: P0 path (execution, migrations); SR reads the schema. The same-transaction check reads the row's xmin, so a spend made inside a savepoint is refused (fails closed); E8 uses no savepoint. The database cannot call a connector, so Outcome passes the finding's `as_of` through; bounds as before (not the future, not before the slot's last transition, a read reference).
+- Tests added (REQ-EXE-009, INV-37, AGENT-08): `TestEffectSlotReserveResultsFollowA888`, `TestEffectSlotReleaseNeedsANewGrantSpentInTheSameTransactionAfterAFinding`, `TestEffectSlotDispatchedIsReleasableOnAFindingAndReservedIsNot`, `TestEffectSlotFindingIsWrittenByOutcomeOnly`, `TestEffectSlotReleasedWithoutEvidenceIsRefusedByTheTable`, and the rewritten repeat-release and applied tests.
+- Regression cases added: the same tests, committed red first (ab52a00).
+- Debt entries: none. Conflicts raised: none.
+- Gaps, stated as such: no error code for verify-by-key is committed in errors.v4 (the function returns the word `VERIFY_BY_KEY` as `result`; the caller maps it when a code exists). decision-record.v3 has no member for "the decision cites the finding" (A909 list), so the database checks the decision is newer than the finding and records the finding id the spend passes; it does not read a citation from the decision.
+
+## Pre-work for the next agent
+- Exact next step: slice 2, stacked on #1163 (decision-grant.v2 carries the slot key, A890), calling `effect_slot_reserve` and `effect_slot_release` inside the spend transaction and appending the EFFECT_SLOT_* events.
 - Do not touch: the slot key (A851).
