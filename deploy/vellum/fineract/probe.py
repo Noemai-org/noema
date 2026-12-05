@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fineract_client import FineractClient  # noqa: E402
+from seed import PAYMENT_TYPE_ID  # noqa: E402
 
 
 def _tx(c: FineractClient, sid: int, cmd: str, body: dict, key: str | None = None) -> tuple[int, dict]:
@@ -17,6 +18,17 @@ def _tx(c: FineractClient, sid: int, cmd: str, body: dict, key: str | None = Non
 
 def _body(amount: str, ext: str, note: str = "") -> dict:
     return {"transactionDate": "01 December 2026", "transactionAmount": amount, "dateFormat": "dd MMMM yyyy", "locale": "en", "externalId": ext, "note": note}
+
+
+def _deposit(amount: str, ext: str, note: str = "") -> dict:
+    return {**_body(amount, ext, note), "paymentTypeId": PAYMENT_TYPE_ID}
+
+
+def _hold(amount: str, ext: str) -> dict:
+    """A hold takes a reason and no note."""
+    body = _body(amount, ext)
+    del body["note"]
+    return {**body, "reasonForBlock": "SYNTHETIC probe hold"}
 
 
 def _rid(resp: dict) -> int | None:
@@ -51,14 +63,14 @@ def _version_check(c: FineractClient, cid: int) -> dict:
 def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     run = uuid.uuid4().hex[:8]
     out: dict[str, dict] = {}
-    st, dep = _tx(c, sid, "deposit", _body("10", f"probe-{run}-dep"))
+    st, dep = _tx(c, sid, "deposit", _deposit("10", f"probe-{run}-dep"))
     dep_id = _rid(dep)
     if st == 200 and dep_id:
         st2, rev = c.call("POST", f"/v1/savingsaccounts/{sid}/transactions/{dep_id}?command=reverse", _body("10", ""))
         out["reverse"] = {"status": "proven", "http": st2} if st2 == 200 else _gap(f"reverse answered {st2}", http=st2)
     else:
         out["reverse"] = _gap(f"the deposit to reverse answered {st}", http=st)
-    st, hold = _tx(c, sid, "holdAmount", _body("5", f"probe-{run}-hold"))
+    st, hold = _tx(c, sid, "holdAmount", _hold("5", f"probe-{run}-hold"))
     hold_id = _rid(hold)
     out["hold"] = {"status": "proven", "http": st} if st == 200 and hold_id else _gap(f"holdAmount answered {st}", http=st)
     if hold_id:
@@ -67,15 +79,15 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     else:
         out["release"] = _gap("no hold to release")
     orig = f"probe-{run}-orig"
-    st, refund = _tx(c, sid, "deposit", _body("3", f"probe-{run}-refund", f"refund-of:{orig}"))
+    st, refund = _tx(c, sid, "deposit", _deposit("3", f"probe-{run}-refund", f"refund-of:{orig}"))
     out["refund_with_original_reference"] = {"status": "proven", "http": st, "carries": "note"} if st == 200 and _rid(refund) else _gap(f"the credit answered {st}", http=st)
     st, _ = c.call("PUT", f"/v1/clients/{cid}", {"emailAddress": f"probe-{run}@example.invalid", "mobileNo": "0000000000"})
     out["account_update"] = {"status": "proven", "http": st} if st == 200 else _gap(f"PUT /clients answered {st}", http=st)
     st, found = c.call("GET", f"/v1/savingsaccounts/{sid}/transactions/external-id/probe-{run}-hold")
     out["find_by_external_reference"] = {"status": "proven", "http": st} if st == 200 else _gap(f"lookup by external id answered {st}", http=st)
     key = f"probe-{run}-idem"
-    st1, first = _tx(c, sid, "deposit", _body("1", f"probe-{run}-idem1"), key)
-    st2, second = _tx(c, sid, "deposit", _body("1", f"probe-{run}-idem2"), key)
+    st1, first = _tx(c, sid, "deposit", _deposit("1", f"probe-{run}-idem1"), key)
+    st2, second = _tx(c, sid, "deposit", _deposit("1", f"probe-{run}-idem2"), key)
     first_id, second_id = _rid(first), _rid(second)
     same = st1 == 200 and st2 == 200 and first_id is not None and first_id == second_id
     if same:

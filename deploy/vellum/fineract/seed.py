@@ -11,13 +11,14 @@ from fineract_client import FineractClient  # noqa: E402
 
 DATE = {"dateFormat": "dd MMMM yyyy", "locale": "en"}
 D = "01 December 2026"
+PAYMENT_TYPE_ID = 1  # "Money Transfer", seeded by the pinned release; it refuses a deposit without a payment type
 
 
 def plan() -> list[dict]:
     steps: list[dict] = [{"name": "product", "method": "POST", "path": "/v1/savingsproducts", "body": {
         "name": "SYNTHETIC vellum savings", "shortName": "VSYN", "description": "SYNTHETIC", "currencyCode": "NGN", "digitsAfterDecimal": 2, "inMultiplesOf": 0,
         "nominalAnnualInterestRate": 0, "interestCompoundingPeriodType": 1, "interestPostingPeriodType": 4, "interestCalculationType": 1, "interestCalculationDaysInYearType": 365,
-        "accountingRule": 1, "allowOverdraft": False, "enforceMinRequiredBalance": False, "withHoldTax": False, "isDormancyTrackingActive": False, "lockinPeriodFrequency": 0, "externalId": "vellum-seed-product", **DATE}}]
+        "accountingRule": 1, "allowOverdraft": False, "enforceMinRequiredBalance": False, "withHoldTax": False, "isDormancyTrackingActive": False, "locale": "en"}}]  # no externalId and no dateFormat: the product request does not take them
     for i in (1, 2, 3):
         steps.append({"name": f"client{i}", "method": "POST", "path": "/v1/clients", "body": {
             "firstname": "SYNTHETIC", "lastname": f"Customer{i}", "emailAddress": f"customer{i}@example.invalid", "mobileNo": f"080000000{i:02d}", "officeId": 1, "legalFormId": 1, "active": True,
@@ -27,7 +28,7 @@ def plan() -> list[dict]:
         steps.append({"name": f"approve{i}", "method": "POST", "path": f"/v1/savingsaccounts/$account{i}?command=approve", "body": {"approvedOnDate": D, **DATE}})
         steps.append({"name": f"activate{i}", "method": "POST", "path": f"/v1/savingsaccounts/$account{i}?command=activate", "body": {"activatedOnDate": D, **DATE}})
         steps.append({"name": f"fund{i}", "method": "POST", "path": f"/v1/savingsaccounts/$account{i}/transactions?command=deposit", "body": {
-            "transactionDate": D, "transactionAmount": "100000", "externalId": f"vellum-seed-fund-{i}", "note": "SYNTHETIC opening balance", **DATE}})
+            "transactionDate": D, "transactionAmount": "100000", "paymentTypeId": PAYMENT_TYPE_ID, "externalId": f"vellum-seed-fund-{i}", "note": "SYNTHETIC opening balance", **DATE}})
     return steps
 
 
@@ -51,7 +52,9 @@ def main() -> int:
             path = path.replace("$" + name, str(val))
         code, resp = c.call(s["method"], path, body)
         if code != 200:
-            print(f"seed step {s['name']} answered {code}", file=sys.stderr)
+            # Fineract's error names the field; the seed sends no secret and no real data, so printing it is safe.
+            why = [(e.get("parameterName"), e.get("userMessageGlobalisationCode")) for e in resp.get("errors") or []]
+            print(f"seed step {s['name']} answered {code} {why}", file=sys.stderr)
             return 1
         ids[s["name"]] = resp.get("resourceId") or resp.get("savingsId") or resp.get("clientId") or 0
     Path(a.ids_out).write_text(json.dumps({"label": "SYNTHETIC", "ids": ids}, indent=2, sort_keys=True) + "\n", encoding="utf-8")

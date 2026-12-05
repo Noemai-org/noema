@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fineract_client import FineractClient  # noqa: E402
+from seed import PAYMENT_TYPE_ID  # noqa: E402
 
 
 def _body(ext: str, amount: str = "1") -> dict:
@@ -19,7 +20,9 @@ def _body(ext: str, amount: str = "1") -> dict:
 
 
 def _send(c: FineractClient, sid: int, command: str, ext: str, key: str | None = None) -> tuple[int, dict]:
-    return c.call("POST", f"/v1/savingsaccounts/{sid}/transactions?command={command}", _body(ext), key)
+    # A deposit or withdrawal needs a payment type; a hold takes a reason instead.
+    extra = {"reasonForBlock": "SYNTHETIC probe hold"} if command == "holdAmount" else {"paymentTypeId": PAYMENT_TYPE_ID}
+    return c.call("POST", f"/v1/savingsaccounts/{sid}/transactions?command={command}", {**_body(ext), **extra}, key)
 
 
 def _exists(c: FineractClient, sid: int, ext: str) -> bool:
