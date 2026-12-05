@@ -46,7 +46,7 @@ func (t TargetRecord) Equal(o TargetRecord) bool {
 
 // Row is the record as a row of the predicate environment: the core keys, then each attribute as an opaque reference. An attribute never replaces a core key.
 func (t TargetRecord) Row() ip.Row {
-	row := make(ip.Row, 5+len(t.Attributes))
+	row := make(ip.Row, len(t.Attributes))
 	for k, v := range t.Attributes {
 		row[k] = ip.Ref(v)
 	}
