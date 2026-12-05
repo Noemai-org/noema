@@ -93,3 +93,7 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 - Files to read first: `packs/schemas/governed_write_limits.v1.json`, `packs/fintech/limits/governed_write_limits.json`, `tools/packcheck/test_governed_write_limits.py`.
 - Do not touch: a value in the file (Founder data; a new `values_version` only).
 
+
+## Addendum 2026-12-05 23:15 WAT · Codex P2 on noema#1205 (make the governed-write limits file mandatory)
+- Not changed in this PR: the check can be mandatory only for a pack that declares governed writes, and the pack contract has no such declaration yet (CON-10 part 2, TRU-16 consumer #1176). Naming one pack in the checker would put an industry term in it.
+- Exact next step: when the declaration exists, `check_governed_write_limits` requires the file for a pack that makes it, with a failing test first. Owner: C2 with TRU-16.
