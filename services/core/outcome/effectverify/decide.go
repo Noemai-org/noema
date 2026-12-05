@@ -30,6 +30,8 @@ type Input struct {
 	Now           time.Time
 	SettleUntil   time.Time
 	WatchDeadline time.Time
+	// MaxAge is the pack's freshness limit for a read, from pack data and never a code default (AGENT-16). Zero declares no limit.
+	MaxAge time.Duration
 }
 
 // Decision is the verdict, its reason, and whether absence was proven. Only a proven absence can lead, with a new Trust decision, to a retry or to the release of a slot (INV-37); the

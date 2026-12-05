@@ -142,3 +142,35 @@ func TestTheWriteResponseAndTheWriteCredentialAreOutOfReach(t *testing.T) {
 		}
 	}
 }
+
+// SR finding on noema#1186 (REQ-VER-006, INV-04, INV-38; fault stale_read): Finding.AsOf is read. A read with no instant, from the future, from before the settle window ended, or older than the pack's
+// freshness limit cannot give ACHIEVED, and cannot prove an absence either (INV-37).
+func TestAStaleOrUndatedReadCannotAchieveOrProveAbsence(t *testing.T) {
+	type c struct {
+		name   string
+		mut    func(*effectverify.Input)
+		kind   effectverify.Kind
+		reason verifier.Reason
+	}
+	cases := []c{
+		{"no instant", func(i *effectverify.Input) { i.Finding.AsOf = time.Time{} }, effectverify.Found, verifier.ReasonMalformedRead},
+		{"from the future", func(i *effectverify.Input) { i.Finding.AsOf = t0.Add(time.Second) }, effectverify.Found, verifier.ReasonMalformedRead},
+		{"before the settle window ended", func(i *effectverify.Input) { i.Finding.AsOf = settled.Add(-time.Second) }, effectverify.Found, verifier.ReasonIncompleteRead},
+		{"older than the freshness limit", func(i *effectverify.Input) { i.MaxAge = time.Minute; i.Finding.AsOf = t0.Add(-2 * time.Minute) }, effectverify.Found, verifier.ReasonIncompleteRead},
+		{"an absence from before the settle window ended", func(i *effectverify.Input) { i.Finding.AsOf = settled.Add(-time.Second) }, effectverify.AbsentAuthoritative, verifier.ReasonIncompleteRead},
+		{"an absence with no instant", func(i *effectverify.Input) { i.Finding.AsOf = time.Time{} }, effectverify.AbsentAuthoritative, verifier.ReasonMalformedRead},
+	}
+	for _, k := range cases {
+		i := in(effectverify.Finding{Kind: k.kind, AsOf: t0, Matches: &yes})
+		k.mut(&i)
+		got, err := effectverify.Decide(i)
+		if err != nil || got.Verdict != verifier.Unknown || got.Reason != k.reason || got.AbsenceProven {
+			t.Errorf("%s: got %+v err %v, want UNKNOWN/%s and no proven absence", k.name, got, err, k.reason)
+		}
+	}
+	fresh := in(effectverify.Finding{Kind: effectverify.Found, AsOf: t0.Add(-30 * time.Second), Matches: &yes})
+	fresh.MaxAge = time.Minute
+	if got, err := effectverify.Decide(fresh); err != nil || got.Verdict != verifier.Achieved {
+		t.Errorf("a fresh read inside the limit is ACHIEVED: %+v %v", got, err)
+	}
+}
