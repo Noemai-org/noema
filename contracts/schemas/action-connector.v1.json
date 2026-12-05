@@ -1,0 +1,703 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/action-connector.v1.json",
+  "title": "Action Connector contract (v1)",
+  "description": "CON-11, REQ-CAP-007; INV-33, INV-34, INV-37, INV-38; PERD §39.5 (A853). The one contract every governed write goes through, whatever the route (native, declarative mapping, coded adapter): `read_state`, `find_effect`, `apply` and `describe`, as eight messages (a request and a response each). `find_effect` answers FOUND, ABSENT_AUTHORITATIVE or NOT_YET_KNOWN; only ABSENT_AUTHORITATIVE lets Execution retry or release a slot (INV-37), and a connector may answer it only when the in-flight horizon has passed since the last dispatch and the read is read-your-writes consistent or past its declared lag bound (the `describe` response carries those facts; the qualification record pins them). `apply` answers APPLIED, DUPLICATE, VERSION_CONFLICT, REFUSED or a transport class, which is an unknown outcome and never a success or a failure (INV-07). No message carries a credential: the write credential is file-mounted per command and never given to verification (INV-38). SYNTHETIC examples only.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/ReadStateRequest"
+    },
+    {
+      "$ref": "#/$defs/ReadStateResponse"
+    },
+    {
+      "$ref": "#/$defs/FindEffectRequest"
+    },
+    {
+      "$ref": "#/$defs/FindEffectResponse"
+    },
+    {
+      "$ref": "#/$defs/ApplyRequest"
+    },
+    {
+      "$ref": "#/$defs/ApplyResponse"
+    },
+    {
+      "$ref": "#/$defs/DescribeRequest"
+    },
+    {
+      "$ref": "#/$defs/DescribeResponse"
+    }
+  ],
+  "$defs": {
+    "Effect": {
+      "description": "One effect the enterprise system holds: the command that made it, the system's own reference and when.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+          "description": "A capability command ID of the loaded pack (the registry names it; this contract never lists one)."
+        },
+        "effect_ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,128}$"
+        },
+        "applied_at": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "command",
+        "effect_ref",
+        "applied_at"
+      ]
+    },
+    "ReadStateRequest": {
+      "description": "Read the state of one subject.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "read_state"
+        },
+        "kind": {
+          "const": "request"
+        },
+        "tenant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+        },
+        "subject_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind",
+        "tenant_id",
+        "subject_ref"
+      ]
+    },
+    "ReadStateResponse": {
+      "description": "State facts, a version token, the corrections already applied with their keys, and as_of.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "read_state"
+        },
+        "kind": {
+          "const": "response"
+        },
+        "as_of": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "version_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "state": {
+          "type": "object",
+          "maxProperties": 64,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "boolean",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "description": "State facts by name."
+        },
+        "corrections": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "idempotency_key": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+              },
+              "command": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+                "description": "A capability command ID of the loaded pack (the registry names it; this contract never lists one)."
+              },
+              "applied_at": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+              }
+            },
+            "required": [
+              "idempotency_key",
+              "command",
+              "applied_at"
+            ]
+          },
+          "description": "The corrections already applied to this subject, each with its idempotency key."
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind",
+        "as_of",
+        "version_token",
+        "state",
+        "corrections"
+      ]
+    },
+    "FindEffectRequest": {
+      "description": "Ask whether the effect of one idempotency key exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "find_effect"
+        },
+        "kind": {
+          "const": "request"
+        },
+        "tenant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+        },
+        "idempotency_key": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind",
+        "tenant_id",
+        "idempotency_key"
+      ]
+    },
+    "FindEffectResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "find_effect"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "FOUND"
+            },
+            "effect": {
+              "$ref": "#/$defs/Effect"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "effect"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "find_effect"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "ABSENT_AUTHORITATIVE"
+            },
+            "as_of": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "as_of"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "find_effect"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "NOT_YET_KNOWN"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result"
+          ]
+        }
+      ]
+    },
+    "ApplyRequest": {
+      "description": "One governed write.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "apply"
+        },
+        "kind": {
+          "const": "request"
+        },
+        "tenant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+        },
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+          "description": "A capability command ID of the loaded pack (the registry names it; this contract never lists one)."
+        },
+        "idempotency_key": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+        },
+        "expected_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "slot_key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:|-]{1,200}$"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer",
+              "boolean",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "description": "Bounded parameters; money is integer minor units plus a currency, never a float."
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind",
+        "tenant_id",
+        "command",
+        "idempotency_key",
+        "expected_version",
+        "slot_key",
+        "params"
+      ]
+    },
+    "ApplyResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "apply"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "APPLIED"
+            },
+            "effect": {
+              "$ref": "#/$defs/Effect"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "effect"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "apply"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "DUPLICATE"
+            },
+            "existing": {
+              "$ref": "#/$defs/Effect"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "existing"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "apply"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "VERSION_CONFLICT"
+            },
+            "current_version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "current_version"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "apply"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "REFUSED"
+            },
+            "code": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "code"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "schema_version": {
+              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+            },
+            "operation": {
+              "const": "apply"
+            },
+            "kind": {
+              "const": "response"
+            },
+            "result": {
+              "const": "TRANSPORT_UNKNOWN"
+            },
+            "transport_class": {
+              "enum": [
+                "TIMEOUT",
+                "CONNECTION_RESET",
+                "SERVER_ERROR",
+                "UNPARSEABLE"
+              ]
+            }
+          },
+          "required": [
+            "schema_version",
+            "operation",
+            "kind",
+            "result",
+            "transport_class"
+          ]
+        }
+      ]
+    },
+    "DescribeRequest": {
+      "description": "Ask the connector what it guarantees.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "describe"
+        },
+        "kind": {
+          "const": "request"
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind"
+      ]
+    },
+    "DescribeResponse": {
+      "description": "The connector's guarantees, as it states them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "operation": {
+          "const": "describe"
+        },
+        "kind": {
+          "const": "response"
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+                "description": "A capability command ID of the loaded pack (the registry names it; this contract never lists one)."
+              },
+              "atomic": {
+                "type": "boolean"
+              },
+              "dedup_scope": {
+                "enum": [
+                  "PER_ORIGINAL",
+                  "PER_SUBJECT",
+                  "PER_TENANT",
+                  "GLOBAL",
+                  "NONE"
+                ]
+              },
+              "dedup_window_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 31536000
+              },
+              "per_original_rule": {
+                "enum": [
+                  "UNIQUE_KEY",
+                  "CONDITIONAL_WRITE",
+                  "NONE"
+                ],
+                "description": "How the system refuses a second correction of one original."
+              }
+            },
+            "required": [
+              "command",
+              "atomic",
+              "dedup_scope",
+              "dedup_window_seconds",
+              "per_original_rule"
+            ]
+          },
+          "description": "The commands the connector serves, with atomicity, the deduplication scope and window, and the per-original uniqueness or conditional-write rule."
+        },
+        "in_flight_horizon_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 31536000,
+          "description": "How long after a dispatch an effect may still appear."
+        },
+        "consistency": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read_your_writes": {
+              "type": "boolean"
+            },
+            "lag_bound_seconds": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 31536000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The status read's declared lag bound; null when none is declared."
+            }
+          },
+          "required": [
+            "read_your_writes",
+            "lag_bound_seconds"
+          ]
+        },
+        "other_writers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+              },
+              "fenced": {
+                "type": "boolean"
+              },
+              "fence_method": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "fenced",
+              "fence_method"
+            ]
+          },
+          "description": "Other writers of the same state and how they are fenced."
+        },
+        "finality": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+              },
+              "finality": {
+                "enum": [
+                  "IRREVOCABLE",
+                  "REVOCABLE",
+                  "UNKNOWN"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "finality"
+            ]
+          },
+          "description": "The finality semantics of each state the system reports (INV-32); UNKNOWN until confirmed. Elapsed time alone is never proof of finality."
+        },
+        "time_semantics": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "zone": {
+              "type": "string",
+              "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$"
+            },
+            "clock": {
+              "enum": [
+                "SYSTEM_UTC",
+                "SYSTEM_LOCAL",
+                "SYNTHETIC"
+              ]
+            }
+          },
+          "required": [
+            "zone",
+            "clock"
+          ]
+        }
+      },
+      "required": [
+        "schema_version",
+        "operation",
+        "kind",
+        "commands",
+        "in_flight_horizon_seconds",
+        "consistency",
+        "other_writers",
+        "finality",
+        "time_semantics"
+      ]
+    }
+  }
+}

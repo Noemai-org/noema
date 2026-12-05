@@ -1,0 +1,20 @@
+# synthetic/mock_ledger
+
+**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; the `mock_case` pattern (REQ-ENV-008).
+**Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Ledger-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database, and every record is invented. Results from it are "deterministic synthetic verification".
+
+A separate Go module with its own Dockerfile, its own PostgreSQL database and its own read, write and bench credentials (file-mounted; they must all differ). It holds no Noema logic and is not a Noema deployable (DEC-2026-10-16 E5). One state serves reads and writes: every command is one transaction that locks the record row, with the idempotency key and the slot key as unique constraints and the effects table immutable (triggers).
+
+| Surface | Credential | What |
+|---|---|---|
+| `GET /v1/records/{subject_ref}`, `GET /v1/effects/{key}`, `GET /v1/describe` | read | `read_state`, `find_effect` (`FOUND` or `ABSENT_AUTHORITATIVE`; never `NOT_YET_KNOWN`), `describe` |
+| `POST /v1/apply` | write | `apply`: `APPLIED`, `DUPLICATE`, `VERSION_CONFLICT`, `REFUSED` with a code |
+| `GET /truth/v1/state` (separate listener) | bench | the benchmark's view of every record and effect; the runtime listener has no such route |
+
+The read credential cannot apply and the write credential cannot read (`403`). A request to `apply` is refused `400` unless it is a valid `action-connector.v1` apply request.
+
+Commands: `fin.cap.reverse_failed_debit` (a failed debit only; at most the original minus corrections already made; one linked reversal entry), `fin.cap.refund_unmatched_charge` (an unmatched, undelivered charge), `fin.cap.place_dispute_hold` (containment; moves no money). There is no command to release a hold, move money or adjust a balance (BD-08). Refusal codes are the PERD v1.32 reason codes (`ORIGINAL_EFFECT_CONFIRMED`, `ALREADY_CORRECTED`, `MAGNITUDE_EXCEEDS_BOUND`, `REMEDY_SLOT_TAKEN`) plus `UNKNOWN_COMMAND`, `SUBJECT_NOT_FOUND`, `SUBJECT_NOT_ELIGIBLE`, `PARAMETER_INVALID` and `IDEMPOTENCY_CONFLICT`.
+
+**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles (mock_case's admin and app split) yet.
+
+Tests: `make env-mock-ledger-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `synthetic/test_vellum_conformance.py` (runs the binaries and validates every live response against the contract schema).
