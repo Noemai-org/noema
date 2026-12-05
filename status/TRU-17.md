@@ -51,3 +51,17 @@
 - Open questions (C2, Architect): the pack members that carry these figures (`pack.v2`, PCK-08); the contact cooling-off, the post-remedy watch and the revocability window are consumed elsewhere and are not read here.
 - Do not touch: `trust/lattice`.
 
+
+# Session 2026-12-05 21:15 WAT · TRU-17 slice 4 (A893, A892: the meter's release and late success; the limits from the pack file)
+
+## Session summary
+- What changed (PR noema#1184): red `c8d901c2` (7 meter tests: `exposure_release` and `exposure_record_late` did not exist; 2 limits tests: `ParseLimits` did not exist); the green adds to migration 0052 the tables `exposure_release` and `exposure_late_success`, the two functions, and makes the meter's `used` the sum of the reservations without a release; and `finality.ParseLimits`, the strict reader of the fin pack's governed-write limits file (PCK-08, noema#1205).
+- Why: A893 (every remedy reserves; room back only for a closed watch with no late success or an undone remedy; a late success keeps the room taken), A892 and the order's item 5 (the figures come from the pack file, none in code).
+- Risks, and how they are contained: 0052 is unmerged, so it is edited in place. `ParseLimits` takes the bytes packload returns for the `limits` entry; the composition that picks the file and calls it is later (the manifest entry needs #1205 to merge). The limits file's pack name is not read (INV-14). 14 of 16 hand mutants of the reader and 5 of 6 of the SQL killed; the three survivors are redundant layers (the plain-integer regex beside `ParseInt`, `Validate` beside `build`, the table's reason CHECK beside the function's).
+- Tests added: REQ-TRU-014, REQ-TRU-015, INV-32, INV-21, REQ-SEC-004. Debt: none. Conflicts raised: none.
+- Not done: the Record events EXPOSURE_RECORDED and EXPOSURE_RELEASED (payloads not decided by A879; the recorder is C2's record-event.v4 work); wiring the meter into `trust/decide`'s spend transaction; the CONFIRM with the packet hash inside the binding hash; "incident closes" has no release path (A893 names two reasons only).
+
+## Pre-work for the next agent
+- Exact next step: the spend transaction calls `exposure_reserve` for every remedy and appends EXPOSURE_RESERVED; the watch's closing calls `exposure_release('WATCH_CLOSED')` with EXPOSURE_RELEASED; a late success calls `exposure_record_late` with EXPOSURE_RECORDED.
+- Open questions (Architect): what closes an incident and releases a recorded late success (A893 gives REMEDY_UNDONE only).
+- Do not touch: the 0052 header (it carries the A893 text).

@@ -87,7 +87,7 @@ func TestOnlyAnExistingReservationIsReleasedForOneOfTheTwoReasons(t *testing.T) 
 	wantSQLState(t, err, "23X03")
 	for _, reason := range []string{"", "INCIDENT_CLOSED", "watch_closed", "WATCH_CLOSED ", "OTHER"} {
 		_, _, err = w.release("dec_1", reason)
-		wantSQLState(t, err, "23")
+		wantState(t, err, "23")
 	}
 	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 800 {
 		t.Fatalf("used %d, %v; want 800 after the refusals", used, err)
