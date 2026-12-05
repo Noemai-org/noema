@@ -120,7 +120,8 @@ func request(command string, key contracts.CommonV1IdempotencyKeyId, version str
 		raw, _ := json.Marshal(v)
 		p[k] = raw
 	}
-	return contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", Operation: "apply", Kind: "request", TenantId: "ten_aa", Command: command, IdempotencyKey: key, ExpectedVersion: version, SlotKey: "slot-1", Params: p}
+	subject, _ := params["subject_ref"].(string) // the grant's subject (A886) is the one the parameters name, unless a test says otherwise
+	return contracts.ActionConnectorV1ApplyRequest{SchemaVersion: "1.0", Operation: "apply", Kind: "request", TenantId: "ten_aa", SubjectRef: contracts.CommonV1ResourceRef(subject), Command: command, IdempotencyKey: key, ExpectedVersion: version, SlotKey: "slot-1", Params: p}
 }
 
 func money() map[string]any {
@@ -155,9 +156,9 @@ func apply(t *testing.T, c *Connector, r contracts.ActionConnectorV1ApplyRequest
 	return out
 }
 
-func find(t *testing.T, c *Connector, key contracts.CommonV1IdempotencyKeyId) string {
+func find(t *testing.T, c *Connector, key contracts.CommonV1IdempotencyKeyId, subject string) string {
 	t.Helper()
-	raw := c.FindEffect(context.Background(), contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: "1.0", Operation: "find_effect", Kind: "request", TenantId: "ten_aa", IdempotencyKey: key})
+	raw := c.FindEffect(context.Background(), contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: "1.0", Operation: "find_effect", Kind: "request", TenantId: "ten_aa", SubjectRef: contracts.CommonV1ResourceRef(subject), IdempotencyKey: key})
 	var checked contracts.ActionConnectorV1FindEffectResponse
 	if err := json.Unmarshal(raw, &checked); err != nil {
 		t.Fatalf("not a find_effect response: %v %s", err, raw)
@@ -313,30 +314,88 @@ func TestACachedAnswerWithNoEffectOnTheSubjectIsNeverASuccess(t *testing.T) {
 	}
 }
 
-// INV-37: absence is never claimed authoritative; a FOUND comes only from Fineract's own record.
-func TestFindEffectAnswersFoundOrNotYetKnownNeverAbsent(t *testing.T) {
+// INV-37, A886: a FOUND comes only from Fineract's own record of the named subject, also after a restart; absence is never claimed authoritative.
+func TestFindEffectLooksAtTheNamedSubjectAlsoAfterARestart(t *testing.T) {
 	_, c, cfg := setup(t)
-	if got := find(t, c, key1); got != "NOT_YET_KNOWN" {
+	if got := find(t, c, key1, account); got != "NOT_YET_KNOWN" {
 		t.Fatal(got)
 	}
 	apply(t, c, request(cmdDeposit, key1, version(t, c, account), money()))
-	if got := find(t, c, key1); got != "FOUND" {
-		t.Fatal(got)
-	}
-	if got := find(t, c, key2); got != "NOT_YET_KNOWN" {
-		t.Fatal(got)
-	}
-	// A restarted adapter knows no subject, and Fineract has no lookup by key alone.
 	again, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := find(t, again, key1); got != "NOT_YET_KNOWN" {
+	if got := find(t, again, key1, account); got != "FOUND" {
+		t.Fatalf("after a restart: %s", got)
+	}
+	if got := find(t, again, key2, account); got != "NOT_YET_KNOWN" {
 		t.Fatal(got)
 	}
-	version(t, again, account)
-	if got := find(t, again, key1); got != "FOUND" {
-		t.Fatal(got)
+	if got := find(t, again, key1, "x.account:13"); got != "NOT_YET_KNOWN" {
+		t.Fatalf("an effect of account 12 was reported for account 13: %s", got)
+	}
+}
+
+// A886: an apply whose parameters map to a different subject than the grant's is refused and nothing is written.
+func TestParametersThatMapToAnotherSubjectAreRefused(t *testing.T) {
+	f, c, _ := setup(t)
+	v := version(t, c, account)
+	named := request(cmdDeposit, key1, v, money())
+	named.SubjectRef = "x.account:13"
+	elsewhere := request(cmdUndo, key2, v, map[string]any{"subject_ref": account, "transaction_id": 999})
+	for name, r := range map[string]contracts.ActionConnectorV1ApplyRequest{"the parameters name another account": named, "the transaction is not on the subject": elsewhere} {
+		if got := apply(t, c, r); got.Result != "REFUSED" || got.Code != "SUBJECT_MISMATCH" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("%v", f.writes)
+	}
+}
+
+// A878, BD-08: undoing a hold releases it. That is refused whatever the command is called, and so is undoing anything that is not a posting.
+func TestUndoingAHoldIsAReleaseAndIsRefused(t *testing.T) {
+	f, c, _ := setup(t)
+	apply(t, c, request(cmdHold, key1, version(t, c, account), money()))
+	got := apply(t, c, request(cmdUndo, key2, version(t, c, account), map[string]any{"subject_ref": account, "transaction_id": 101}))
+	if got.Result != "REFUSED" || got.Code != "PROHIBITED_CAPABILITY" || len(f.writes) != 1 {
+		t.Fatalf("%+v %v", got, f.writes)
+	}
+}
+
+// A885, AGENT-21: a success answer is a transport fact. Only the subject's own record shows the effect; Fineract answers 200 and writes nothing when a key is reused on another account.
+func TestASuccessAnswerThatLeftNoEffectOnTheSubjectIsUnknown(t *testing.T) {
+	for name, c := range map[string]struct {
+		command string
+		params  map[string]any
+	}{
+		"deposit": {cmdDeposit, money()},
+		"hold":    {cmdHold, money()},
+		"undo":    {cmdUndo, map[string]any{"subject_ref": account, "transaction_id": 7}},
+		"contact": {cmdContact, map[string]any{"subject_ref": "x.contact:5", "mobile_no": "0800000002"}},
+	} {
+		f, conn, _ := setup(t)
+		f.tx["12"] = []map[string]any{{"id": 7, "externalId": "", "reversed": false, "date": []int{2026, 12, 5}, "transactionType": map[string]any{"deposit": true}}}
+		subject, _ := c.params["subject_ref"].(string)
+		v := version(t, conn, subject)
+		f.answer = func(w http.ResponseWriter) bool {
+			_, _ = w.Write([]byte(`{"resourceId":7,"clientId":5}`))
+			return true
+		}
+		if got := apply(t, conn, request(c.command, key1, v, c.params)); got.Result != "TRANSPORT_UNKNOWN" {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+// A887: the host comes only from the configuration, so the configuration's address may carry nothing else.
+func TestABaseAddressWithUserInformationOrAQueryIsRefused(t *testing.T) {
+	_, _, cfg := setup(t)
+	for _, base := range []string{"https://user@bank.invalid/api", "https://bank.invalid/api?x=1", "https://bank.invalid/api#f", "file:///etc", "bank.invalid/api", "https:///api"} {
+		cfg.BaseURL = base
+		if _, err := New(cfg); err == nil {
+			t.Errorf("%s was accepted", base)
+		}
 	}
 }
 
