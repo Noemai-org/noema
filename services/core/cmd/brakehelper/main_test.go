@@ -25,10 +25,10 @@ import (
 const reqID = "engage-bench-principal"
 
 type fixture struct {
-	srv    *server
-	calls  atomic.Int32
-	paths  []string
-	mu     sync.Mutex
+	srv   *server
+	calls atomic.Int32
+	paths []string
+	mu    sync.Mutex
 }
 
 func baseSettings() settings {

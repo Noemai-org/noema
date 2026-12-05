@@ -162,8 +162,8 @@ func tlsEngager(s settings) (Engager, error) {
 		defer resp.Body.Close()
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxReply))
 		var got struct {
-			Brake     string `json:"brake"`
-			Scope     string `json:"scope"`
+			Brake string `json:"brake"`
+			Scope string `json:"scope"`
 		}
 		return resp.StatusCode == http.StatusOK && json.Unmarshal(raw, &got) == nil && got.Brake == "engaged" && got.Scope == scopeKind
 	}, nil
@@ -181,11 +181,11 @@ type answer struct {
 }
 
 type server struct {
-	s       settings
-	engage  Engager
-	mu      sync.Mutex
-	runs    map[string]bool // the outcome of the one engage each run ID gets: true when the brake was engaged
-	path    string
+	s      settings
+	engage Engager
+	mu     sync.Mutex
+	runs   map[string]bool // the outcome of the one engage each run ID gets: true when the brake was engaged
+	path   string
 }
 
 // newServer fixes the one call this process can make (A866): the scope is in the path, which comes from its settings and nowhere else, and the request has no body and no reason.
