@@ -162,7 +162,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	// E8: one transaction spends the grant, records the idempotency key and appends the Record events. If it
 	// fails, nothing is dispatched.
 	key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenantID, PrincipalID: g.PrincipalID,
-		TransactionID: step.KeyFields.TransactionID, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
+		SubjectRef: step.KeyFields.SubjectRef, LogicalAction: step.KeyFields.LogicalAction, ReasonCode: step.KeyFields.ReasonCode,
 		PolicyScope: step.KeyFields.PolicyScope, LogicalResolutionEpoch: step.KeyFields.LogicalResolutionEpoch})
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err

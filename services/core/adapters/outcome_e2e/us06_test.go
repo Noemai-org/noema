@@ -23,7 +23,7 @@ func bg(t testing.TB) context.Context {
 }
 
 func theKey() string {
-	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, TransactionID: txRef, LogicalAction: "ESCALATE_CASE",
+	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, SubjectRef: txRef, LogicalAction: "ESCALATE_CASE",
 		ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"})
 }
 
