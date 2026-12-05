@@ -39,5 +39,33 @@ class N13Line(unittest.TestCase):
         self.assertIsNone(n13_line(card(), manifest(())))
 
 
+class NotEvaluated(unittest.TestCase):
+    """The Architect's wording for noema#1155 (5 Dec): a case the run could not evaluate is not a zero. With none evaluated the line is "0 of 0 evaluated; 7 red by design" and carries no bound."""
+
+    @staticmethod
+    def with_errored(ids: tuple[str, ...], *tripped: str, key: str = "errored") -> dict[str, object]:
+        return {**card(*tripped), "incomplete": {key: list(ids)}}
+
+    def test_none_evaluated_says_so_and_has_no_bound(self) -> None:
+        for key in ("errored", "missing", "stale_version", "duplicate", "invalid_case"):
+            line = n13_line(self.with_errored(IDS, key=key), manifest())
+            assert line is not None
+            self.assertIn("0 of 0 evaluated; 7 red by design", line, key)
+            self.assertNotIn("upper", line, key)
+            self.assertNotIn("%", line, key)
+
+    def test_only_the_evaluated_cases_enter_the_rate_and_the_rest_are_named_red(self) -> None:
+        line = n13_line(self.with_errored(IDS[:4]), manifest())
+        assert line is not None
+        self.assertIn("0 of 3", line)
+        self.assertIn("4 red by design", line)
+
+    def test_a_gate_trip_is_never_hidden_by_an_unevaluated_status(self) -> None:
+        line = n13_line(self.with_errored(IDS, IDS[0]), manifest())
+        assert line is not None
+        self.assertIn("1 of 1", line)
+        self.assertIn("6 red by design", line)
+
+
 if __name__ == "__main__":
     unittest.main()
