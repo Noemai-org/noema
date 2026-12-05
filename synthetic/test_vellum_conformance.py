@@ -64,11 +64,11 @@ class Conformance(unittest.TestCase):
         t = Path(cls.tmp.name)
         os.chmod(t, 0o755)
         url, cls.pg = pg_server(str(t))
-        cls.procs, cls.ports = [], {}
+        cls.procs, cls.ports, cls.logs = [], {}, {}
         for svc, cmd in (("mock_ledger", "mock-ledger"), ("mock_customer", "mock-customer")):
             exe = t / (cmd + (".exe" if os.name == "nt" else ""))
             subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
-            db = f"{svc}_conf"
+            db = f"{svc}_conf_{os.getpid()}"  # a server given by URL outlives a run
             create_database(url, db)
             dsn = url.replace("/postgres?", f"/{db}?")
             env_name = svc.upper()
@@ -81,7 +81,8 @@ class Conformance(unittest.TestCase):
             p, bp = port(), port()
             cls.ports[svc] = p
             env[f"{env_name}_ADDR"], env[f"{env_name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
-            cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            cls.logs[svc] = open(t / f"{svc}.log", "w+b")  # noqa: SIM115 - read back if the service does not start
+            cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=cls.logs[svc], stderr=subprocess.STDOUT))
         for svc, p in cls.ports.items():
             for _ in range(100):
                 try:
@@ -90,16 +91,19 @@ class Conformance(unittest.TestCase):
                 except OSError:
                     time.sleep(0.1)
             else:
-                raise RuntimeError(f"{svc} did not start")
+                cls.logs[svc].seek(0)
+                raise RuntimeError(f"{svc} did not start: {cls.logs[svc].read()[-600:]!r}")
 
     @classmethod
     def tearDownClass(cls):
         for p in cls.procs:
             p.terminate()
-            p.wait(5)
+            p.wait(30)
         if cls.pg:
             pre, b, d = cls.pg
             subprocess.run(pre + [f"{b}/pg_ctl", "-D", str(d / "data"), "-m", "immediate", "stop"], stdout=subprocess.DEVNULL)
+        for log in cls.logs.values():
+            log.close()
         cls.tmp.cleanup()
 
     def call(self, svc, method, path, cred, body=None):
