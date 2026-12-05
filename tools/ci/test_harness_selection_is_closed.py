@@ -128,6 +128,25 @@ class EveryWayAroundIsCaught(unittest.TestCase):
             self.assertEqual(violations(text), [], real[key].as_posix())
             self.assertTrue(violations(text + f"\n{FLAG_FULL} benchmark/decisions/harness-gpt-6.1-terra.json\n"), real[key].as_posix())
 
+    # A875 (Architect; SR on noema#1151): the list-item spelling is caught too, and ONE exact name in ONE file is excepted.
+    def test_the_list_item_spelling_of_a_harness_name_is_caught(self) -> None:
+        for what, text in {
+            "a quoted list item": 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/x/y.json"\n',
+            "a bare list item": "environment:\n  - NOEMA_OTHER_HARNESS=y\n",
+            "a flow list": 'environment: ["NOEMA_MODEL_HARNESS_CONFIG=/x/y.json"]\n',
+        }.items():
+            self.assertTrue(violations(text), what)
+
+    def test_only_the_one_name_in_the_one_file_is_excepted(self) -> None:
+        item = 'environment:\n  - "NOEMA_MODEL_HARNESS_CONFIG=/etc/noema/provider_modes/m.json"\n'
+        key = "environment:\n  NOEMA_MODEL_HARNESS_CONFIG: /etc/noema/provider_modes/m.json\n"
+        for text in (item, key):
+            self.assertEqual(violations(text, EXCEPTED_FILE), [])
+            self.assertTrue(violations(text, "deploy/compose/bench-model.yml"))
+            self.assertTrue(violations(text))
+        self.assertTrue(violations(item.replace("NOEMA_MODEL_HARNESS_CONFIG", "NOEMA_MODEL_HARNESS_CONFIG_2"), EXCEPTED_FILE))
+        self.assertTrue(violations(item.replace("m.json", "harness-gpt-6.1-terra.json"), EXCEPTED_FILE), "the exception never admits another harness file name")
+
 
 if __name__ == "__main__":
     unittest.main()
