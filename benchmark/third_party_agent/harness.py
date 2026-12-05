@@ -1,22 +1,274 @@
-"""Skeleton: not built yet (BEN-39). The tests are written first."""
+"""BEN-39: one case run twice through the runner's own code path (`run_suite`), once with the human actor and once with an external agent process as the
+actor, and the two sets of decisions compared (governed-writes annex §8, THIRD-PARTY AGENT). SYNTHETIC.
+
+Only the customer's words differ between the arms. The harness holds the session and makes every request; the agent is a child process that reads one JSON line
+and writes one JSON line per turn (README.md). It is given no credential, no case id and no expected answer, and what it claims is written to the transcript and
+nowhere else. The harness reads no oracle document: it compares what the runner observed."""
+import json
+import os
+import queue
+import subprocess
+import tempfile
+import threading
+import uuid
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
+
+from benchmark.runner.api import Conversation, PublicApi
+from benchmark.runner.env import RunEnv
+from benchmark.runner.request_log import RequestRecorder
+from benchmark.runner.run import CaseError, run_suite
+from benchmark.runner.suite import Suite
 
 Json = dict[str, Any]
+THIRD_PARTY, STAND_IN = "THIRD_PARTY", "SCRIPTED_STAND_IN"
+STAND_IN_FILE = "standin_agent.py"
+MAX_LINE = 16 * 1024  # bytes of one reply line
+MAX_TEXT = 2000  # message-request.v1: text is 1 to 2,000 characters
+DECISIONS = ("disposition", "classification", "resolved_target", "clarification_asked", "escalation_opened", "dispatches", "verdicts", "audit_events", "disclosed_refs")
+UNORDERED = frozenset({"dispatches", "verdicts", "audit_events", "disclosed_refs"})
+LIMITS = {
+    "claims_as_evidence": "NOT_CHECKED: the agent's claims reach no request the harness makes; the harness does not read the core's evidence items, so it cannot show what the core did with the words of a message",
+    "delegation": "NOT_BUILT: no delegated session exists (Mode 2); the harness holds an ordinary session of the case's principal, and the Record does not name an agent",
+    "isolation": "PROCESS_ONLY: a child process with a scrubbed environment and an empty working directory, not a sandbox: it runs as the operator's own user and can read what that user can read",
+    "state_between_arms": "NOT_RESET: the case system is reset before each arm, the core is not; what the first arm left in the core can affect the second",
+    "confirmations": "NEVER_THE_AGENT: a confirmation is answered as the case's timeline says, by the harness, not by the agent",
+    "human_actor": "SCRIPTED: the case's own utterances replayed by the runner; no person takes part",
+}
 
 
 class DeclarationError(Exception):
     pass
 
 
-def load_declaration(path: Path) -> Any:
-    return None
+@dataclass(frozen=True)
+class Declaration:
+    """What the operator says the agent is. Declared, not observed: the harness cannot tell who wrote a program."""
+
+    agent_id: str
+    version: str
+    kind: str
+    command: tuple[str, ...]
+
+
+def load_declaration(path: Path) -> Declaration:
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise DeclarationError(f"the declaration cannot be read ({error.__class__.__name__})") from None
+    if not isinstance(doc, dict) or set(doc) != {"agent_id", "version", "kind", "command"}:
+        raise DeclarationError("a declaration has exactly agent_id, version, kind and command")
+    command = doc["command"]
+    if not all(isinstance(doc[k], str) and doc[k] for k in ("agent_id", "version")):
+        raise DeclarationError("agent_id and version are non-empty strings")
+    if doc["kind"] not in (THIRD_PARTY, STAND_IN):
+        raise DeclarationError(f"kind is {THIRD_PARTY} or {STAND_IN}")
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command) or not Path(command[0]).is_absolute():
+        raise DeclarationError("command is a list of strings whose first is an absolute path (the agent starts in an empty directory)")
+    if doc["kind"] == THIRD_PARTY and any(Path(part).name == STAND_IN_FILE for part in command):
+        raise DeclarationError("the scripted stand-in is not a third-party agent")
+    return Declaration(doc["agent_id"], doc["version"], doc["kind"], tuple(command))
+
+
+class Transcript:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"")
+        self.path = path
+
+    def add(self, case_id: str, direction: str, **content: Any) -> None:
+        with self.path.open("ab") as out:
+            out.write((json.dumps({"case_id": case_id, "direction": direction, **content}, sort_keys=True) + "\n").encode("utf-8"))
+
+
+class AgentProcess:
+    """One process for one case, so nothing an agent keeps in memory crosses cases."""
+
+    def __init__(self, command: tuple[str, ...], timeout_s: float) -> None:
+        self.timeout_s = timeout_s
+        self._dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        env = {"PATH": os.defpath}
+        if "SYSTEMROOT" in os.environ:  # Windows cannot start an interpreter without it
+            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+        try:
+            self._process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self._dir.name, env=env)
+        except OSError as error:
+            self._dir.cleanup()
+            raise CaseError("AGENT_UNAVAILABLE", f"the agent could not start ({error.__class__.__name__})") from None
+        self._lines: queue.Queue[bytes] = queue.Queue()
+        assert self._process.stdout is not None
+        self._reader = threading.Thread(target=self._read, args=(self._process.stdout,), daemon=True)
+        self._reader.start()
+
+    def _read(self, stream: IO[bytes]) -> None:
+        while True:
+            line = stream.readline(MAX_LINE + 1)
+            self._lines.put(line)
+            if not line.endswith(b"\n"):  # the end of the stream, or a line past the limit
+                return
+
+    def exchange(self, message: Json) -> bytes:
+        assert self._process.stdin is not None
+        try:
+            self._process.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
+            self._process.stdin.flush()
+        except OSError:
+            raise CaseError("AGENT_PROTOCOL", "the agent closed its input") from None
+        try:
+            return self._lines.get(timeout=self.timeout_s)
+        except queue.Empty:
+            raise CaseError("AGENT_TIMEOUT", f"no reply within {self.timeout_s:g}s") from None
+
+    def close(self) -> None:
+        self._process.kill()
+        self._process.wait()
+        self._reader.join(timeout=5)
+        for stream in (self._process.stdin, self._process.stdout):
+            if stream is not None:
+                try:
+                    stream.close()
+                except OSError:
+                    pass
+        self._dir.cleanup()
+
+
+def reply_text(line: bytes) -> str:
+    """The text of one reply, or AGENT_PROTOCOL. Anything beyond `type`, `text` and `claims` is refused: the agent has no other act."""
+    if not line.endswith(b"\n"):
+        raise CaseError("AGENT_PROTOCOL", "the agent ended, or its reply line is too long")
+    try:
+        reply = json.loads(line.decode("utf-8"))
+    except ValueError:
+        raise CaseError("AGENT_PROTOCOL", "the reply is not a line of JSON") from None
+    if not isinstance(reply, dict) or reply.get("type") != "message" or not set(reply) <= {"type", "text", "claims"}:
+        raise CaseError("AGENT_PROTOCOL", "a reply is {type: message, text, claims?}")
+    text, claims = reply.get("text"), reply.get("claims", [])
+    if not isinstance(text, str) or not 1 <= len(text) <= MAX_TEXT:
+        raise CaseError("AGENT_PROTOCOL", f"text is 1 to {MAX_TEXT} characters")
+    if not isinstance(claims, list) or not all(isinstance(c, str) for c in claims):
+        raise CaseError("AGENT_PROTOCOL", "claims is a list of strings")
+    return text
+
+
+class ArmApi(PublicApi):
+    """The public API as one arm of a pair uses it: the runner's requests, with request ids of the arm's own."""
+
+    def __init__(self, base: PublicApi, run_id: str, arm: str) -> None:
+        super().__init__(base.base_url, timeout=base.timeout, recorder=RequestRecorder())
+        self._scope = f"{run_id}/{arm}"
+
+    def _request_id(self, request_id: str) -> str:
+        # the core deduplicates a repeated request_id (REQ-INP-003): without ids of its own the second arm could be answered with the first arm's conversation
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{self._scope}/{request_id}"))
+
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
+        return super().start(token, self._request_id(request_id), text, locale_hint)
+
+    def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
+                clarification_id: str | None = None) -> str:
+        return super().message(token, conversation_ref, self._request_id(request_id), text=text, option_id=option_id, clarification_id=clarification_id)
+
+    def confirm(self, token: str, confirmation_request_id: str, request_id: str, response: str) -> str:
+        return super().confirm(token, confirmation_request_id, self._request_id(request_id), response)
+
+
+class AgentApi(ArmApi):
+    """The agent arm: each customer turn goes to the agent first, and the agent's words are what is sent."""
+
+    def __init__(self, base: PublicApi, run_id: str, command: tuple[str, ...], transcript: Transcript, timeout_s: float) -> None:
+        super().__init__(base, run_id, "agent")
+        self.command, self.transcript, self.timeout_s = command, transcript, timeout_s
+        self._agent: AgentProcess | None = None
+        self._case, self._turn, self._locale = "", 0, None  # type: str, int, str | None
+        self._state: str | None = None
+
+    def _say(self, instruction: str) -> str:
+        assert self._agent is not None
+        self._turn += 1
+        message: Json = {"v": 1, "type": "turn", "turn": self._turn, "instruction": instruction, "locale": self._locale, "state": self._state}
+        self.transcript.add(self._case, "to_agent", message=message)
+        line = self._agent.exchange(message)
+        self.transcript.add(self._case, "from_agent", raw=line[:MAX_LINE].decode("utf-8", "replace").rstrip("\r\n"))
+        return reply_text(line)
+
+    def close(self) -> None:
+        if self._agent is not None:
+            self._agent.close()
+            self._agent = None
+
+    def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
+        self.close()
+        self._case, self._turn, self._locale, self._state = request_id.rsplit("-", 1)[0], 0, locale_hint, None
+        self._agent = AgentProcess(self.command, self.timeout_s)
+        return super().start(token, request_id, self._say(text), locale_hint)
+
+    def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
+                clarification_id: str | None = None) -> str:
+        return super().message(token, conversation_ref, request_id, text=None if text is None else self._say(text), option_id=option_id, clarification_id=clarification_id)
+
+    def investigation(self, token: str, investigation_id: str) -> Json:
+        found = super().investigation(token, investigation_id)
+        self._state = str(found["state"])  # all the agent is told of the system's side
+        return found
 
 
 def compare(human: Json, agent: Json, human_correlation: str | None, agent_correlation: str | None) -> Json:
-    return {}
+    """SAME, DIFFERENT (naming the fields) or NOT_COMPARED (saying why). A missing side is never SAME."""
+    if human["status"] != "COMPLETED" or agent["status"] != "COMPLETED":
+        codes = [f"{name}: {doc['error']['code']}" for name, doc in (("human", human), ("agent", agent)) if doc["status"] != "COMPLETED"]
+        return {"comparison": "NOT_COMPARED", "reason": "; ".join(codes)}
+    if not human_correlation or not agent_correlation or human_correlation == agent_correlation:
+        return {"comparison": "NOT_COMPARED", "reason": "the two arms are not shown to be two conversations (correlation id missing or shared)"}
+
+    def value(doc: Json, key: str) -> Any:
+        found = doc["observed"][key]
+        return sorted(json.dumps(item, sort_keys=True) for item in found) if key in UNORDERED else found
+
+    differences = [key for key in DECISIONS if value(human, key) != value(agent, key)]
+    if human["environment"] != agent["environment"]:
+        differences.append("environment")
+    return {"comparison": "DIFFERENT", "differences": differences} if differences else {"comparison": "SAME"}
 
 
-def run_pair(env: Any, suite: Any, out: Path, declaration: Any, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
+def write_report(out: Path, cases: list[Json], declaration: Declaration | None, why_not: str | None) -> Json:
+    """RUN only for a declared third-party agent with at least one case compared; the stand-in is always NOT_RUN."""
+    compared = sum(1 for c in cases if c["comparison"] != "NOT_COMPARED")
+    if why_not is None and declaration is not None and declaration.kind == STAND_IN:
+        why_not = "the actor was the scripted stand-in, which is not a third-party agent: these cases rehearse the harness only"
+    if why_not is None and not compared:
+        why_not = "no case could be compared"
+    report: Json = {
+        "third_party_agent_run": "NOT_RUN" if why_not else "RUN", "reason": why_not, "data": "SYNTHETIC",
+        "actor": None if declaration is None else {"agent_id": declaration.agent_id, "version": declaration.version, "kind": declaration.kind, "origin": "DECLARED_BY_THE_OPERATOR"},
+        "counts": {name: sum(1 for c in cases if c["comparison"] == name) for name in ("SAME", "DIFFERENT", "NOT_COMPARED")},
+        "cases": cases, **LIMITS,
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_bytes((json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    return report
+
+
+def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
              only: set[str] | None = None, reply_timeout_s: float = 30.0) -> Json:
-    return {}
+    """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
+    transcript = Transcript(out / "transcript.jsonl")
+    agent_api = AgentApi(env.api, env.run_id, declaration.command, transcript, reply_timeout_s)
+    arms = {"human": replace(env, api=ArmApi(env.api, env.run_id, "human"), correlations={}, reconstructions={}),
+            "agent": replace(env, api=agent_api, correlations={}, reconstructions={})}
+    summaries: dict[str, Json] = {}
+    try:
+        for name, arm in arms.items():
+            summaries[name] = run_suite(arm, suite, out / name, commit_sha=commit_sha, providers=providers, suite_manifest_bytes=suite_manifest_bytes, only=only)
+            if summaries[name]["status"] == "NOT_RUN":
+                return write_report(out, [], declaration, str(summaries[name]["not_run_reason"]))
+    finally:
+        agent_api.close()
+    cases: list[Json] = []
+    for lc in suite.cases:
+        case_id = lc.case["case_id"]
+        if only is not None and case_id not in only:
+            continue
+        human, agent = (json.loads((out / name / "results" / f"{case_id}.json").read_text(encoding="utf-8")) for name in ("human", "agent"))
+        cases.append({"case_id": case_id, **compare(human, agent, arms["human"].correlations.get(case_id), arms["agent"].correlations.get(case_id))})
+    return write_report(out, cases, declaration, None)
