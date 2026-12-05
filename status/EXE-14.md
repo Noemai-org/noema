@@ -1,6 +1,6 @@
 # Status · EXE-14 · the effect slot, slice 1: the table and its functions (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head (the DB property and rule tests); the migration `0049_effect_slot.sql` follows as the green commit.
+Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed (the DB property and rule tests); green built (migration `0049_effect_slot.sql`, three functions, README note), pushed 20 minutes or more after the red.
 
 # Session 2026-12-05 03:30 WAT · EXE-14
 
