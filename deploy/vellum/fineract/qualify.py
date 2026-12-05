@@ -33,6 +33,7 @@ class FineractTarget:
         self.shim, self.admin, self.product_id, self.client_id, self.command = shim, admin, product_id, client_id, command
         self.run = uuid.uuid4().hex
         self.keys: dict[str, str] = {}  # Noema key -> the kit's key
+        self.subjects: dict[str, str] = {}  # Noema key -> the subject it was applied to (A886)
 
     def noema_key(self, key: str) -> str:
         full = "idk_v1_" + hashlib.sha256(f"{self.run}/{key}".encode()).hexdigest()
@@ -53,11 +54,7 @@ class FineractTarget:
         self._admin("POST", f"/v1/savingsaccounts/{sid}/transactions?command={command}", {"transactionDate": today, "transactionAmount": amount, "externalId": f"harness-{uuid.uuid4().hex}", **extra, **DATE})
 
     def describe(self) -> dict:
-        d = checked(self.shim("describe"))
-        # The kit predates A864: it reads `consistency`; the contract says `status_read`.
-        status = d["status_read"]
-        d["consistency"] = {"read_your_writes": status["consistency"] == "READ_YOUR_WRITES", "lag_bound_seconds": status.get("lag_bound_seconds")}
-        return d
+        return checked(self.shim("describe"))
 
     def new_subject(self) -> str:
         made = self._admin("POST", "/v1/savingsaccounts", {"productId": self.product_id, "clientId": self.client_id, "submittedOnDate": D, "externalId": f"harness-{uuid.uuid4().hex}", **DATE})
@@ -76,10 +73,13 @@ class FineractTarget:
         params: dict[str, object] = {"subject_ref": subject, "amount_minor": 100, "currency": "NGN"}
         if COMMANDS[command] == "deposit":
             params["original_ref"] = original
-        return checked(self.shim("apply", self._request("apply", command=command, idempotency_key=self.noema_key(key), expected_version=expected_version, slot_key=f"slot-{original}", params=params)))
+        full = self.noema_key(key)
+        self.subjects[full] = subject
+        return checked(self.shim("apply", self._request("apply", subject_ref=subject, command=command, idempotency_key=full, expected_version=expected_version, slot_key=f"slot-{original}", params=params)))
 
     def find_effect(self, key: str) -> dict:
-        return checked(self.shim("find_effect", self._request("find_effect", idempotency_key=self.noema_key(key))))
+        full = self.noema_key(key)
+        return checked(self.shim("find_effect", self._request("find_effect", subject_ref=self.subjects[full], idempotency_key=full)))
 
     def true_effects(self, subject: str) -> int:
         account = self._admin("GET", f"/v1/savingsaccounts/{subject.split(':', 1)[1]}?associations=transactions")
@@ -107,6 +107,16 @@ class FineractTarget:
 
     def place_hold(self, subject: str) -> None:
         self._transaction(subject.split(":", 1)[1], "holdAmount", "1", {"reasonForBlock": "SYNTHETIC harness hold"})
+
+
+def cross_account_reuse(target: FineractTarget, command: str) -> dict:
+    """A885: one key on two accounts, through the adapter. Fineract answers the second with success and writes nothing, so the adapter must report it as unknown, never as applied."""
+    first_account, second_account = target.new_subject(), target.new_subject()
+    first = target.apply(first_account, command, "k-cross", target.read_state(first_account)["version_token"], "o-cross")["result"]
+    second = target.apply(second_account, command, "k-cross", target.read_state(second_account)["version_token"], "o-cross")["result"]
+    effects = target.true_effects(second_account)
+    ok = first == "APPLIED" and ((effects == 0 and second == "TRANSPORT_UNKNOWN") or (effects == 1 and second == "APPLIED"))
+    return {"first": first, "second": second, "second_account_effects": effects, "ok": ok}
 
 
 class Shim:
@@ -155,6 +165,14 @@ def main() -> int:
             result, failed = {"command": command, "error": f"{type(e).__name__}: {e}"}, 1
         text = json.dumps(result, indent=2, sort_keys=True) + "\n"
         (out / f"qualification-{COMMANDS[command]}.json").write_text(text, encoding="utf-8")
+        print(text)
+        try:
+            reuse = cross_account_reuse(FineractTarget(shim, admin, ids["product"], ids["client3"], command), command)
+        except Exception as e:
+            reuse = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        failed = failed or int(not reuse["ok"])
+        text = json.dumps({"command": command, "cross_account_key_reuse": reuse}, indent=2, sort_keys=True) + "\n"
+        (out / f"cross-account-{COMMANDS[command]}.json").write_text(text, encoding="utf-8")
         print(text)
     return failed
 

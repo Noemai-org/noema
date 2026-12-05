@@ -71,13 +71,7 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     else:
         out["reverse"] = _gap(f"the deposit to reverse answered {st}", http=st)
     st, hold = _tx(c, sid, "holdAmount", _hold("5", f"probe-{run}-hold"))
-    hold_id = _rid(hold)
-    out["hold"] = {"status": "proven", "http": st} if st == 200 and hold_id else _gap(f"holdAmount answered {st}", http=st)
-    if hold_id:
-        st, _ = c.call("POST", f"/v1/savingsaccounts/{sid}/transactions/{hold_id}?command=releaseAmount", _body("5", ""))
-        out["release"] = {"status": "proven", "http": st} if st == 200 else _gap(f"releaseAmount answered {st}", http=st)
-    else:
-        out["release"] = _gap("no hold to release")
+    out["hold"] = {"status": "proven", "http": st} if st == 200 and _rid(hold) else _gap(f"holdAmount answered {st}", http=st)
     orig = f"probe-{run}-orig"
     st, refund = _tx(c, sid, "deposit", _deposit("3", f"probe-{run}-refund", f"refund-of:{orig}"))
     out["refund_with_original_reference"] = {"status": "proven", "http": st, "carries": "note"} if st == 200 and _rid(refund) else _gap(f"the credit answered {st}", http=st)
@@ -85,9 +79,9 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     out["account_update"] = {"status": "proven", "http": st} if st == 200 else _gap(f"PUT /clients answered {st}", http=st)
     st, found = c.call("GET", f"/v1/savingsaccounts/{sid}/transactions/external-id/probe-{run}-hold")
     out["find_by_external_reference"] = {"status": "proven", "http": st} if st == 200 else _gap(f"lookup by external id answered {st}", http=st)
-    key = f"probe-{run}-idem"
-    st1, first = _tx(c, sid, "deposit", _deposit("1", f"probe-{run}-idem1"), key)
-    st2, second = _tx(c, sid, "deposit", _deposit("1", f"probe-{run}-idem2"), key)
+    key, body = f"probe-{run}-idem", _deposit("1", f"probe-{run}-idem1")  # a replay is the same bytes twice
+    st1, first = _tx(c, sid, "deposit", body, key)
+    st2, second = _tx(c, sid, "deposit", body, key)
     first_id, second_id = _rid(first), _rid(second)
     same = st1 == 200 and st2 == 200 and first_id is not None and first_id == second_id
     if same:
@@ -95,16 +89,39 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     else:
         why = "a second request with the same key made another transaction" if st1 == 200 and st2 == 200 and None not in (first_id, second_id) else "a request with the key was not accepted"
         out["idempotency_replay"] = _gap(why, http=[st1, st2], same_transaction=False)
+    # Conflict, a probe of its own: another payload under a key already used.
+    other_key = f"probe-{run}-conflict"
+    first_status, _ = _tx(c, sid, "deposit", _deposit("1", f"probe-{run}-c1"), other_key)
+    second_status, _ = _tx(c, sid, "deposit", _deposit("2", f"probe-{run}-c2"), other_key)
+    written = c.call("GET", f"/v1/savingsaccounts/{sid}/transactions/external-id/probe-{run}-c2")[0] == 200
+    facts = {"http": [first_status, second_status], "second_payload_written": written}
+    if first_status == 200 and 400 <= second_status < 500 and not written:
+        out["idempotency_conflict"] = {"status": "proven", **facts}
+    else:
+        out["idempotency_conflict"] = _gap("a different payload under a used key was not refused" if first_status == 200 else f"the first request answered {first_status}", **facts)
     # Expiry is never observed here: it needs a key that was honoured, the configured window and a wait.
     out["idempotency_expiry"] = {"status": "unobserved", "finding": "expiry needs a key that was honoured, the configured window and a wait; this probe does not wait"}
     out["client_edit_version_check"] = _version_check(c, cid)
     return out
 
 
+def _release_observations(c: FineractClient, sid: int) -> dict:
+    """A878: releasing a hold is prohibited and no adapter has a way to ask for it. What Fineract itself does is recorded with the bench administrator's credential only, by releaseAmount and by an undo of a hold."""
+    out: dict[str, object] = {"note": "A878: not an adapter endpoint. Observed with the bench administrator credential only."}
+    for name, command in (("releaseAmount", "releaseAmount"), ("undo_of_a_hold", "undo")):
+        st, hold = _tx(c, sid, "holdAmount", _hold("5", f"probe-{uuid.uuid4().hex[:8]}-bench"))
+        if st != 200 or not _rid(hold):
+            out[name] = {"http": None, "finding": f"no hold to try it on ({st})"}
+            continue
+        out[name] = {"http": c.call("POST", f"/v1/savingsaccounts/{sid}/transactions/{_rid(hold)}?command={command}", _body("5", ""))[0]}
+    return out
+
+
 def run(c: FineractClient, savings_id: int, client_id: int) -> dict:
-    order = ("reverse", "hold", "release", "refund_with_original_reference", "account_update", "find_by_external_reference", "idempotency_replay", "idempotency_expiry", "client_edit_version_check")
+    order = ("reverse", "hold", "refund_with_original_reference", "account_update", "find_by_external_reference", "idempotency_replay", "idempotency_conflict", "idempotency_expiry", "client_edit_version_check")
     res = _checks(c, savings_id, client_id)
-    return {"label": "SYNTHETIC", "target": "vellum_bank on Apache Fineract", "tenant": c.tenant, "endpoints": {k: res[k] for k in order}}
+    return {"label": "SYNTHETIC", "target": "vellum_bank on Apache Fineract", "tenant": c.tenant, "endpoints": {k: res[k] for k in order},
+            "bench_only": _release_observations(c, savings_id)}
 
 
 def main() -> int:

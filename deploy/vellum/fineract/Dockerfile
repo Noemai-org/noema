@@ -5,8 +5,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends gnupg python3 c
 WORKDIR /src
 COPY pin.json verify_pin.py /pin/
 RUN python3 -I /pin/verify_pin.py --fetch /src/dl && mkdir /src/fineract && tar -xzf /src/dl/*.tar.gz -C /src/fineract --strip-components=1
+# The wrapper would download Gradle unchecked. The distribution it names is fetched here, checked against the pin and seeded.
+ENV GRADLE_USER_HOME=/src/gradle-home
+RUN python3 -I /pin/verify_pin.py --seed-gradle /src/fineract/gradle/wrapper/gradle-wrapper.properties --gradle-home /src/gradle-home
 WORKDIR /src/fineract
 RUN sh ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar && cp fineract-provider/build/libs/*.jar /fineract.jar
+# Every file of the release is byte for byte what the verified tarball holds: Fineract is built unmodified.
+RUN tar -dzf /src/dl/*.tar.gz -C /src/fineract --strip-components=1
 FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
 RUN useradd --system --uid 10001 --user-group --no-create-home fineract
 COPY --from=build /fineract.jar /app/fineract.jar

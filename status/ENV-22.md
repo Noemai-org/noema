@@ -25,3 +25,8 @@
 - BEN-38, run 47544949839: connector and kit at pinned commits (noema#1209 `c7aedccf`, noema#1207 `265966b9`). Deposit and hold: tier C. The record is unsigned and is not for use.
 - The role probe's hold 400 in that run was the probe's own back-dated hold, not a permission: fixed.
 - Debt entries: none recorded; the unpinned Gradle download (no `distributionSha256Sum` in the release) is a gap for SR.
+
+## Session 2026-12-05 · ENV-22 · IL · A878, A884 to A886, A885 corrections
+- Correction of my earlier text: NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS on their own still allow tier B (A884). Fineract is tier C because no dedup window is declared, finality is unknown, and atomic apply, authoritative absence and independent verification were not tested (A885, A910).
+- The four-permission write role exists only in the qualification-kit profile (the vellum-stack run). No Noema runtime profile mounts a Fineract write credential while it is tier C.
+- Release is no adapter endpoint; the bench administrator's releaseAmount and undo-of-a-hold answers are recorded apart. Replay is byte-identical; the conflict probe is separate. The role is read back and must hold exactly the four. Gradle is seeded from a pinned SHA-256 and the release source is compared with the tarball after the build.

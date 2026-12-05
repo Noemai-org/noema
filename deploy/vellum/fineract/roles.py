@@ -40,6 +40,12 @@ def create(admin: FineractClient, out: Path) -> list[str]:
         if status != 200:
             failures.append(f"{role}: permissions answered {status}")
             continue
+        status, got = admin.call("GET", f"/v1/roles/{role_id}/permissions")
+        held = sorted(u["code"] for u in got.get("permissionUsageData") or [] if u.get("selected")) if status == 200 else []
+        if held != sorted(permissions):
+            failures.append(f"{role}: holds {held}, not {sorted(permissions)} (read answered {status})")
+            continue
+        print(f"{role} holds exactly: {', '.join(held)}")
         password = new_password()
         status, _ = admin.call("POST", "/v1/users", {"username": user, "firstname": "SYNTHETIC", "lastname": "Adapter", "officeId": 1, "roles": [role_id], "sendPasswordToEmail": False,
                                                      "password": password, "repeatPassword": password})
