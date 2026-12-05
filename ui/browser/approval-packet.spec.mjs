@@ -19,7 +19,7 @@ const test = base.extend({ page: async ({ page }, use) => {
 } });
 for (const tier of ["A", "B", "C"]) test(`UI-07: tier ${tier} synthetic packet is accessible and does not enable decisions`, async ({ page }) => {
   const packet = structuredClone(fixture); packet.safety.connector_tier = tier;
-  const markup = renderToStaticMarkup(createElement(ApprovalPacket, { packet }));
+  const markup = renderToStaticMarkup(createElement(ApprovalPacket, { packet: JSON.stringify(packet) }));
   await page.setContent(`<!doctype html><html lang="en"><head><title>Approval details</title></head><body><main>${markup}</main></body></html>`);
   await expect(page.getByText(`Connector Tier ${tier}`)).toBeVisible();
   await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();

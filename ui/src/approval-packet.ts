@@ -1,5 +1,6 @@
 import { createElement as h } from "react";
-import { ContractError, parseApprovalPacketV1 } from "./contract_types/operator.js";
+import { ContractError } from "./contract_types/operator.js";
+import { parseApprovalPacketText } from "./approval-packet-json.js";
 import { scanVisibleText } from "./privacy.js";
 import type { MoneyV1Money } from "./contract_types/money_v1.js";
 
@@ -17,7 +18,8 @@ function money(value: MoneyV1Money): string {
 // core supplies those, never claim this is an approvable complete packet.
 export function ApprovalPacket({ packet: input }: { packet: unknown }) {
   try {
-    const packet = parseApprovalPacketV1(input);
+    if (typeof input !== "string") throw new ContractError("$", "raw packet required");
+    const packet = parseApprovalPacketText(input);
     const text = [packet.action.summary, packet.action.target, ...packet.value.derivation.map(p => p.label), packet.next_step.on_approve, packet.next_step.on_decline];
     if (text.some(part => scanVisibleText(part).length > 0)) throw new ContractError("$", "unsafe approval text");
     return h("section", { "aria-label": "Approval details" },

@@ -7,7 +7,7 @@ import { ApprovalPacket } from "../build/js/approval-packet.js";
 import { scanVisibleText } from "../build/js/privacy.js";
 
 const packet = JSON.parse(await readFile(new URL("../../contracts/fixtures/valid/approval-packet/correction_over_threshold.json", import.meta.url), "utf8"));
-const render = (value) => renderToStaticMarkup(createElement(ApprovalPacket, { packet: value }));
+const render = (value) => renderToStaticMarkup(createElement(ApprovalPacket, { packet: JSON.stringify(value) }));
 test("UI-07: permitted evidence is visible together; protected facts and actions are not leaked", () => {
   const html = render(packet);
   for (const text of [packet.action.summary, packet.action.target, ...packet.value.derivation.map((part) => part.label), packet.next_step.on_approve, packet.next_step.on_decline]) assert.ok(html.includes(text));
