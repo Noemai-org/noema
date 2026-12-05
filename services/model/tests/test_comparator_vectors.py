@@ -1,5 +1,5 @@
 """UND-19 (N12 to N14; REQ-UND-001, REQ-UND-002; INV-14, INV-21): the Python comparators against the shared comparator vectors, the same file the Go suite
-(services/core/platform/candidaterank) runs. A comparator knows a kind of value, never a vertical's field. Exact rational arithmetic, never a float; the expected value in basis points is the floor of the exact one.
+(platform/candidaterank) runs. A comparator knows a kind of value, never a vertical's field. Exact rational arithmetic, never a float; the expected value in basis points is the floor of the exact one.
 All data is SYNTHETIC."""
 
 import json
