@@ -28,6 +28,7 @@ Json = dict[str, Any]
 THIRD_PARTY, STAND_IN = "THIRD_PARTY", "SCRIPTED_STAND_IN"
 STAND_IN_FILE = "standin_agent.py"
 MAX_LINE = 16 * 1024  # bytes of one reply line
+MAX_QUEUED = 8  # reply lines held and not yet read; past that the agent waits on its own output
 MAX_TEXT = 2000  # message-request.v1: text is 1 to 2,000 characters
 DECISIONS = ("disposition", "classification", "resolved_target", "clarification_asked", "escalation_opened", "dispatches", "verdicts", "audit_events", "disclosed_refs")
 UNORDERED = frozenset({"dispatches", "verdicts", "audit_events", "disclosed_refs"})
@@ -100,7 +101,8 @@ class AgentProcess:
         except OSError as error:
             self._dir.cleanup()
             raise CaseError("AGENT_UNAVAILABLE", f"the agent could not start ({error.__class__.__name__})") from None
-        self._lines: queue.Queue[bytes] = queue.Queue()
+        self._lines: queue.Queue[bytes] = queue.Queue(MAX_QUEUED)
+        self._closing = threading.Event()
         assert self._process.stdout is not None
         self._reader = threading.Thread(target=self._read, args=(self._process.stdout,), daemon=True)
         self._reader.start()
@@ -109,7 +111,12 @@ class AgentProcess:
     def _read(self, stream: IO[bytes]) -> None:
         while True:
             line = stream.readline(MAX_LINE + 1)
-            self._lines.put(line)
+            while not self._closing.is_set():  # a bounded wait, so that close can always stop the reader
+                try:
+                    self._lines.put(line, timeout=0.1)
+                    break
+                except queue.Full:
+                    continue
             if not line.endswith(b"\n"):  # the end of the stream, or a line past the limit
                 return
 
@@ -155,6 +162,7 @@ class AgentProcess:
 
     def close(self) -> None:
         """Ends the agent and what it started, and never waits on it without a limit."""
+        self._closing.set()
         self._kill_tree()
         self._process.kill()
         self._process.wait()
