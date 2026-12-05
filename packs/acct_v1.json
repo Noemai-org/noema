@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "pack_id": "acct",
   "pack_version": "1.0.0",
-  "name": "Account contact pack v1 (SYNTHETIC; email and phone only)",
+  "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",
   "intent_nodes": [
     {
       "node_id": "acct.contact_channel.update",
@@ -86,7 +86,7 @@
   "capabilities": [
     {
       "capability_id": "acct.cap.update_contact_channel",
-      "business_meaning": "Update the email or phone contact channel the customer already has on file (SYNTHETIC)",
+      "business_meaning": "Update the email or phone contact channel the customer already has on file (SYNTHETIC); limits, timeouts and freshness values are synthetic placeholders",
       "input_schema": "schemas/acct/update_contact_channel.v1.json",
       "preconditions": [
         "subject_resource.status == 'ACTIVE'"
