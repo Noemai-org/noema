@@ -45,7 +45,7 @@ def check_signature(status: str, pin: dict) -> list:
     for line in status.splitlines():
         parts = line.split()
         if len(parts) >= 12 and parts[:2] == ["[GNUPG:]", "VALIDSIG"]:
-            if parts[2] == pin["signer_subkey_fingerprint"] and parts[-1] == pin["signer_fingerprint"]:
+            if parts[2] == pin["signer_signing_fingerprint"] and parts[-1] == pin["signer_fingerprint"]:
                 return []
             return ["the signature was made by a key that is not the pinned one"]
     return ["the signature has no VALIDSIG line"]

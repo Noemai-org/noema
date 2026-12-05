@@ -7,7 +7,7 @@
   "keys_url": "https://downloads.apache.org/fineract/KEYS",
   "source_sha512": "5ddc34d5abb53ce74678c6557b075d5ef04a4299f5eb59af632ffb0178d8733d2a6b6140544975728aefa1338452f7c46a920c2b6a961dbec6b01caa5e7c6d7a",
   "signer_fingerprint": "63DB20DD87E4B34FCD9BBB0DA9A14F22F57DA182",
-  "signer_subkey_fingerprint": "250775BDB5FE7D53E4AF95C00E895A1A7A090CFC",
+  "signer_signing_fingerprint": "250775BDB5FE7D53E4AF95C00E895A1A7A090CFC",
   "signer_note": "Release signature made 26 Oct 2026 UTC by an Apache Fineract release manager whose key is in the project's KEYS file; verified here with GnuPG 'Good signature'. The key is not in a web of trust; the pin of the two fingerprints is the trust.",
   "license": {
     "spdx": "Apache-2.0",
