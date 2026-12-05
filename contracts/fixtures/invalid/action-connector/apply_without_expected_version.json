@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "operation": "apply",
+  "direction": "REQUEST",
+  "command": "fin.cap.reverse_failed_debit",
+  "params": {
+    "transaction": "TX88213",
+    "amount_minor": 125000
+  },
+  "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "slot_key": "fin.debit:TX88213"
+}

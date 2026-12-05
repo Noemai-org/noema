@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "operation": "find_effect",
+  "direction": "RESPONSE",
+  "result": "FOUND",
+  "effect": {
+    "effect_ref": "SYNTHETIC-effect-0001",
+    "command": "fin.cap.reverse_failed_debit",
+    "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

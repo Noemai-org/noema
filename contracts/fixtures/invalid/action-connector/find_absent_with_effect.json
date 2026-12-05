@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0",
+  "operation": "find_effect",
+  "direction": "RESPONSE",
+  "result": "ABSENT_AUTHORITATIVE",
+  "as_of": "2026-12-05T10:00:00Z",
+  "effect": {
+    "effect_ref": "SYNTHETIC-effect-0001",
+    "command": "fin.cap.reverse_failed_debit",
+    "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  }
+}

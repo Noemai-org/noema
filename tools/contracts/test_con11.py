@@ -79,7 +79,7 @@ class TheFourOperations(unittest.TestCase):
                 self.assertEqual(errs(doc), [])
 
     def test_the_committed_valid_fixtures_are_exactly_these(self):
-        folder = FIXTURES / "valid" / NAME
+        folder = FIXTURES / "valid" / "action-connector"
         self.assertEqual({p.stem: json.loads(p.read_text()) for p in folder.glob("*.json")}, VALID)
 
     def test_an_unknown_operation_a_missing_direction_and_an_extra_member_are_refused(self):

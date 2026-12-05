@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "operation": "read_state",
+  "direction": "REQUEST",
+  "subject_ref": "fin.transaction:TX88213"
+}

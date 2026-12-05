@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "operation": "read_state",
+  "direction": "RESPONSE",
+  "facts": {
+    "status": "FAILED",
+    "amount_minor": 125000,
+    "currency": "NGN",
+    "reversed": false
+  },
+  "version_token": "v7",
+  "applied_corrections": [
+    {
+      "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "effect_ref": "SYNTHETIC-effect-0001"
+    }
+  ],
+  "as_of": "2026-12-05T10:00:00Z"
+}

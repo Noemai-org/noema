@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import (
+    action_connector_v1,
     action_graph_v1,
     action_graph_v2,
     arm_turn_result_v1,
@@ -87,6 +88,33 @@ from . import (
 )
 
 TYPES: dict[str, Any] = {
+    "action-connector.v1": action_connector_v1.ActionConnectorV1,
+    "action-connector.v1#ApplyRequest": action_connector_v1.ActionConnectorV1ApplyRequest,
+    "action-connector.v1#ApplyRequest/properties/params/additionalProperties": action_connector_v1.ActionConnectorV1ApplyRequestParamsValue,
+    "action-connector.v1#ApplyResponse": action_connector_v1.ActionConnectorV1ApplyResponse,
+    "action-connector.v1#ApplyResponse/oneOf/0": action_connector_v1.ActionConnectorV1ApplyResponseOption1,
+    "action-connector.v1#ApplyResponse/oneOf/1": action_connector_v1.ActionConnectorV1ApplyResponseOption2,
+    "action-connector.v1#ApplyResponse/oneOf/2": action_connector_v1.ActionConnectorV1ApplyResponseOption3,
+    "action-connector.v1#ApplyResponse/oneOf/3": action_connector_v1.ActionConnectorV1ApplyResponseOption4,
+    "action-connector.v1#ApplyResponse/oneOf/4": action_connector_v1.ActionConnectorV1ApplyResponseOption5,
+    "action-connector.v1#ApplyResponse/oneOf/4/properties/transport_class": action_connector_v1.ActionConnectorV1ApplyResponseOption5TransportClass,
+    "action-connector.v1#DescribeRequest": action_connector_v1.ActionConnectorV1DescribeRequest,
+    "action-connector.v1#DescribeResponse": action_connector_v1.ActionConnectorV1DescribeResponse,
+    "action-connector.v1#DescribeResponse/properties/deduplication": action_connector_v1.ActionConnectorV1DescribeResponseDeduplication,
+    "action-connector.v1#DescribeResponse/properties/finality/items": action_connector_v1.ActionConnectorV1DescribeResponseFinalityItem,
+    "action-connector.v1#DescribeResponse/properties/other_writers/items": action_connector_v1.ActionConnectorV1DescribeResponseOtherWritersItem,
+    "action-connector.v1#DescribeResponse/properties/status_read": action_connector_v1.ActionConnectorV1DescribeResponseStatusRead,
+    "action-connector.v1#DescribeResponse/properties/status_read/properties/consistency": action_connector_v1.ActionConnectorV1DescribeResponseStatusReadConsistency,
+    "action-connector.v1#Effect": action_connector_v1.ActionConnectorV1Effect,
+    "action-connector.v1#FindEffectRequest": action_connector_v1.ActionConnectorV1FindEffectRequest,
+    "action-connector.v1#FindEffectResponse": action_connector_v1.ActionConnectorV1FindEffectResponse,
+    "action-connector.v1#FindEffectResponse/oneOf/0": action_connector_v1.ActionConnectorV1FindEffectResponseOption1,
+    "action-connector.v1#FindEffectResponse/oneOf/1": action_connector_v1.ActionConnectorV1FindEffectResponseOption2,
+    "action-connector.v1#FindEffectResponse/oneOf/2": action_connector_v1.ActionConnectorV1FindEffectResponseOption3,
+    "action-connector.v1#ReadStateRequest": action_connector_v1.ActionConnectorV1ReadStateRequest,
+    "action-connector.v1#ReadStateResponse": action_connector_v1.ActionConnectorV1ReadStateResponse,
+    "action-connector.v1#ReadStateResponse/properties/applied_corrections/items": action_connector_v1.ActionConnectorV1ReadStateResponseAppliedCorrectionsItem,
+    "action-connector.v1#ReadStateResponse/properties/facts/additionalProperties": action_connector_v1.ActionConnectorV1ReadStateResponseFactsValue,
     "action-graph.v1": action_graph_v1.ActionGraphV1,
     "action-graph.v1#RecoveryAction": action_graph_v1.ActionGraphV1RecoveryAction,
     "action-graph.v2": action_graph_v2.ActionGraphV2,

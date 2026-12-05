@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "operation": "describe",
+  "direction": "RESPONSE",
+  "commands": [
+    "fin.cap.reverse_failed_debit",
+    "fin.cap.reverse_failed_debit"
+  ],
+  "atomic": true,
+  "deduplication": {
+    "scope": "idempotency key within the tenant",
+    "window_seconds": 172800
+  },
+  "in_flight_horizon_seconds": 900,
+  "status_read": {
+    "consistency": "READ_YOUR_WRITES"
+  },
+  "uniqueness_rule": "one reversal per original debit, enforced by a conditional write",
+  "other_writers": [
+    {
+      "writer": "SYNTHETIC batch settlement job",
+      "fence": "it takes the same record lock"
+    }
+  ],
+  "finality": [
+    {
+      "state": "REVERSED",
+      "final": true
+    },
+    {
+      "state": "PENDING",
+      "final": false
+    }
+  ],
+  "time_semantics": "every timestamp is UTC from the target's own clock"
+}

@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "operation": "find_effect",
+  "direction": "REQUEST",
+  "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

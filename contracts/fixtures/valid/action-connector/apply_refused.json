@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "operation": "apply",
+  "direction": "RESPONSE",
+  "result": "REFUSED",
+  "code": "REMEDY_SLOT_TAKEN"
+}
