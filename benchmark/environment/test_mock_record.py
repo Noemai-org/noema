@@ -128,6 +128,12 @@ class GuardsBite(unittest.TestCase):
         files = {"services/a.go": "// Vellum", "contracts/b.json": "FINERACT", "services/a_test.go": "vellum", "services/test_x.py": "fineract", "services/c.go": "record"}
         self.assertEqual(["contracts/b.json", "services/a.go"], naming(TARGET_NAMES, files))
 
+    def test_a_targets_own_migration_is_outside_core_and_every_other_migration_is_inside(self) -> None:
+        """A861: the target names are allowed under `synthetic/` (the targets' own code), nowhere in core."""
+        self.assertFalse(is_core_migration("synthetic/mock_ledger/migrations/0001_init.sql"))
+        for path in ("services/core/record/migrations/0001_init.sql", "deploy/migrations/0001_init.sql", "migrations/synthetic_x.sql", "services/synthetic/migrations/0001.sql"):
+            self.assertTrue(is_core_migration(path), path)
+
     def test_the_database_credential_name_is_caught(self) -> None:
         self.assertEqual(["services/a.yml"], naming(DB_SECRETS, {"services/a.yml": "mock_record_db_credentials:/x"}))
 
