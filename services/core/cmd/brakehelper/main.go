@@ -1,7 +1,7 @@
 // Command brakehelper is the bench-only brake helper (BEN-33, ENV-04; REQ-EXE-008, REQ-OPS-002, REQ-TST-004; INV-12; rulings A829, A837, A845). SYNTHETIC; the bench profile only.
 //
 // The benchmark runner holds no operator credential, so it cannot engage a brake. It asks this process, `POST /v1/bench/brake` with {"request_id", "run_id", "case_id"}, and this process makes ONE
-// call to the ops listener over mutual TLS with the 24-hour synthetic operator client certificate it holds (A837): `POST /v1/ops/tenants/{tenant}/brakes:engage` with a body built only from its own
+// call to the ops listener over mutual TLS with the 24-hour synthetic operator client certificate it holds (A837): `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body, the path built only from its own
 // settings. It answers `engaged` and nothing else counts. Its request list (docs/brake-route.md section 4, A845) is closed, engage-only and has one entry:
 //
 //   - one request: the configured request ID (`engage-bench-principal`); any other ID is refused before anything is sent, and the helper never builds a body, a path, a scope or a reason from a request;
@@ -57,8 +57,7 @@ const (
 	maxBodyCeiling  = 4096
 	maxRunsCeiling  = 1000000
 	maxReply        = 4096
-	scopeKind       = "PRINCIPAL"
-	reasonCode      = "OPERATOR_BRAKE"
+	scopeKind       = "principal"
 )
 
 var (
@@ -132,8 +131,8 @@ func loadSettings(getenv func(string) string) (settings, error) {
 	return s, nil
 }
 
-// Engager makes the one engage call and says whether the listener answered that the brake is engaged for the PRINCIPAL scope. A test gives a fake; the process gives the mutual TLS client.
-type Engager func(ctx context.Context, path string, body []byte) bool
+// Engager makes the one engage call and says whether the listener answered that the brake is engaged for the principal scope. A test gives a fake; the process gives the mutual TLS client.
+type Engager func(ctx context.Context, path string) bool
 
 func tlsEngager(s settings) (Engager, error) {
 	pem, err := os.ReadFile(s.serverCA)
@@ -151,12 +150,11 @@ func tlsEngager(s settings) (Engager, error) {
 			c, err := tls.LoadX509KeyPair(s.clientCrt, s.clientKey)
 			return &c, err
 		}}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return func(ctx context.Context, path string, body []byte) bool {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.upstream.String()+path, bytes.NewReader(body))
+	return func(ctx context.Context, path string) bool {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.upstream.String()+path, http.NoBody)
 		if err != nil {
 			return false
 		}
-		req.Header.Set("Content-Type", "application/json")
 		resp, err := client.Do(req)
 		if err != nil {
 			return false
@@ -165,9 +163,9 @@ func tlsEngager(s settings) (Engager, error) {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxReply))
 		var got struct {
 			Brake     string `json:"brake"`
-			ScopeKind string `json:"scope_kind"`
+			Scope     string `json:"scope"`
 		}
-		return resp.StatusCode == http.StatusOK && json.Unmarshal(raw, &got) == nil && got.Brake == "engaged" && got.ScopeKind == scopeKind
+		return resp.StatusCode == http.StatusOK && json.Unmarshal(raw, &got) == nil && got.Brake == "engaged" && got.Scope == scopeKind
 	}, nil
 }
 
@@ -188,13 +186,11 @@ type server struct {
 	mu      sync.Mutex
 	runs    map[string]bool // the outcome of the one engage each run ID gets: true when the brake was engaged
 	path    string
-	payload []byte
 }
 
-// newServer fixes the one call this process can make: its path and body come from its settings and nowhere else.
+// newServer fixes the one call this process can make (A866): the scope is in the path, which comes from its settings and nowhere else, and the request has no body and no reason.
 func newServer(s settings, engage Engager) *server {
-	body, _ := json.Marshal(map[string]string{"scope_kind": scopeKind, "scope_key": s.principal, "reason_code": reasonCode})
-	return &server{s: s, engage: engage, runs: map[string]bool{}, path: "/v1/ops/tenants/" + s.tenant + "/brakes:engage", payload: body}
+	return &server{s: s, engage: engage, runs: map[string]bool{}, path: "/v1/ops/tenants/" + s.tenant + "/brakes/" + scopeKind + "/" + s.principal + ":engage"}
 }
 
 func reply(w http.ResponseWriter, code int, a answer) {
@@ -247,7 +243,7 @@ func (v *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	v.runs[req.RunID] = false // spent before the call, so a crash or a timeout is never a second try
 	ctx, cancel := context.WithTimeout(r.Context(), v.s.callTimeout)
 	defer cancel()
-	if !v.engage(ctx, v.path, v.payload) {
+	if !v.engage(ctx, v.path) {
 		reply(w, http.StatusBadGateway, answer{Result: "error", Reason: "not_engaged"})
 		return
 	}
