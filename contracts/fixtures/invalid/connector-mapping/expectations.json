@@ -1,0 +1,17 @@
+{
+  "authorization_header.json": "enum",
+  "cookie_header.json": "enum",
+  "api_key_header.json": "enum",
+  "credential_member.json": "additionalProperties",
+  "credential_in_a_header_value.json": "oneOf",
+  "path_with_a_host.json": "pattern",
+  "path_with_user_information.json": "pattern",
+  "apply_method_get.json": "enum",
+  "status_out_of_range.json": "minimum",
+  "result_not_in_the_contract.json": "enum",
+  "no_commands.json": "minItems",
+  "duplicate_command.json": "uniqueItems",
+  "missing_apply.json": "required",
+  "an_operation_describe.json": "additionalProperties",
+  "pointer_not_a_pointer.json": "pattern"
+}
