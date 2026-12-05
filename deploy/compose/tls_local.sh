@@ -38,6 +38,11 @@ for f in $operator_files; do
 done
 if [ "$need_operator" -eq 0 ] && command -v openssl >/dev/null 2>&1; then
   openssl x509 -in "$dir/operator-client.crt" -noout -checkend "${TLS_OPERATOR_MIN_REMAINING_SECONDS:-7200}" >/dev/null 2>&1 || need_operator=1
+  # -checkend asks how long is left, not how long the certificate lives. One still valid in 86401 seconds was issued for more than 24 hours (a set from before A831): the listener refuses it, so
+  # it is made again.
+  for f in operator-client.crt ops.crt; do
+    if openssl x509 -in "$dir/$f" -noout -checkend 86401 >/dev/null 2>&1; then need_operator=1; fi
+  done
 fi
 if [ "$need_service" -eq 0 ] && [ "$need_operator" -eq 0 ]; then
   exit 0
