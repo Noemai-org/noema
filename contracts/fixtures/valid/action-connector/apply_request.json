@@ -3,6 +3,7 @@
   "operation": "apply",
   "kind": "request",
   "tenant_id": "ten_aa",
+  "subject_ref": "fin.transaction:TX88213",
   "command": "fin.cap.reverse_failed_debit",
   "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "expected_version": "v7",
