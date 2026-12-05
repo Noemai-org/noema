@@ -170,7 +170,7 @@ def test_the_same_key_reads_its_value_set_from_the_pack() -> None:
     {"amount": Range(-1, 1)},
     {"amount": Range(0, 9007199254740992)},
     {"amount": Range(1, 2, "ngn")},
-    {"count": Range(1.5, 2)},
+    {"count": Range(1.5, 2)},  # type: ignore[arg-type]
     {"occurred_at": Window(datetime(2026, 11, 8), datetime(2026, 11, 9))},  # noqa: DTZ001  (not timezone-aware, on purpose)
     {"occurred_at": Window(utc("2026-11-09T00:00:00+00:00"), utc("2026-11-01T00:00:00+00:00"))},
 ])
@@ -273,7 +273,8 @@ def test_a_body_that_is_not_the_contract_is_refused(body: bytes) -> None:
 
 class Recorder:
     def __init__(self, status: int, body: bytes) -> None:
-        self.status, self.body, self.sent = status, body, []
+        self.status, self.body = status, body
+        self.sent: list[tuple[str, dict[str, str], Any, float, int]] = []
 
     async def post(self, url: str, headers: Mapping[str, str], body: bytes, timeout_s: float, max_bytes: int) -> HttpResponse:
         self.sent.append((url, dict(headers), json.loads(body), timeout_s, max_bytes))
