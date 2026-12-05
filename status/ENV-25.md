@@ -1,6 +1,6 @@
 # ENV-25 status
 
-State: In progress (red head only; the build follows ENV-23 and CON-11).
+State: In review (first slice, stacked on noema#1210). Not Done: no qualification run, no `tel` conformance, one guard red (below).
 
 # Session 2026-12-05 · ENV-25
 
@@ -18,3 +18,20 @@ State: In progress (red head only; the build follows ENV-23 and CON-11).
 - Open questions (owner): the `tel` record schema and commands (PCK owner, C1); the compose file is under `deploy/` (IL, SR path).
 - Files to read first: `synthetic/mock_case/README.md`, `deploy/compose/services/mock-case.yml`.
 - Do not touch: `services/`.
+
+# Session 2026-12-05 (build) · ENV-25
+
+## Session summary
+- What changed (PR links): `synthetic/mock_record` (Go module, Dockerfile, README), `synthetic/test_record_conformance.py`, three Makefile targets; the PR stacked on noema#1210 carries the noema#1193 tests unchanged.
+- Why: A861, A862, REQ-ENV-013, REQ-CAP-007.
+- Risks, and how they are contained: SYNTHETIC test target only; not imported by `services/`; the truth listener is placed beside the database or the service does not start.
+- Tests added (REQ, INV, US or EC IDs): Go tests (REQ-ENV-013, INV-31, INV-33, INV-37, INV-22), the live conformance test (REQ-CAP-007).
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: the `vellum|fineract` guard against the ENV-23 and ENV-24 migration comments under `synthetic/` (CONFLICT block in the PR); the guard is not changed.
+
+## Pre-work for the next agent
+- Exact next step: SR rules on the guard; then the kit run (BEN-38) against a running mock_record.
+- Open questions (owner): the `tel` write command ID and record fields (PCK owner); `tel.cap.recredit_bundle_charge` is provisional. Separate read and write credential volumes in Compose (IL, INV-38). The A864 `status_read` is not yet in the stacked tree's contract, and mock_ledger and mock_customer still say `consistency` (V). A886 `subject_ref` (IL).
+- Files to read first: `synthetic/mock_record/README.md`.
+- Do not touch: `services/`, `deploy/` (IL).

@@ -22,7 +22,7 @@ from validate import load_schemas, make_registry, validator_for  # noqa: E402
 
 SCHEMAS = load_schemas()
 if os.environ.get("CONNECTOR_CONTRACTS_DIR"):
-    SCHEMAS["action-connector.v1"] = json.loads((Path(os.environ["CONNECTOR_CONTRACTS_DIR"]) / "action-connector.v1.json").read_text(encoding="utf-8"))
+    SCHEMAS["action-connector.v1.json"] = json.loads((Path(os.environ["CONNECTOR_CONTRACTS_DIR"]) / "action-connector.v1.json").read_text(encoding="utf-8"))
 REGISTRY = make_registry(SCHEMAS)
 READ, WRITE, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-write-credential", "SYNTHETIC-bench-credential"
 COMMAND, REF = "tel.cap.recredit_bundle_charge", "tel.bundle:BND-3001"
@@ -92,7 +92,7 @@ class Conformance(unittest.TestCase):
         self.assertEqual(doc["status_read"], {"consistency": "READ_YOUR_WRITES"})
         self.assertEqual([c["command"] for c in doc["commands"]], [COMMAND])
         # A864 replaced `consistency` with `status_read` at noema#1182's head. A tree that still holds the older schema cannot validate it; the members above are asserted either way.
-        if "status_read" in SCHEMAS["action-connector.v1"]["$defs"]["DescribeResponse"]["properties"]:
+        if "status_read" in SCHEMAS["action-connector.v1.json"]["$defs"]["DescribeResponse"]["properties"]:
             self.valid(doc)
 
     def test_every_other_operation_and_result(self):
