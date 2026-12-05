@@ -1,5 +1,7 @@
 """The client of core's candidate-read API, written to contracts/schemas/candidates-request.v1.json and
-candidates-response.v1.json and to nothing else (REQ-CTX-006, REQ-AMB-002).
+candidates-response.v1.json and to nothing else (REQ-CTX-006, REQ-AMB-002). N17 (A905) adds a second path, build_request_v2,
+parse_response_v3 and EvidenceClient.fetch_by_attributes, written to candidates-request.v2.json and candidates-response.v3.json, whose attributes,
+filters and feature ids come from the loaded pack's attribute table (evidence/attributes.py) and not from this file; the v1 path below is unchanged until the pipeline moves.
 
 The request carries exactly the contract's fields. The response is checked field by field against the contract and
 refused whole if anything differs: an unknown or missing field, a wrong type, more than the bounded number of candidates,
@@ -12,10 +14,30 @@ import json
 import re
 import unicodedata
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
+from noema_model.evidence.attributes import (
+    MAX_ATTRIBUTES,
+    MAX_FEATURES,
+    AttributeQuery,
+    AttributeSpec,
+    AttributeValue,
+    CandidateAttributes,
+    Equals,
+    PackCandidate,
+    Range,
+    Text,
+    Window,
+)
 from noema_model.evidence.transport import EvidenceTransport
-from noema_model.platform.config import ConfigError, reject_unknown, require_int, require_mapping, require_str
+from noema_model.platform.config import (
+    ConfigError,
+    reject_unknown,
+    require_int,
+    require_mapping,
+    require_str,
+)
 from noema_model.understanding.pipeline.types import (
     CandidateQuery,
     CandidateRequestInvalid,
@@ -30,6 +52,10 @@ MAX_CANDIDATES = 20  # maxItems of the response contract; a test compares it wit
 SURFACE_MAX = 64  # maxLength of counterparty_surface in the request contract; a test compares it with the schema
 DIRECTIONS = frozenset({"OUTGOING", "INCOMING"})  # the contract's enum; a test compares it with the schema
 MAX_MINOR = 9007199254740991  # MinorAmount maximum (money.v1.json)
+SCHEMA_VERSION_V2 = "2.0"  # candidates-request.v2.json's own version, not a setting
+TEXT_FILTER_MAX = 64  # maxLength of a TEXT filter in the v2 request contract; a test compares it with the schema
+MAX_FILTERS = 16  # maxProperties of `filters` in the v2 request contract; a test compares it with the schema
+STRING_MAX = 64  # maxLength of a masked string in the v3 response contract; a test compares it with the schema
 
 _TENANT = re.compile(r"^ten_[0-9A-Za-z]{2,32}$")
 _CORRELATION = re.compile(r"^corr_[0-9A-Za-z]{2,32}$")
@@ -42,6 +68,9 @@ _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$")
 _LAST4 = re.compile(r"^[0-9]{4}$")
 _LONG_DIGITS = re.compile(r"[0-9]{5}")
+_UNIT = re.compile(r"^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$")
+_VERSION_V3 = re.compile(r"^3\.[0-9]+$")
+_SHARE_MAX = 1_000_000_000
 
 _CANDIDATE_KEYS = frozenset({
     "candidate_id", "resource_ref", "amount_minor", "currency", "occurred_at", "counterparty_display", "account_last4",
@@ -166,6 +195,155 @@ def parse_response(body: bytes, *, tenant_id: str, correlation_id: str) -> tuple
     return candidates
 
 
+def _identity(query: AttributeQuery) -> None:
+    if not _PRINCIPAL.match(query.principal_ref) or not _TENANT.match(query.tenant_id) or not _CORRELATION.match(query.correlation_id):
+        raise CandidateRequestInvalid("identity fields do not match the contract")
+    if query.resource_kind is None or not _KIND.match(query.resource_kind):
+        raise CandidateRequestInvalid("a resource kind of the form vertical.kind is required")
+
+
+def _clean_text(text: str) -> str:
+    """A text filter, cleaned of control and format characters; it must then be 1 to TEXT_FILTER_MAX characters and not blank. Refused, never dropped."""
+    cleaned = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf"))
+    if not cleaned.strip() or len(cleaned) > TEXT_FILTER_MAX:
+        raise CandidateRequestInvalid("a text filter is empty or longer than the contract allows")
+    return cleaned
+
+
+def _filter_body(key: str, spec: AttributeSpec, value: Any) -> dict[str, Any]:
+    kind = spec.filter_kind
+    if isinstance(value, Range) and kind == "RANGE":
+        if not (_minor(value.low) and _minor(value.high) and value.low <= value.high):
+            raise CandidateRequestInvalid(f"the range of {key} does not match the contract")
+        body: dict[str, Any] = {"kind": "RANGE", "min": value.low, "max": value.high}
+        if value.unit is not None:
+            if not _UNIT.match(value.unit):
+                raise CandidateRequestInvalid(f"the unit of {key} does not match the contract")
+            body["unit"] = value.unit
+        return body
+    if isinstance(value, Window) and kind == "WINDOW":
+        start, end = _stamp(value.start), _stamp(value.end)
+        if value.end < value.start:
+            raise CandidateRequestInvalid(f"the window of {key} is inverted")
+        return {"kind": "WINDOW", "from": start, "to": end}
+    if isinstance(value, Text) and kind == "TEXT":
+        return {"kind": "TEXT", "text": _clean_text(value.text)}
+    if isinstance(value, Equals) and kind == "EQUALS":
+        if value.value not in spec.values:
+            raise CandidateRequestInvalid(f"{key} takes only a value of the pack's value set")
+        return {"kind": "EQUALS", "value": value.value}
+    raise CandidateRequestInvalid(f"{key} cannot be filtered this way under the pack")
+
+
+def build_request_v2(query: AttributeQuery, attributes: CandidateAttributes) -> dict[str, Any]:
+    """candidates-request.v2: the filters are keyed by the pack's attribute keys. A key or a kind the pack does not allow is refused, and so is a query with no filter:
+    sending the request without it would widen the read to everything the principal owns, which is not what was asked."""
+    _identity(query)
+    if not query.filters or len(query.filters) > MAX_FILTERS:
+        raise CandidateRequestInvalid("a query carries 1 to the contract's limit of filters")
+    filters: dict[str, Any] = {}
+    for key, value in query.filters.items():
+        spec = attributes.attributes.get(key)
+        if spec is None or spec.filter_kind is None:
+            raise CandidateRequestInvalid(f"{key} is not an attribute the pack lets a caller filter on")
+        filters[key] = _filter_body(key, spec, value)
+    return {
+        "schema_version": SCHEMA_VERSION_V2,
+        "tenant_id": query.tenant_id,
+        "correlation_id": query.correlation_id,
+        "principal_ref": query.principal_ref,
+        "resource_kind": query.resource_kind,
+        "filters": filters,
+    }
+
+
+def _masked(value: Any, spec: AttributeSpec) -> str:
+    if not isinstance(value, str) or not 1 <= len(value) <= STRING_MAX or "\n" in value or _LONG_DIGITS.search(value):
+        raise CandidateResponseInvalid("a string value is not masked as the contract requires")
+    if spec.values and value not in spec.values:
+        raise CandidateResponseInvalid(f"{spec.key} holds a value outside the pack's value set")
+    return value
+
+
+def _attribute(raw: Any, attributes: CandidateAttributes) -> tuple[str, AttributeValue]:
+    if not isinstance(raw, dict) or not {"key", "value_type", "value"} <= set(raw) <= {"key", "value_type", "value", "unit"}:
+        raise CandidateResponseInvalid("an attribute has missing or unknown fields")
+    spec = attributes.attributes.get(raw["key"]) if isinstance(raw["key"], str) else None
+    if spec is None or raw["value_type"] != spec.value_type:
+        raise CandidateResponseInvalid("an attribute is not one the pack declares, or has another type")
+    value, unit = raw["value"], raw.get("unit")
+    if spec.value_type == "STRING":
+        value = _masked(value, spec)
+    elif spec.value_type == "INTEGER":
+        if not _minor(value):
+            raise CandidateResponseInvalid("an integer value is out of range")
+    elif not isinstance(value, bool):
+        raise CandidateResponseInvalid("a boolean value is not a boolean")
+    if unit is not None and (spec.value_type != "INTEGER" or not isinstance(unit, str) or not _UNIT.match(unit)):
+        raise CandidateResponseInvalid("a unit is allowed on an integer only, and must match the contract")
+    return spec.key, AttributeValue(value, unit)
+
+
+def _scores(raw: Any, attributes: CandidateAttributes) -> dict[str, tuple[int, int]]:
+    if not isinstance(raw, dict) or len(raw) > MAX_FEATURES:
+        raise CandidateResponseInvalid("feature scores are not a bounded map")
+    scores: dict[str, tuple[int, int]] = {}
+    for fid, share in raw.items():
+        if fid not in attributes.features or not isinstance(share, dict) or set(share) != {"numerator", "denominator"}:
+            raise CandidateResponseInvalid("a feature score is not one the pack declares, or is not a share")
+        num, den = share["numerator"], share["denominator"]
+        if not all(isinstance(n, int) and not isinstance(n, bool) for n in (num, den)) or not 0 <= num <= den or not 1 <= den <= _SHARE_MAX:
+            raise CandidateResponseInvalid("a feature score is not an exact share in [0, 1]")
+        scores[fid] = (num, den)
+    return scores
+
+
+def _pack_candidate(raw: Any, attributes: CandidateAttributes) -> PackCandidate:
+    if not isinstance(raw, dict) or not {"candidate_id", "resource_ref", "occurred_at", "attributes"} <= set(raw) <= {"candidate_id", "resource_ref", "occurred_at", "attributes", "feature_scores"}:
+        raise CandidateResponseInvalid("a candidate has missing or unknown fields")
+    if not (isinstance(raw["candidate_id"], str) and _CANDIDATE_ID.match(raw["candidate_id"]) and isinstance(raw["resource_ref"], str) and _RESOURCE_REF.match(raw["resource_ref"])):
+        raise CandidateResponseInvalid("a candidate field does not match the contract")
+    rows = raw["attributes"]
+    if not isinstance(rows, list) or len(rows) > MAX_ATTRIBUTES:
+        raise CandidateResponseInvalid("a candidate holds more attributes than the contract allows")
+    values: dict[str, AttributeValue] = {}
+    for row in rows:
+        key, value = _attribute(row, attributes)
+        if key in values:
+            raise CandidateResponseInvalid("an attribute appears twice")
+        values[key] = value
+    return PackCandidate(raw["candidate_id"], raw["resource_ref"], _instant(raw["occurred_at"]), values, _scores(raw.get("feature_scores", {}), attributes))
+
+
+def parse_response_v3(body: bytes, *, tenant_id: str, correlation_id: str, attributes: CandidateAttributes) -> tuple[PackCandidate, ...]:
+    """candidates-response.v3, checked field by field against the contract and against the pack's table, and refused whole if anything differs."""
+    try:
+        data = json.loads(body, parse_constant=_no_constants)
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise CandidateResponseInvalid("the answer is not JSON") from exc
+    if not isinstance(data, dict) or set(data) != {"schema_version", "tenant_id", "correlation_id", "candidates"}:
+        raise CandidateResponseInvalid("the answer has missing or unknown fields")
+    if not isinstance(data["schema_version"], str) or not _VERSION_V3.match(data["schema_version"]):
+        raise CandidateResponseInvalid("bad schema version")
+    if data["tenant_id"] != tenant_id or data["correlation_id"] != correlation_id:
+        raise CandidateResponseInvalid("the answer is not for this request")
+    rows = data["candidates"]
+    if not isinstance(rows, list) or len(rows) > MAX_CANDIDATES:
+        raise CandidateResponseInvalid("more candidates than the contract allows")
+    try:
+        candidates = tuple(_pack_candidate(r, attributes) for r in rows)
+    except ValueError as exc:
+        raise CandidateResponseInvalid("a candidate value is out of range") from exc
+    ids = [c.candidate_id for c in candidates]
+    if len(set(ids)) != len(ids):
+        raise CandidateResponseInvalid("a candidate appears twice")
+    keyed = [(c.occurred_at, c.candidate_id) for c in candidates]
+    for before, after in pairwise(keyed):
+        if before[0] < after[0] or (before[0] == after[0] and before[1] > after[1]):
+            raise CandidateResponseInvalid("candidates are not newest first")
+    return candidates
+
+
 class EvidenceClientConfig:
     """Endpoint, deadline and size cap, from data. Nothing is defaulted."""
 
@@ -212,5 +390,23 @@ class EvidenceClient:
             raise CandidateRequestInvalid("core refused the query as malformed")
         raise CandidateSourceError(f"the evidence API answered HTTP {response.status}")
 
+    async def fetch_by_attributes(self, query: AttributeQuery, attributes: CandidateAttributes) -> tuple[PackCandidate, ...]:
+        """The pack-driven call (N17): the v2 request and the v3 answer, both checked against the pack's attribute table."""
+        request = build_request_v2(query, attributes)
+        response = await self._transport.post(
+            self._config.endpoint.rstrip("/") + PATH,
+            {"content-type": "application/json"},
+            json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode(),
+            self._config.timeout_ms / 1000,
+            self._config.max_response_bytes,
+        )
+        if response.status == 200:
+            return parse_response_v3(response.body, tenant_id=query.tenant_id, correlation_id=query.correlation_id, attributes=attributes)
+        if response.status == 403:
+            raise CandidateScopeError("the tenant does not match the caller")
+        if response.status in (400, 422):
+            raise CandidateRequestInvalid("core refused the query as malformed")
+        raise CandidateSourceError(f"the evidence API answered HTTP {response.status}")
 
-__all__ = ("CandidateResponseInvalid", "EvidenceClient", "EvidenceClientConfig", "build_request", "parse_response")
+
+__all__ = ("CandidateResponseInvalid", "EvidenceClient", "EvidenceClientConfig", "build_request", "build_request_v2", "parse_response", "parse_response_v3")

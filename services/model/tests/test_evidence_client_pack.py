@@ -31,7 +31,11 @@ from noema_model.evidence.client import (
 )
 from noema_model.evidence.transport import HttpResponse
 from noema_model.platform.config import ConfigError
-from noema_model.understanding.pipeline import CandidateRequestInvalid, CandidateScopeError, CandidateSourceError
+from noema_model.understanding.pipeline import (
+    CandidateRequestInvalid,
+    CandidateScopeError,
+    CandidateSourceError,
+)
 from tests.support import run
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
@@ -167,7 +171,7 @@ def test_the_same_key_reads_its_value_set_from_the_pack() -> None:
     {"amount": Range(0, 9007199254740992)},
     {"amount": Range(1, 2, "ngn")},
     {"count": Range(1.5, 2)},
-    {"occurred_at": Window(datetime(2026, 11, 8), datetime(2026, 11, 9))},                 # not timezone-aware
+    {"occurred_at": Window(datetime(2026, 11, 8), datetime(2026, 11, 9))},  # noqa: DTZ001  (not timezone-aware, on purpose)
     {"occurred_at": Window(utc("2026-11-09T00:00:00+00:00"), utc("2026-11-01T00:00:00+00:00"))},
 ])
 def test_a_filter_the_pack_does_not_allow_is_refused_never_dropped(filters: Mapping[str, Any]) -> None:
@@ -185,7 +189,7 @@ def test_the_identity_fields_and_the_resource_kind_are_checked_as_before() -> No
 
 
 def test_a_control_character_in_a_text_filter_is_cleaned_before_it_is_sent() -> None:
-    assert build_request_v2(query({"party": Text("A​da\n")}), A)["filters"]["party"] == {"kind": "TEXT", "text": "Ada"}
+    assert build_request_v2(query({"party": Text("A\u200bda\n")}), A)["filters"]["party"] == {"kind": "TEXT", "text": "Ada"}
 
 
 # --- the response: attributes and feature scores checked against the pack --------------------------------------------------
