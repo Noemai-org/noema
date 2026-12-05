@@ -3,7 +3,7 @@
 //
 // May import: the standard library, internal/contracts, record/payloadguard (the one digit definition, A194).
 //
-// Must never: show a full account reference or name, make a value from a row that is not KNOWN, default a time zone or an exponent, guess a missing field, or return a value that
+// Must never: show a full account reference or name, make a value from a row that is not KNOWN, default a time zone, a kind, a unit or a format, guess a missing field, or return a value that
 // holds a run of more than four digits (INV-13, INV-19, AGENT-13, AGENT-17). A value that cannot be made safely is an unknown with a why-code.
 package factsource
 
@@ -18,10 +18,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/payloadguard"
 )
 
-// Config is the deployment's and the pack's data; nothing here has a default (AGENT-16). Exponents is the currency table (contracts/currencies.json): money is integer minor units.
-// Zone is the zone the times are told in. OwnerQueues maps an owner queue to the team's display name (pack data).
+// Config is the deployment's and the pack's data; nothing here has a default (AGENT-16). Units are the pack's currencies by code: money is integer minor units. Formats and Kinds are
+// the pack's words (formats.go). Zone is the zone the times are told in. OwnerQueues maps an owner queue to the team's display name (pack data).
 type Config struct {
-	Exponents   map[string]int
+	Units       map[string]Unit
+	Formats     Formats
+	Kinds       Kinds
 	Zone        *time.Location
 	OwnerQueues map[string]string
 }
@@ -114,102 +116,108 @@ func (b *builder) why() string {
 	return "SOURCE_NOT_KNOWN"
 }
 
-// PaymentFacts makes payment.amount, account and payment.time. A row that is not KNOWN gives three unknowns and no fact (A155: only KNOWN fills a slot).
+// PaymentFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. A row that is not KNOWN gives three unknowns and no fact (A155: only
+// KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
 func PaymentFacts(cfg Config, p Payment, asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+	if !cfg.Kinds.usable() {
+		return nil, nil
+	}
 	b := newBuilder(asOf, label, p.Status)
-	kinds := []string{"payment.amount", "account", "payment.time"}
 	if !b.known() {
-		for _, k := range kinds {
+		for _, k := range cfg.Kinds.Subject() {
 			b.unknown(k, b.why())
 		}
 		return b.facts, b.unkn
 	}
 	if v, ok := amount(cfg, p); ok {
-		b.add("payment.amount", v)
+		b.add(cfg.Kinds.Amount, v)
 	} else {
-		b.unknown("payment.amount", "FIELD_UNUSABLE")
+		b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
 	}
-	if d := suffixDigits(p.AccountRef, 4); d != "" {
-		b.add("account", "ending "+d)
+	if d := suffixDigits(p.AccountRef, 4); d != "" && cfg.Formats.suffix() {
+		b.add(cfg.Kinds.Suffix, strings.Replace(cfg.Formats.Suffix, "{digits}", d, 1))
 	} else {
-		b.unknown("account", "FIELD_UNUSABLE")
+		b.unknown(cfg.Kinds.Suffix, "FIELD_UNUSABLE")
 	}
-	if v, ok := clockWords(cfg.Zone, p.OccurredAt, b.asOfT); ok {
-		b.add("payment.time", v)
+	if v, ok := clockWords(cfg, p.OccurredAt, b.asOfT); ok {
+		b.add(cfg.Kinds.Time, v)
 	} else {
-		b.unknown("payment.time", "FIELD_UNUSABLE")
+		b.unknown(cfg.Kinds.Time, "FIELD_UNUSABLE")
 	}
 	return b.facts, b.unkn
 }
 
-// Case makes case.ref, case.team and case.clock. A missing reference, an unknown queue and an SLA event with no committed time are unknowns (A206): nothing is invented.
+// Case makes the case reference, team and committed time, under the configured kinds. A missing reference, an unknown queue and an SLA event with no committed time are unknowns (A206): nothing is invented.
 func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+	if !cfg.Kinds.usable() {
+		return nil, nil
+	}
 	b := newBuilder(asOf, label, c.Status)
 	if !b.known() {
-		for _, k := range []string{"case.ref", "case.team", "case.clock"} {
+		for _, k := range cfg.Kinds.ofCase() {
 			b.unknown(k, b.why())
 		}
 		return b.facts, b.unkn
 	}
 	if ref := strings.TrimSpace(yearGroup.ReplaceAllString(c.ExternalAck, "-")); ref != "" && utf8.RuneCountInString(payloadguard.Mask(ref)) <= maxRef {
-		b.add("case.ref", payloadguard.Mask(ref))
+		b.add(cfg.Kinds.CaseRef, payloadguard.Mask(ref))
 	} else {
-		b.unknown("case.ref", "FIELD_UNUSABLE")
+		b.unknown(cfg.Kinds.CaseRef, "FIELD_UNUSABLE")
 	}
 	if name, ok := cfg.OwnerQueues[c.OwnerQueue]; ok && name != "" {
-		b.add("case.team", name)
+		b.add(cfg.Kinds.CaseTeam, name)
 	} else {
-		b.unknown("case.team", "QUEUE_NOT_NAMED")
+		b.unknown(cfg.Kinds.CaseTeam, "QUEUE_NOT_NAMED")
 	}
-	if v, ok := clockWords(cfg.Zone, c.CommittedBy, b.asOfT); ok {
-		b.add("case.clock", v)
+	if v, ok := clockWords(cfg, c.CommittedBy, b.asOfT); ok {
+		b.add(cfg.Kinds.CaseClock, v)
 	} else {
-		b.unknown("case.clock", "CLOCK_NOT_COMMITTED")
+		b.unknown(cfg.Kinds.CaseClock, "CLOCK_NOT_COMMITTED")
 	}
 	return b.facts, b.unkn
 }
 
-// amount is "<CUR> <major, grouped>[.<minor>]" from integer minor units and the currency table; a negative amount, a currency not in the table and an exponent outside 0 to 4 are refused.
+// amount is the unit's pattern filled from integer minor units: the major part grouped as the pack says and the minor part padded to the exponent. A negative amount, a currency the
+// pack does not list, an unusable unit or grouping are refused.
 func amount(cfg Config, p Payment) (string, bool) {
-	exp, ok := cfg.Exponents[p.Currency]
-	if !ok || p.Currency == "" || p.AmountMinor < 0 || exp < 0 || exp > 4 {
+	u, ok := cfg.Units[p.Currency]
+	if !ok || p.Currency == "" || p.AmountMinor < 0 || !u.usable() || !cfg.Formats.grouping() {
 		return "", false
 	}
 	scale := int64(1)
-	for i := 0; i < exp; i++ {
+	for i := 0; i < u.MinorExponent; i++ {
 		scale *= 10
 	}
-	major, frac := p.AmountMinor/scale, p.AmountMinor%scale
-	s := p.Currency + " " + group(strconv.FormatInt(major, 10))
-	if frac != 0 {
-		f := strconv.FormatInt(frac, 10)
-		s += "." + strings.Repeat("0", exp-len(f)) + f
+	major, frac := group(strconv.FormatInt(p.AmountMinor/scale, 10), cfg.Formats), p.AmountMinor%scale
+	if frac == 0 {
+		return strings.Replace(u.WholePattern, "{major}", major, 1), true
 	}
-	return s, true
+	f := strconv.FormatInt(frac, 10)
+	return strings.NewReplacer("{major}", major, "{minor}", strings.Repeat("0", u.MinorExponent-len(f))+f).Replace(u.Pattern), true
 }
 
-func group(digits string) string {
-	var out []byte
+func group(digits string, f Formats) string {
+	var out strings.Builder
 	for i := range digits {
-		if i > 0 && (len(digits)-i)%3 == 0 {
-			out = append(out, ',')
+		if i > 0 && (len(digits)-i)%f.GroupSize == 0 {
+			out.WriteString(f.GroupSeparator)
 		}
-		out = append(out, digits[i])
+		out.WriteByte(digits[i])
 	}
-	return string(out)
+	return out.String()
 }
 
-// clockWords is the time in the configured zone in words ("10:42 on 12 Nov"), with the year when it is not the year of asOf ("10:42 on 12 Nov 2025"); no zone and a zero time are
-// refused (never a default zone).
-func clockWords(zone *time.Location, t, asOf time.Time) (string, bool) {
-	if zone == nil || t.IsZero() {
+// clockWords is the time in the configured zone in the pack's layout, the other-year layout when it is not the year of asOf; no zone, an unusable layout and a zero time are
+// refused (never a default zone or layout).
+func clockWords(cfg Config, t, asOf time.Time) (string, bool) {
+	if cfg.Zone == nil || t.IsZero() || !cfg.Formats.times() {
 		return "", false
 	}
-	local := t.In(zone)
-	if local.Year() != asOf.In(zone).Year() {
-		return local.Format("15:04 on 2 Jan 2006"), true
+	local := t.In(cfg.Zone)
+	if local.Year() != asOf.In(cfg.Zone).Year() {
+		return local.Format(cfg.Formats.TimeOtherYear), true
 	}
-	return local.Format("15:04 on 2 Jan"), true
+	return local.Format(cfg.Formats.Time), true
 }
 
 // suffixDigits is the last n digits of a number: s must END in a run of at least n ASCII digits ("acc_0012345678904321" gives "4321"). Digits scattered through s, a run shorter
