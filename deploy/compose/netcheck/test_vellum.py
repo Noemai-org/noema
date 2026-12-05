@@ -1,0 +1,58 @@
+"""The netcheck rule of the `vellum` targets (ENV-23, ENV-24, ENV-25; A861, A862; REQ-ENV-009, REQ-ENV-013, INV-22, INV-29, INV-38). It reads the committed Compose files and sends nothing; no Docker is needed.
+Usage: python3 -I deploy/compose/netcheck/test_vellum.py"""
+import copy
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import vellum  # noqa: E402
+
+COMPOSE = HERE.parent
+
+
+class Committed(unittest.TestCase):
+    def setUp(self) -> None:
+        self.config = vellum.load(COMPOSE)
+
+    def test_every_target_of_the_reference_bank_and_the_record_service_is_there(self) -> None:
+        for name in ("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"):
+            self.assertIn(name, self.config["services"])
+            self.assertIn(name + "-db", self.config["services"])
+
+    def test_the_committed_files_pass(self) -> None:
+        self.assertEqual(vellum.problems(self.config), [])
+
+    def test_the_main_compose_file_includes_both(self) -> None:
+        main = (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertIn("services/vellum-bank.yml", main)
+        self.assertIn("services/mock-record.yml", main)
+
+
+class Bites(unittest.TestCase):
+    def test_each_forbidden_change_is_named(self) -> None:
+        base = vellum.load(COMPOSE)
+        svc = lambda c, n: c["services"][n]  # noqa: E731
+        cases = {
+            "a target outside the profile": lambda c: svc(c, "mock-ledger").update({"profiles": ["vellum", "dev"]}),
+            "a target on the model's network": lambda c: svc(c, "mock-customer").update({"networks": ["tushe_net", "bench_net", "svc_net"]}),
+            "a database on the runtime network": lambda c: svc(c, "mock-switch-db").update({"networks": ["bench_net", "tushe_net"]}),
+            "a published port": lambda c: svc(c, "mock-destination").update({"ports": ["8105:8105"]}),
+            "the core mounts a bench credential": lambda c: c["services"].update({"core": {"volumes": ["mock_ledger_bench_credential:/x:ro"]}}),
+            "a helper mounts a write credential": lambda c: c["services"].update({"helper": {"volumes": ["mock_customer_write_credential:/x:ro"]}}),
+            "a target mounts another's credential": lambda c: svc(c, "mock-switch")["volumes"].append("mock_ledger_bench_credential:/y:ro"),
+            "a credential mounted writable": lambda c: svc(c, "mock-record").update({"volumes": ["mock_record_bench_credential:/run/b"]}),
+            "a database credential outside its pair": lambda c: svc(c, "mock-ledger")["volumes"].append("mock_record_db_credentials:/z:ro"),
+            "a secret in the environment": lambda c: svc(c, "mock-record").setdefault("environment", {}).update({"MOCK_RECORD_WRITE_TOKEN": "x"}),
+            "the writer of secrets has a network": lambda c: svc(c, "vellum-credentials").pop("network_mode"),
+            "a target without its database": lambda c: c["services"].pop("mock-ledger-db"),
+        }
+        for what, change in cases.items():
+            config = copy.deepcopy(base)
+            change(config)
+            self.assertTrue(vellum.problems(config), what)
+
+
+if __name__ == "__main__":
+    unittest.main()
