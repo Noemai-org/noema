@@ -1,0 +1,110 @@
+"""The kit-to-adapter bridge of the Fineract qualification (ENV-22; BEN-38; INV-37, INV-38). It checks only the translation: the shapes sent to the shim, the harness's own view of the target and the controls
+the target cannot offer. The shim and Fineract here are stand-ins; the qualification itself runs only against the live stack. Usage: python3 -I deploy/vellum/fineract/test_qualify.py"""
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import qualify  # noqa: E402
+
+KEY = re.compile(r"\Aidk_v1_[0-9a-f]{64}\Z")
+
+
+class Shim:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+        self.corrections: list[dict] = []
+
+    def __call__(self, op: str, request: dict | None = None) -> dict:
+        self.calls.append((op, request or {}))
+        if op == "describe":
+            return {"commands": [], "status_read": {"consistency": "EVENTUAL", "lag_bound_seconds": 7}, "other_writers": []}
+        if op == "read_state":
+            return {"version_token": "v1", "state": {}, "corrections": list(self.corrections)}
+        if op == "apply":
+            self.corrections.append({"idempotency_key": request["idempotency_key"]})
+            return {"result": "APPLIED"}
+        return {"result": "NOT_YET_KNOWN"}
+
+
+class Admin:
+    """Answers the admin REST calls the target's own view uses."""
+
+    def __init__(self) -> None:
+        self.transactions: list[dict] = []
+        self.next = 10
+        self.sent: list[tuple[str, str, dict | None]] = []
+
+    def call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        self.sent.append((method, path, body))
+        self.next += 1
+        if method == "GET":
+            return 200, {"transactions": self.transactions}
+        return 200, {"resourceId": self.next, "savingsId": self.next}
+
+
+def target(command: str = "vellum.cmd.credit_back") -> tuple["qualify.FineractTarget", Shim, Admin]:
+    shim, admin = Shim(), Admin()
+    return qualify.FineractTarget(shim, admin, product_id=1, client_id=2, command=command), shim, admin
+
+
+class Translation(unittest.TestCase):
+    def test_status_read_is_given_to_the_kit_in_the_shape_it_reads(self) -> None:
+        t, _, _ = target()
+        self.assertEqual(t.describe()["consistency"], {"read_your_writes": False, "lag_bound_seconds": 7})
+
+    def test_the_kits_short_keys_become_noema_keys_and_come_back(self) -> None:
+        t, shim, _ = target()
+        s = t.new_subject()
+        self.assertEqual(t.apply(s, t.command, "k-one", "v1", "o-one")["result"], "APPLIED")
+        sent = shim.calls[-1][1]
+        self.assertRegex(sent["idempotency_key"], KEY)
+        self.assertEqual(sent["params"], {"subject_ref": s, "amount_minor": 100, "currency": "NGN", "original_ref": "o-one"})
+        self.assertEqual(sent["expected_version"], "v1")
+        self.assertEqual([c["idempotency_key"] for c in t.read_state(s)["corrections"]], ["k-one"])
+        t.find_effect("k-one")
+        self.assertEqual(shim.calls[-1][1]["idempotency_key"], sent["idempotency_key"])
+
+    def test_a_hold_carries_no_original(self) -> None:
+        t, shim, _ = target("vellum.cmd.place_hold")
+        s = t.new_subject()
+        t.apply(s, t.command, "k-one", "v1", "o-one")
+        self.assertNotIn("original_ref", shim.calls[-1][1]["params"])
+
+    def test_two_runs_never_share_a_key(self) -> None:
+        self.assertNotEqual(target()[0].noema_key("k-dedup"), target()[0].noema_key("k-dedup"))
+
+    def test_true_effects_counts_only_this_kits_live_transactions_from_the_admins_view(self) -> None:
+        t, _, admin = target()
+        s = t.new_subject()
+        t.apply(s, t.command, "k-one", "v1", "o-one")
+        mine = t.noema_key("k-one")
+        admin.transactions = [{"externalId": mine, "reversed": False}, {"externalId": mine, "reversed": True}, {"externalId": "someone-else", "reversed": False}, {}]
+        self.assertEqual(t.true_effects(s), 1)
+
+    def test_what_the_target_cannot_do_is_unsupported_never_assumed(self) -> None:
+        t, _, _ = target()
+        for control in (t.fail_next_midway, t.lie_on_next, t.release_in_flight, lambda: t.hold_in_flight("s", "c", "k")):
+            with self.assertRaises(qualify.Unsupported):
+                control()
+
+    def test_the_other_writers_and_the_hold_go_through_the_admin_credential(self) -> None:
+        t, shim, admin = target()
+        s = t.new_subject()
+        before = len(shim.calls)
+        self.assertTrue(t.write_as("staff", s))
+        t.place_hold(s)
+        self.assertEqual(len(shim.calls), before)
+        paths = [p for m, p, _ in admin.sent if m == "POST"]
+        self.assertIn("command=deposit", paths[-2])
+        self.assertIn("command=holdAmount", paths[-1])
+        self.assertFalse(any("releaseAmount" in p for p in paths))
+
+    def test_a_shim_error_stops_the_run(self) -> None:
+        with self.assertRaises(RuntimeError):
+            qualify.checked({"shim_error": "no"})
+
+
+if __name__ == "__main__":
+    unittest.main()
