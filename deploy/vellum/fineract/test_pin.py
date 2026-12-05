@@ -45,10 +45,17 @@ class PinFile(unittest.TestCase):
         self.assertNotIn("fineract", json.dumps(PIN["images"]).lower())
 
     def test_the_build_is_from_source_unmodified_and_the_runtime_is_the_pinned_jre(self) -> None:
-        self.assertEqual(PIN["build"], {"from": "source", "patches": [], "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"})
+        self.assertEqual(PIN["build"], {"from": "source", "patches": [], "command": "sh ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"})
 
 
 class Files(unittest.TestCase):
+    # First vellum-stack run (47539175379): the release tarball ships gradlew without the execute bit, so `./gradlew` is "Permission denied". The source is not changed; sh runs it.
+    def test_the_dockerfile_runs_the_pinned_build_command_through_sh(self) -> None:
+        text = (HERE / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("RUN " + PIN["build"]["command"] + " && ", text)
+        self.assertTrue(PIN["build"]["command"].startswith("sh ./gradlew "))
+        self.assertNotIn("chmod", text)
+
     def test_no_vellum_compose_or_docker_file_uses_latest_or_an_undigested_image(self) -> None:
         root = HERE.parent
         for p in list(root.rglob("*.yml")) + list(root.rglob("Dockerfile")):
