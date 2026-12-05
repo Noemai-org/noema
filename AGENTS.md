@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 63fcebe7ebd4e4f1b0546154e0404616ec0f8533. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit e0d5c268e43522dd55435859d055c98eacb14f01. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -479,6 +479,7 @@ Entries:
 - 2026-11-26 · a pull request ticked "the diff is inside the allowlist" from the owner's memory of the work, not from the branch's actual changes (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before ticking the allowlist box, run `git log main..HEAD` and read the pull request's file list, and tick it only against both · approved by: pending EL review
 - 2026-11-26 · a test that names a `ses_` session reference can read as a secret to the scanner and fail the secret-scan job after the push (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before pushing such a test in the `noema` repository, run the checksum-pinned gitleaks of its secret-scan job (`.github/workflows/safeguards.yml`, `tools/ci/install_tools.sh`, `tools/ci/gitleaks_range.py`) over the range from the pull request's base (normally `origin/main`) to `HEAD`, and push only when it reports nothing · approved by: pending EL review
 - 2026-11-29 · a `rapid` counterexample file (`testdata/rapid/**/*.fail`) was committed again (noema#1106), the third time after noema#592 and noema#600; the check in the 2026-11-15 line is a manual habit and it failed · IL adds a CI check that refuses any committed `testdata/rapid` file (A798); until it lands, run `git diff --name-only --cached | grep testdata/rapid` before every commit · approved by: pending EL review
+- 2026-12-05 · a new migration's table failed the tenant-isolation guard in CI on an early head of noema#1188 (TRU-19, head `49ee38e5`; the fix is in `status/TRU-19.md`) · before pushing a migration, run `go test -run TestEveryTenantTable ./platform/db`; the same test then fails locally, not in CI (C1's lesson, relayed by the Architect, ruling A877's order of 5 Dec 2026) · approved by: pending EL review
 
 ## 16. Where things are
 
