@@ -5,7 +5,8 @@ import unittest
 
 from benchmark.contracts import load_strict, SCHEMAS
 from benchmark.runner.run import run_case
-from benchmark.runner.test_run import Rig, Script, plain_case, with_timeline
+from benchmark.runner.test_run import Rig, plain_case, with_timeline
+from benchmark.runner.testdata import Script
 
 PATTERN = re.compile(load_strict(SCHEMAS / "common.v1.json")["$defs"]["ClientRequestId"]["pattern"])
 
