@@ -1,0 +1,23 @@
+# ENV-26: Vellum read path and standin retirement (owner IL; EL composes into cmd/core; A913, A914)
+
+State: started 5 Dec 2026. Merges after G1. `standin` is unchanged and nothing new is built on it.
+
+# Session 2026-12-06 · ENV-26 · IL
+
+## Session summary
+- What changed: this file only.
+- Why: the targets cannot yet express what one scenario data set must put into them, so a generator or an adapter would have to invent meanings (AGENT-20).
+- Evidence: `benchmark/fixtures/standin.py`; `synthetic/mock_{switch,destination}/internal/store/store.go` and `synthetic/mock_customer/internal/store/commands.go` at noema#1199.
+
+| Read | The scenario data and the core's ports hold | The Vellum target holds |
+|---|---|---|
+| switch | APPROVED, DECLINED, TIMED_OUT, PENDING, UNAVAILABLE; switch_ref, raw code, destination_ack | PENDING, SETTLED, FAILED; amount, currency, final, effective time |
+| destination | credit CREDITED, NOT_CREDITED, PENDING, UNAVAILABLE; settlement SETTLED, PENDING, REVERSAL_PENDING, REVERSED, UNAVAILABLE | NOT_RECEIVED, RECEIVED; no settlement state |
+| identity | display name, roles, accounts, beneficiaries | email, phone, verified email and phone |
+| ledger, candidates | entries with type and posting status; counterparty | Fineract savings transactions (mapping not yet written) |
+
+## Pre-work for the next agent
+- Exact next step: after the decision below, one scenario data set that generates both the standin fixture and the Vellum SYNTHETIC seed, then the read adapter, the proxy routes it needs (noema#1211 already serves the record, event, account, transaction and client reads), and the one-G1-case test.
+- Open questions (owner): see the CONFLICT block on the pull request (Architect; ENV-23 and ENV-24 owners).
+- Files to read first: the four named above; `services/core/adapters/fin.go`; `services/core/adapters/synthetic_tushe/standin_client.go`.
+- Do not touch: `synthetic/standin`.
