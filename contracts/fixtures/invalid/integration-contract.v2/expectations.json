@@ -22,5 +22,5 @@
   "write_without_connector_route.json": "required",
   "connector_route_without_write.json": "not",
   "unknown_connector_route.json": "enum",
-  "no_case_management_credential.json": "minContains"
+  "no_case_management_credential.json": "contains"
 }
