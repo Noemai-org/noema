@@ -107,10 +107,7 @@ class Mode(unittest.TestCase):
             (root / "tools" / "ci" / "neutrality_guard.json").write_text(json.dumps({**CONFIG, "blocking": blocking}), encoding="utf-8")
             return ng.main(["--root", str(root)])
 
-        root = tree({"services/core/x/x.go": 'package x
-
-var c = "zed"
-'})
+        root = tree({"services/core/x/x.go": 'package x\n\nvar c = "zed"\n'})
         self.assertEqual(run(root, False), 0)
         self.assertEqual(run(root, True), 1)
         self.assertEqual(run(tree({}), True), 0)
