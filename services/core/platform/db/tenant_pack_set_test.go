@@ -32,6 +32,10 @@ func TestTwoPacksBindToOneTenantAndTrustReadsItsOwn(t *testing.T) {
 	if err := w.bindPack("ten_b", "va@1", tpHashA); err != nil {
 		t.Fatal(err)
 	}
+	var caller string
+	if err := w.admin.QueryRow(ctx(t), `SELECT session_user`).Scan(&caller); err != nil {
+		t.Fatal(err)
+	}
 	rows, err := w.trustA.Query(ctx(t), `SELECT pack_ref, manifest_sha256, bound_by FROM tenant_pack_set ORDER BY pack_ref`)
 	if err != nil {
 		t.Fatal(err)
@@ -43,8 +47,8 @@ func TestTwoPacksBindToOneTenantAndTrustReadsItsOwn(t *testing.T) {
 		if err := rows.Scan(&ref, &hash, &by); err != nil {
 			t.Fatal(err)
 		}
-		if by == "" {
-			t.Errorf("%s: no bound_by", ref)
+		if by != caller { // bound_by is the calling login (session_user), never a parameter
+			t.Errorf("%s: bound_by %q, want the provisioning login %q", ref, by, caller)
 		}
 		refs = append(refs, ref)
 	}

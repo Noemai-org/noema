@@ -158,8 +158,13 @@ func TestTheSetHoldsCopies(t *testing.T) {
 	if string(again) != "rules of va" {
 		t.Fatalf("the returned bytes changed the set: %q", again)
 	}
-	if sig := s.RiskSignals(); !reflect.DeepEqual(sig, []string{"high_amount", "new_payee"}) {
+	sig := s.RiskSignals()
+	if !reflect.DeepEqual(sig, []string{"high_amount", "new_payee"}) {
 		t.Fatalf("signals %v", sig)
+	}
+	sig[0] = "changed"
+	if again := s.RiskSignals(); again[0] != "high_amount" {
+		t.Fatalf("the returned signals changed the set: %v", again)
 	}
 }
 
