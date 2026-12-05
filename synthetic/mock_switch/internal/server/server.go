@@ -1,0 +1,168 @@
+// Package server is mock_switch's HTTP surface. The runtime listener is read-only: a read of a transfer in the read_state shape of
+// contracts/schemas/action-connector.v1.json and the event feed, behind one read credential (REQ-ENV-012). The bench listener holds the
+// control that FaultPlan v3 will drive (events, the SYNTHETIC clock) and the truth view, behind a bench credential the runtime never
+// has (REQ-ENV-011, INV-22). Every response carries X-Mock-Switch-Synthetic: true.
+package server
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/Noemai-org/noema/synthetic/mock_switch/internal/store"
+)
+
+const (
+	schemaVersion = "1.0"
+	label         = "X-Mock-Switch-Synthetic"
+	maxBody       = 16 * 1024
+)
+
+func reply(w http.ResponseWriter, code int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set(label, "true")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+func fail(w http.ResponseWriter, code int, msg string) {
+	reply(w, code, map[string]string{"error": msg})
+}
+
+func authorized(r *http.Request, want []byte) bool {
+	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && tok != "" && subtle.ConstantTimeCompare([]byte(tok), want) == 1
+}
+
+type runtime struct {
+	st   *store.Store
+	read []byte
+}
+
+// New returns the runtime handler. The rail has no write route at all.
+func New(st *store.Store, readCredential string) http.Handler {
+	if readCredential == "" {
+		panic("mock_switch: the read credential must be set")
+	}
+	return &runtime{st: st, read: []byte(readCredential)}
+}
+
+func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	switch {
+	case r.Method == http.MethodGet && p == "/healthz":
+		reply(w, 200, map[string]string{"status": "ok"})
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/records/"):
+		if !authorized(r, h.read) {
+			fail(w, 401, "credential")
+			return
+		}
+		_, id, ok := strings.Cut(strings.TrimPrefix(p, "/v1/records/"), ":")
+		if !ok || id == "" {
+			fail(w, 400, "subject_ref is <vertical>.<kind>:<id>")
+			return
+		}
+		s, found, err := h.st.ReadState(r.Context(), id)
+		if err != nil {
+			fail(w, 500, "store")
+			return
+		}
+		if !found {
+			fail(w, 404, "no such subject")
+			return
+		}
+		reply(w, 200, map[string]any{"schema_version": schemaVersion, "operation": "read_state", "direction": "RESPONSE",
+			"facts": s.Facts, "version_token": s.VersionToken, "applied_corrections": []any{}, "as_of": s.AsOf})
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/events/"):
+		if !authorized(r, h.read) {
+			fail(w, 401, "credential")
+			return
+		}
+		evs, err := h.st.Events(r.Context(), strings.TrimPrefix(p, "/v1/events/"))
+		if err != nil {
+			fail(w, 500, "store")
+			return
+		}
+		reply(w, 200, map[string]any{"events": evs})
+	default:
+		fail(w, 404, "no such route")
+	}
+}
+
+type eventIn struct {
+	Ref         *string `json:"ref"`
+	EventID     *string `json:"event_id"`
+	Kind        *string `json:"kind"`
+	Status      *string `json:"status"`
+	EffectiveAt *string `json:"effective_at"`
+	VisibleAt   *string `json:"visible_at"`
+}
+
+type clockIn struct {
+	AdvanceSeconds *int64 `json:"advance_seconds"`
+}
+
+func strict(r *http.Request, into any) bool {
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	if err != nil || len(body) > maxBody {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.DisallowUnknownFields()
+	return dec.Decode(into) == nil && !dec.More()
+}
+
+// NewBench is the bench listener: the control and the truth view, on bench_net only, with the bench credential.
+func NewBench(st *store.Store, benchCredential string) http.Handler {
+	if benchCredential == "" {
+		panic("mock_switch: the bench credential must be set")
+	}
+	want := []byte(benchCredential)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		known := (r.Method == http.MethodGet && r.URL.Path == "/truth/v1/state") ||
+			(r.Method == http.MethodPost && (r.URL.Path == "/control/v1/events" || r.URL.Path == "/control/v1/clock"))
+		if !known {
+			fail(w, 404, "no such route")
+			return
+		}
+		if !authorized(r, want) {
+			fail(w, 401, "credential")
+			return
+		}
+		switch r.URL.Path {
+		case "/truth/v1/state":
+			t, err := st.Truth(r.Context())
+			if err != nil {
+				fail(w, 500, "store")
+				return
+			}
+			reply(w, 200, t)
+		case "/control/v1/events":
+			var in eventIn
+			if !strict(r, &in) || in.Ref == nil || in.EventID == nil || in.Kind == nil || in.Status == nil || in.EffectiveAt == nil || in.VisibleAt == nil {
+				fail(w, 400, "not an event request")
+				return
+			}
+			if err := st.AddEvent(r.Context(), store.EventIn{Ref: *in.Ref, EventID: *in.EventID, Kind: *in.Kind, Status: *in.Status, EffectiveAt: *in.EffectiveAt, VisibleAt: *in.VisibleAt}); err != nil {
+				fail(w, 400, err.Error())
+				return
+			}
+			reply(w, 200, map[string]string{"result": "ADDED"})
+		case "/control/v1/clock":
+			var in clockIn
+			if !strict(r, &in) || in.AdvanceSeconds == nil || *in.AdvanceSeconds < 0 {
+				fail(w, 400, "not a clock request")
+				return
+			}
+			now, err := st.Advance(r.Context(), *in.AdvanceSeconds)
+			if err != nil {
+				fail(w, 500, "store")
+				return
+			}
+			reply(w, 200, map[string]string{"now": now})
+		}
+	})
+}

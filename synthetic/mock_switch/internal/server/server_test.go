@@ -105,8 +105,9 @@ func TestTheRuntimeCredentialIsReadOnlyAndOpensNoControl(t *testing.T) {
 			t.Fatalf("the runtime listener served %s %s: %d", c[0], c[1], code)
 		}
 	}
-	for _, p := range []string{"/control/v1/events", "/control/v1/clock", "/truth/v1/state"} {
-		if code, _, _ := call(t, "POST", bench.URL+p, readCred, "{}"); code != 401 {
+	for _, c := range [][2]string{{"POST", "/control/v1/events"}, {"POST", "/control/v1/clock"}, {"GET", "/truth/v1/state"}} {
+		p := c[1]
+		if code, _, _ := call(t, c[0], bench.URL+p, readCred, "{}"); code != 401 {
 			t.Fatalf("the read credential opened the bench route %s: %d", p, code)
 		}
 	}
