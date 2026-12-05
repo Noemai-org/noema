@@ -162,15 +162,6 @@
     "freeze_event_id": {
       "description": "A802 (additive, v2): on a decision that resolves a reversal freeze, the Record event ID of the CONTRADICTION_FREEZE_SET row it clears. The operator route that resolves a freeze refuses a decision that does not name the row, and the freeze-cleared writer (core-trust or admin) checks it against the row (INV-20). Absent on every other decision; null is not allowed. It is a signed member when present.",
       "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecordEventId"
-    },
-    "actor_kind": {
-      "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ActorKind"
-    },
-    "delegation_ref": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DelegationId"
-    },
-    "assurance": {
-      "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/Assurance"
     }
   },
   "required": [

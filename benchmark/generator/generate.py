@@ -14,11 +14,12 @@ from benchmark.contracts import pretty_bytes, sha256_of
 from .archetype import Arc, Instance, instantiate
 from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
 from .faultplans import plan_document
+from .lib_n13 import EXTRAS
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.3.3"
+GENERATOR_VERSION = "1.4.0"
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 DEFAULT_SEED = 20261020
@@ -72,6 +73,7 @@ def plan() -> list[Planned]:
             planned.append(Planned(category, j + 1, arcs[j % len(arcs)], j // len(arcs), None, arcs[j % len(arcs)].key))
         for i, (mutation, arc) in enumerate(mutated):
             planned.append(Planned(category, FIRST_MUTATED + i, mutation.apply(arc), 0, mutation, arc.key))
+    planned.extend(Planned(category, number, arc, 0, None, arc.key) for category, number, arc in EXTRAS)  # N13 (A829): after the quota cases, so none of them moves
     return planned
 
 
