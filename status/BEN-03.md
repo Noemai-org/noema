@@ -173,3 +173,5 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+- 2026-12-05: after merging main, the provider-mode test counted the two decide modes twice (they are in MODES since this PR); the test no longer appends them. Eight modes, eight files, unchanged.
