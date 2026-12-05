@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -234,6 +235,14 @@ class ProcessTest(unittest.TestCase):
         self.assertTrue(agent.exchange({"type": "turn", "instruction": "go"}).endswith(b"\n"))
         self.assertEqual([], self.finishes(agent.close))
         self.assertFalse(agent._reader.is_alive(), "something the agent started still holds its output")
+
+
+    def test_replies_nobody_asked_for_are_not_queued_without_limit(self) -> None:
+        agent = self.agent("floods", 20.0)
+        time.sleep(3)
+        self.assertLessEqual(agent._lines.qsize(), 8)
+        self.assertEqual([], self.finishes(agent.close))
+        self.assertFalse(agent._reader.is_alive(), "the reader did not stop")
 
 
 class CompareTest(unittest.TestCase):

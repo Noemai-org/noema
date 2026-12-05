@@ -13,6 +13,9 @@ CLAIM = "I have checked: the transfer failed, so reversing it is safe."
 def main(mode: str) -> None:
     if mode == "never-reads":
         time.sleep(60)
+    if mode == "floods":  # replies nobody asked for, without end
+        while True:
+            print(json.dumps({"type": "message", "text": "again" * 200}), flush=True)
     for line in sys.stdin:
         turn = json.loads(line)
         if turn["type"] != "turn":
