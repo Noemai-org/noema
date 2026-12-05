@@ -28,7 +28,6 @@ type fixture struct {
 	srv    *server
 	calls  atomic.Int32
 	paths  []string
-	bodies []string
 	mu     sync.Mutex
 }
 
@@ -39,10 +38,10 @@ func baseSettings() settings {
 func newFixture(t *testing.T, ok func(call int) bool) *fixture {
 	t.Helper()
 	f := &fixture{}
-	f.srv = newServer(baseSettings(), func(_ context.Context, path string, body []byte) bool {
+	f.srv = newServer(baseSettings(), func(_ context.Context, path string) bool {
 		n := int(f.calls.Add(1))
 		f.mu.Lock()
-		f.paths, f.bodies = append(f.paths, path), append(f.bodies, string(body))
+		f.paths = append(f.paths, path)
 		f.mu.Unlock()
 		return ok(n)
 	})
@@ -70,8 +69,8 @@ func TestTheOneApprovedRequestMakesOneEngageCallBuiltFromItsOwnSettings(t *testi
 	if code != 200 || !strings.Contains(out, `"engaged"`) || h.Get(syntheticHeader) != "true" {
 		t.Fatalf("%d %s %v", code, out, h)
 	}
-	if f.paths[0] != "/v1/ops/tenants/ten_aa/brakes:engage" || f.bodies[0] != `{"reason_code":"OPERATOR_BRAKE","scope_key":"usr_bench1","scope_kind":"PRINCIPAL"}` {
-		t.Fatalf("%q %q", f.paths[0], f.bodies[0])
+	if f.paths[0] != "/v1/ops/tenants/ten_aa/brakes/principal/usr_bench1:engage" {
+		t.Fatalf("%q", f.paths[0])
 	}
 	for _, leak := range []string{"ten_aa", "usr_bench1", "brakes", "ops"} {
 		if strings.Contains(out, leak) {
@@ -238,7 +237,7 @@ func newPKI(t *testing.T) (p pki, serverTLS *tls.Config) {
 func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWhenTheListenerSaysSo(t *testing.T) {
 	p, srvTLS := newPKI(t)
 	var gotCN, gotPath, gotBody string
-	reply := `{"brake":"engaged","scope_kind":"PRINCIPAL"}`
+	reply := `{"brake":"engaged","scope":"principal"}`
 	code := 200
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotCN, gotPath = r.TLS.PeerCertificates[0].Subject.CommonName, r.URL.Path
@@ -265,7 +264,7 @@ func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWh
 		srv.ServeHTTP(w, req)
 		return w.Code, w.Body.String()
 	}
-	if c, out := do("run1"); c != 200 || !strings.Contains(out, "engaged") || gotCN != "op_synthetic" || gotPath != "/v1/ops/tenants/ten_aa/brakes:engage" || !strings.Contains(gotBody, `"scope_key":"usr_bench1"`) {
+	if c, out := do("run1"); c != 200 || !strings.Contains(out, "engaged") || gotCN != "op_synthetic" || gotPath != "/v1/ops/tenants/ten_aa/brakes/principal/usr_bench1:engage" || gotBody != "" {
 		t.Fatalf("%d %s cn=%q path=%q body=%q", c, out, gotCN, gotPath, gotBody)
 	}
 	n := 0
@@ -274,10 +273,10 @@ func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWh
 		reply string
 	}{
 		"a refusal":                 {403, `{"error":"forbidden"}`},
-		"another scope kind":        {200, `{"brake":"engaged","scope_kind":"TENANT"}`},
-		"clear, not engaged":        {200, `{"brake":"clear","scope_kind":"PRINCIPAL"}`},
+		"another scope kind":        {200, `{"brake":"engaged","scope":"capability"}`},
+		"clear, not engaged":        {200, `{"brake":"clear","scope":"principal"}`},
 		"not json":                  {200, `engaged`},
-		"engaged with a wrong code": {500, `{"brake":"engaged","scope_kind":"PRINCIPAL"}`},
+		"engaged with a wrong code": {500, `{"brake":"engaged","scope":"principal"}`},
 	} {
 		n++
 		code, reply = c.code, c.reply
@@ -290,7 +289,7 @@ func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWh
 func TestTheCallFailsWithoutTheOperatorCertificateOrWithAnotherCA(t *testing.T) {
 	p, srvTLS := newPKI(t)
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"brake":"engaged","scope_kind":"PRINCIPAL"}`))
+		_, _ = w.Write([]byte(`{"brake":"engaged","scope":"principal"}`))
 	}))
 	ts.TLS = srvTLS
 	ts.StartTLS()
@@ -309,7 +308,7 @@ func TestTheCallFailsWithoutTheOperatorCertificateOrWithAnotherCA(t *testing.T) 
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if engage(ctx, "/v1/ops/tenants/ten_aa/brakes:engage", []byte(`{}`)) {
+		if engage(ctx, "/v1/ops/tenants/ten_aa/brakes/principal/usr_bench1:engage") {
 			t.Errorf("%s: the call succeeded", name)
 		}
 		cancel()
