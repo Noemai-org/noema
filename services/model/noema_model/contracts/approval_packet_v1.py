@@ -7,8 +7,9 @@ from enum import StrEnum
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1DelegationId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1ActorKind
+from .common_v1 import CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
+from .common_v2 import CommonV2DelegationId
+from .enums_v2 import EnumsV2ActorKind
 from .money_v1 import MoneyV1Money
 
 class ApprovalPacketV1Action(ContractModel):
@@ -65,8 +66,8 @@ class ApprovalPacketV1SafetyDelegation(ContractModel):
     """Present when the requesting actor was not a person acting alone (N3). Source: approval-packet.v1.json#/properties/safety/properties/delegation"""
 
     model_config = ConfigDict(extra="forbid")
-    actor_kind: EnumsV1ActorKind
-    delegation_id: CommonV1DelegationId | None = Field(default=None)
+    actor_kind: EnumsV2ActorKind
+    delegation_id: CommonV2DelegationId | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation_id'])
 
 

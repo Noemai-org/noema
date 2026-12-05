@@ -13,3 +13,14 @@
 - Open questions (Founders, Architect): the member list; whether `derivation` parts need a role (fee, tax, principal); the approval time bound lives in the pack.
 - Files to read first: `contracts/README.md` (the section), `schemas/approval-packet.v1.json`, REQ-TRU-015.
 - Do not touch: `common.v1.json` (hash-pinned) and `confirmation-request.v1.json`.
+
+# Session 2026-12-05 21:58 WAT · CON-12 (restack, A889)
+
+## Session summary
+- What changed (PR noema#1179): merged noema#1163's branch (no rebase). `approval-packet.v1` now references `enums.v2` `ActorKind` and `common.v2` `DelegationId`, because #1163 no longer edits the v1 files. The schema is unmerged, so it is edited in place. Models regenerated.
+- Risks: none for merged contracts. Tests: `tools/contracts` (434) and `go test ./internal/contracts` pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1200, #1201 and #1225 merge this branch in turn.
+- Do not touch: `enums.v1`, `common.v1`.

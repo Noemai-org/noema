@@ -4,11 +4,11 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar
-from pydantic import ConfigDict, Field, StringConstraints
+from typing import Annotated
+from pydantic import ConfigDict, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1DelegationId, CommonV1IntentId, CommonV1IntentRef, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1Semver, CommonV1SessionId, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp, CommonV1Vertical
-from .enums_v1 import EnumsV1ActorKind, EnumsV1Assurance, EnumsV1IntentStatus, EnumsV1Mode
+from .common_v1 import CommonV1CorrelationId, CommonV1IntentId, CommonV1IntentRef, CommonV1PackId, CommonV1PositiveInt, CommonV1PrincipalId, CommonV1Semver, CommonV1SessionId, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp, CommonV1Vertical
+from .enums_v1 import EnumsV1IntentStatus, EnumsV1Mode
 from .intent_slot_v2 import IntentSlotV2BasisPoints, IntentSlotV2Slot
 
 class IntentObjectV3Pack(ContractModel):
@@ -27,10 +27,6 @@ class IntentObjectV3Principal(ContractModel):
     principal_type: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*\\Z')]
     authn_ref: CommonV1SessionId
     asserted_by: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]*\\Z')]
-    actor_kind: EnumsV1ActorKind | None = Field(default=None)
-    delegation_ref: CommonV1DelegationId | None = Field(default=None)
-    assurance: EnumsV1Assurance | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'assurance', 'delegation_ref'])
 
 
 class IntentObjectV3SourceChannel(StrEnum):
