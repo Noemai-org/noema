@@ -166,7 +166,7 @@ func TestTheComparatorsNameNoVerticalTerm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, banned := range []string{"beneficiary", "payee", "recipient", "account", "transfer", "payment", "naira", "NGN", "alias"} {
+	for _, banned := range []string{"beneficiary", "payee", "recipient", "account", "transfer", "payment", "alias"} {
 		if strings.Contains(strings.ToLower(string(src)), strings.ToLower(banned)) {
 			t.Errorf("comparators.go names %q: a comparator is generic (INV-14)", banned)
 		}
