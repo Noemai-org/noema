@@ -31,3 +31,19 @@ Updated 2026-12-04. All data is SYNTHETIC. State: first slice in progress (error
 - Exact next step: `benchmark-case.v3` and the judge's gate list (five names, each needs a trip rule and a mutation), then `money.v2`, `intent-slot.v3`, `decision-record.v3`, `fault-plan.v3` (thirteen kinds, annex section 7), and part 2 (OD-P-162 to OD-P-168).
 - Files to read first: `tools/contracts/drift.py`, `docs/engineering/state-registry.md` section 11, OD-P-162 to OD-P-168.
 - Do not touch: `enums.v1`, `record-event.v3`, `reconstruction.v3` (bytes pinned).
+
+
+# Session 2026-12-05 21:00 WAT · CON-10 (third slice: A889, A909)
+
+## Session summary
+- What changed (PR links): noema#1203. `enums.v2` gains `ActorKind` and `Assurance` with the descriptions noema#1163 wrote; the drift guard compares both with the registry's two delegation rows; new `common.v2.json` (`DelegationId`, `SlotKey`); new `decision-record.v3.json` (decision-record.v2 plus the nine optional members A905 names, signed under `noema/decision-record/v3`); fixtures, INVENTORY rows and migration note, regenerated models.
+- Why: A889 (C1's noema#1163 stacks on this change), A905, A909 (the field list is complete; any other member needs an [OPEN] entry first).
+- Risks, and how they are contained: nothing writes v3 yet; the old bytes (`common.v1`, `decision-record.v2`) are pinned by SHA-256; every member is optional and typed by an existing or new named list, so a v2 record stays valid once its version says 3.
+- Tests added (REQ-TRU-001, REQ-API-001, AGENT-15, OD-P-151): `tools/contracts/test_con10_part2a.py`; `test_con10_governed_lists.py` expects the six lists.
+- Regression cases added: the nine invalid `decision-record.v3`, four invalid `common.v2` and three invalid `enums.v2` fixtures. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: C1 rebases noema#1163 onto this change (decision-grant.v2, confirmation-event.v2, intent-object.v4 use `ActorKind`, `Assurance`, `DelegationId`); Trust moves to decision-record.v3 when it needs a member.
+- Open questions (owner): none.
+- Files to read first: `contracts/schemas/decision-record.v3.json`, `tools/contracts/test_con10_part2a.py`.
+- Do not touch: `common.v1`, `decision-record.v2` (bytes pinned).

@@ -7,6 +7,29 @@ import (
 	"fmt"
 )
 
+// EnumsV2ActorKind is generated from enums.v2.json#$defs/ActorKind.
+// N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16).
+type EnumsV2ActorKind string
+
+const (
+	EnumsV2ActorKindHUMAN   EnumsV2ActorKind = "HUMAN"
+	EnumsV2ActorKindSERVICE EnumsV2ActorKind = "SERVICE"
+	EnumsV2ActorKindAGENT   EnumsV2ActorKind = "AGENT"
+)
+
+func (e *EnumsV2ActorKind) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: EnumsV2ActorKind: %w", err)
+	}
+	switch v := EnumsV2ActorKind(s); v {
+	case EnumsV2ActorKindHUMAN, EnumsV2ActorKindSERVICE, EnumsV2ActorKindAGENT:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: EnumsV2ActorKind: %q is not one of its values", s)
+}
+
 // EnumsV2ApproverRequirement is generated from enums.v2.json#$defs/ApproverRequirement.
 // SELF, MAKER_CHECKER, or ROLE:<role> (SoT §43.2a).
 type EnumsV2ApproverRequirement string
@@ -30,6 +53,29 @@ func (e *EnumsV2ApproverRequirementOption1) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: EnumsV2ApproverRequirementOption1: %q is not one of its values", s)
+}
+
+// EnumsV2Assurance is generated from enums.v2.json#$defs/Assurance.
+// N3 (CON-09, A828.1): how strongly the actor was authenticated for this act. A closed enum, not an object; set only by the approval-evidence verification of N2 (TRU-15). Absent means unspecified.
+type EnumsV2Assurance string
+
+const (
+	EnumsV2AssuranceUNSPECIFIED EnumsV2Assurance = "UNSPECIFIED"
+	EnumsV2AssuranceSESSION     EnumsV2Assurance = "SESSION"
+	EnumsV2AssuranceSTEPUP      EnumsV2Assurance = "STEP_UP"
+)
+
+func (e *EnumsV2Assurance) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: EnumsV2Assurance: %w", err)
+	}
+	switch v := EnumsV2Assurance(s); v {
+	case EnumsV2AssuranceUNSPECIFIED, EnumsV2AssuranceSESSION, EnumsV2AssuranceSTEPUP:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: EnumsV2Assurance: %q is not one of its values", s)
 }
 
 // EnumsV2AuthorityResult is generated from enums.v2.json#$defs/AuthorityResult.
@@ -592,5 +638,5 @@ func (e *EnumsV2Verdict) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV2 is generated from enums.v2.json.
-// v2 (CON-10, A870, A871; AGENT-15). enums.v1 unchanged and stays valid for its documents; every list of v1 is carried here byte for byte, and four lists are added for governed writes: the effect state (the Outcome and...
+// v2 (CON-10, A870, A871; AGENT-15). enums.v1 unchanged and stays valid for its documents; every list of v1 is carried here byte for byte, and six lists are added: for governed writes, the effect state (the Outcome and...
 type EnumsV2 = json.RawMessage

@@ -7,11 +7,27 @@ from enum import StrEnum
 from typing import Annotated, Any, TypeAlias
 from pydantic import StringConstraints
 
+class EnumsV2ActorKind(StrEnum):
+    """N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16). Source: enums.v2.json#$defs/ActorKind"""
+
+    HUMAN = 'HUMAN'
+    SERVICE = 'SERVICE'
+    AGENT = 'AGENT'
+
+
 class EnumsV2ApproverRequirementOption1(StrEnum):
     """EnumsV2ApproverRequirementOption1 Source: enums.v2.json#$defs/ApproverRequirement/oneOf/0"""
 
     SELF = 'SELF'
     MAKER_CHECKER = 'MAKER_CHECKER'
+
+
+class EnumsV2Assurance(StrEnum):
+    """N3 (CON-09, A828.1): how strongly the actor was authenticated for this act. A closed enum, not an object; set only by the approval-evidence verification of N2 (TRU-15). Absent means unspecified. Source: enums.v2.json#$defs/Assurance"""
+
+    UNSPECIFIED = 'UNSPECIFIED'
+    SESSION = 'SESSION'
+    STEP_UP = 'STEP_UP'
 
 
 class EnumsV2AuthorityResult(StrEnum):
