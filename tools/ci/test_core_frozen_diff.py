@@ -51,6 +51,13 @@ class Digest(unittest.TestCase):
         self.assertNotEqual(a, b)
 
 
+class Rename(unittest.TestCase):
+    def test_renaming_a_file_with_the_same_bytes_changes_the_digest(self) -> None:
+        a = cfd.snapshot(tree({"services/one.go": "same"}), ROOTS)["digest"]
+        b = cfd.snapshot(tree({"services/two.go": "same"}), ROOTS)["digest"]
+        self.assertNotEqual(a, b)
+
+
 class Verify(unittest.TestCase):
     def test_it_names_every_file_that_differs(self) -> None:
         before = cfd.snapshot(tree(BASE), ROOTS)
