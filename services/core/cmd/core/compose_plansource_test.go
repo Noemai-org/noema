@@ -175,6 +175,9 @@ func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
 		"the decision has no intent":      func(w *plsWorld) { w.inputs.in.IntentID = "" },
 		"the decision has no intent hash": func(w *plsWorld) { w.inputs.in.IntentHash = ""; w.grant.IntentHash = "" },
 		"the intent has no version":       func(w *plsWorld) { w.inputs.in.IntentVersion = 0 },
+		"neither names a policy":          func(w *plsWorld) { w.inputs.in.PolicyVersion = ""; w.grant.PolicyVersion = "" },
+		"neither names a pack":            func(w *plsWorld) { w.inputs.in.PackVersion = ""; w.grant.PackVersion = "" },
+		"the correlation is another":      func(w *plsWorld) { w.grant.CorrelationID = "cor_synthetic2" },
 		"the intent has no node":          func(w *plsWorld) { w.inputs.in.IntentNode = "" },
 	}
 	for name, mutate := range cases {
