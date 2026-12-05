@@ -7,6 +7,26 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 
+# The request fields the pinned source accepts and requires (Apache Fineract 1.16.1: SavingsProductDataValidator; SavingsAccountConstant and SavingsAccountTransactionDataValidator). Any other field is a 400.
+_PRODUCT = frozenset("""locale monthDayFormat name shortName description currencyCode digitsAfterDecimal inMultiplesOf nominalAnnualInterestRate interestCompoundingPeriodType interestPostingPeriodType
+    interestCalculationType interestCalculationDaysInYearType accountingRule allowOverdraft enforceMinRequiredBalance withHoldTax isDormancyTrackingActive lockinPeriodFrequency lockinPeriodFrequencyType""".split())
+_DEPOSIT = frozenset("locale dateFormat externalId transactionDate transactionAmount paymentTypeId note".split())
+_HOLD = frozenset("transactionDate dateFormat locale transactionAmount externalId lienAllowed reasonForBlock".split())
+
+
+def refusal(command: str, body: dict) -> str | None:
+    """Why the pinned source answers 400 to this body, or None. `command` is "product", "deposit" or "holdAmount"."""
+    allowed, required = {"product": (_PRODUCT, ["name", "shortName", "currencyCode", "accountingRule"]), "deposit": (_DEPOSIT, ["transactionDate", "transactionAmount", "paymentTypeId"]),
+                         "holdAmount": (_HOLD, ["transactionDate", "transactionAmount", "reasonForBlock"])}[command]
+    unknown = sorted(set(body) - allowed)
+    if unknown:
+        return "unsupported: " + ", ".join(unknown)
+    if "lockinPeriodFrequency" in body:
+        required = required + ["lockinPeriodFrequencyType"]
+    missing = [k for k in required if body.get(k) in (None, "")]
+    return "missing: " + ", ".join(missing) if missing else None
+
+
 class _Server(ThreadingHTTPServer):
     request_queue_size = 64  # the race probe opens many connections at once
 
@@ -98,6 +118,9 @@ class FakeFineract:
                     return self._send(500 if outer.error_on_replay else code, resp)
                 cmd = (q.get("command") or [""])[0]
                 if len(parts) == 3 and parts[2] == "transactions" and cmd in ("deposit", "holdAmount"):
+                    why = refusal(cmd, body)
+                    if why:
+                        return self._send(400, {"developerMessage": why})
                     outer.next_id += 1
                     t = {"resourceId": outer.next_id, "externalId": body.get("externalId"), "amount": body.get("transactionAmount"), "type": cmd, "reversed": False, "reference": body.get("note")}
                     outer.tx[outer.next_id] = t

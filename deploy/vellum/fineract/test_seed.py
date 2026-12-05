@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fake_fineract  # noqa: E402
 import seed  # noqa: E402
 
 
@@ -30,9 +31,19 @@ class SeedPlan(unittest.TestCase):
             self.assertNotIn(bad, text)
         self.assertIn("example.invalid", text)
 
+    def test_the_pinned_source_would_accept_the_product_and_every_deposit(self) -> None:
+        """Third vellum-stack run (47542997344): "seed step product answered 400"."""
+        seen = 0
+        for step in seed.plan():
+            command = "product" if step["path"] == "/v1/savingsproducts" else "deposit" if step["path"].endswith("command=deposit") else None
+            if command:
+                seen += 1
+                self.assertIsNone(fake_fineract.refusal(command, step["body"]), step["name"])
+        self.assertEqual(seen, 4)
+
     def test_it_uses_fixed_external_ids_so_a_second_run_is_detected(self) -> None:
         ids = [s["body"].get("externalId") for s in seed.plan() if s["method"] == "POST" and "externalId" in s["body"]]
-        self.assertTrue(ids)
+        self.assertEqual(len(ids), 9)  # three each of client, account and deposit; a product takes no external id
         self.assertEqual(len(ids), len(set(ids)))
         self.assertTrue(all(i.startswith("vellum-seed-") for i in ids))
 
