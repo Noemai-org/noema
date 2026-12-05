@@ -30,3 +30,6 @@
 - Correction of my earlier text: NO_PER_ORIGINAL_RULE and UNFENCED_OTHER_WRITERS on their own still allow tier B (A884). Fineract is tier C because no dedup window is declared, finality is unknown, and atomic apply, authoritative absence and independent verification were not tested (A885, A910).
 - The four-permission write role exists only in the qualification-kit profile (the vellum-stack run). No Noema runtime profile mounts a Fineract write credential while it is tier C.
 - Release is no adapter endpoint; the bench administrator's releaseAmount and undo-of-a-hold answers are recorded apart. Replay is byte-identical; the conflict probe is separate. The role is read back and must hold exactly the four. Gradle is seeded from a pinned SHA-256 and the release source is compared with the tarball after the build.
+
+# Session 2026-12-05 · ENV-22 · IL · source proof
+- Run 47577258621 failed in `tar -d --strip-components=1` (the archive top directory strips to an empty name), not on a changed file. Replaced by a hash list of the extracted files checked after the build.
