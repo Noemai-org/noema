@@ -72,3 +72,4 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: unchanged (slice 2, spend wiring on decision-grant.v2 of #1163).
 - Do not touch: the slot key (A851).
+- Follow-up (23:50 WAT): at green `b8134f42` `tests (0)` failed in `TestEveryPathThatTouchesTheDecisionTablesHasBeenReviewed`: `effect_slot_reserve` now reads `decision_record`, so it needs its reviewed-path entry in `rls_paths_test.go` (with the reason, as `effect_slot_release` has). I ran only the slot tests locally, not the whole `platform/db` package; the next run covers the package (the pgsodium tests fail locally only, as on main).
