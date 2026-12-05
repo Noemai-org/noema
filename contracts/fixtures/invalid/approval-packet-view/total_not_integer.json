@@ -14,21 +14,21 @@
   "value": {
     "total": {
       "amount_minor": 20.5,
-      "currency": "XTS"
+      "currency": "NGN"
     },
     "derivation": [
       {
         "label": "Refund recorded by the enterprise",
         "part": {
           "amount_minor": 2500000,
-          "currency": "XTS"
+          "currency": "NGN"
         }
       },
       {
         "label": "Amount the customer was charged",
         "part": {
           "amount_minor": 500000,
-          "currency": "XTS"
+          "currency": "NGN"
         }
       }
     ]

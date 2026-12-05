@@ -384,3 +384,11 @@ CON-09 (plan v1.35, N3; OD-P-151; A828.1, A828.3). Three optional members, `acto
 - **Masking.** No run of five digits in any text member (AGENT-13); the value is integer minor units. The money member is named `value`, not `amount`, because the validator reads a member named `amount*` as a money field (M4).
 - **Migration note.** None for existing readers. Assembly (Trust, from the Record and the evidence only) and the table (`0053_approval_packet.sql`) are later slices of CON-12.
 - **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet/` (3 valid, 16 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
+
+## approval-packet-view.v1: what the approver's read route gives (CON-12 slice 4; A900; REQ-TRU-015; PROVISIONAL)
+
+- **What changed.** One new file, `schemas/approval-packet-view.v1.json`, additive: it edits no existing contract and the packet (`approval-packet.v1`) is unchanged. It is a projection of the packet: the action, the value and its derivation, the reason, the safety facts and what happens next, each coded field as `{code, label}` with the pack's plain-language label.
+- **Reading, said plainly.** A900 names the view, the route, the session identity, the approver role, masking and pack labels, and no member list; the list is C1's reading. It leaves out the tenant (the session names it, INV-12), the correlation, the policy version and the hashes of the binding; `packet_hash` is shown because the approver's evidence is bound to it (TRU-15, INV-25). The Founders may edit it until the PR merges.
+- **Masking.** The same five-digit rule as the packet applies to every label and text member (AGENT-13).
+- **Migration note.** None for existing readers: a new schema. The route is the next round of this PR.
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet-view/` (2 valid, 14 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
