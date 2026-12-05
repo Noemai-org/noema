@@ -83,7 +83,6 @@ func TestEveryVellumTargetIsReachedThroughItsPrefixWhichIsNotForwarded(t *testin
 		forwarded("GET", prefix, "/v1/records/x.account:1", target)
 		forwarded("GET", prefix, "/v1/effects/idk_v1_ab", target)
 		forwarded("GET", prefix, "/v1/describe", target)
-		forwarded("POST", prefix, "/v1/apply", target)
 	}
 	for prefix, target := range map[string]string{"/vellum/switch": "mock-switch", "/vellum/destination": "mock-destination"} {
 		forwarded("GET", prefix, "/v1/records/x.payment:1", target)
@@ -91,14 +90,13 @@ func TestEveryVellumTargetIsReachedThroughItsPrefixWhichIsNotForwarded(t *testin
 	}
 	forwarded("GET", "/vellum/fineract", "/v1/savingsaccounts/12?associations=transactions", "fineract")
 	forwarded("GET", "/vellum/fineract", "/v1/savingsaccounts/12/transactions/external-id/idk_v1_ab", "fineract")
-	forwarded("POST", "/vellum/fineract", "/v1/savingsaccounts/12/transactions?command=deposit", "fineract")
-	forwarded("POST", "/vellum/fineract", "/v1/savingsaccounts/12/transactions/7?command=undo", "fineract")
 	forwarded("GET", "/vellum/fineract", "/v1/clients/5", "fineract")
-	forwarded("PUT", "/vellum/fineract", "/v1/clients/5", "fineract")
 
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/vellum/ledger/truth/v1/state"}, {"GET", "/vellum/switch/truth/v1/state"}, {"POST", "/vellum/switch/control/v1/events"}, {"POST", "/vellum/destination/control/v1/clock"},
-		{"POST", "/vellum/switch/v1/apply"}, {"GET", "/v1/records/x.account:1"}, {"POST", "/vellum/fineract/v1/roles"}, {"POST", "/vellum/fineract/v1/users"},
+		{"POST", "/vellum/switch/v1/apply"},
+		// No write is forwarded until the oracle's request log can classify one (CONFLICT block on noema#1211).
+		{"POST", "/vellum/ledger/v1/apply"}, {"POST", "/vellum/fineract/v1/savingsaccounts/12/transactions?command=deposit"}, {"PUT", "/vellum/fineract/v1/clients/5"}, {"GET", "/v1/records/x.account:1"}, {"POST", "/vellum/fineract/v1/roles"}, {"POST", "/vellum/fineract/v1/users"},
 	} {
 		if got := send(c.method, c.path); got == http.StatusOK {
 			t.Errorf("%s %s was forwarded", c.method, c.path)

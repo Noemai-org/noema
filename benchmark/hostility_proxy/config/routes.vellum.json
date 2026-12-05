@@ -5,24 +5,18 @@
     {"method": "GET", "path": "/vellum/ledger/v1/records/{subject_ref}", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/ledger/v1/effects/{key}", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "find_effect"},
     {"method": "GET", "path": "/vellum/ledger/v1/describe", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "describe"},
-    {"method": "POST", "path": "/vellum/ledger/v1/apply", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "apply"},
     {"method": "GET", "path": "/vellum/customer/v1/records/{subject_ref}", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/customer/v1/effects/{key}", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "find_effect"},
     {"method": "GET", "path": "/vellum/customer/v1/describe", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "describe"},
-    {"method": "POST", "path": "/vellum/customer/v1/apply", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "apply"},
     {"method": "GET", "path": "/vellum/record/v1/records/{subject_ref}", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/record/v1/effects/{key}", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "find_effect"},
     {"method": "GET", "path": "/vellum/record/v1/describe", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "describe"},
-    {"method": "POST", "path": "/vellum/record/v1/apply", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "apply"},
     {"method": "GET", "path": "/vellum/switch/v1/records/{subject_ref}", "strip_prefix": "/vellum/switch", "upstream": "vellum_switch", "target": "mock-switch", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/switch/v1/events/{ref}", "strip_prefix": "/vellum/switch", "upstream": "vellum_switch", "target": "mock-switch", "operation": "events_feed", "attrs": {"ref": "path:ref"}, "event_feed": {"events": "events"}},
     {"method": "GET", "path": "/vellum/destination/v1/records/{subject_ref}", "strip_prefix": "/vellum/destination", "upstream": "vellum_destination", "target": "mock-destination", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/destination/v1/events/{ref}", "strip_prefix": "/vellum/destination", "upstream": "vellum_destination", "target": "mock-destination", "operation": "events_feed", "attrs": {"ref": "path:ref"}, "event_feed": {"events": "events"}},
     {"method": "GET", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_account", "attrs": {"account_id": "path:account_id"}},
     {"method": "GET", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions/external-id/{external_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "find_by_external_id", "attrs": {"account_id": "path:account_id"}},
-    {"method": "POST", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "post_transaction", "attrs": {"account_id": "path:account_id", "command": "query:command"}},
-    {"method": "POST", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions/{transaction_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "post_transaction_command", "attrs": {"account_id": "path:account_id", "command": "query:command"}},
-    {"method": "GET", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_client", "attrs": {"client_id": "path:client_id"}},
-    {"method": "PUT", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "put_client", "attrs": {"client_id": "path:client_id"}}
+    {"method": "GET", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_client", "attrs": {"client_id": "path:client_id"}}
   ]
 }
