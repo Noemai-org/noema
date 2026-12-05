@@ -135,6 +135,45 @@ class RecordEventV4(unittest.TestCase):
             self.assertEqual(v4.count(t), 1)
 
 
+def descriptor(**over):
+    base = json.loads((FIXTURES / "valid" / "capability-descriptor.v3" / "write_inverse_capability.json").read_text())
+    base["revalidation_reads"] = [{"name": "subject_resource.status", "comparison": "EQUALS_GRANT"}]
+    base.update(over)
+    return base
+
+
+class DescriptorV3AdapterBindingAndRevalidation(unittest.TestCase):
+    """A869: `adapter_binding` is {connector_ref, command, param_map}; each `revalidation_reads` entry is {name, comparison} with comparison EQUALS_GRANT or IN_SET. A write without a fresh value is
+    refused by the code that reads it; the schema only fixes the shape. capability-descriptor.v3 is not merged, so it is completed in place (the v2 bytes stay pinned)."""
+
+    def test_the_two_comparisons_are_valid(self):
+        for cmp in ("EQUALS_GRANT", "IN_SET"):
+            with self.subTest(cmp):
+                self.assertEqual(errs("capability-descriptor.v3", descriptor(revalidation_reads=[{"name": "balance.available", "comparison": cmp}])), [])
+
+    def test_a_bare_string_a_third_comparison_or_a_missing_one_is_refused(self):
+        for bad in (["subject_resource.status"], [{"name": "x", "comparison": "NEAR"}], [{"name": "x"}], [{"comparison": "IN_SET"}], [{"name": "x", "comparison": "IN_SET", "fallback": 1}],
+                    [{"name": "x", "comparison": "in_set"}]):
+            with self.subTest(str(bad)):
+                self.assertNotEqual(errs("capability-descriptor.v3", descriptor(revalidation_reads=bad)), [])
+
+    def test_the_adapter_binding_has_exactly_three_members(self):
+        binding = {"connector_ref": "ledger.primary", "command": "ledger.reverse", "param_map": {"original": "original_ref", "amount": "amount_minor"}}
+        self.assertEqual(errs("capability-descriptor.v3", descriptor(adapter_binding=binding)), [])
+        for name, bad in (("extra", dict(binding, credential="x")), ("no connector", {k: v for k, v in binding.items() if k != "connector_ref"}),
+                          ("no command", {k: v for k, v in binding.items() if k != "command"}), ("no map", {k: v for k, v in binding.items() if k != "param_map"}),
+                          ("command upper", dict(binding, command="Ledger.Reverse")), ("map value not a name", dict(binding, param_map={"a": "has space"})),
+                          ("map value a number", dict(binding, param_map={"a": 1})), ("empty command", dict(binding, command=""))):
+            with self.subTest(name):
+                self.assertNotEqual(errs("capability-descriptor.v3", descriptor(adapter_binding=bad)), [])
+
+    def test_a_prohibited_capability_has_no_adapter_binding(self):  # INV-05, BD-08: no adapter and no callable path
+        doc = json.loads((FIXTURES / "valid" / "capability-descriptor.v3" / "prohibited_no_compensation.json").read_text())
+        self.assertEqual(errs("capability-descriptor.v3", doc), [])
+        doc["adapter_binding"] = {"connector_ref": "ledger.primary", "command": "ledger.reverse", "param_map": {}}
+        self.assertNotEqual(errs("capability-descriptor.v3", doc), [])
+
+
 class DriftGuard(unittest.TestCase):
     """The drift guard binds enums.v2 to the registry's section 11 and record-event.v4 to the registry's event-type row (A870)."""
 
