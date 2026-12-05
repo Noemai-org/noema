@@ -225,7 +225,7 @@
               "type": "object",
               "properties": {
                 "code": {
-                  "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ActorKind"
+                  "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
                 },
                 "label": {
                   "description": "The pack's plain-language label for the code.",
@@ -242,7 +242,7 @@
               "additionalProperties": false
             },
             "delegation_id": {
-              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DelegationId"
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
             }
           },
           "required": [

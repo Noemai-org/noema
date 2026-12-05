@@ -163,7 +163,7 @@ var keyID = regexp.MustCompile(`\A[a-z][a-z0-9-]*\.(?:ed25519|x25519)\.[0-9]{1,4
 // typedIDPrefixes are the prefixes of the typed IDs of contracts/schemas/common.v1.json (`<prefix>_` and 2 to 32 letters or digits). guard_test.go reads the contract and fails
 // when this list and the contract's ID definitions disagree. `idk` is not here: since noema#564 the contract's IdempotencyKeyId is `idk_v1_` and 64 hex, which is matched whole below, so
 // a short `idk_<letters or digits>` is no ID and gets no exemption.
-var typedIDPrefixes = []string{"req", "corr", "ten", "ses", "inv", "int", "cns", "clr", "evr", "evs", "rec", "dec", "cfr", "cfe", "pln", "grt", "rcp", "ver", "wat", "rrq", "exp", "evt", "recev", "mem", "usr", "dlg"}
+var typedIDPrefixes = []string{"req", "corr", "ten", "ses", "inv", "int", "cns", "clr", "evr", "evs", "rec", "dec", "cfr", "cfe", "pln", "grt", "rcp", "ver", "wat", "rrq", "exp", "evt", "recev", "mem", "usr"}
 
 // TypedIDPrefixes returns a copy of the prefixes the guard treats as typed IDs.
 func TypedIDPrefixes() []string { return append([]string(nil), typedIDPrefixes...) }

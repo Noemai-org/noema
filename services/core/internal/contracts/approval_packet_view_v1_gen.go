@@ -213,7 +213,7 @@ func (e *ApprovalPacketViewV1SafetyConnectorTierCode) UnmarshalJSON(b []byte) er
 // Present when the requesting actor was not a person acting alone (N3).
 type ApprovalPacketViewV1SafetyDelegation struct {
 	ActorKind    ApprovalPacketViewV1SafetyDelegationActorKind `json:"actor_kind"`
-	DelegationId *CommonV1DelegationId                         `json:"delegation_id,omitempty"`
+	DelegationId *CommonV2DelegationId                         `json:"delegation_id,omitempty"`
 }
 
 var ApprovalPacketViewV1SafetyDelegationShape = objectShape{name: "ApprovalPacketViewV1SafetyDelegation", props: map[string]bool{"actor_kind": true, "delegation_id": true}, required: []string{"actor_kind"}, nonNull: map[string]bool{"actor_kind": true, "delegation_id": true}, closed: true}
@@ -236,7 +236,7 @@ func (t *ApprovalPacketViewV1SafetyDelegation) UnmarshalJSON(b []byte) error {
 // ApprovalPacketViewV1SafetyDelegationActorKind is generated from approval-packet-view.v1.json#/properties/safety/properties/delegation/properties/actor_kind.
 // The kind of actor and its label.
 type ApprovalPacketViewV1SafetyDelegationActorKind struct {
-	Code  EnumsV1ActorKind `json:"code"`
+	Code  EnumsV2ActorKind `json:"code"`
 	Label string           `json:"label"`
 }
 

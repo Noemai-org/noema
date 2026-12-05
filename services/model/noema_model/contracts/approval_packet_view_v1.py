@@ -7,8 +7,9 @@ from enum import StrEnum
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationRequestId, CommonV1DecisionId, CommonV1DelegationId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1Timestamp
-from .enums_v1 import EnumsV1ActorKind
+from .common_v1 import CommonV1ConfirmationRequestId, CommonV1DecisionId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1Timestamp
+from .common_v2 import CommonV2DelegationId
+from .enums_v2 import EnumsV2ActorKind
 from .money_v1 import MoneyV1Money
 
 class ApprovalPacketViewV1ActionCapability(ContractModel):
@@ -47,7 +48,7 @@ class ApprovalPacketViewV1SafetyDelegationActorKind(ContractModel):
     """The kind of actor and its label. Source: approval-packet-view.v1.json#/properties/safety/properties/delegation/properties/actor_kind"""
 
     model_config = ConfigDict(extra="forbid")
-    code: EnumsV1ActorKind
+    code: EnumsV2ActorKind
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
 
 
@@ -104,7 +105,7 @@ class ApprovalPacketViewV1SafetyDelegation(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     actor_kind: ApprovalPacketViewV1SafetyDelegationActorKind
-    delegation_id: CommonV1DelegationId | None = Field(default=None)
+    delegation_id: CommonV2DelegationId | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation_id'])
 
 

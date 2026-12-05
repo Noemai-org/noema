@@ -68,3 +68,19 @@
 - Open questions (Architect): what "packet ID" is (read here as the confirmation request ID), and where the pack declares labels for slot status, connector tier, risk signals and actor kind.
 - Files to read first: `contracts/schemas/approval-packet-view.v1.json`, `services/core/record/reconstruct/handler.go` (the pattern of a session-gated read).
 - Do not touch: the packet contract and the 0053 table.
+
+
+# Session 2026-12-05 21:58 WAT · CON-12 (restack, A889)
+
+## Session summary
+- What changed (PR noema#1179): merged noema#1163's branch (no rebase). `approval-packet.v1` now references `enums.v2` `ActorKind` and `common.v2` `DelegationId`, because #1163 no longer edits the v1 files. The schema is unmerged, so it is edited in place. Models regenerated.
+- Risks: none for merged contracts. Tests: `tools/contracts` (434) and `go test ./internal/contracts` pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1200, #1201 and #1225 merge this branch in turn.
+- Do not touch: `enums.v1`, `common.v1`.
+
+- Restack on noema#1163 (this PR, #1200): `trust/approvalpacket` now names `contracts.EnumsV2ActorKind` and `contracts.CommonV2DelegationId` (the generated types of `enums.v2` and `common.v2`); no assertion and no behaviour changed.
+
+- Restack on noema#1163 (A889; PR #1225): `approval-packet-view.v1` references `enums.v2` `ActorKind` and `common.v2` `DelegationId` (unmerged schema, edited in place); models regenerated. No assertion changed.
