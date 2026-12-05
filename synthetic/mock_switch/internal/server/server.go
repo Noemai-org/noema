@@ -74,8 +74,8 @@ func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 404, "no such subject")
 			return
 		}
-		reply(w, 200, map[string]any{"schema_version": schemaVersion, "operation": "read_state", "direction": "RESPONSE",
-			"facts": s.Facts, "version_token": s.VersionToken, "applied_corrections": []any{}, "as_of": s.AsOf})
+		reply(w, 200, map[string]any{"schema_version": schemaVersion, "operation": "read_state", "kind": "response",
+			"state": s.Facts, "version_token": s.VersionToken, "corrections": []any{}, "as_of": s.AsOf})
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/events/"):
 		if !authorized(r, h.read) {
 			fail(w, 401, "credential")
