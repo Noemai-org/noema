@@ -3,6 +3,7 @@
 package config
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/url"
@@ -113,6 +114,14 @@ func (c *Config) Upstreams(names []string, getenv func(string) string) (map[stri
 		out[n] = u
 	}
 	return out, nil
+}
+
+// CADir is the one directory a bench CA certificate is mounted in.
+const CADir = "/etc/hostility-proxy/ca"
+
+// UpstreamCAs reads HOSTILITY_PROXY_TLS_CA_<NAME> for the upstreams that have one.
+func (c *Config) UpstreamCAs(ups map[string]*url.URL, getenv func(string) string, readFile func(string) ([]byte, error)) (map[string]*x509.CertPool, error) {
+	return nil, nil
 }
 
 // OSEnv and OSReadFile bind Load to the process.

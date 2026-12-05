@@ -8,6 +8,7 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"log/slog"
@@ -30,13 +31,14 @@ const (
 
 // Options configures a Server.
 type Options struct {
-	Routes     *routes.Table
-	Upstreams  map[string]*url.URL
-	Fixtures   map[string]Fixture
-	Numbers    *numbers.Mapper
-	Client     *http.Client
-	BenchToken string
-	Log        *slog.Logger
+	UpstreamRoots map[string]*x509.CertPool // the only roots trusted for that upstream
+	Routes        *routes.Table
+	Upstreams     map[string]*url.URL
+	Fixtures      map[string]Fixture
+	Numbers       *numbers.Mapper
+	Client        *http.Client
+	BenchToken    string
+	Log           *slog.Logger
 	// RequestLogLimit bounds the per-route request log; 0 means the default (10000).
 	RequestLogLimit int
 	// Entropy is the source of the request log's generation; nil means the system's (crypto/rand). A test passes its own, so no package-level state is ever replaced (A492).
