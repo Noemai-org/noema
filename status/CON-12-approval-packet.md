@@ -33,7 +33,7 @@
 # Session 2026-12-05 09:40 WAT · CON-12 (slice 3)
 
 ## Session summary
-- What changed (PR noema#1179): `0053_approval_packet.sql` (the `approval_packet` table), `platform/db/approval_packet_test.go`, a paragraph in `migrations/README.md`. Red `004c5b1b` is the test file alone and failed: the relation does not exist (seen locally; the CI run is read at the green push).
+- What changed (PR noema#1201, split out of noema#1179): `0053_approval_packet.sql` (the `approval_packet` table), `platform/db/approval_packet_test.go`, a paragraph in `migrations/README.md`. Red `004c5b1b` is the test file alone and failed: the relation does not exist (seen locally; the CI run is read at the green push).
 - Why: REQ-TRU-015; the packet the approver is shown must be stored beside its request, hashed, and agree with the request's bound values (INV-25).
 - Risks, and how they are contained: forward-only, additive, no role created, no existing table touched. Three layers refuse a cross-tenant write (the tenant guard of 0028, the row-security write policy, and the request lookup under row security); each is redundant against the other two (the mutant that removes one survives, a double mutant survives; the third layer holds), as in 0032. The explicit "request exists" and "is an object" refusals are likewise redundant with the comparison that follows and kept for a clear error.
 - Tests added (REQ-TRU-015, REQ-AUD-001, REQ-SEC-004, INV-11, INV-25): 6 tests; 16 of 20 hand mutants of the SQL killed (the 4 survivors are the redundant layers above: the explicit request and object refusals, the write policy, the tenant guard; the double mutant of the last two also survives).
