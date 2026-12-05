@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://contracts.noema.invalid/qualification-record.v2.json",
-  "title": "Connector command qualification record (v2)",
-  "description": "CON-11, REQ-OPS-006; INV-34, INV-37. A dated, signed record that places one connector command in tier A (autonomous), B (approve each write) or C (hand-off with independent verification), with the absence conditions it was qualified under. A record that is stale (`valid_until` passed) or missing lowers the command to the next tier, and a tier is never raised by a request; the runtime verifies the signature at registry load. Tier A needs no missing guarantee and a status read that is read-your-writes consistent or has a declared lag bound; `missing_guarantees` is what an enterprise reads to see which guarantee is missing for which command. This is a different contract from `qualification-record.v1.json` (the model qualification record, UND-13), which is not edited (AGENT-15). SYNTHETIC examples only.",
+  "$id": "https://contracts.noema.invalid/connector-qualification-record.v1.json",
+  "title": "Connector command qualification record (v1)",
+  "description": "CON-11, REQ-OPS-006; INV-34, INV-37. A dated, signed record that places one connector command in tier A (autonomous), B (approve each write) or C (hand-off with independent verification), with the absence conditions it was qualified under. A record that is stale (`valid_until` passed) or missing lowers the command to the next tier, and a tier is never raised by a request; the runtime verifies the signature at registry load. Tier A needs no missing guarantee and a status read that is read-your-writes consistent or has a declared lag bound; `missing_guarantees` is what an enterprise reads to see which guarantee is missing for which command. This is a different contract from `qualification-record.v1.json` (the model qualification record, UND-13), which is not edited (AGENT-15); the name is the Architect's (A864). SYNTHETIC examples only.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

@@ -33,7 +33,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(hashlib.sha256((SCHEMA_DIR / "qualification-record.v1.json").read_bytes()).hexdigest(), V1_SHA256)
 
     def test_a_connector_record_is_not_a_model_record_and_the_reverse(self):
-        connector = load("connector-qualification-record.v1", "tier_a")
+        connector = load("connector-qualification-record", "tier_a")
         model = json.loads((FIXTURES / "valid" / "qualification-record" / "qualified.json").read_text(encoding="utf-8"))
         self.assertTrue(errors(connector, "qualification-record.v1"))
         self.assertTrue(errors(model, "connector-qualification-record.v1"))
@@ -74,7 +74,7 @@ class Contracts(unittest.TestCase):
         self.assertTrue(errors(doc, "action-connector.v1") or isinstance(doc["params"]["amount_minor"], float))
 
     def test_tier_a_needs_no_missing_guarantee_and_a_status_read_that_can_be_trusted(self):
-        record = load("connector-qualification-record.v1", "tier_a")
+        record = load("connector-qualification-record", "tier_a")
         self.assertEqual(errors(record, "connector-qualification-record.v1"), [])
         for change in ({"missing_guarantees": ["FINALITY_UNKNOWN"]}, {"absence_conditions": {**record["absence_conditions"], "read_your_writes": False, "lag_bound_seconds": None}}):
             self.assertTrue(errors({**record, **change}, "connector-qualification-record.v1"), change)
