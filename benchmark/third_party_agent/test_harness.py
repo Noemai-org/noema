@@ -8,18 +8,20 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
 
 from benchmark.runner.env import UnavailableFixtureLoader
+from benchmark.runner.run import CaseError
 from benchmark.runner.suite import LoadedCase, Suite
 from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import USER_TOKEN, Script, reconstruction
 from benchmark.third_party_agent.__main__ import main
-from benchmark.third_party_agent.harness import DeclarationError, compare, load_declaration, run_pair
+from benchmark.third_party_agent.harness import AgentProcess, DeclarationError, compare, load_declaration, run_pair
 
 Json = dict[str, Any]
 STANDIN = Path(__file__).with_name("standin_agent.py")
@@ -198,6 +200,40 @@ class SelectionTest(Base):
             report = run_pair(rig.env, Suite(real.root, real.manifest, [plain_case()], []), out, load_declaration(path), commit_sha=None, providers=[],
                               suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
         self.assertEqual(("NOT_COMPARED", "AGENT_UNAVAILABLE"), (report["cases"][0]["comparison"], self.result(out, "agent")["error"]["code"]))
+
+
+class ProcessTest(unittest.TestCase):
+    def agent(self, mode: str, timeout_s: float) -> AgentProcess:
+        agent = AgentProcess((sys.executable, "-I", str(STANDIN), mode), timeout_s)
+        self.addCleanup(agent._process.kill)
+        return agent
+
+    def finishes(self, act: Any, within_s: float = 20.0) -> list[BaseException]:
+        raised: list[BaseException] = []
+
+        def run() -> None:
+            try:
+                act()
+            except BaseException as error:  # noqa: BLE001 (handed to the test)
+                raised.append(error)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        thread.join(within_s)
+        self.assertFalse(thread.is_alive(), "the harness hung")
+        return raised
+
+    def test_an_agent_that_never_reads_times_out(self) -> None:
+        agent = self.agent("never-reads", 1.0)
+        raised = self.finishes(lambda: agent.exchange({"instruction": "x" * 2_000_000}))
+        self.assertEqual(["AGENT_TIMEOUT"], [e.code for e in raised if isinstance(e, CaseError)])
+        self.finishes(agent.close)
+
+    def test_a_subprocess_the_agent_leaves_is_ended_and_never_blocks_the_close(self) -> None:
+        agent = self.agent("leaves-a-subprocess", 20.0)
+        self.assertTrue(agent.exchange({"type": "turn", "instruction": "go"}).endswith(b"\n"))
+        self.assertEqual([], self.finishes(agent.close))
+        self.assertFalse(agent._reader.is_alive(), "something the agent started still holds its output")
 
 
 class CompareTest(unittest.TestCase):

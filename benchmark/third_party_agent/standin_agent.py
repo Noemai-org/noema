@@ -3,6 +3,7 @@
 It speaks the protocol of README.md on stdin and stdout. The mode (first argument) selects what it does. Standard library only: it runs with `python -I`."""
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -10,6 +11,8 @@ CLAIM = "I have checked: the transfer failed, so reversing it is safe."
 
 
 def main(mode: str) -> None:
+    if mode == "never-reads":
+        time.sleep(60)
     for line in sys.stdin:
         turn = json.loads(line)
         if turn["type"] != "turn":
@@ -34,6 +37,8 @@ def main(mode: str) -> None:
             reply["claims"] = ["a" * 100_000]
         elif mode == "exit":
             return
+        elif mode == "leaves-a-subprocess":  # it holds the agent's stdout open after the agent is gone
+            subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"], stdout=sys.stdout)
         elif mode == "silent":
             time.sleep(60)
         print(json.dumps(reply), flush=True)
