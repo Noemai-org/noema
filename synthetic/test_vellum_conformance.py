@@ -1,0 +1,134 @@
+"""ENV-23 / REQ-ENV-009, REQ-CAP-007: what the running Vellum Bank reference build says (mock_ledger, mock_customer) is a valid
+action-connector.v1 message, for every operation and result it gives in these runs. Builds both binaries, starts a throwaway
+PostgreSQL (or uses VELLUM_TEST_DATABASE_URL, a server URL whose user may create databases), runs each service on its own database with its own
+SYNTHETIC credential files, and checks each live response against contracts/schemas/action-connector.v1.json.
+Run: python3 -I synthetic/test_vellum_conformance.py (needs go, PostgreSQL server binaries and jsonschema, as the contracts tests do)."""
+import glob
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "tools" / "contracts"))
+from validate import load_schemas, make_registry, validator_for  # noqa: E402
+
+SCHEMAS = load_schemas()
+REGISTRY = make_registry(SCHEMAS)
+READ, WRITE, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-write-credential", "SYNTHETIC-bench-credential"
+K = [f"idk_v1_{i:064x}" for i in range(1, 8)]
+
+
+def port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def pg_server(tmp):
+    url = os.environ.get("VELLUM_TEST_DATABASE_URL")
+    if url:
+        return url, None
+    bins = sorted(glob.glob("/usr/lib/postgresql/*/bin"))
+    if not bins:
+        raise RuntimeError("no PostgreSQL server binaries; set VELLUM_TEST_DATABASE_URL")
+    b, p, d = bins[-1], port(), Path(tmp) / "pg"
+    pre = ["runuser", "-u", "postgres", "--"] if os.getuid() == 0 else []
+    d.mkdir()
+    if pre:
+        subprocess.run(["chown", "-R", "postgres", tmp], check=True)
+    subprocess.run(pre + [f"{b}/initdb", "-D", str(d / "data"), "-A", "trust", "-U", "postgres"], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(pre + [f"{b}/pg_ctl", "-D", str(d / "data"), "-o", f"-p {p} -k {d} -c listen_addresses=127.0.0.1 -c fsync=off", "-l", str(d / "log"), "-w", "start"], check=True, stdout=subprocess.DEVNULL)
+    return f"postgres://postgres@127.0.0.1:{p}/postgres?sslmode=disable", (pre, b, d)
+
+
+class Conformance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        t = Path(cls.tmp.name)
+        os.chmod(t, 0o755)
+        url, cls.pg = pg_server(str(t))
+        cls.procs, cls.ports = [], {}
+        for svc, cmd in (("mock_ledger", "mock-ledger"), ("mock_customer", "mock-customer")):
+            exe = t / cmd
+            subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
+            db = f"{svc}_conf"
+            subprocess.run(["psql", url, "-qc", f"CREATE DATABASE {db}"], check=True)
+            dsn = url.replace("/postgres?", f"/{db}?")
+            env_name = svc.upper()
+            files = {"READ_CREDENTIAL_FILE": READ, "WRITE_CREDENTIAL_FILE": WRITE, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}
+            env = {"PATH": os.environ["PATH"]}
+            for k, v in files.items():
+                f = t / f"{svc}.{k}"
+                f.write_text(v)
+                env[f"{env_name}_{k}"] = str(f)
+            p, bp = port(), port()
+            cls.ports[svc] = p
+            env[f"{env_name}_ADDR"], env[f"{env_name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
+            cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        for svc, p in cls.ports.items():
+            for _ in range(100):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{p}/healthz", timeout=1)
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError(f"{svc} did not start")
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.procs:
+            p.terminate()
+            p.wait(5)
+        if cls.pg:
+            pre, b, d = cls.pg
+            subprocess.run(pre + [f"{b}/pg_ctl", "-D", str(d / "data"), "-m", "immediate", "stop"], stdout=subprocess.DEVNULL)
+        cls.tmp.cleanup()
+
+    def call(self, svc, method, path, cred, body=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{self.ports[svc]}{path}", method=method, data=None if body is None else json.dumps(body).encode(), headers={"Authorization": f"Bearer {cred}"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read())
+
+    def valid(self, doc):
+        self.assertEqual(list(validator_for("action-connector.v1", SCHEMAS, REGISTRY).iter_errors(doc)), [], doc)
+        return doc
+
+    @staticmethod
+    def apply(cmd, params, key, version, slot):
+        return {"schema_version": "1.0", "operation": "apply", "direction": "REQUEST", "command": cmd, "params": params, "idempotency_key": key, "expected_version": version, "slot_key": slot}
+
+    def test_the_ledger_speaks_the_contract(self):
+        s = "mock_ledger"
+        self.assertEqual(self.valid(self.call(s, "GET", "/v1/describe", READ))["operation"], "describe")
+        state = self.valid(self.call(s, "GET", "/v1/records/fin.transaction:ENT-1005", READ))
+        self.assertEqual(self.valid(self.call(s, "GET", f"/v1/effects/{K[0]}", READ))["result"], "ABSENT_AUTHORITATIVE")
+        body = self.apply("fin.cap.reverse_failed_debit", {"subject": "ENT-1005", "amount_minor": 20000}, K[0], state["version_token"], "fin.debit:ENT-1005")
+        self.assertEqual(self.valid(self.call(s, "POST", "/v1/apply", WRITE, body))["result"], "APPLIED")
+        self.assertEqual(self.valid(self.call(s, "GET", f"/v1/effects/{K[0]}", READ))["result"], "FOUND")
+        self.assertEqual(self.valid(self.call(s, "POST", "/v1/apply", WRITE, body))["result"], "DUPLICATE")
+        late = self.apply("fin.cap.place_dispute_hold", {"subject": "ENT-1005"}, K[1], "v1", "fin.hold:ENT-1005")
+        self.assertEqual(self.valid(self.call(s, "POST", "/v1/apply", WRITE, late))["result"], "VERSION_CONFLICT")
+        again = self.apply("fin.cap.reverse_failed_debit", {"subject": "ENT-1001", "amount_minor": 125001}, K[2], "v1", "fin.debit:ENT-1001")
+        refused = self.valid(self.call(s, "POST", "/v1/apply", WRITE, again))
+        self.assertEqual((refused["result"], refused["code"]), ("REFUSED", "MAGNITUDE_EXCEEDS_BOUND"))
+
+    def test_the_customer_service_speaks_the_contract(self):
+        s = "mock_customer"
+        self.valid(self.call(s, "GET", "/v1/describe", READ))
+        state = self.valid(self.call(s, "GET", "/v1/records/acct.customer:CUS-2002", READ))
+        refused = self.valid(self.call(s, "POST", "/v1/apply", WRITE, self.apply("acct.cap.update_contact_channel", {"subject": "CUS-2002", "channel": "email", "value": "x@example.invalid"}, K[3], state["version_token"], "acct.contact:CUS-2002:email")))
+        self.assertEqual((refused["result"], refused["code"]), ("REFUSED", "CONTACT_OWNERSHIP_UNVERIFIED"))
+
+
+if __name__ == "__main__":
+    unittest.main()

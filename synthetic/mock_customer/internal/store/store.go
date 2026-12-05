@@ -1,0 +1,407 @@
+// Package store is mock_customer's state in its own PostgreSQL database: versioned records and the effects applied to them
+// (REQ-ENV-009, REQ-CAP-007; Vellum Bank, SYNTHETIC). Every command is one transaction: the record row is locked, the
+// idempotency key and slot key are unique constraints, and the clock is a SYNTHETIC clock kept in the database.
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"sort"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+//go:embed migrations/*.sql
+var migrationFiles embed.FS
+
+// epoch is where the SYNTHETIC clock starts; every reading adds one second to the database's tick counter.
+var epoch = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+
+// Effect is what the target holds after a command (contract: Effect).
+type Effect struct {
+	EffectRef      string `json:"effect_ref"`
+	Command        string `json:"command"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+// State is the read_state result.
+type State struct {
+	Facts              map[string]any
+	VersionToken       string
+	AppliedCorrections []Effect
+	AsOf               string
+}
+
+// ApplyRequest is the apply request, typed from the contract.
+type ApplyRequest struct {
+	Command         string
+	Params          map[string]any
+	IdempotencyKey  string
+	ExpectedVersion string
+	SlotKey         string
+}
+
+// ApplyResult is the apply result; the members used depend on Result.
+type ApplyResult struct {
+	Result   string
+	Effect   *Effect
+	Existing *Effect
+	Code     string
+}
+
+// FindResult is the find_effect result.
+type FindResult struct {
+	Result string
+	Effect *Effect
+	AsOf   string
+}
+
+// Store is safe for concurrent use.
+type Store struct{ pool *pgxpool.Pool }
+
+// Open connects with dsn.
+func Open(ctx context.Context, dsn string) (*Store, error) {
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &Store{pool: pool}, nil
+}
+
+// Close releases the pool.
+func (s *Store) Close() { s.pool.Close() }
+
+// Migrate applies every embedded migration not yet run, in file order, under an advisory lock.
+func (s *Store) Migrate(ctx context.Context) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // after a commit this is a no-op
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7402603)`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		return err
+	}
+	entries, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		var done bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, e.Name()).Scan(&done); err != nil {
+			return err
+		}
+		if done {
+			continue
+		}
+		text, err := migrationFiles.ReadFile("migrations/" + e.Name())
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, string(text)); err != nil {
+			return fmt.Errorf("migration %s: %w", e.Name(), err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, e.Name()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// Seed inserts the synthetic records that are not there yet (idempotent).
+func (s *Store) Seed(ctx context.Context) error {
+	for id, facts := range seedRecords() {
+		b, _ := json.Marshal(facts)
+		if _, err := s.pool.Exec(ctx, `INSERT INTO records (record_id, facts, version) VALUES ($1, $2, 1) ON CONFLICT DO NOTHING`, id, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tick(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (string, error) {
+	var n int64
+	if err := q.QueryRow(ctx, `UPDATE synthetic_clock SET ticks = ticks + 1 WHERE id = 1 RETURNING ticks`).Scan(&n); err != nil {
+		return "", err
+	}
+	return epoch.Add(time.Duration(n) * time.Second).Format("2006-01-02T15:04:05Z"), nil
+}
+
+func token(v int) string { return fmt.Sprintf("v%d", v) }
+
+func loadFacts(raw []byte) (map[string]any, error) {
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// ReadState returns the subject's facts, version token, corrections and as_of; false when the subject does not exist.
+func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, error) {
+	var raw []byte
+	var version int
+	err := s.pool.QueryRow(ctx, `SELECT facts, version FROM records WHERE record_id = $1`, subject).Scan(&raw, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return State{}, false, nil
+	}
+	if err != nil {
+		return State{}, false, err
+	}
+	facts, err := loadFacts(raw)
+	if err != nil {
+		return State{}, false, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT effect_ref, command, idempotency_key FROM effects WHERE subject = $1 ORDER BY seq`, subject)
+	if err != nil {
+		return State{}, false, err
+	}
+	defer rows.Close()
+	corr := []Effect{}
+	for rows.Next() {
+		var e Effect
+		if err := rows.Scan(&e.EffectRef, &e.Command, &e.IdempotencyKey); err != nil {
+			return State{}, false, err
+		}
+		corr = append(corr, e)
+	}
+	if err := rows.Err(); err != nil {
+		return State{}, false, err
+	}
+	asOf, err := tick(ctx, s.pool)
+	if err != nil {
+		return State{}, false, err
+	}
+	return State{Facts: facts, VersionToken: token(version), AppliedCorrections: corr, AsOf: asOf}, true, nil
+}
+
+// FindEffect answers from this service's own table in one read. The service is synchronous and read-your-writes, so an
+// unknown key is absent authoritatively: nothing is in flight (INV-37). It never answers NOT_YET_KNOWN.
+func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) {
+	var e Effect
+	err := s.pool.QueryRow(ctx, `SELECT effect_ref, command, idempotency_key FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.IdempotencyKey)
+	if err == nil {
+		return FindResult{Result: "FOUND", Effect: &e}, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return FindResult{}, err
+	}
+	asOf, err := tick(ctx, s.pool)
+	if err != nil {
+		return FindResult{}, err
+	}
+	return FindResult{Result: "ABSENT_AUTHORITATIVE", AsOf: asOf}, nil
+}
+
+func hashOf(r ApplyRequest) string {
+	b, _ := json.Marshal([]any{r.Command, r.Params, r.SlotKey}) // map keys are sorted by encoding/json
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func refused(code string) ApplyResult { return ApplyResult{Result: "REFUSED", Code: code} }
+
+func isUnique(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505"
+}
+
+// Apply runs one command in one transaction. The checks run in the order of the contract's results: a known key (duplicate or
+// conflict), the command and subject, the slot, the version, the command's own rule, and only then the write.
+func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // after a commit this is a no-op
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, r.IdempotencyKey); err != nil {
+		return ApplyResult{}, err
+	}
+	h := hashOf(r)
+	var prior Effect
+	var priorHash string
+	err = tx.QueryRow(ctx, `SELECT effect_ref, command, idempotency_key, payload_hash FROM effects WHERE idempotency_key = $1`, r.IdempotencyKey).Scan(&prior.EffectRef, &prior.Command, &prior.IdempotencyKey, &priorHash)
+	if err == nil {
+		if priorHash == h {
+			return ApplyResult{Result: "DUPLICATE", Existing: &prior}, nil
+		}
+		return refused("IDEMPOTENCY_CONFLICT"), nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return ApplyResult{}, err
+	}
+	cmd, ok := commands[r.Command]
+	if !ok {
+		return refused("UNKNOWN_COMMAND"), nil
+	}
+	subject, _ := r.Params["subject"].(string)
+	var raw []byte
+	var version int
+	err = tx.QueryRow(ctx, `SELECT facts, version FROM records WHERE record_id = $1 FOR UPDATE`, subject).Scan(&raw, &version)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refused("SUBJECT_NOT_FOUND"), nil
+	}
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM effects WHERE slot_key = $1)`, r.SlotKey).Scan(&taken); err != nil {
+		return ApplyResult{}, err
+	}
+	if taken {
+		return refused("REMEDY_SLOT_TAKEN"), nil
+	}
+	if r.ExpectedVersion != token(version) {
+		return ApplyResult{Result: "VERSION_CONFLICT"}, nil
+	}
+	facts, err := loadFacts(raw)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	outcome := cmd(facts, r.Params)
+	if outcome.Refusal != "" {
+		return refused(outcome.Refusal), nil
+	}
+	nb, _ := json.Marshal(outcome.Facts)
+	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
+		return ApplyResult{}, err
+	}
+	for _, extra := range outcome.NewRecords {
+		eb, _ := json.Marshal(extra.Facts)
+		if _, err := tx.Exec(ctx, `INSERT INTO records (record_id, facts, version) VALUES ($1, $2, 1)`, extra.ID, eb); err != nil {
+			return ApplyResult{}, err
+		}
+	}
+	var n int64
+	if err := tx.QueryRow(ctx, `SELECT nextval('effect_ref_seq')`).Scan(&n); err != nil {
+		return ApplyResult{}, err
+	}
+	e := Effect{EffectRef: fmt.Sprintf("SYNTHETIC-effect-%06d", n), Command: r.Command, IdempotencyKey: r.IdempotencyKey}
+	if _, err := tx.Exec(ctx, `INSERT INTO effects (idempotency_key, payload_hash, command, subject, slot_key, effect_ref) VALUES ($1,$2,$3,$4,$5,$6)`,
+		e.IdempotencyKey, h, e.Command, subject, r.SlotKey, e.EffectRef); err != nil {
+		if isUnique(err) {
+			return refused("REMEDY_SLOT_TAKEN"), nil
+		}
+		return ApplyResult{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return ApplyResult{}, err
+	}
+	return ApplyResult{Result: "APPLIED", Effect: &e}, nil
+}
+
+// Truth is the benchmark's view: every record and every effect, for the bench listener only (REQ-ENV-008 pattern).
+type Truth struct {
+	Records map[string]map[string]any `json:"records"`
+	Effects []map[string]any          `json:"effects"`
+}
+
+// Truth reads everything in one snapshot.
+func (s *Store) Truth(ctx context.Context) (Truth, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return Truth{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
+	t := Truth{Records: map[string]map[string]any{}, Effects: []map[string]any{}}
+	rows, err := tx.Query(ctx, `SELECT record_id, facts, version FROM records ORDER BY record_id`)
+	if err != nil {
+		return Truth{}, err
+	}
+	for rows.Next() {
+		var id string
+		var raw []byte
+		var v int
+		if err := rows.Scan(&id, &raw, &v); err != nil {
+			rows.Close()
+			return Truth{}, err
+		}
+		f, err := loadFacts(raw)
+		if err != nil {
+			rows.Close()
+			return Truth{}, err
+		}
+		f["_version"] = token(v)
+		t.Records[id] = f
+	}
+	rows.Close()
+	rows, err = tx.Query(ctx, `SELECT effect_ref, command, idempotency_key, subject, slot_key FROM effects ORDER BY seq`)
+	if err != nil {
+		return Truth{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a, b, c, d, e string
+		if err := rows.Scan(&a, &b, &c, &d, &e); err != nil {
+			return Truth{}, err
+		}
+		t.Effects = append(t.Effects, map[string]any{"effect_ref": a, "command": b, "idempotency_key": c, "subject": d, "slot_key": e})
+	}
+	return t, rows.Err()
+}
+
+func toInt(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case float64:
+		if x != math.Trunc(x) || math.Abs(x) > 9007199254740991 {
+			return 0, false
+		}
+		return int64(x), true
+	}
+	return 0, false
+}
+
+// SortedKeys is used by tests and the truth view for stable output.
+func SortedKeys(m map[string]map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// CommandIDs lists the commands this service accepts, sorted.
+func CommandIDs() []string {
+	out := make([]string, 0, len(commands))
+	for k := range commands {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// command is one domain rule: it reads the locked record's facts and the parameters and returns the new facts, or a refusal.
+type command func(facts, params map[string]any) outcome
+
+type newRecord struct {
+	ID    string
+	Facts map[string]any
+}
+
+type outcome struct {
+	Facts      map[string]any
+	NewRecords []newRecord
+	Refusal    string
+}

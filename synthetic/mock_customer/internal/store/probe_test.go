@@ -7,4 +7,6 @@ const (
 	probeSlot    = "acct.contact:CUS-2001:email"
 )
 
-func probeParams(subject string) map[string]any { return map[string]any{"subject": subject, "channel": "email", "value": "verified.one@example.invalid"} }
+func probeParams(subject string) map[string]any {
+	return map[string]any{"subject": subject, "channel": "email", "value": "verified.one@example.invalid"}
+}

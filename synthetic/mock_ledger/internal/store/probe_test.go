@@ -7,4 +7,6 @@ const (
 	probeSlot    = "fin.debit:ENT-1001"
 )
 
-func probeParams(subject string) map[string]any { return map[string]any{"subject": subject, "amount_minor": 125000} }
+func probeParams(subject string) map[string]any {
+	return map[string]any{"subject": subject, "amount_minor": 125000}
+}
