@@ -25,12 +25,24 @@ func good(t *testing.T) confirm.VerifiedApproval {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return confirm.VerifiedApproval{BindingHash: h, AuthTime: t0.Add(time.Minute), AMR: []string{"hwk", "otp"}, JTI: "jti_0001"}
+	return confirm.VerifiedApproval{BindingHash: h, TenantID: "ten_a", SubjectID: "usr_2", DecisionID: "dec_1", PacketHash: packetHash, AuthTime: t0.Add(time.Minute), AMR: []string{"hwk", "otp"}, JTI: "jti_0001"}
+}
+
+const packetHash = "sha256:ee"
+
+// forApprover is what the caller knows from the authenticated session and the stored request: the approver's own tenant and identity (the session's, never the token's or the body's), the
+// decision the request belongs to and the hash of the packet the approver was shown (SR's finding on #1175).
+func forApprover() confirm.Expected {
+	return confirm.Expected{TenantID: "ten_a", ApproverID: "usr_2", DecisionID: "dec_1", PacketHash: packetHash}
+}
+
+func makerRequest() confirm.Request {
+	return confirm.Request{ID: "cr_1", Binding: binding, Requirement: "MAKER_CHECKER", RequesterID: "usr_1"}
 }
 
 func check(t *testing.T, pol confirm.EvidencePolicy, ap confirm.VerifiedApproval, now time.Time) (string, error) {
 	t.Helper()
-	return confirm.CheckEvidence(pol, confirm.Request{ID: "cr_1", Binding: binding}, t0, ap, now)
+	return confirm.CheckEvidence(pol, makerRequest(), t0, forApprover(), ap, now)
 }
 
 func TestAnApprovalMatchingTheRequestAndThePolicyIsStepUp(t *testing.T) {
@@ -65,6 +77,16 @@ func TestEveryWrongApprovalIsRefusedWithItsCause(t *testing.T) {
 		{"no factor at all", func(a *confirm.VerifiedApproval) { a.AMR = nil }, t0.Add(2 * time.Minute), confirm.ErrEvidenceFactor},
 		{"a factor in another case", func(a *confirm.VerifiedApproval) { a.AMR = []string{"HWK"} }, t0.Add(2 * time.Minute), confirm.ErrEvidenceFactor},
 		{"no token id", func(a *confirm.VerifiedApproval) { a.JTI = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceJTI},
+		{"a token of another person (right action, fresh factors)", func(a *confirm.VerifiedApproval) { a.SubjectID = "usr_9" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a token of the requester, presented by the approver", func(a *confirm.VerifiedApproval) { a.SubjectID = "usr_1" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a token of the same person in another tenant", func(a *confirm.VerifiedApproval) { a.TenantID = "ten_b" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a token with no subject", func(a *confirm.VerifiedApproval) { a.SubjectID = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a token with no tenant", func(a *confirm.VerifiedApproval) { a.TenantID = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a subject in another letter case", func(a *confirm.VerifiedApproval) { a.SubjectID = "USR_2" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceSubject},
+		{"a token for another decision", func(a *confirm.VerifiedApproval) { a.DecisionID = "dec_2" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceDecision},
+		{"a token with no decision", func(a *confirm.VerifiedApproval) { a.DecisionID = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidenceDecision},
+		{"a token for another packet", func(a *confirm.VerifiedApproval) { a.PacketHash = "sha256:ff" }, t0.Add(2 * time.Minute), confirm.ErrEvidencePacket},
+		{"a token with no packet hash", func(a *confirm.VerifiedApproval) { a.PacketHash = "" }, t0.Add(2 * time.Minute), confirm.ErrEvidencePacket},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -115,5 +137,50 @@ func TestACallerCannotChangeTheResultAfterwards(t *testing.T) {
 	}
 	if len(amr) != 2 || amr[0] != "hwk" {
 		t.Fatalf("the check must not change its inputs: %v", amr)
+	}
+}
+
+// INV-25, INV-12 (SR finding on #1175): the approver is the session's identity and the token must be that person's, in that tenant; the requester never approves their own request, whoever's
+// token it is, unless the request's requirement is SELF (a customer confirming their own act), where only the requester qualifies.
+func TestSelfApprovalIsRefusedAndASelfRequirementTakesOnlyTheRequester(t *testing.T) {
+	selfSession := forApprover()
+	selfSession.ApproverID = "usr_1"
+	selfToken := good(t)
+	selfToken.SubjectID = "usr_1"
+	if got, err := confirm.CheckEvidence(policy, makerRequest(), t0, selfSession, selfToken, t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrEvidenceSelf) || got != "" {
+		t.Fatalf("the requester approving their own maker-checker request: %q, %v", got, err)
+	}
+	unrecorded := makerRequest()
+	unrecorded.RequesterID = ""
+	if got, err := confirm.CheckEvidence(policy, unrecorded, t0, forApprover(), good(t), t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrEvidenceSelf) || got != "" {
+		t.Fatalf("a request whose requester was not recorded cannot be shown not to be self-approved: %q, %v", got, err)
+	}
+	selfReq := makerRequest()
+	selfReq.Requirement = "SELF"
+	if got, err := confirm.CheckEvidence(policy, selfReq, t0, selfSession, selfToken, t0.Add(2*time.Minute)); err != nil || got != confirm.AssuranceStepUp {
+		t.Fatalf("a SELF requirement takes the requester's own token: %q, %v", got, err)
+	}
+	if got, err := confirm.CheckEvidence(policy, selfReq, t0, forApprover(), good(t), t0.Add(2*time.Minute)); !errors.Is(err, confirm.ErrEvidenceSubject) || got != "" {
+		t.Fatalf("a SELF requirement refuses anyone but the requester: %q, %v", got, err)
+	}
+}
+
+func TestTheSessionIdentityIsNeededAndIsTheOnlySourceOfTheApprover(t *testing.T) {
+	cases := map[string]func(*confirm.Expected){
+		"no approver":   func(e *confirm.Expected) { e.ApproverID = "" },
+		"no tenant":     func(e *confirm.Expected) { e.TenantID = "" },
+		"no decision":   func(e *confirm.Expected) { e.DecisionID = "" },
+		"no packet":     func(e *confirm.Expected) { e.PacketHash = "" },
+		"another party": func(e *confirm.Expected) { e.ApproverID = "usr_3" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := forApprover()
+			mutate(&e)
+			got, err := confirm.CheckEvidence(policy, makerRequest(), t0, e, good(t), t0.Add(2*time.Minute))
+			if !errors.Is(err, confirm.ErrEvidence) || got != "" {
+				t.Fatalf("got %q, %v", got, err)
+			}
+		})
 	}
 }
