@@ -66,6 +66,14 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"resourceId":` + parts[3] + `}`))
 		return
 	}
+	// The pinned source's rules (SavingsAccountTransactionDataValidator): a deposit needs a payment type; a hold needs a reason and takes no note.
+	_, paid := body["paymentTypeId"]
+	_, reason := body["reasonForBlock"]
+	_, noted := body["note"]
+	if (cmd == "deposit" && (!paid || reason)) || (cmd == "holdAmount" && (!reason || paid || noted)) {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
 	f.next++
 	f.tx[parts[1]] = append(f.tx[parts[1]], map[string]any{"id": f.next, "externalId": body["externalId"], "reversed": false, "date": []int{2026, 12, 5},
 		"transactionType": map[string]any{"deposit": cmd == "deposit", "amountHold": cmd == "holdAmount"}})
