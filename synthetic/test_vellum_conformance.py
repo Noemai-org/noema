@@ -65,6 +65,15 @@ def pg_server(tmp):
     return f"postgres://postgres@127.0.0.1:{p}/postgres?sslmode=disable", (pre, b, d)
 
 
+class DatabaseUrl(unittest.TestCase):
+    """Codex P2 on noema#1199: each service gets its own database whatever the shape of the server URL."""
+
+    def test_the_database_is_replaced_with_or_without_a_query(self):
+        self.assertEqual(with_database("postgres://postgres@localhost/postgres", "svc_a"), "postgres://postgres@localhost/svc_a")
+        self.assertEqual(with_database("postgres://u:p@127.0.0.1:5432/postgres?sslmode=disable", "svc_a"), "postgres://u:p@127.0.0.1:5432/svc_a?sslmode=disable")
+        self.assertEqual(with_database("postgres://postgres@localhost", "svc_a"), "postgres://postgres@localhost/svc_a")
+
+
 class Conformance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
