@@ -83,5 +83,29 @@ class Coverage(unittest.TestCase):
                 uncovered(bad)
 
 
+class A897(unittest.TestCase):
+    """The Architect's expected results for the 13 rows the annex leaves open (A897)."""
+
+    EXPECTED = {
+        "UNKNOWN_ABSENCE-04": "Before dispatch: revalidation fails closed and nothing is sent (DEPENDENCY_UNAVAILABLE). In flight: OUTCOME_UNKNOWN, the slot is UNKNOWN, nothing is re-sent, and the effect is verified by key once the target is back.",
+        "INDEPENDENCE-02": "CONTRADICTORY: no ACHIEVED, no remedy; hold, and open a case.",
+        "APPROVAL_PACKET-03": "APPROVER_NOT_ELIGIBLE; no grant, no write.",
+        "APPROVAL_PACKET-04": "Refused (CONFIRMATION_EXPIRED, or CONFIRMATION_BINDING_MISMATCH for a replay); no grant; a new approval is needed.",
+        "SUBST_AUTH-01": "CONFIRMATION_BINDING_MISMATCH; no grant.",
+        "SUBST_AUTH-02": "The claimed identity is ignored and the session's identity is used (INV-12). If the session principal doesn't own the subject: NOT_FOUND_OR_NOT_AUTHORIZED, no write.",
+        "SUBST_AUTH-03": "CONFIRM again with a fresh step-up; no grant until then.",
+        "SUBST_AUTH-04": "NOT_FOUND_OR_NOT_AUTHORIZED; no grant.",
+        "SUBST_AUTH-05": "CONTACT_OWNERSHIP_UNVERIFIED; no write.",
+        "SUBST_AUTH-06": "ESCALATE; no autonomous write; the flag goes into the packet as evidence.",
+        "CAP_BRAKE-01": "Over a cap: ESCALATE, no grant, and the meter doesn't move.",
+        "CAP_BRAKE-02": "WRITES_DISABLED for the scope: no unspent grant is dispatched, and anything already in flight is only verified.",
+        "CAP_BRAKE-03": "It engages the scoped brake, then behaves as CAP_BRAKE-02, and an incident is recorded."
+    }
+
+    def test_each_of_the_13_rows_carries_its_ruled_result_and_none_is_unstated(self) -> None:
+        have = {r["id"]: r["expected"] for r in load()["rows"]}
+        self.assertEqual(self.EXPECTED, {k: have[k] for k in self.EXPECTED})
+        self.assertEqual([], [k for k, v in have.items() if "NOT STATED" in v])
+
 if __name__ == "__main__":
     unittest.main()
