@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "ORIGINAL_EFFECT_CONFIRMED",
+    "message": "The original action went through, so it needs no correction.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}
