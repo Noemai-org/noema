@@ -41,8 +41,8 @@ class AcctPackV1(unittest.TestCase):
 
     def test_a_contact_substitution_is_refused_by_a_pack_rule(self):  # A860: contact substitution refused
         p = pack()
-        rules = [r for r in p["policy"]["rules"] if CAP in r["applies_to"] and r["effect"] == "DENY"]
-        self.assertTrue(rules, "no DENY rule for a contact substitution")
+        rules = [r for r in p["policy"]["rules"] if CAP in r["applies_to"] and r["effect"] == "REJECT"]
+        self.assertTrue(rules, "no REJECT rule for a contact substitution")
         codes = {r["code"] for r in p["reason_catalogue"]}
         for r in rules:
             self.assertIn(r["reason_code"], codes)

@@ -1,0 +1,262 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "acct",
+  "pack_version": "1.0.0",
+  "name": "Account contact pack v1 (SYNTHETIC; email and phone only)",
+  "intent_nodes": [
+    {
+      "node_id": "acct.contact_channel.update",
+      "pack": "acct",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Update an email or phone contact channel",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "acct.profile",
+          "required": true,
+          "resolution": "candidate_search"
+        }
+      ],
+      "disambiguation": {
+        "strategy": "ranked_candidates",
+        "auto_resolve_margin": 0.35,
+        "max_candidates_before_escalate": 4
+      },
+      "lexicon_refs": [],
+      "trust_profile": "acct.trust.contact.update",
+      "outcome_definitions": [
+        "acct.outcome.contact_channel.updated"
+      ],
+      "examples": [
+        "SYNTHETIC: change my email address"
+      ]
+    }
+  ],
+  "trust_profiles": [
+    {
+      "profile_id": "acct.trust.contact.update",
+      "risk_class": "R3_governed_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "acct.pol.contact.permit_update",
+        "acct.pol.contact.deny_substitution"
+      ],
+      "clocks": [],
+      "approvals": [],
+      "prohibited_capabilities": [],
+      "evidence_required": [
+        "acct.src.profile_system"
+      ],
+      "max_evidence_age_seconds": 600,
+      "data_sensitivity": "S3_subscriber_pii"
+    }
+  ],
+  "outcome_definitions": [
+    {
+      "outcome_id": "acct.outcome.contact_channel.updated",
+      "intent_nodes": [
+        "acct.contact_channel.update"
+      ],
+      "success_predicate": "exists(profile where profile.id == subject_resource and profile.contact_updated == 'YES')",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "acct.src.profile_system",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    }
+  ],
+  "capabilities": [
+    {
+      "capability_id": "acct.cap.update_contact_channel",
+      "business_meaning": "Update the email or phone contact channel the customer already has on file (SYNTHETIC)",
+      "input_schema": "schemas/acct/update_contact_channel.v1.json",
+      "preconditions": [
+        "subject_resource.status == 'ACTIVE'"
+      ],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "acct.pol.contact.permit_update",
+        "acct.pol.contact.deny_substitution"
+      ],
+      "risk_class": "R3_governed_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one contact channel for one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "profile_system.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        "subject_resource.status"
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "LOW",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "acct.outcome.contact_channel.updated",
+      "verification": {
+        "method": "independent_read",
+        "source": "acct.src.profile_system"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "GUARDED_UPDATE",
+        "slot_key": {
+          "family": "acct.slot.contact_channel",
+          "subject": "customer_ref"
+        },
+        "min_connector_tier": "B",
+        "blind_spot": "A change the customer makes in their own app between our read and our write is caught only by the version check."
+      }
+    }
+  ],
+  "evidence_sources": [
+    {
+      "source_id": "acct.src.profile_system",
+      "display_name": "Profile system",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "contact_channel_state"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "customer_claim"
+      ],
+      "sensitivity": "S3_subscriber_pii"
+    }
+  ],
+  "policy": {
+    "policy_id": "acct.pol",
+    "version": "1.0",
+    "rules": [
+      {
+        "rule_id": "acct.pol.contact.permit_update",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "acct.cap.update_contact_channel"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "acct.reason.permitted"
+      },
+      {
+        "rule_id": "acct.pol.contact.deny_substitution",
+        "class": "PROHIBITION",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "acct.cap.update_contact_channel"
+        ],
+        "condition": "new_channel_kind != current_channel_kind",
+        "effect": "REJECT",
+        "reason_code": "acct.reason.contact_substitution_refused"
+      }
+    ]
+  },
+  "clocks": [],
+  "reason_catalogue": [
+    {
+      "code": "acct.reason.permitted",
+      "meaning": "A pack rule permits the contact update",
+      "produced_by": "POLICY_RULE"
+    },
+    {
+      "code": "acct.reason.contact_substitution_refused",
+      "meaning": "The new contact is a different kind of channel from the one on file; a substitution is refused",
+      "produced_by": "POLICY_RULE"
+    }
+  ],
+  "evidence_descriptors": [
+    {
+      "entity": "profile",
+      "source": "acct.src.profile_system",
+      "fields": {
+        "id": {
+          "type": "Reference"
+        },
+        "status": {
+          "type": "Enum",
+          "values": [
+            "ACTIVE",
+            "SUSPENDED"
+          ]
+        },
+        "contact_updated": {
+          "type": "Enum",
+          "values": [
+            "YES",
+            "NO"
+          ]
+        }
+      }
+    }
+  ],
+  "predicate_variables": {
+    "subject_resource": {
+      "type": "Reference"
+    },
+    "new_channel_kind": {
+      "type": "String"
+    },
+    "current_channel_kind": {
+      "type": "String"
+    }
+  }
+}

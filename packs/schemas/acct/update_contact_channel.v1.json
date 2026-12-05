@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "acct.cap.update_contact_channel input (SYNTHETIC)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "channel",
+    "value"
+  ],
+  "properties": {
+    "channel": {
+      "type": "string",
+      "enum": [
+        "email",
+        "phone"
+      ]
+    },
+    "value": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 254
+    }
+  }
+}
