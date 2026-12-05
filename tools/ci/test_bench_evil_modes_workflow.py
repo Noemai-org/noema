@@ -46,10 +46,35 @@ class Matrix(unittest.TestCase):
 
     def test_the_mode_reaches_make_only_through_the_environment(self) -> None:
         run = next(step["run"] for step in self.job["steps"] if step.get("id") == "bench")
-        self.assertIn('make bench-evil-mode BENCH_PROVIDER_MODE="$MODE"', run)
+        self.assertIn('make bench-up BENCH_PROVIDER_MODE="$MODE"', run)
         for step in self.job["steps"]:
             self.assertNotIn("${{ matrix", str(step.get("run", "")))
             self.assertNotIn("${{ inputs", str(step.get("run", "")))
+
+    # Codex P2 on noema#1151: on a fresh runner the suite needs the whole stack, a session issuer and fixture access, so it runs in the runner container with the G1 stack's arguments.
+    def test_the_suite_runs_in_the_runner_container_with_sessions_and_fixture_access(self) -> None:
+        run = next(step["run"] for step in self.job["steps"] if step.get("id") == "bench")
+        g1 = (ROOT / ".github" / "workflows" / "bench-g1-stack.yml").read_text(encoding="utf-8")
+        self.assertIn("exec -T bench-runner python -m benchmark.suites run", run)
+        for flag in ("--api-url http://core:8080", "--bench-url http://mock-case:8091", "--bench-credential-file /creds/mock-case/token", "--standin-url http://standin:8094",
+                     "--standin-credential-file /creds/standin/token", "--proxy-url http://hostility-proxy:8081", "--proxy-credential-file /creds/proxy/bench_token", "--mock-case-log /bench-out/mock-case.log",
+                     "--idp-binary /bench-out/idp/synthetic-idp", "--idp-key /bench-out/idp/key/private.pem", "--idp-kid bench-k1", "--idp-audience noema-core", "--tenant-id ten_alpha"):
+            self.assertIn(flag, run, flag)
+            self.assertIn(flag, g1, flag + " is not what the G1 stack passes")
+        self.assertIn('--provider-mode "$MODE"', run)
+        self.assertIn("BENCH_MAX_BODY_BYTES", run)
+        on = self.doc.get("on", self.doc.get(True))
+        self.assertIn("max_body_bytes", on["workflow_dispatch"]["inputs"])
+        self.assertNotIn("default", on["workflow_dispatch"]["inputs"]["max_body_bytes"], "the body limit is not an approved number")
+        self.assertTrue(any("setup-go" in str(step.get("uses", "")) for step in self.job["steps"]))
+
+    def test_the_full_stack_takes_the_mode_overlay(self) -> None:
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        compose = next(line for line in make.splitlines() if line.startswith("BENCH_COMPOSE ="))
+        env = next(line for line in make.splitlines() if line.startswith("BENCH_ENV ="))
+        self.assertIn("$(BENCH_MODE_COMPOSE)", compose)
+        self.assertIn("$(BENCH_MODE_PROFILE)", compose)
+        self.assertIn("BENCH_MODE_FILE=$(BENCH_MODE_FILE)", env)
 
     def test_a_suite_that_did_not_run_is_not_a_pass(self) -> None:
         result = next(step for step in self.job["steps"] if str(step.get("name", "")).startswith("Result"))
