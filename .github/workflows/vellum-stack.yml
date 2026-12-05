@@ -22,7 +22,7 @@ jobs:
       - name: Offline tests (pin, probe, seed)
         run: |
           set -eu
-          for t in test_pin test_probe test_probe_keys test_seed; do python3 -I deploy/vellum/fineract/$t.py; done
+          for t in test_pin test_probe test_probe_keys test_qualify test_seed; do python3 -I deploy/vellum/fineract/$t.py; done
       - name: Build and start the vellum profile
         run: |
           set -eu
@@ -58,6 +58,34 @@ jobs:
           python3 -I deploy/vellum/fineract/probe_keys.py --base "$base" --savings-id "$sid" --other-savings-id "$other" --client-id "$cid" --secrets-dir "$roles" --insecure-local-tls --out out/keys.json
           cat out/keys.json >> "$GITHUB_STEP_SUMMARY"
           cat out/keys.json
+      # BEN-38: the connector (noema#1209) and the kit (noema#1207) are not merged, so each is checked out at a pinned commit, read only. Move the pins to main when both merge.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: c7aedccfc0217c179c91ab12500d22ac0ee7e46e
+          path: ext/adapter
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 265966b98ade4e3eaf1044aa2d7f35a8f09e18a1
+          path: ext/kit
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: ext/adapter/services/core/go.mod
+          cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Qualify the Fineract connector (BEN-38)
+        env:
+          FINERACT_PROBE_PASSWORD: password
+        run: |
+          set -eu
+          (cd ext/adapter/services/core && go test -c -tags qualshim -o "$RUNNER_TEMP/qualshim" ./adapters/fineract)
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r ext/kit/benchmark/requirements.lock
+          "$RUNNER_TEMP/venv/bin/python" -I deploy/vellum/fineract/qualify.py --base https://127.0.0.1:8443/fineract-provider/api --ids out/ids.json --shim "$RUNNER_TEMP/qualshim"             --kit-root ext/kit --secrets-dir "$RUNNER_TEMP/vellum-roles" --ca deploy/vellum/secrets/tls/vellum.crt --out-dir out
+          cat out/qualification-*.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
