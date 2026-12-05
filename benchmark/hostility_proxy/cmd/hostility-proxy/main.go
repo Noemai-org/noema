@@ -28,6 +28,7 @@ import (
 	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/config"
 	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/listen"
 	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/numbers"
+	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/plan"
 	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/proxy"
 	"github.com/Noemai-org/noema/benchmark/hostility_proxy/internal/routes"
 )
@@ -117,11 +118,21 @@ func serve(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	var connectors map[string]string
+	if cfg.EnvironmentFile != "" {
+		raw, err := os.ReadFile(cfg.EnvironmentFile)
+		if err != nil {
+			return err
+		}
+		if connectors, err = plan.ParseEnvironment(raw); err != nil {
+			return err
+		}
+	}
 	mapper, err := numbers.New(cfg.NumberKey)
 	if err != nil {
 		return err
 	}
-	srv, err := proxy.New(proxy.Options{Routes: table, Upstreams: upstreams, Fixtures: fixtures, Numbers: mapper, BenchToken: cfg.BenchToken, Log: log})
+	srv, err := proxy.New(proxy.Options{Routes: table, Upstreams: upstreams, Fixtures: fixtures, Numbers: mapper, BenchToken: cfg.BenchToken, Log: log, ConnectorTargets: connectors})
 	if err != nil {
 		return err
 	}

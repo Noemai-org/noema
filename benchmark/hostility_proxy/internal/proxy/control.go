@@ -77,7 +77,7 @@ func (s *Server) putPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hasFixture := func(name string) bool { _, ok := s.opt.Fixtures[name]; return ok }
-	c, err := plan.Parse(data, plan.Env{Routes: s.opt.Routes, HasFixture: hasFixture})
+	c, err := plan.Parse(data, plan.Env{Routes: s.opt.Routes, HasFixture: hasFixture, ConnectorTargets: s.opt.ConnectorTargets})
 	if err != nil {
 		controlJSON(w, 422, map[string]any{"error": map[string]any{"code": "INVALID_FAULT_PLAN", "message": err.Error()}})
 		return

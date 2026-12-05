@@ -29,13 +29,14 @@ const (
 
 // Options configures a Server.
 type Options struct {
-	Routes     *routes.Table
-	Upstreams  map[string]*url.URL
-	Fixtures   map[string]Fixture
-	Numbers    *numbers.Mapper
-	Client     *http.Client
-	BenchToken string
-	Log        *slog.Logger
+	ConnectorTargets map[string]string // the run's environment record (A894)
+	Routes           *routes.Table
+	Upstreams        map[string]*url.URL
+	Fixtures         map[string]Fixture
+	Numbers          *numbers.Mapper
+	Client           *http.Client
+	BenchToken       string
+	Log              *slog.Logger
 	// RequestLogLimit bounds the per-route request log; 0 means the default (10000).
 	RequestLogLimit int
 	// Entropy is the source of the request log's generation; nil means the system's (crypto/rand). A test passes its own, so no package-level state is ever replaced (A492).

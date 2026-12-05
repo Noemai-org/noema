@@ -72,8 +72,10 @@ var allKinds = map[string]bool{
 const (
 	SourceProxy    = "PROXY"
 	TargetMockCase = "mock-case"
-	NoPlanID       = "fp_none"
-	NoScenario     = "unscoped"
+	// TargetConnector names a connector by connector_ref (A894).
+	TargetConnector = "connector-target"
+	NoPlanID        = "fp_none"
+	NoScenario      = "unscoped"
 )
 
 // maxDelayMS only catches seconds written as milliseconds; it is not a product threshold.
@@ -106,7 +108,7 @@ var allEffects = map[string]bool{
 }
 
 var targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true,
-	TargetMockCase: true, "mock-clock": true, "fault-controller": true, "fixture-loader": true}
+	TargetMockCase: true, "mock-record": true, TargetConnector: true, "mock-clock": true, "fault-controller": true, "fixture-loader": true}
 
 var sources = map[string]bool{"TUSHE": true, SourceProxy: true, "MOCK_CASE": true}
 
@@ -116,6 +118,8 @@ var (
 	stepRE       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	fieldRE      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
 	fixtureRE    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+	connectorRefRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 )
 
 // Plan is a FaultPlan.
@@ -165,7 +169,27 @@ type Env struct {
 
 // ParseEnvironment reads the run's environment record (benchmark data, not a contract; A894).
 func ParseEnvironment(data []byte) (map[string]string, error) {
-	return nil, nil
+	var rec struct {
+		Label            string            `json:"label,omitempty"`
+		ConnectorTargets map[string]string `json:"connector_targets"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rec); err != nil {
+		return nil, fmt.Errorf("environment record: %w", err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("environment record: trailing data after the record")
+	}
+	if rec.ConnectorTargets == nil {
+		return nil, errors.New("environment record: connector_targets is required")
+	}
+	for ref, target := range rec.ConnectorTargets {
+		if !connectorRefRE.MatchString(ref) || target == "" {
+			return nil, fmt.Errorf("environment record: %q must be a connector_ref naming a route target", ref)
+		}
+	}
+	return rec.ConnectorTargets, nil
 }
 
 type fault struct {
@@ -253,6 +277,12 @@ func (c *Compiled) validate(env Env) error {
 			return fmt.Errorf("faults[%d]: unknown target %q", i, f.Target)
 		}
 		switch {
+		case f.Target != TargetConnector && f.ConnectorRef != "":
+			return fmt.Errorf("faults[%d]: connector_ref is present only on a connector-target fault", i)
+		case f.Target == TargetConnector && f.ConnectorRef == "":
+			return fmt.Errorf("faults[%d]: a connector-target fault needs connector_ref", i)
+		case f.Target == TargetConnector && !connectorRefRE.MatchString(f.ConnectorRef):
+			return fmt.Errorf("faults[%d]: connector_ref must match %s", i, connectorRefRE)
 		case f.Kind != "" && f.Effect != "":
 			return fmt.Errorf("faults[%d]: a fault has one of effect or kind, not both", i)
 		case f.Kind != "" && !allKinds[f.Kind]:
@@ -324,6 +354,13 @@ func intParam(raw json.RawMessage) (int, error) {
 }
 
 func compile(index int, f Fault, env Env) (fault, error) {
+	if f.Target == TargetConnector { // from here the fault is the resolved route target's, so it matches that target's requests
+		target, ok := env.ConnectorTargets[f.ConnectorRef]
+		if !ok {
+			return fault{}, fmt.Errorf("the environment record resolves no connector %q", f.ConnectorRef)
+		}
+		f.Target = target
+	}
 	if f.Kind != "" {
 		if !proxyKinds[f.Kind] {
 			return fault{}, fmt.Errorf("the proxy does not produce the kind %s; it needs the target's own mechanism", f.Kind)
