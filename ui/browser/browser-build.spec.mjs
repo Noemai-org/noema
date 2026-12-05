@@ -48,6 +48,10 @@ test("REQ-UI-001: the built overlay delivers its client module without browser e
     await expect(badge).toBeVisible();
     await page.setViewportSize({ width: 320, height: 300 });
     await expect(badge).toBeInViewport();
+    await page.setViewportSize({ width: 160, height: 300 });
+    await expect(badge).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("header h1")).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 320, height: 300 });
     await page.evaluate(() => { document.body.style.minHeight = "200vh"; window.scrollTo(0, 500); });
     await expect(badge).toBeInViewport();
     await expect(page.locator('script[type="module"][src="app.js"]')).toHaveCount(1);
