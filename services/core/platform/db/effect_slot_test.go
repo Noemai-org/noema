@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -29,7 +30,7 @@ func newSlotWorld(t *testing.T) *slotWorld {
 		`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`,
 		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		 SELECT d, tn, ('{"decision_id":"'||d||'","tenant_id":"'||tn||'","outcome":"ALLOW","sig":{"key_id":"k1","value":"aa"}}')::jsonb || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa'
-		 FROM (VALUES ('dec_1','ten_a'), ('dec_2','ten_a'), ('dec_b1','ten_b')) AS v(d, tn)`,
+		 FROM (VALUES ('dec_1','ten_a'), ('dec_2','ten_a'), ('dec_3','ten_a'), ('dec_b1','ten_b')) AS v(d, tn)`,
 		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		 VALUES ('dec_rej', 'ten_a', '{"decision_id":"dec_rej","tenant_id":"ten_a","outcome":"REJECT","sig":{"key_id":"k1","value":"aa"}}'::jsonb || ` + testpg.BoundFieldsSQL + `, 'REJECT', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`,
 	} {
@@ -315,4 +316,86 @@ func TestEffectSlotKeyUsesTheConnectorContractCharacterSet(t *testing.T) {
 		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_2", "dec_1")
 		wantCode(t, err, "23514", "a slot key outside the connector contract's character set: "+bad)
 	}
+}
+
+// slotInUnknown is a slot whose write has an unknown outcome: the state in which a release is considered.
+func slotInUnknown(t *testing.T, w *slotWorld, slot string) {
+	t.Helper()
+	if _, err := w.reserve(t, w.execA, slot, revCap, "lk_"+slot, "grt_"+slot, "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"DISPATCHED", "UNKNOWN"} {
+		if err := w.advance(w.execA, t, slot, 1, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// SR finding on noema#1181 (REQ-EXE-009, INV-37): a repeat release never overwrites the evidence of the first. The first release's decision and instant stay, and the second is refused.
+func TestEffectSlotRepeatReleaseNeverOverwritesEvidence(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	if err := w.release(w.execA, t, "slot_1", 1, "dec_2"); err != nil {
+		t.Fatalf("the first release: %v", err)
+	}
+	var by string
+	var at time.Time
+	read := func() {
+		if err := w.admin.QueryRow(ctx(t), `SELECT released_by_decision_id, absent_as_of FROM effect_slot WHERE slot_key = 'slot_1' AND slot_epoch = 1`).Scan(&by, &at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	first, firstAt := by, at
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "dec_3"), "23", "a repeat release")
+	if _, err := w.admin.Exec(ctx(t), `UPDATE effect_slot SET absent_as_of = absent_as_of + interval '1 hour' WHERE slot_key = 'slot_1' AND slot_epoch = 1`); err == nil {
+		t.Fatal("the evidence of a released slot is changed by a direct update")
+	}
+	read()
+	if by != first || !at.Equal(firstAt) {
+		t.Fatalf("a repeat release overwrote the evidence: %q %v, was %q %v", by, at, first, firstAt)
+	}
+}
+
+// SR finding on noema#1181 (INV-37, REQ-CAP-007): the instant of the absence is the connector's find_effect answer (ABSENT_AUTHORITATIVE), recorded first; a release takes it from that record and has no
+// timestamp argument for the caller to choose. With no recorded absence there is nothing to release on.
+func TestEffectSlotReleaseTakesTheAbsenceFromTheRecordedFindEffectAnswer(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	_, err := w.execA.Exec(ctx(t), `SELECT effect_slot_release('slot_1', 1, 'dec_2')`)
+	wantCode(t, err, "23", "a release with no recorded find_effect answer")
+	if _, err := w.execA.Exec(ctx(t), `SELECT effect_slot_record_absence('slot_1', 1, now(), 'read_1')`); err != nil {
+		t.Fatalf("record the find_effect answer: %v", err)
+	}
+	if _, err := w.execA.Exec(ctx(t), `SELECT effect_slot_release('slot_1', 1, 'dec_2')`); err != nil {
+		t.Fatalf("release on the recorded answer: %v", err)
+	}
+	var viaAnswer bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT s.absent_as_of = a.as_of FROM effect_slot s JOIN effect_slot_absence a ON (a.tenant_id, a.slot_key, a.slot_epoch) = (s.tenant_id, s.slot_key, s.slot_epoch) WHERE s.slot_key = 'slot_1'`).Scan(&viaAnswer); err != nil || !viaAnswer {
+		t.Fatalf("the released slot's instant is the recorded answer's: %v %v", viaAnswer, err)
+	}
+}
+
+// SR finding on noema#1181 (INV-37): an absence answer from the future, or from before the slot's last dispatch, proves nothing and is refused.
+func TestEffectSlotAbsenceAnswerMustFollowTheLastDispatchAndNotBeInTheFuture(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	_, err := w.execA.Exec(ctx(t), `SELECT effect_slot_record_absence('slot_1', 1, now() + interval '1 hour', 'read_f')`)
+	wantCode(t, err, "23", "an answer from the future")
+	_, err = w.execA.Exec(ctx(t), `SELECT effect_slot_record_absence('slot_1', 1, now() - interval '1 day', 'read_p')`)
+	wantCode(t, err, "23", "an answer from before the last dispatch")
+	_, err = w.execA.Exec(ctx(t), `SELECT effect_slot_record_absence('slot_1', 1, now(), '')`)
+	wantCode(t, err, "23", "an answer with no read reference")
+	if n := w.countAbsence(t); n != 0 {
+		t.Fatalf("a refused answer writes nothing: %d rows", n)
+	}
+}
+
+func (w *slotWorld) countAbsence(t *testing.T) int {
+	t.Helper()
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM effect_slot_absence`).Scan(&n); err != nil {
+		t.Fatalf("effect_slot_absence: %v", err)
+	}
+	return n
 }
