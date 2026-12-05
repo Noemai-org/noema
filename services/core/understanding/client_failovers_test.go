@@ -73,3 +73,97 @@ func TestThirtyTwoFailoversAreTheMostAnAnswerMayCarry(t *testing.T) {
 		t.Fatalf("%d failovers, err %v", len(out.Failovers), err)
 	}
 }
+
+// A798: the all-providers-down answer, the PROVIDER_UNAVAILABLE envelope, carries the optional `failovers` of the turn too, read as strictly as the success answer's. They reach the caller
+// on the CompileError, as data for the log; the failure class is the same with or without them. An envelope whose failovers are not the contract's is not an envelope the core trusts: it
+// is read as it is for any malformed envelope (a server status is UNAVAILABLE).
+
+func downAnswer(t *testing.T, status int, body string) error {
+	t.Helper()
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	})
+	_, err := c.Compile(deadline(t), understanding.CompileRequest{CanonicalInput: json.RawMessage(input), PackRef: "fin@1.0.0"})
+	return err
+}
+
+func envelopeWith(failovers string) string {
+	return `{"error":{"code":"PROVIDER_UNAVAILABLE","message":"m","retryable":true,"correlation_id":"corr_4c21f9"},"failovers":` + failovers + `}`
+}
+
+func TestTheAllDownEnvelopeCarriesTheFailoversOnTheError(t *testing.T) {
+	err := downAnswer(t, 502, envelopeWith(`[{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"},{"from_provider":"beta","to_provider":"gamma","reason":"PROVIDER_ERROR"}]`))
+	ce, ok := err.(*understanding.CompileError)
+	if !ok || ce.Failure != understanding.FailureProviderUnavailable {
+		t.Fatalf("err %v, want PROVIDER_UNAVAILABLE", err)
+	}
+	want := []understanding.Failover{{FromProvider: "alpha", ToProvider: "beta", Reason: "TIMEOUT"}, {FromProvider: "beta", ToProvider: "gamma", Reason: "PROVIDER_ERROR"}}
+	if !reflect.DeepEqual(ce.Failovers, want) {
+		t.Errorf("failovers %v, want %v", ce.Failovers, want)
+	}
+}
+
+func TestTheAllDownEnvelopeWithNoFailoversHasNone(t *testing.T) {
+	err := downAnswer(t, 502, envelope("PROVIDER_UNAVAILABLE"))
+	ce, ok := err.(*understanding.CompileError)
+	if !ok || ce.Failure != understanding.FailureProviderUnavailable || len(ce.Failovers) != 0 {
+		t.Fatalf("err %v, want PROVIDER_UNAVAILABLE and none", err)
+	}
+}
+
+func TestAnEnvelopeWhoseFailoversAreNotTheContractsIsNotTrusted(t *testing.T) {
+	cases := map[string]string{
+		"null":                  envelopeWith(`null`),
+		"an empty list":         envelopeWith(`[]`),
+		"an unknown member":     envelopeWith(`[{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT","text":"x"}]`),
+		"a reason of three":     envelopeWith(`[{"from_provider":"alpha","to_provider":"beta","reason":"UNAVAILABLE"}]`),
+		"a provider with space": envelopeWith(`[{"from_provider":"al pha","to_provider":"beta","reason":"TIMEOUT"}]`),
+		"not an array":          envelopeWith(`{}`),
+		"too many":              envelopeWith(`[` + strings.TrimSuffix(strings.Repeat(`{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"},`, 33), ",") + `]`),
+	}
+	for name, body := range cases {
+		if err := downAnswer(t, 502, body); err == nil || failure(t, err) != understanding.FailureUnavailable {
+			t.Errorf("%s: %v, want UNAVAILABLE", name, err)
+		}
+	}
+}
+
+// A831 (the Architect, 2 Dec 2026; interim, relayed; UND-08, INV-02): the consumer enforces what the schema says (errors.v2: `failovers` only beside the code PROVIDER_UNAVAILABLE). An
+// envelope of any other code that carries the member is not the contract's, so it is not trusted in part: it is read as any malformed envelope is (a client status is MALFORMED, a server
+// status is UNAVAILABLE), and no failover reaches the caller.
+func TestAnEnvelopeOfAnotherCodeThatCarriesFailoversIsNotTrustedInPart(t *testing.T) {
+	one := `[{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"}]`
+	body := func(code string, retryable bool) string {
+		r := "false"
+		if retryable {
+			r = "true"
+		}
+		return `{"error":{"code":"` + code + `","message":"m","retryable":` + r + `,"correlation_id":"corr_4c21f9"},"failovers":` + one + `}`
+	}
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   understanding.Failure
+	}{
+		{"INPUT_INVALID on a client status", 422, body("INPUT_INVALID", false), understanding.FailureMalformed},
+		{"INPUT_INVALID on a server status", 500, body("INPUT_INVALID", false), understanding.FailureUnavailable},
+		{"DEPENDENCY_UNAVAILABLE", 503, body("DEPENDENCY_UNAVAILABLE", true), understanding.FailureUnavailable},
+		{"an unrelated code on a client status", 400, body("SCHEMA_INVALID", false), understanding.FailureMalformed},
+	}
+	for _, c := range cases {
+		err := downAnswer(t, c.status, c.body)
+		ce, ok := err.(*understanding.CompileError)
+		if !ok || ce.Failure != c.want || len(ce.Failovers) != 0 {
+			t.Errorf("%s: err %v, want %s and no failovers", c.name, err, c.want)
+		}
+	}
+}
+
+func TestAnEnvelopeOfAnotherCodeWithNoFailoversIsReadAsBefore(t *testing.T) {
+	err := downAnswer(t, 422, envelope("INPUT_INVALID"))
+	if ce, ok := err.(*understanding.CompileError); !ok || ce.Failure != understanding.FailureInputInvalid {
+		t.Fatalf("err %v, want INPUT_INVALID", err)
+	}
+}

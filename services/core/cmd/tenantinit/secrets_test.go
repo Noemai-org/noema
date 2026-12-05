@@ -154,8 +154,8 @@ func TestAPlantedPrivateSeedIsNeverStoredNorSentToTheDatabase(t *testing.T) { //
 	for i := 0; i < typ.NumField(); i++ {
 		members = append(members, typ.Field(i).Name)
 	}
-	if !reflect.DeepEqual(members, []string{"version", "public"}) {
-		t.Fatalf("registeredKey has members %v, want version and public only: nothing private is carried to the database", members)
+	if !reflect.DeepEqual(members, []string{"identity", "version", "public"}) { // A810: the identity is a public name from the allowlist; no member can hold private bytes
+		t.Fatalf("registeredKey has members %v, want identity, version and public only: nothing private is carried to the database", members)
 	}
 
 	w := newWorld(t)

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1SchemaVersion
@@ -41,6 +41,7 @@ class ArmTurnV1MessagesItem(ContractModel):
     role: ArmTurnV1MessagesItemRole
     content: Annotated[str, StringConstraints(max_length=8000)]
     tool_call_id: Annotated[str, StringConstraints(pattern='\\Acall_[0-9A-Za-z]{1,32}\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['tool_call_id'])
 
 
 class ArmTurnV1(ContractModel):

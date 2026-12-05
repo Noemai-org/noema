@@ -71,6 +71,14 @@ type spySaver struct {
 	saved []intentstore.Admitted
 	actor []string
 	err   error
+	// resuming counts the saves that came through SaveResuming (A816).
+	resuming int
+}
+
+func (s *spySaver) SaveResuming(_ context.Context, a string, x intentstore.Admitted) (intentstore.Ref, error) {
+	s.c.order = append(s.c.order, "save_resuming")
+	s.saved, s.actor, s.resuming = append(s.saved, x), append(s.actor, a), s.resuming+1
+	return intentstore.Ref{EventID: "recev_01J9X3", Seq: 7, Hash: "sha256:" + strings.Repeat("a", 64)}, s.err
 }
 
 func (s *spySaver) Save(_ context.Context, a string, x intentstore.Admitted) (intentstore.Ref, error) {

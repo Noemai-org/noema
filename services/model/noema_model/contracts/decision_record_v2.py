@@ -3,11 +3,11 @@
 
 from __future__ import annotations
 
-from typing import Annotated, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .clarification_v1 import ClarificationV1
-from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1IntentId, CommonV1PackId, CommonV1PositiveInt, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1IntentId, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1Sig, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
 from .enums_v1 import EnumsV1AuthorityResult, EnumsV1DecisionOutcome, EnumsV1LimitSetBy
 
 class DecisionRecordV2Authority(ContractModel):
@@ -57,6 +57,8 @@ class DecisionRecordV2(ContractModel):
     issued_at: CommonV1Timestamp
     expires_at: CommonV1Timestamp
     sig: CommonV1Sig
+    freeze_event_id: CommonV1RecordEventId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['clarification', 'freeze_event_id', 'reevaluate_at'])
 
 
 DecisionRecordV2Authority.model_rebuild()

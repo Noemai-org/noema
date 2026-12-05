@@ -20,7 +20,7 @@ V3 = SCHEMAS["record-event.v3.json"]
 VALID = FIXTURES / "valid" / "record-event.v3"
 
 # Typed here from PERD v1.17 §32.1, not read from the schema or the generator.
-EMITTERS = ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-workflows", "model-service", "benchmark-runner",
+EMITTERS = ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-explainer", "core-workflows", "model-service", "benchmark-runner",
             "admin",  # PERD §41.1 identities table
             "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"]  # PERD §34.1 logical services
 KINDS = ["customer", "operator", "approver", "auditor", "regulator", "admin"]
@@ -42,7 +42,7 @@ def event(**changes):
 
 
 class ClosedSets(unittest.TestCase):
-    def test_the_emitters_are_the_seventeen_of_perd_41_1_and_34_1(self):
+    def test_the_emitters_are_the_seventeen_of_perd_41_1_and_34_1_and_the_explainer_of_a787(self):
         have = V3["$defs"]["Emitter"]["enum"]
         self.assertEqual(sorted(have), sorted(EMITTERS))
         self.assertEqual(len(have), len(set(have)))
@@ -92,18 +92,18 @@ class TheTable(unittest.TestCase):
         self.assertEqual(sorted(V3["$defs"]["PrincipalKind"]["enum"]), sorted(self.names("principal_kinds")))
         self.assertEqual(sorted(self.names("principal_kinds")), sorted(KINDS))
 
-    def test_the_core_accepts_sixteen_of_the_seventeen_and_the_table_says_which_is_not_written_by_the_core(self):
+    def test_the_core_accepts_seventeen_of_the_eighteen_and_the_table_says_which_is_not_written_by_the_core(self):
         scopes = {e["name"]: e["scope"] for e in ACTORS["emitters"]}
         self.assertEqual(set(scopes.values()), {"RUNTIME", "BENCHMARK_ONLY"})
         self.assertEqual(sorted(n for n, s in scopes.items() if s != "RUNTIME"), ["benchmark-runner"])
-        self.assertEqual(sum(1 for s in scopes.values() if s == "RUNTIME"), 16)
-        self.assertEqual(len(scopes), 17)
+        self.assertEqual(sum(1 for s in scopes.values() if s == "RUNTIME"), 17)
+        self.assertEqual(len(scopes), 18)
         note = next(e["note"] for e in ACTORS["emitters"] if e["name"] == "benchmark-runner")
         self.assertIn("never appends", note)
 
     def test_every_value_cites_the_perd_section_that_names_it(self):
         for e in ACTORS["emitters"]:
-            self.assertRegex(e["section"], r"^PERD (41\.1|34\.1)$", e["name"])
+            self.assertRegex(e["section"], r"^(PERD (41\.1|34\.1)|A787)$", e["name"])
             self.assertEqual(e["section"] == "PERD 34.1", e["name"].startswith("mock-"), e["name"])
         for k in ACTORS["principal_kinds"]:
             self.assertTrue(k["section"].startswith("PERD "), k["name"])
