@@ -17,7 +17,7 @@
 # Session 2026-12-05 09:20 WAT · CON-12 (slice 2)
 
 ## Session summary
-- What changed (PR noema#1179): `trust/approvalpacket` (`Build`, `Hash`), README. The red (`20c5e952`) was the test file alone and failed to build (no non-test Go file); the green adds the package, plus two cases (fractional expiry, too many risk signals) found by the hand mutants.
+- What changed (PR noema#1200, split out of noema#1179): `trust/approvalpacket` (`Build`, `Hash`), README. The red (`20c5e952`) was the test file alone and failed to build (no non-test Go file); the green adds the package, plus two cases (fractional expiry, too many risk signals) found by the hand mutants.
 - Why: REQ-TRU-015; Trust must assemble the packet from verified values only, masked, and hash its JCS before TRU-17 puts the hash inside the binding hash.
 - Risks, and how they are contained: the derivation arithmetic is not checked (the contract does not define sum or difference and my slice 1 fixture is a difference); Build checks currency, integers and bounds only, and says so in its doc comment and README. The bounds mirror the contract by patterns in the package because the generated model checks no patterns; a contract change must change them (the next slice adds a test that reads the schema).
 - Tests added (REQ-TRU-015, AGENT-13, INV-01, REQ-SEC-003): 10 tests, the tenth runs every vector of the shared `digit_run_vectors.json` (A259) through `Build` and expects the guard's verdict; 15 of 15 hand mutants of `approvalpacket.go` killed.
