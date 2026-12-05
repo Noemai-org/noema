@@ -292,7 +292,7 @@ func cloneValue(v any) any {
 			out[i] = cloneValue(e)
 		}
 		return out
-	case nil, string, bool, int, int32, int64, uint, uint32, uint64, float64, json.Number:
+	case nil, string, bool, int, int32, int64, uint, uint32, uint64, json.Number:
 		return x
 	default:
 		return nil
