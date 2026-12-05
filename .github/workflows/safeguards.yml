@@ -137,6 +137,9 @@ jobs:
       - name: pr-base-guard reads the base live (A818)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_base_guard_workflow.py
+      - name: The evil-provider matrix workflow, overlay and Makefile agree (A817)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_bench_evil_modes_workflow.py
       - name: Administrator credential absent from workflows (SEC-02)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_no_admin_in_workflows.py
