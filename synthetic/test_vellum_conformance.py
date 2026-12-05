@@ -73,6 +73,7 @@ class Conformance(unittest.TestCase):
         os.chmod(t, 0o755)
         url, cls.pg = pg_server(str(t))
         cls.procs, cls.ports, cls.logs = [], {}, {}
+        cls.addClassCleanup(lambda: [p.kill() for p in cls.procs if p.poll() is None])  # a failed set-up leaves nothing running
         for svc, cmd in (("mock_ledger", "mock-ledger"), ("mock_customer", "mock-customer")):
             exe = t / (cmd + (".exe" if os.name == "nt" else ""))
             subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
