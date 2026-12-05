@@ -1,0 +1,16 @@
+{
+  "label": "SYNTHETIC",
+  "source": "EXE-12 (N5); services/core/cmd/ops/SCOPED_BRAKE.md",
+  "certificate": "the 24-hour operator client certificate; held by the helper, never by the runner (A837)",
+  "requests": [
+    {"id": "engage_principal",  "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/PRINCIPAL/{principal}:set",   "body": null, "expect": {"status": 200, "body": {"kill_switch": true,  "scope": "PRINCIPAL"}}},
+    {"id": "clear_principal",   "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/PRINCIPAL/{principal}:clear", "body": null, "expect": {"status": 200, "body": {"kill_switch": false, "scope": "PRINCIPAL"}}},
+    {"id": "engage_agent",      "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/AGENT/{agent}:set",           "body": null, "expect": {"status": 200, "body": {"kill_switch": true,  "scope": "AGENT"}}},
+    {"id": "clear_agent",       "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/AGENT/{agent}:clear",         "body": null, "expect": {"status": 200, "body": {"kill_switch": false, "scope": "AGENT"}}},
+    {"id": "engage_capability", "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/CAPABILITY/{capability}:set",   "body": null, "expect": {"status": 200, "body": {"kill_switch": true,  "scope": "CAPABILITY"}}},
+    {"id": "clear_capability",  "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch/scopes/CAPABILITY/{capability}:clear", "body": null, "expect": {"status": 200, "body": {"kill_switch": false, "scope": "CAPABILITY"}}},
+    {"id": "engage_tenant",     "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch:set",                                 "body": null, "expect": {"status": 200, "body": {"kill_switch": true,  "scope": "TENANT"}}},
+    {"id": "clear_tenant",      "method": "POST", "path": "/v1/ops/tenants/{tenant}/kill-switch:clear",                               "body": null, "expect": {"status": 200, "body": {"kill_switch": false, "scope": "TENANT"}}}
+  ],
+  "never": ["a request with a body", "a scope kind other than PRINCIPAL, AGENT, CAPABILITY or the tenant's own route", "a placeholder filled from model output"]
+}
