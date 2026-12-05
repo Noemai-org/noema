@@ -232,3 +232,37 @@ func TestASecondChangeReadsTheStateTheFirstLeft(t *testing.T) {
 		t.Fatalf("second engage: previous %v, %v; want false (the state the first clear left)", a.prev, a.err)
 	}
 }
+
+// REQ-EXE-008, INV-03 (SR finding on 0055, A866): a repeat that changes no state leaves the row's attribution alone. A repeat engage or a repeat clear returns the state it found, and
+// `changed_by` and `changed_at` stay what the last real change set, so the row never names an operator who changed nothing (the Record holds no event for an idempotent repeat). The
+// row is marked by the superuser to read as another operator's change, as a second admin login of the same tenant would have left it.
+func TestARepeatThatChangesNothingLeavesTheAttributionAlone(t *testing.T) {
+	admin, ctl, _, _, _ := scopeWorld(t)
+	for _, state := range []bool{true, false} {
+		if _, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", true); err != nil {
+			t.Fatal(err)
+		}
+		if !state {
+			if _, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		const mark = "earlier_operator"
+		var markedAt time.Time
+		if err := admin.QueryRow(ctx(t), `UPDATE kill_switch_scope SET changed_by = $1, changed_at = now() - interval '1 hour' WHERE scope_kind = 'PRINCIPAL' AND scope_key = 'prn_repeat' RETURNING changed_at`, mark).Scan(&markedAt); err != nil {
+			t.Fatal(err)
+		}
+		if prev, err := apply(t, ctl, "PRINCIPAL", "prn_repeat", state); err != nil || prev != state {
+			t.Fatalf("repeat of engaged=%v: previous %v, %v; want %v", state, prev, err, state)
+		}
+		var by string
+		var at time.Time
+		var engaged bool
+		if err := admin.QueryRow(ctx(t), `SELECT changed_by, changed_at, engaged FROM kill_switch_scope WHERE scope_kind = 'PRINCIPAL' AND scope_key = 'prn_repeat'`).Scan(&by, &at, &engaged); err != nil {
+			t.Fatal(err)
+		}
+		if by != mark || !at.Equal(markedAt) || engaged != state {
+			t.Fatalf("repeat of engaged=%v moved the row: changed_by %q (want %q), changed_at %v (want %v), engaged %v", state, by, mark, at, markedAt, engaged)
+		}
+	}
+}
