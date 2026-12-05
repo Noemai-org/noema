@@ -7,16 +7,17 @@ const PATTERN_2 = new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 const PATTERN_3 = new RegExp("^cfr_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_4 = new RegExp("^corr_[0-9A-Za-z]{2,32}$", "u");
 const PATTERN_5 = new RegExp("^dec_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_6 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
-const PATTERN_7 = new RegExp("^inv_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_8 = new RegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "u");
-const PATTERN_9 = new RegExp("^recev_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_10 = new RegExp("^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$", "u");
-const PATTERN_11 = new RegExp("^[0-9]+\\.[0-9]+$", "u");
-const PATTERN_12 = new RegExp("^[a-z][a-z0-9_]*$", "u");
-const PATTERN_13 = new RegExp("^evs_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_14 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
-const PATTERN_15 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
+const PATTERN_6 = new RegExp("^dlg_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_7 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
+const PATTERN_8 = new RegExp("^inv_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_9 = new RegExp("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*)+$", "u");
+const PATTERN_10 = new RegExp("^recev_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_11 = new RegExp("^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$", "u");
+const PATTERN_12 = new RegExp("^[0-9]+\\.[0-9]+$", "u");
+const PATTERN_13 = new RegExp("^[a-z][a-z0-9_]*$", "u");
+const PATTERN_14 = new RegExp("^evs_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_15 = new RegExp("^ten_[0-9A-Za-z]{2,32}$", "u");
+const PATTERN_16 = new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", "u");
 
 /** CommonV1CandidateSetId, generated from common.v1.json#$defs/CandidateSetId. */
 export type CommonV1CandidateSetId = string;
@@ -60,25 +61,32 @@ export function parseCommonV1DecisionId(v: unknown, p: string = "$"): CommonV1De
   return str(v, p, {pattern: PATTERN_5});
 }
 
+/** CommonV1DelegationId, generated from common.v1.json#$defs/DelegationId. */
+export type CommonV1DelegationId = string;
+
+export function parseCommonV1DelegationId(v: unknown, p: string = "$"): CommonV1DelegationId {
+  return str(v, p, {pattern: PATTERN_6});
+}
+
 /** CommonV1Hash, generated from common.v1.json#$defs/Hash. sha256: followed by 64 lower-case hex characters (PERD §21.3 step 2). */
 export type CommonV1Hash = string;
 
 export function parseCommonV1Hash(v: unknown, p: string = "$"): CommonV1Hash {
-  return str(v, p, {pattern: PATTERN_6});
+  return str(v, p, {pattern: PATTERN_7});
 }
 
 /** CommonV1InvestigationId, generated from common.v1.json#$defs/InvestigationId. */
 export type CommonV1InvestigationId = string;
 
 export function parseCommonV1InvestigationId(v: unknown, p: string = "$"): CommonV1InvestigationId {
-  return str(v, p, {pattern: PATTERN_7});
+  return str(v, p, {pattern: PATTERN_8});
 }
 
 /** CommonV1PackId, generated from common.v1.json#$defs/PackId. Namespaced ID in a pack: <vertical>.<segment>(.<segment>)*, all lower-case. */
 export type CommonV1PackId = string;
 
 export function parseCommonV1PackId(v: unknown, p: string = "$"): CommonV1PackId {
-  return str(v, p, {pattern: PATTERN_8});
+  return str(v, p, {pattern: PATTERN_9});
 }
 
 /** CommonV1PositiveInt, generated from common.v1.json#$defs/PositiveInt. */
@@ -92,21 +100,21 @@ export function parseCommonV1PositiveInt(v: unknown, p: string = "$"): CommonV1P
 export type CommonV1RecordEventId = string;
 
 export function parseCommonV1RecordEventId(v: unknown, p: string = "$"): CommonV1RecordEventId {
-  return str(v, p, {pattern: PATTERN_9});
+  return str(v, p, {pattern: PATTERN_10});
 }
 
 /** CommonV1ResourceRef, generated from common.v1.json#$defs/ResourceRef. A pack resource reference, <vertical>.<kind>:<id> (for example fin.transaction:TX88213). */
 export type CommonV1ResourceRef = string;
 
 export function parseCommonV1ResourceRef(v: unknown, p: string = "$"): CommonV1ResourceRef {
-  return str(v, p, {pattern: PATTERN_10});
+  return str(v, p, {pattern: PATTERN_11});
 }
 
 /** CommonV1SchemaVersion, generated from common.v1.json#$defs/SchemaVersion. Semantic version of the contract, major.minor. */
 export type CommonV1SchemaVersion = string;
 
 export function parseCommonV1SchemaVersion(v: unknown, p: string = "$"): CommonV1SchemaVersion {
-  return str(v, p, {pattern: PATTERN_11});
+  return str(v, p, {pattern: PATTERN_12});
 }
 
 /** CommonV1Sig, generated from common.v1.json#$defs/Sig. Key ID plus signature (SoT §43). HMAC-SHA-256 in the POC. */
@@ -128,26 +136,26 @@ export function parseCommonV1Sig(v: unknown, p: string = "$"): CommonV1Sig {
 export type CommonV1SlotName = string;
 
 export function parseCommonV1SlotName(v: unknown, p: string = "$"): CommonV1SlotName {
-  return str(v, p, {pattern: PATTERN_12, maxLength: 64});
+  return str(v, p, {pattern: PATTERN_13, maxLength: 64});
 }
 
 /** CommonV1SnapshotId, generated from common.v1.json#$defs/SnapshotId. Sealed context snapshot ID. */
 export type CommonV1SnapshotId = string;
 
 export function parseCommonV1SnapshotId(v: unknown, p: string = "$"): CommonV1SnapshotId {
-  return str(v, p, {pattern: PATTERN_13});
+  return str(v, p, {pattern: PATTERN_14});
 }
 
 /** CommonV1TenantId, generated from common.v1.json#$defs/TenantId. */
 export type CommonV1TenantId = string;
 
 export function parseCommonV1TenantId(v: unknown, p: string = "$"): CommonV1TenantId {
-  return str(v, p, {pattern: PATTERN_14});
+  return str(v, p, {pattern: PATTERN_15});
 }
 
 /** CommonV1Timestamp, generated from common.v1.json#$defs/Timestamp. RFC 3339 instant in UTC with a Z suffix. */
 export type CommonV1Timestamp = string;
 
 export function parseCommonV1Timestamp(v: unknown, p: string = "$"): CommonV1Timestamp {
-  return str(v, p, {pattern: PATTERN_15});
+  return str(v, p, {pattern: PATTERN_16});
 }
