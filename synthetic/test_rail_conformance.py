@@ -4,6 +4,7 @@ on the runtime read only once the SYNTHETIC clock reaches it. Builds both binari
 credential files. Run: python3 -I synthetic/test_rail_conformance.py (needs go, PostgreSQL server binaries and jsonschema)."""
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
