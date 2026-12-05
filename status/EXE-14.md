@@ -58,3 +58,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: slice 2, stacked on #1163 (decision-grant.v2 carries the slot key, A890), calling `effect_slot_reserve` and `effect_slot_release` inside the spend transaction and appending the EFFECT_SLOT_* events.
 - Do not touch: the slot key (A851).
+
+# Session 2026-12-05 22:40 WAT · EXE-14 (Codex P2 on noema#1181: validate the grant before reserving)
+
+## Session summary
+- What changed: `effect_slot_reserve` now refuses (integrity_constraint_violation) unless the decision is a recorded ALLOW decision of the calling tenant, the grant is that decision's, and the grant's `grant_spend` row is this transaction's own (the same xmin check as the release). Made-up ids write nothing, so they cannot take a slot from its legitimate holder. The test helper `reserve` now spends the grant in the same transaction, as the spend transaction does.
+- Why: Codex P2 on noema#1181 (an `execution_rw` login could create a RESERVED row with nonexistent grant and decision ids, and the legitimate holder would then get REMEDY_SLOT_TAKEN with no release path).
+- Risks, and how they are contained: P0 path (execution, migrations); SR reads the schema. Migration 0049 is unmerged, so it is edited in place. The spend transaction must spend the grant before it reserves; slice 2 does exactly that.
+- Tests added (INV-03, INV-37, AGENT-08, REQ-EXE-009): `TestEffectSlotReserveNeedsAGrantSpentInThisTransaction` (made-up ids, a made-up grant, an unspent grant, a grant spent in an earlier transaction, a grant of another decision, another tenant's grant). A decision that is not ALLOW cannot have a grant at all (`decision_grant` refuses it), so it has no case here.
+- Regression cases added: the same test, committed red first (6abcb451).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: unchanged (slice 2, spend wiring on decision-grant.v2 of #1163).
+- Do not touch: the slot key (A851).

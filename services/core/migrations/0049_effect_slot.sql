@@ -150,7 +150,7 @@ REVOKE ALL ON FUNCTION effect_slot_outcome_login_tenant() FROM PUBLIC;
 -- Reserve. Returns the epoch and state of the slot that now exists for the key, `result` (A888) and whether another holder has it (taken, true exactly for REMEDY_SLOT_TAKEN). Holder identity is
 -- (capability_id, logical_key). A new slot, or a retry of the same holder while the slot is still RESERVED, answers RESERVED (the retry records the new grant and decision). The same holder on a
 -- slot that has left RESERVED answers VERIFY_BY_KEY (DISPATCHED, UNKNOWN: verify by the key, do not send) or ALREADY_CORRECTED (APPLIED); the grant and decision stay. Any other holder answers
--- REMEDY_SLOT_TAKEN. Only a RESERVED answer permits a dispatch (INV-37).
+-- REMEDY_SLOT_TAKEN. Only a RESERVED answer permits a dispatch (INV-37). The grant and decision are validated first (see the function), as in a release.
 CREATE FUNCTION effect_slot_reserve(p_slot_key text, p_capability_id text, p_logical_key text, p_grant_id text, p_decision_id text)
 RETURNS TABLE (slot_epoch integer, state text, taken boolean, result text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -163,6 +163,17 @@ DECLARE
   v_inserted bigint;
   v_try integer := 0;
 BEGIN
+  -- A slot is reserved only in the spend transaction of a grant (A888, INV-03, INV-37): the decision is a recorded ALLOW decision of this tenant, the grant is that decision's, and the grant_spend row
+  -- is this transaction's own (its xmin; a spend inside a savepoint is refused: fail closed). Made-up ids write nothing, so they cannot take a slot from its legitimate holder.
+  IF NOT EXISTS (SELECT 1 FROM public.decision_record d WHERE d.tenant_id = v_tenant AND d.decision_id = p_decision_id AND d.outcome = 'ALLOW') THEN
+    RAISE EXCEPTION 'effect_slot: a reservation needs a recorded ALLOW decision of this tenant' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.decision_grant g WHERE g.tenant_id = v_tenant AND g.grant_id = p_grant_id AND g.decision_id = p_decision_id) THEN
+    RAISE EXCEPTION 'effect_slot: a reservation needs a grant of that decision' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.grant_spend gs WHERE gs.tenant_id = v_tenant AND gs.grant_id = p_grant_id AND gs.xmin = pg_catalog.pg_current_xact_id()::text::xid) THEN
+    RAISE EXCEPTION 'effect_slot: a reservation happens only in the transaction that spends the grant' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
   LOOP
     v_try := v_try + 1;
     SELECT * INTO v_latest FROM public.effect_slot s WHERE s.tenant_id = v_tenant AND s.slot_key = p_slot_key ORDER BY s.slot_epoch DESC LIMIT 1;
