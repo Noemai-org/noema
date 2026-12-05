@@ -128,7 +128,7 @@ func TestAnEscalateAfterARecoveryStartsOneEscalationAndDispatchesNothingMore(t *
 
 // DEBT-66: a resumed write whose recovery ends in ESCALATE starts the escalation too (ResumeWrite reaches the same evaluate).
 func TestAResumedWriteWhoseRecoveryEscalatesStartsTheEscalation(t *testing.T) {
-	w := escalatingWrite(writeDecision("grt_BB22"), escalateOwn)
+	w := escalatingWrite(escalateOwn)
 	w.verdicts = []contracts.EnumsV1Verdict{contracts.EnumsV1VerdictNOTACHIEVED}
 	w.progress = orchestrator.Progress{GrantSpent: true, DispatchAttempted: true}
 	e := &escPort{}
