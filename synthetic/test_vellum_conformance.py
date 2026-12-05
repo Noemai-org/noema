@@ -118,7 +118,7 @@ class Conformance(unittest.TestCase):
 
     @staticmethod
     def apply(cmd, params, key, version, slot):
-        return {"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": TENANT, "command": cmd, "params": params, "idempotency_key": key, "expected_version": version, "slot_key": slot}
+        return {"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": TENANT, "subject_ref": f"fin.record:{params['subject']}", "command": cmd, "params": params, "idempotency_key": key, "expected_version": version, "slot_key": slot}
 
     def response(self, doc, operation):
         self.valid(doc)
@@ -129,17 +129,17 @@ class Conformance(unittest.TestCase):
         s = "mock_ledger"
         described = self.response(self.call(s, "GET", "/v1/describe", READ), "describe")
         self.assertEqual(sorted(c["command"] for c in described["commands"]), ["fin.cap.place_dispute_hold", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit"])
-        self.assertEqual((described["consistency"]["read_your_writes"], described["time_semantics"]["clock"]), (True, "SYNTHETIC"))
-        state = self.response(self.call(s, "GET", "/v1/records/fin.transaction:ENT-1005", READ), "read_state")
+        self.assertEqual((described["status_read"]["consistency"], described["time_semantics"]["clock"]), ("READ_YOUR_WRITES", "SYNTHETIC"))
+        state = self.response(self.call(s, "GET", f"/v1/records/fin.transaction:ENT-1005?tenant_id={TENANT}", READ), "read_state")
         self.assertEqual(state["corrections"], [])
-        self.assertEqual(self.response(self.call(s, "GET", f"/v1/effects/{K[0]}", READ), "find_effect")["result"], "ABSENT_AUTHORITATIVE")
+        self.assertEqual(self.response(self.call(s, "GET", f"/v1/effects/{K[0]}?tenant_id={TENANT}&subject_ref=fin.transaction:ENT-1005", READ), "find_effect")["result"], "ABSENT_AUTHORITATIVE")
         body = self.apply("fin.cap.reverse_failed_debit", {"subject": "ENT-1005", "amount_minor": 20000}, K[0], state["version_token"], "fin.debit:ENT-1005")
         self.valid(body)  # the request this suite sends is itself a contract message
         applied = self.response(self.call(s, "POST", "/v1/apply", WRITE, body), "apply")
         self.assertEqual((applied["result"], applied["effect"]["command"]), ("APPLIED", "fin.cap.reverse_failed_debit"))
-        found = self.response(self.call(s, "GET", f"/v1/effects/{K[0]}", READ), "find_effect")
+        found = self.response(self.call(s, "GET", f"/v1/effects/{K[0]}?tenant_id={TENANT}&subject_ref=fin.transaction:ENT-1005", READ), "find_effect")
         self.assertEqual((found["result"], found["effect"]), ("FOUND", applied["effect"]))
-        after = self.response(self.call(s, "GET", "/v1/records/fin.transaction:ENT-1005", READ), "read_state")
+        after = self.response(self.call(s, "GET", f"/v1/records/fin.transaction:ENT-1005?tenant_id={TENANT}", READ), "read_state")
         self.assertEqual([c["idempotency_key"] for c in after["corrections"]], [K[0]])
         duplicate = self.response(self.call(s, "POST", "/v1/apply", WRITE, body), "apply")
         self.assertEqual((duplicate["result"], duplicate["existing"]), ("DUPLICATE", applied["effect"]))
@@ -153,7 +153,7 @@ class Conformance(unittest.TestCase):
     def test_the_customer_service_speaks_the_contract(self):
         s = "mock_customer"
         self.response(self.call(s, "GET", "/v1/describe", READ), "describe")
-        state = self.response(self.call(s, "GET", "/v1/records/acct.customer:CUS-2002", READ), "read_state")
+        state = self.response(self.call(s, "GET", f"/v1/records/acct.customer:CUS-2002?tenant_id={TENANT}", READ), "read_state")
         refused = self.response(self.call(s, "POST", "/v1/apply", WRITE, self.apply("acct.cap.update_contact_channel", {"subject": "CUS-2002", "channel": "email", "value": "synthetic@example.invalid"}, K[3], state["version_token"], "acct.contact:CUS-2002")), "apply")
         self.assertEqual((refused["result"], refused["code"]), ("REFUSED", "CONTACT_OWNERSHIP_UNVERIFIED"))
 

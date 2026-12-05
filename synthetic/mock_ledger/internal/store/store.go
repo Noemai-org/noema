@@ -72,6 +72,7 @@ type FindResult struct {
 	Result string
 	Effect *Effect
 	AsOf   string
+	Subject string // the record the found effect changed
 }
 
 // Store is safe for concurrent use.
@@ -281,9 +282,10 @@ func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
 	var e Effect
-	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt)
+	var subject string
+	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at, subject FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt, &subject)
 	if err == nil {
-		return FindResult{Result: "FOUND", Effect: &e}, nil
+		return FindResult{Result: "FOUND", Effect: &e, Subject: subject}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return FindResult{}, err
