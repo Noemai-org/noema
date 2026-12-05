@@ -27,7 +27,28 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 	if e.intent == nil || ctx.Err() != nil || !turnIDRe.MatchString(e.req.TurnID) || d.HasCompleteBasis() {
 		return failed()
 	}
-	facts, err := e.clarificationFacts(ctx, d)
+	slot := e.firstMissingSlot()
+	if slot == "" {
+		return failed()
+	}
+	asked, err := e.svc.Clarifications.Asked(ctx, e.intent.TenantID, e.intent.CorrelationID, slot)
+	if err != nil || asked < 0 {
+		return failed()
+	}
+	if asked+1 > ceilings.MaxClarificationRounds {
+		// A814 item 2 (interim, relayed; PERD 18: "maximum 2 rounds per slot reached: ESCALATE (handoff)"): a slot asked about the most times it may be is not asked again. The evaluation
+		// reaches an ESCALATE with ROUNDS_EXHAUSTED before the round check, and records it like every early ESCALATE; a failure to record it is UNKNOWN, never an ESCALATE nobody recorded.
+		reason, rerr := decide.Core("ROUNDS_EXHAUSTED")
+		if rerr != nil {
+			return failed()
+		}
+		esc, eerr := d.Escalated(reason)
+		if eerr != nil {
+			return failed()
+		}
+		return e.recordEscalate(ctx, esc, trace)
+	}
+	facts, err := e.clarificationFacts(ctx, d, slot, asked)
 	if err != nil {
 		return failed()
 	}
@@ -52,23 +73,12 @@ func (e *evaluation) recordClarify(ctx context.Context, d decide.Decision, trace
 // clarificationFacts builds the caller's part of the clarification (A803): the slot is the first required slot of the intent's declared order that is not resolved; the round is one plus the
 // questions the Record holds for the intent and the slot, refused above the ceiling and never clamped; the expiry is the pack's, added to the evaluation's one clock reading; a candidate-set
 // question names the set the Candidates adapter recorded and its version, and a SLOT question names neither.
-func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision) (NewClarification, error) {
+func (e *evaluation) clarificationFacts(ctx context.Context, d decide.Decision, slot string, asked int) (NewClarification, error) {
 	q := d.Clarification()
 	if q == nil {
 		return NewClarification{}, ErrBadClarifyFacts
 	}
 	a, cf := e.intent, e.svc.Clarifications
-	slot := e.firstMissingSlot()
-	if slot == "" {
-		return NewClarification{}, ErrNoMissingSlot
-	}
-	asked, err := cf.Asked(ctx, a.TenantID, a.CorrelationID, slot)
-	if err != nil {
-		return NewClarification{}, fmt.Errorf("intake: read the questions asked: %w", err)
-	}
-	if asked < 0 {
-		return NewClarification{}, ErrBadClarifyFacts
-	}
 	if round := asked + 1; round > ceilings.MaxClarificationRounds {
 		return NewClarification{}, ErrClarifyRounds
 	}

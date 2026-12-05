@@ -6,6 +6,9 @@
 // a payload list has every listed field equal, the value). A field the payload does not give, or gives as a value the mapping does not list, is left UNSET: absence is never a
 // negative fact (INV-19) and nothing is defaulted. A mapping that is not whole fails at load.
 //
+// A Boolean field of the rule set (A826) has one more closed form, the quantifier with a `bool_value` (`any_of`, `where`, `bool_value`): if some element of a payload list has every listed
+// field equal, the field is that boolean; otherwise it is unset, never false (INV-19). A Boolean field has no lookup form, and an enum field takes no `bool_value`.
+//
 // Version 2 (ruling A438, interim) adds list entities for sources that say a list (the case system's cases and complaints): `rows_from` names the payload list, `complete` the marker that says the
 // list is the whole answer, and ListRows (lists.go) reads them; "no such row" is concluded only from a list marked complete, anything else is ErrIncomplete (UNKNOWN, never none). Rows does not
 // return them: the reconciliation's rule set has no such entity.
@@ -43,6 +46,8 @@ type fieldSpec struct {
 	AnyOf string            `json:"any_of"`
 	Where map[string]string `json:"where"`
 	Value string            `json:"value"`
+	// BoolValue is the boolean a Boolean field takes when some element matches (A826); absent on an enum field.
+	BoolValue *bool `json:"bool_value"`
 }
 
 // rowKey is what makes a row unique: one entity from one source.
@@ -170,8 +175,8 @@ func checkRow(r rowSpec, scope predicate.Scope, known map[string]bool) error {
 		if !ok {
 			return fmt.Errorf("entity %s has no field %q", r.Entity, name)
 		}
-		if typ.Kind != predicate.KindEnum {
-			return fmt.Errorf("%s.%s is not an enum: this mapping maps enum fields only", r.Entity, name)
+		if typ.Kind != predicate.KindEnum && typ.Kind != predicate.KindBoolean {
+			return fmt.Errorf("%s.%s is neither an enum nor a Boolean: this mapping maps those two only", r.Entity, name)
 		}
 		if err := checkSpec(spec, typ); err != nil {
 			return fmt.Errorf("%s.%s: %v", r.Entity, name, err)
@@ -190,6 +195,21 @@ func inEnum(t predicate.Type, v string) bool {
 }
 
 func checkSpec(s fieldSpec, typ predicate.Type) error {
+	if typ.Kind == predicate.KindBoolean {
+		// A826: a Boolean field has one form, the quantifier with a bool_value: some element has every listed field equal, then the field is that boolean; otherwise it is unset, never false.
+		if s.AnyOf == "" || len(s.Where) == 0 || s.BoolValue == nil || s.Value != "" || s.Path != "" || s.Map != nil {
+			return errors.New("a Boolean field has any_of, a where naming at least one field, and a bool_value, and nothing else")
+		}
+		for k, v := range s.Where {
+			if k == "" || v == "" {
+				return errors.New("where names a field and the value it must equal")
+			}
+		}
+		return nil
+	}
+	if s.BoolValue != nil {
+		return errors.New("bool_value belongs to a Boolean field only")
+	}
 	lookup := s.Path != "" || s.Map != nil
 	quant := s.AnyOf != "" || s.Where != nil || s.Value != ""
 	switch {
@@ -233,7 +253,11 @@ func (m *Mapping) Rows(source string, payload map[string]any) ([]Row, error) {
 		sort.Strings(names)
 		for _, name := range names {
 			if v, ok := evaluate(spec.Fields[name], payload); ok {
-				row.Fields[name] = predicate.Enum(v)
+				if spec.Fields[name].BoolValue != nil {
+					row.Fields[name] = predicate.Bool(*spec.Fields[name].BoolValue)
+				} else {
+					row.Fields[name] = predicate.Enum(v)
+				}
 			}
 		}
 		out = append(out, row)

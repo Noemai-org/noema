@@ -94,3 +94,17 @@ class DriftCheck(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VendoredRegistryNamesEveryCoreReasonCode(unittest.TestCase):
+    """GOV-22 regression: a re-point once dropped ROUNDS_EXHAUSTED from the vendored registry while the schema had it.
+
+    The vendored registry's core reason-code row must name every CoreReasonCode of contracts/schemas/enums.v1.json."""
+
+    def test_every_schema_code_is_in_the_registry_row(self):
+        import json  # noqa: PLC0415
+
+        root = Path(__file__).resolve().parent.parent.parent
+        codes = json.loads((root / "contracts/schemas/enums.v1.json").read_text(encoding="utf-8"))["$defs"]["CoreReasonCode"]["enum"]
+        row = next(line for line in (root / "contracts/state-registry.md").read_text(encoding="utf-8").splitlines() if "`reason_codes`" in line and "Core codes" in line)
+        self.assertEqual([c for c in codes if f"`{c}`" not in row], [])

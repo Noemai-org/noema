@@ -423,6 +423,28 @@
           "if": {
             "properties": {
               "actor": {
+                "const": "core-explainer"
+              }
+            },
+            "required": [
+              "actor"
+            ]
+          },
+          "then": {
+            "properties": {
+              "written_by": {
+                "const": "core-explainer"
+              }
+            },
+            "required": [
+              "written_by"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "actor": {
                 "const": "core-workflows"
               }
             },
@@ -673,6 +695,7 @@
         "core-outcome",
         "core-record",
         "core-evidence",
+        "core-explainer",
         "core-workflows",
         "model-service",
         "benchmark-runner",
