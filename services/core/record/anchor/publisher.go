@@ -216,17 +216,42 @@ func (p *Publisher) Tick(ctx context.Context) ([]Published, error) {
 	return out, errors.Join(errs...)
 }
 
-// Run ticks every Config.Interval until ctx ends. A tick that misses has raised its alert; the loop carries on and tries again at the next tick.
+// Run ticks every Config.Interval until ctx ends. A configuration that cannot run is refused before the first tick, so a zero or negative interval can never spin. A tick that misses a
+// tenant's anchor has raised its alert; the loop carries on and tries again at the next tick, and the missed anchors are returned joined with the reason the run ended, never discarded.
+// A tick that cannot run at all (the publisher is not ready) is not a missed anchor: Run ends with that error rather than waiting and failing again, silently, at every tick.
 // Each tick has its own deadline, TickTimeout; the run's context supplies only the end.
 func (p *Publisher) Run(ctx context.Context) error {
+	if p == nil {
+		return errors.New(errPrefix + "the publisher is nil")
+	}
+	if err := p.Config.Validate(); err != nil {
+		return err
+	}
+	var last error // the latest tick that missed; only it and the count are kept, so a long run holds no list that grows
+	var ticks int
 	for {
 		tctx, cancel := context.WithTimeout(ctx, p.tickTimeout())
-		_, _ = p.Tick(tctx)
+		_, err := p.Tick(tctx)
 		cancel()
-		if err := p.Wait(ctx, p.Config.Interval); err != nil {
-			return err
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrMissed):
+			last, ticks = err, ticks+1
+		default:
+			return runEnd(ticks, last, err)
+		}
+		if werr := p.Wait(ctx, p.Config.Interval); werr != nil {
+			return runEnd(ticks, last, werr)
 		}
 	}
+}
+
+// runEnd is the error a run ends with: the reason it ended, and, when ticks missed, how many and the latest one (still ErrMissed).
+func runEnd(ticks int, last, reason error) error {
+	if last == nil {
+		return reason
+	}
+	return errors.Join(reason, fmt.Errorf("%d tick(s) missed an anchor during the run, the latest: %w", ticks, last))
 }
 
 // tickTimeout bounds one tick: every attempt of every tenant is already bounded by AttemptTimeout, so a tick is bounded by the interval.
