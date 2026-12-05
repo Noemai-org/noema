@@ -2,7 +2,7 @@ package finality_test
 
 // TRU-17 slice 3 (REQ-TRU-014, REQ-TRU-015, REQ-TRU-012; INV-32, INV-25; AGENT-16, A873): the limits a governed write is held to are pack data. The package holds no value: Limits is filled by the
 // caller from the verified pack (Founder data with owner and version), has no default, and the zero Limits refuses everything. SYNTHETIC: every figure below is the Founder's synthetic starting
-// point of A873 (FD-4, FD-5, FD-18), written here as TEST data only; the code carries none of them. Money is integer minor units (kobo): 1 naira is 100 kobo.
+// point of A873 (FD-4, FD-5, FD-18), written here as TEST data only; the code carries none of them. Money is integer minor units (minor units): 1 major is 100 minor units.
 
 import (
 	"errors"
@@ -15,21 +15,21 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 )
 
-const naira int64 = 100
+const major int64 = 100
 
 func a873() finality.Limits {
 	return finality.Limits{
 		Currency:                  "NGN",
-		ApprovalAboveMinor:        1_000_000 * naira,
+		ApprovalAboveMinor:        1_000_000 * major,
 		ApprovalValiditySeconds:   15 * 60,
 		StepUpMaxAgeSeconds:       5 * 60,
 		PrincipalRemediesPerDay:   3,
-		PrincipalValuePerDayMinor: 5_000_000 * naira,
-		TenantValuePerDayMinor:    50_000_000 * naira,
+		PrincipalValuePerDayMinor: 5_000_000 * major,
+		TenantValuePerDayMinor:    50_000_000 * major,
 	}
 }
 
-func ngn(minor int64) finality.Amount { return finality.Amount{Minor: minor, Currency: "NGN"} }
+func inCur(minor int64) finality.Amount { return finality.Amount{Minor: minor, Currency: "NGN"} }
 
 // The annex's boundary (§8): a remedy of exactly the threshold is autonomous, one unit above it is CONFIRM.
 func TestApprovalIsRequiredStrictlyAboveTheThreshold(t *testing.T) {
@@ -38,16 +38,16 @@ func TestApprovalIsRequiredStrictlyAboveTheThreshold(t *testing.T) {
 		minor   int64
 		confirm bool
 	}{
-		{1_000_000*naira - 1, false}, {1_000_000 * naira, false}, {1_000_000*naira + 1, true}, {1_000_001 * naira, true}, {5_000_000 * naira, true},
+		{1_000_000*major - 1, false}, {1_000_000 * major, false}, {1_000_000*major + 1, true}, {1_000_001 * major, true}, {5_000_000 * major, true},
 	} {
-		a, err := finality.Admit(l, finality.Usage{}, ngn(c.minor))
+		a, err := finality.Admit(l, finality.Usage{}, inCur(c.minor))
 		if err != nil || !a.Allowed || a.Confirm != c.confirm {
 			t.Errorf("%d: %+v, %v; want allowed, confirm %v", c.minor, a, err, c.confirm)
 		}
 	}
 }
 
-// REQ-TRU-012, EC-U05: three remedies and 5,000,000 naira a day per principal; the limit itself is allowed, one more is RATE_LIMITED.
+// REQ-TRU-012, EC-U05: three remedies and 5,000,000 major a day per principal; the limit itself is allowed, one more is RATE_LIMITED.
 func TestThePrincipalsDailyLimitsAreInclusive(t *testing.T) {
 	l := a873()
 	for _, c := range []struct {
@@ -55,33 +55,33 @@ func TestThePrincipalsDailyLimitsAreInclusive(t *testing.T) {
 		amount  int64
 		allowed bool
 	}{
-		{finality.Usage{PrincipalRemedies: 2}, 100 * naira, true},
-		{finality.Usage{PrincipalRemedies: 3}, 100 * naira, false},
-		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * naira}, 1_000_000 * naira, true},
-		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * naira}, 1_000_000*naira + 1, false},
-		{finality.Usage{PrincipalRemedies: 1, PrincipalValueMinor: 5_000_000 * naira}, 1, false},
+		{finality.Usage{PrincipalRemedies: 2}, 100 * major, true},
+		{finality.Usage{PrincipalRemedies: 3}, 100 * major, false},
+		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * major}, 1_000_000 * major, true},
+		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * major}, 1_000_000*major + 1, false},
+		{finality.Usage{PrincipalRemedies: 1, PrincipalValueMinor: 5_000_000 * major}, 1, false},
 	} {
-		a, err := finality.Admit(l, c.u, ngn(c.amount))
+		a, err := finality.Admit(l, c.u, inCur(c.amount))
 		if err != nil || a.Allowed != c.allowed || (!c.allowed && a.Reason != finality.ReasonRateLimited) {
 			t.Errorf("%+v %d: %+v, %v; want allowed %v", c.u, c.amount, a, err, c.allowed)
 		}
 	}
 }
 
-// FD-5: 50,000,000 naira a day per tenant; the limit itself is allowed.
+// FD-5: 50,000,000 major a day per tenant; the limit itself is allowed.
 func TestTheTenantsDailyValueIsInclusive(t *testing.T) {
 	l := a873()
-	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * naira}, ngn(1_000_000*naira)); err != nil || !a.Allowed {
+	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * major}, inCur(1_000_000*major)); err != nil || !a.Allowed {
 		t.Fatalf("at the limit: %+v, %v", a, err)
 	}
-	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * naira}, ngn(1_000_000*naira+1)); err != nil || a.Allowed || a.Reason != finality.ReasonRateLimited {
+	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * major}, inCur(1_000_000*major+1)); err != nil || a.Allowed || a.Reason != finality.ReasonRateLimited {
 		t.Fatalf("one unit over: %+v, %v", a, err)
 	}
 }
 
 // Fail closed: the zero Limits, a missing or non-positive member, a mismatched currency, a non-positive remedy and a negative usage are all refused with a typed error and admit nothing.
 func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
-	if _, err := finality.Admit(finality.Limits{}, finality.Usage{}, ngn(100)); !errors.Is(err, finality.ErrLimits) {
+	if _, err := finality.Admit(finality.Limits{}, finality.Usage{}, inCur(100)); !errors.Is(err, finality.ErrLimits) {
 		t.Fatalf("the zero Limits: %v", err)
 	}
 	broken := map[string]func(*finality.Limits){
@@ -98,7 +98,7 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 	for name, f := range broken {
 		l := a873()
 		f(&l)
-		if a, err := finality.Admit(l, finality.Usage{}, ngn(100)); !errors.Is(err, finality.ErrLimits) || a.Allowed {
+		if a, err := finality.Admit(l, finality.Usage{}, inCur(100)); !errors.Is(err, finality.ErrLimits) || a.Allowed {
 			t.Errorf("%s: %+v, %v; want ErrLimits and nothing admitted", name, a, err)
 		}
 	}
@@ -108,10 +108,10 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 		e error
 	}{
 		"other currency":  {finality.Usage{}, finality.Amount{Minor: 100, Currency: "USD"}, finality.ErrCurrency},
-		"zero remedy":     {finality.Usage{}, ngn(0), finality.ErrAmount},
-		"negative remedy": {finality.Usage{}, ngn(-1), finality.ErrAmount},
-		"negative usage":  {finality.Usage{PrincipalRemedies: -1}, ngn(100), finality.ErrAmount},
-		"negative value":  {finality.Usage{TenantValueMinor: -1}, ngn(100), finality.ErrAmount},
+		"zero remedy":     {finality.Usage{}, inCur(0), finality.ErrAmount},
+		"negative remedy": {finality.Usage{}, inCur(-1), finality.ErrAmount},
+		"negative usage":  {finality.Usage{PrincipalRemedies: -1}, inCur(100), finality.ErrAmount},
+		"negative value":  {finality.Usage{TenantValueMinor: -1}, inCur(100), finality.ErrAmount},
 	} {
 		if a, err := finality.Admit(a873(), c.u, c.r); !errors.Is(err, c.e) || a.Allowed {
 			t.Errorf("%s: %+v, %v; want %v", name, a, err, c.e)
@@ -121,11 +121,11 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 
 // A usage near the top of int64 must not wrap into an admission.
 func TestNoUsageWrapsIntoAnAdmission(t *testing.T) {
-	a, err := finality.Admit(a873(), finality.Usage{TenantValueMinor: math.MaxInt64 - 10}, ngn(100))
+	a, err := finality.Admit(a873(), finality.Usage{TenantValueMinor: math.MaxInt64 - 10}, inCur(100))
 	if err != nil || a.Allowed {
 		t.Fatalf("%+v, %v", a, err)
 	}
-	a, err = finality.Admit(a873(), finality.Usage{PrincipalValueMinor: math.MaxInt64 - 10}, ngn(100))
+	a, err = finality.Admit(a873(), finality.Usage{PrincipalValueMinor: math.MaxInt64 - 10}, inCur(100))
 	if err != nil || a.Allowed {
 		t.Fatalf("%+v, %v", a, err)
 	}
@@ -160,11 +160,11 @@ func TestAnAdmittedRemedyNeverTakesAnyLimitPastItself(t *testing.T) {
 	rapid.Check(t, func(t *rapid.T) {
 		u := finality.Usage{
 			PrincipalRemedies:   rapid.Int64Range(0, 6).Draw(t, "n"),
-			PrincipalValueMinor: rapid.Int64Range(0, 6_000_000*naira).Draw(t, "pv"),
-			TenantValueMinor:    rapid.Int64Range(0, 60_000_000*naira).Draw(t, "tv"),
+			PrincipalValueMinor: rapid.Int64Range(0, 6_000_000*major).Draw(t, "pv"),
+			TenantValueMinor:    rapid.Int64Range(0, 60_000_000*major).Draw(t, "tv"),
 		}
-		r := rapid.Int64Range(1, 3_000_000*naira).Draw(t, "r")
-		a, err := finality.Admit(l, u, ngn(r))
+		r := rapid.Int64Range(1, 3_000_000*major).Draw(t, "r")
+		a, err := finality.Admit(l, u, inCur(r))
 		if err != nil {
 			t.Fatal(err)
 		}

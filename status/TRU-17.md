@@ -37,3 +37,17 @@
 - Why: the guard is the red; my earlier local run named only my own tests.
 - Tests added: none (the guard is the regression case). Debt: none. Conflicts raised: none.
 
+# Session 2026-12-05 15:10 WAT · TRU-17 (slice 3, the limits as pack data)
+
+## Session summary
+- What changed (PR noema#1184): red `1bee97dd` (`limits_test.go`, fails to build: `finality.Limits` undefined), then the green `limits.go`: `Limits`, `Usage`, `Admit`, `ApprovalDeadline`, `StepUpFresh`. The A873 figures appear only in the test file, as synthetic test data; the code holds none (the threshold-literal lint is clean).
+- Why: the Architect's order of 5 Dec: build the table with the A873 values from pack data, never constants. The pack's field names for these figures are not in the repository (PCK-08 and `pack.v2` are C2's), so the caller passes a typed `Limits` and this package names no pack member.
+- Risks, and how they are contained: it fails closed on every malformed input and wraps nothing; it reads no clock and no store. 20 hand mutants, 19 killed; the survivor (`IsZero` on the step-up time) is equivalent, because `time.Sub` saturates for the zero time and the age check refuses it anyway.
+- Tests added (REQ-TRU-014, REQ-TRU-015, REQ-TRU-012; INV-32, INV-25): 7 tests including a property test over any usage and remedy. The red's test file named a currency word the INV-14 lint forbids in core (`naira`); the green renames it (the red's `static` job failed for that as well as for the build).
+- Regression cases added: none (new code). Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the usage in the spend transaction; wire `Admit`, `Decide` and the meter into `trust/decide`; `EXPOSURE_RECORDED` (REC-16, REC-17; SOT-C-47 is open: the Architect chooses which of `EXPOSURE_RECORDED`, `EXPOSURE_RESERVED`, `EXPOSURE_RELEASED` survive); the CONFIRM with the packet hash inside the binding hash (stack on noema#1200).
+- Open questions (C2, Architect): the pack members that carry these figures (`pack.v2`, PCK-08); the contact cooling-off, the post-remedy watch and the revocability window are consumed elsewhere and are not read here.
+- Do not touch: `trust/lattice`.
+
