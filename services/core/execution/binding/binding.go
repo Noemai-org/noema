@@ -1,6 +1,10 @@
 package binding
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"slices"
+)
 
 // Comparison says how a revalidation read is judged.
 type Comparison string
@@ -41,17 +45,67 @@ var (
 )
 
 // Table is the binding table built from a pack's descriptors.
-type Table struct{}
+type Table struct{ byCap map[string]Descriptor }
 
 // New builds a table. A descriptor with no operation, or two descriptors for one capability, is an error: a pack that is not whole binds nothing.
-func New(ds []Descriptor) (*Table, error) { return &Table{}, nil }
+func New(ds []Descriptor) (*Table, error) {
+	m := make(map[string]Descriptor, len(ds))
+	for _, d := range ds {
+		if d.CapabilityID == "" || d.Operation == "" {
+			return nil, errors.New("binding: a descriptor needs a capability and an operation")
+		}
+		if _, dup := m[d.CapabilityID]; dup {
+			return nil, fmt.Errorf("binding: duplicate descriptor for %q", d.CapabilityID)
+		}
+		for _, r := range d.Reads {
+			switch r.Comparison {
+			case EqualsGrant:
+			case InSet:
+				if len(r.Allowed) == 0 {
+					return nil, fmt.Errorf("binding: read %q of %q is IN_SET with no values", r.Fact, d.CapabilityID)
+				}
+			default:
+				return nil, fmt.Errorf("binding: read %q of %q has no known comparison", r.Fact, d.CapabilityID)
+			}
+		}
+		m[d.CapabilityID] = d
+	}
+	return &Table{byCap: m}, nil
+}
 
 // Resolve maps a capability and its parameters to the operation to call.
 func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, error) {
-	return Operation{Name: "x", Params: params}, nil
+	d, ok := t.byCap[capabilityID]
+	if !ok {
+		return Operation{}, ErrUnmapped
+	}
+	for k := range params {
+		if !slices.Contains(d.Params, k) {
+			return Operation{}, fmt.Errorf("%w: %q", ErrUnknownParam, k)
+		}
+	}
+	return Operation{Name: d.Operation, Params: params}, nil
 }
 
 // Revalidate judges the fresh values against the grant-time values by the descriptor's declared reads. It returns the facts that changed; a missing fresh value is a change, never a pass.
 func (t *Table) Revalidate(capabilityID string, atGrant, fresh map[string]string) (changed []string, err error) {
-	return nil, nil
+	d, ok := t.byCap[capabilityID]
+	if !ok {
+		return nil, ErrUnmapped
+	}
+	for _, r := range d.Reads {
+		f, have := fresh[r.Fact]
+		switch r.Comparison {
+		case EqualsGrant:
+			g, hadGrant := atGrant[r.Fact]
+			if !have || !hadGrant || f != g {
+				changed = append(changed, r.Fact)
+			}
+		case InSet:
+			if !have || !slices.Contains(r.Allowed, f) {
+				changed = append(changed, r.Fact)
+			}
+		}
+	}
+	return changed, nil
 }
