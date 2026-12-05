@@ -2,6 +2,7 @@ package tripwire
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
@@ -33,10 +34,35 @@ var ErrNoRules = errors.New("tripwire: no rules declared")
 var ErrRule = errors.New("tripwire: rule is not well formed")
 
 // Set is a validated list of rules.
-type Set struct{}
+type Set struct{ rules []Rule }
 
 // New validates rules. There is no default rule set.
-func New(rules []Rule) (*Set, error) { return &Set{}, nil }
+func New(rules []Rule) (*Set, error) {
+	if len(rules) == 0 {
+		return nil, ErrNoRules
+	}
+	for _, r := range rules {
+		if r.ID == "" || r.Signal == "" || r.Threshold < 1 {
+			return nil, fmt.Errorf("%w: %q", ErrRule, r.ID)
+		}
+		if _, err := brake.Parse(string(r.Scope.Kind), r.Scope.Key); err != nil {
+			return nil, fmt.Errorf("%w: %q: %v", ErrRule, r.ID, err)
+		}
+	}
+	return &Set{rules: append([]Rule(nil), rules...)}, nil
+}
 
 // Evaluate returns the rules that fired, in the order the rules were declared. It engages nothing itself.
-func (s *Set) Evaluate(obs []Observation) []Firing { return nil }
+func (s *Set) Evaluate(obs []Observation) []Firing {
+	counts := make(map[string]int, len(obs))
+	for _, o := range obs {
+		counts[o.Signal] += o.Count
+	}
+	var out []Firing
+	for _, r := range s.rules {
+		if counts[r.Signal] >= r.Threshold {
+			out = append(out, Firing{RuleID: r.ID, Scope: r.Scope})
+		}
+	}
+	return out
+}
