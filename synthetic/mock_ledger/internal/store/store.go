@@ -72,7 +72,11 @@ type FindResult struct {
 	Result string
 	Effect *Effect
 	AsOf   string
+	Subject string // the record the found effect changed
 }
+
+// maxCorrections is the most corrections action-connector.v1 lets one read carry (ReadStateResponse.corrections maxItems).
+const maxCorrections = 64
 
 // Store is safe for concurrent use.
 type Store struct {
@@ -281,9 +285,10 @@ func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
 	var e Effect
-	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt)
+	var subject string
+	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at, subject FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt, &subject)
 	if err == nil {
-		return FindResult{Result: "FOUND", Effect: &e}, nil
+		return FindResult{Result: "FOUND", Effect: &e, Subject: subject}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return FindResult{}, err
@@ -354,6 +359,13 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	}
 	if taken {
 		return refused("REMEDY_SLOT_TAKEN"), nil
+	}
+	var applied int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM effects WHERE subject = $1`, subject).Scan(&applied); err != nil {
+		return ApplyResult{}, err
+	}
+	if applied >= maxCorrections { // read_state lists them all and the contract allows no more (the record row is locked above)
+		return refused("CORRECTION_LIMIT"), nil
 	}
 	if r.ExpectedVersion != token(version) {
 		return ApplyResult{Result: "VERSION_CONFLICT", CurrentVersion: token(version)}, nil

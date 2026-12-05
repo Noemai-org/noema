@@ -12,9 +12,8 @@
     }
   ],
   "in_flight_horizon_seconds": 30,
-  "consistency": {
-    "read_your_writes": true,
-    "lag_bound_seconds": null
+  "status_read": {
+    "consistency": "READ_YOUR_WRITES"
   },
   "other_writers": [
     {

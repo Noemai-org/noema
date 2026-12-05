@@ -285,3 +285,23 @@ func TestAReadStateNeverMixesTwoMoments(t *testing.T) {
 		t.Fatalf("%d reads mixed two moments", n)
 	}
 }
+
+// action-connector.v1 allows at most 64 corrections on a read: the 65th effect on a record is refused, so the read stays whole (Codex P2 on noema#1198).
+func TestARecordNeverCarriesMoreCorrectionsThanTheContractAllows(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	for i := 100; i < 164; i++ {
+		if _, err := st.pool.Exec(ctx, `INSERT INTO effects (idempotency_key, payload_hash, command, subject, slot_key, effect_ref, applied_at) VALUES ($1, 'h', $2, $3, $4, $5, '2026-12-05T10:00:00Z')`,
+			key(i), probeCommand, probeSubject, fmt.Sprintf("slot-%d", i), fmt.Sprintf("fill-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := st.Apply(ctx, probe(1, "v1"))
+	if err != nil || r.Result != "REFUSED" || r.Code != "CORRECTION_LIMIT" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	s, _, err := st.ReadState(ctx, probeSubject)
+	if err != nil || len(s.Corrections) != 64 || s.VersionToken != "v1" {
+		t.Fatalf("%d %s %v", len(s.Corrections), s.VersionToken, err)
+	}
+}

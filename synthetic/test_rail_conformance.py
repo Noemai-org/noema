@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from test_vellum_conformance import SCHEMAS, REGISTRY, pg_server, port, validator_for  # noqa: E402
+from test_vellum_conformance import SCHEMAS, REGISTRY, pg_server, port, validator_for, with_database  # noqa: E402
 
 READ, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-bench-credential"
 RAIL = {"mock_switch": ("mock-switch", "SETTLED"), "mock_destination": ("mock-destination", "RECEIVED")}
@@ -37,12 +37,13 @@ class RailConformance(unittest.TestCase):
         os.chmod(t, 0o755)
         url, cls.pg = pg_server(str(t))
         cls.procs, cls.ports, cls.logs = [], {}, {}
+        cls.addClassCleanup(lambda: [p.kill() for p in cls.procs if p.poll() is None])  # a failed set-up leaves nothing running
         for svc, (cmd, _) in RAIL.items():
             exe = t / (cmd + (".exe" if os.name == "nt" else ""))
             subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
             db = f"{svc}_conf_{os.getpid()}"
             create_database(url, db)
-            dsn = url.replace("/postgres?", f"/{db}?")
+            dsn = with_database(url, db)
             name = svc.upper()
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")}
             for k, v in {"READ_CREDENTIAL_FILE": READ, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}.items():
