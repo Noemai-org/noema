@@ -139,6 +139,8 @@ type Fault struct {
 	Kind        string                     `json:"kind,omitempty"` // v3: exactly one of effect and kind
 	Params      map[string]json.RawMessage `json:"params,omitempty"`
 	Probability *float64                   `json:"probability,omitempty"`
+
+	ConnectorRef string `json:"connector_ref,omitempty"` // v3: names the connector of a connector-target fault
 }
 
 // ClockBlock drives the simulated clock.
@@ -157,6 +159,13 @@ type Advance struct {
 type Env struct {
 	Routes     *routes.Table
 	HasFixture func(name string) bool
+	// ConnectorTargets is the run's environment record: connector_ref to route target.
+	ConnectorTargets map[string]string
+}
+
+// ParseEnvironment reads the run's environment record (benchmark data, not a contract; A894).
+func ParseEnvironment(data []byte) (map[string]string, error) {
+	return nil, nil
 }
 
 type fault struct {

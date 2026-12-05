@@ -25,6 +25,7 @@ type Config struct {
 	ControlBindVia    string // ... bound to the local address in the subnet of this host (bench_net only)
 	ControlPort       string
 	RoutesFile        string
+	EnvironmentFile   string // optional; the run's environment record
 	FixturesDir       string
 	NumberKey         []byte
 	BenchToken        string
