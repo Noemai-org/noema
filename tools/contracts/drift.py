@@ -151,6 +151,55 @@ def check_record_event_types(schemas: dict) -> list[str]:
     return problems
 
 
+# Registry section 11 (A870, A871, A879): first cell (start) -> enums.v2 definition. The registry is the normative home; enums.v2 and record-event.v4 are compared with it.
+GOVERNED_ROWS = {
+    "Effect state": "EffectState",
+    "Finality": "Finality",
+    "Slot state": "SlotState",
+    "Gate names added by CON-10 part 2": "GovernedWriteGate",
+}
+GOVERNED_EVENT_ROW = "Record event types (governed writes)"
+
+
+def check_governed(schemas: dict, registry_text: str) -> list[str]:
+    """enums.v2 must be enums.v1 plus exactly the registry's section 11 lists; record-event.v4 must be record-event.v3 plus exactly the section 11 event types."""
+    problems = []
+    if "enums.v2.json" not in schemas:
+        return ["enums.v2.json is missing"]
+    rows = parse_rows(registry_text)
+    v1, v2 = schemas["enums.v1.json"]["$defs"], schemas["enums.v2.json"]["$defs"]
+    for name, definition in v1.items():
+        if v2.get(name) != definition:
+            problems.append(f"enums.v2.json {name} differs from enums.v1.json (v2 carries every v1 list unchanged)")
+    added = sorted(set(v2) - set(v1))
+    if added != sorted(GOVERNED_ROWS.values()):
+        problems.append(f"enums.v2.json adds {added}, the registry's section 11 lists {sorted(GOVERNED_ROWS.values())}")
+    for prefix, name in GOVERNED_ROWS.items():
+        key = next((k for k in rows if k.startswith(prefix)), None)
+        if key is None:
+            problems.append(f"the registry has no section 11 row '{prefix}' for {name}")
+            continue
+        want, have = tokens(rows[key], "all"), schema_values(v2.get(name, {}))
+        if want != have:
+            problems.append(f"enums.v2.json {name}: registry {want} vs schema {have}")
+    event_key = next((k for k in rows if k.startswith(GOVERNED_EVENT_ROW)), None)
+    if event_key is None:
+        problems.append(f"the registry has no section 11 row '{GOVERNED_EVENT_ROW}'")
+    elif "record-event.v4.json" not in schemas:
+        problems.append("record-event.v4.json is missing")
+    else:
+        v3 = schemas["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
+        v4 = schemas["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
+        want = tokens(rows[event_key], "all")
+        if v4[: len(v3)] != v3 or v4[len(v3):] != want:
+            problems.append(f"record-event.v4.json RecordEventType: registry section 11 lists {sorted(set(want) - set(v4))} missing from the schema, "
+                            f"the schema lists {sorted(set(v4[len(v3):]) - set(want))} missing from the registry")
+        for name in ("GrantVoidReason",):
+            if schemas["record-event.v4.json"]["$defs"][name]["enum"] != schemas["record-event.v3.json"]["$defs"][name]["enum"]:
+                problems.append(f"record-event.v4.json {name} differs from v3")
+    return problems
+
+
 def check(schemas: dict, _registry) -> list[str]:
     text = REGISTRY.read_text(encoding="utf-8")
-    return check_lists(schemas["enums.v1.json"], text) + check_money(schemas, text) + check_record_event_types(schemas)
+    return check_lists(schemas["enums.v1.json"], text) + check_money(schemas, text) + check_record_event_types(schemas) + check_governed(schemas, text)

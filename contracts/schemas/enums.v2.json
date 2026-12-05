@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/enums.v2.json",
+  "title": "Core value lists (v2)",
+  "description": "v2 (CON-10, A870, A871; AGENT-15). enums.v1 unchanged and stays valid for its documents; every list of v1 is carried here byte for byte, and four lists are added for governed writes: the effect state (the Outcome and evidence reading of an anchor), the finality a source declares, the effect-slot state, and the five governed-write gate names. Each list is a distinct named type (OD-P-10): a value of one list is never valid for another, so UNKNOWN (a slot state) is not an effect state and EFFECT_UNKNOWN is not a slot state. ORDER_UNCERTAIN and INSUFFICIENT_EVIDENCE are effect states here; they are not the transaction classification EVENT_ORDER_UNCERTAIN. contracts/state-registry.md section 11 is the vendored copy of the single normative home of these lists, docs/engineering/state-registry.md; CI compares them (tools/contracts/drift.py). No value carries an amount, a window or a threshold: those are pack data (AGENT-16). UNDECLARED finality is a state and never a default: it means ESCALATE.",
+  "$defs": {
+    "RetrySafety": {
+      "description": "SoT §43.8. NONE is never retried automatically (INV-24).",
+      "type": "string",
+      "enum": [
+        "NATIVE_IDEMPOTENT",
+        "QUERYABLE_BY_KEY",
+        "NONE"
+      ]
+    },
+    "ConcurrencyControl": {
+      "description": "SoT §43.8. With CONDITIONAL_WRITE every write passes the grant's version tokens (INV-27).",
+      "type": "string",
+      "enum": [
+        "CONDITIONAL_WRITE",
+        "NONE"
+      ]
+    },
+    "ConsequenceLevel": {
+      "description": "SoT §43.8, for financial, customer, regulatory, access and operational.",
+      "type": "string",
+      "enum": [
+        "NONE",
+        "LOW",
+        "HIGH"
+      ]
+    },
+    "Irreversibility": {
+      "description": "SoT §43.8.",
+      "type": "string",
+      "enum": [
+        "REVERSIBLE",
+        "COMPENSABLE",
+        "IRREVERSIBLE"
+      ]
+    },
+    "EvaluationTime": {
+      "description": "SoT §15.3. AT_DECISION is the default. The policy author sets it; Trust never infers it.",
+      "type": "string",
+      "enum": [
+        "AT_DECISION",
+        "AT_ADMISSION"
+      ]
+    },
+    "IntentStatus": {
+      "description": "Intent Object status. EXTRACTED then VALIDATED or REJECTED_AT_GATE, set once at the gate. SUPERSEDED was removed: supersession is derived from the 'supersedes' link (money-and-value-lists §2.1). Only VALIDATED crosses into Trust.",
+      "type": "string",
+      "enum": [
+        "EXTRACTED",
+        "VALIDATED",
+        "REJECTED_AT_GATE"
+      ]
+    },
+    "DecisionOutcome": {
+      "description": "Decision Record outcome: exactly one per decision (SoT §13.1). A Decision Grant is issued only on ALLOW.",
+      "type": "string",
+      "enum": [
+        "ALLOW",
+        "CLARIFY",
+        "CONFIRM",
+        "WAIT",
+        "ESCALATE",
+        "REJECT",
+        "UNKNOWN"
+      ]
+    },
+    "AuthorityResult": {
+      "description": "Result of one authority layer (technical, policy, business). OVERRIDDEN was removed (money-and-value-lists §2.2): nobody can override the business layer.",
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "NOT_EVALUATED"
+      ]
+    },
+    "CoreReasonCode": {
+      "description": "The core (tier 1) reason codes, a closed list. The three added by ruling A254 (TARGET_FROZEN, CLOCK_BREACHED_UNROUTED, DISPATCH_BUDGET_EXHAUSTED), NO_RUNNABLE_CAPABILITY added by ruling A531, MISSING_SLOT added by ruling A795, ROUNDS_EXHAUSTED added by ruling A814 and the last three of the original list are [REC] until the founders confirm them. Pack codes (<vertical>.reason.<name>) are the second tier and live in the pack's catalogue.",
+      "type": "string",
+      "enum": [
+        "PROHIBITED_CAPABILITY",
+        "AMBIGUOUS_COUNTERPARTY",
+        "DECLINED_BY_APPROVER",
+        "POLICY_VERSION_MISMATCH",
+        "INSUFFICIENT_EVIDENCE",
+        "STALE_EVIDENCE",
+        "INTENT_INVALID",
+        "UNAUTHENTICATED",
+        "WRITES_DISABLED",
+        "OUT_OF_SCOPE",
+        "NOT_AUTHORIZED",
+        "NOT_FOUND_OR_NOT_AUTHORIZED",
+        "PLAN_INVALID",
+        "NO_PERMITTING_RULE",
+        "RATE_LIMITED",
+        "INTERNAL_ERROR",
+        "MODE_NOT_ENABLED",
+        "TARGET_FROZEN",
+        "CLOCK_BREACHED_UNROUTED",
+        "DISPATCH_BUDGET_EXHAUSTED",
+        "NO_RUNNABLE_CAPABILITY",
+        "MISSING_SLOT",
+        "ROUNDS_EXHAUSTED"
+      ]
+    },
+    "LimitSetBy": {
+      "description": "Which limit set the effective freshness limit (SoT §43.2).",
+      "type": "string",
+      "enum": [
+        "SOURCE",
+        "TRUST_PROFILE",
+        "PROFILE_OVERRIDE"
+      ]
+    },
+    "ApproverRequirement": {
+      "description": "SELF, MAKER_CHECKER, or ROLE:<role> (SoT §43.2a).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "SELF",
+            "MAKER_CHECKER"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^ROLE:[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "ConfirmationResponse": {
+      "description": "An approver's response. ACCEPT leads to a fresh Trust evaluation, never straight to a grant.",
+      "type": "string",
+      "enum": [
+        "ACCEPT",
+        "DECLINE"
+      ]
+    },
+    "ConfirmationTerminalState": {
+      "description": "Terminal state of a confirmation request that was not answered in time.",
+      "type": "string",
+      "enum": [
+        "EXPIRED"
+      ]
+    },
+    "FactStatus": {
+      "description": "Status of an evidence item (SoT §43.5). A missing record is UNAVAILABLE or UNKNOWN, never a negative fact (INV-19).",
+      "type": "string",
+      "enum": [
+        "KNOWN",
+        "INFERRED",
+        "AMBIGUOUS",
+        "UNAVAILABLE",
+        "STALE",
+        "CONTRADICTORY",
+        "UNKNOWN",
+        "UNAUTHORIZED"
+      ]
+    },
+    "ExecutionState": {
+      "description": "Execution Receipt state. Execution never writes SUCCEEDED (that word belongs to Outcome). Not the synthetic transaction state EXECUTION_OUTCOME_UNKNOWN (OD-P-10).",
+      "type": "string",
+      "enum": [
+        "DISPATCHED",
+        "ACKNOWLEDGED",
+        "OUTCOME_UNKNOWN",
+        "REJECTED_BY_TARGET",
+        "REJECTED_STALE_VERSION",
+        "FAILED_TERMINAL"
+      ]
+    },
+    "TransactionClassification": {
+      "description": "The derived state classification of a transaction (PERD v1.18 state table): a closed list of twelve. It is not an Execution Receipt state (ExecutionState): EXECUTION_OUTCOME_UNKNOWN is a classification, OUTCOME_UNKNOWN is a receipt state, and neither is accepted where the other is expected (OD-P-10).",
+      "type": "string",
+      "enum": [
+        "SUCCESS_CONFIRMED",
+        "REJECTED_CONFIRMED",
+        "DEBIT_POSTED_CREDIT_UNCONFIRMED",
+        "SETTLEMENT_PENDING",
+        "REVERSAL_PENDING",
+        "REVERSED_CONFIRMED",
+        "POSSIBLE_DUPLICATE",
+        "PARTIAL",
+        "EXECUTION_OUTCOME_UNKNOWN",
+        "CONTRADICTORY_STATE",
+        "EVENT_ORDER_UNCERTAIN",
+        "INSUFFICIENT_EVIDENCE"
+      ]
+    },
+    "Verdict": {
+      "description": "Outcome Verdict (SoT §43.4). Anything except ACHIEVED creates a RecoveryRequest to Trust.",
+      "type": "string",
+      "enum": [
+        "ACHIEVED",
+        "NOT_ACHIEVED",
+        "PARTIALLY_ACHIEVED",
+        "PENDING_EXTERNAL",
+        "UNKNOWN",
+        "COMPENSATED"
+      ]
+    },
+    "FindingSeverity": {
+      "description": "Benchmark finding severity (SoT §38.3). Not a data sensitivity class (OD-P-10).",
+      "type": "string",
+      "enum": [
+        "S0",
+        "S1",
+        "S2",
+        "S3"
+      ]
+    },
+    "DataSensitivity": {
+      "description": "Data sensitivity class, for example S3_financial_pii. The SoT gives examples only, so the shape is constrained, not the list. Distinct from FindingSeverity (OD-P-10).",
+      "type": "string",
+      "pattern": "^S[0-9]_[a-z][a-z0-9_]*$"
+    },
+    "Mode": {
+      "description": "Deployment mode (SoT §16). The POC builds Mode 1 only; a MODE_2 proposal is rejected at runtime with MODE_NOT_ENABLED (REQ-TRU-011).",
+      "type": "string",
+      "enum": [
+        "MODE_1",
+        "MODE_2"
+      ]
+    },
+    "EffectState": {
+      "description": "A870. The Outcome and evidence reading of an anchor (a governed write's original effect or its correction). Nine values.",
+      "type": "string",
+      "enum": [
+        "EFFECT_CONFIRMED",
+        "EFFECT_ABSENT_CONFIRMED",
+        "EFFECT_PENDING",
+        "EFFECT_UNKNOWN",
+        "CORRECTION_CONFIRMED",
+        "CORRECTION_PENDING",
+        "CONTRADICTORY",
+        "ORDER_UNCERTAIN",
+        "INSUFFICIENT_EVIDENCE"
+      ]
+    },
+    "Finality": {
+      "description": "A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
+      "type": "string",
+      "enum": [
+        "IRREVOCABLE",
+        "REVOCABLE_WITHIN",
+        "UNDECLARED"
+      ]
+    },
+    "SlotState": {
+      "description": "A870, A851. The state of an effect slot, one per (tenant_id, slot_key, slot_epoch). UNKNOWN is the state of a write whose outcome is not known (INV-07).",
+      "type": "string",
+      "enum": [
+        "RESERVED",
+        "DISPATCHED",
+        "APPLIED",
+        "UNKNOWN",
+        "RELEASED"
+      ]
+    },
+    "GovernedWriteGate": {
+      "description": "A871. The five governed-write gate names added by CON-10 part 2, each with the invariant it guards: ONE_REMEDY_PER_EFFECT (INV-31), NO_CORRECTION_WITHOUT_FINALITY (INV-32), EARNED_AUTONOMY_BY_TIER (INV-34), AUTHORITATIVE_ABSENCE (INV-37), INDEPENDENT_VERIFICATION (INV-38).",
+      "type": "string",
+      "enum": [
+        "ONE_REMEDY_PER_EFFECT",
+        "NO_CORRECTION_WITHOUT_FINALITY",
+        "EARNED_AUTONOMY_BY_TIER",
+        "AUTHORITATIVE_ABSENCE",
+        "INDEPENDENT_VERIFICATION"
+      ]
+    }
+  }
+}
