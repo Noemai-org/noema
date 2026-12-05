@@ -51,6 +51,11 @@ BEGIN
      OR doc #>> '{eligibility,evidence_set_hash}' IS DISTINCT FROM req.evidence_set_hash THEN
     RAISE EXCEPTION 'approval_packet: the packet disagrees with the values its request is bound to' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
+  -- the deadline is a signed member and must be there, a string of the contract's Timestamp form (RFC 3339, UTC, Z): a comparison with a missing member is NULL, which would pass
+  IF jsonb_typeof(doc -> 'expires_at') IS DISTINCT FROM 'string'
+     OR doc ->> 'expires_at' !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$' THEN
+    RAISE EXCEPTION 'approval_packet: the packet has no valid expires_at' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
   IF (doc ->> 'expires_at')::timestamptz > req.expires_at THEN
     RAISE EXCEPTION 'approval_packet: the packet shows a later deadline than its request' USING ERRCODE = 'integrity_constraint_violation';
   END IF;

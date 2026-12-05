@@ -45,3 +45,11 @@
 - Open questions (Founders): derivation arithmetic; whether the packet is required for every CONFIRM.
 - Files to read first: `migrations/0053_approval_packet.sql`, `trust/approvalpacket/README.md`.
 - Do not touch: `0032_confirmation_request_answer.sql` (merged migrations are never edited).
+
+# Session 2026-12-05 21:00 WAT · CON-12 slice 3 (SR finding: expires_at skipped by a NULL comparison)
+
+## Session summary
+- What changed (PR noema#1201): red `f165cae7` (`TestAPacketWithoutAValidDeadlineIsRefused`: a number, then a missing member, null, empty, malformed and zone-less string were not refused as integrity violations); the green makes the 0053 trigger require `expires_at` to be a JSON string of the contract's Timestamp form before the later-deadline comparison.
+- Why: a comparison with a missing member is NULL, so a packet without a deadline passed the check that no packet shows a later deadline than its request (INV-25).
+- Risks, and how they are contained: 0053 is unmerged, so it is edited in place; the request's own `expires_at` was already NOT NULL (0032).
+- Tests added: REQ-TRU-015, INV-25. Debt: none. Conflicts raised: none.
