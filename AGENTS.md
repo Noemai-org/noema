@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit f7918533ff35ed1bde5ceebcaef3cd5edb685292. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit a8ec28b5cd9c2684a9007bb658ee650059c88c51. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -10,7 +10,7 @@ This file adds no product rules. It adds the working practice for applying the [
 
 - **Noema:** models understand; Noema makes understanding safe to act on, makes the action happen correctly, and proves the outcome (SoT §0.1, item 4).
 - **What we are building now:** the POC, one narrow, hostile workflow. Noema is not its POC (SoT §0.1, item 1).
-- **Dates:** build from Mon 19 Oct to Sat 12 Dec 2026, with the demo on Sat 12 Dec at 14:00 (re-baselined by DEC-2026-11-03-demo-date-and-no-scope-cut). If the time box and the safety gates conflict, the gates win and the date moves (SoT §40.2).
+- **Dates:** build from Mon 19 Oct to Tue 15 Dec 2026, with the demo on Tue 15 Dec at 14:00 (re-baselined by DEC-2026-11-03-demo-date-and-no-scope-cut and again by DEC-2026-12-04-founder-wedge-governed-writes, ruling A860). The code freeze is Thu 10 Dec at 23:59. If the time box and the safety gates conflict, the gates win and the date moves (SoT §40.2).
 - **The three documents, in order:** the SoT, then the PERD, then the plan. Code comes last.
 - **The one rule:** when in doubt, take the safer reading, write the ambiguity down, and ask (AGENT-20). Never invent.
 
@@ -115,7 +115,7 @@ Each line points to its source. Read the source; do not rely on this summary.
 - No model in Trust, Execution or the Outcome verdict (INV-01). Model output is untrusted data and crosses only the schema gate (INV-02, BD-11, AGENT-09).
 - Identity comes only from the authenticated session (INV-12, AGENT-10).
 - No write without a valid, unspent, revalidated grant (INV-03, INV-17). No retry without a new grant (AGENT-08). A timeout, a 5xx or silence is `OUTCOME_UNKNOWN` (INV-07, AGENT-07). An HTTP 200 is not an outcome (AGENT-21, INV-04).
-- No money movement. Prohibited capabilities have no adapter and no callable path (BD-08, INV-05, REQ-CAP-002).
+- No new money moves. The only monetary writes are the bounded corrections of the enterprise's own effects that BD-08 allows, each through a qualified connector. Every other capability is prohibited: it has no adapter and no callable path (BD-08, INV-05, REQ-CAP-002). Resend is prohibited.
 - Postgres is the only authoritative store. Temporal is never authoritative, and workflow code does no I/O (INV-30).
 - The Record comes first: if the append fails, nothing is dispatched (PERD §32.4, EC-E16).
 - No industry or country terms in core (INV-14, AGENT-04). Packs are loaded as data, never imported as code (SoT §51).
@@ -449,6 +449,7 @@ Stop, write down what you found, and ask, when:
 - it would touch a threshold, TTL, budget or provider default;
 - it needs a Tushe behaviour that has not been shown;
 - it needs held-out or oracle access;
+- a write would go through a connector with no qualification record, or one whose tier is below the capability's minimum (a connector is never trusted on its own description);
 - a test can pass only by weakening it;
 - a safety gate, invariant or must-be-zero metric fails;
 - a secret or real personal data appears;

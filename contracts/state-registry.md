@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit f7918533ff35ed1bde5ceebcaef3cd5edb685292. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit a8ec28b5cd9c2684a9007bb658ee650059c88c51. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # State registry
 
@@ -46,6 +46,8 @@ External facts carry a source marker such as [S4] (Appendix C). The non-canonica
 | Policy rule template · `evaluation_time` | `AT_DECISION` (default), `AT_ADMISSION` | Complete | §15.3 | Set by the policy author; Trust never infers it and never decides that one version is stricter than another (INV-09). |
 | Confirmation request · `approver_requirement` | `SELF`, `ROLE:<role>`, `MAKER_CHECKER` | Complete | §43.2a | A `CONFIRM` never authorises anything by itself (INV-25). |
 | Confirmation event response | `ACCEPT`, `DECLINE` | Complete | §43.2a | `ACCEPT` leads to a fresh Trust evaluation; a grant follows only if the binding hash still matches and the result is `ALLOW`. `DECLINE` closes the decision as `REJECT` with `DECLINED_BY_APPROVER`. |
+| Delegation · `actor_kind` | `HUMAN`, `SERVICE`, `AGENT` | Complete (normative) | OD-P-151 (A828.3) | Optional member in the Record payloads of a decision, a grant, a confirmation and a kill switch event, on `decision-record`, `decision-grant`, `confirmation-event` and the sealed `principal` of the Intent Object. Absent means unspecified and is never read as `HUMAN`. Nothing sets it before Mode 2 (POC-FR-16). **Provisional until both Founders approve the contract pass (CON-09).** |
+| Delegation · `assurance` | `UNSPECIFIED`, `SESSION`, `STEP_UP` | Complete (normative) | OD-P-151 (A828.1) | Optional member on the same carriers; a closed enum, not an object. Set only by the approval-evidence verification of N2 (TRU-15). **Provisional until both Founders approve the contract pass (CON-09).** |
 | Confirmation request · terminal state on expiry | `EXPIRED` | Single value | §43.2a | No grant can be issued from an expired request. |
 
 Legacy note: the READY / WAITING / BLOCKED / CLARIFICATION_REQUIRED trust state machine in the archive is **superseded** by this table.
