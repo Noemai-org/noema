@@ -11,5 +11,7 @@
   "fractional_window.json": "type",
   "unknown_missing_guarantee.json": "enum",
   "unknown_member.json": "additionalProperties",
-  "major_one.json": "pattern"
+  "major_one.json": "pattern",
+  "tier_b_with_unknown_finality.json": "enum",
+  "tier_b_without_authoritative_absence.json": "enum"
 }

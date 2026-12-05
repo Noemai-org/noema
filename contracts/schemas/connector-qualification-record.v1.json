@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/connector-qualification-record.v1.json",
   "title": "Connector command qualification record (v1)",
-  "description": "CON-11, REQ-OPS-006; INV-34, INV-37. A dated, signed record that places one connector command in tier A (autonomous), B (approve each write) or C (hand-off with independent verification), with the absence conditions it was qualified under. A record that is stale (`valid_until` passed) or missing lowers the command to the next tier, and a tier is never raised by a request; the runtime verifies the signature at registry load. Tier A needs no missing guarantee and a status read that is read-your-writes consistent or has a declared lag bound; `missing_guarantees` is what an enterprise reads to see which guarantee is missing for which command. This is a different contract from `qualification-record.v1.json` (the model qualification record, UND-13), which is not edited (AGENT-15); the name is the Architect's (A864). SYNTHETIC examples only.",
+  "description": "CON-11, REQ-OPS-006; INV-34, INV-37. A dated, signed record that places one connector command in tier A (autonomous), B (approve each write) or C (hand-off with independent verification), with the absence conditions it was qualified under. A record that is stale (`valid_until` passed) or missing leaves the command at tier C until it is re-qualified (A884), and a tier is never raised by a request; the runtime verifies the signature at registry load. Tiers (A884, plan revision 3 §4.5): A is no missing guarantee and a status read that is read-your-writes consistent or has a declared lag bound; B is `missing_guarantees` within {NO_PER_ORIGINAL_RULE, UNFENCED_OTHER_WRITERS}; C is anything else. NO_AUTHORITATIVE_ABSENCE (the target can answer `absent` falsely) forces C; `missing_guarantees` is what an enterprise reads to see which guarantee is missing for which command. This is a different contract from `qualification-record.v1.json` (the model qualification record, UND-13), which is not edited (AGENT-15); the name is the Architect's (A864). SYNTHETIC examples only.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -79,7 +79,7 @@
     },
     "missing_guarantees": {
       "type": "array",
-      "maxItems": 8,
+      "maxItems": 9,
       "uniqueItems": true,
       "items": {
         "enum": [
@@ -90,7 +90,8 @@
           "NO_PER_ORIGINAL_RULE",
           "UNFENCED_OTHER_WRITERS",
           "FINALITY_UNKNOWN",
-          "NO_INDEPENDENT_VERIFICATION"
+          "NO_INDEPENDENT_VERIFICATION",
+          "NO_AUTHORITATIVE_ABSENCE"
         ]
       }
     },
@@ -148,6 +149,30 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tier": {
+            "const": "B"
+          }
+        },
+        "required": [
+          "tier"
+        ]
+      },
+      "then": {
+        "properties": {
+          "missing_guarantees": {
+            "items": {
+              "enum": [
+                "NO_PER_ORIGINAL_RULE",
+                "UNFENCED_OTHER_WRITERS"
+              ]
+            }
           }
         }
       }

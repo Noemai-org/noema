@@ -78,8 +78,7 @@ class Contracts(unittest.TestCase):
         self.assertEqual(errors(record, "connector-qualification-record.v1"), [])
         for change in ({"missing_guarantees": ["FINALITY_UNKNOWN"]}, {"absence_conditions": {**record["absence_conditions"], "read_your_writes": False, "lag_bound_seconds": None}}):
             self.assertTrue(errors({**record, **change}, "connector-qualification-record.v1"), change)
-        for tier in ("B", "C"):
-            self.assertEqual(errors({**record, "tier": tier, "missing_guarantees": ["FINALITY_UNKNOWN"]}, "connector-qualification-record.v1"), [], tier)
+        self.assertEqual(errors({**record, "tier": "C", "missing_guarantees": ["FINALITY_UNKNOWN"]}, "connector-qualification-record.v1"), [])
 
     def test_silence_is_a_transport_class_and_stays_an_unknown_outcome(self):
         doc = load("action-connector", "apply_transport_unknown")
@@ -93,6 +92,48 @@ class Contracts(unittest.TestCase):
         for bad in ({"consistency": "EVENTUAL"}, {"consistency": "EVENTUAL", "lag_bound_seconds": None}, {"consistency": "EVENTUAL", "lag_bound_seconds": 0},
                     {"consistency": "READ_YOUR_WRITES", "lag_bound_seconds": 60}, {"consistency": "SOMETIMES"}, {}):
             self.assertTrue(errors({**doc, "status_read": bad}, "action-connector.v1"), bad)
+
+    def test_find_effect_and_apply_name_the_subject(self):
+        for name in ("FindEffectRequest", "ApplyRequest"):
+            self.assertIn("subject_ref", SCHEMAS["action-connector.v1.json"]["$defs"][name]["required"], name)
+        for stem in ("find_effect_request", "apply_request"):
+            doc = load("action-connector", stem)
+            del doc["subject_ref"]
+            self.assertTrue(errors(doc, "action-connector.v1"), stem)
+
+    def test_tier_b_may_miss_only_the_two_guarantees_the_ruling_names(self):
+        record = {**load("connector-qualification-record", "tier_a"), "tier": "B"}
+        allowed = ["NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"]
+        for ok in ([], allowed[:1], allowed[1:], allowed):
+            self.assertEqual(errors({**record, "missing_guarantees": ok}, "connector-qualification-record.v1"), [], ok)
+        every = SCHEMAS["connector-qualification-record.v1.json"]["properties"]["missing_guarantees"]["items"]["enum"]
+        self.assertIn("NO_AUTHORITATIVE_ABSENCE", every)
+        for other in sorted(set(every) - set(allowed)):
+            self.assertTrue(errors({**record, "missing_guarantees": [other]}, "connector-qualification-record.v1"), other)
+            self.assertEqual(errors({**record, "tier": "C", "missing_guarantees": [other]}, "connector-qualification-record.v1"), [], other)
+        self.assertEqual(errors({**record, "tier": "C", "missing_guarantees": every}, "connector-qualification-record.v1"), [])
+
+    def test_a_connector_record_example_is_version_one(self):
+        for path in (FIXTURES / "valid" / "connector-qualification-record").glob("*.json"):
+            self.assertTrue(json.loads(path.read_text(encoding="utf-8"))["schema_version"].startswith("1."), path.name)
+
+    def test_no_mapping_can_change_how_a_failed_apply_is_classified(self):
+        mapping = load("connector-mapping", "minimal")
+        for status in (408, 500, 501, 502, 503, 504, 599):
+            for result in ("APPLIED", "DUPLICATE", "VERSION_CONFLICT", "REFUSED", "TRANSPORT_UNKNOWN"):
+                doc = json.loads(json.dumps(mapping))
+                doc["operations"]["apply"]["status_map"] = [{"status": status, "result": result}]
+                self.assertEqual(not errors(doc, "connector-mapping.v1"), result == "TRANSPORT_UNKNOWN", f"{status} {result}")
+
+    def test_a_mapping_path_is_a_relative_template(self):
+        mapping = load("connector-mapping", "minimal")
+        for operation in ("read_state", "find_effect", "apply"):
+            for path, ok in (("/", True), ("/v1/a.b/{subject_id}", True), ("/v1/items/{subject_id}/", True), ("/v1.0/x_y-z", True),
+                             ("//host/x", False), ("/a//b", False), ("/a/..", False), ("/a/../b", False), ("/..", False), ("/a/./b", False), ("/a..b", False),
+                             ("/a@host", False), ("https://host/x", False), ("/x:80", False), ("/%2e%2e", False), ("/a%2Eb", False), ("a/b", False), ("/a?q=1", False), ("/a#f", False), ("/" + "a" * 201, False)):
+                doc = json.loads(json.dumps(mapping))
+                doc["operations"][operation]["path_template"] = path
+                self.assertEqual(not errors(doc, "connector-mapping.v1"), ok, f"{operation} {path}")
 
 
 if __name__ == "__main__":

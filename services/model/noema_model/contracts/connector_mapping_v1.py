@@ -249,7 +249,7 @@ class ConnectorMappingV1Apply(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     method: ConnectorMappingV1ApplyMethod
-    path_template: Annotated[str, StringConstraints(pattern='\\A/[A-Za-z0-9_./{}-]{0,200}\\Z')]
+    path_template: Annotated[str, StringConstraints(pattern='\\A/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?\\Z', max_length=201)]
     headers: Annotated[list[ConnectorMappingV1ApplyHeadersItem], Field(max_length=8)]
     request_fields: Annotated[list[ConnectorMappingV1ApplyRequestFieldsItem], Field(max_length=32)]
     status_map: Annotated[list[ConnectorMappingV1ApplyStatusMapItem], Field(min_length=1, max_length=16)]
@@ -261,7 +261,7 @@ class ConnectorMappingV1FindEffect(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     method: ConnectorMappingV1FindEffectMethod
-    path_template: Annotated[str, StringConstraints(pattern='\\A/[A-Za-z0-9_./{}-]{0,200}\\Z')]
+    path_template: Annotated[str, StringConstraints(pattern='\\A/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?\\Z', max_length=201)]
     headers: Annotated[list[ConnectorMappingV1FindEffectHeadersItem], Field(max_length=8)]
     request_fields: Annotated[list[ConnectorMappingV1FindEffectRequestFieldsItem], Field(max_length=32)]
     status_map: Annotated[list[ConnectorMappingV1FindEffectStatusMapItem], Field(min_length=1, max_length=16)]
@@ -273,7 +273,7 @@ class ConnectorMappingV1ReadState(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     method: ConnectorMappingV1ReadStateMethod
-    path_template: Annotated[str, StringConstraints(pattern='\\A/[A-Za-z0-9_./{}-]{0,200}\\Z')]
+    path_template: Annotated[str, StringConstraints(pattern='\\A/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?\\Z', max_length=201)]
     headers: Annotated[list[ConnectorMappingV1ReadStateHeadersItem], Field(max_length=8)]
     request_fields: Annotated[list[ConnectorMappingV1ReadStateRequestFieldsItem], Field(max_length=32)]
     status_map: Annotated[list[ConnectorMappingV1ReadStateStatusMapItem], Field(min_length=1, max_length=16)]

@@ -3,5 +3,6 @@
   "operation": "find_effect",
   "kind": "request",
   "tenant_id": "ten_aa",
+  "subject_ref": "fin.transaction:TX88213",
   "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
