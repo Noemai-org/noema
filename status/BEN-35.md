@@ -13,3 +13,7 @@
 - Exact next step: map the N13 cases of noema#1155 onto rows, then write the UNKNOWN_ABSENCE and RACE cases.
 - Open questions (Architect): the expected result of the 13 unstated rows; the five gate names (CON-10 part 2).
 - Do not touch: the closed case and gate enums without CON-10.
+
+# Session 2026-12-05 · BEN-35 · A897
+
+- The 13 open rows now carry A897's expected results (the open question above is closed).
