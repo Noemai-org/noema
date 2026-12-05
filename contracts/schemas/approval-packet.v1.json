@@ -156,10 +156,10 @@
           "type": "object",
           "properties": {
             "actor_kind": {
-              "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ActorKind"
+              "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
             },
             "delegation_id": {
-              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DelegationId"
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
             }
           },
           "required": [

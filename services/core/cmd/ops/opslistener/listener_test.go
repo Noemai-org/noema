@@ -83,7 +83,7 @@ func newWorld(t *testing.T) *world {
 	w.cfg = opslistener.Config{
 		ServerCertFile: writeFile(t, dir, "server.crt", sc), ServerKeyFile: writeFile(t, dir, "server.key", sk), ClientCAFile: writeFile(t, dir, "operator-ca.crt", w.opCA.pem),
 		ReadFile: read, ReadSecret: read, Clock: fixedClock(), Switch: w.sw, CorrelationIDs: func() (string, error) { return corrID, nil }, HeaderTimeout: 5 * time.Second,
-		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, WriteTimeout: 5 * time.Second, MaxCertValidity: 24 * time.Hour,
+		ReadTimeout: 5 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192, WriteTimeout: 5 * time.Second, MaxCertValidity: 24 * time.Hour, Freezes: &fakeFreezes{},
 	}
 	w.srvPool = x509.NewCertPool()
 	w.srvPool.AddCert(w.srvCA.cert)
@@ -421,6 +421,7 @@ func TestNewRefusesAnIncompleteOrBadConfiguration(t *testing.T) { // AGENT-16, R
 		"no read timeout":                     {func(c *opslistener.Config) { c.ReadTimeout = 0 }, "ReadTimeout"},
 		"no idle timeout":                     {func(c *opslistener.Config) { c.IdleTimeout = 0 }, "IdleTimeout"},
 		"no header size bound":                {func(c *opslistener.Config) { c.MaxHeaderBytes = 0 }, "MaxHeaderBytes"},
+		"no freeze resolver":                  {func(c *opslistener.Config) { c.Freezes = nil }, "Freezes"},
 		"no write timeout":                    {func(c *opslistener.Config) { c.WriteTimeout = 0 }, "WriteTimeout"},
 		"no maximum certificate validity":     {func(c *opslistener.Config) { c.MaxCertValidity = 0 }, "MaxCertValidity"},
 	} {
@@ -607,5 +608,90 @@ func TestACertificateValidForLongerThanTheMaximumIsRefused(t *testing.T) { // IN
 				t.Fatalf("status %d, err %v; want %d", code, err, c.want)
 			}
 		})
+	}
+}
+
+type freezeCall struct {
+	tenant, corr, freeze, decision string
+	caller                         controlplane.Caller
+}
+
+type fakeFreezes struct {
+	mu    sync.Mutex
+	calls []freezeCall
+	err   error
+}
+
+func (f *fakeFreezes) Resolve(_ context.Context, tenant, corr, freeze, decision string, c controlplane.Caller) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, freezeCall{tenant, corr, freeze, decision, c})
+	return f.err
+}
+
+const freezePath = "/v1/ops/tenants/ten_ABC/freezes/recev_1001/resolve"
+
+// A799, A802 (REQ-RES-002; INV-12, INV-20): the route resolves a freeze for the verified certificate's name; the body names only the decision, never a person or a role.
+func TestTheFreezeRouteResolvesForTheCertificateNameAndTheDecisionInTheBody(t *testing.T) {
+	w := newWorld(t)
+	fr := &fakeFreezes{}
+	w.cfg.Freezes = fr
+	w.start()
+	code, body, err := w.do(w.client(w.operator), http.MethodPost, freezePath, `{"decision_id":"dec_A1"}`)
+	if err != nil || code != http.StatusOK {
+		t.Fatalf("status %d, %q, err %v; want 200", code, body, err)
+	}
+	if len(fr.calls) != 1 || fr.calls[0].freeze != "recev_1001" || fr.calls[0].decision != "dec_A1" || fr.calls[0].tenant != "ten_ABC" ||
+		fr.calls[0].caller != (controlplane.Caller{Role: controlplane.RoleAdmin, PrincipalID: operator}) || fr.calls[0].corr == "" {
+		t.Fatalf("calls %+v", fr.calls)
+	}
+}
+
+func TestTheFreezeRouteRefusesWhatIsNotExactlyOneDecisionID(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{
+		"no body": {"", http.StatusBadRequest}, "a person in the body": {`{"decision_id":"dec_A1","principal":"usr_x"}`, http.StatusBadRequest}, "a bad id": {`{"decision_id":"x y"}`, http.StatusBadRequest},
+		"not json": {`dec_A1`, http.StatusBadRequest}, "a huge body": {`{"decision_id":"` + strings.Repeat("a", 5000) + `"}`, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			fr := &fakeFreezes{}
+			w.cfg.Freezes = fr
+			w.start()
+			code, _, err := w.do(w.client(w.operator), http.MethodPost, freezePath, c.body)
+			if err != nil || code != c.want || len(fr.calls) != 0 {
+				t.Fatalf("status %d, calls %d, err %v; want %d and no call", code, len(fr.calls), err, c.want)
+			}
+		})
+	}
+}
+
+func TestTheFreezeRouteMapsTheResolversAnswers(t *testing.T) {
+	for name, c := range map[string]struct {
+		err  error
+		want int
+	}{"not found": {opslistener.ErrFreezeNotFound, http.StatusNotFound}, "refused": {opslistener.ErrFreezeRefused, http.StatusConflict}, "other": {errors.New("db"), http.StatusInternalServerError}} {
+		w := newWorld(t)
+		w.cfg.Freezes = &fakeFreezes{err: c.err}
+		w.start()
+		if code, body, err := w.do(w.client(w.operator), http.MethodPost, freezePath, `{"decision_id":"dec_A1"}`); err != nil || code != c.want || strings.Contains(body, "db") {
+			t.Errorf("%s: status %d, %q, err %v; want %d", name, code, body, err, c.want)
+		}
+	}
+}
+
+func TestTheFreezeRouteNeedsAVerifiedCertificate(t *testing.T) {
+	w := newWorld(t)
+	fr := &fakeFreezes{}
+	w.cfg.Freezes = fr
+	w.start()
+	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: w.srvPool, Time: func() time.Time { return synthNow }}}}
+	if code, _, err := w.do(c, http.MethodPost, freezePath, `{"decision_id":"dec_A1"}`); err == nil && code == http.StatusOK {
+		t.Fatal("a request with no certificate was served")
+	}
+	if len(fr.calls) != 0 {
+		t.Fatal("the resolver was called without a certificate")
 	}
 }

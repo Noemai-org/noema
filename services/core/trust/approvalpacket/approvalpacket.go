@@ -223,10 +223,10 @@ func delegation(d *Delegation) (*contracts.ApprovalPacketV1SafetyDelegation, err
 	if d == nil {
 		return nil, nil
 	}
-	var kind contracts.EnumsV1ActorKind
-	switch contracts.EnumsV1ActorKind(d.ActorKind) {
-	case contracts.EnumsV1ActorKindHUMAN, contracts.EnumsV1ActorKindSERVICE, contracts.EnumsV1ActorKindAGENT:
-		kind = contracts.EnumsV1ActorKind(d.ActorKind)
+	var kind contracts.EnumsV2ActorKind
+	switch contracts.EnumsV2ActorKind(d.ActorKind) {
+	case contracts.EnumsV2ActorKindHUMAN, contracts.EnumsV2ActorKindSERVICE, contracts.EnumsV2ActorKindAGENT:
+		kind = contracts.EnumsV2ActorKind(d.ActorKind)
 	default:
 		return nil, fmt.Errorf("%w: safety.delegation.actor_kind", ErrInvalid)
 	}
@@ -235,7 +235,7 @@ func delegation(d *Delegation) (*contracts.ApprovalPacketV1SafetyDelegation, err
 		if !reDelegation.MatchString(d.DelegationID) {
 			return nil, fmt.Errorf("%w: safety.delegation.delegation_id", ErrInvalid)
 		}
-		id := contracts.CommonV1DelegationId(d.DelegationID)
+		id := contracts.CommonV2DelegationId(d.DelegationID)
 		out.DelegationId = &id
 	}
 	return out, nil

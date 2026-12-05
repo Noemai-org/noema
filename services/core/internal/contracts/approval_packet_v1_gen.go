@@ -189,8 +189,8 @@ func (e *ApprovalPacketV1SafetyConnectorTier) UnmarshalJSON(b []byte) error {
 // ApprovalPacketV1SafetyDelegation is generated from approval-packet.v1.json#/properties/safety/properties/delegation.
 // Present when the requesting actor was not a person acting alone (N3).
 type ApprovalPacketV1SafetyDelegation struct {
-	ActorKind    EnumsV1ActorKind      `json:"actor_kind"`
-	DelegationId *CommonV1DelegationId `json:"delegation_id,omitempty"`
+	ActorKind    EnumsV2ActorKind      `json:"actor_kind"`
+	DelegationId *CommonV2DelegationId `json:"delegation_id,omitempty"`
 }
 
 var ApprovalPacketV1SafetyDelegationShape = objectShape{name: "ApprovalPacketV1SafetyDelegation", props: map[string]bool{"actor_kind": true, "delegation_id": true}, required: []string{"actor_kind"}, nonNull: map[string]bool{"actor_kind": true, "delegation_id": true}, closed: true}

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "REMEDY_SLOT_TAKEN",
+    "message": "Another correction already holds this item.",
+    "retryable": true,
+    "correlation_id": "corr_4c21f9"
+  }
+}
