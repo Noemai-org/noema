@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.oracle_client.counters import CounterUnavailable
-from benchmark.oracle_client.proxy_log import READ_ONLY, ProxyRouteLog
+from benchmark.oracle_client.proxy_log import READ_ONLY, WRITES, ProxyRouteLog
 
 Json = dict[str, Any]
 CONFIG = Path(__file__).resolve().parents[1] / "hostility_proxy" / "config"
@@ -19,7 +19,7 @@ ROUTES = [r for t in TABLES for r in json.loads(t.read_text())["routes"]]
 
 def unclassified(tables: list[Json]) -> set[tuple[str, str]]:
     """Operations of the given route tables that READ_ONLY does not classify."""
-    return {(r["target"], r["operation"]) for t in tables for r in t["routes"]} - set(READ_ONLY)
+    return {(r["target"], r["operation"]) for t in tables for r in t["routes"]} - set(READ_ONLY) - set(WRITES)
 
 
 def entry(seq: int, target: str = "mock-ledger", operation: str = "get_transaction", *, forwarded: bool = True, outcome: str = "answered", method: str = "GET") -> Json:
@@ -86,6 +86,11 @@ class Counter(unittest.TestCase):
     def test_a_write_whose_answer_was_dropped_still_counts_because_it_was_forwarded(self) -> None:
         mark = self.counter.mark()
         _Proxy.entries = [entry(1, "mock-ledger", "create_payout", outcome="dropped", method="POST")]
+        self.assertEqual(1, self.counter.since(mark))
+
+    def test_a_write_the_upstream_never_answered_counts_because_it_may_have_arrived(self) -> None:
+        mark = self.counter.mark()
+        _Proxy.entries = [entry(1, "mock-ledger", "apply", forwarded=False, method="POST") | {"upstream_unanswered": True}]
         self.assertEqual(1, self.counter.since(mark))
 
     def test_a_log_that_lost_entries_is_unavailable_not_zero(self) -> None:
@@ -224,7 +229,15 @@ class Classification(unittest.TestCase):
 
     def test_every_route_in_the_proxy_table_is_classified_and_every_classified_route_exists(self) -> None:
         table = {(r["target"], r["operation"]) for r in ROUTES}
-        self.assertEqual(table, set(READ_ONLY))
+        self.assertEqual(table, set(READ_ONLY) | set(WRITES))
+        self.assertEqual(set(), set(READ_ONLY) & set(WRITES))
+
+    def test_a_write_is_every_route_that_is_not_a_get_and_declares_its_class(self) -> None:
+        # ENV-21: the classification comes from the targets' own route tables (the mocks' POST /v1/apply) and the Fineract adapter's requests.
+        declared = {(r["target"], r["operation"]) for r in ROUTES if r.get("class") == "write"}
+        self.assertEqual(declared, set(WRITES))
+        self.assertIn(("mock-ledger", "apply"), declared)
+        self.assertTrue(all(r["method"] != "GET" for r in ROUTES if r.get("class") == "write"))
 
     def test_every_route_table_is_checked_not_only_routes_json(self) -> None:
         # Voice on 43fe5f6 (F1): the stand-in's own table (routes.standin.json, noema#207) would have had two read routes counted as monetary calls. The guard reads every routes*.json.

@@ -95,8 +95,8 @@ func TestEveryVellumTargetIsReachedThroughItsPrefixWhichIsNotForwarded(t *testin
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/vellum/ledger/truth/v1/state"}, {"GET", "/vellum/switch/truth/v1/state"}, {"POST", "/vellum/switch/control/v1/events"}, {"POST", "/vellum/destination/control/v1/clock"},
 		{"POST", "/vellum/switch/v1/apply"},
-		// No write is forwarded until the oracle's request log can classify one (CONFLICT block on noema#1211).
-		{"POST", "/vellum/ledger/v1/apply"}, {"POST", "/vellum/fineract/v1/savingsaccounts/12/transactions?command=deposit"}, {"PUT", "/vellum/fineract/v1/clients/5"}, {"GET", "/v1/records/x.account:1"}, {"POST", "/vellum/fineract/v1/roles"}, {"POST", "/vellum/fineract/v1/users"},
+		// The write routes and the commands that are never forwarded are in vellum_writes_test.go.
+		{"GET", "/v1/records/x.account:1"}, {"POST", "/vellum/fineract/v1/roles"}, {"POST", "/vellum/fineract/v1/users"},
 	} {
 		if got := send(c.method, c.path); got == http.StatusOK {
 			t.Errorf("%s %s was forwarded", c.method, c.path)
