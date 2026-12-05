@@ -47,9 +47,11 @@ class FakeFineract:
         self.refuse_second_undo = refuse_second_undo
         self.forbid = forbid or {}
         self.role_permissions: dict[str, list[str]] = {}
+        self.extra_grants: list[str] = []  # permissions the server holds beyond what was asked
         self._role_names: dict[str, str] = {}
         self.lock = threading.Lock()
         self.requests: list[tuple[str, str, dict]] = []
+        self.keyed: list[tuple[str, bytes]] = []  # (Idempotency-Key, the request body as sent)
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -66,7 +68,10 @@ class FakeFineract:
 
             def _body(self) -> dict:
                 n = int(self.headers.get("Content-Length") or 0)
-                return json.loads(self.rfile.read(n) or b"{}")
+                raw = self.rfile.read(n)
+                if self.headers.get("Idempotency-Key"):
+                    outer.keyed.append((self.headers["Idempotency-Key"], raw))
+                return json.loads(raw or b"{}")
 
             def do_GET(self) -> None:  # noqa: N802
                 outer.requests.append(("GET", self.path, dict(self.headers)))
@@ -81,6 +86,9 @@ class FakeFineract:
                         if t.get("externalId") == parts[4]:
                             return self._send(200, t)
                     return self._send(404, {"developerMessage": "not found"})
+                if len(parts) == 3 and parts[0] == "roles" and parts[2] == "permissions":
+                    granted = outer.role_permissions.get(outer._role_names.get(parts[1], ""), [])
+                    return self._send(200, {"permissionUsageData": [{"code": c, "selected": True} for c in granted + outer.extra_grants] + [{"code": "ALL_FUNCTIONS", "selected": False}]})
                 if parts[0] == "clients":
                     c = outer.clients.get(int(parts[1]))
                     return self._send(200 if c else 404, c or {})
@@ -159,6 +167,9 @@ class FakeFineract:
         self.server = _Server(("127.0.0.1", 0), H)
         self.url = f"http://127.0.0.1:{self.server.server_port}/fineract-provider/api"
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def reads_of_roles(self) -> int:
+        return sum(1 for m, p, _ in self.requests if m == "GET" and p.endswith("/permissions"))
 
     def __enter__(self) -> "FakeFineract":
         self.thread.start()

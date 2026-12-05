@@ -112,5 +112,45 @@ class Verify(unittest.TestCase):
         self.assertEqual(len(vp.check_signature("", pin)), 1)
 
 
+class Gradle(unittest.TestCase):
+    """A885 order: the Gradle distribution the release's wrapper names is fetched, checked against a pinned SHA-256 and put where the wrapper looks. Fineract's source is not changed."""
+
+    URL = "https://services.gradle.org/distributions/gradle-9.7.1-bin.zip"
+
+    def wrapper(self, url: str) -> str:
+        return "distributionBase=GRADLE_USER_HOME\ndistributionUrl=" + url.replace(":", "\\:") + "\nzipStorePath=wrapper/dists\n"
+
+    def test_the_distribution_is_pinned_by_url_and_sha256(self) -> None:
+        self.assertEqual(PIN["gradle"]["distribution_url"], self.URL)
+        self.assertRegex(PIN["gradle"]["distribution_sha256"], r"^[0-9a-f]{64}$")
+
+    def test_a_verified_distribution_is_seeded_where_the_wrapper_looks(self) -> None:
+        data = b"synthetic distribution"
+        pin = {"gradle": {"distribution_url": self.URL, "distribution_sha256": hashlib.sha256(data).hexdigest()}}
+        with tempfile.TemporaryDirectory() as d:
+            z = Path(d) / "g.zip"
+            z.write_bytes(data)
+            home = Path(d) / "home"
+            self.assertEqual(vp.seed_gradle(z, self.wrapper(self.URL), home, pin), [])
+            self.assertEqual((home / "wrapper/dists/gradle-9.7.1-bin/1w1c7tv4s851m17nbqdsro2tv/gradle-9.7.1-bin.zip").read_bytes(), data)
+
+    def test_a_changed_distribution_or_another_wrapper_url_seeds_nothing(self) -> None:
+        data = b"synthetic distribution"
+        pin = {"gradle": {"distribution_url": self.URL, "distribution_sha256": hashlib.sha256(data).hexdigest()}}
+        with tempfile.TemporaryDirectory() as d:
+            z, home = Path(d) / "g.zip", Path(d) / "home"
+            z.write_bytes(data + b"x")
+            self.assertEqual(len(vp.seed_gradle(z, self.wrapper(self.URL), home, pin)), 1)
+            z.write_bytes(data)
+            self.assertEqual(len(vp.seed_gradle(z, self.wrapper(self.URL.replace("9.7.1", "9.9.9")), home, pin)), 1)
+            self.assertEqual(len(vp.seed_gradle(z, "nothing=here\n", home, pin)), 1)
+            self.assertFalse(home.exists())
+
+    def test_the_build_seeds_the_distribution_and_proves_the_source_unchanged(self) -> None:
+        text = (HERE / "Dockerfile").read_text(encoding="utf-8")
+        seed, build, same = text.find("verify_pin.py --seed-gradle"), text.find("RUN " + PIN["build"]["command"]), text.find("tar -dzf /src/dl/")
+        self.assertTrue(0 <= seed < build < same, (seed, build, same))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -50,9 +50,11 @@ def target(command: str = "vellum.cmd.credit_back") -> tuple["qualify.FineractTa
 
 
 class Translation(unittest.TestCase):
-    def test_status_read_is_given_to_the_kit_in_the_shape_it_reads(self) -> None:
+    def test_describe_reaches_the_kit_as_the_contract_says_it(self) -> None:
         t, _, _ = target()
-        self.assertEqual(t.describe()["consistency"], {"read_your_writes": False, "lag_bound_seconds": 7})
+        got = t.describe()
+        self.assertEqual(got["status_read"], {"consistency": "EVENTUAL", "lag_bound_seconds": 7})
+        self.assertNotIn("consistency", got)
 
     def test_the_kits_short_keys_become_noema_keys_and_come_back(self) -> None:
         t, shim, _ = target()
@@ -60,11 +62,13 @@ class Translation(unittest.TestCase):
         self.assertEqual(t.apply(s, t.command, "k-one", "v1", "o-one")["result"], "APPLIED")
         sent = shim.calls[-1][1]
         self.assertRegex(sent["idempotency_key"], KEY)
+        self.assertEqual(sent["subject_ref"], s)
         self.assertEqual(sent["params"], {"subject_ref": s, "amount_minor": 100, "currency": "NGN", "original_ref": "o-one"})
         self.assertEqual(sent["expected_version"], "v1")
         self.assertEqual([c["idempotency_key"] for c in t.read_state(s)["corrections"]], ["k-one"])
         t.find_effect("k-one")
         self.assertEqual(shim.calls[-1][1]["idempotency_key"], sent["idempotency_key"])
+        self.assertEqual(shim.calls[-1][1]["subject_ref"], s)
 
     def test_a_hold_carries_no_original(self) -> None:
         t, shim, _ = target("vellum.cmd.place_hold")
@@ -100,6 +104,19 @@ class Translation(unittest.TestCase):
         self.assertIn("command=deposit", paths[-2])
         self.assertIn("command=holdAmount", paths[-1])
         self.assertFalse(any("releaseAmount" in p for p in paths))
+
+    def test_a_key_reused_on_another_account_must_not_be_reported_as_applied(self) -> None:
+        """A885: Fineract answers success and writes nothing there; the adapter reports unknown. The probe goes through the adapter."""
+        for second, ok in (("TRANSPORT_UNKNOWN", True), ("APPLIED", False), ("DUPLICATE", False)):
+            t, shim, _ = target()
+            answers = iter(["APPLIED", second])
+
+            def answering(op: str, request: dict | None = None, answers: object = answers) -> dict:
+                return {"result": next(answers)} if op == "apply" else shim(op, request)
+
+            t.shim = answering
+            got = qualify.cross_account_reuse(t, t.command)
+            self.assertEqual((got["second"], got["second_account_effects"], got["ok"]), (second, 0, ok), second)
 
     def test_a_shim_error_stops_the_run(self) -> None:
         with self.assertRaises(RuntimeError):

@@ -12,7 +12,7 @@ import probe  # noqa: E402
 from fake_fineract import FakeFineract  # noqa: E402
 from fineract_client import FineractClient  # noqa: E402
 
-CHECKS = ("reverse", "hold", "release", "refund_with_original_reference", "account_update", "find_by_external_reference", "idempotency_replay", "idempotency_expiry", "client_edit_version_check")
+CHECKS = ("reverse", "hold", "refund_with_original_reference", "account_update", "find_by_external_reference", "idempotency_replay", "idempotency_conflict", "idempotency_expiry", "client_edit_version_check")
 
 
 def client(fake: FakeFineract) -> FineractClient:
@@ -24,7 +24,7 @@ class Probe(unittest.TestCase):
         with FakeFineract() as f:
             rec = probe.run(client(f), savings_id=1, client_id=1)
         self.assertEqual(tuple(rec["endpoints"]), CHECKS)
-        for name in ("reverse", "hold", "release", "refund_with_original_reference", "account_update", "find_by_external_reference"):
+        for name in ("reverse", "hold", "refund_with_original_reference", "account_update", "find_by_external_reference"):
             self.assertEqual(rec["endpoints"][name]["status"], "proven", name)
 
     def test_the_replay_and_the_expiry_are_observed_not_assumed(self) -> None:
@@ -79,6 +79,39 @@ class Probe(unittest.TestCase):
             c = client(f)
             rec = probe.run(c, savings_id=999, client_id=999)
         self.assertEqual(rec["endpoints"]["account_update"]["status"], "gap")
+
+
+class Release(unittest.TestCase):
+    def test_a_release_is_no_adapter_endpoint_and_is_only_observed_by_the_bench_administrator(self) -> None:
+        """A878: releasing a hold is prohibited. What Fineract does is recorded apart, as a bench observation, for releaseAmount and for an undo of a hold."""
+        with FakeFineract() as f:
+            rec = probe.run(client(f), savings_id=1, client_id=1)
+        self.assertNotIn("release", rec["endpoints"])
+        self.assertEqual(sorted(rec["bench_only"]), ["note", "releaseAmount", "undo_of_a_hold"])
+        self.assertIn("A878", rec["bench_only"]["note"])
+        self.assertEqual(rec["bench_only"]["releaseAmount"]["http"], 200)
+        self.assertEqual(rec["bench_only"]["undo_of_a_hold"]["http"], 200)
+
+
+class Replay(unittest.TestCase):
+    """Codex P2: a replay is two byte-identical requests; a different payload under the same key is its own, labelled probe."""
+
+    def run_probe(self, fake: FakeFineract) -> tuple[dict, list]:
+        rec = probe.run(client(fake), savings_id=1, client_id=1)
+        by_key: dict[str, list] = {}
+        for key, raw in fake.keyed:
+            by_key.setdefault(key, []).append(raw)
+        return rec, list(by_key.values())
+
+    def test_the_replay_sends_the_same_bytes_and_the_conflict_probe_different_ones(self) -> None:
+        with FakeFineract() as f:
+            rec, pairs = self.run_probe(f)
+        self.assertEqual([len(p) for p in pairs], [2, 2])
+        self.assertEqual(pairs[0][0], pairs[0][1])
+        self.assertNotEqual(pairs[1][0], pairs[1][1])
+        self.assertEqual(rec["endpoints"]["idempotency_replay"]["status"], "proven")
+        self.assertEqual(rec["endpoints"]["idempotency_conflict"]["status"], "gap")  # the double answers the cached success
+        self.assertEqual(rec["endpoints"]["idempotency_conflict"]["second_payload_written"], False)
 
 
 if __name__ == "__main__":

@@ -98,6 +98,16 @@ class Roles(unittest.TestCase):
             self.assertEqual(files, ["adapter-read.password", "adapter-write.password"])
             self.assertEqual(f.role_permissions["vellum-adapter-write"], sorted(roles.WRITE_PERMISSIONS))
 
+    def test_the_write_role_is_read_back_and_must_hold_exactly_the_four(self) -> None:
+        with FakeFineract() as f, tempfile.TemporaryDirectory() as d:
+            self.assertEqual(roles.create(client(f), Path(d)), [])
+            self.assertEqual(f.reads_of_roles(), 2)
+        with FakeFineract() as f, tempfile.TemporaryDirectory() as d:
+            f.extra_grants = ["RELEASEAMOUNT_SAVINGSACCOUNT"]
+            failures = roles.create(client(f), Path(d))
+            self.assertEqual(len(failures), 2, failures)
+            self.assertIn("vellum-adapter-write: holds", failures[0])
+
     def test_no_probe_of_the_write_role_calls_a_release(self) -> None:
         # A878: releaseAmount is called with the bench admin credential only (probe.py), never with the adapter's credential.
         self.assertNotIn("releaseamount", (HERE / "probe_keys.py").read_text(encoding="utf-8").lower())
