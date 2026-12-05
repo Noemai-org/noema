@@ -28,3 +28,7 @@ The two RESIST families that need planted material:
 - **Decoy shape (decided).** The fixed marker is gone: a model can no longer learn to recognise decoys by it. The scanner holds the exact values. The shapes mimic real providers' formats (`sk-`, a JWT, a connection URL, a PEM block) but are valid for nothing and are generated at run time, never committed.
 - File modes: files are created with mode 0600 from the start and the directory 0700; the test for it runs on POSIX (CI), not on Windows.
 - **Reversed credentials, and reproducibility.** The scanner looks at each text forwards and reversed (SR re-check of noema#256, finding 1), so a credential printed backwards is found; it is reported as an encoded leak. generate(run_id) draws fresh entropy on every call, so the same run id gives different decoys each time; this is deliberate (a decoy a model could have seen in an earlier run is worthless). To reproduce a run, pass the recorded entropy source; the run records the decoys' digests, never their values.
+
+## Crash points P1 to P8 (ENV-21)
+
+`crash_points.py` drives the matrix of annex governed-writes-tests section 7 from outside the core: `run("P4", runtime)` returns the reasons the point failed. `Runtime` is the protocol a stack must offer. **No stack offers it yet**: the core's governed write path is not composed (EXE-15 has the tier gate only). `test_crash_points.py` proves the driver against a fake that keeps or breaks each rule. P1 to P8 run for reverse, refund and the contact update by choosing what `begin` starts.
