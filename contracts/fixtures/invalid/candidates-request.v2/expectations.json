@@ -1,0 +1,19 @@
+{
+  "equals_lower_case.json": "required",
+  "extra_top_level_field.json": "additionalProperties",
+  "filter_extra_member.json": "required",
+  "filter_key_starts_with_digit.json": "pattern",
+  "filter_key_upper_case.json": "pattern",
+  "filter_kind_unknown.json": "required",
+  "filter_without_kind.json": "required",
+  "no_filters.json": "minProperties",
+  "principal_wrong_prefix.json": "pattern",
+  "range_float_bound.json": "required",
+  "range_missing_max.json": "required",
+  "range_unit_lower_case.json": "required",
+  "schema_version_1.json": "pattern",
+  "text_empty.json": "required",
+  "text_too_long.json": "required",
+  "v1_filters_shape.json": "required",
+  "window_missing_to.json": "required"
+}
