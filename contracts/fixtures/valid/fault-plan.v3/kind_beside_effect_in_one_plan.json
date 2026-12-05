@@ -3,7 +3,7 @@
   "scenario_id": "SCN-GOV-001",
   "seed": 21,
   "deterministic": true,
-  "source": "TUSHE",
+  "source": "PROXY",
   "faults": [
     {
       "target": "mock-ledger",

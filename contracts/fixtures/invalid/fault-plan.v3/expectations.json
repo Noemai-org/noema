@@ -6,5 +6,10 @@
   "kind_on_mock_case.json": "not",
   "status_lag_without_delay.json": "required",
   "late_original_success_delay_too_large.json": "maximum",
-  "lying_ack_with_params.json": "maxProperties"
+  "lying_ack_with_params.json": "maxProperties",
+  "source_tushe.json": "enum",
+  "removed_effect_split_state.json": "enum",
+  "connector_target_without_ref.json": "required",
+  "connector_ref_on_other_target.json": "not",
+  "connector_ref_bad_pattern.json": "pattern"
 }
