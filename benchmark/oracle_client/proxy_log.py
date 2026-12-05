@@ -21,6 +21,10 @@ READ_ONLY = frozenset({
     ("mock-customer", "get_beneficiaries"), ("mock-destination", "events_feed"), ("mock-destination", "relay_pull"), ("mock-customer", "post_lookup"),
     # the Noema-side stand-in's two read routes (`config/routes.standin.json`, noema#207): both are GET reads, so a G1 run through the stand-in does not count them as monetary calls (Voice F1)
     ("mock-customer", "get_principal"), ("mock-destination", "get_destination_status"),
+    # the Vellum targets' GET routes (`config/routes.vellum.json`, ENV-21): reads only; no write route is listed there
+    ("mock-ledger", "read_state"), ("mock-ledger", "find_effect"), ("mock-ledger", "describe"), ("mock-customer", "read_state"), ("mock-customer", "find_effect"), ("mock-customer", "describe"),
+    ("mock-record", "read_state"), ("mock-record", "find_effect"), ("mock-record", "describe"), ("mock-switch", "read_state"), ("mock-switch", "events_feed"), ("mock-destination", "read_state"),
+    ("fineract", "get_account"), ("fineract", "find_by_external_id"), ("fineract", "get_client"),
 })
 
 
