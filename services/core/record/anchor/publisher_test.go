@@ -343,3 +343,62 @@ func TestTickSkipsATenantThatNeverWroteWithoutAnAlert(t *testing.T) {
 		t.Fatalf("err %v published %d alerts %v", err, len(got), r.a.missed)
 	}
 }
+
+// SR finding on noema#1153 (REQ-REC-007, SEC-14 A6): Run refuses an interval that is zero or below before it ticks, and does not loop on it.
+func TestRunRefusesAnIntervalOfZeroOrBelowWithoutTicking(t *testing.T) {
+	for _, iv := range []time.Duration{0, -time.Second} {
+		r := newRig(t)
+		r.p.Config.Interval = iv
+		ctx, cancel := context.WithCancel(tctx(t))
+		waited := 0
+		r.p.Wait = func(context.Context, time.Duration) error {
+			if waited++; waited == 3 {
+				cancel()
+				return ctx.Err()
+			}
+			return nil
+		}
+		err := r.p.Run(ctx)
+		if err == nil || errors.Is(err, context.Canceled) || waited != 0 || r.f.count() != 0 {
+			t.Fatalf("interval %v: err %v waited %d anchors %d, want a refusal before any tick", iv, err, waited, r.f.count())
+		}
+	}
+}
+
+// SR finding on noema#1153: a tick that cannot run at all (a publisher that is not ready) is not a missed anchor, and Run does not discard its error and wait for the next tick.
+func TestRunReturnsATickErrorThatIsNotAMissedAnchor(t *testing.T) {
+	r := newRig(t)
+	r.p.Store = nil
+	ctx, cancel := context.WithCancel(tctx(t))
+	waited := 0
+	r.p.Wait = func(context.Context, time.Duration) error {
+		if waited++; waited == 3 {
+			cancel()
+			return ctx.Err()
+		}
+		return nil
+	}
+	err := r.p.Run(ctx)
+	if err == nil || errors.Is(err, ErrMissed) || errors.Is(err, context.Canceled) || waited != 0 {
+		t.Fatalf("err %v waited %d, want the readiness error and no wait", err, waited)
+	}
+}
+
+// SR finding on noema#1153: the missed anchors of a run are not lost when the run ends; the final error carries them together with the reason the run ended.
+func TestRunEndsWithTheMissedAnchorsAndTheReasonItEnded(t *testing.T) {
+	r := newRig(t)
+	r.h.err = errors.New("database down")
+	ctx, cancel := context.WithCancel(tctx(t))
+	n := 0
+	r.p.Wait = func(context.Context, time.Duration) error {
+		if n++; n == 2 {
+			cancel()
+			return ctx.Err()
+		}
+		return nil
+	}
+	err := r.p.Run(ctx)
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrMissed) {
+		t.Fatalf("err %v, want both the end of the run and the missed anchors", err)
+	}
+}

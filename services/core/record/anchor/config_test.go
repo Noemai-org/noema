@@ -46,6 +46,7 @@ func TestLoadConfigRefusesAnythingButTheWholeDocument(t *testing.T) {
 		"missing max backoff":    strings.Replace(good, `,"max_backoff_s":60`, ``, 1),
 		"missing block":          `{"schema_version":"1.0","pack_id":"fin","label":"SYNTHETIC"}`,
 		"zero interval":          strings.Replace(good, `"interval_s":3600`, `"interval_s":0`, 1),
+		"negative interval":      strings.Replace(good, `"interval_s":3600`, `"interval_s":-1`, 1),
 		"negative timeout":       strings.Replace(good, `"attempt_timeout_s":15`, `"attempt_timeout_s":-1`, 1),
 		"zero attempts":          strings.Replace(good, `"attempts":5`, `"attempts":0`, 1),
 		"max below first":        strings.Replace(good, `"max_backoff_s":60`, `"max_backoff_s":1`, 1),
