@@ -55,5 +55,25 @@ type Verdict struct {
 
 // Gate decides what a command may do through a connector (REQ-EXE-010). It never dispatches a write on a shortfall.
 func Gate(need Need, q *Qualification, now time.Time) Verdict {
+	if need != NeedAutonomous && need != NeedApproved {
+		return Verdict{Action: ActionWorkOrder, Reason: ReasonUnknownNeed}
+	}
+	if q == nil {
+		return Verdict{Action: ActionWorkOrder, Reason: ReasonMissing}
+	}
+	if q.Tier != TierA && q.Tier != TierB && q.Tier != TierC {
+		return Verdict{Action: ActionWorkOrder, Reason: ReasonUnknownTier}
+	}
+	if !now.Before(q.ExpiresAt) {
+		return Verdict{Action: ActionWorkOrder, Reason: ReasonExpired}
+	}
+	switch q.Tier {
+	case TierC:
+		return Verdict{Action: ActionWorkOrder, Reason: ReasonTierC}
+	case TierB:
+		if need == NeedAutonomous {
+			return Verdict{Action: ActionConfirm, Reason: ReasonTierBelow}
+		}
+	}
 	return Verdict{Action: ActionDispatch}
 }
