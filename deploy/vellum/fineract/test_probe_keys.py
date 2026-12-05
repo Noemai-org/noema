@@ -54,6 +54,18 @@ class Keys(unittest.TestCase):
 
 
 class Roles(unittest.TestCase):
+    def test_a_refused_write_carries_fineracts_error_code(self) -> None:
+        """Run 47544148817: the write user's hold answered 400 and the record did not say why."""
+
+        class Refusing:
+            def call(self, method: str, path: str, body: dict | None = None, key: str | None = None) -> tuple[int, dict]:
+                if "holdAmount" in path:
+                    return 400, {"errors": [{"parameterName": "amount", "userMessageGlobalisationCode": "synthetic.code"}], "developerMessage": "not kept"}
+                return 200, {"resourceId": 1}
+
+        got = probe_keys.role_scope(Refusing(), Refusing(), 1, 1)
+        self.assertEqual(got["refusal_codes"], {"hold": ["synthetic.code"]})
+
     def test_the_write_role_is_exactly_the_four_permissions_and_holds_no_release(self) -> None:
         self.assertEqual(sorted(roles.WRITE_PERMISSIONS), ["DEPOSIT_SAVINGSACCOUNT", "HOLDAMOUNT_SAVINGSACCOUNT", "UNDOTRANSACTION_SAVINGSACCOUNT", "UPDATE_CLIENT"])
         self.assertEqual(sorted(roles.READ_PERMISSIONS), ["READ_CLIENT", "READ_SAVINGSACCOUNT"])
