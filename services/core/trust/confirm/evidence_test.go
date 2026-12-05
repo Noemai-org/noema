@@ -53,7 +53,7 @@ func TestAnApprovalMatchingTheRequestAndThePolicyIsStepUp(t *testing.T) {
 }
 
 func TestTheAssuranceWordsAreTheContractsWords(t *testing.T) {
-	if confirm.AssuranceStepUp != string(contracts.EnumsV1AssuranceSTEPUP) {
+	if confirm.AssuranceStepUp != string(contracts.EnumsV2AssuranceSTEPUP) {
 		t.Fatalf("%q", confirm.AssuranceStepUp)
 	}
 }
