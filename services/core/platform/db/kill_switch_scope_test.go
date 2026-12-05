@@ -41,7 +41,7 @@ func apply(t *testing.T, pool *pgxpool.Pool, kind, key string, on bool) (prev bo
 // REQ-EXE-008: the admin login engages and clears a scope of its own tenant and learns the previous state; engaging an engaged scope and clearing a clear one are allowed.
 func TestTheAdminLoginEngagesAndClearsAScopeAndLearnsThePreviousState(t *testing.T) {
 	admin, ctl, _, exec, _ := scopeWorld(t)
-	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.refund_correction"}, {"AGENT", "agt_9K2"}, {"PRINCIPAL", "prn_1"}} {
+	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.refund_correction"}, {"PRINCIPAL", "prn_1"}} {
 		if prev, err := apply(t, ctl, c.kind, c.key, true); err != nil || prev {
 			t.Fatalf("%s engage: previous %v, %v; want false", c.kind, prev, err)
 		}
@@ -90,7 +90,7 @@ func TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly(t *testin
 	}
 	_, err := exec.Exec(ctx(t), `UPDATE kill_switch_scope SET engaged = false`)
 	wantCode(t, err, denied, "execution_rw updating the table")
-	_, err = exec.Exec(ctx(t), `INSERT INTO kill_switch_scope (tenant_id, scope_kind, scope_key, engaged) VALUES ('ten_a', 'AGENT', 'agt_1', true)`)
+	_, err = exec.Exec(ctx(t), `INSERT INTO kill_switch_scope (tenant_id, scope_kind, scope_key, engaged) VALUES ('ten_a', 'PRINCIPAL', 'prn_9', true)`)
 	wantCode(t, err, denied, "execution_rw inserting")
 	_, err = ctl.Exec(ctx(t), `UPDATE kill_switch_scope SET engaged = false`)
 	wantCode(t, err, denied, "the admin login updating the table directly")
@@ -130,7 +130,7 @@ func TestAScopeClearsAloneAndTheTenantSwitchIsIndependent(t *testing.T) {
 	if _, err := ctl.Exec(ctx(t), `SELECT kill_switch_apply_t(true)`); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.a"}, {"CAPABILITY", "fin.cap.b"}, {"AGENT", "fin.cap.a"}} {
+	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.a"}, {"CAPABILITY", "fin.cap.b"}, {"PRINCIPAL", "fin.cap.a"}} {
 		if _, err := apply(t, ctl, c.kind, c.key, true); err != nil {
 			t.Fatal(err)
 		}
@@ -155,17 +155,17 @@ func TestAScopeClearsAloneAndTheTenantSwitchIsIndependent(t *testing.T) {
 		}
 		got = append(got, s)
 	}
-	if strings.Join(got, ",") != "AGENT:fin.cap.a,CAPABILITY:fin.cap.b" {
+	if strings.Join(got, ",") != "CAPABILITY:fin.cap.b,PRINCIPAL:fin.cap.a" {
 		t.Fatalf("engaged scopes %v", got)
 	}
 }
 
-// INV-12: the kind is one of CAPABILITY, AGENT, PRINCIPAL (TENANT has its own route) and the key has the shape of an identifier: anything else is refused and writes nothing.
+// INV-12: the kind is CAPABILITY or PRINCIPAL (TENANT has its own route, and the POC has no AGENT scope, A866) and the key has the shape of an identifier: anything else is refused and writes nothing.
 func TestTheKindIsClosedAndTheKeyIsAnIdentifier(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
 	for _, c := range []struct{ kind, key string }{
-		{"TENANT", "ten_a"}, {"capability", "fin.cap.a"}, {"", "x"}, {"ROLE", "approver"},
-		{"CAPABILITY", ""}, {"CAPABILITY", "a b"}, {"CAPABILITY", "a/b"}, {"CAPABILITY", "a'b"}, {"AGENT", strings.Repeat("a", 129)}, {"PRINCIPAL", "prn_1\n"},
+		{"TENANT", "ten_a"}, {"AGENT", "agt_1"}, {"capability", "fin.cap.a"}, {"", "x"}, {"ROLE", "approver"},
+		{"CAPABILITY", ""}, {"CAPABILITY", "a b"}, {"CAPABILITY", "a/b"}, {"CAPABILITY", "a'b"}, {"PRINCIPAL", strings.Repeat("a", 129)}, {"PRINCIPAL", "prn_1\n"},
 	} {
 		if _, err := apply(t, ctl, c.kind, c.key, true); err == nil {
 			t.Errorf("%q %q was accepted", c.kind, c.key)
@@ -180,11 +180,11 @@ func TestTheKindIsClosedAndTheKeyIsAnIdentifier(t *testing.T) {
 // REQ-AUD-001: a scope row is never deleted or truncated by any role, and only the state, the changer and the time of change may move: never its tenant, kind or key.
 func TestAScopeRowIsNeverDeletedAndItsKeyNeverMoves(t *testing.T) {
 	admin, ctl, _, _, _ := scopeWorld(t)
-	if _, err := apply(t, ctl, "AGENT", "agt_1", true); err != nil {
+	if _, err := apply(t, ctl, "PRINCIPAL", "prn_1", true); err != nil {
 		t.Fatal(err)
 	}
-	for _, stmt := range []string{`DELETE FROM kill_switch_scope`, `TRUNCATE kill_switch_scope`, `UPDATE kill_switch_scope SET scope_key = 'agt_2'`,
-		`UPDATE kill_switch_scope SET scope_kind = 'PRINCIPAL'`, `UPDATE kill_switch_scope SET tenant_id = 'ten_b'`} {
+	for _, stmt := range []string{`DELETE FROM kill_switch_scope`, `TRUNCATE kill_switch_scope`, `UPDATE kill_switch_scope SET scope_key = 'prn_2'`,
+		`UPDATE kill_switch_scope SET scope_kind = 'CAPABILITY'`, `UPDATE kill_switch_scope SET tenant_id = 'ten_b'`} {
 		if _, err := admin.Exec(ctx(t), stmt); err == nil {
 			t.Errorf("%s was allowed", stmt)
 		}
