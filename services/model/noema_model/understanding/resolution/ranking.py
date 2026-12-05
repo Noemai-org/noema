@@ -16,6 +16,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
+from noema_model.understanding.resolution import comparators
 from noema_model.understanding.resolution.config import RankingConfig
 from noema_model.understanding.resolution.matcher import RecipientMatcher
 from noema_model.understanding.resolution.types import (
@@ -39,30 +40,13 @@ def fraction_text(value: Fraction) -> str:
     return f"{value.numerator}/{value.denominator}"
 
 
-def _ramp(distance: Fraction, tolerance: Fraction) -> Fraction:
-    """1 at distance 0, falling in a straight line to 0 at the tolerance; 0 beyond it and when there is no tolerance."""
-    if distance == 0:
-        return _ONE
-    if tolerance <= 0 or distance >= tolerance:
-        return _ZERO
-    return _ONE - distance / tolerance
-
-
 def amount_feature(target: Target, candidate: Candidate, config: RankingConfig) -> Fraction:
-    if target.amount_minor is None or target.currency is None or target.currency != candidate.currency:
-        return _ZERO
-    wanted = Fraction(target.amount_minor)
-    return _ramp(abs(Fraction(candidate.amount_minor) - wanted), config.amount_tolerance_ratio * wanted)
+    wanted = None if target.amount_minor is None or target.currency is None else (target.amount_minor, target.currency)
+    return comparators.quantity_tolerance(wanted, (candidate.amount_minor, candidate.currency), config.amount_tolerance_ratio)
 
 
 def temporal_feature(target: Target, candidate: Candidate, config: RankingConfig) -> Fraction:
-    if target.window is None:
-        return _ZERO
-    start, end = target.window
-    if start <= candidate.occurred_at <= end:
-        return _ONE
-    gap = start - candidate.occurred_at if candidate.occurred_at < start else candidate.occurred_at - end
-    return _ramp(Fraction(gap // _MICROSECOND, 1_000_000), Fraction(config.time_tolerance_seconds))
+    return comparators.time_window(target.window, candidate.occurred_at, config.time_tolerance_seconds)
 
 
 def score_candidates(
@@ -74,8 +58,8 @@ def score_candidates(
             "amount": amount_feature(target, candidate, config),
             "recipient": matcher.score(target.counterparty_surface, candidate.counterparty_display, phonetic=context.phonetic),
             "temporal": temporal_feature(target, candidate, config),
-            "relationship": _ONE if candidate.beneficiary_alias_match is True else _ZERO,
-            "type_direction": _ONE if target.expected_direction is not None and target.expected_direction == candidate.direction else _ZERO,
+            "relationship": comparators.boolean_match(None, candidate.beneficiary_alias_match is True),
+            "type_direction": comparators.enum_equality(target.expected_direction, candidate.direction),
         }
         total = sum((config.weights[name] * features[name] for name in FEATURES), _ZERO)
         scored.append(ScoredCandidate(candidate, features, total))
