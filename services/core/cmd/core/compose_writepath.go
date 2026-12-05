@@ -46,6 +46,14 @@ type writePath struct {
 	gaps []string
 }
 
+// completeWriteSeams fills the seams that cmd/core itself can build from the Execution side (A841): today the intent source. A seam that was given is kept; the others stay nil and are named gaps.
+func completeWriteSeams(s writePathSeams, parts *executionParts) writePathSeams {
+	if s.Intents == nil && parts != nil {
+		s.Intents = intentSourceOver(parts.ExecutionPools)
+	}
+	return s
+}
+
 // placeholderJournal stands in only to count the Journal out of the gaps here: the Surfaces build the Journal over the Record reader and name it themselves.
 type placeholderJournal struct{ orchestrator.Journal }
 
