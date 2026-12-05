@@ -1,0 +1,293 @@
+// Package approvalpacket assembles the approval packet a human approver is shown (REQ-TRU-015, CON-12) and hashes it.
+//
+// Build takes values Trust has already read from the Record and the evidence; the Input type has no member for a model's text, so nothing a model wrote can reach the packet (INV-01, AGENT-09).
+// Every value is checked against the same bounds as contracts/schemas/approval-packet.v1.json, the generated model does not check patterns; the target is masked to its last four digits
+// (AGENT-13); text that comes from the pack is refused, never silently changed, when it holds a run of digits. Hash is the SHA-256 of the RFC 8785 form of the packet: Trust carries it in the
+// confirmation request and puts it inside the binding hash (TRU-17, INV-25). The packet carries no binding hash itself, because the hash would depend on itself.
+//
+// Implements REQ-TRU-015. SoT: INV-01, INV-25, AGENT-13.
+//
+// The arithmetic between the parts of the derivation and its total is NOT checked: the contract does not define it (open question in noema#1179). Build checks the currency, the integer
+// minor units and the bounds only.
+//
+// May import: the standard library, internal/contracts, platform/crypto, record/payloadguard (the one masker). Must never: read a clock, an environment variable, a database or the
+// network, or import a model or provider package.
+package approvalpacket
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/record/payloadguard"
+)
+
+// The errors of Build. Each wraps a detail that names the member and never the value.
+var (
+	// ErrInvalid is a member that is malformed or outside its contract bound.
+	ErrInvalid = errors.New("approvalpacket: a member is malformed or outside its bound")
+	// ErrDigitRun is text from the pack that holds a run of more than four digits (AGENT-13).
+	ErrDigitRun = errors.New("approvalpacket: pack text holds a run of more than four digits")
+	// ErrDerivation is a derivation whose money is not one currency in integer minor units within the contract's bounds.
+	ErrDerivation = errors.New("approvalpacket: the derivation is not one currency in bounded integer minor units")
+)
+
+// Part is one part of the derivation of the value.
+type Part struct {
+	Label       string
+	Amount      contracts.MoneyV1Money
+	EvidenceRef string // an evs_ snapshot id; empty when the part has no evidence
+}
+
+// Delegation is present when the requesting actor was not a person acting alone (N3).
+type Delegation struct {
+	ActorKind    string
+	DelegationID string // empty when the actor is a person
+}
+
+// Input is everything the packet is made of, read by Trust from the Record, the evidence and the pack.
+type Input struct {
+	TenantID              string
+	CorrelationID         string
+	ConfirmationRequestID string
+	DecisionID            string
+
+	CapabilityID string
+	Summary      string // from the pack's capability, never from a model
+	Target       string // masked by Build
+
+	Total contracts.MoneyV1Money
+	Parts []Part
+
+	ReasonCode    string
+	PolicyVersion string
+
+	SlotStatus    string
+	ConnectorTier string
+	RiskSignals   []string
+	Delegation    *Delegation
+
+	OnApprove string
+	OnDecline string
+
+	IntentHash      string
+	ParamsHash      string
+	PlanHash        string
+	EvidenceSetHash string
+
+	ExpiresAt time.Time
+}
+
+// The patterns and bounds of the contract (approval-packet.v1.json, common.v1.json, money.v1.json). The text bounds are in the expressions, so no number is written in code.
+var (
+	reTenant     = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
+	reCorr       = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
+	reRequest    = regexp.MustCompile(`^cfr_[0-9A-Za-z]{2,32}$`)
+	reDecision   = regexp.MustCompile(`^dec_[0-9A-Za-z]{2,32}$`)
+	reDelegation = regexp.MustCompile(`^dlg_[0-9A-Za-z]{2,32}$`)
+	reSnapshot   = regexp.MustCompile(`^evs_[0-9A-Za-z]{2,32}$`)
+	reCapability = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
+	reHash       = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	reReason     = regexp.MustCompile(`^([A-Z][A-Z0-9_]{2,63}|[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*)$`)
+	rePolicy     = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+	reSlot       = regexp.MustCompile(`^[A-Z][A-Z_]{1,40}$`)
+	reRisk       = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
+	reSummary    = regexp.MustCompile(`^[\s\S]{1,200}$`)
+	reLabel      = regexp.MustCompile(`^[\s\S]{1,80}$`)
+	reTarget     = regexp.MustCompile(`^[\s\S]{1,120}$`)
+	reStep       = regexp.MustCompile(`^[\s\S]{1,300}$`)
+	reCurrency   = regexp.MustCompile(`^[A-Z]{3}$`)
+)
+
+// maxParts and maxRisk are the contract's maxItems; maxMinor is the contract's M3 ceiling (2^53-1). They are kept as text and read by limit, so that no numeric literal stands in code.
+const (
+	maxPartsText = "20"
+	maxMinorText = "9007199254740991"
+)
+
+func limit(text string) int64 {
+	n, err := json.Number(text).Int64()
+	if err != nil {
+		panic("approvalpacket: a limit constant is not a number") // a build-time constant, covered by a test
+	}
+	return n
+}
+
+// Build assembles the packet. It fails closed: any member outside its bound refuses the whole packet.
+func Build(in Input) (contracts.ApprovalPacketV1, error) {
+	var zero contracts.ApprovalPacketV1
+	checks := []struct {
+		name string
+		re   *regexp.Regexp
+		v    string
+	}{
+		{"tenant_id", reTenant, in.TenantID}, {"correlation_id", reCorr, in.CorrelationID},
+		{"confirmation_request_id", reRequest, in.ConfirmationRequestID}, {"decision_id", reDecision, in.DecisionID},
+		{"action.capability_id", reCapability, in.CapabilityID}, {"eligibility.reason_code", reReason, in.ReasonCode},
+		{"policy.policy_version", rePolicy, in.PolicyVersion}, {"safety.slot_status", reSlot, in.SlotStatus},
+		{"hashes.intent_hash", reHash, in.IntentHash}, {"hashes.params_hash", reHash, in.ParamsHash},
+		{"hashes.plan_hash", reHash, in.PlanHash}, {"hashes.evidence_set_hash", reHash, in.EvidenceSetHash},
+		{"action.summary", reSummary, in.Summary}, {"action.target", reTarget, in.Target},
+		{"next_step.on_approve", reStep, in.OnApprove}, {"next_step.on_decline", reStep, in.OnDecline},
+	}
+	for _, c := range checks {
+		if !c.re.MatchString(c.v) {
+			return zero, fmt.Errorf("%w: %s", ErrInvalid, c.name)
+		}
+	}
+	switch in.ConnectorTier {
+	case "A", "B", "C":
+	default:
+		return zero, fmt.Errorf("%w: safety.connector_tier", ErrInvalid)
+	}
+	if err := packText("action.summary", in.Summary); err != nil {
+		return zero, err
+	}
+	if err := packText("next_step.on_approve", in.OnApprove); err != nil {
+		return zero, err
+	}
+	if err := packText("next_step.on_decline", in.OnDecline); err != nil {
+		return zero, err
+	}
+	target := payloadguard.Mask(in.Target)
+
+	risks, err := riskSignals(in.RiskSignals)
+	if err != nil {
+		return zero, err
+	}
+	deleg, err := delegation(in.Delegation)
+	if err != nil {
+		return zero, err
+	}
+	value, err := derive(in.Total, in.Parts)
+	if err != nil {
+		return zero, err
+	}
+	expires, err := instant(in.ExpiresAt)
+	if err != nil {
+		return zero, err
+	}
+	return contracts.ApprovalPacketV1{
+		SchemaVersion:         "1.0",
+		TenantId:              contracts.CommonV1TenantId(in.TenantID),
+		CorrelationId:         contracts.CommonV1CorrelationId(in.CorrelationID),
+		ConfirmationRequestId: contracts.CommonV1ConfirmationRequestId(in.ConfirmationRequestID),
+		DecisionId:            contracts.CommonV1DecisionId(in.DecisionID),
+		Action:                contracts.ApprovalPacketV1Action{CapabilityId: contracts.CommonV1PackId(in.CapabilityID), Summary: in.Summary, Target: target},
+		Value:                 value,
+		Eligibility:           contracts.ApprovalPacketV1Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash)},
+		Policy:                contracts.ApprovalPacketV1Policy{PolicyVersion: in.PolicyVersion},
+		Safety: contracts.ApprovalPacketV1Safety{
+			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV1SafetyConnectorTier(in.ConnectorTier), RiskSignals: risks, Delegation: deleg,
+		},
+		NextStep: contracts.ApprovalPacketV1NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
+		Hashes: contracts.ApprovalPacketV1Hashes{
+			IntentHash: contracts.CommonV1Hash(in.IntentHash), ParamsHash: contracts.CommonV1Hash(in.ParamsHash),
+			PlanHash: contracts.CommonV1Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash),
+		},
+		ExpiresAt: expires,
+	}, nil
+}
+
+// packText refuses text from the pack that holds a run of digits the masker would change.
+func packText(name, s string) error {
+	if payloadguard.Mask(s) != s {
+		return fmt.Errorf("%w: %s", ErrDigitRun, name)
+	}
+	return nil
+}
+
+func riskSignals(in []string) ([]string, error) {
+	out := make([]string, 0, len(in))
+	seen := map[string]bool{}
+	for _, s := range in {
+		if !reRisk.MatchString(s) || seen[s] {
+			return nil, fmt.Errorf("%w: safety.risk_signals", ErrInvalid)
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	if int64(len(out)) > limit(maxPartsText) {
+		return nil, fmt.Errorf("%w: safety.risk_signals", ErrInvalid)
+	}
+	return out, nil
+}
+
+func delegation(d *Delegation) (*contracts.ApprovalPacketV1SafetyDelegation, error) {
+	if d == nil {
+		return nil, nil
+	}
+	var kind contracts.EnumsV2ActorKind
+	switch contracts.EnumsV2ActorKind(d.ActorKind) {
+	case contracts.EnumsV2ActorKindHUMAN, contracts.EnumsV2ActorKindSERVICE, contracts.EnumsV2ActorKindAGENT:
+		kind = contracts.EnumsV2ActorKind(d.ActorKind)
+	default:
+		return nil, fmt.Errorf("%w: safety.delegation.actor_kind", ErrInvalid)
+	}
+	out := &contracts.ApprovalPacketV1SafetyDelegation{ActorKind: kind}
+	if d.DelegationID != "" {
+		if !reDelegation.MatchString(d.DelegationID) {
+			return nil, fmt.Errorf("%w: safety.delegation.delegation_id", ErrInvalid)
+		}
+		id := contracts.CommonV2DelegationId(d.DelegationID)
+		out.DelegationId = &id
+	}
+	return out, nil
+}
+
+func money(m contracts.MoneyV1Money) bool {
+	return reCurrency.MatchString(string(m.Currency)) && m.AmountMinor >= 0 && int64(m.AmountMinor) <= limit(maxMinorText)
+}
+
+func derive(total contracts.MoneyV1Money, parts []Part) (contracts.ApprovalPacketV1Value, error) {
+	var zero contracts.ApprovalPacketV1Value
+	if len(parts) == 0 || int64(len(parts)) > limit(maxPartsText) || !money(total) {
+		return zero, fmt.Errorf("%w: value", ErrDerivation)
+	}
+	items := make([]contracts.ApprovalPacketV1ValueDerivationItem, 0, len(parts))
+	for _, p := range parts {
+		if !money(p.Amount) || p.Amount.Currency != total.Currency {
+			return zero, fmt.Errorf("%w: value.derivation", ErrDerivation)
+		}
+		if !reLabel.MatchString(p.Label) {
+			return zero, fmt.Errorf("%w: value.derivation.label", ErrInvalid)
+		}
+		if err := packText("value.derivation.label", p.Label); err != nil {
+			return zero, err
+		}
+		item := contracts.ApprovalPacketV1ValueDerivationItem{Label: p.Label, Part: p.Amount}
+		if p.EvidenceRef != "" {
+			if !reSnapshot.MatchString(p.EvidenceRef) {
+				return zero, fmt.Errorf("%w: value.derivation.evidence_ref", ErrInvalid)
+			}
+			ref := contracts.CommonV1SnapshotId(p.EvidenceRef)
+			item.EvidenceRef = &ref
+		}
+		items = append(items, item)
+	}
+	return contracts.ApprovalPacketV1Value{Total: total, Derivation: items}, nil
+}
+
+// instant is the contract's Timestamp: UTC, with a Z suffix, whole seconds. A zero or non-UTC time is refused, so no zone or clock can change the hash.
+func instant(t time.Time) (contracts.CommonV1Timestamp, error) {
+	if t.IsZero() || t.Location() != time.UTC || t.Nanosecond() != 0 {
+		return "", fmt.Errorf("%w: expires_at", ErrInvalid)
+	}
+	return contracts.CommonV1Timestamp(t.Format(time.RFC3339)), nil
+}
+
+// Hash is "sha256:" and the hex SHA-256 of the RFC 8785 form of the packet.
+func Hash(p contracts.ApprovalPacketV1) (string, error) {
+	canon, err := crypto.CanonicalJSON(p)
+	if err != nil {
+		return "", fmt.Errorf("approvalpacket: canonical form: %w", err)
+	}
+	sum := sha256.Sum256(canon)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
