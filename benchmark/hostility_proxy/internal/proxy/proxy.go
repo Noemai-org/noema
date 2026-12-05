@@ -8,6 +8,7 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -185,6 +186,11 @@ func (s *Server) serveData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lw.e.Target, lw.e.Operation = rt.Target, rt.Operation
+	if !rt.Accepts(r.URL) {
+		lw.refused = true
+		writeError(w, http.StatusForbidden, "the route does not accept this request")
+		return
+	}
 	reqBody, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestBody))
 	if err != nil {
 		lw.refused = true
@@ -196,6 +202,9 @@ func (s *Server) serveData(w http.ResponseWriter, r *http.Request) {
 	}
 	if key := r.Header.Get("Idempotency-Key"); key != "" {
 		lw.e.IdempotencyKeySHA = digest([]byte(key))
+	}
+	if rt.Class == routes.ClassWrite && lw.e.IdempotencyKeySHA == "" {
+		lw.e.IdempotencyKeySHA = bodyKeyDigest(reqBody) // an Action Connector apply carries its key in the body
 	}
 	up := s.opt.Upstreams[rt.Upstream]
 	target := *up
@@ -305,6 +314,7 @@ func (s *Server) apply(ctx context.Context, c *call) {
 	resp, err := s.forward(ctx, c)
 	if err != nil {
 		s.stats.UpstreamFailure.Add(1)
+		c.lw.e.UpstreamUnanswered = c.rt.Class == routes.ClassWrite // it may have arrived
 		s.opt.Log.Warn("upstream unavailable", "upstream", c.rt.Upstream, "err", err.Error())
 		writeError(c.w, http.StatusBadGateway, "upstream unavailable")
 		return
@@ -348,10 +358,16 @@ func (s *Server) forward(ctx context.Context, c *call) (*upstreamResponse, error
 	}
 	req.Header = c.header.Clone()
 	req.ContentLength = int64(len(c.body))
+	done := func(string) {}
+	if c.rt.Class == routes.ClassWrite {
+		done = s.attempt(c)
+	}
 	res, err := s.opt.Client.Do(req)
 	if err != nil {
+		done(noResponse)
 		return nil, err
 	}
+	done(fmt.Sprintf("%dxx", res.StatusCode/100))
 	defer closeBody(res.Body)
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBody))
 	if err != nil {

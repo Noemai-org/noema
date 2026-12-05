@@ -92,3 +92,9 @@ The sample route table is not Tushe's real interface (Tushe's OpenAPI is not fro
 `config/routes.vellum.json` (SYNTHETIC) fronts every Vellum target on one proxy. A caller uses `http://hostility-proxy:8080/vellum/<ledger|customer|switch|destination|record|fineract>` as the target's base URL; the prefix is not forwarded. Upstreams: `HOSTILITY_PROXY_UPSTREAM_VELLUM_LEDGER`, `_VELLUM_CUSTOMER`, `_VELLUM_SWITCH`, `_VELLUM_DESTINATION`, `_VELLUM_RECORD` and `HOSTILITY_PROXY_UPSTREAM_FINERACT` (its URL carries `/fineract-provider/api`). Only GET routes are listed: no truth, control or write path.
 
 Not yet true: `mock_record` does not exist, so its four paths are the reference build's and its service must serve them or this table changes; the fault-plan contract names no `mock-record` and no `fineract` target, so both are forwarded and cannot be faulted; the proxy has no setting to trust Fineract's self-signed certificate; no Compose file sets these upstreams.
+
+## Write routes and the attempt log (ENV-21, A878, A903)
+
+A route of `"class": "write"` changes state: the mocks' `POST /v1/apply` and the Fineract adapter's requests (deposit, holdAmount, undo, client update). It accepts only the query it lists and a path with nothing encoded; `releaseAmount` is never forwarded.
+`GET /control/v1/attempts` (bench credential) lists one line per forwarded write, each retry its own line: target, route class, method, idempotency-key hash, response class, times (the proxy clock, SYNTHETIC). Effects are never counted from it; they are counted from the target's own state.
+No Fineract connector-mapping document is committed, so its write routes are taken from the adapter (noema#1209).

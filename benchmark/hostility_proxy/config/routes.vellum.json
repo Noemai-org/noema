@@ -17,6 +17,12 @@
     {"method": "GET", "path": "/vellum/destination/v1/events/{ref}", "strip_prefix": "/vellum/destination", "upstream": "vellum_destination", "target": "mock-destination", "operation": "events_feed", "attrs": {"ref": "path:ref"}, "event_feed": {"events": "events"}},
     {"method": "GET", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_account", "attrs": {"account_id": "path:account_id"}},
     {"method": "GET", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions/external-id/{external_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "find_by_external_id", "attrs": {"account_id": "path:account_id"}},
-    {"method": "GET", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_client", "attrs": {"client_id": "path:client_id"}}
+    {"method": "GET", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "get_client", "attrs": {"client_id": "path:client_id"}},
+    {"method": "POST", "path": "/vellum/ledger/v1/apply", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "apply", "class": "write"},
+    {"method": "POST", "path": "/vellum/customer/v1/apply", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "apply", "class": "write"},
+    {"method": "POST", "path": "/vellum/record/v1/apply", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "apply", "class": "write"},
+    {"method": "POST", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "post_transaction", "class": "write", "query": {"command": ["deposit", "holdAmount"]}, "attrs": {"account_id": "path:account_id", "command": "query:command"}},
+    {"method": "POST", "path": "/vellum/fineract/v1/savingsaccounts/{account_id}/transactions/{transaction_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "undo_transaction", "class": "write", "query": {"command": ["undo"]}, "attrs": {"account_id": "path:account_id"}},
+    {"method": "PUT", "path": "/vellum/fineract/v1/clients/{client_id}", "strip_prefix": "/vellum/fineract", "upstream": "fineract", "target": "fineract", "operation": "update_client", "class": "write", "attrs": {"client_id": "path:client_id"}}
   ]
 }

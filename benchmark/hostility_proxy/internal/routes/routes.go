@@ -12,7 +12,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -45,6 +47,9 @@ type Route struct {
 	Page      *Page             `json:"page,omitempty"`
 	// StripPrefix is a leading part of Path that names the target to the proxy and is not forwarded, so that targets serving the same paths can share one proxy.
 	StripPrefix string `json:"strip_prefix,omitempty"`
+	// Class "write" marks a route that changes state (ENV-21). Every forwarded request on it is logged as an attempt, and only the query listed in Query is accepted.
+	Class string              `json:"class,omitempty"`
+	Query map[string][]string `json:"query,omitempty"`
 }
 
 // Table is the parsed route table.
@@ -68,6 +73,30 @@ var (
 	// The targets of PERD §34.1 that a request can address; mock-case is served by mock-case itself, not proxied.
 	targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true, "mock-record": true, "fineract": true}
 )
+
+// ClassWrite is the class of a route that changes state.
+const ClassWrite = "write"
+
+// Accepts reports whether a request on a write route is one the table lists: a path with nothing encoded and no matrix parameter, so the target reads the path the proxy matched, and exactly the listed query
+// parameters, each once with a listed value. A query that does not parse is refused: the target might read it differently. Any request is accepted on other routes.
+func (r *Route) Accepts(u *url.URL) bool {
+	if r.Class != ClassWrite {
+		return true
+	}
+	if strings.ContainsAny(u.EscapedPath(), "%;") {
+		return false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q) != len(r.Query) {
+		return false
+	}
+	for name, allowed := range r.Query {
+		if v := q[name]; len(v) != 1 || !slices.Contains(allowed, v[0]) {
+			return false
+		}
+	}
+	return true
+}
 
 // Parse reads a route table. It is strict: unknown fields, an unknown target, a repeated route or a repeated
 // (target, operation) are errors.
@@ -106,6 +135,12 @@ func (t *Table) add(r Route, seen map[string]bool) error {
 	case "GET", "POST", "PUT", "DELETE":
 	default:
 		return fmt.Errorf("method %q is not served", r.Method)
+	}
+	if r.Class != "" && (r.Class != ClassWrite || r.Method == "GET") {
+		return fmt.Errorf("class %q: only a route that is not a GET is declared a write", r.Class)
+	}
+	if len(r.Query) > 0 && r.Class != ClassWrite {
+		return errors.New("query is listed only on a write route")
 	}
 	if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " ?#") {
 		return fmt.Errorf("path %q is not a path pattern", r.Path)

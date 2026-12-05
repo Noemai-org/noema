@@ -129,6 +129,7 @@ func TestACommandThatIsNotListedIsNeverForwarded(t *testing.T) {
 		fin + "/7?command=releaseAmount", fin + "/7?command=undo&command=releaseAmount", fin + "/7?command=undo&comm%61nd=releaseAmount",
 		fin + "/7?command=undo;command=releaseAmount", fin + "/7?command=modify", fin + "/7", fin + "/7?command=undo&x=1",
 		fin + "?command=withdrawal", fin + "?command=releaseAmount", fin, "/vellum/ledger/v1/apply?command=releaseAmount",
+		fin + "/7%2F..%2F..%2Froles?command=undo", fin + "/7;command=releaseAmount?command=undo",
 	} {
 		if got := r.send("POST", path, `{}`); got == 200 {
 			t.Errorf("POST %s answered 200", path)
