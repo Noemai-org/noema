@@ -6,8 +6,7 @@ from __future__ import annotations
 from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationEventId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1DelegationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PrincipalId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
-from .enums_v1 import EnumsV1ActorKind, EnumsV1Assurance
+from .common_v1 import CommonV1ConfirmationEventId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PrincipalId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1Sig, CommonV1TenantId, CommonV1Timestamp
 
 class DecisionGrantV1TargetVersionsItem(ContractModel):
     """DecisionGrantV1TargetVersionsItem Source: decision-grant.v1.json#/properties/target_versions/items"""
@@ -44,10 +43,7 @@ class DecisionGrantV1(ContractModel):
     single_use: Literal[True]
     confirmation_event_id: CommonV1ConfirmationEventId | None = Field(default=None)
     sig: CommonV1Sig
-    actor_kind: EnumsV1ActorKind | None = Field(default=None)
-    delegation_ref: CommonV1DelegationId | None = Field(default=None)
-    assurance: EnumsV1Assurance | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['actor_kind', 'assurance', 'confirmation_event_id', 'delegation_ref'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['confirmation_event_id'])
 
 
 DecisionGrantV1TargetVersionsItem.model_rebuild()

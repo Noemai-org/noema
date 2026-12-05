@@ -264,6 +264,7 @@ func refuseFloats(v reflect.Value) error {
 // the other. A signature over bare JCS is never a valid grant or confirmation signature.
 const (
 	GrantLabel               = "noema/decision-grant/v1"
+	GrantLabelV2             = "noema/decision-grant/v2"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
 )
 
@@ -277,6 +278,9 @@ func SigningMessage(label string, canon []byte) []byte {
 
 // GrantSigningMessage is the message a Decision Grant's signature covers: the grant's JCS bytes without its sig, under GrantLabel.
 func GrantSigningMessage(canon []byte) []byte { return SigningMessage(GrantLabel, canon) }
+
+// GrantV2SigningMessage is the message a decision-grant.v2 signature covers: the same form under its own label, so a v1 signature never verifies as a v2 one (ruling A889).
+func GrantV2SigningMessage(canon []byte) []byte { return SigningMessage(GrantLabelV2, canon) }
 
 // ConfirmationRequestSigningMessage is the message a confirmation request's signature covers, under ConfirmationRequestLabel.
 func ConfirmationRequestSigningMessage(canon []byte) []byte {
