@@ -8,7 +8,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 )
 
-// Workflow names and statuses of the escalate case (graph fin.graph.escalate: create the case, then route it).
+// Workflow names and statuses of the escalate case (the pack's escalation graph: create the case, then route it).
 const (
 	EscalateWorkflowName = "EscalateCase"
 

@@ -20,7 +20,7 @@ import (
 )
 
 // StandinClient is the core's client of the Noema-side stand-in for the Tushe-held US-01 and US-06 data (synthetic/standin;
-// ENV-05; REQ-ENV-001, REQ-ENV-002; DEC-2026-11-06 A10). It implements the read ports of adapters/fin.go. Evidence from it is
+// ENV-05; REQ-ENV-001, REQ-ENV-002; DEC-2026-11-06 A10). It implements the read ports of the adapters package. Evidence from it is
 // labelled stand-in and says nothing about Tushe; the field names are the stand-in's reading of PERD 34.4, not Tushe's, and the
 // mapping to live Tushe replaces this client, not the ports.
 //
