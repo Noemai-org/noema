@@ -35,15 +35,15 @@
     "value_per_tenant_per_day": {"$ref": "#/$defs/money"},
     "revocability_window_ms": {"$ref": "#/$defs/duration_ms"},
     "late_arrival_watch_ms": {"$ref": "#/$defs/duration_ms"},
-    "step_up_max_age_ms": {"$ref": "#/$defs/duration_ms"},
+    "approver_step_up_max_age_ms": {"$ref": "#/$defs/duration_ms"},
     "contact_cooling_off_ms": {"$ref": "#/$defs/duration_ms"},
     "approval": {
       "type": "object",
       "properties": {
         "confirm_strictly_above": {"$ref": "#/$defs/money"},
-        "confirmation_valid_ms": {"$ref": "#/$defs/duration_ms"}
+        "approval_validity_ms": {"$ref": "#/$defs/duration_ms"}
       },
-      "required": ["confirm_strictly_above", "confirmation_valid_ms"],
+      "required": ["confirm_strictly_above", "approval_validity_ms"],
       "additionalProperties": false
     },
     "residual_risk_envelope": {
@@ -55,6 +55,6 @@
       "additionalProperties": false
     }
   },
-  "required": ["schema_version", "pack_id", "label", "owner", "values_version", "source", "remedies_per_principal_per_day", "value_per_tenant_per_day", "revocability_window_ms", "late_arrival_watch_ms", "step_up_max_age_ms", "contact_cooling_off_ms", "approval", "residual_risk_envelope"],
+  "required": ["schema_version", "pack_id", "label", "owner", "values_version", "source", "remedies_per_principal_per_day", "value_per_tenant_per_day", "revocability_window_ms", "late_arrival_watch_ms", "approver_step_up_max_age_ms", "contact_cooling_off_ms", "approval", "residual_risk_envelope"],
   "additionalProperties": false
 }

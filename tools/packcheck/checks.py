@@ -1338,7 +1338,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("trust_routing", str(exc)))
         else:
             problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
-    # PCK-08 (A873): the Founder's governed-write values sit beside it; a pack with none has none to check, and a malformed one fails here, whatever the manifest pin says.
+    # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():
         try:
@@ -1347,6 +1347,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("governed_write_limits", str(exc)))
         else:
             problems += check_governed_write_limits(governed)
+    elif limits_path.is_file():
+        problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems

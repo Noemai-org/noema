@@ -12,11 +12,11 @@
   "value_per_tenant_per_day": {"amount_minor": 5000000000, "currency": "NGN"},
   "revocability_window_ms": 1800000,
   "late_arrival_watch_ms": 259200000,
-  "step_up_max_age_ms": 300000,
+  "approver_step_up_max_age_ms": 300000,
   "contact_cooling_off_ms": 86400000,
   "approval": {
     "confirm_strictly_above": {"amount_minor": 100000000, "currency": "NGN"},
-    "confirmation_valid_ms": 900000
+    "approval_validity_ms": 900000
   },
   "residual_risk_envelope": {
     "open_exposure_per_tenant": {"amount_minor": 500000000, "currency": "NGN"}
