@@ -20,3 +20,5 @@ Features (each in [0, 1]): `amount` falls in a straight line from 1 (exact) to 0
 **The numbers are not here.** The weights, margin, floor, limit of four, tolerances and the matcher's tier scores come from pack data. The adopted values are in PERD REQ-AMB-003; the tests use them as test values only.
 
 **Tests.** `tests/test_ranking.py`, `tests/test_matcher.py`.
+
+**Comparators (UND-19, slice 1).** `comparators.py` holds the four generic comparators a pack's ranking features are made of (quantity tolerance, time window, boolean, enum equality), in exact fractions. `ranking.py`'s five features call them and give the same numbers as before on every earlier vector. The shared file `contracts/fixtures/comparator_vectors.json` is run here (`tests/test_comparator_vectors.py`) and by the Go ranker. Not built (slice 2): slots found by type, per-pack lexicon and ranking, the pack-typed candidate attribute map (CON-10 part 2).

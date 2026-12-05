@@ -1,6 +1,6 @@
 # Status · UND-19 · the Python comparators, slice 1 (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head (a stub and tests that run the shared comparator vectors); the Python comparators and the ranker's use of them follow as the green commit. Stacked on PLT-10 (the shared vectors file).
+Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green built (the Python comparators, the ranker's amount, temporal, relationship and direction features call them), pushed 20 minutes or more after the red. Stacked on PLT-10 (the shared vectors file).
 
 # Session 2026-12-05 07:00 WAT · UND-19
 
