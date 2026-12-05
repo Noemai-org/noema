@@ -148,16 +148,26 @@ func (s *Store) now(ctx context.Context, q interface {
 	return t.UTC(), err
 }
 
-// ReadState derives the transfer's state at the clock's time. The version token counts the distinct events visible, so a duplicate
-// delivery does not change it.
+// snapshot is one REPEATABLE READ, read-only transaction: a read sees one moment of the clock and the events (A894).
+func (s *Store) snapshot(ctx context.Context) (pgx.Tx, error) {
+	return s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+}
+
+// ReadState derives the transfer's state at the clock's time from the FIRST delivery of each event ID (a redelivery changes nothing,
+// A894), the latest by effective time, a tie going to the greater event ID. The version token counts the distinct events visible.
 func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) {
-	now, err := s.now(ctx, s.pool)
+	tx, err := s.snapshot(ctx)
+	if err != nil {
+		return State{}, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
+	now, err := s.now(ctx, tx)
 	if err != nil {
 		return State{}, false, err
 	}
 	var amount int64
 	var currency string
-	if err := s.pool.QueryRow(ctx, `SELECT amount_minor, currency FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return State{}, false, nil
 		}
@@ -166,10 +176,13 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	var status string
 	var eff time.Time
 	var n int64
-	err = s.pool.QueryRow(ctx, `
-		SELECT (SELECT status FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY effective_at DESC, delivery_seq DESC LIMIT 1),
-		       (SELECT effective_at FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY effective_at DESC, delivery_seq DESC LIMIT 1),
-		       (SELECT count(DISTINCT event_id) FROM events WHERE ref = $1 AND visible_at <= $2)`, ref, now).Scan(&status, &eff, &n)
+	err = tx.QueryRow(ctx, `
+		WITH first_delivery AS (
+			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
+		), visible AS (
+			SELECT * FROM first_delivery WHERE visible_at <= $2
+		)
+		SELECT status, effective_at, (SELECT count(*) FROM visible) FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n)
 	if err != nil {
 		return State{}, false, err
 	}
@@ -184,11 +197,16 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 
 // Events lists the visible deliveries of a transfer in delivery order.
 func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
-	now, err := s.now(ctx, s.pool)
+	tx, err := s.snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
+	now, err := s.now(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
 	if err != nil {
 		return nil, err
 	}
@@ -242,11 +260,16 @@ func (s *Store) Advance(ctx context.Context, seconds int64) (string, error) {
 
 // Truth is the benchmark's view: the clock and every event, visible or not (INV-22).
 func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
-	now, err := s.now(ctx, s.pool)
+	tx, err := s.snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at FROM events ORDER BY delivery_seq`)
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
+	now, err := s.now(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at FROM events ORDER BY delivery_seq`)
 	if err != nil {
 		return nil, err
 	}

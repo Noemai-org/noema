@@ -27,10 +27,18 @@ TENANT = "ten_synthetic01"
 K = [f"idk_v1_{i:064x}" for i in range(1, 8)]
 
 
+_taken: set[int] = set()
+
+
 def port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A free port not handed out before in this run: the system may offer the same one again once it is closed."""
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            number = s.getsockname()[1]
+        if number not in _taken:
+            _taken.add(number)
+            return number
 
 
 def create_database(url, db):
@@ -80,6 +88,7 @@ class Conformance(unittest.TestCase):
                 env[f"{env_name}_{k}"] = str(f)
             p, bp = port(), port()
             cls.ports[svc] = p
+            env[f"{env_name}_TENANT_ID"] = TENANT
             env[f"{env_name}_ADDR"], env[f"{env_name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
             cls.logs[svc] = open(t / f"{svc}.log", "w+b")  # noqa: SIM115 - read back if the service does not start
             cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=cls.logs[svc], stderr=subprocess.STDOUT))

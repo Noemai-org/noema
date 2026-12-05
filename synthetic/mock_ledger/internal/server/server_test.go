@@ -18,6 +18,7 @@ const (
 	readCred  = "SYNTHETIC-read-credential"
 	writeCred = "SYNTHETIC-write-credential"
 	benchCred = "SYNTHETIC-bench-credential"
+	tenant    = "ten_synthetic01"
 	key       = "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
@@ -35,7 +36,7 @@ func newServer(t *testing.T) (*httptest.Server, *httptest.Server) {
 	if err := st.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	a, b := httptest.NewServer(New(st, readCred, writeCred)), httptest.NewServer(NewTruth(st, benchCred))
+	a, b := httptest.NewServer(New(st, readCred, writeCred, tenant)), httptest.NewServer(NewTruth(st, benchCred))
 	t.Cleanup(a.Close)
 	t.Cleanup(b.Close)
 	return a, b
@@ -173,6 +174,27 @@ func TestDescribeDeclaresEveryGuarantee(t *testing.T) {
 func TestAnUnknownRouteAndMethodAreJSONNotFound(t *testing.T) {
 	ts, _ := newServer(t)
 	if c, b, _ := do(t, ts, "DELETE", "/v1/records/"+probeRef, writeCred, ""); c != 404 || b["error"] == nil {
+		t.Fatalf("%d %v", c, b)
+	}
+}
+
+// A request for another tenant never reaches the store: this reference build serves one tenant (Codex P1 on noema#1198; REQ-SEC-004, INV-11).
+func TestAnApplyForAnotherTenantIsRefusedAndChangesNothing(t *testing.T) {
+	ts, _ := newServer(t)
+	other := strings.Replace(applyBody(), tenant, "ten_other01", 1)
+	if c, _, _ := do(t, ts, "POST", "/v1/apply", writeCred, other); c != 403 {
+		t.Fatalf("another tenant: %d", c)
+	}
+	if _, b, _ := do(t, ts, "GET", "/v1/records/"+probeRef, readCred, ""); b["version_token"] != "v1" {
+		t.Fatalf("the record changed: %v", b["version_token"])
+	}
+}
+
+// The contract permits a null parameter value (action-connector.v1 ApplyRequest.params): it is not a 400 (Codex P2 on noema#1198).
+func TestANullParameterValueIsAValidRequest(t *testing.T) {
+	ts, _ := newServer(t)
+	body := strings.Replace(applyBody(), `"subject"`, `"optional_note":null,"subject"`, 1)
+	if c, b, _ := do(t, ts, "POST", "/v1/apply", writeCred, body); c != 200 || b["result"] != "APPLIED" {
 		t.Fatalf("%d %v", c, b)
 	}
 }
