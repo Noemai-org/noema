@@ -53,10 +53,12 @@ class RailConformance(unittest.TestCase):
             env[f"{name}_ADDR"], env[f"{name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
             cls.logs[svc] = open(t / f"{svc}.log", "w+b")  # noqa: SIM115 - read back if the service does not start
             cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=cls.logs[svc], stderr=subprocess.STDOUT))
-        for svc, (p, _) in cls.ports.items():
-            for _ in range(100):
+        for svc, (p, bench_port) in cls.ports.items():
+            for _ in range(300):  # a first start on a developer machine can be slow (virus scan of a new binary)
                 try:
                     urllib.request.urlopen(f"http://127.0.0.1:{p}/healthz", timeout=1)
+                    with socket.create_connection(("127.0.0.1", bench_port), timeout=1):
+                        pass  # both listeners are up before a test uses either
                     break
                 except OSError:
                     time.sleep(0.1)
