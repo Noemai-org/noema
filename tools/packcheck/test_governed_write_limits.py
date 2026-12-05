@@ -61,15 +61,25 @@ class TheValuesOfRulingA873(unittest.TestCase):
     def test_late_arrival_watch_is_seventy_two_hours(self):
         self.assertEqual(self.v["late_arrival_watch_ms"], 72 * HOUR)
 
-    def test_step_up_age_is_five_minutes(self):
-        self.assertEqual(self.v["step_up_max_age_ms"], 5 * MIN)
+    def test_the_approver_step_up_age_is_five_minutes(self):
+        """A895: a new pack value, `approver_step_up_max_age_ms` (FD-18)."""
+        self.assertEqual(self.v["approver_step_up_max_age_ms"], 5 * MIN)
+        self.assertNotIn("step_up_max_age_ms", self.v)
 
     def test_contact_cooling_off_is_twenty_four_hours(self):
         self.assertEqual(self.v["contact_cooling_off_ms"], 24 * HOUR)
 
-    def test_approval_confirms_strictly_above_one_million_naira_and_is_valid_fifteen_minutes(self):
-        """Annex section 8: one million naira exactly is autonomous and one million and one kobo's worth above it is CONFIRM, so the member names its comparison."""
-        self.assertEqual(self.v["approval"], {"confirm_strictly_above": naira(1_000_000), "confirmation_valid_ms": 15 * MIN})
+    def test_approval_confirms_strictly_above_one_million_naira_and_the_approvers_approval_is_valid_fifteen_minutes(self):
+        """Annex section 8: one million naira exactly is autonomous and anything above it is CONFIRM, so the member names its comparison. A895: the approver's approval of a packet is
+        valid `approval_validity_ms` (FD-4, FD-18); the customer confirmation's ceiling is another value and stays where it is."""
+        self.assertEqual(self.v["approval"], {"confirm_strictly_above": naira(1_000_000), "approval_validity_ms": 15 * MIN})
+
+    def test_the_customer_confirmation_ceiling_stays_ten_minutes_and_the_file_carries_no_conflict(self):
+        """A895: confirmation_ttl_ceiling_ms stays 600000 (A561); the 15-minute value is the approver's, so the two do not meet."""
+        limits = json.loads((PACKS / "fintech/limits/trust_limits.json").read_text(encoding="utf-8"))
+        self.assertEqual(limits["confirmation_ttl_ceiling_ms"], 600000)
+        self.assertNotIn("confirmation_valid_ms", json.dumps(self.v))
+        self.assertNotIn("conflict", json.dumps(self.v).lower())
 
     def test_residual_risk_envelope_is_five_million_naira_open_exposure_per_tenant(self):
         self.assertEqual(self.v["residual_risk_envelope"], {"open_exposure_per_tenant": naira(5_000_000)})
@@ -113,13 +123,13 @@ class ShapeIsRefused(unittest.TestCase):
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_a_missing_member_fails_each_way_it_can_be_read(self):
-        for member in ("owner", "values_version", "label", "remedies_per_principal_per_day", "value_per_tenant_per_day", "revocability_window_ms", "late_arrival_watch_ms", "step_up_max_age_ms", "contact_cooling_off_ms", "approval", "residual_risk_envelope"):
+        for member in ("owner", "values_version", "label", "remedies_per_principal_per_day", "value_per_tenant_per_day", "revocability_window_ms", "late_arrival_watch_ms", "approver_step_up_max_age_ms", "contact_cooling_off_ms", "approval", "residual_risk_envelope"):
             with self.subTest(member=member):
                 self.assertIn(member, " | ".join(m for _, m in self.problems(lambda d, k=member: d.pop(k))))
                 self.assertTrue(self.run_on_copy(lambda d, k=member: d.pop(k)), "checks.run accepted a file without " + member)
 
     def test_a_time_that_is_not_a_positive_integer_fails(self):
-        for member in ("revocability_window_ms", "late_arrival_watch_ms", "step_up_max_age_ms", "contact_cooling_off_ms"):
+        for member in ("revocability_window_ms", "late_arrival_watch_ms", "approver_step_up_max_age_ms", "contact_cooling_off_ms"):
             for bad in (0, -1, 1800000.5, "1800000", None, True):
                 with self.subTest(member=member, value=bad):
                     self.assertTrue(self.problems(lambda d, k=member, v=bad: d.__setitem__(k, v)))
@@ -149,6 +159,23 @@ class ShapeIsRefused(unittest.TestCase):
     def test_an_unknown_member_fails(self):
         self.assertTrue(self.problems(lambda d: d.__setitem__("remedy_cap_override", 1)))
         self.assertTrue(self.problems(lambda d: d["approval"].__setitem__("auto_approve", True)))
+
+    def test_the_approval_validity_is_a_positive_integer_of_milliseconds(self):
+        for bad in (0, -1, 900000.5, "900000", None, True):
+            self.assertTrue(self.problems(lambda d, v=bad: d["approval"].__setitem__("approval_validity_ms", v)), repr(bad))
+
+    def test_a_pack_with_limits_and_no_governed_write_file_fails(self):
+        """Codex P2 on noema#1205: deleting the file and its manifest entry must not pass, because the policy engine needs its values."""
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            (dst / REL).unlink()
+            m = dst / "fintech/manifest.v1.json"
+            doc = json.loads(m.read_text(encoding="utf-8"))
+            doc["files"] = [f for f in doc["files"] if f["path"] != REL]
+            m.write_text(json.dumps(doc), encoding="utf-8")
+            problems = checks.run(dst / "fintech_v1.json")
+        self.assertTrue(any("governed_write_limits" in k or "governed" in msg for k, msg in problems), problems)
 
     def test_a_file_for_another_pack_fails(self):
         self.assertTrue(self.problems(lambda d: d.__setitem__("pack_id", "other")))
