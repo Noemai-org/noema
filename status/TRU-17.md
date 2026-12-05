@@ -29,3 +29,11 @@
 - Open questions (Founders): where the envelope is declared (the pack) and who provisions it; whether the envelope is per currency only or also per capability.
 - Files to read first: `migrations/0052_exposure_meter.sql`, `trust/finality/README.md`.
 - Do not touch: `0012_decision_record.sql` (`decision_login_tenant`).
+
+# Session 2026-12-05 13:30 WAT · TRU-17 (CI fix)
+
+## Session summary
+- What changed (PR noema#1184): the slice 2 green head `ef04e936` failed `TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant`: 0052's `exposure_envelope_provision` policy (`WITH CHECK (true)`) is not bound to a login's tenant. Reproduced locally, then removed the policy (a provisioning write names any tenant; the migrating role is a superuser, as the migrations README states, and is not subject to row security; one that is not is refused, which fails closed). The guard test is untouched; the 10 exposure tests still pass.
+- Why: the guard is the red; my earlier local run named only my own tests.
+- Tests added: none (the guard is the regression case). Debt: none. Conflicts raised: none.
+

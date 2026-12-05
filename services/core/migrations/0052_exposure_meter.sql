@@ -43,7 +43,8 @@ GRANT SELECT ON exposure_entry TO trust_rw;
 ALTER TABLE exposure_envelope ENABLE ROW LEVEL SECURITY;
 CREATE POLICY exposure_envelope_read ON exposure_envelope FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
 CREATE POLICY exposure_envelope_read_definer ON exposure_envelope FOR SELECT TO CURRENT_USER USING (tenant_id = decision_login_tenant());
-CREATE POLICY exposure_envelope_provision ON exposure_envelope FOR INSERT TO CURRENT_USER WITH CHECK (true);
+-- No policy admits provision_exposure_envelope()'s insert: a provisioning write names any tenant, so it cannot be bound to a login's tenant (the tenant-isolation guard refuses an unbound policy). The migrating
+-- role is a superuser, as the migrations README states, and is not subject to row security; one that is not is refused (fails closed).
 ALTER TABLE exposure_envelope FORCE ROW LEVEL SECURITY;
 ALTER TABLE exposure_entry ENABLE ROW LEVEL SECURITY;
 CREATE POLICY exposure_entry_read ON exposure_entry FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
