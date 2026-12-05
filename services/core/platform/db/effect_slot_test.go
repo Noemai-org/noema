@@ -60,7 +60,11 @@ func (w *slotWorld) advance(pool *pgxpool.Pool, t testing.TB, slot string, epoch
 }
 
 func (w *slotWorld) release(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, decision string) error {
-	_, err := pool.Exec(ctx(t), `SELECT effect_slot_release($1, $2, $3, now())`, slot, epoch, decision)
+	// The instant of the absence is the connector's recorded find_effect answer (SR on noema#1181): the helper records one, then releases on it.
+	if _, err := pool.Exec(ctx(t), `SELECT effect_slot_record_absence($1, $2, now(), 'read_' || clock_timestamp()::text)`, slot, epoch); err != nil {
+		return err
+	}
+	_, err := pool.Exec(ctx(t), `SELECT effect_slot_release($1, $2, $3)`, slot, epoch, decision)
 	return err
 }
 

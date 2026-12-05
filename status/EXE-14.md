@@ -30,3 +30,16 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed (the D
 ## Pre-work for the next agent
 - Exact next step: slice 2 (spend wiring) once EXE-15/TRU-16 carry the slot key on the grant and record-event.v4 lands; take the slot key from the grant, never build it from a connector or target name.
 - Do not touch: the slot table's key (A851).
+
+# Session 2026-12-05 15:20 WAT · EXE-14 (SR findings on noema#1181)
+
+## Session summary
+- What changed: a repeat release is refused and the evidence of the first never changes (guard trigger plus the function); the instant of the absence comes from a recorded find_effect answer (`effect_slot_absence`, `effect_slot_record_absence`), and `effect_slot_release` has no timestamp argument. Migration 0049 is unmerged, so it was edited in place.
+- Why: SR findings on noema#1181, ordered under A863 to A877.
+- Risks, and how they are contained: the database cannot call a connector, so the answer's `as_of` is still passed by Execution; slice 2 must take it unchanged from `FindEffectResponse` (the only caller). Bounds: not from the future, not before the slot's last transition, no read reference refused.
+- Tests added (REQ-EXE-009, REQ-CAP-007, INV-37): `TestEffectSlotRepeatReleaseNeverOverwritesEvidence`, `TestEffectSlotReleaseTakesTheAbsenceFromTheRecordedFindEffectAnswer`, `TestEffectSlotAbsenceAnswerMustFollowTheLastDispatchAndNotBeInTheFuture`.
+- Regression cases added: the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 2 (spend wiring) on EXE-15 (noema#1166) and TRU-16 (noema#1176), with the Record events `EFFECT_SLOT_*` from record-event.v4 (the CON-10 second slice).
+- Do not touch: the slot key (A851).
