@@ -153,3 +153,30 @@ func TestAnEvaluationFailureInASetIsUnknownAndNeverSame(t *testing.T) {
 		t.Fatalf("an evaluation failure must be UNKNOWN and counted: %+v (unknown %d)", row, rep.Unknown)
 	}
 }
+
+// Order on noema#1154 (INV-16; SR's replay count): a failed baseline is UNKNOWN whatever the recorded outcome, never unchanged, and the report says how many decisions were replayed and how many failed.
+// Replayed counts the decisions whose pinned and candidate replays both reached a policy stage; Failed counts the decisions where either evaluation failed; the rest have no policy stage by design (NotReplayable).
+func TestAFailedBaselineIsUnknownAndTheReportCountsReplayedAndFailed(t *testing.T) {
+	ok := recorded("dec_ok", "ALLOW", nil, lookup)
+	ok.PolicyVersion = composite(t, "3.1")
+	early := recorded("dec_e", "REJECT", []string{"INTENT_INVALID"}, lookup)
+	early.SnapshotID = ""
+	boom, _ := pinnedPolicies(t, facts{err: errors.New("the sealed snapshot does not hold the facts")})
+	good, _ := pinnedPolicies(t, facts{})
+	// the baseline fails for every decision that has a policy stage; the candidate evaluates
+	rep, err := ReplaySet(ctx(t), newSource(ok, early), boom, good, tenant, []string{"dec_ok", "dec_e"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := rep.Rows[0]; got.Pinned.Verdict != VerdictUnknown || got.Changed {
+		t.Fatalf("a failed baseline on a recorded ALLOW is UNKNOWN and no change: %+v", got)
+	}
+	if rep.Replayed != 0 || rep.Failed != 1 || rep.NotReplayable != 1 || rep.Unknown != 1 || rep.Replayed+rep.Failed+rep.NotReplayable != len(rep.Rows) {
+		t.Fatalf("counts: replayed %d failed %d not replayable %d unknown %d of %d rows", rep.Replayed, rep.Failed, rep.NotReplayable, rep.Unknown, len(rep.Rows))
+	}
+	both, _ := pinnedPolicies(t, facts{})
+	rep, err = ReplaySet(ctx(t), newSource(ok, early), both, good, tenant, []string{"dec_ok", "dec_e"})
+	if err != nil || rep.Replayed != 1 || rep.Failed != 0 || rep.NotReplayable != 1 || rep.Replayed+rep.Failed+rep.NotReplayable != len(rep.Rows) {
+		t.Fatalf("err %v counts: replayed %d failed %d not replayable %d of %d rows", err, rep.Replayed, rep.Failed, rep.NotReplayable, len(rep.Rows))
+	}
+}

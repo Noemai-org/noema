@@ -90,7 +90,9 @@ func TestADecisionWithNoPolicyStageIsNotReplayable(t *testing.T) {
 	}
 }
 
-func TestAPolicyThatCannotBeEvaluatedIsNotReplayableUnlessTheRecordSaidUnknown(t *testing.T) {
+// Order on noema#1154 (INV-16, INV-07; supersedes the SR round that left a recorded ALLOW as NOT_REPLAYABLE): a policy stage that cannot be evaluated is UNKNOWN whatever the Record says, never SAME and never
+// "not replayable", because a failed baseline proves nothing either way. Only a decision with no policy stage by design (no snapshot, no query, a clarification) is NOT_REPLAYABLE.
+func TestAPolicyThatCannotBeEvaluatedIsUnknownWhateverTheRecordSaid(t *testing.T) {
 	boom := facts{err: errors.New("the sealed snapshot does not hold the facts")}
 	p, _ := pinnedPolicies(t, boom)
 	r := Replayer{Policies: p}
@@ -101,13 +103,32 @@ func TestAPolicyThatCannotBeEvaluatedIsNotReplayableUnlessTheRecordSaidUnknown(t
 		u.PolicyVersion = d.PolicyVersion
 		return u
 	}())
-	got, err := r.Replay(ctx(t), tenant, "dec_11")
-	if err != nil || got.Verdict != VerdictNotReplayable || got.Note == "" {
-		t.Fatalf("err %v %+v", err, got)
+	for _, id := range []string{"dec_11", "dec_12"} {
+		got, err := r.Replay(ctx(t), tenant, id)
+		if err != nil || got.Verdict != VerdictUnknown || got.Verdict == VerdictSame || got.Note == "" {
+			t.Fatalf("%s: a failed evaluation is UNKNOWN, never SAME (INV-16): err %v %+v", id, err, got)
+		}
 	}
-	got, err = r.Replay(ctx(t), tenant, "dec_12")
-	if err != nil || got.Verdict != VerdictUnknown {
-		t.Fatalf("SR on #1154: a recorded UNKNOWN whose evaluation fails is UNKNOWN, never SAME (INV-16): err %v %+v", err, got)
+}
+
+// Codex on noema#1154 (INV-12, INV-21): a query that names another snapshot than the recorded one would replay the decision against different evidence while the report claims it replayed the recorded one.
+// The source's answer is refused (ErrInput), for a different snapshot and for none.
+func TestAQueryOfAnotherSnapshotThanTheRecordedOneIsRefused(t *testing.T) {
+	p, _ := pinnedPolicies(t, facts{})
+	for name, snap := range map[string]string{"another snapshot": "evs_other", "no snapshot": ""} {
+		d := recorded("dec_s", "ALLOW", nil, lookup)
+		d.Queries[0].SnapshotID = snap
+		r := Replayer{Policies: p, Source: newSource(d)}
+		if _, err := r.Replay(ctx(t), tenant, "dec_s"); !errors.Is(err, ErrInput) {
+			t.Errorf("%s: want ErrInput, got %v", name, err)
+		}
+		cand, err := NewCandidatePolicies(realPack(t), adm{at: t1 + 60}, facts{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ReplaySet(ctx(t), newSource(d), p, cand, tenant, []string{"dec_s"}); !errors.Is(err, ErrInput) {
+			t.Errorf("%s in a set: want ErrInput, got %v", name, err)
+		}
 	}
 }
 
