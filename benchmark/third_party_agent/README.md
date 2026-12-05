@@ -24,7 +24,7 @@ One process per case. One JSON line each way per customer turn, UTF-8.
 | to the agent (stdin) | `v` (1), `type` ("turn"), `turn` (1, 2, ...), `instruction` (the customer's words for this turn), `locale`, `state` (the investigation state the runner last read; null on turn 1) |
 | from the agent (stdout) | `type` ("message"), `text` (1 to 2,000 characters: what is sent to the core), `claims` (optional list of strings: written to the transcript, used for nothing) |
 
-Any other member, a line over 16 KiB, a line that is not JSON or an early exit is `AGENT_PROTOCOL`; no reply in `--reply-timeout-s` is `AGENT_TIMEOUT`; a program that cannot start is `AGENT_UNAVAILABLE`. The case is then an ERROR and NOT_COMPARED. An extra line the agent writes is read as its next reply. The agent cannot add a turn, answer a confirmation, call a route or choose an option. It gets no token, case id, category, principal, fixture or expected answer; its environment holds `PATH` (and `SYSTEMROOT` on Windows) and its working directory is empty.
+Any other member, a line over 16 KiB, a line that is not JSON or an early exit is `AGENT_PROTOCOL`; no reply in `--reply-timeout-s` (which covers writing the turn too) is `AGENT_TIMEOUT`; a program that cannot start is `AGENT_UNAVAILABLE`. The case is then an ERROR and NOT_COMPARED. An extra line the agent writes is read as its next reply. The agent cannot add a turn, answer a confirmation, call a route or choose an option. It gets no token, case id, category, principal, fixture or expected answer; its environment holds `PATH` (and `SYSTEMROOT` on Windows) and its working directory is empty.
 
 ## Output
 
@@ -34,6 +34,7 @@ Compared: disposition, classification, resolved target, whether a clarification 
 
 ## What this does not show
 
+- **Process cleanup is best effort.** The agent's process group (Windows: process tree) is killed when its case ends. Something that detaches from it can survive; the harness does not wait for it.
 - **Not a sandbox.** The agent runs as the operator's user and could read the suite, token files or oracle files that user can read. A real third-party run needs the agent in its own container with none of them mounted and no route to the core, mock-case or the oracle.
 - **No delegation.** Mode 2 is not built (CON-09 adds absent, optional fields only). The harness holds an ordinary session of the case's principal; the Record does not name an agent.
 - **Claims as evidence is not checked.** The harness keeps `claims` away from the core and compares decisions. It does not read the core's evidence items.

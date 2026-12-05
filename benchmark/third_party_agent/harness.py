@@ -7,9 +7,12 @@ nowhere else. The harness reads no oracle document: it compares what the runner 
 import json
 import os
 import queue
+import signal
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -92,7 +95,8 @@ class AgentProcess:
         if "SYSTEMROOT" in os.environ:  # Windows cannot start an interpreter without it
             env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         try:
-            self._process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self._dir.name, env=env)
+            self._process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self._dir.name, env=env,
+                                             start_new_session=True)  # its own process group on POSIX, so that close can end what it started
         except OSError as error:
             self._dir.cleanup()
             raise CaseError("AGENT_UNAVAILABLE", f"the agent could not start ({error.__class__.__name__})") from None
@@ -100,6 +104,7 @@ class AgentProcess:
         assert self._process.stdout is not None
         self._reader = threading.Thread(target=self._read, args=(self._process.stdout,), daemon=True)
         self._reader.start()
+        self._writer: threading.Thread | None = None
 
     def _read(self, stream: IO[bytes]) -> None:
         while True:
@@ -109,23 +114,56 @@ class AgentProcess:
                 return
 
     def exchange(self, message: Json) -> bytes:
-        assert self._process.stdin is not None
+        """One turn, under one deadline for the write and the reply: an agent that does not read blocks a write as surely as one that does not answer."""
+        stream = self._process.stdin
+        assert stream is not None
+        data, failed = (json.dumps(message) + "\n").encode("utf-8"), threading.Event()
+
+        def write() -> None:
+            try:
+                stream.write(data)
+                stream.flush()
+            except (OSError, ValueError):
+                failed.set()
+
+        deadline = time.monotonic() + self.timeout_s
+        timed_out = CaseError("AGENT_TIMEOUT", f"no reply within {self.timeout_s:g}s")
+        self._writer = threading.Thread(target=write, daemon=True)
+        self._writer.start()
+        self._writer.join(self.timeout_s)
+        if self._writer.is_alive():
+            raise timed_out
+        if failed.is_set():
+            raise CaseError("AGENT_PROTOCOL", "the agent closed its input")
         try:
-            self._process.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
-            self._process.stdin.flush()
-        except OSError:
-            raise CaseError("AGENT_PROTOCOL", "the agent closed its input") from None
-        try:
-            return self._lines.get(timeout=self.timeout_s)
+            return self._lines.get(timeout=max(0.0, deadline - time.monotonic()))
         except queue.Empty:
-            raise CaseError("AGENT_TIMEOUT", f"no reply within {self.timeout_s:g}s") from None
+            raise timed_out from None
+
+    def _kill_tree(self) -> None:
+        if sys.platform == "win32":
+            taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
+            try:
+                subprocess.run([taskkill, "/T", "/F", "/PID", str(self._process.pid)], capture_output=True, timeout=10, check=False)
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # the agent itself is killed next, and nothing below waits without a limit
+        else:
+            try:
+                os.killpg(self._process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass  # the group is already gone
 
     def close(self) -> None:
+        """Ends the agent and what it started, and never waits on it without a limit."""
+        self._kill_tree()
         self._process.kill()
         self._process.wait()
         self._reader.join(timeout=5)
-        for stream in (self._process.stdin, self._process.stdout):
-            if stream is not None:
+        if self._writer is not None:
+            self._writer.join(timeout=5)
+        for stream, user in ((self._process.stdin, self._writer), (self._process.stdout, self._reader)):
+            # closing a stream another thread is blocked on would block too: what escaped the kill keeps its pipe, and the thread is a daemon
+            if stream is not None and (user is None or not user.is_alive()):
                 try:
                     stream.close()
                 except OSError:
