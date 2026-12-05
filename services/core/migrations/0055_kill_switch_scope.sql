@@ -1,4 +1,4 @@
--- 0055: the scoped emergency brake, database half (EXE-12 slice 1; PERD REQ-EXE-008, REQ-OPS-002; SoT INV-03, INV-11, INV-12; A829, A835, A837, interim, relayed, not yet committed). Forward-only:
+-- 0055: the scoped emergency brake, database half (EXE-12 slice 1; PERD REQ-EXE-008, REQ-OPS-002; SoT INV-03, INV-11, INV-12; A829, A835, A837, committed in DEC-2026-12-02-architect-rulings-a826-a831 and DEC-2026-12-03-architect-rulings-a835-a842). Forward-only:
 -- never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0055 is a claim (0052 TRU-17, 0053 CON-12, 0054 TRU-19); the later PR to merge renumbers (A34);
 -- `Migrate` accepts a gap.
 --
@@ -6,7 +6,7 @@
 -- models "delegation revoked mid-flight"). The tenant has its own switch and is not a scope kind here. One row per (tenant, kind, key); the row is created on its first engage or clear and
 -- never deleted; only `engaged`, `changed_by` and `changed_at` ever move. The state of one scope never touches another scope or the tenant switch (a clear never clears a wider scope).
 --
---   kill_switch_scope_apply_t(kind, key, on)   engages or clears one scope of the calling login's own tenant and returns the previous state (false for a scope never seen). It takes no tenant
+--   kill_switch_scope_apply_t(kind, key, on)   engages or clears one scope of the calling login's own tenant and returns the previous state (false for a scope never seen). A call that leaves the state as it was (a repeat engage or clear) writes nothing: `changed_by` and `changed_at` name the last real change. It takes no tenant
 --                                              argument: the tenant is admin_login_tenant() of 0042. SECURITY DEFINER, owned by record_append, EXECUTE for record_emitter alone; a login of
 --                                              another emitter is refused inside (42501). The kind is CAPABILITY or PRINCIPAL (the POC has three scopes, the tenant's own on the 0042 switch, and no AGENT scope, A866); the key is an identifier (letters, digits, `_ . : @ -`, 1 to 128).
 --   kill_switch_scope                          Execution reads its own tenant's rows (row security on decision_login_tenant()) and writes none; no login holds INSERT, UPDATE or DELETE.
@@ -63,7 +63,10 @@ BEGIN
   -- the row is created on first sight (never engaged) so that a concurrent first engage and clear meet one row; the kind and the key are checked by the table
   INSERT INTO public.kill_switch_scope (tenant_id, scope_kind, scope_key, engaged, changed_by) VALUES (v_tenant, p_kind, p_key, false, session_user) ON CONFLICT DO NOTHING;
   SELECT s.engaged INTO v_prev FROM public.kill_switch_scope s WHERE s.tenant_id = v_tenant AND s.scope_kind = p_kind AND s.scope_key = p_key FOR UPDATE;
-  UPDATE public.kill_switch_scope SET engaged = p_on, changed_by = session_user, changed_at = now() WHERE tenant_id = v_tenant AND scope_kind = p_kind AND scope_key = p_key;
+  -- a repeat that changes no state touches nothing (A866: an idempotent repeat writes no Record row, so the row must not name an operator who changed nothing)
+  IF v_prev IS DISTINCT FROM p_on THEN
+    UPDATE public.kill_switch_scope SET engaged = p_on, changed_by = session_user, changed_at = now() WHERE tenant_id = v_tenant AND scope_kind = p_kind AND scope_key = p_key;
+  END IF;
   RETURN v_prev;
 END $$;
 ALTER FUNCTION public.kill_switch_scope_apply_t(text, text, boolean) OWNER TO record_append;

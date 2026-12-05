@@ -39,3 +39,15 @@
 - Exact next step (EL, noema#1157): merge this branch into yours (no rebase), then the spend-side refusal, void, cancel and fence, and the route.
 - Do not touch: the tenant switch (0017, 0042).
 
+
+# Session 2026-12-05 21:00 WAT · EXE-12 (SR finding: a repeat overwrote who changed the brake)
+
+## Session summary
+- What changed (PR noema#1177): red `29a1f43c` (`TestARepeatThatChangesNothingLeavesTheAttributionAlone`: a repeat engage or clear moved `changed_by` and `changed_at`); the green makes `kill_switch_scope_apply_t` update only when the state changes (`v_prev IS DISTINCT FROM p_on`). The 0055 header, the migrations README line and the test comment now cite the committed records (A829 in DEC-2026-12-02-architect-rulings-a826-a831; A835 and A837 in DEC-2026-12-03-architect-rulings-a835-a842) in place of "relayed, not yet committed".
+- Why: A866 (an idempotent repeat writes no Record row, so the row must not name an operator who changed nothing); SR's correction of 5 Dec.
+- Risks, and how they are contained: 0055 is unmerged, so it is edited in place. The function still writes no Record event: the state change and its event commit together in the route's transaction (EL, noema#1157; SR's condition 1). A repeat engage at the route records its own event there and changes nothing else in this table.
+- Tests added: REQ-EXE-008, INV-03. Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step (EL, noema#1157): the route records the event of a repeat engage itself; this function reports the previous state and nothing more.
+- Do not touch: the tenant switch (0017, 0042).
