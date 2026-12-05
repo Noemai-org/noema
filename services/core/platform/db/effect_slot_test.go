@@ -301,3 +301,18 @@ func TestEffectSlotConcurrentHoldersGiveOneSlotPerOriginal(t *testing.T) {
 		t.Fatalf("one logical write, one row: %d", n)
 	}
 }
+
+// REQ-EXE-009, REQ-CAP-007, INV-37 (CON-11): the slot key is the key the connector contract carries in `apply`, so the table accepts exactly the characters that contract allows
+// (`^[A-Za-z0-9_.:|-]{1,200}$`). A key the connector would refuse must never hold a slot, or the slot could be reserved and never dispatched. The check is target-neutral: no connector, no vertical term.
+func TestEffectSlotKeyUsesTheConnectorContractCharacterSet(t *testing.T) {
+	w := newSlotWorld(t)
+	for _, ok := range []string{"slot_1", "a.b:c|d-e_F9", "S"} {
+		if _, err := w.reserve(t, w.execA, ok, revCap, "lk_"+ok, "grt_1", "dec_1"); err != nil {
+			t.Fatalf("a slot key the connector contract allows (%q) is refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"has space", "slash/key", "quote'key", "new\nline", "tilde~key", "é"} {
+		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_2", "dec_1")
+		wantCode(t, err, "23514", "a slot key outside the connector contract's character set: "+bad)
+	}
+}
