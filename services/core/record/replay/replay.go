@@ -141,7 +141,7 @@ func replayOne(ctx context.Context, pol intake.Policies, rec Recorded, compareVe
 	}
 	unevaluable := func(note string) Result {
 		if rec.Outcome == string(decide.Unknown) {
-			return Result{DecisionID: rec.DecisionID, Verdict: VerdictSame, Note: note + ", as the Record says UNKNOWN (INV-16)"}
+			return Result{DecisionID: rec.DecisionID, Verdict: VerdictUnknown, Note: note + ", and the Record says UNKNOWN (INV-16): nothing is proved either way"}
 		}
 		return notReplayable(rec, note)
 	}
@@ -206,7 +206,7 @@ type Row struct {
 	Recorded   string
 	Pinned     Result
 	Candidate  Result
-	// Changed is true when the candidate's policy stage ends differently from the recorded decision.
+	// Changed is true when the candidate's policy stage ends differently from the recorded decision or from the pinned policies' stage (a loosened candidate is a change).
 	Changed bool
 }
 
@@ -250,16 +250,32 @@ func ReplaySet(ctx context.Context, src Source, pinned, candidate intake.Policie
 		if err != nil {
 			return Report{}, err
 		}
-		row := Row{DecisionID: id, Recorded: rec.Outcome, Pinned: pin, Candidate: cand, Changed: cand.Verdict == VerdictDifferent}
+		row := Row{DecisionID: id, Recorded: rec.Outcome, Pinned: pin, Candidate: cand, Changed: changed(pin, cand)}
 		if row.Changed {
 			rep.Changed++
 		}
 		if cand.Verdict == VerdictNotReplayable {
 			rep.NotReplayable++
 		}
+		if pin.Verdict == VerdictUnknown || cand.Verdict == VerdictUnknown {
+			rep.Unknown++
+		}
 		rep.Rows = append(rep.Rows, row)
 	}
 	return rep, nil
+}
+
+// changed is true when the candidate's policy stage ends differently from the recorded decision (the candidate's own verdict says DIFFERENT) or differently from the pinned policies' stage. The second
+// half is what makes a loosened candidate visible: a candidate that permits what the pinned policies refused leaves the recorded REJECT to "a later step", so its own verdict reads SAME, and only the
+// stages show the change. Two stages are compared only when both replays reached one (an unreplayable or unknown replay has none), and a replay that proves nothing is never a change.
+func changed(pin, cand Result) bool {
+	if cand.Verdict == VerdictDifferent {
+		return true
+	}
+	if pin.Stage == "" || cand.Stage == "" || pin.Verdict == VerdictNotReplayable || cand.Verdict == VerdictNotReplayable || pin.Verdict == VerdictUnknown || cand.Verdict == VerdictUnknown {
+		return false
+	}
+	return pin.Stage != cand.Stage
 }
 
 // stageOf is the policy stage's outcome for a combined evaluation, as T11 makes it (steps_t10_t12.go, policyOutcome): the outcome the stage ends with and its reason codes,
