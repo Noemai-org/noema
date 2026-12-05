@@ -84,3 +84,12 @@
 - Restack on noema#1163 (this PR, #1200): `trust/approvalpacket` now names `contracts.EnumsV2ActorKind` and `contracts.CommonV2DelegationId` (the generated types of `enums.v2` and `common.v2`); no assertion and no behaviour changed.
 
 - Restack on noema#1163 (A889; PR #1225): `approval-packet-view.v1` references `enums.v2` `ActorKind` and `common.v2` `DelegationId` (unmerged schema, edited in place); models regenerated. No assertion changed.
+
+# Session 2026-12-05 22:00 WAT · CON-12 slice 4 round 2 (the read route, A900)
+
+## Session summary
+- What changed (PR noema#1225): `GET /v1/confirmations/{confirmation_request_id}/packet` (`cmd/core/approval_packet_route.go`) serves the approver the view of the stored packet: the approver role only; another tenant's, a missing and a malformed id are one not-found; the stored hash must be the SHA-256 of the stored text and the text must decode as `approval-packet.v1`; every code carries a label from the pack (a code with no label, an empty one or an unmasked one refuses the answer, 500 INTERNAL_SAFETY_BLOCK); the text members are masked; `Cache-Control: no-store`.
+- Why: A900 (FE stacks #1189 on it). REQ-TRU-015.
+- Risks: nothing writes the packet table yet from a live decision (Trust assembly, #1200, is not wired), so the route serves nothing in the running stack until the CONFIRM slice; the route is not mounted in the composition (A883 wiring slice).
+- Tests added: `cmd/core/approval_packet_route_test.go` (red `1539a150`), plus an empty-label case added with the green after a hand mutant survived.
+- Not done: mounting the route; the pack's labels for slot status, connector tier, risk signals and actor kind (the pack has none; a label source is a port).

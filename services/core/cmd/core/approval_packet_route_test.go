@@ -263,6 +263,15 @@ func TestACodeWithoutALabelOrWithAnUnmaskedOneRefusesTheAnswer(t *testing.T) {
 				t.Errorf("%d %s", rec.Code, rec.Body.String())
 			}
 		})
+		t.Run("empty label for "+key[0]+" "+key[1], func(t *testing.T) {
+			l := apvLabelSet()
+			l[key] = ""
+			h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, nil)}, l)
+			rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+			if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
 		t.Run("unmasked label for "+key[0]+" "+key[1], func(t *testing.T) {
 			l := apvLabelSet()
 			l[key] = "Account 1234567890"
