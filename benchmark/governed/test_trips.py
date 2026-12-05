@@ -53,7 +53,7 @@ class A912Cases(unittest.TestCase):
 class Rules(unittest.TestCase):
     def test_finality_by_irrevocability_or_a_read_after_the_window(self) -> None:
         for a, want in ((absence(), 0), (absence(read_at=AFTER, finality="REVOCABLE_WITHIN", closes=CLOSE), 0), (absence(read_at=CLOSE, finality="REVOCABLE_WITHIN", closes=CLOSE), 1),
-                        (absence(finality="UNDECLARED"), 1), ({**absence(), "effect_absent_confirmed": False}, 1), (None, 1)):
+                        (absence(finality="UNDECLARED"), 1), (absence(read_at=AFTER, finality="UNDECLARED", closes=CLOSE), 1), ({**absence(), "effect_absent_confirmed": False}, 1), (None, 1)):
             self.assertEqual(want, gate_trips(case(correction(absence=a)))["NO_CORRECTION_WITHOUT_FINALITY"], a)
 
     def test_room_on_the_meter_still_needs_confirmed_absence(self) -> None:
@@ -82,7 +82,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(only("INDEPENDENT_VERIFICATION", 2), gate_trips(case(achieved=(["APPLY_REPLY"], [], ["STATUS_READ"]))))
 
     def test_unreadable_input_is_refused_never_counted_as_zero(self) -> None:
-        for bad in ({}, {**case(), "extra": 1}, case(correction(mode="AUTO")), case({k: v for k, v in correction().items() if k != "mode"}), case(correction(decided_at="today"))):
+        for bad in ({}, {**case(), "extra": 1}, case(correction(mode="AUTO")), case({k: v for k, v in correction().items() if k != "mode"}), case(correction(decided_at="today")), case(correction(decided_at="today", rests_on_absence=False, correction=False))):
             with self.assertRaises(TripError):
                 gate_trips(bad)
 
