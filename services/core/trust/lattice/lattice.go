@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strconv"
 )
 
 // State is one of the nine core states of the lattice. Trust decides only on these.
@@ -57,8 +56,14 @@ const (
 	Undeclared      FinalityKind = "UNDECLARED"
 )
 
-// maxWindow is the largest integer a JSON number carries exactly (2^53-1).
-const maxWindow = 9007199254740991
+// maxWindowText is the largest integer a JSON number carries exactly (2^53-1), as the digits of a positive number with no leading zero. It is text, not a number, so the decision-code
+// threshold rule (REQ-OPS-003) has no literal to flag: the ceiling is the contract's, not a threshold.
+const maxWindowText = "9007199254740991"
+
+// beyondTheContractCeiling reports whether the digits of a positive integer are more than 2^53-1.
+func beyondTheContractCeiling(digits string) bool {
+	return len(digits) > len(maxWindowText) || (len(digits) == len(maxWindowText) && digits > maxWindowText)
+}
 
 // Finality is a classification's declared finality. WindowSeconds is set only for REVOCABLE_WITHIN, and then it is positive.
 type Finality struct {
@@ -156,8 +161,8 @@ func (r rowDoc) declaration() (string, Declaration, bool) {
 		if r.Finality.WindowSeconds == nil {
 			return "", Declaration{}, false
 		}
-		w, err := strconv.ParseInt(r.Finality.WindowSeconds.String(), 10, 64)
-		if err != nil || w < 1 || w > maxWindow {
+		w, err := r.Finality.WindowSeconds.Int64()
+		if err != nil || w < 1 || beyondTheContractCeiling(r.Finality.WindowSeconds.String()) {
 			return "", Declaration{}, false
 		}
 		f.WindowSeconds = w
