@@ -27,9 +27,22 @@ type EvidencePolicy struct {
 // VerifiedApproval is what Trust read from a token it verified. Nothing else may build one.
 type VerifiedApproval struct {
 	BindingHash string    // the confirmation request's binding hash, carried as a claim: a token for another action carries another one
+	TenantID    string    // the tenant the token was issued in
+	SubjectID   string    // the person the token was issued to: the only source of who approved
+	DecisionID  string    // the decision the approval is for, carried as a claim
+	PacketHash  string    // the hash of the approval packet the approver was shown, carried as a claim
 	AuthTime    time.Time // when the approver logged in
 	AMR         []string  // the factors the login used
 	JTI         string    // the token's once-only id (the unique column of A832 enforces the single use)
+}
+
+// Expected is what the caller knows without the token: the approver's tenant and identity from the authenticated session (INV-12: never the token's, never a body's), and the decision and the
+// packet hash from the stored request. The token must say the same, member for member, or the approval is refused.
+type Expected struct {
+	TenantID   string
+	ApproverID string
+	DecisionID string
+	PacketHash string
 }
 
 // The causes. Every one wraps ErrEvidence.
@@ -37,6 +50,10 @@ var (
 	ErrEvidence              = errors.New("confirm: the approval evidence is not authorised")
 	ErrEvidencePolicy        = fmt.Errorf("%w: the pack's evidence policy is missing a part", ErrEvidence)
 	ErrEvidenceBinding       = fmt.Errorf("%w: the token is not for this request's action", ErrEvidence)
+	ErrEvidenceSubject       = fmt.Errorf("%w: the token is not the approver's own", ErrEvidence)
+	ErrEvidenceSelf          = fmt.Errorf("%w: the requester cannot approve their own request", ErrEvidence)
+	ErrEvidenceDecision      = fmt.Errorf("%w: the token is not for this decision", ErrEvidence)
+	ErrEvidencePacket        = fmt.Errorf("%w: the token is not for the packet the approver was shown", ErrEvidence)
 	ErrEvidenceBeforeRequest = fmt.Errorf("%w: the login is not after the request", ErrEvidence)
 	ErrEvidenceStale         = fmt.Errorf("%w: the login is older than the pack allows or in the future", ErrEvidence)
 	ErrEvidenceFactor        = fmt.Errorf("%w: the login's factors are not the pack's", ErrEvidence)
@@ -64,14 +81,34 @@ func (p EvidencePolicy) valid() bool {
 }
 
 // CheckEvidence judges an approval against its request and the pack's policy. requestedAt is when the request was created and now is the ACCEPT's time; the caller passes both (this package never
-// reads the clock). It returns the assurance the approval earned, or the first cause it fails on, in this order: the policy, the binding, the token id, the login's time, its age, its factors.
-func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, ap VerifiedApproval, now time.Time) (string, error) {
+// reads the clock). exp is what the session and the stored request say (see Expected). It returns the assurance the approval earned, or the first cause it fails on, in this order: the policy,
+// the binding, the approver (the token's tenant and subject are the session's), self-approval, the decision, the packet, the token id, the login's time, its age, its factors.
+//
+// Self-approval (INV-25): unless the request's requirement is SELF, the approver must not be the requester, and a request whose requester was not recorded cannot show that they are not. A SELF
+// requirement (a customer confirming their own act) takes the requester alone.
+func CheckEvidence(pol EvidencePolicy, req Request, requestedAt time.Time, exp Expected, ap VerifiedApproval, now time.Time) (string, error) {
 	if !pol.valid() {
 		return "", ErrEvidencePolicy
 	}
 	want, err := BindingHash(req.Binding)
 	if err != nil || ap.BindingHash == "" || ap.BindingHash != want {
 		return "", ErrEvidenceBinding
+	}
+	if exp.TenantID == "" || exp.ApproverID == "" || ap.TenantID != exp.TenantID || ap.SubjectID != exp.ApproverID {
+		return "", ErrEvidenceSubject
+	}
+	if req.Requirement == requirementSelf {
+		if exp.ApproverID != req.RequesterID {
+			return "", ErrEvidenceSubject
+		}
+	} else if req.RequesterID == "" || exp.ApproverID == req.RequesterID {
+		return "", ErrEvidenceSelf
+	}
+	if exp.DecisionID == "" || ap.DecisionID != exp.DecisionID {
+		return "", ErrEvidenceDecision
+	}
+	if exp.PacketHash == "" || ap.PacketHash != exp.PacketHash {
+		return "", ErrEvidencePacket
 	}
 	if ap.JTI == "" {
 		return "", ErrEvidenceJTI

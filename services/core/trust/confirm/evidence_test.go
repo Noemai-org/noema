@@ -184,3 +184,23 @@ func TestTheSessionIdentityIsNeededAndIsTheOnlySourceOfTheApprover(t *testing.T)
 		})
 	}
 }
+
+// An empty value on both sides is not a match: a session with no identity, a request with no decision or no packet hash, never approves, even when the token is as empty (fail closed).
+func TestEmptyOnBothSidesIsNotAMatch(t *testing.T) {
+	cases := map[string]func(*confirm.Expected, *confirm.VerifiedApproval){
+		"no session tenant":   func(e *confirm.Expected, a *confirm.VerifiedApproval) { e.TenantID, a.TenantID = "", "" },
+		"no session approver": func(e *confirm.Expected, a *confirm.VerifiedApproval) { e.ApproverID, a.SubjectID = "", "" },
+		"no decision":         func(e *confirm.Expected, a *confirm.VerifiedApproval) { e.DecisionID, a.DecisionID = "", "" },
+		"no packet hash":      func(e *confirm.Expected, a *confirm.VerifiedApproval) { e.PacketHash, a.PacketHash = "", "" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			e, a := forApprover(), good(t)
+			mutate(&e, &a)
+			got, err := confirm.CheckEvidence(policy, makerRequest(), t0, e, a, t0.Add(2*time.Minute))
+			if !errors.Is(err, confirm.ErrEvidence) || got != "" {
+				t.Fatalf("got %q, %v", got, err)
+			}
+		})
+	}
+}
