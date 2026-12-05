@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit a8ec28b5cd9c2684a9007bb658ee650059c88c51. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 498688d51fafd0ab8e6f4681286c8bc5cf4633cf. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -10,7 +10,7 @@ This file adds no product rules. It adds the working practice for applying the [
 
 - **Noema:** models understand; Noema makes understanding safe to act on, makes the action happen correctly, and proves the outcome (SoT §0.1, item 4).
 - **What we are building now:** the POC, one narrow, hostile workflow. Noema is not its POC (SoT §0.1, item 1).
-- **Dates:** build from Mon 19 Oct to Tue 15 Dec 2026, with the demo on Tue 15 Dec at 14:00 (re-baselined by DEC-2026-11-03-demo-date-and-no-scope-cut and again by DEC-2026-12-04-founder-wedge-governed-writes, ruling A860). The code freeze is Thu 10 Dec at 23:59. If the time box and the safety gates conflict, the gates win and the date moves (SoT §40.2).
+- **Dates:** Events (G1, GW1, code freeze, demo) are in [`docs/poc/execution/calendar.md`](docs/poc/execution/calendar.md). Tasks carry no dates (A862). If the time box and the safety gates conflict, the gates win (SoT §40.2).
 - **The three documents, in order:** the SoT, then the PERD, then the plan. Code comes last.
 - **The one rule:** when in doubt, take the safer reading, write the ambiguity down, and ask (AGENT-20). Never invent.
 
@@ -41,7 +41,7 @@ The hard part is thinking, not typing. Plan before you edit. Prefer the simplest
 4. **Where the PERD and the plan sit.**
    - The current PERD, named in [`docs/poc/perd/README.md`](docs/poc/perd/README.md), is the detailed engineering specification for the POC, beneath the SoT (PERD P.1; [DEC-2026-10-11-poc-perd-v1.1](docs/decisions/DEC-2026-10-11-poc-perd-v1.1.md)).
    - The current plan, named in [`docs/poc/execution/README.md`](docs/poc/execution/README.md), is the dated execution layer, beneath the PERD ([DEC-2026-10-11-poc-4week-plan](docs/decisions/DEC-2026-10-11-poc-4week-plan.md)).
-   - Tushe endpoint semantics are governed by (DEC-2026-10-16 E10): the [Tushe specification v1.0](docs/poc/tushe/Noema_Tushe_Synthetic_Enterprise_Environment_Spec_v1.0.md); Tushe's response of 7 Oct 2026 ([`docs/poc/tushe/responses/`](docs/poc/tushe/responses/README.md)); [DEC-2026-10-12](docs/decisions/DEC-2026-10-12-tushe-environment-scope.md); [`docs/poc/tushe/tushe-spec-delta-v1.2.md`](docs/poc/tushe/tushe-spec-delta-v1.2.md); and the signed worksheet in `docs/poc/tushe/acceptance/`. Nobody infers endpoint semantics from memory or from one observed response (plan, "How to use this plan").
+   - Tushe endpoint semantics are governed by (DEC-2026-10-16 E10): the [Tushe specification v1.0](docs/poc/tushe/Noema_Tushe_Synthetic_Enterprise_Environment_Spec_v1.0.md); Tushe's response of 7 Oct 2026 ([`docs/poc/tushe/responses/`](docs/poc/tushe/responses/README.md)); [DEC-2026-10-12](docs/decisions/DEC-2026-10-12-tushe-environment-scope.md); [`docs/poc/tushe/tushe-spec-delta-v1.2.md`](docs/poc/tushe/tushe-spec-delta-v1.2.md); and the signed worksheet in `docs/poc/tushe/acceptance/`. Nobody infers endpoint semantics from memory or from one observed response (plan, "How to use this plan"). Tushe is optional (A861). These sources govern only where Tushe is used.
 5. **Labels stay until adopted.** A PERD item marked `[REC]`, `[ASM]` or `[OQ]` stays marked until a decision record adopts it (PERD P.2). Task GOV-06 adopts the PERD §67.3 defaults provisionally; until then and after, they are tracked as OD-P entries in [`docs/open-decisions.md`](docs/open-decisions.md).
 6. **Everything else under `docs/` is derived and non-normative**: indexes, registers and checklists that point to SoT sections. If one disagrees with the SoT, the SoT is right. Fix the derived document; do not "fix" the SoT.
 7. **`docs/archive/` is non-authoritative.** Never implement, cite or quote from it. Its vocabulary is superseded. That includes READY / WAITING / BLOCKED trust states, Execution and Action Contracts, a Validation layer, "intent infrastructure" and "Intent OS", card-replacement and account-inquiry wedges, and the archive's Temporal-as-a-requirement framing. The current position is different and is set by the SoT: Temporal is the durable workflow engine (SoT §35.6, PERD §36.1), and it is never authoritative (INV-30).
@@ -64,16 +64,14 @@ Run this at the start of every session.
 1. **Read the standing material:** this file; SoT §0.1, §0.3 to §0.6, §44 (AGENT-01 to AGENT-29) and §45 (INV-01 to INV-30); PERD §54 and §71.
 2. **Identify the task.**
    - Find the task ID on the board, or in [`docs/poc/execution/tasks.csv`](docs/poc/execution/tasks.csv).
-   - Read its row in the plan: Owner, REQ, Needs, Done when.
+   - Read its row in the plan: Owner, REQ, Inputs (stack on), Done when.
    - Read the gate it moves toward (plan §3.1).
-3. **Check that the task may start.**
-   - Every task in its Needs column is Done.
-   - Its gate's conditions hold:
+3. **Check what counts and what may merge.**
+   - Inputs never block a start (A859). If an input isn't merged, stack on its branch (A769, A773). If it doesn't exist yet, build against the contract or pack field the plan specifies.
+   - These conditions decide what counts or merges, not when work starts:
      - no Phase B result counts before G0 passes, and G0 passes only when both halves, G0-T and G0-N, pass (plan §3, DEC-2026-10-16 E4);
-     - if G1 failed, week 2 starts with the slice and ambiguity work waits (plan §3.1);
      - no comparison arm starts before G3 passes (SoT §38.5, plan §3.1);
-     - after the code freeze (Wed 9 Dec 12:00 WAT), only the fixes plan §11 allows merge.
-   - The work-in-progress limit holds: at most 4 open PRs per driving founder, at most 2 of them P0; see the current plan §5.
+     - after the code freeze (calendar.md), only the fixes plan §11 allows merge.
 
    If any check fails, stop and report.
 4. **Read or write the task card** (PERD §61.4; template [`docs/poc/perd/templates/task-card.md`](docs/poc/perd/templates/task-card.md)). Read the PERD REQ blocks it cites ([`requirements-index.csv`](docs/poc/perd/requirements-index.csv) lists them) and the SoT IDs those REQs cite. Use [`docs/requirements-index.md`](docs/requirements-index.md) to find the SoT section each ID points to.
@@ -119,6 +117,7 @@ Each line points to its source. Read the source; do not rely on this summary.
 - Postgres is the only authoritative store. Temporal is never authoritative, and workflow code does no I/O (INV-30).
 - The Record comes first: if the append fails, nothing is dispatched (PERD §32.4, EC-E16).
 - No industry or country terms in core (INV-14, AGENT-04). Packs are loaded as data, never imported as code (SoT §51).
+- Target systems (Vellum Group, including Apache Fineract) are reached only through connectors under `adapters/`. Noema never reads a target's database. There is no command layer in front of Fineract. "Vellum" never appears in core services, the model service, contracts or migrations (INV-14) (A861).
 - The CI boundary rules of SoT §51: no provider SDK in the core manifest; no core database driver or Temporal client in the model service; `trust`, `execution` and `outcome` do not import each other's internals; packs are data; explanation output is never imported by decision, grant or verdict code.
 - The oracle and the held-out set are unreachable. Agents never request, read or infer them (INV-22, REQ-AGT-004).
 - Agents never change a safety threshold, TTL, retry budget, margin, freshness limit or provider default (REQ-AGT-005, AGENT-16, AGENT-28).
@@ -150,6 +149,7 @@ From PERD §36.1. The "never use instead" column is that table's rejected altern
 | Playwright | Manual QA |
 | OpenTelemetry, Prometheus-style metrics, JSON logs with redaction | Vendor-specific agents |
 | Docker Compose | Kubernetes |
+| Apache Fineract, an official pinned release or digest, unmodified, the Vellum Bank target in the `vellum` profile only (A861) | Third-party images, an unpinned `latest`, patched forks, any use inside the core |
 
 Excluded: Redis (until a REQ needs it), vector databases, graph databases, Kafka and Kubernetes (PERD §36.1, SoT §34.5).
 
@@ -442,7 +442,7 @@ Stop, write down what you found, and ask, when:
 
 - two sources conflict;
 - no ID covers the work;
-- a Needs task is not Done, or a gate blocks the work;
+- a gate blocks a result from counting or a PR from merging;
 - the change would touch a path outside the allowlist;
 - it would add a dependency, service, datastore, tool or capability;
 - it would change a contract without the AGENT-15 steps;
@@ -479,6 +479,7 @@ Entries:
 - 2026-11-26 · a pull request ticked "the diff is inside the allowlist" from the owner's memory of the work, not from the branch's actual changes (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before ticking the allowlist box, run `git log main..HEAD` and read the pull request's file list, and tick it only against both · approved by: pending EL review
 - 2026-11-26 · a test that names a `ses_` session reference can read as a secret to the scanner and fail the secret-scan job after the push (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before pushing such a test in the `noema` repository, run the checksum-pinned gitleaks of its secret-scan job (`.github/workflows/safeguards.yml`, `tools/ci/install_tools.sh`, `tools/ci/gitleaks_range.py`) over the range from the pull request's base (normally `origin/main`) to `HEAD`, and push only when it reports nothing · approved by: pending EL review
 - 2026-11-29 · a `rapid` counterexample file (`testdata/rapid/**/*.fail`) was committed again (noema#1106), the third time after noema#592 and noema#600; the check in the 2026-11-15 line is a manual habit and it failed · IL adds a CI check that refuses any committed `testdata/rapid` file (A798); until it lands, run `git diff --name-only --cached | grep testdata/rapid` before every commit · approved by: pending EL review
+- 2026-12-05 · a new migration's table failed the tenant-isolation guard in CI on an early head of noema#1188 (TRU-19, head `49ee38e5`; the fix is in `status/TRU-19.md`) · before pushing a migration, run `cd services/core && go test -run TestEveryTenantTable ./platform/db` (in the `noema` repository); the same test then fails locally, not in CI (C1's lesson, relayed by the Architect, ruling A877's order of 5 Dec 2026) · approved by: pending EL review
 
 ## 16. Where things are
 
@@ -503,6 +504,7 @@ Entries:
 | Debt register | [`docs/poc/execution/debt.md`](docs/poc/execution/debt.md) |
 | Execution templates | [`docs/poc/execution/templates/`](docs/poc/execution/templates/daily-note.md) |
 | Session files | `docs/poc/execution/sessions/` (created by the first session; section 9) |
+| Vellum Group reference enterprise | `synthetic/` and `adapters/fineract/` in `noema`; A861 |
 | Archive (non-authoritative) | [`docs/archive/`](docs/archive/README.md) |
 
 The full map of which document owns which question is [`docs/README.md`](docs/README.md).
