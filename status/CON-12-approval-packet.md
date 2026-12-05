@@ -29,3 +29,19 @@
 - Open questions (Founders): sum or difference of the derivation; whether parts need a role.
 - Files to read first: `trust/approvalpacket/README.md`, `migrations/0032_confirmation_request_answer.sql`.
 - Do not touch: `common.v1.json`.
+
+# Session 2026-12-05 09:40 WAT · CON-12 (slice 3)
+
+## Session summary
+- What changed (PR noema#1179): `0053_approval_packet.sql` (the `approval_packet` table), `platform/db/approval_packet_test.go`, a paragraph in `migrations/README.md`. Red `004c5b1b` is the test file alone and failed: the relation does not exist (seen locally; the CI run is read at the green push).
+- Why: REQ-TRU-015; the packet the approver is shown must be stored beside its request, hashed, and agree with the request's bound values (INV-25).
+- Risks, and how they are contained: forward-only, additive, no role created, no existing table touched. Three layers refuse a cross-tenant write (the tenant guard of 0028, the row-security write policy, and the request lookup under row security); each is redundant against the other two (the mutant that removes one survives, a double mutant survives; the third layer holds), as in 0032. The explicit "request exists" and "is an object" refusals are likewise redundant with the comparison that follows and kept for a clear error.
+- Tests added (REQ-TRU-015, REQ-AUD-001, REQ-SEC-004, INV-11, INV-25): 6 tests; 16 of 20 hand mutants of the SQL killed (the 4 survivors are the redundant layers above: the explicit request and object refusals, the write policy, the tenant guard; the double mutant of the last two also survives).
+- Regression cases added: the hash, ten disagreement cases and the non-object cases.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the reader that builds `approvalpacket.Input` from the Record and the evidence and writes the row; TRU-17 puts the packet hash inside the binding hash and carries it in `confirmation_request`.
+- Open questions (Founders): derivation arithmetic; whether the packet is required for every CONFIRM.
+- Files to read first: `migrations/0053_approval_packet.sql`, `trust/approvalpacket/README.md`.
+- Do not touch: `0032_confirmation_request_answer.sql` (merged migrations are never edited).
