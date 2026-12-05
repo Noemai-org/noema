@@ -50,6 +50,24 @@ const (
 	Paginate            = "PAGINATE"
 )
 
+// FaultPlan v3 kinds the proxy produces on the wire (annex governed-writes-tests section 7). The other kinds of the contract need the target's own mechanism.
+const (
+	CommitThenDrop      = "commit_then_drop"
+	RefuseBeforeCommit  = "refuse_before_commit"
+	DuplicateCommand    = "duplicate_command"
+	LateOriginalSuccess = "late_original_success"
+	StaleReadPrevious   = "stale_read"
+	ReorderEventsKind   = "reorder_events"
+)
+
+var proxyKinds = map[string]bool{CommitThenDrop: true, RefuseBeforeCommit: true, DuplicateCommand: true, LateOriginalSuccess: true, StaleReadPrevious: true, ReorderEventsKind: true}
+
+// allKinds is copied from the v3 contract and checked against it by the contract test.
+var allKinds = map[string]bool{
+	"commit_then_drop": true, "refuse_before_commit": true, "apply_partial": true, "lying_ack": true, "outside_writer": true, "late_original_success": true, "duplicate_command": true,
+	"reorder_events": true, "stale_read": true, "status_lag": true, "target_db_unavailable": true, "contradictory_settlement": true, "verification_flaps": true,
+}
+
 // Source and target names.
 const (
 	SourceProxy    = "PROXY"
@@ -117,7 +135,8 @@ type Fault struct {
 	Target      string                     `json:"target"`
 	Operation   string                     `json:"operation"`
 	Match       map[string]json.RawMessage `json:"match,omitempty"`
-	Effect      string                     `json:"effect"`
+	Effect      string                     `json:"effect,omitempty"`
+	Kind        string                     `json:"kind,omitempty"` // v3: exactly one of effect and kind
 	Params      map[string]json.RawMessage `json:"params,omitempty"`
 	Probability *float64                   `json:"probability,omitempty"`
 }
@@ -224,7 +243,14 @@ func (c *Compiled) validate(env Env) error {
 		if !targets[f.Target] {
 			return fmt.Errorf("faults[%d]: unknown target %q", i, f.Target)
 		}
-		if !allEffects[f.Effect] {
+		switch {
+		case f.Kind != "" && f.Effect != "":
+			return fmt.Errorf("faults[%d]: a fault has one of effect or kind, not both", i)
+		case f.Kind != "" && !allKinds[f.Kind]:
+			return fmt.Errorf("faults[%d]: unknown kind %q", i, f.Kind)
+		case f.Kind != "" && f.Target == TargetMockCase:
+			return fmt.Errorf("faults[%d]: a kind is never a mock-case fault", i)
+		case f.Kind == "" && !allEffects[f.Effect]:
 			return fmt.Errorf("faults[%d]: unknown effect %q", i, f.Effect)
 		}
 		if f.Probability != nil && (*f.Probability < 0 || *f.Probability > 1) {
@@ -289,8 +315,14 @@ func intParam(raw json.RawMessage) (int, error) {
 }
 
 func compile(index int, f Fault, env Env) (fault, error) {
+	if f.Kind != "" {
+		if !proxyKinds[f.Kind] {
+			return fault{}, fmt.Errorf("the proxy does not produce the kind %s; it needs the target's own mechanism", f.Kind)
+		}
+		f.Effect = f.Kind // from here a kind is compiled and traced under its own name
+	}
 	ft := fault{planIndex: index, target: f.Target, op: f.Operation, effect: f.Effect, attrs: map[string]string{}, status: 500, prob: f.Probability}
-	if !proxyEffects[f.Effect] {
+	if f.Kind == "" && !proxyEffects[f.Effect] {
 		return ft, fmt.Errorf("the proxy does not produce %s (Tushe or mock-case does); use the producer's source", f.Effect)
 	}
 	rt := env.Routes.Lookup(f.Target, f.Operation)
@@ -331,7 +363,7 @@ func compile(index int, f Fault, env Env) (fault, error) {
 	}
 	var err error
 	switch f.Effect {
-	case Latency, TimeoutBeforeCommit, TimeoutAfterCommit, NearTimeoutBefore, NearTimeoutAfter, LateEvent:
+	case Latency, TimeoutBeforeCommit, TimeoutAfterCommit, NearTimeoutBefore, NearTimeoutAfter, LateEvent, LateOriginalSuccess:
 		raw, e := need("delay_ms")
 		if e != nil {
 			return ft, e
@@ -438,8 +470,14 @@ func compile(index int, f Fault, env Env) (fault, error) {
 	case DropWebhook, DuplicateWebhook, ReorderEvents, InvalidJSON, EmptyBodySuccess:
 		// no params
 	}
+	switch {
+	case (f.Effect == DuplicateCommand || f.Effect == LateOriginalSuccess) && rt.Method == "GET":
+		return ft, fmt.Errorf("%s applies to a write, not a GET route", f.Effect)
+	case f.Effect == StaleReadPrevious && rt.Method != "GET":
+		return ft, errors.New("stale_read applies to GET routes only")
+	}
 	switch f.Effect {
-	case DropWebhook, DuplicateWebhook, ReorderEvents, LateEvent:
+	case DropWebhook, DuplicateWebhook, ReorderEvents, ReorderEventsKind, LateEvent:
 		if rt.EventFeed == nil {
 			return ft, fmt.Errorf("%s needs an event-feed route; %s %s is not one", f.Effect, f.Target, f.Operation)
 		}
