@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-reference-target-test env-reference-target-build env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -173,6 +173,12 @@ env-relay-test:
 
 env-relay-build:
 	docker build -t noema-webhook-relay:dev synthetic/webhook_relay
+
+env-reference-target-test:
+	cd synthetic/reference_target && test -z "$$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./... && cd ../.. && python3 -I synthetic/reference_target/test_contract_conformance.py
+
+env-reference-target-build:
+	docker build -t noema-reference-target:dev synthetic/reference_target
 
 # Model service (session D): the bench stack with the model writing its cost records to $(BENCH_OUT)/cost/ (REQ-NFR-007).
 # Only this target adds deploy/compose/bench-model.yml, so `make up` never sets BENCH_OUT or mounts anything writable.
