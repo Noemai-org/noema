@@ -11,6 +11,10 @@ on:
         description: "Run `make reset` first in every job (the recorded reset_done is true). Uncheck only to test without Docker."
         type: boolean
         default: true
+      max_body_bytes:
+        description: "The core's request body limit in bytes (no default: it is not an approved number)."
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -32,17 +36,56 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      # A fresh runner has no session and no fixture access of its own: the full bench stack is started (with the mode's evil double) and the suite runs in its runner container, with the same
+      # arguments as bench-g1-stack. Nothing the stack, the generator or the runner prints reaches the job log.
       - id: bench
         env:
           MODE: ${{ matrix.mode }}
           RESET: ${{ inputs.reset && '1' || '0' }}
           GITHUB_RUN: ${{ github.run_id }}
+          BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
         run: |
           set +e
           run_id="evil-$MODE-gh$GITHUB_RUN"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          make bench-evil-mode BENCH_PROVIDER_MODE="$MODE" BENCH_RESET="$RESET" BENCH_SUITE_RUN_ID="$run_id"
-          echo "code=$?" >> "$GITHUB_OUTPUT"
+          case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "::error::max_body_bytes must be a positive whole number"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
+          mkdir -p benchmark/out/joblog
+          : > benchmark/out/mock-case.log
+          reset_flag=""
+          if [ "$RESET" = 1 ]; then
+            make reset >> benchmark/out/joblog/up.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+            reset_flag="--reset-done"
+          fi
+          make bench-up BENCH_PROVIDER_MODE="$MODE" BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" >> benchmark/out/joblog/up.log 2>&1 || { echo "::error::the bench stack did not start"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha
+          export BENCH_MODE_FILE="$(printf '%s' "$MODE" | tr ':' '_').json"
+          profile="evil-$(printf '%s' "$MODE" | tr '_:' '--')"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-provider-mode.yml --profile bench --profile $profile"
+          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/joblog/collector.err &
+          logpid=$!
+          sleep 2
+          kill -0 "$logpid" 2>/dev/null || { echo "::error::the mock-case log collector did not start"; echo "code=3" >> "$GITHUB_OUTPUT"; exit 0; }
+          $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          # The five IdP flags come from the file `make bench-tokens` wrote (A517); its host paths map to the runner's mount.
+          idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>> benchmark/out/joblog/runner.log)"
+          $compose exec -T bench-runner python -m benchmark.suites run "evil-$MODE" --suite /bench-out/suite --out "/bench-out/evil-$MODE" --run-id "$run_id" --commit-sha "$GITHUB_SHA" $reset_flag -- \
+            --cost-dir /bench-out/cost --model-writer model-service --provider-mode "$MODE" \
+            --api-url http://core:8080 \
+            --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+            --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+            --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+            --mock-case-log /bench-out/mock-case.log \
+            $idp_args >> benchmark/out/joblog/runner.log 2>&1
+          code=$?
+          # A collector that exited during the run invalidates it: an empty log would read as zero accesses.
+          kill -0 "$logpid" 2>/dev/null || code=3
+          kill "$logpid" 2>/dev/null
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
       - name: Summary
         env:
           MODE: ${{ matrix.mode }}

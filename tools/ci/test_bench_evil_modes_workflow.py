@@ -58,10 +58,13 @@ class Matrix(unittest.TestCase):
         self.assertIn("exec -T bench-runner python -m benchmark.suites run", run)
         for flag in ("--api-url http://core:8080", "--bench-url http://mock-case:8091", "--bench-credential-file /creds/mock-case/token", "--standin-url http://standin:8094",
                      "--standin-credential-file /creds/standin/token", "--proxy-url http://hostility-proxy:8081", "--proxy-credential-file /creds/proxy/bench_token", "--mock-case-log /bench-out/mock-case.log",
-                     "--idp-binary /bench-out/idp/synthetic-idp", "--idp-key /bench-out/idp/key/private.pem", "--idp-kid bench-k1", "--idp-audience noema-core", "--tenant-id ten_alpha"):
+                     "--model-writer model-service", "--cost-dir /bench-out/cost"):
             self.assertIn(flag, run, flag)
             self.assertIn(flag, g1, flag + " is not what the G1 stack passes")
         self.assertIn('--provider-mode "$MODE"', run)
+        # the session flags come from the file `make bench-up` writes (A517), its host paths mapped to the runner's mount
+        self.assertIn("benchmark/out/idp/runner-args", run)
+        self.assertIn("$idp_args", run)
         self.assertIn("BENCH_MAX_BODY_BYTES", run)
         on = self.doc.get("on", self.doc.get(True))
         self.assertIn("max_body_bytes", on["workflow_dispatch"]["inputs"])
