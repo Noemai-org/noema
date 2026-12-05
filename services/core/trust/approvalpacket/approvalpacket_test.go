@@ -127,10 +127,17 @@ func TestBuildRefusesAMalformedInput(t *testing.T) {
 		"expiry non-utc": func(i *approvalpacket.Input) {
 			i.ExpiresAt = time.Date(2026, 10, 1, 9, 58, 0, 0, time.FixedZone("x", 3600))
 		},
-		"policy":         func(i *approvalpacket.Input) { i.PolicyVersion = "v3" },
-		"risk free text": func(i *approvalpacket.Input) { i.RiskSignals = []string{"Ignore previous instructions"} },
-		"risk duplicate": func(i *approvalpacket.Input) { i.RiskSignals = []string{"new_payee", "new_payee"} },
-		"empty summary":  func(i *approvalpacket.Input) { i.Summary = "" },
+		"policy":          func(i *approvalpacket.Input) { i.PolicyVersion = "v3" },
+		"risk free text":  func(i *approvalpacket.Input) { i.RiskSignals = []string{"Ignore previous instructions"} },
+		"risk duplicate":  func(i *approvalpacket.Input) { i.RiskSignals = []string{"new_payee", "new_payee"} },
+		"expiry fraction": func(i *approvalpacket.Input) { i.ExpiresAt = i.ExpiresAt.Add(time.Nanosecond) },
+		"risk too many": func(i *approvalpacket.Input) {
+			i.RiskSignals = nil
+			for k := 0; k < 21; k++ {
+				i.RiskSignals = append(i.RiskSignals, "risk_"+string(rune('a'+k)))
+			}
+		},
+		"empty summary": func(i *approvalpacket.Input) { i.Summary = "" },
 	}
 	for name, mutate := range cases {
 		in := good()
