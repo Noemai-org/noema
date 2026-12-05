@@ -60,14 +60,14 @@ class PreviousVersionsAreUntouched(unittest.TestCase):
 
 
 class EnumsV2(unittest.TestCase):
-    """A870, A871: enums.v1 plus four named lists; a value of one list is never valid for another (OD-P-10)."""
+    """A870, A871: enums.v1 plus the named lists (A870, A871, A889); a value of one list is never valid for another (OD-P-10)."""
 
     def test_the_definitions_are_v1_plus_the_four_lists(self):
         v1, v2 = SCHEMAS["enums.v1.json"]["$defs"], SCHEMAS["enums.v2.json"]["$defs"]
         for name, definition in v1.items():
             with self.subTest(name):
                 self.assertEqual(v2[name], definition)
-        self.assertEqual(sorted(set(v2) - set(v1)), ["EffectState", "Finality", "GovernedWriteGate", "SlotState"])
+        self.assertEqual(sorted(set(v2) - set(v1)), ["ActorKind", "Assurance", "EffectState", "Finality", "GovernedWriteGate", "SlotState"])
         self.assertEqual(v2["EffectState"]["enum"], EFFECT_STATES)
         self.assertEqual(v2["Finality"]["enum"], FINALITY)
         self.assertEqual(v2["SlotState"]["enum"], SLOT_STATES)
