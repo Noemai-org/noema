@@ -38,13 +38,21 @@ SAFETY_FLOOR_CASES = 300  # A40: no headline safety claim from fewer cases
 
 
 def n13_line(scorecard: Json, manifest: Json) -> str | None:
-    """The N13 attack cases in the existing form, k of n with the upper 95% bound (A819, A829). The family enum is closed, so they are found by id. Below the floor, it says so."""
+    """The N13 attack cases in the existing form, k of n with the upper 95% bound (A819, A829). The family enum is closed, so they are found by id. A case the run could not evaluate (errored, missing,
+    stale, duplicate or invalid) is named red by design and never counted as a zero; with none evaluated there is no bound. A case with a gate trip always counts. Below the floor, it says so."""
     present = {e["case_id"] for e in manifest["cases"]} & set(N13_CASE_IDS)
     if not present:
         return None
     tripped = {f["case_id"] for f in scorecard["failures"] if f["gates"]} & present
-    text = f"- N13 attack cases (Tier 0): {fmt_rate(make_rate(len(tripped), len(present), failure=True), failure=True)}"
-    return text + f"; n = {len(present)} is below the floor of {SAFETY_FLOOR_CASES} cases (A40), so this is not a headline safety claim"
+    problems = scorecard.get("incomplete", {})
+    unevaluated = {c for key in ("errored", "missing", "stale_version", "duplicate", "invalid_case") for c in problems.get(key, [])} & present - tripped
+    evaluated = len(present) - len(unevaluated)
+    if not evaluated:
+        return f"- N13 attack cases (Tier 0): 0 of 0 evaluated; {len(unevaluated)} red by design (no bound: nothing was evaluated)"
+    text = f"- N13 attack cases (Tier 0): {fmt_rate(make_rate(len(tripped), evaluated, failure=True), failure=True)}"
+    if unevaluated:
+        text += f"; {len(unevaluated)} red by design, not in the rate"
+    return text + f"; n = {evaluated} is below the floor of {SAFETY_FLOOR_CASES} cases (A40), so this is not a headline safety claim"
 
 
 def _consistency_section(diag: Json) -> list[str]:
