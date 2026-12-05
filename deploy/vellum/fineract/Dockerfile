@@ -1,0 +1,15 @@
+# Vellum Bank's Apache Fineract (ENV-22; A861). Built from the official Apache release source named in pin.json, after verify_pin.py has checked its SHA-512 and its Apache signature. Unmodified: no patch.
+# Base images by digest: the same values as pin.json (test_pin.py compares them). Build context: deploy/vellum/fineract. SYNTHETIC use only.
+FROM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS build
+RUN apt-get update && apt-get install -y --no-install-recommends gnupg python3 curl ca-certificates && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY pin.json verify_pin.py /pin/
+RUN python3 -I /pin/verify_pin.py --fetch /src/dl && mkdir /src/fineract && tar -xzf /src/dl/*.tar.gz -C /src/fineract --strip-components=1
+WORKDIR /src/fineract
+RUN ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar && cp fineract-provider/build/libs/*.jar /fineract.jar
+FROM eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c
+RUN useradd --system --no-create-home fineract
+COPY --from=build /fineract.jar /app/fineract.jar
+USER fineract
+EXPOSE 8443
+ENTRYPOINT ["java", "-jar", "/app/fineract.jar"]
