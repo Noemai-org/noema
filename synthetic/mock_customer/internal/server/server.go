@@ -32,17 +32,24 @@ var (
 )
 
 type handler struct {
-	st    *store.Store
-	read  []byte
-	write []byte
+	st     *store.Store
+	read   []byte
+	write  []byte
+	tenant string
 }
 
+// ValidTenant reports whether id has the contract's tenant form.
+func ValidTenant(id string) bool { return tenantRe.MatchString(id) }
+
 // New returns the handler. The credentials are the bearer secrets of the read routes and of apply; they must differ.
-func New(st *store.Store, readCredential, writeCredential string) http.Handler {
+func New(st *store.Store, readCredential, writeCredential, tenantID string) http.Handler {
+	if !tenantRe.MatchString(tenantID) {
+		panic("mock_customer: a tenant id of the contract's form must be set")
+	}
 	if readCredential == "" || writeCredential == "" || readCredential == writeCredential {
 		panic("mock_customer: the read and write credentials must be set and different")
 	}
-	return &handler{st: st, read: []byte(readCredential), write: []byte(writeCredential)}
+	return &handler{st: st, read: []byte(readCredential), write: []byte(writeCredential), tenant: tenantID}
 }
 
 func reply(w http.ResponseWriter, code int, body any) {
@@ -173,37 +180,37 @@ type applyIn struct {
 	SlotKey         *string        `json:"slot_key"`
 }
 
-func decodeApply(body []byte) (store.ApplyRequest, bool) {
+func decodeApply(body []byte) (store.ApplyRequest, string, bool) {
 	var in applyIn
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&in) != nil || dec.More() {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.SchemaVersion == nil || !versionRe.MatchString(*in.SchemaVersion) || in.Operation == nil || *in.Operation != "apply" || in.Kind == nil || *in.Kind != "request" || in.TenantID == nil || !tenantRe.MatchString(*in.TenantID) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.Command == nil || !commandRe.MatchString(*in.Command) || in.Params == nil || len(in.Params) > 32 || in.IdempotencyKey == nil || !keyRe.MatchString(*in.IdempotencyKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.ExpectedVersion == nil || *in.ExpectedVersion == "" || len(*in.ExpectedVersion) > 256 || in.SlotKey == nil || !slotRe.MatchString(*in.SlotKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	for name, v := range in.Params {
 		if !nameRe.MatchString(name) {
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, "", false
 		}
 		switch x := v.(type) {
-		case string, bool:
+		case string, bool, nil: // the contract permits null
 		case float64:
 			if x != math.Trunc(x) {
-				return store.ApplyRequest{}, false
+				return store.ApplyRequest{}, "", false
 			}
 		default:
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, "", false
 		}
 	}
-	return store.ApplyRequest{Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, true
+	return store.ApplyRequest{Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, *in.TenantID, true
 }
 
 func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
@@ -212,9 +219,13 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unreadable or too large")
 		return
 	}
-	req, ok := decodeApply(body)
+	req, tenant, ok := decodeApply(body)
 	if !ok {
 		fail(w, 400, "not an apply request of action-connector.v1")
+		return
+	}
+	if tenant != h.tenant {
+		fail(w, 403, "tenant") // this reference build serves one tenant: another is refused before the store is touched (REQ-SEC-004, INV-11)
 		return
 	}
 	res, err := h.st.Apply(r.Context(), req)
