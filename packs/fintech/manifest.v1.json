@@ -46,6 +46,11 @@
     },
     {
       "kind": "limits",
+      "path": "fintech/limits/governed_write_limits.json",
+      "sha256": "670d5e3bf216250a30ea01ca1810ca7c37b28c7a6a9b804903373fceae4fefc2"
+    },
+    {
+      "kind": "limits",
       "path": "fintech/limits/masking_limits.json",
       "sha256": "37071a85fe119256914c7dad0a51d6b2e748f2eb16135cf640df335765dffd0b"
     },

@@ -1208,6 +1208,16 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
     return out
 
 
+GOVERNED_WRITE_LIMITS_SCHEMA = ROOT / "packs/schemas/governed_write_limits.v1.json"
+
+
+def check_governed_write_limits(limits: dict) -> list[Problem]:
+    """PCK-08 (A873; AGENT-16; REQ-AGT-005): the pack's governed-write limits file is valid against its schema: every Founder value present, a time a positive integer, money integer minor units plus a three-letter currency,
+    owner Founder, a version, the SYNTHETIC label and nothing unknown. The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(GOVERNED_WRITE_LIMITS_SCHEMA)).iter_errors(limits), key=lambda e: list(map(str, e.absolute_path)))
+    return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
@@ -1328,6 +1338,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("trust_routing", str(exc)))
         else:
             problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
+    # PCK-08 (A873): the Founder's governed-write values sit beside it; a pack with none has none to check, and a malformed one fails here, whatever the manifest pin says.
+    governed_path = limits_path.parent / "governed_write_limits.json"
+    if governed_path.is_file():
+        try:
+            governed = validate.load_strict(governed_path)
+        except ValueError as exc:
+            problems.append(("governed_write_limits", str(exc)))
+        else:
+            problems += check_governed_write_limits(governed)
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems
