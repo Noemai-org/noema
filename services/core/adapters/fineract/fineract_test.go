@@ -105,7 +105,7 @@ func setup(t *testing.T) (*fake, *Connector, Config) {
 	}
 	cfg := Config{BaseURL: srv.URL + "/api", FineractTenant: "synthetic_tenant", Tenant: "ten_aa", Write: cred("writer"), Read: cred("reader"),
 		Commands:    map[string]Op{cmdUndo: Undo, cmdHold: Hold, cmdDeposit: Deposit, cmdContact: ClientUpdate},
-		SavingsKind: "x.account", ClientKind: "x.contact", Zone: time.UTC, Clock: clock.NewManual(time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)),
+		SavingsKind: "x.account", ClientKind: "x.contact", PaymentTypeID: 1, Zone: time.UTC, Clock: clock.NewManual(time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)),
 		HTTP: &http.Client{Timeout: time.Second}}
 	c, err := New(cfg)
 	if err != nil {
@@ -178,6 +178,14 @@ func TestTheAdapterRefusesAnyReleaseCommandAndSendsNothing(t *testing.T) {
 	}
 	if len(f.writes) != 0 || len(f.reads) != 0 {
 		t.Fatalf("something was sent: %v %v", f.writes, f.reads)
+	}
+}
+
+func TestADeploymentWithoutAPaymentTypeIsRefused(t *testing.T) {
+	_, _, cfg := setup(t)
+	cfg.PaymentTypeID = 0
+	if _, err := New(cfg); err == nil {
+		t.Fatal("accepted: every deposit would be refused by the target")
 	}
 }
 

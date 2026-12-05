@@ -113,6 +113,9 @@ func (c *Connector) check(req contracts.ActionConnectorV1ApplyRequest) (plan, st
 	return p, ""
 }
 
+// holdReason is the fixed text Fineract keeps on a hold. It carries nothing from the request.
+const holdReason = "governed hold"
+
 // Apply is one governed write: check, look for the key's own effect, compare the version, write once, and report only what the answer proves.
 func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
 	p, code := c.check(req)
@@ -146,6 +149,11 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 		path = "/v1/savingsaccounts/" + p.id + "/transactions?command=" + command
 		body = map[string]string{"transactionDate": c.cfg.Clock.Now().In(c.cfg.Zone).Format("02 January 2006"), "dateFormat": "dd MMMM yyyy", "locale": "en",
 			"transactionAmount": decimal(p.amountMinor, before.decimals), "externalId": p.key}
+		if p.op == Deposit {
+			body["paymentTypeId"] = strconv.FormatInt(c.cfg.PaymentTypeID, 10)
+		} else {
+			body["reasonForBlock"] = holdReason // a hold is refused without one
+		}
 		if p.originalRef != "" {
 			body["note"] = "refund-of:" + p.originalRef
 		}

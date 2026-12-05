@@ -21,6 +21,8 @@ Write credential permissions in Fineract (A874 as corrected by A878). Reads use 
 
 Releasing a hold is prohibited (A878). There is no operation for it, `New` refuses a command whose name holds `release`, and `Apply` answers `REFUSED PROHIBITED_CAPABILITY` and sends nothing.
 
+The pinned release refuses a deposit without a payment type (`Config.PaymentTypeID`) and a hold without a reason (a fixed text is sent).
+
 Example: command ID `x.cmd.credit_back` configured as `deposit`, `params {"subject_ref":"x.account:12","amount_minor":1050,"currency":"NGN"}`. Command IDs and resource kinds come from configuration; the package holds no pack name.
 
 ## What this target cannot give

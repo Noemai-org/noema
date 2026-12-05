@@ -45,6 +45,8 @@ type Config struct {
 	SavingsKind    string        // the resource kind of a subject_ref that is a savings account
 	ClientKind     string        // the resource kind of a subject_ref that is a client record
 	Zone           *time.Location
+	// PaymentTypeID is the Fineract payment type a deposit names; the pinned release refuses a deposit without one.
+	PaymentTypeID int64
 	// DedupWindowSeconds is how long Fineract keeps a command's key in this deployment; 0 states that no window is declared.
 	DedupWindowSeconds int64
 	HTTP               *http.Client // carries the TLS trust and the time bound
@@ -64,7 +66,7 @@ var commandRe = regexp.MustCompile(`\A[a-z][a-z0-9_.]{1,63}\z`)
 // New refuses an incomplete configuration, and any command or operation that would release a hold.
 func New(cfg Config) (*Connector, error) {
 	if cfg.BaseURL == "" || cfg.FineractTenant == "" || cfg.Tenant == "" || cfg.SavingsKind == "" || cfg.ClientKind == "" || cfg.Zone == nil || cfg.HTTP == nil || cfg.Clock == nil ||
-		cfg.Write.User == "" || cfg.Write.PasswordFile == "" || cfg.Read.User == "" || cfg.Read.PasswordFile == "" || cfg.DedupWindowSeconds < 0 {
+		cfg.Write.User == "" || cfg.Write.PasswordFile == "" || cfg.Read.User == "" || cfg.Read.PasswordFile == "" || cfg.DedupWindowSeconds < 0 || cfg.PaymentTypeID <= 0 {
 		return nil, errors.New("fineract: the configuration is incomplete")
 	}
 	if cfg.Write.User == cfg.Read.User {
