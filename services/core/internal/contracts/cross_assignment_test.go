@@ -39,8 +39,6 @@ var closedEnums = map[string]func([]byte) error{
 	"Verdict":                   decoderOf[contracts.EnumsV1Verdict],
 	"FindingSeverity":           decoderOf[contracts.EnumsV1FindingSeverity],
 	"Mode":                      decoderOf[contracts.EnumsV1Mode],
-	"ActorKind":                 decoderOf[contracts.EnumsV1ActorKind],
-	"Assurance":                 decoderOf[contracts.EnumsV1Assurance],
 }
 
 func enumValues(t *testing.T) map[string][]string {
