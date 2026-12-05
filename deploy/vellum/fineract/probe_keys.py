@@ -8,6 +8,7 @@ import sys
 import threading
 import uuid
 from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,7 +22,9 @@ def _body(ext: str, amount: str = "1") -> dict:
 
 def _send(c: FineractClient, sid: int, command: str, ext: str, key: str | None = None) -> tuple[int, dict]:
     # A deposit or withdrawal needs a payment type; a hold takes a reason instead.
-    extra = {"reasonForBlock": "SYNTHETIC probe hold"} if command == "holdAmount" else {"paymentTypeId": PAYMENT_TYPE_ID}
+    # Fineract refuses a hold dated before the account's last transaction, and a release is dated today.
+    today = datetime.now(timezone.utc).strftime("%d %B %Y")
+    extra = {"reasonForBlock": "SYNTHETIC probe hold", "transactionDate": today} if command == "holdAmount" else {"paymentTypeId": PAYMENT_TYPE_ID}
     return c.call("POST", f"/v1/savingsaccounts/{sid}/transactions?command={command}", {**_body(ext), **extra}, key)
 
 

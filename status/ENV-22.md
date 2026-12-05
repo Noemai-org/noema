@@ -17,3 +17,11 @@
 - `vellum-stack`'s concurrency group is per run (`checks` was red). noema#1194 merged, so #1197 is retargeted to `main`.
 - `vellum-stack` is a new `workflow_dispatch` workflow: GitHub dispatches it only once the file is on `main`, so the first real run comes after #1197 merges.
 - The workflow also runs on pull requests that touch deploy/vellum/** (Architect's order of 5 Dec), with the standard pull-request concurrency block.
+
+# Session 2026-12-05 WAT (third) · ENV-22 · IL · the stack runs
+- Four first-round faults, each fixed test-first: the tarball's `gradlew` is not executable; Fineract's user could not read the keystore; the savings product request had fields the release does not take; a deposit needs `paymentTypeId` and a hold needs `reasonForBlock` (the same two in the adapter, noema#1209).
+- Run 47544148817 (head `b08a2afd`), every endpoint answered: reverse, hold, release (admin only, A878), refund credit carrying the original in `note`, client update, lookup by external ID on an account, idempotency replay: 200. Gaps: no version field, so a stale client edit is accepted. Expiry not observed.
+- Idempotency probes: 10 rounds of 8 concurrent deposits on one key made one transaction each (FINERACT-2096 not reproduced; that does not show it cannot happen). One key sent to a second account answered 200 and wrote nothing there. A 71-character key answered 403. A second undo of one transaction answered 200.
+- BEN-38, run 47544949839: connector and kit at pinned commits (noema#1209 `c7aedccf`, noema#1207 `265966b9`). Deposit and hold: tier C. The record is unsigned and is not for use.
+- The role probe's hold 400 in that run was the probe's own back-dated hold, not a permission: fixed.
+- Debt entries: none recorded; the unpinned Gradle download (no `distributionSha256Sum` in the release) is a gap for SR.
