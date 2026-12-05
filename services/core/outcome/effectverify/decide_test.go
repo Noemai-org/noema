@@ -27,6 +27,9 @@ var (
 )
 
 func in(f effectverify.Finding) effectverify.Input {
+	if f.AsOf.IsZero() {
+		f.AsOf = t0 // a read carries its instant; a test that wants none removes it after (SR on noema#1186)
+	}
 	return effectverify.Input{Finding: f, Now: t0, SettleUntil: settled, WatchDeadline: deadline}
 }
 

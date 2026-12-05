@@ -42,8 +42,24 @@ type Decision struct {
 	AbsenceProven bool
 }
 
+// readIsUsable says whether a read that answers FOUND or ABSENT_AUTHORITATIVE can be believed as of now. The read's own instant (Finding.AsOf) must be present and not later than Now (MALFORMED_READ),
+// must not precede the end of the settle window, because a read taken before the write could have settled proves neither the effect nor its absence, and, when the pack declares a freshness limit
+// (MaxAge, pack data), must not be older than it (INCOMPLETE_READ). A read that fails any of these is UNKNOWN: it cannot give ACHIEVED and it cannot prove an absence (INV-04, INV-37, INV-38).
+func (in Input) readIsUsable() (verifier.Reason, bool) {
+	at := in.Finding.AsOf
+	switch {
+	case at.IsZero(), at.After(in.Now):
+		return verifier.ReasonMalformedRead, false
+	case at.Before(in.SettleUntil):
+		return verifier.ReasonIncompleteRead, false
+	case in.MaxAge > 0 && in.Now.Sub(at) > in.MaxAge:
+		return verifier.ReasonIncompleteRead, false
+	}
+	return "", true
+}
+
 // Decide gives the verdict for one find_effect read. Nothing is decided inside the settle window (the error says when it ends). A failed read, an answer that is none of the three and a
-// predicate that could not be evaluated are UNKNOWN. NOT_YET_KNOWN is never absence: it waits, as PENDING_EXTERNAL, until the watch deadline, and is UNKNOWN from then on, or at once when the
+// predicate that could not be evaluated are UNKNOWN. A FOUND or ABSENT_AUTHORITATIVE answer is believed only when its own instant is usable (readIsUsable). NOT_YET_KNOWN is never absence: it waits, as PENDING_EXTERNAL, until the watch deadline, and is UNKNOWN from then on, or at once when the
 // watch has no usable deadline (INV-28).
 func Decide(in Input) (Decision, error) {
 	if in.Now.Before(in.SettleUntil) {
@@ -51,6 +67,11 @@ func Decide(in Input) (Decision, error) {
 	}
 	if in.ReadErr != nil {
 		return Decision{Verdict: verifier.Unknown, Reason: verifier.ReasonReadsExhausted}, nil
+	}
+	if in.Finding.Kind == Found || in.Finding.Kind == AbsentAuthoritative {
+		if reason, ok := in.readIsUsable(); !ok {
+			return Decision{Verdict: verifier.Unknown, Reason: reason}, nil
+		}
 	}
 	switch in.Finding.Kind {
 	case Found:
