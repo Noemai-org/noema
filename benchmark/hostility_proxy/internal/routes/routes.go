@@ -43,6 +43,8 @@ type Route struct {
 	Attrs     map[string]string `json:"attrs,omitempty"` // attribute -> path:<var> | query:<name> | header:<Name>
 	EventFeed *EventFeed        `json:"event_feed,omitempty"`
 	Page      *Page             `json:"page,omitempty"`
+	// StripPrefix is a leading part of Path that names the target to the proxy and is not forwarded, so that targets serving the same paths can share one proxy.
+	StripPrefix string `json:"strip_prefix,omitempty"`
 }
 
 // Table is the parsed route table.
@@ -64,7 +66,7 @@ var (
 	upRE   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 	attrRE = regexp.MustCompile(`^(path:[a-z][a-z0-9_]*|query:[A-Za-z][A-Za-z0-9_.-]*|header:[A-Za-z][A-Za-z0-9-]*)$`)
 	// The targets of PERD §34.1 that a request can address; mock-case is served by mock-case itself, not proxied.
-	targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true}
+	targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true, "mock-record": true, "fineract": true}
 )
 
 // Parse reads a route table. It is strict: unknown fields, an unknown target, a repeated route or a repeated
@@ -107,6 +109,9 @@ func (t *Table) add(r Route, seen map[string]bool) error {
 	}
 	if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " ?#") {
 		return fmt.Errorf("path %q is not a path pattern", r.Path)
+	}
+	if p := r.StripPrefix; p != "" && (!strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || strings.ContainsAny(p, "{}") || !strings.HasPrefix(r.Path, p+"/")) {
+		return fmt.Errorf("strip_prefix %q is not a leading part of the path", p)
 	}
 	if !upRE.MatchString(r.Upstream) {
 		return fmt.Errorf("upstream %q is not a name", r.Upstream)

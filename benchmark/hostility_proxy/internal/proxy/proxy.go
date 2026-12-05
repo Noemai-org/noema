@@ -199,7 +199,7 @@ func (s *Server) serveData(w http.ResponseWriter, r *http.Request) {
 	}
 	up := s.opt.Upstreams[rt.Upstream]
 	target := *up
-	target.Path = strings.TrimRight(up.Path, "/") + s.rewrite(r.URL.Path, numbers.ToReal)
+	target.Path = strings.TrimRight(up.Path, "/") + s.rewrite(strings.TrimPrefix(r.URL.Path, rt.StripPrefix), numbers.ToReal)
 	target.RawQuery = s.rewrite(r.URL.RawQuery, numbers.ToReal)
 	var page *pageReq
 	if rt.Page != nil {
