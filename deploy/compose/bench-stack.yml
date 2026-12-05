@@ -239,7 +239,7 @@ services:
       TRUST_DSN_SRC: /run/secrets
       TRUST_DSN_EMITTERS: /run/emitter_logins
       # one job per directory of the core (A506): the group and the volume's path inside this step
-      TRUST_DSN_JOBS: "trust_rw:/out/trust orchestrator_rw:/out/orchestrator record_read:/out/record-read edge:/out/edge execution_rw:/out/execution outcome_rw:/out/outcome evidence_rw:/out/evidence"
+      TRUST_DSN_JOBS: "trust_rw:/out/trust orchestrator_rw:/out/orchestrator record_read:/out/record-read edge:/out/edge execution_rw:/out/execution outcome_rw:/out/outcome evidence_rw:/out/evidence explainer:/out/explainer"
       TRUST_DSN_UID: "65532"
       TRUST_DSN_GID: "65532"
       TRUST_DSN_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
