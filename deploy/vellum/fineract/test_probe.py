@@ -97,7 +97,13 @@ class Release(unittest.TestCase):
         with FakeFineract(refuse_hold_after_release=True) as f:
             rec = probe.run(client(f), savings_id=1, client_id=1)
         self.assertEqual(rec["bench_only"]["undo_of_a_hold"]["http"], 200)
-        self.assertIn("test double", rec["bench_only"]["releaseAmount"]["finding"])  # why the other was not tried is recorded
+        self.assertEqual(rec["bench_only"]["releaseAmount"]["http"], 200)
+
+    def test_why_a_bench_hold_was_refused_is_recorded(self) -> None:
+        with FakeFineract(refuse_hold_after_release=True) as f:
+            f.released = True
+            rec = probe.run(client(f), savings_id=1, client_id=1)
+        self.assertIn("test double", rec["bench_only"]["undo_of_a_hold"]["finding"])
 
 
 class Replay(unittest.TestCase):

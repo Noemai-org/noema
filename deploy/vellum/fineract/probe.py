@@ -108,10 +108,12 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
 def _release_observations(c: FineractClient, sid: int) -> dict:
     """A878: releasing a hold is prohibited and no adapter has a way to ask for it. What Fineract itself does is recorded with the bench administrator's credential only, by releaseAmount and by an undo of a hold."""
     out: dict[str, object] = {"note": "A878: not an adapter endpoint. Observed with the bench administrator credential only."}
-    for name, command in (("releaseAmount", "releaseAmount"), ("undo_of_a_hold", "undo")):
+    # The undo goes first: after run 47580626208 released a hold, the next hold was refused and the undo went unobserved.
+    for name, command in (("undo_of_a_hold", "undo"), ("releaseAmount", "releaseAmount")):
         st, hold = _tx(c, sid, "holdAmount", _hold("5", f"probe-{uuid.uuid4().hex[:8]}-bench"))
         if st != 200 or not _rid(hold):
-            out[name] = {"http": None, "finding": f"no hold to try it on ({st})"}
+            why = str(hold.get("developerMessage") or "")[:200]
+            out[name] = {"http": None, "finding": f"no hold to try it on ({st}) {why}".rstrip()}
             continue
         out[name] = {"http": c.call("POST", f"/v1/savingsaccounts/{sid}/transactions/{_rid(hold)}?command={command}", _body("5", ""))[0]}
     return out
