@@ -164,3 +164,7 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-06 · BEN-03 · request IDs
+
+- The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
