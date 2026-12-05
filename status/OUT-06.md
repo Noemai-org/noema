@@ -1,6 +1,6 @@
 # Status · OUT-06 · verification of a governed write by the read credential, slice 1: the verdict from find_effect (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head (tests and a stub); the decision follows as the green commit. Slices 2 and 3 (below) not started.
+Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green built (`Decide`, README), pushed 20 minutes or more after the red. Slices 2 and 3 (below) not started.
 
 # Session 2026-12-05 05:00 WAT · OUT-06
 
