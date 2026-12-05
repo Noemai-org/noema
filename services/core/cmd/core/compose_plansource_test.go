@@ -1,0 +1,294 @@
+package main
+
+// STM-01 write path, the plan source (A868, A891; REQ-STM-001, REQ-EXE-001, REQ-PLN-002; INV-03, INV-14, INV-17, INV-18). There is no plan store: the source recomputes the plan from the
+// pack's graph, the decision's pinned policy and the admitted intent at its version, and refuses (fails closed) when the hash differs from the grant's. Every value is SYNTHETIC and
+// every name starts with pls.
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/execution/ledger"
+	"github.com/Noemai-org/noema/services/core/execution/planner"
+	execreg "github.com/Noemai-org/noema/services/core/execution/registry"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+)
+
+const (
+	plsTenant   = "ten_synthetic1"
+	plsDecision = "dec_synthetic1"
+	plsIntent   = "int_synthetic1"
+	plsNode     = "synthetic.node"
+	plsPolicy   = "synthetic.policy@1.0.0"
+	plsPack     = "synthetic.pack@1.0.0"
+	plsHash     = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
+)
+
+type plsInputs struct {
+	in  planInputs
+	err error
+	got [2]string
+}
+
+func (f *plsInputs) Inputs(_ context.Context, tenantID, decisionID string) (planInputs, error) {
+	f.got = [2]string{tenantID, decisionID}
+	return f.in, f.err
+}
+
+type plsGraphs struct {
+	g   trustport.PlanGraph
+	err error
+	req intake.PlanRequest
+}
+
+func (f *plsGraphs) Graph(_ context.Context, r intake.PlanRequest) (trustport.PlanGraph, error) {
+	f.req = r
+	return f.g, f.err
+}
+
+type plsFacts struct {
+	f   planStepFacts
+	err error
+	id  string
+}
+
+func (f *plsFacts) StepFacts(_ context.Context, capabilityID string) (planStepFacts, error) {
+	f.id = capabilityID
+	return f.f, f.err
+}
+
+type plsWorld struct {
+	src    planSource
+	inputs *plsInputs
+	graphs *plsGraphs
+	facts  *plsFacts
+	grant  controller.Grant
+	capID  string
+}
+
+func plsDeadline(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// plsWorldOf builds a source over the real pack's registry, one step of the first allowed capability, and a grant that names exactly the plan the graph gives.
+func plsWorldOf(t *testing.T) *plsWorld {
+	t.Helper()
+	reg, err := decPack(t).Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var capID string
+	for _, id := range reg.IDs() {
+		if reg.Registered(id) {
+			capID = id
+			break
+		}
+	}
+	if capID == "" {
+		t.Fatal("the pack registers no allowed capability")
+	}
+	graph := trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{{NodeID: "step_a", CapabilityID: capID, TargetRef: "synthetic.kind:txn_synth1",
+		Params: map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true}}}}
+	built, err := planner.New(reg, graph.GraphVersion, plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: capID, Params: graph.Steps[0].Params}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	planHash, err := built.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	paramsHash, err := crypto.HashOf(graph.Steps[0].Params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &plsWorld{capID: capID,
+		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1"}},
+		graphs: &plsGraphs{g: graph},
+		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}},
+		grant: controller.Grant{TenantID: plsTenant, DecisionID: plsDecision, CapabilityID: capID, PlanHash: planHash, PlanStep: 0, ParamsHash: paramsHash, IntentHash: plsHash, PolicyVersion: plsPolicy, PackVersion: plsPack,
+			CorrelationID: "cor_synthetic1"}}
+	w.src = planSource{Inputs: w.inputs, Graphs: w.graphs, Registry: reg, Facts: w.facts}
+	return w
+}
+
+// The source gives Execution the plan step it recomputed, with the values the controller binds the grant to (E5).
+func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
+	w := plsWorldOf(t)
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := controller.PlanStep{PlanHash: w.grant.PlanHash, Step: 0, CapabilityID: w.capID, Registered: true, AdapterExists: true, Conditional: true, TimeoutMS: 2000,
+		Params: map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true}, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}
+	if !reflect.DeepEqual(step, want) {
+		t.Errorf("step %+v; want %+v", step, want)
+	}
+	h, err := crypto.HashOf(step.Params)
+	if err != nil || h != w.grant.ParamsHash {
+		t.Errorf("params hash %q (%v); the grant names %q", h, err, w.grant.ParamsHash)
+	}
+	if w.inputs.got != [2]string{plsTenant, plsDecision} {
+		t.Errorf("inputs read for %v; want the grant's own tenant and decision", w.inputs.got)
+	}
+	r := w.graphs.req
+	if r.TenantID != plsTenant || r.IntentID != plsIntent || r.IntentVersion != 2 || r.IntentHash != plsHash || r.IntentNode != plsNode || !r.WriteRequired || !reflect.DeepEqual(r.Capabilities, []string{w.capID}) {
+		t.Errorf("plan request %+v; want the decision's own intent at its version, a write, and the grant's one capability", r)
+	}
+	if w.facts.id != w.capID {
+		t.Errorf("step facts read for %q; want %q", w.facts.id, w.capID)
+	}
+}
+
+// A868: a plan whose hash is not the grant's is refused, and no step is returned. A stored plan could be edited; a recomputed one can only differ because an input did.
+func TestAPlanThatHashesDifferentlyIsRefusedWithNoStep(t *testing.T) {
+	w := plsWorldOf(t)
+	w.grant.PlanHash = "sha256:00000000000000000000000000000000000000000000000000000000000000ff"
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+		t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+	}
+}
+
+// The grant and the decision must agree on everything the plan depends on: the outcome, the pinned policy version, the pack version and the intent hash (INV-03, INV-17).
+func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
+	cases := map[string]func(w *plsWorld){
+		"the outcome is a refusal":      func(w *plsWorld) { w.inputs.in.Outcome = "REJECT" },
+		"the outcome is a confirmation": func(w *plsWorld) { w.inputs.in.Outcome = "CONFIRM" },
+		"the outcome is empty":          func(w *plsWorld) { w.inputs.in.Outcome = "" },
+		"the policy version is another": func(w *plsWorld) { w.inputs.in.PolicyVersion = "synthetic.policy@1.0.1" },
+		"the grant names no policy":     func(w *plsWorld) { w.grant.PolicyVersion = "" },
+		"the pack version is another":   func(w *plsWorld) { w.inputs.in.PackVersion = "synthetic.pack@1.0.1" },
+		"the grant names no pack":       func(w *plsWorld) { w.grant.PackVersion = "" },
+		"the intent hash is another": func(w *plsWorld) {
+			w.inputs.in.IntentHash = "sha256:00000000000000000000000000000000000000000000000000000000000000aa"
+		},
+		"the grant names no intent":       func(w *plsWorld) { w.grant.IntentHash = "" },
+		"the decision has no intent":      func(w *plsWorld) { w.inputs.in.IntentID = "" },
+		"the decision has no intent hash": func(w *plsWorld) { w.inputs.in.IntentHash = ""; w.grant.IntentHash = "" },
+		"the intent has no version":       func(w *plsWorld) { w.inputs.in.IntentVersion = 0 },
+		"neither names a policy":          func(w *plsWorld) { w.inputs.in.PolicyVersion = ""; w.grant.PolicyVersion = "" },
+		"neither names a pack":            func(w *plsWorld) { w.inputs.in.PackVersion = ""; w.grant.PackVersion = "" },
+		"the correlation is another":      func(w *plsWorld) { w.grant.CorrelationID = "cor_synthetic2" },
+		"the intent has no node":          func(w *plsWorld) { w.inputs.in.IntentNode = "" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			mutate(w)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+			}
+			if w.graphs.req.IntentID != "" {
+				t.Errorf("the graph was read for %+v after the pins were refused", w.graphs.req)
+			}
+		})
+	}
+}
+
+// The step the grant names must be a step of the recomputed plan and name the grant's capability.
+func TestTheGrantsStepMustBeTheRecomputedPlansOwn(t *testing.T) {
+	for name, mutate := range map[string]func(w *plsWorld){
+		"a step past the plan": func(w *plsWorld) { w.grant.PlanStep = 1 },
+		"a negative step":      func(w *plsWorld) { w.grant.PlanStep = -1 },
+		"another capability":   func(w *plsWorld) { w.grant.CapabilityID = w.capID + "_other" },
+		"another params hash": func(w *plsWorld) {
+			w.grant.ParamsHash = "sha256:00000000000000000000000000000000000000000000000000000000000000ee"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			mutate(w)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+			}
+		})
+	}
+}
+
+// A value that cannot be read is never an empty answer: every source that fails, and every part that is not wired, stops the step (fail closed).
+func TestAnUnreadableInputStopsTheStepAndAMissingPartIsNamed(t *testing.T) {
+	boom := errors.New("synthetic read failure")
+	t.Run("the inputs cannot be read", func(t *testing.T) {
+		w := plsWorldOf(t)
+		w.inputs.err = boom
+		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) || errors.Is(err, errPlanRefused) {
+			t.Errorf("Plan error = %v; want the read failure, not a refusal", err)
+		}
+	})
+	t.Run("the graph cannot be read", func(t *testing.T) {
+		w := plsWorldOf(t)
+		w.graphs.err = boom
+		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) {
+			t.Errorf("Plan error = %v; want the read failure", err)
+		}
+	})
+	t.Run("a graph the planner cannot plan is a refusal", func(t *testing.T) {
+		w := plsWorldOf(t)
+		w.graphs.err = trustport.ErrPlanGraphInvalid
+		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, errPlanRefused) {
+			t.Errorf("Plan error = %v; want errPlanRefused", err)
+		}
+	})
+	t.Run("the step facts cannot be read", func(t *testing.T) {
+		w := plsWorldOf(t)
+		w.facts.err = boom
+		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) {
+			t.Errorf("Plan error = %v; want the read failure", err)
+		}
+	})
+	for name, mutate := range map[string]func(s *planSource){
+		"no inputs":   func(s *planSource) { s.Inputs = nil },
+		"no graphs":   func(s *planSource) { s.Graphs = nil },
+		"no registry": func(s *planSource) { s.Registry = nil },
+		"no facts":    func(s *planSource) { s.Facts = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			mutate(&w.src)
+			if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, ledger.ErrBinderNotWired) {
+				t.Errorf("Plan error = %v; want ErrBinderNotWired", err)
+			}
+		})
+	}
+	t.Run("no deadline", func(t *testing.T) {
+		w := plsWorldOf(t)
+		if _, err := w.src.Plan(t.Context(), w.grant); err == nil {
+			t.Error("Plan without a context deadline succeeded")
+		}
+	})
+	t.Run("a grant of no tenant", func(t *testing.T) {
+		w := plsWorldOf(t)
+		w.grant.TenantID = ""
+		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, errPlanRefused) {
+			t.Errorf("Plan error = %v; want errPlanRefused", err)
+		}
+	})
+}
+
+// INV-18: a capability the registry holds as prohibited has no plan, so the source gives no step for it even when a grant names it.
+func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
+	w := plsWorldOf(t)
+	reg := w.src.Registry
+	prohibited := reg.Prohibited()
+	if len(prohibited) == 0 {
+		t.Skip("the synthetic pack declares no prohibited capability")
+	}
+	w.graphs.g.Steps[0].CapabilityID = prohibited[0]
+	w.grant.CapabilityID = prohibited[0]
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	var re *execreg.Error
+	if err == nil || !reflect.DeepEqual(step, controller.PlanStep{}) || !(errors.Is(err, errPlanRefused) || errors.As(err, &re)) {
+		t.Errorf("Plan = %+v, %v; want a refusal and no step", step, err)
+	}
+}
