@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-vellum-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -186,7 +186,7 @@ env-mock-customer-test:
 env-mock-customer-build:
 	docker build -t noema-mock-customer:dev synthetic/mock_customer
 
-env-vellum-conformance:
+env-mock-conformance:
 	python3 -I synthetic/test_vellum_conformance.py
 
 # Model service (session D): the bench stack with the model writing its cost records to $(BENCH_OUT)/cost/ (REQ-NFR-007).
