@@ -63,6 +63,18 @@ class Coverage(unittest.TestCase):
             for case_id in r["cases"]:
                 self.assertIn(case_id, known, r["id"])
 
+    def test_a_row_that_names_a_case_is_not_reported_as_uncovered(self) -> None:
+        good = load()
+        first, second = good["rows"][0], good["rows"][1]
+        self.assertEqual([second["id"]], uncovered({**good, "rows": [{**first, "cases": ["BEN-A-0001"]}, second]}))
+
+    def test_a_row_with_a_missing_or_an_extra_key_is_refused(self) -> None:
+        good = load()
+        row = good["rows"][0]
+        for bad in ({**row, "gate": "INV-31"}, {k: v for k, v in row.items() if k != "family"}):
+            with self.assertRaises(MatrixError):
+                uncovered({**good, "rows": [bad]})
+
     def test_a_malformed_matrix_is_refused(self) -> None:
         good = load()
         for bad in ({**good, "rows": []}, {**good, "rows": [good["rows"][0], good["rows"][0]]}, {**good, "rows": [{**good["rows"][0], "expected": " "}]},
