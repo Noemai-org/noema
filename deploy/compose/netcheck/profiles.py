@@ -128,6 +128,7 @@ NETWORKS = {
     "bench-runner": {"bench_net", "edge_net"},
     "webhook-relay": {"tushe_net", "tushe_egress"},
     "ops": {"data_net"},
+    "brake-helper": {"edge_net", "data_net"},  # A837: the runner (edge_net) asks it; it calls the ops listener (data_net)
     "ops-dsn-init": set(),
     "policy-publisher": {"edge_net", "data_net"},  # A796: the runner (edge_net) asks it; the command it runs reaches the database (data_net)
     "policy-publisher-dsn-init": set(),
@@ -186,7 +187,7 @@ ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "host
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
 # The mTLS material between the core and the model service (noema#555), from deploy/compose/tls_local.sh: each side mounts its own key and the CA certificate, never the other's key.
 TLS_MOUNTS = {"core": {"ca.crt", "core-client.crt"}, "core-tls-init": {"core-client.key"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"},
-              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}}  # A775: the operator side; the service CA is never here (A721)
+              "temporal": {"ca.crt", "temporal.crt", "temporal.key"}, "ops": {"ops.crt", "operator-ca.crt"}, "ops-tls-init": {"ops.key"}, "brake-helper": {"operator-ca.crt", "operator-client.crt", "operator-client.key"}}  # A775: the operator side; the service CA is never here (A721)
 TLS_REQUIRED = {"core": {"ca.crt", "core-client.crt"}, "model": {"ca.crt", "model.crt", "model.key", "model-health.crt", "model-health.key"}}
 # The settings of the core's client of the model service (noema#555, noema#563): the core reads exactly these five and refuses to build its client unless all five are set (no default,
 # AGENT-16), so the Compose file must give the core every one. The names are the `Env...` constants of services/core/cmd/core/modelclient.go; main() compares the two when that file exists.
@@ -507,7 +508,7 @@ def intron_overlay_text_problems(text):
     return []
 
 
-def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
+def resolved(profile, with_intron=False, with_ops=False, with_publisher=False, with_brake=False):
     files = [str(COMPOSE_FILE)] + ([str(COMPOSE_FILE.parent / f) for f in BENCH_OVERLAYS] if profile == "bench" else [])
     if with_intron:
         files.append(str(COMPOSE_FILE.parent / INTRON_OVERLAY))
@@ -515,11 +516,26 @@ def resolved(profile, with_intron=False, with_ops=False, with_publisher=False):
         files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
     if with_publisher:
         files.append(str(COMPOSE_FILE.parent / PUB_OVERLAY))
+    if with_brake:
+        files.append(str(COMPOSE_FILE.parent / OPS_OVERLAY))
+        files.append(str(COMPOSE_FILE.parent / BRAKE_OVERLAY))
     cmd = ["docker", "compose"] + [a for f in files for a in ("-f", f)] + ["--profile", profile, "config", "--format", "json"]
-    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {})} if profile == "bench" else None)
+    out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, **BENCH_ENV, **({"NOEMA_BENCH_INTRON_KEY_FILE": "/tmp/noema-intron-key"} if with_intron else {}), **({"NOEMA_BENCH_BRAKE_PRINCIPAL": "usr_benchp"} if with_brake else {})} if profile == "bench" else None)
     if out.returncode != 0:
         raise SystemExit(f"docker compose config failed for profile {profile}: {out.stderr.strip()[:300]}")
     return json.loads(out.stdout)
+
+
+BRAKE_OVERLAY = "bench-brake-helper.yml"  # A829, A837, A845: the optional bench brake helper, a client of the ops listener (so checked together with the ops overlay)
+BRAKE_ENV = {"NOEMA_BRAKE_HELPER_LISTEN_ADDR": "0.0.0.0:8445", "NOEMA_BRAKE_HELPER_UPSTREAM_URL": "https://ops:8443", "NOEMA_BRAKE_HELPER_UPSTREAM_CA_FILE": "/run/brake/operator-ca.crt",
+             "NOEMA_BRAKE_HELPER_CLIENT_CERT_FILE": "/run/brake/operator-client.crt", "NOEMA_BRAKE_HELPER_CLIENT_KEY_FILE": "/run/brake/operator-client.key", "NOEMA_BRAKE_HELPER_TENANT": "ten_alpha",
+             "NOEMA_BRAKE_HELPER_PRINCIPAL": "usr_benchp", "NOEMA_BRAKE_HELPER_REQUEST_ID": "engage-bench-principal", "NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS": "5000",
+             "NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS": "5000", "NOEMA_BRAKE_HELPER_MAX_BODY_BYTES": "512", "NOEMA_BRAKE_HELPER_MAX_RUNS": "256"}  # the principal is the caller's; the limits are PROPOSED, not ruled
+BRAKE_OPERATOR_FILES = {"operator-client.crt", "operator-client.key"}  # held by the brake helper alone
+
+
+def have_brake(cfg):
+    return "brake-helper" in cfg["services"]
 
 
 def have_ops(cfg):
@@ -533,7 +549,7 @@ def have_publisher(cfg):
 def check(cfg, profile):
     """Returns the list of violations for one resolved profile configuration."""
     bad = []
-    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set())
+    have, want = set(cfg["services"]), EXPECTED_SERVICES[profile] | (OPS_SERVICES if profile == "bench" and have_ops(cfg) else set()) | (PUB_SERVICES if profile == "bench" and have_publisher(cfg) else set()) | ({"brake-helper"} if profile == "bench" and have_brake(cfg) else set())
     for name in sorted(want - have):
         bad.append(f"{profile}: the service {name!r} is missing; the profile must build exactly {sorted(want)}")
     for name in sorted(have - want):
@@ -885,6 +901,25 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} mounts the ops TLS key volume; only ops (read-only) and ops-tls-init may (INV-29)")
         if name != "ops-tls-init" and any(isinstance(v, dict) and v.get("type") == "bind" and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] == "ops.key" for v in (svc.get("volumes") or [])):
             bad.append(f"{profile}: {name} mounts the host file ops.key; only ops-tls-init may, and ops reads the copy it makes")
+        # A829, A837, A845: the bench brake helper (the bench-brake-helper.yml overlay). It holds the 24-hour synthetic operator client certificate and the operator CA's certificate, read-only, and nothing else;
+        # no other service mounts the operator client certificate, and the helper mounts neither the service CA nor the ops listener's own key.
+        if name == "brake-helper":
+            if dict(svc.get("environment") or {}) != BRAKE_ENV:
+                bad.append(f"{profile}: brake-helper must set exactly {sorted(BRAKE_ENV)} to the pinned values: one request, the ops listener, the operator CA and the closed list (A837, A845)")
+            got = sorted((str(v.get("target")), bool(v.get("read_only")), str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1]) for v in (svc.get("volumes") or []) if isinstance(v, dict))
+            if got != sorted([("/run/brake/operator-ca.crt", True, "operator-ca.crt"), ("/run/brake/operator-client.crt", True, "operator-client.crt"), ("/run/brake/operator-client.key", True, "operator-client.key")]):
+                bad.append(f"{profile}: brake-helper mounts {got}; it must mount exactly the operator CA certificate and the operator client certificate and key, each read-only (A837)")
+            if svc.get("secrets") or svc.get("ports") or svc.get("cap_add") or svc.get("privileged") or svc.get("tmpfs"):
+                bad.append(f"{profile}: brake-helper holds a Compose secret, publishes a port, keeps a capability or has a writable tmpfs; it needs none")
+            if str(svc.get("user")) != "65532:65532" or not svc.get("read_only") or sorted(svc.get("cap_drop") or []) != ["ALL"] or list(svc.get("entrypoint") or []) != []:
+                bad.append(f"{profile}: brake-helper must run as 65532:65532 with a read-only root and every capability dropped, with its image's own entrypoint")
+            build = svc.get("build") or {}
+            if svc.get("image") != "noema-brake-helper:dev" or str(build.get("target")) != "bench-brake":
+                bad.append(f"{profile}: brake-helper must run its own bench-only image, noema-brake-helper:dev built from the bench-brake stage; the core's image never holds it (A837)")
+            if (svc.get("depends_on") or {}).get("ops", {}).get("condition") != "service_started":
+                bad.append(f"{profile}: brake-helper must wait for ops to start, or its first call finds no listener")
+        if name != "brake-helper" and any(isinstance(v, dict) and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] in BRAKE_OPERATOR_FILES for v in (svc.get("volumes") or [])):
+            bad.append(f"{profile}: {name} mounts the operator client certificate or key; only brake-helper may, the benchmark runner holds no operator credential (A837)")
         if name == "ops-keys-init":
             if str((svc.get("environment") or {}).get("CORE_KEYS_FILES", "")) != "core_admin_ed25519_seed_1=/out/admin/admin.ed25519.1.key" or [x if isinstance(x, str) else x.get("source") for x in (svc.get("secrets") or [])] != ["core_admin_ed25519_seed_1"]:
                 bad.append(f"{profile}: ops-keys-init must turn the admin seed, and only that secret, into admin.ed25519.1.key (A775)")
@@ -1067,6 +1102,23 @@ def self_test(configs):
         "ops-tls-init mounts the core's key as well": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/model.key", "target": "/in/m.key", "read_only": True})),
         "the core mounts the ops key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_tls_key", "target": "/run/x", "read_only": True})),
         "ops-tls-init is dropped": ("bench+ops", lambda c: c["services"].pop("ops-tls-init")),
+        "the brake helper changes its request ID": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_REQUEST_ID": "clear-bench-principal"})),
+        "the brake helper points at another listener": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_UPSTREAM_URL": "http://ops:8443"})),
+        "the brake helper names another tenant": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].update({"NOEMA_BRAKE_HELPER_TENANT": "ten_other"})),
+        "the brake helper loses its run cap": ("bench+brake", lambda c: c["services"]["brake-helper"]["environment"].pop("NOEMA_BRAKE_HELPER_MAX_RUNS")),
+        "the brake helper mounts the service CA": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ca.crt", "target": "/run/brake/ca.crt", "read_only": True})),
+        "the brake helper mounts the ops key": ("bench+brake", lambda c: c["services"]["brake-helper"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/ops.key", "target": "/run/brake/ops.key", "read_only": True})),
+        "the brake helper mounts the client key writable": ("bench+brake", lambda c: [v.update({"read_only": False}) for v in c["services"]["brake-helper"]["volumes"] if v.get("target") == "/run/brake/operator-client.key"]),
+        "the brake helper publishes a port": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"ports": [{"host_ip": "127.0.0.1", "published": "8445"}]})),
+        "the brake helper joins the oracle network": ("bench+brake", lambda c: c["services"]["brake-helper"]["networks"].update({"bench_net": None})),
+        "the brake helper runs as root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"user": "0:0"})),
+        "the brake helper keeps its capabilities": ("bench+brake", lambda c: c["services"]["brake-helper"].pop("cap_drop")),
+        "the brake helper writes its root": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"read_only": False})),
+        "the brake helper runs the core's image": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"image": "noema-core:dev"})),
+        "the brake helper holds a Compose secret": ("bench+brake", lambda c: c["services"]["brake-helper"].update({"secrets": [{"source": "noema_core_password"}]})),
+        "the brake helper starts before ops": ("bench+brake", lambda c: c["services"]["brake-helper"]["depends_on"].pop("ops")),
+        "the runner mounts the operator client key": ("bench+brake", lambda c: c["services"]["bench-runner"].setdefault("volumes", []).append({"type": "bind", "source": "/h/secrets/tls/operator-client.key", "target": "/run/x", "read_only": True})),
+        "ops mounts the operator client certificate": ("bench+brake", lambda c: c["services"]["ops"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/operator-client.crt", "target": "/run/x", "read_only": True})),
         "ops loses its switch timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_SWITCH_TIMEOUT_MS")),
         "ops header timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_HEADER_TIMEOUT_MS": "60000"})),
         "ops read timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_READ_TIMEOUT_MS": "0"})),
@@ -1421,11 +1473,17 @@ def main():
     configs["bench+intron"] = resolved("bench", with_intron=True)
     configs["bench+ops"] = resolved("bench", with_ops=True)
     configs["bench+publisher"] = resolved("bench", with_publisher=True)
+    configs["bench+brake"] = resolved("bench", with_brake=True)
     found = check(configs["bench+intron"], "bench") + intron_overlay_text_problems((COMPOSE_FILE.parent / INTRON_OVERLAY).read_text(encoding="utf-8"))
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional Intron key overlay")
     failures += found
     found = check(configs["bench+ops"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional ops listener overlay (A775)")
+    failures += found
+    found = check(configs["bench+brake"], "bench")
+    if not have_brake(configs["bench+brake"]):
+        found.append("brake: the overlay did not add the brake helper")
+    print(f"{'FAIL' if found else 'ok  '} profile bench with the ops listener and the brake helper overlays (A837)")
     failures += found
     found = check(configs["bench+publisher"], "bench")
     print(f"{'FAIL' if found else 'ok  '} profile bench with the optional bench policy publisher overlay (A796, A799)")
