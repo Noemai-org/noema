@@ -126,6 +126,15 @@ class PackV2Policy(ContractModel):
     rules: list[PolicyRuleV2]
 
 
+class PackV2UnitsItem(ContractModel):
+    """PackV2UnitsItem Source: pack.v2.json#/properties/units/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Annotated[str, StringConstraints(pattern='\\A([A-Z]{3}|[a-z][a-z0-9]*\\.unit\\.[a-z][a-z0-9_]*)\\Z')]
+    minor_exponent: Annotated[int, Field(ge=0, le=9)]
+    display_patterns: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]], Field(min_length=1, max_length=8)]
+
+
 class PackV2OutcomeBinding(ContractModel):
     """PackV2OutcomeBinding Source: pack.v2.json#$defs/OutcomeBinding"""
 
@@ -190,7 +199,8 @@ class PackV2(ContractModel):
     understanding: PackV2Understanding | None = Field(default=None)
     outcome_bindings: Annotated[list[PackV2OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
     explanation_advice: PackV2ExplanationAdvice | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding'])
+    units: Annotated[list[PackV2UnitsItem], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
 PackV2OutcomeBinding.model_rebuild()
@@ -205,4 +215,5 @@ PackV2CaseReasonsItem.model_rebuild()
 PackV2ExplanationAdvice.model_rebuild()
 PackV2HandoffRoutesItem.model_rebuild()
 PackV2Policy.model_rebuild()
+PackV2UnitsItem.model_rebuild()
 PackV2.model_rebuild()

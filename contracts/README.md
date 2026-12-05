@@ -367,12 +367,13 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Check (not in the schema).** Which params are bound, and that an identifier is masked or hashed before it is written, is `execution/controller` (`DiscloseParams`, `StepParamPolicy`), tested in `stepparams_test.go`; the composition builds the policy from the pack's outcome definitions (no definition binds a plan param today).
 - **Tests.** `tools/contracts/test_receipt_step_params.py`, `execution/controller/stepparams_test.go`, `platform/ceilings/ceilings_test.go`.
 
-## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877)
+## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877, A896; N18, A905)
 
 - **What changed.** `policy-rule.v2.json` is `policy-rule.v1.json` plus the optional `control_refs`: 1 to 16 unique strings of 1 to 120 characters with no line break. `pack.v2.json` is `pack.v1.json` with `schema_version` `2.x` and policy rules read at `policy-rule.v2`. The v1 files are untouched and their bytes are pinned by a test.
-- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds rest on the Architect's ruling record of 5 Dec 2026 (A863 to A877, the PCK-06 row).
+- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds (1 to 16 items, 1 to 120 characters) are the Architect's ruling A896 of 5 Dec 2026, which also says they are bounds on a tag and not safety thresholds; they close OD-P-156 and are enforced as ruled.
 - **Migration note (AGENT-15).** New version files beside the old. No producer or consumer reads `pack.v2` yet: the pack loader still reads `pack.v1`, so nothing on `main` changes behaviour. Showing `control_refs` in the reconstruction and the export needs a reconstruction contract version and comes with CON-10.
-- **Tests.** `tools/contracts/test_pck06_control_refs.py`, fixtures under `contracts/fixtures/{valid,invalid}/{policy-rule.v2,pack.v2}`.
+- **N18 (A905, A909): `units[]`.** `pack.v2.json` gains the optional `units`, one or more `{code, minor_exponent, display_patterns}`: `code` is an ISO-4217 code or a pack unit ID of the form `<vertical>.unit.<name>`; `minor_exponent` is a whole number from 0 to 9; `display_patterns` is one to eight unique single-line strings of 1 to 40 characters. No currency list is written in the contract: the units are the pack's data and `money.v2` takes its currencies from there only (INV-14, AGENT-04). The unit-ID form, the exponent bound and the pattern bounds are this change's smallest defaults (AGENT-02), named as points for the Architect in the PR. Additive and optional: a pack without `units` stays valid; `pack.v1` refuses it. The core does not read `units` yet; N18's consumer slice (replacing the currency literals of #1204) follows.
+- **Tests.** `tools/contracts/test_pck06_control_refs.py` and `tools/contracts/test_n18_pack_units.py`, fixtures under `contracts/fixtures/{valid,invalid}/{policy-rule.v2,pack.v2}`.
 
 ## errors.v4, capability-descriptor.v3 and integration-contract.v2 (CON-10 part 1, first slice; PERD v1.32; AGENT-15)
 

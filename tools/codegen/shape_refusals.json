@@ -338,7 +338,7 @@
  "outcome-verdict/verdict_succeeded.json": "enum",
  "pack.v2/compliance_claim_member.json": "additionalProperties",
  "pack.v2/units_unknown_member.json": "additionalProperties",
- "pack.v2/units_without_exponent.json": "additionalProperties",
+ "pack.v2/units_without_exponent.json": "required",
  "pack/case_reason_extra_member.json": "additionalProperties",
  "pack/case_reason_without_code.json": "required",
  "pack/explanation_advice_class_lower_case.json": "additionalProperties",
