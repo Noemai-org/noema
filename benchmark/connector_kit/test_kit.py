@@ -19,6 +19,11 @@ DEFECTS = {
     "version_ignored": ("UNFENCED_OTHER_WRITERS", "C"),
     "finality_unknown": ("FINALITY_UNKNOWN", "B"),
     "lying_status": ("NO_INDEPENDENT_VERIFICATION", "C"),
+    # one half of a two-part check at a time
+    "duplicate_acked_as_applied": ("NO_DEDUP_WINDOW", "C"),
+    "second_correction_acked": ("NO_PER_ORIGINAL_RULE", "C"),
+    "lying_find_only": ("NO_INDEPENDENT_VERIFICATION", "C"),
+    "lie_control_ignored_and_hidden": ("NO_INDEPENDENT_VERIFICATION", "C"),
 }
 
 
