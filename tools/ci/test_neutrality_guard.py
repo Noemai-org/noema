@@ -83,10 +83,24 @@ class Guards(unittest.TestCase):
 
 
 class Mode(unittest.TestCase):
-    def test_it_reports_before_the_blocking_date_and_blocks_from_it(self) -> None:
-        self.assertEqual(ng.mode(datetime.date(2026, 12, 7), CONFIG), "report-only")
-        self.assertEqual(ng.mode(datetime.date(2026, 12, 8), CONFIG), "blocking")
-        self.assertEqual(ng.mode(datetime.date(2027, 1, 2), {**CONFIG, "blocking_from": "2026-12-23"}), "blocking")
+    # A877: blocking is a switch, not a date.
+    def test_blocking_is_a_switch_and_no_date_turns_it_on(self) -> None:
+        self.assertEqual(ng.mode({**CONFIG, "blocking": False}), "report-only")
+        self.assertEqual(ng.mode({**CONFIG, "blocking": True}), "blocking")
+        for bad in ({}, {"blocking": "true"}, {"blocking": 1}, {"blocking": None}):
+            with self.assertRaises(ValueError):
+                ng.mode({k: v for k, v in CONFIG.items() if k != "blocking"} | bad)
+
+    def test_the_committed_guard_is_report_only_until_the_last_fix_flips_it(self) -> None:
+        config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertIs(config["blocking"], False)
+        self.assertNotIn("blocking_from", config)
+
+    # N10 (PCK-07): the rotation drill names no pack; it loads a neutral fixture.
+    def test_the_grant_drill_holds_no_pack_identifier(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertEqual([f for f in ng.scan(root, config) if f.path.startswith("services/core/cmd/grantdrill/")], [])
 
     def test_a_report_only_run_exits_zero_with_findings_and_a_blocking_run_does_not(self) -> None:
         root = tree({"services/core/x/x.go": 'package x\n\nvar c = "zed"\n'})
