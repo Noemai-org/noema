@@ -237,3 +237,10 @@ func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 		}
 	})
 }
+
+// A revocable declaration with no positive window is no declaration (the lattice loader refuses one; the table refuses it too): it is not eligible.
+func TestARevocableDeclarationWithoutAPositiveWindowIsNotEligible(t *testing.T) {
+	for _, w := range []int64{0, -1} {
+		assertNotEstablished(t, finality.Decide(in(revocable(lattice.EffectAbsentConfirmed, w))))
+	}
+}
