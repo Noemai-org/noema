@@ -54,6 +54,21 @@
 - Risks, and how they are contained: 0053 is unmerged, so it is edited in place; the request's own `expires_at` was already NOT NULL (0032).
 - Tests added: REQ-TRU-015, INV-25. Debt: none. Conflicts raised: none.
 
+# Session 2026-12-05 22:25 WAT · CON-12 slice 4 round 1 (A900)
+
+## Session summary
+- What changed (PR noema#1225): `contracts/schemas/approval-packet-view.v1.json`, its fixtures (2 valid, 14 invalid), the inventory row and the README section, and the generated Go and Pydantic models. Round 2 (the read handler) follows.
+- Why: A900 (the approver's read route needs a contract). The view is a projection of `approval-packet.v1` with a pack label for every code.
+- Risks, and how they are contained: additive, edits no existing contract. The member list is C1's reading of A900 and is marked PROVISIONAL.
+- Tests added (REQ-TRU-015, REQ-UI-001, AGENT-13): the fixtures; seven hand mutants of the schema are all killed by them. One fixture edit after the red: the synthetic currency token is the one the money contract allows (the red used a token the schema refuses); no expectation is weakened.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: round 2, the read handler for one packet by confirmation request ID (session identity, approver role, tenant from the session only, the labels from the pack, the hash recomputed from the stored text before anything is shown).
+- Open questions (Architect): what "packet ID" is (read here as the confirmation request ID), and where the pack declares labels for slot status, connector tier, risk signals and actor kind.
+- Files to read first: `contracts/schemas/approval-packet-view.v1.json`, `services/core/record/reconstruct/handler.go` (the pattern of a session-gated read).
+- Do not touch: the packet contract and the 0053 table.
+
 
 # Session 2026-12-05 21:58 WAT · CON-12 (restack, A889)
 
@@ -67,3 +82,5 @@
 - Do not touch: `enums.v1`, `common.v1`.
 
 - Restack on noema#1163 (this PR, #1200): `trust/approvalpacket` now names `contracts.EnumsV2ActorKind` and `contracts.CommonV2DelegationId` (the generated types of `enums.v2` and `common.v2`); no assertion and no behaviour changed.
+
+- Restack on noema#1163 (A889; PR #1225): `approval-packet-view.v1` references `enums.v2` `ActorKind` and `common.v2` `DelegationId` (unmerged schema, edited in place); models regenerated. No assertion changed.
