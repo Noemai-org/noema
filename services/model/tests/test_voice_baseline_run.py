@@ -73,7 +73,7 @@ class Stt:
         self.clock.now += 600
         yield PartialTranscript(0, "x")
         text = str(outcome)
-        yield FinalTranscript(text, tuple(TokenConfidence(w, None) for w in text.split()), None, Locale.PCM, None)
+        yield FinalTranscript(text, tuple(TokenConfidence(w, None) for w in text.split()), None, Locale("pcm"), None)
 
 
 class Tts:
@@ -95,7 +95,7 @@ def settings(**over: object) -> BaselineSettings:
 
 
 def synthetic(label: str, seconds: float = 6.0) -> ManifestItem:
-    return ManifestItem(label=label, locale=Locale.PCM, origin=AudioOrigin.SYNTHETIC, speaker_ref="synthetic", audio_s=seconds, answer_s=2.0, script="send ten thousand naira")
+    return ManifestItem(label=label, locale=Locale("pcm"), origin=AudioOrigin.SYNTHETIC, speaker_ref="synthetic", audio_s=seconds, answer_s=2.0, script="send ten thousand naira")
 
 
 def make_store(tmp_path: Path) -> tuple[Path, AudioStore]:
@@ -167,7 +167,7 @@ def test_a_manifest_that_does_not_fit_the_budget_is_trimmed_from_its_end_before_
 def test_a_team_recording_is_read_from_the_store_and_its_accuracy_is_counted_without_keeping_the_transcript(tmp_path: Path) -> None:
     root, store = make_store(tmp_path)
     store.write("spk-01", "r1.pcm", b"\x10\x00" * 16000 * 6, wall())  # six seconds of 16 kHz audio
-    item = ManifestItem(label="r1", locale=Locale.PCM, origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=6.0, answer_s=2.0, script="send ten thousand naira", file="r1.pcm")
+    item = ManifestItem(label="r1", locale=Locale("pcm"), origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=6.0, answer_s=2.0, script="send ten thousand naira", file="r1.pcm")
     clock, pauses = Clock(), []  # type: ignore[var-annotated]
     stt, tts = Stt(clock, ["send ten naira"]), Tts(clock)
     report = run(asyncio.wait_for(run_baseline(items=[item], stt=stt, tts=tts, settings=settings(), bounds_s=(5.0, 15.0), store=store, clock_ms=clock, wall=wall,
@@ -395,15 +395,15 @@ def test_the_proposed_manifest_loads_fits_the_budget_and_covers_the_five_locales
     from noema_model.voice.baseline_run import _load_voices
 
     bench = Path(__file__).resolve().parents[1] / "bench"
-    items = load_manifest(bench / "manifest.proposed.json")
+    items = load_manifest(Path(__file__).resolve().parents[3] / "packs" / "fintech" / "bench" / "manifest.proposed.json")
     voices = _load_voices(bench / "voices.proposed.json")
-    assert {i.locale for i in items} == {Locale.EN_NG, Locale.PCM, Locale.YO, Locale.HA, Locale.IG} and set(voices) == {i.locale for i in items}
+    assert {i.locale for i in items} == {Locale("en-NG"), Locale("pcm"), Locale("yo"), Locale("ha"), Locale("ig")} and set(voices) == {i.locale for i in items}
     assert all(i.origin is AudioOrigin.SYNTHETIC and i.script for i in items)  # proposed: synthetic only, no team recording is named here
     assert 5.0 <= min(i.audio_s for i in items) and max(i.audio_s for i in items) <= 15.0
     plan = plan_budget(items, budget_minutes=20.0)
     assert plan.dropped == () and plan.total_s <= 20 * 60 * 0.6  # leaves room: at most 60 percent of the 20 audio-minutes, the rest for recordings and reruns
-    assert voices[Locale.PCM].language == "pcm" and voices[Locale.PCM].accent == "pidgin" and voices[Locale.EN_NG].language == "en" and voices[Locale.EN_NG].accent == "yoruba"
-    for locale in (Locale.YO, Locale.HA, Locale.IG):
+    assert voices[Locale("pcm")].language == "pcm" and voices[Locale("pcm")].accent == "pidgin" and voices[Locale("en-NG")].language == "en" and voices[Locale("en-NG")].accent == "yoruba"
+    for locale in (Locale("yo"), Locale("ha"), Locale("ig")):
         assert voices[locale].language == locale.value
 
 
@@ -551,7 +551,7 @@ def test_a_report_is_handed_out_after_every_session_and_at_the_end(tmp_path: Pat
 @POSIX
 def test_a_store_read_failure_ends_the_run_with_the_report_so_far_instead_of_losing_it(tmp_path: Path) -> None:
     clock = Clock()
-    missing = ManifestItem(label="t1", locale=Locale.PCM, origin=AudioOrigin.TEAM_RECORDING, speaker_ref="team-01", audio_s=6.0, answer_s=2.0, script="send ten thousand naira", file="absent.pcm")
+    missing = ManifestItem(label="t1", locale=Locale("pcm"), origin=AudioOrigin.TEAM_RECORDING, speaker_ref="team-01", audio_s=6.0, answer_s=2.0, script="send ten thousand naira", file="absent.pcm")
     snapshots: list[dict[str, object]] = []
     report = run_with(tmp_path, [synthetic("u1"), missing], Stt(clock, []), Tts(clock), snapshots.append)
     assert report["ended"] == "store_read_failed" and report["sessions"] == {"total": 1, "complete": 1, "incomplete": 0} and snapshots[-1] == report
@@ -784,7 +784,7 @@ def run_with_store(tmp_path: Path, items: list[ManifestItem], stt: object, tts: 
 
 
 def small(label: str) -> ManifestItem:
-    return ManifestItem(label=label, locale=Locale.PCM, origin=AudioOrigin.SYNTHETIC, speaker_ref="synthetic", audio_s=1.0, answer_s=0.5, script="send ten thousand naira")
+    return ManifestItem(label=label, locale=Locale("pcm"), origin=AudioOrigin.SYNTHETIC, speaker_ref="synthetic", audio_s=1.0, answer_s=0.5, script="send ten thousand naira")
 
 
 @POSIX
