@@ -6,7 +6,8 @@ every workflow (`.yml` and `.yaml`, reusable and composite ones included), every
   2. a `harness-gpt-` name other than the one fixed luna file, or a `harness-` name with an expansion in it;
   3. a `--harness-config` flag, written in full, as an argparse prefix of it (`--harness-c`, `--harn`), quoted, split from its value by a line break, a backslash continuation or a folded YAML scalar,
      whose value is anything but the one fixed luna path (so a variable, a command substitution or an expression in the value is refused, and so is another path);
-  4. a YAML key, or an `inputs` reference, with `harness` in its name (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice).
+  4. a YAML key, a list item that sets a variable (A875), or an `inputs` reference, with `harness` in its name (one exception: `NOEMA_MODEL_HARNESS_CONFIG` in the
+     provider-mode overlay, whose value netcheck holds to the mode folder) (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice).
 The runner parsers refuse an abbreviated flag as well (`allow_abbrev=False`; see test_runner_parsers_refuse_abbreviations.py), so a prefix cannot select a configuration there either."""
 import re
 import unittest
@@ -20,11 +21,16 @@ TERRA = re.compile(r"(?i)terra(?!form)")
 HARNESS_NAME_BAD = re.compile(r"(?i)harness-gpt-(?!6-luna\.json)|harness-[${`]")
 # a flag token that is a prefix of --harness-config (at least `--ha`, so `--help` is not one), optionally quoted, then its value: after white space, line breaks or backslash continuations, or `=`
 FLAG = re.compile(r"""["']?(--h[A-Za-z-]{2,})["']?(?:(?:\s|\\(?=\n))+|=)?("[^"]*"|'[^']*'|[^\s\\]\S*)?""")
-YAML_KEY = re.compile(r"""(?mi)^\s*(?:-\s+)?["']?[A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*["']?\s*:""")
+YAML_KEY = re.compile(r"""(?mi)^\s*(?:-\s+)?["']?([A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*)["']?\s*:""")
+# the same name set as a list item (`- NAME=value`, also inside a flow list or map): the spelling that used to pass (A875)
+LIST_ITEM = re.compile(r"""(?mi)(?:^\s*-\s+|[\[{,]\s*)["']?([A-Za-z0-9_.-]*harness[A-Za-z0-9_.-]*)=""")
+# The one exception (A875; A812): the bench overlay that points the model at the evil double of the mode under test must name this variable. Netcheck holds its value to the mode folder.
+EXCEPTED_FILE = "deploy/compose/bench-provider-mode.yml"
+EXCEPTED_NAME = "NOEMA_MODEL_HARNESS_CONFIG"
 INPUT_REF = re.compile(r"""(?i)inputs(?:\.|\[\s*['"])[A-Za-z0-9_.-]*harness""")
 
 
-def violations(text: str) -> list[str]:
+def violations(text: str, path: str = "") -> list[str]:
     """What is wrong with one file's text; empty when nothing selects, names or could carry a harness configuration other than the fixed luna one."""
     found = []
     if TERRA.search(text):
@@ -38,8 +44,13 @@ def violations(text: str) -> list[str]:
         value = (m.group(2) or "").strip("\"'")
         if value != FIXED:
             found.append(f"{token} is not given exactly {FIXED}")
-    if YAML_KEY.search(text):
+    def excepted(name: str) -> bool:
+        return path == EXCEPTED_FILE and name == EXCEPTED_NAME
+
+    if any(not excepted(m.group(1)) for m in YAML_KEY.finditer(text)):
         found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice)")
+    if any(not excepted(m.group(1)) for m in LIST_ITEM.finditer(text)):
+        found.append("a list item that sets a name with `harness` in it")
     if INPUT_REF.search(text):
         found.append("an inputs reference with `harness` in its name")
     return found
@@ -63,7 +74,7 @@ class NoTerraAnywhere(unittest.TestCase):
 
     def test_no_workflow_compose_or_env_file_selects_or_names_the_terra_harness(self) -> None:
         for path in scanned():
-            problems = violations(path.read_text(encoding="utf-8", errors="replace"))
+            problems = violations(path.read_text(encoding="utf-8", errors="replace"), path.relative_to(ROOT).as_posix())
             self.assertEqual(problems, [], f"{path.relative_to(ROOT).as_posix()}: {problems}")
 
     def test_the_fixed_luna_path_alone_is_accepted(self) -> None:
