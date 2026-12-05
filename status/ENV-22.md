@@ -11,3 +11,8 @@
 ## Pre-work for the next agent
 - Exact next step: the Dockerfile that verifies the tarball with `verify_pin.py` and builds the boot jar; the `vellum` Compose profile; the seed; the endpoint probe (separate PRs, in `status/ENV-22.md` as they land).
 - Do not touch: `pin.json` without re-running `verify_pin.py --fetch`.
+
+# Session 2026-12-05 WAT (second) · ENV-22 · IL
+- Codex P2 x2 on noema#1197: the probe reported replay, expiry and the version check as `proven` from requests that failed or never carried a stale version. Now: replay is proven only when the same transaction comes back; expiry is always `unobserved` (this probe does not wait); the version check is proven only when a stale version is refused and the current one accepted; a failed read or write is a gap. Red commit first.
+- `vellum-stack`'s concurrency group is per run (`checks` was red). noema#1194 merged, so #1197 is retargeted to `main`.
+- `vellum-stack` is a new `workflow_dispatch` workflow: GitHub dispatches it only once the file is on `main`, so the first real run comes after #1197 merges.

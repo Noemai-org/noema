@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: vellum-stack-${{ github.ref }}
+  group: vellum-stack-${{ github.run_id }}
   cancel-in-progress: false
 jobs:
   probe:

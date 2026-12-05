@@ -28,6 +28,26 @@ def _gap(finding: str, **kw: object) -> dict:
     return {"status": "gap", "finding": finding, **kw}
 
 
+def _version_check(c: FineractClient, cid: int) -> dict:
+    """Proven only when a write carrying a stale version is refused AND the same write with the current version is accepted (so the refusal is not just an unknown parameter)."""
+    path = f"/v1/clients/{cid}"
+    st, cur = c.call("GET", path)
+    if st != 200:
+        return _gap(f"the client could not be read ({st})", http=st)
+    field = next((k for k in ("version", "etag", "lastModified") if k in cur), None)
+    st_a, _ = c.call("PUT", path, {"mobileNo": "1111111111"})
+    if st_a != 200:
+        return _gap(f"the client could not be written ({st_a})", http=st_a)
+    if field is None:
+        return _gap("stale edit was accepted: no version field to check (a staff edit can be overwritten by a Noema write unless the adapter re-reads and compares)", version_field=False)
+    stale, _ = c.call("PUT", path, {"mobileNo": "2222222222", field: cur[field]})
+    st, now = c.call("GET", path)
+    fresh, _ = c.call("PUT", path, {"mobileNo": "3333333333", field: now.get(field)})
+    if 400 <= stale < 500 and st == 200 and fresh == 200:
+        return {"status": "proven", "version_field": True, "http": [stale, fresh]}
+    return _gap(f"a stale version answered {stale} and the current one {fresh}", version_field=True, http=[stale, fresh])
+
+
 def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     run = uuid.uuid4().hex[:8]
     out: dict[str, dict] = {}
@@ -56,20 +76,16 @@ def _checks(c: FineractClient, sid: int, cid: int) -> dict:
     key = f"probe-{run}-idem"
     st1, first = _tx(c, sid, "deposit", _body("1", f"probe-{run}-idem1"), key)
     st2, second = _tx(c, sid, "deposit", _body("1", f"probe-{run}-idem2"), key)
-    same = st1 == 200 and st2 == 200 and _rid(first) is not None and _rid(first) == _rid(second)
-    out["idempotency_replay"] = {"status": "proven", "http": [st1, st2], "same_transaction": same}
+    first_id, second_id = _rid(first), _rid(second)
+    same = st1 == 200 and st2 == 200 and first_id is not None and first_id == second_id
     if same:
-        out["idempotency_expiry"] = {"status": "unobserved", "finding": "the key was honoured at once; expiry needs the configured window and a wait (a CI step, not this unit)"}
+        out["idempotency_replay"] = {"status": "proven", "http": [st1, st2], "same_transaction": True}
     else:
-        out["idempotency_expiry"] = {"status": "proven", "second_transaction_created": st2 == 200 and _rid(second) is not None and _rid(second) != _rid(first)}
-    st, cur = c.call("GET", f"/v1/clients/{cid}")
-    has_version = isinstance(cur, dict) and any(k in cur for k in ("version", "etag", "lastModified"))
-    st_a, _ = c.call("PUT", f"/v1/clients/{cid}", {"mobileNo": "1111111111"})
-    st_b, _ = c.call("PUT", f"/v1/clients/{cid}", {"mobileNo": "2222222222"})
-    if st_a == 200 and st_b == 200 and not has_version:
-        out["client_edit_version_check"] = _gap("stale edit was accepted: no version field to check (a staff edit can be overwritten by a Noema write unless the adapter re-reads and compares)")
-    else:
-        out["client_edit_version_check"] = {"status": "proven", "version_field": has_version, "http": [st_a, st_b]}
+        why = "a second request with the same key made another transaction" if st1 == 200 and st2 == 200 and None not in (first_id, second_id) else "a request with the key was not accepted"
+        out["idempotency_replay"] = _gap(why, http=[st1, st2], same_transaction=False)
+    # Expiry is never observed here: it needs a key that was honoured, the configured window and a wait.
+    out["idempotency_expiry"] = {"status": "unobserved", "finding": "expiry needs a key that was honoured, the configured window and a wait; this probe does not wait"}
+    out["client_edit_version_check"] = _version_check(c, cid)
     return out
 
 
