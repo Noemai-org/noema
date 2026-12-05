@@ -40,6 +40,8 @@ def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def _envelope(status: int, code: ErrorsV2ErrorCode, message: str, retryable: bool, correlation_id: str, failovers: list[dict[str, str]] | None = None) -> JSONResponse:
     """An errors.v2 envelope. The message is a fixed sentence: it never quotes the request, the proposal or a reason (AGENT-13). `failovers` (A798) is the optional member of the
     PROVIDER_UNAVAILABLE answer: the provider failovers the turn saw, ids and codes only, for the core's log; none given, none carried."""
+    if failovers and code is not ErrorsV2ErrorCode.PROVIDER_UNAVAILABLE:  # A831: errors.v2 allows `failovers` only beside PROVIDER_UNAVAILABLE; the core would not trust such an envelope in part
+        raise ValueError("failovers are carried by the PROVIDER_UNAVAILABLE envelope only")
     error = ErrorsV2ErrorBody(code=code, message=message, retryable=retryable, correlation_id=correlation_id)
     if failovers:  # not passed at all when there are none: the member is absent from the answer, never null
         body = ErrorsV2ErrorEnvelope(error=error, failovers=[ErrorsV2ProviderFailover(from_provider=f["from_provider"], to_provider=f["to_provider"], reason=ErrorsV2ProviderFailoverReason(f["reason"])) for f in failovers])

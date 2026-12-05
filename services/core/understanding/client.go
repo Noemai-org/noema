@@ -248,7 +248,9 @@ func repeatedMember(data []byte) bool {
 // server status is UNAVAILABLE.
 func failureOf(status int, data []byte) error {
 	var env contracts.ErrorsV2ErrorEnvelope
-	if err := json.Unmarshal(data, &env); err == nil {
+	// A831: errors.v2 allows `failovers` only beside PROVIDER_UNAVAILABLE. An envelope of another code that carries the member is not the contract's, so none of it is trusted: it falls through
+	// to the status classes below, as any malformed envelope does, and no failover reaches the caller.
+	if err := json.Unmarshal(data, &env); err == nil && (env.Failovers == nil || env.Error.Code == contracts.ErrorsV2ErrorCodePROVIDERUNAVAILABLE) {
 		switch env.Error.Code {
 		case contracts.ErrorsV2ErrorCodePROVIDERUNAVAILABLE:
 			fs, ok := envelopeFailovers(env.Failovers)

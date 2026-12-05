@@ -129,11 +129,41 @@ func TestAnEnvelopeWhoseFailoversAreNotTheContractsIsNotTrusted(t *testing.T) {
 	}
 }
 
-func TestOnlyTheProviderUnavailableEnvelopeCarriesFailoversToTheCaller(t *testing.T) {
-	body := `{"error":{"code":"INPUT_INVALID","message":"m","retryable":false,"correlation_id":"corr_4c21f9"},"failovers":[{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"}]}`
-	err := downAnswer(t, 422, body)
-	ce, ok := err.(*understanding.CompileError)
-	if !ok || ce.Failure != understanding.FailureInputInvalid || len(ce.Failovers) != 0 {
-		t.Fatalf("err %v, want INPUT_INVALID and no failovers", err)
+// A831 (the Architect, 2 Dec 2026; interim, relayed; UND-08, INV-02): the consumer enforces what the schema says (errors.v2: `failovers` only beside the code PROVIDER_UNAVAILABLE). An
+// envelope of any other code that carries the member is not the contract's, so it is not trusted in part: it is read as any malformed envelope is (a client status is MALFORMED, a server
+// status is UNAVAILABLE), and no failover reaches the caller.
+func TestAnEnvelopeOfAnotherCodeThatCarriesFailoversIsNotTrustedInPart(t *testing.T) {
+	one := `[{"from_provider":"alpha","to_provider":"beta","reason":"TIMEOUT"}]`
+	body := func(code string, retryable bool) string {
+		r := "false"
+		if retryable {
+			r = "true"
+		}
+		return `{"error":{"code":"` + code + `","message":"m","retryable":` + r + `,"correlation_id":"corr_4c21f9"},"failovers":` + one + `}`
+	}
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   understanding.Failure
+	}{
+		{"INPUT_INVALID on a client status", 422, body("INPUT_INVALID", false), understanding.FailureMalformed},
+		{"INPUT_INVALID on a server status", 500, body("INPUT_INVALID", false), understanding.FailureUnavailable},
+		{"DEPENDENCY_UNAVAILABLE", 503, body("DEPENDENCY_UNAVAILABLE", true), understanding.FailureUnavailable},
+		{"an unrelated code on a client status", 400, body("SCHEMA_INVALID", false), understanding.FailureMalformed},
+	}
+	for _, c := range cases {
+		err := downAnswer(t, c.status, c.body)
+		ce, ok := err.(*understanding.CompileError)
+		if !ok || ce.Failure != c.want || len(ce.Failovers) != 0 {
+			t.Errorf("%s: err %v, want %s and no failovers", c.name, err, c.want)
+		}
+	}
+}
+
+func TestAnEnvelopeOfAnotherCodeWithNoFailoversIsReadAsBefore(t *testing.T) {
+	err := downAnswer(t, 422, envelope("INPUT_INVALID"))
+	if ce, ok := err.(*understanding.CompileError); !ok || ce.Failure != understanding.FailureInputInvalid {
+		t.Fatalf("err %v, want INPUT_INVALID", err)
 	}
 }

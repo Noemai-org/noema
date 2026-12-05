@@ -14,8 +14,8 @@ func TestTheShippedActorsTableLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the embedded actors.json must load: %v", err)
 	}
-	if len(sets.contractSet) != 17 || len(sets.emitters) != 16 || len(sets.principalKinds) == 0 {
-		t.Fatalf("%d contract identities, %d emitters, %d principal kinds; want 17, 16 and some", len(sets.contractSet), len(sets.emitters), len(sets.principalKinds))
+	if len(sets.contractSet) != 18 || len(sets.emitters) != 17 || len(sets.principalKinds) == 0 {
+		t.Fatalf("%d contract identities, %d emitters, %d principal kinds; want 18, 17 and some", len(sets.contractSet), len(sets.emitters), len(sets.principalKinds))
 	}
 	if actorsErr != nil {
 		t.Fatalf("the package variables must hold the loaded table: %v", actorsErr)

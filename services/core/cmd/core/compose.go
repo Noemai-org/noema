@@ -648,7 +648,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: d.WritePath})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
 	if err != nil {
 		closeExec()
 		closeComponents()

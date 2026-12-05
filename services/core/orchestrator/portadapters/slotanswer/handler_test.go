@@ -77,18 +77,19 @@ func prior(t *testing.T) slotanswer.Prior {
 var whenValue = json.RawMessage(`{"type":"TimeRef","surface_form":"last friday","window":["2026-09-25T00:00:00Z","2026-09-25T23:59:59Z"]}`)
 
 type rig struct {
-	calls   []string
-	ask     trustpg2.Asked
-	found   bool
-	askErr  error
-	prior   slotanswer.Prior
-	value   json.RawMessage
-	valErr  error
-	saveErr error
-	intake  string
-	intErr  error
-	saved   understanding.AdmittedIntent
-	text    string
+	calls    []string
+	ask      trustpg2.Asked
+	found    bool
+	askErr   error
+	prior    slotanswer.Prior
+	value    json.RawMessage
+	valErr   error
+	saveErr  error
+	intake   string
+	intErr   error
+	saved    understanding.AdmittedIntent
+	savedFor string // the clarification id the version was saved with
+	text     string
 }
 
 func newRig(t *testing.T) *rig {
@@ -106,12 +107,13 @@ func (r *rig) SlotValue(_ context.Context, s understanding.Session, slot, text s
 	r.text = text
 	return r.value, r.valErr
 }
-func (r *rig) Latest(_ context.Context, tenantID, intentID string) (slotanswer.Prior, bool, error) {
-	r.calls = append(r.calls, "latest:"+tenantID+":"+intentID)
+func (r *rig) Latest(_ context.Context, s understanding.Session, intentID string) (slotanswer.Prior, bool, error) {
+	r.calls = append(r.calls, "latest:"+s.TenantID+":"+intentID)
 	return r.prior, true, nil
 }
-func (r *rig) SaveNext(_ context.Context, _ understanding.Session, _ slotanswer.Prior, next understanding.AdmittedIntent) error {
+func (r *rig) SaveNext(_ context.Context, _ understanding.Session, _ slotanswer.Prior, next understanding.AdmittedIntent, clarificationID string) error {
 	r.calls = append(r.calls, "save")
+	r.savedFor = clarificationID
 	r.saved = next
 	return r.saveErr
 }
@@ -359,5 +361,16 @@ func TestAnotherPrincipalsQuestionIsNotFoundWhateverItsModeOrExpiry(t *testing.T
 		if r.called("interpret") || r.called("save") || r.called("reevaluate") {
 			t.Errorf("%s: calls %v; nothing may be reached", name, r.calls)
 		}
+	}
+}
+
+// A795 item 3, A814 item 3: the version an answer made is saved with the clarification it answers.
+func TestTheAnswerIsSavedWithTheClarificationItAnswers(t *testing.T) {
+	r := newRig(t)
+	if _, err := r.handler(t).Answer(ctx(t), session, "clr_01ABC", "last friday"); err != nil {
+		t.Fatal(err)
+	}
+	if r.savedFor != "clr_01ABC" {
+		t.Errorf("saved for %q; want clr_01ABC", r.savedFor)
 	}
 }
