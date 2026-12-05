@@ -147,9 +147,13 @@ class Gradle(unittest.TestCase):
             self.assertFalse(home.exists())
 
     def test_the_build_seeds_the_distribution_and_proves_the_source_unchanged(self) -> None:
+        # run 47577258621: `tar -d --strip-components=1` fails on the tarball's own top directory, whose stripped name is empty. The proof is a hash list of every extracted file, checked after the build.
         text = (HERE / "Dockerfile").read_text(encoding="utf-8")
-        seed, build, same = text.find("verify_pin.py --seed-gradle"), text.find("RUN " + PIN["build"]["command"]), text.find("tar -dzf /src/dl/")
-        self.assertTrue(0 <= seed < build < same, (seed, build, same))
+        listed = text.find("find . -type f -print0 | xargs -0 sha256sum > /src/source.sha256")
+        seed, build = text.find("verify_pin.py --seed-gradle"), text.find("RUN " + PIN["build"]["command"])
+        same = text.find("sha256sum --check --quiet --strict /src/source.sha256")
+        self.assertTrue(0 <= listed < seed < build < same, (listed, seed, build, same))
+        self.assertNotIn("tar -d", text)
 
 
 if __name__ == "__main__":
