@@ -256,6 +256,9 @@ func abort(w http.ResponseWriter) {
 	_ = conn.Close() // the connection ending is the fault; a close error changes nothing the caller can observe
 }
 
+// lateForwardBound matches the default upstream client timeout.
+const lateForwardBound = 30 * time.Second
+
 // closeBody closes a response body that has been read to the end (or abandoned). A close error then carries nothing the caller can act on.
 func closeBody(b io.Closer) { _ = b.Close() }
 
@@ -269,9 +272,14 @@ func (s *Server) apply(ctx context.Context, c *call) {
 			if !sleep(ctx, e.Delay) {
 				return
 			}
-		case plan.TimeoutBeforeCommit:
+		case plan.TimeoutBeforeCommit, plan.RefuseBeforeCommit:
 			s.record(c, nil)
 			sleep(ctx, e.Delay)
+			abort(c.w)
+			return
+		case plan.LateOriginalSuccess:
+			s.record(c, nil)
+			time.AfterFunc(e.Delay, func() { s.forwardLate(c) })
 			abort(c.w)
 			return
 		case plan.ServiceUnavailable:
@@ -311,7 +319,10 @@ func (s *Server) apply(ctx context.Context, c *call) {
 	}
 	s.stats.Forwarded.Add(1)
 	c.lw.e.Forwarded, c.lw.e.UpstreamStatus = true, resp.status
+	var previous cached
+	hadPrevious := false
 	if c.method == http.MethodGet {
+		previous, hadPrevious = s.stale.atLeastAsOld(c.staleID, c.now) // read before this answer is stored
 		s.stale.put(c.staleID, cached{at: c.now, status: resp.status, header: resp.header, body: resp.body})
 	}
 	if e != nil {
@@ -328,7 +339,21 @@ func (s *Server) apply(ctx context.Context, c *call) {
 			sleep(ctx, e.Delay)
 			abort(c.w)
 			return
-		case plan.DropResponse:
+		case plan.DuplicateCommand: // the same request reaches the target again; the caller sees the first answer only
+			detail := map[string]any{}
+			if again, err := s.forward(ctx, c); err == nil {
+				detail["second_status"] = again.status
+			}
+			s.record(c, detail)
+			c.eff = nil
+		case plan.StaleReadPrevious:
+			served := "live"
+			if hadPrevious {
+				resp, served = &upstreamResponse{status: previous.status, header: http.Header(previous.header), body: previous.body}, "previous"
+			}
+			s.record(c, map[string]any{"served": served})
+			c.eff = nil
+		case plan.DropResponse, plan.CommitThenDrop:
 			s.record(c, nil)
 			abort(c.w)
 			return
@@ -339,6 +364,18 @@ func (s *Server) apply(ctx context.Context, c *call) {
 		}
 	}
 	s.deliver(c, resp)
+}
+
+// forwardLate sends a request whose caller has already been dropped (late_original_success). It outlives the request, so it has its own time bound.
+func (s *Server) forwardLate(c *call) {
+	ctx, cancel := context.WithTimeout(context.Background(), lateForwardBound)
+	defer cancel()
+	if _, err := s.forward(ctx, c); err != nil {
+		s.stats.UpstreamFailure.Add(1)
+		s.opt.Log.Warn("late forward failed", "upstream", c.rt.Upstream, "err", err.Error())
+		return
+	}
+	s.stats.Forwarded.Add(1)
 }
 
 func (s *Server) forward(ctx context.Context, c *call) (*upstreamResponse, error) {
