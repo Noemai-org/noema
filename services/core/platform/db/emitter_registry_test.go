@@ -33,7 +33,7 @@ type emitterRow struct {
 }
 
 // before0056 is what the database accepted before the registry: record_insert_t's CASE (0019), provision_emitter_login's list and
-// noema_sig.signing_identity (both 0046). It is typed here and read from no migration. benchmark-runner was never accepted.
+// noema_sig.signing_identity (both 0046). It is typed here and read from no migration. The contract's one emitter of another scope was never accepted.
 var before0056 = map[string]emitterRow{
 	"core-trust":       {"trust", true},
 	"core-execution":   {"execution", true},
@@ -54,7 +54,7 @@ var before0056 = map[string]emitterRow{
 	"mock-clock":       {"record_emitter", false},
 }
 
-var unknownEmitters = []string{"benchmark-runner", "fault-controller", "fixture-loader", "core-unknown", "adapter-example", "mock-payments", "mock_ledger", "CORE-EDGE", "core-edge ", ""}
+var unknownEmitters = []string{"fault-controller", "fixture-loader", "core-unknown", "adapter-example", "mock-payments", "mock_ledger", "CORE-EDGE", "core-edge ", ""}
 
 func sortedNames() []string {
 	names := make([]string, 0, len(before0056))
@@ -110,7 +110,17 @@ func TestEveryCurrentEmitterKeepsWhatItMayDo(t *testing.T) {
 // Preservation: an unknown name gets neither a login binding nor a signing key, with the same refusals as before.
 func TestAnUnknownEmitterIsRefused(t *testing.T) {
 	w := newTenantWorld(t)
-	for i, name := range unknownEmitters {
+	// The emitters the contract lists and the core never appends as (a scope other than RUNTIME in actors.json) are unknown to the database too.
+	names := slices.Clone(unknownEmitters)
+	for _, e := range actorsEmitters(t) {
+		if e.Scope != "RUNTIME" {
+			names = append(names, e.Name)
+		}
+	}
+	if len(names) == len(unknownEmitters) {
+		t.Fatal("actors.json lists no emitter of another scope: that refusal is no longer exercised")
+	}
+	for i, name := range names {
 		err := canBind(t, w, i, name)
 		var pe *pgconn.PgError
 		if !errors.As(err, &pe) || pe.Code != "P0001" || !(strings.Contains(pe.Message, "is not a runtime emitter") || strings.Contains(pe.Message, "is not the shape of an emitter")) {
@@ -191,21 +201,28 @@ func TestTheRegistryHoldsExactlyTheEmittersAcceptedBefore(t *testing.T) {
 	}
 }
 
-// Drift guard: the core's own closed sets (record/chain/actors.json, the signing identities of the test signers) equal the registry a fresh
-// database holds. A migration or a table change that adds an emitter on one side only fails here (an earlier-numbered migration included).
-func TestTheSeededRegistryAgreesWithTheCoresClosedSets(t *testing.T) {
+type actorsEmitter struct{ Name, Scope string }
+
+func actorsEmitters(t *testing.T) []actorsEmitter {
+	t.Helper()
 	raw, err := os.ReadFile("../../record/chain/actors.json")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var table struct {
-		Emitters []struct{ Name, Scope string } `json:"emitters"`
+		Emitters []actorsEmitter `json:"emitters"`
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
 		t.Fatal(err)
 	}
+	return table.Emitters
+}
+
+// Drift guard: the core's own closed sets (record/chain/actors.json, the signing identities of the test signers) equal the registry a fresh
+// database holds. A migration or a table change that adds an emitter on one side only fails here (an earlier-numbered migration included).
+func TestTheSeededRegistryAgreesWithTheCoresClosedSets(t *testing.T) {
 	var runtime []string
-	for _, e := range table.Emitters {
+	for _, e := range actorsEmitters(t) {
 		if e.Scope == "RUNTIME" {
 			runtime = append(runtime, e.Name)
 		}

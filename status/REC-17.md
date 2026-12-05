@@ -22,5 +22,8 @@ State: in review (draft noema#1236). Do not merge before G1. Needs EL's independ
 ## Evidence and limits
 - Local runs: PostgreSQL 17 without pgsodium. The pgsodium image could not be built here (the container did not trust the package mirror's certificate; verification was not switched off). Append paths were run on a separate throwaway server whose `pgsodium.crypto_sign_verify_detached` is a stub that returns true: it shows the wiring, not any signature check. Signature evidence is CI's.
 
+- Local green on that stub server: the new tests and the existing emitter tests pass. Full `platform/db` and `record/chain` there fail only where a forged or unverifiable signature must be refused (the stub accepts it), plus one real finding since fixed (`emitter_registry` on the reviewed list of tables with no `tenant_id`). Four hand mutants of 0056 killed (no foreign key; signing ignores the flag; trigger not ENABLE ALWAYS; no power refusal).
+- CI on the red head 2cfabc09: the test shards were cancelled by the next push, so the red was not observed there; `arch-lint` failed on a term in the new test file, fixed after. gitleaks was not run locally (not installed).
+
 ## Messages
 No message sent to or accepted from another session about this task, other than the task given to V.
