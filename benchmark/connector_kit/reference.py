@@ -12,6 +12,7 @@ class ReferenceTarget:
     def __init__(self, defects: set[str]) -> None:
         self.defects = defects
         self.can_lie = True
+        self.lag_bound: int | None = None  # declared for an eventual status read
         self._subjects: dict[str, Json] = {}
         self._keys: dict[str, str] = {}  # idempotency key -> subject
         self._originals: set[str] = set()
@@ -24,7 +25,7 @@ class ReferenceTarget:
         return {
             "commands": [{"command": COMMAND, "atomic": True, "dedup_scope": "PER_ORIGINAL", "dedup_window_seconds": window, "per_original_rule": "UNIQUE_KEY"}],
             "in_flight_horizon_seconds": 30,
-            "consistency": {"read_your_writes": True, "lag_bound_seconds": None},
+            "status_read": {"consistency": "READ_YOUR_WRITES"} if self.lag_bound is None else {"consistency": "EVENTUAL", "lag_bound_seconds": self.lag_bound},
             "other_writers": [{"name": "staff", "fenced": True, "fence_method": "version"}, {"name": "batch", "fenced": True, "fence_method": "version"}],
             "finality": [{"state": "FAILED", "finality": "UNKNOWN" if "finality_unknown" in self.defects else "IRREVOCABLE"}],
             "time_semantics": {"zone": "Etc/UTC", "clock": "SYNTHETIC"},

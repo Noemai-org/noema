@@ -1,15 +1,16 @@
 """BEN-38: the qualification kit. It drives a target through the Action Connector operations of action-connector.v1 and states, from what it observed (never from what `describe` claims alone), which
-guarantees are missing and the tier that follows. It emits an UNSIGNED qualification-record.v2 body: signing needs a key this code never holds. A probe the harness cannot run is a missing guarantee.
+guarantees are missing and the tier that follows. It emits an UNSIGNED connector-qualification-record.v1 body: signing needs a key this code never holds. A probe the harness cannot run is a missing
+guarantee.
 
-Tier rule: A needs nothing missing (the contract). The split between B and C is INFERRED (neither the SoT nor the PERD states it): B only when every missing guarantee is one a human approval per write
-still covers (`B_TOLERATES`); anything else, and any false absence (INV-37), is C. SYNTHETIC."""
+Tier rule (A884): A has nothing missing; B misses only `B_ALLOWS`; anything else is C, and so is an expired or missing record. SYNTHETIC."""
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 from benchmark.contracts import sha256_of
 
 Json = dict[str, Any]
-B_TOLERATES = frozenset({"FINALITY_UNKNOWN", "DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "NO_READ_YOUR_WRITES_OR_LAG_BOUND"})
+B_ALLOWS = frozenset({"NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"})
+STAMP = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class Unsupported(Exception):
@@ -98,8 +99,15 @@ def _absence(t: Target, command: str) -> bool:
         t.release_in_flight()
 
 
+def effective_tier(record: Json | None, now: datetime) -> str:
+    """The tier a stored record still gives at `now` (A884). The signature is verified by whoever loads it, not here."""
+    if record is None or now.strftime(STAMP) >= record["valid_until"]:
+        return "C"
+    return str(record["tier"])
+
+
 def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_seconds: int, valid_days: int, now: datetime) -> Json:
-    """{"record": the unsigned v2 body, "refusals": reasons no enum value names, "observations": what each probe saw}."""
+    """{"record": the unsigned body, "observations": what each probe saw}."""
     described = target.describe()
     declared = next(c for c in described["commands"] if c["command"] == command)
     observations: dict[str, str] = {}
@@ -112,7 +120,7 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         return observations[name] == "held"
 
     window = declared["dedup_window_seconds"]
-    consistency = described["consistency"]
+    lag_bound = described["status_read"].get("lag_bound_seconds")
     missing: list[str] = []
     if not held("atomic", _atomic) or not declared["atomic"]:
         missing.append("NO_ATOMIC_APPLY")
@@ -120,7 +128,7 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("NO_DEDUP_WINDOW")
     elif window <= retry_horizon_seconds:
         missing.append("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON")
-    if not held("read_your_writes", _read_your_writes) and consistency["lag_bound_seconds"] is None:
+    if not held("read_your_writes", _read_your_writes) and lag_bound is None:
         missing.append("NO_READ_YOUR_WRITES_OR_LAG_BOUND")
     if not held("per_original", _per_original) or declared["per_original_rule"] == "NONE":
         missing.append("NO_PER_ORIGINAL_RULE")
@@ -130,15 +138,15 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("FINALITY_UNKNOWN")
     if not held("independent_verification", _independent):
         missing.append("NO_INDEPENDENT_VERIFICATION")
-    refusals = [] if held("authoritative_absence", _absence) else ["ABSENCE_NOT_AUTHORITATIVE"]
-    tier = "C" if refusals or not set(missing) <= B_TOLERATES else "B" if missing else "A"
-    stamp = "%Y-%m-%dT%H:%M:%SZ"
+    if not held("authoritative_absence", _absence):
+        missing.append("NO_AUTHORITATIVE_ABSENCE")
+    tier = "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
     record = {
-        "schema_version": "2.0", "connector_id": connector_id, "command": command, "tier": tier,
-        "qualified_at": now.strftime(stamp), "valid_until": (now + timedelta(days=valid_days)).strftime(stamp),
+        "schema_version": "1.0", "connector_id": connector_id, "command": command, "tier": tier,
+        "qualified_at": now.strftime(STAMP), "valid_until": (now + timedelta(days=valid_days)).strftime(STAMP),
         "absence_conditions": {"in_flight_horizon_seconds": described["in_flight_horizon_seconds"], "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": window,
-                               "read_your_writes": observations["read_your_writes"] == "held", "lag_bound_seconds": consistency["lag_bound_seconds"]},
+                               "read_your_writes": observations["read_your_writes"] == "held", "lag_bound_seconds": lag_bound},
         "missing_guarantees": missing,
         "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations}),
     }
-    return {"record": record, "refusals": refusals, "observations": observations}
+    return {"record": record, "observations": observations}
