@@ -27,6 +27,6 @@
   "build": {
     "from": "source",
     "patches": [],
-    "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"
+    "command": "sh ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"
   }
 }

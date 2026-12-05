@@ -45,10 +45,33 @@ class PinFile(unittest.TestCase):
         self.assertNotIn("fineract", json.dumps(PIN["images"]).lower())
 
     def test_the_build_is_from_source_unmodified_and_the_runtime_is_the_pinned_jre(self) -> None:
-        self.assertEqual(PIN["build"], {"from": "source", "patches": [], "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"})
+        self.assertEqual(PIN["build"], {"from": "source", "patches": [], "command": "sh ./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"})
 
 
 class Files(unittest.TestCase):
+    # Second vellum-stack run (47541175202): Fineract's user could not read the keystore ("/tls/vellum.p12 (Permission denied)"). A one-shot init gives the file to that user; the host copy stays private.
+    def test_the_keystore_is_handed_to_fineracts_user_and_to_nobody_else(self) -> None:
+        compose = (HERE.parent / "compose.yml").read_text(encoding="utf-8")
+        uid = re.search(r"useradd --system --uid ([0-9]+) ", (HERE / "Dockerfile").read_text(encoding="utf-8"))
+        self.assertIsNotNone(uid, "Fineract's user needs a fixed uid")
+        self.assertIn("  vellum-tls-init:", compose)
+        init = compose.partition("  vellum-tls-init:")[2].partition("  vellum-fineract:")[0]
+        server = compose.partition("  vellum-fineract:")[2]
+        self.assertIn(f"install -o {uid.group(1)} -g {uid.group(1)} -m 0400 /in/vellum.p12 /tls/vellum.p12", init)
+        self.assertIn("./secrets/tls:/in:ro", init)
+        self.assertIn('network_mode: none', init)
+        self.assertIn("vellum_tls:/tls:ro", server)
+        self.assertNotIn("./secrets/tls", server)
+        self.assertIn("vellum-tls-init: {condition: service_completed_successfully}", server)
+        self.assertNotIn("chmod", (HERE.parent / "tls.sh").read_text(encoding="utf-8"))
+
+    # First vellum-stack run (47539175379): the release tarball ships gradlew without the execute bit, so `./gradlew` is "Permission denied". The source is not changed; sh runs it.
+    def test_the_dockerfile_runs_the_pinned_build_command_through_sh(self) -> None:
+        text = (HERE / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("RUN " + PIN["build"]["command"] + " && ", text)
+        self.assertTrue(PIN["build"]["command"].startswith("sh ./gradlew "))
+        self.assertNotIn("chmod", text)
+
     def test_no_vellum_compose_or_docker_file_uses_latest_or_an_undigested_image(self) -> None:
         root = HERE.parent
         for p in list(root.rglob("*.yml")) + list(root.rglob("Dockerfile")):
