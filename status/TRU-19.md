@@ -13,3 +13,14 @@
 - Open questions (Founders): the shared risk-signal vocabulary; how a binding is retired (insert-only today).
 - Files to read first: `trust/packset/README.md`, `migrations/0054_tenant_pack_set.sql`, `cmd/core/compose.go` (one verified pack today).
 - Do not touch: `platform/packload` (the loader is unchanged).
+
+# Session 2026-12-05 13:20 WAT · TRU-19 (CI fix)
+
+## Session summary
+- What changed (PR noema#1188): the green head `49ee38e5` failed `TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant`: 0054's insert policy `tenant_pack_set_provision` (`WITH CHECK (true)`) is not bound to a login's tenant. Reproduced locally first, then removed the policy (a provisioning write names any tenant and cannot be bound; the migrating role is a superuser, as the migrations README states, and is not subject to row security; a migrating role that is not one is refused, which fails closed). The guard test is untouched.
+- Why: the failing guard is the red; my earlier local run named only my own tests and missed it.
+- Tests added: none (the existing guard is the regression case). Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Lesson proposed for AGENTS section 15: before pushing a migration, run `go test -run TestEveryTenantTable ./platform/db` as well as the new tests.
+

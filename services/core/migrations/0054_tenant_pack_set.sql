@@ -26,8 +26,9 @@ GRANT SELECT ON tenant_pack_set TO trust_rw;   -- Trust reads the set of its own
 
 ALTER TABLE tenant_pack_set ENABLE ROW LEVEL SECURITY;
 CREATE POLICY tenant_pack_set_read ON tenant_pack_set FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
--- the one writer is bind_tenant_pack(), which runs as the migrating role that owns the table; FORCE below makes the owner subject to row security, so the owner's insert needs its own policy
-CREATE POLICY tenant_pack_set_provision ON tenant_pack_set FOR INSERT TO CURRENT_USER WITH CHECK (true);
+-- the one writer is bind_tenant_pack(), which runs as the migrating role that owns the table. No policy admits that insert: a provisioning write names any tenant, so it cannot be bound to a login's
+-- tenant (TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant refuses an unbound policy). The migrating role is a superuser, as the deployment rule of this README states, and a
+-- superuser is not subject to row security; a migrating role that is not one is refused (fails closed).
 ALTER TABLE tenant_pack_set FORCE ROW LEVEL SECURITY;
 
 CREATE FUNCTION bind_tenant_pack(p_tenant text, p_pack_ref text, p_manifest_sha256 text) RETURNS void
