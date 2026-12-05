@@ -84,7 +84,7 @@ jobs:
           (cd ext/adapter/services/core && go test -c -tags qualshim -o "$RUNNER_TEMP/qualshim" ./adapters/fineract)
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r ext/kit/benchmark/requirements.lock
-          "$RUNNER_TEMP/venv/bin/python" -I deploy/vellum/fineract/qualify.py --base https://127.0.0.1:8443/fineract-provider/api --ids out/ids.json --shim "$RUNNER_TEMP/qualshim"             --kit-root ext/kit --secrets-dir "$RUNNER_TEMP/vellum-roles" --ca deploy/vellum/secrets/tls/vellum.crt --out-dir out
+          "$RUNNER_TEMP/venv/bin/python" -I deploy/vellum/fineract/qualify.py --base https://127.0.0.1:8443/fineract-provider/api --ids out/ids.json --shim "$RUNNER_TEMP/qualshim"             --kit-root ext/kit --secrets-dir "$RUNNER_TEMP/vellum-roles" --ca deploy/vellum/secrets/tls/ca.crt --out-dir out
           cat out/qualification-*.json out/cross-account-*.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

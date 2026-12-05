@@ -33,3 +33,4 @@
 
 # Session 2026-12-05 · ENV-22 · IL · source proof
 - Run 47577258621 failed in `tar -d --strip-components=1` (the archive top directory strips to an empty name), not on a changed file. Replaced by a hash list of the extracted files checked after the build.
+- tls.sh: synthetic bench CA signs the Fineract certificate; the CA key is removed. The kit bridge and the proxy trust ca.crt. The probe scripts still run with --insecure-local-tls.
