@@ -5,3 +5,4 @@
 
 # Session 2026-12-05 · ENV-23 · IL · the vellum CI job
 - vellum-profile.yml: conformance (ENV-23, ENV-24; ENV-25 when its code is in the tree), profile up, targets reached from tushe_net, kit self-tests, artifacts. The kit cannot qualify the mocks: no harness controls (ENV-23, ENV-25).
+- Run 47578259845: mock-ledger and mock-customer stopped at start without <NAME>_TENANT_ID. Set in Compose; netcheck now requires it. Conformance (ENV-23, ENV-24) passed in that run.

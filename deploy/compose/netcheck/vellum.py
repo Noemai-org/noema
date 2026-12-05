@@ -42,6 +42,10 @@ def load(compose_dir: Path) -> dict[str, Any]:
 def problems(config: dict[str, Any]) -> list[str]:
     services: dict[str, Any] = config["services"]
     bad: list[str] = []
+    for name in ("mock-ledger", "mock-customer"):  # each serves one tenant and stops at start without it
+        key = name.replace("-", "_").upper() + "_TENANT_ID"
+        if name in services and key not in (services[name].get("environment") or {}):
+            bad.append(f"vellum: {name} needs {key}")
     owners: dict[str, set[str]] = {}  # credential volume -> the services that may mount it
     for name, kinds in TARGETS.items():
         under, db, oneshot = name.replace("-", "_"), name + "-db", ONESHOTS[name]
