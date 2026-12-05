@@ -1,13 +1,14 @@
 {
-  "unknown_operation.json": "oneOf",
-  "find_effect_unknown_result.json": "oneOf",
   "absent_authoritative_without_as_of.json": "oneOf",
-  "found_without_effect.json": "oneOf",
-  "apply_transport_class_unknown_value.json": "oneOf",
   "apply_float_money.json": "oneOf",
-  "apply_request_with_a_credential.json": "oneOf",
   "apply_request_bad_idempotency_key.json": "oneOf",
+  "apply_request_with_a_credential.json": "oneOf",
+  "apply_transport_class_unknown_value.json": "oneOf",
   "describe_dedup_scope_unknown.json": "oneOf",
+  "describe_eventual_without_lag_bound.json": "oneOf",
   "describe_finality_unknown_value.json": "oneOf",
-  "read_state_request_wrong_kind.json": "oneOf"
+  "find_effect_unknown_result.json": "oneOf",
+  "found_without_effect.json": "oneOf",
+  "read_state_request_wrong_kind.json": "oneOf",
+  "unknown_operation.json": "oneOf"
 }
