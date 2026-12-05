@@ -1,6 +1,6 @@
 """CON-11 (REQ-CAP-007, REQ-OPS-006; INV-34, INV-37, INV-38): what JSON Schema alone cannot say about the Action Connector contracts, checked over the schemas and the fixtures.
 
-`qualification-record.v2` is a different contract from the model qualification record `v1` (UND-13), which is not edited (AGENT-15); the two do not validate each other's documents. A mapping carries no
+`connector-qualification-record.v1` is a different contract from the model qualification record `v1` (UND-13), which is not edited (AGENT-15); the two do not validate each other's documents. A mapping carries no
 credential: no header that can carry one is nameable, no host or user information is in a path, no credential member exists anywhere in the three schemas. `find_effect` has exactly three results, and only
 ABSENT_AUTHORITATIVE carries the instant it was established; `apply` has exactly five.
 """
@@ -17,7 +17,7 @@ from validate import FIXTURES, SCHEMAS as SCHEMA_DIR, load_schemas, make_registr
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 V1_SHA256 = "3065d477bea32c73e7480e4df7f23d5e359fe6696887324b42393fa8a4a09d44"
-NAMES = ("action-connector.v1", "connector-mapping.v1", "qualification-record.v2")
+NAMES = ("action-connector.v1", "connector-mapping.v1", "connector-qualification-record.v1")
 
 
 def errors(doc, name):
@@ -33,10 +33,10 @@ class Contracts(unittest.TestCase):
         self.assertEqual(hashlib.sha256((SCHEMA_DIR / "qualification-record.v1.json").read_bytes()).hexdigest(), V1_SHA256)
 
     def test_a_connector_record_is_not_a_model_record_and_the_reverse(self):
-        connector = load("qualification-record.v2", "tier_a")
+        connector = load("connector-qualification-record", "tier_a")
         model = json.loads((FIXTURES / "valid" / "qualification-record" / "qualified.json").read_text(encoding="utf-8"))
         self.assertTrue(errors(connector, "qualification-record.v1"))
-        self.assertTrue(errors(model, "qualification-record.v2"))
+        self.assertTrue(errors(model, "connector-qualification-record.v1"))
 
     def test_no_credential_member_exists_in_any_of_the_three_contracts(self):
         for name in NAMES:
@@ -74,12 +74,25 @@ class Contracts(unittest.TestCase):
         self.assertTrue(errors(doc, "action-connector.v1") or isinstance(doc["params"]["amount_minor"], float))
 
     def test_tier_a_needs_no_missing_guarantee_and_a_status_read_that_can_be_trusted(self):
-        record = load("qualification-record.v2", "tier_a")
-        self.assertEqual(errors(record, "qualification-record.v2"), [])
+        record = load("connector-qualification-record", "tier_a")
+        self.assertEqual(errors(record, "connector-qualification-record.v1"), [])
         for change in ({"missing_guarantees": ["FINALITY_UNKNOWN"]}, {"absence_conditions": {**record["absence_conditions"], "read_your_writes": False, "lag_bound_seconds": None}}):
-            self.assertTrue(errors({**record, **change}, "qualification-record.v2"), change)
+            self.assertTrue(errors({**record, **change}, "connector-qualification-record.v1"), change)
         for tier in ("B", "C"):
-            self.assertEqual(errors({**record, "tier": tier, "missing_guarantees": ["FINALITY_UNKNOWN"]}, "qualification-record.v2"), [], tier)
+            self.assertEqual(errors({**record, "tier": tier, "missing_guarantees": ["FINALITY_UNKNOWN"]}, "connector-qualification-record.v1"), [], tier)
+
+    def test_silence_is_a_transport_class_and_stays_an_unknown_outcome(self):
+        doc = load("action-connector", "apply_transport_unknown")
+        self.assertEqual(errors({**doc, "transport_class": "SILENCE"}, "action-connector.v1"), [])
+
+    def test_the_status_read_says_its_consistency_and_an_eventual_one_needs_a_lag_bound(self):
+        doc = load("action-connector", "describe_response")
+        self.assertNotIn("consistency", doc)
+        for ok in ({"consistency": "READ_YOUR_WRITES"}, {"consistency": "EVENTUAL", "lag_bound_seconds": 60}):
+            self.assertEqual(errors({**doc, "status_read": ok}, "action-connector.v1"), [], ok)
+        for bad in ({"consistency": "EVENTUAL"}, {"consistency": "EVENTUAL", "lag_bound_seconds": None}, {"consistency": "EVENTUAL", "lag_bound_seconds": 0},
+                    {"consistency": "READ_YOUR_WRITES", "lag_bound_seconds": 60}, {"consistency": "SOMETIMES"}, {}):
+            self.assertTrue(errors({**doc, "status_read": bad}, "action-connector.v1"), bad)
 
 
 if __name__ == "__main__":
