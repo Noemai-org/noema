@@ -30,8 +30,13 @@ def naming(pattern: re.Pattern[str], files: dict[str, str]) -> list[str]:
     return sorted(n for n, text in files.items() if not (n.endswith("_test.go") or n.rsplit("/", 1)[-1].startswith("test_")) and pattern.search(text))
 
 
+def is_core_migration(path: str) -> bool:
+    """Every migration but a synthetic target's own (`synthetic/` at the repository root; A861)."""
+    return not path.startswith("synthetic/")
+
+
 def core_files() -> dict[str, str]:
-    found = [p for top in ("services", "contracts") for p in (ROOT / top).rglob("*")] + list(ROOT.rglob("migrations/**/*.sql"))
+    found = [p for top in ("services", "contracts") for p in (ROOT / top).rglob("*")] + [p for p in ROOT.rglob("migrations/**/*.sql") if is_core_migration(p.relative_to(ROOT).as_posix())]
     return {p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in found
             if p.is_file() and p.suffix in {".go", ".py", ".yml", ".yaml", ".json", ".sql", ".md", ".toml"} and "node_modules" not in p.parts}
 
