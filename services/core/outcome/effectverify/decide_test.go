@@ -2,6 +2,7 @@ package effectverify_test
 
 import (
 	"errors"
+	"fmt"
 	"go/parser"
 	"go/token"
 	"os"
@@ -146,7 +147,7 @@ func TestTheWriteResponseAndTheWriteCredentialAreOutOfReach(t *testing.T) {
 	}
 }
 
-// SR finding on noema#1186 (REQ-VER-006, INV-04, INV-38; fault stale_read): Finding.AsOf is read. A read with no instant, from the future, from before the settle window ended, or older than the pack's
+// SR finding on noema#1186 (REQ-VER-006, INV-04, INV-38; fault stale_read): Finding.AsOf is read. A read with no instant, from the future or older than the pack's
 // freshness limit cannot give ACHIEVED, and cannot prove an absence either (INV-37).
 func TestAStaleOrUndatedReadCannotAchieveOrProveAbsence(t *testing.T) {
 	type c struct {
@@ -158,9 +159,7 @@ func TestAStaleOrUndatedReadCannotAchieveOrProveAbsence(t *testing.T) {
 	cases := []c{
 		{"no instant", func(i *effectverify.Input) { i.Finding.AsOf = time.Time{} }, effectverify.Found, verifier.ReasonMalformedRead},
 		{"from the future", func(i *effectverify.Input) { i.Finding.AsOf = t0.Add(time.Second) }, effectverify.Found, verifier.ReasonMalformedRead},
-		{"before the settle window ended", func(i *effectverify.Input) { i.Finding.AsOf = settled.Add(-time.Second) }, effectverify.Found, verifier.ReasonIncompleteRead},
 		{"older than the freshness limit", func(i *effectverify.Input) { i.MaxAge = time.Minute; i.Finding.AsOf = t0.Add(-2 * time.Minute) }, effectverify.Found, verifier.ReasonIncompleteRead},
-		{"an absence from before the settle window ended", func(i *effectverify.Input) { i.Finding.AsOf = settled.Add(-time.Second) }, effectverify.AbsentAuthoritative, verifier.ReasonIncompleteRead},
 		{"an absence with no instant", func(i *effectverify.Input) { i.Finding.AsOf = time.Time{} }, effectverify.AbsentAuthoritative, verifier.ReasonMalformedRead},
 	}
 	for _, k := range cases {
@@ -175,5 +174,73 @@ func TestAStaleOrUndatedReadCannotAchieveOrProveAbsence(t *testing.T) {
 	fresh.MaxAge = time.Minute
 	if got, err := effectverify.Decide(fresh); err != nil || got.Verdict != verifier.Achieved {
 		t.Errorf("a fresh read inside the limit is ACHIEVED: %+v %v", got, err)
+	}
+}
+
+// A888 and the order on noema#1186 (REQ-VER-006, INV-04, INV-28, INV-37, INV-38; faults stale_read and status_lag): evidence from before the settle window ended is NOT_YET_KNOWN: it waits as
+// PENDING_EXTERNAL until the watch deadline, is UNKNOWN from then on or when the watch has no usable deadline, and it never gives ACHIEVED, NOT_ACHIEVED or a proven absence.
+func TestEvidenceFromBeforeTheSettleWindowIsNotYetKnown(t *testing.T) {
+	for _, kind := range []effectverify.Kind{effectverify.Found, effectverify.AbsentAuthoritative} {
+		mk := func(mut func(*effectverify.Input)) effectverify.Input {
+			i := in(effectverify.Finding{Kind: kind, AsOf: settled.Add(-time.Second), Matches: &yes})
+			mut(&i)
+			return i
+		}
+		cases := []struct {
+			name    string
+			in      effectverify.Input
+			verdict verifier.Verdict
+			reason  verifier.Reason
+		}{
+			{"before the watch deadline", mk(func(*effectverify.Input) {}), verifier.PendingExternal, verifier.ReasonPendingCondition},
+			{"at the watch deadline", mk(func(i *effectverify.Input) { i.Now = deadline }), verifier.Unknown, verifier.ReasonIncompleteRead},
+			{"with no usable watch deadline", mk(func(i *effectverify.Input) { i.WatchDeadline = time.Time{} }), verifier.Unknown, verifier.ReasonWatchUnusable},
+		}
+		for _, c := range cases {
+			got, err := effectverify.Decide(c.in)
+			if err != nil || got.Verdict != c.verdict || got.Reason != c.reason || got.AbsenceProven {
+				t.Errorf("%s, %s: got %+v err %v, want %s/%s and no proven absence", kind, c.name, got, err, c.verdict, c.reason)
+			}
+		}
+	}
+}
+
+// A missing settle time is no verdict at all (fail closed, INV-04): there is no way to know that the write could have settled, so the decision returns an error and nothing is decided, whatever the
+// finding says.
+func TestAMissingSettleTimeGivesNoVerdict(t *testing.T) {
+	for _, f := range []effectverify.Finding{{Kind: effectverify.Found, Matches: &yes}, {Kind: effectverify.AbsentAuthoritative}, {Kind: effectverify.NotYetKnown}} {
+		i := in(f)
+		i.SettleUntil = time.Time{}
+		got, err := effectverify.Decide(i)
+		if !errors.Is(err, effectverify.ErrNoSettleTime) || got != (effectverify.Decision{}) {
+			t.Errorf("%s with no settle time: got %+v err %v, want ErrNoSettleTime and an empty decision", f.Kind, got, err)
+		}
+	}
+	failed := effectverify.Input{ReadErr: errors.New("timeout"), Now: t0, WatchDeadline: deadline}
+	if got, err := effectverify.Decide(failed); !errors.Is(err, effectverify.ErrNoSettleTime) || got != (effectverify.Decision{}) {
+		t.Errorf("a failed read with no settle time: got %+v err %v, want ErrNoSettleTime", got, err)
+	}
+}
+
+// Codex on noema#1186 (the classified failures): a typed read failure keeps its cause. An unavailable read after the retry budget is READS_EXHAUSTED; a read the reader could not parse is
+// MALFORMED_READ; a refused read (the query or the credential is wrong) is READ_REFUSED. Every one is UNKNOWN, none proves an absence.
+func TestAClassifiedReadFailureKeepsItsCause(t *testing.T) {
+	cases := []struct {
+		name   string
+		err    error
+		reason verifier.Reason
+	}{
+		{"unavailable", &verifier.ReadError{Kind: verifier.ReadUnavailable}, verifier.ReasonReadsExhausted},
+		{"malformed", &verifier.ReadError{Kind: verifier.ReadMalformed}, verifier.ReasonMalformedRead},
+		{"refused", &verifier.ReadError{Kind: verifier.ReadRefused}, verifier.ReasonReadRefused},
+		{"wrapped malformed", fmt.Errorf("find_effect: %w", &verifier.ReadError{Kind: verifier.ReadMalformed}), verifier.ReasonMalformedRead},
+		{"unclassified", errors.New("boom"), verifier.ReasonReadsExhausted},
+	}
+	for _, c := range cases {
+		i := effectverify.Input{ReadErr: c.err, Now: t0, SettleUntil: settled, WatchDeadline: deadline}
+		got, err := effectverify.Decide(i)
+		if err != nil || got.Verdict != verifier.Unknown || got.Reason != c.reason || got.AbsenceProven {
+			t.Errorf("%s: got %+v err %v, want UNKNOWN/%s", c.name, got, err, c.reason)
+		}
 	}
 }
