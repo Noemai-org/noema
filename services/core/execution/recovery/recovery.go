@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"time"
 )
 
 const errPrefix = "recovery: "
@@ -45,16 +46,34 @@ type Trust interface {
 	Evaluate(ctx context.Context, r Request) (Decision, error)
 }
 
-// Alert is an ops alert raised because Trust could not decide. It carries identifiers and codes only, never evidence.
+// Alert is an ops alert raised because Trust could not decide, or allowed a retry with no authoritative absence on record. It carries identifiers and codes only, never evidence.
 type Alert struct {
 	TenantID, CorrelationID, RecoveryRequestID string
 	Reason                                     string
-	Cause                                      string // TRUST_FAILED, TRUST_UNKNOWN or TRUST_UNRECOGNISED
+	Cause                                      string // TRUST_FAILED, TRUST_UNKNOWN, TRUST_UNRECOGNISED or ABSENCE_NOT_PROVEN
 }
 
 // Alerts delivers an ops alert. Where it goes in the POC is an open question for the Ops Lead.
 type Alerts interface {
 	OpsAlert(ctx context.Context, a Alert) error
+}
+
+// AbsentAuthoritative is the one find_effect answer (PERD 39.5) after which a write may be retried (INV-37).
+const AbsentAuthoritative = "ABSENT_AUTHORITATIVE"
+
+// Finding is the latest find_effect answer on record for the write a request is about.
+type Finding struct {
+	Ref            string    // the Record reference of the answer
+	Answer         string    // FOUND, ABSENT_AUTHORITATIVE or NOT_YET_KNOWN
+	AsOf           time.Time // the instant of the read
+	LastDispatchAt time.Time // the latest dispatch of that write on record
+}
+
+// Findings reads, from the Record and for the request's tenant, the latest find_effect answer of the write the request is about. It
+// never takes the answer from the caller and never calls the target. Outcome records ABSENT_AUTHORITATIVE only for an absence it
+// believed (effectverify Decision.AbsenceProven; ruling A888). No answer on record is a zero Finding or an error.
+type Findings interface {
+	Latest(ctx context.Context, r Request) (Finding, error)
 }
 
 // Action is what recovery tells its caller to do next. Recovery starts no write: a RetryAuthorised result is only Trust's ALLOW, and
@@ -72,13 +91,16 @@ type Result struct {
 	DecisionID string // Trust's Decision Record; empty when Trust gave none that can be relied on
 }
 
-// Handler evaluates RecoveryRequests through Trust.
+// Handler evaluates RecoveryRequests through Trust. With no Findings it never authorises a retry.
 type Handler struct {
-	Trust  Trust
-	Alerts Alerts
+	Trust    Trust
+	Alerts   Alerts
+	Findings Findings
 }
 
-// Handle asks Trust to evaluate r afresh. Trust's ALLOW is the only way to RetryAuthorised. A Trust error, panic, UNKNOWN, an
+// Handle asks Trust to evaluate r afresh. RetryAuthorised needs Trust's ALLOW and an authoritative absence on record (REQ-VER-008,
+// INV-37): the same finding before Trust is asked, so that the decision is newer than it (ruling A888), and after the ALLOW, so that no
+// later answer has superseded it. An ALLOW without that is ESCALATE with an ops alert. A Trust error, panic, UNKNOWN, an
 // outcome that is not one of the seven, or an ALLOW with no decision is UNKNOWN: ESCALATE with an ops alert (REQ-RCV-001, PERD 30.2).
 // Any other Trust outcome escalates without an alert, because Trust recorded why. If the alert cannot be delivered the result is still
 // ESCALATE and the delivery error is returned. ctx needs a deadline.
@@ -92,11 +114,15 @@ func (h Handler) Handle(ctx context.Context, r Request) (res Result, err error) 
 	if err := r.validate(); err != nil {
 		return Result{}, err
 	}
+	before := h.absence(ctx, r)
 	d, cause := h.evaluate(ctx, r)
 	switch {
 	case cause != "":
 		return h.escalateWithAlert(ctx, r, cause)
 	case d.Outcome == "ALLOW":
+		if before == "" || h.absence(ctx, r) != before {
+			return h.escalateWithAlert(ctx, r, "ABSENCE_NOT_PROVEN")
+		}
 		return Result{Action: RetryAuthorised, DecisionID: d.DecisionID}, nil
 	default:
 		return Result{Action: Escalate, DecisionID: d.DecisionID}, nil
@@ -123,6 +149,25 @@ func (h Handler) evaluate(ctx context.Context, r Request) (d Decision, cause str
 		return Decision{}, "TRUST_UNRECOGNISED"
 	}
 	return d, ""
+}
+
+// absence returns the reference of the authoritative absence that stands for r's write, or "" when there is none. Everything else is
+// none (INV-07, AGENT-07): another answer, a failed read, a panic, silence until the deadline, an answer after it, and an answer that
+// is not later than the latest dispatch.
+func (h Handler) absence(ctx context.Context, r Request) (ref string) {
+	if h.Findings == nil {
+		return ""
+	}
+	defer func() {
+		if recover() != nil {
+			ref = ""
+		}
+	}()
+	f, err := h.Findings.Latest(ctx, r)
+	if err != nil || ctx.Err() != nil || f.Answer != AbsentAuthoritative || f.LastDispatchAt.IsZero() || !f.AsOf.After(f.LastDispatchAt) {
+		return ""
+	}
+	return f.Ref
 }
 
 func (h Handler) escalateWithAlert(ctx context.Context, r Request, cause string) (Result, error) {
