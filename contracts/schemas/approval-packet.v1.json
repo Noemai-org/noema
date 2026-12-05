@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/approval-packet.v1.json",
+  "title": "Approval packet",
+  "description": "REQ-TRU-015 (CON-12). What the human approver is shown, assembled by Trust from the Record and the evidence only, never from model output, and masked: no run of five digits anywhere (AGENT-13). The packet's own hash is SHA-256 of the JCS of this document; Trust carries it in the confirmation request and puts it inside the binding hash, so it is not a member here (a member holding the binding hash would make the hash depend on itself). PROVISIONAL: the member list is C1's reading of REQ-TRU-015 (plan revision 3 section 4.7 is not in the repository); slot_status and connector_tier tighten when enums.v2 (CON-10) and the connector contracts (CON-11) merge, and every member is open to the Founders' edit until the PR merges.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+    },
+    "confirmation_request_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+    },
+    "action": {
+      "description": "The action the approval would allow.",
+      "type": "object",
+      "properties": {
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "summary": {
+          "description": "What the action does, in plain words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        },
+        "target": {
+          "description": "The target, masked to the last four digits.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        }
+      },
+      "required": [
+        "capability_id",
+        "summary",
+        "target"
+      ],
+      "additionalProperties": false
+    },
+    "value": {
+      "description": "The amount and how it was derived: the total and the parts that make it, each part pointing at the evidence it comes from. Money is integer minor units (M1 to M4).",
+      "type": "object",
+      "properties": {
+        "total": {
+          "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+        },
+        "derivation": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "description": "What this part is.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+              },
+              "part": {
+                "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+              },
+              "evidence_ref": {
+                "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SnapshotId"
+              }
+            },
+            "required": [
+              "label",
+              "part"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "total",
+        "derivation"
+      ],
+      "additionalProperties": false
+    },
+    "eligibility": {
+      "description": "Why the action is allowed to be asked for at all: the reason code and the hash of the evidence set that supports it.",
+      "type": "object",
+      "properties": {
+        "reason_code": {
+          "description": "A core reason code or a pack code (<vertical>.reason.<name>).",
+          "type": "string",
+          "pattern": "^([A-Z][A-Z0-9_]{2,63}|[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*)$"
+        },
+        "evidence_set_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "reason_code",
+        "evidence_set_hash"
+      ],
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "policy_version": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        }
+      },
+      "required": [
+        "policy_version"
+      ],
+      "additionalProperties": false
+    },
+    "safety": {
+      "description": "The safety facts the approver weighs.",
+      "type": "object",
+      "properties": {
+        "slot_status": {
+          "description": "The effect slot's status from the Record. A pattern until enums.v2 (CON-10) fixes the list.",
+          "type": "string",
+          "pattern": "^[A-Z][A-Z_]{1,40}$"
+        },
+        "connector_tier": {
+          "description": "The qualified connector's tier (CON-11: A, B or C).",
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "risk_signals": {
+          "description": "Risk signal names the pack declares; names, never free text.",
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,40}$"
+          }
+        },
+        "delegation": {
+          "description": "Present when the requesting actor was not a person acting alone (N3).",
+          "type": "object",
+          "properties": {
+            "actor_kind": {
+              "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+            },
+            "delegation_id": {
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
+            }
+          },
+          "required": [
+            "actor_kind"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "slot_status",
+        "connector_tier",
+        "risk_signals"
+      ],
+      "additionalProperties": false
+    },
+    "next_step": {
+      "description": "What happens on approval and on decline, in plain words.",
+      "type": "object",
+      "properties": {
+        "on_approve": {
+          "description": "What follows an approval.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        },
+        "on_decline": {
+          "description": "What follows a decline or an expiry.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
+        }
+      },
+      "required": [
+        "on_approve",
+        "on_decline"
+      ],
+      "additionalProperties": false
+    },
+    "hashes": {
+      "description": "The hashes the binding hash is made from, except the binding hash itself and the packet hash.",
+      "type": "object",
+      "properties": {
+        "intent_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "params_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "plan_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "evidence_set_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "intent_hash",
+        "params_hash",
+        "plan_hash",
+        "evidence_set_hash"
+      ],
+      "additionalProperties": false
+    },
+    "expires_at": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "confirmation_request_id",
+    "decision_id",
+    "action",
+    "value",
+    "eligibility",
+    "policy",
+    "safety",
+    "next_step",
+    "hashes",
+    "expires_at"
+  ],
+  "additionalProperties": false
+}

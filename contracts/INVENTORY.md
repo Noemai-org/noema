@@ -85,6 +85,7 @@ M10 rows and where they are proven. Fixtures here cover the schema-level rows. T
 | `confirmation-event.v1.json` | §43.2a | §23 (REQ-TRU-009) | REQ-TRU-009 | Approver identity from authentication; `ACCEPT` or `DECLINE` |
 | `confirmation-event.v2.json` | §43.2a | §23 (REQ-TRU-009) | REQ-TRU-009, REQ-AUD-004 | confirmation-event.v1 with `schema_version` major 2 and the three optional delegation members (A889, CON-09); the event carries no `sig`; v1 is not edited |
 | `confirmation-answer.v1.json` | §43.2a | §23 (REQ-TRU-009) | REQ-TRU-009, INV-25, INV-12 | The approver's request body: `request_id` (`ConfirmationRequestId`) and `response` (`ConfirmationResponse`, `ACCEPT` or `DECLINE`), nothing else. No identity, role, channel or time member: they come from the session (SoT §43.2a). New; edits no existing contract |
+| `approval-packet.v1.json` | §43.2a | §23 (REQ-TRU-015) | REQ-TRU-015, AGENT-13, INV-25 | What the approver is shown: the action and how its amount was derived, why it is eligible, the policy, the safety facts, what happens next, the hashes. Masked; carries no binding hash (the packet hash is inside the binding hash). PROVISIONAL member list (CON-12). New; edits no existing contract |
 
 ## C-5 · Plan, Receipt, Verdict, recovery
 
