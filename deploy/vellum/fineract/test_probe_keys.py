@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -54,6 +55,19 @@ class Keys(unittest.TestCase):
 
 
 class Roles(unittest.TestCase):
+    def test_the_roles_hold_is_dated_today_so_a_later_transaction_cannot_refuse_it(self) -> None:
+        """Run 47544949839: "date.can.not.be.before.last.transaction.date" was recorded as a permission gap."""
+        sent: dict[str, str] = {}
+
+        class Recording:
+            def call(self, method: str, path: str, body: dict | None = None, key: str | None = None) -> tuple[int, dict]:
+                if "holdAmount" in path:
+                    sent["date"] = body["transactionDate"]
+                return 200, {"resourceId": 1}
+
+        probe_keys.role_scope(Recording(), Recording(), 1, 1)
+        self.assertEqual(sent["date"], datetime.now(timezone.utc).strftime("%d %B %Y"))
+
     def test_a_refused_write_carries_fineracts_error_code(self) -> None:
         """Run 47544148817: the write user's hold answered 400 and the record did not say why."""
 
