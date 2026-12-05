@@ -7,11 +7,16 @@ from urllib.parse import parse_qs, urlparse
 
 
 class FakeFineract:
-    def __init__(self, expire_idempotency: bool = False) -> None:
+    def __init__(self, expire_idempotency: bool = False, reject_deposits_with_key: bool = False, versioning: str = "none") -> None:
+        # versioning: "none" (no version field), "enforced" (a stale version is answered 409), "ignored" (a version is shown and any write is accepted).
         self.tx: dict[int, dict] = {}
         self.clients: dict[int, dict] = {1: {"id": 1, "emailAddress": "a@example.invalid", "mobileNo": "0000"}}
         self.keys: dict[str, tuple[int, dict]] = {}
         self.expire_idempotency = expire_idempotency
+        self.reject_deposits_with_key = reject_deposits_with_key
+        self.versioning = versioning
+        if versioning != "none":
+            self.clients[1]["version"] = 1
         self.next_id = 100
         self.requests: list[tuple[str, str, dict]] = []
         outer = self
@@ -59,6 +64,8 @@ class FakeFineract:
                 if parts[:3] == ["fineract-provider", "api", "v1"]:
                     parts = parts[3:]
                 key = self.headers.get("Idempotency-Key")
+                if key and outer.reject_deposits_with_key:
+                    return self._send(404, {})
                 if key and key in outer.keys and not outer.expire_idempotency:
                     code, resp = outer.keys[key]
                     return self._send(code, resp)
@@ -87,7 +94,11 @@ class FakeFineract:
                 c = outer.clients.get(int(parts[-1]))
                 if not c:
                     return self._send(404, {})
+                if outer.versioning == "enforced" and "version" in body and body["version"] != c["version"]:
+                    return self._send(409, {"developerMessage": "stale"})
                 c.update({k: v for k, v in body.items() if k in ("emailAddress", "mobileNo")})
+                if outer.versioning != "none":
+                    c["version"] += 1
                 self._send(200, {"clientId": c["id"], "changes": body})
 
         self.server = HTTPServer(("127.0.0.1", 0), H)

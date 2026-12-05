@@ -32,17 +32,33 @@ class Probe(unittest.TestCase):
             rec = probe.run(client(f), savings_id=1, client_id=1)
         self.assertEqual(rec["endpoints"]["idempotency_replay"]["status"], "proven")
         self.assertEqual(rec["endpoints"]["idempotency_replay"]["same_transaction"], True)
-        with FakeFineract(expire_idempotency=True) as f:
-            rec = probe.run(client(f), savings_id=1, client_id=1)
-        self.assertEqual(rec["endpoints"]["idempotency_replay"]["status"], "proven")
-        self.assertEqual(rec["endpoints"]["idempotency_expiry"]["status"], "proven")
-        self.assertEqual(rec["endpoints"]["idempotency_expiry"]["second_transaction_created"], True)
+        self.assertEqual(rec["endpoints"]["idempotency_expiry"]["status"], "unobserved")
+
+    # Codex P2 on noema#1197: a server that ignores the key is not told apart from an expired key, and a failed request proves nothing.
+    def test_a_second_transaction_or_a_refused_request_is_a_gap_and_expiry_stays_unobserved(self) -> None:
+        for fake in (FakeFineract(expire_idempotency=True), FakeFineract(reject_deposits_with_key=True)):
+            with fake as f:
+                rec = probe.run(client(f), savings_id=1, client_id=1)
+            self.assertEqual(rec["endpoints"]["idempotency_replay"]["status"], "gap")
+            self.assertEqual(rec["endpoints"]["idempotency_expiry"]["status"], "unobserved")
 
     def test_a_missing_version_field_is_recorded_as_a_gap(self) -> None:
         with FakeFineract() as f:
             rec = probe.run(client(f), savings_id=1, client_id=1)
         self.assertEqual(rec["endpoints"]["client_edit_version_check"]["status"], "gap")
         self.assertIn("stale edit was accepted", rec["endpoints"]["client_edit_version_check"]["finding"])
+
+    # Codex P2 on noema#1197: a version check is proven only when a stale version is refused and the current one accepted.
+    def test_a_version_check_is_proven_only_by_a_refused_stale_write(self) -> None:
+        for versioning, status in (("enforced", "proven"), ("ignored", "gap")):
+            with FakeFineract(versioning=versioning) as f:
+                rec = probe.run(client(f), savings_id=1, client_id=1)
+            self.assertEqual(rec["endpoints"]["client_edit_version_check"]["status"], status, versioning)
+
+    def test_a_client_that_cannot_be_read_or_written_is_a_gap(self) -> None:
+        with FakeFineract() as f:
+            rec = probe.run(client(f), savings_id=1, client_id=999)
+        self.assertEqual(rec["endpoints"]["client_edit_version_check"]["status"], "gap")
 
     def test_the_record_is_labelled_synthetic_and_holds_no_secret(self) -> None:
         with FakeFineract() as f:
