@@ -117,3 +117,39 @@ func TestACandidateIsBuiltOnlyFromAValidPackAndItsPorts(t *testing.T) {
 	}
 	var _ intakeadapters.Admissions = adm{}
 }
+
+// SR finding on noema#1154 (REQ-REC-011, INV-03): a candidate that loosens a refusal reports Changed: true. The pinned policies refuse the lookup (the recorded REJECT is the policy's), the candidate permits it,
+// and the report says so; it does not read as unchanged because the permit leaves a later step to decide.
+func TestALoosenedCandidateReportsChanged(t *testing.T) {
+	d := recorded("dec_l", "REJECT", []string{"fin.reason.admission_hold"}, lookup)
+	d.PolicyVersion = composite(t, "3.2")
+	tight, err := NewCandidatePolicies(candidatePack(t), adm{at: t1 + 60}, facts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loose, _ := pinnedPolicies(t, facts{})
+	rep, err := ReplaySet(ctx(t), newSource(d), tight, loose, tenant, []string{"dec_l"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := rep.Rows[0]
+	if row.Pinned.Stage != "REJECT" || row.Candidate.Stage != "CONTINUE" || !row.Changed || rep.Changed != 1 {
+		t.Fatalf("a loosened candidate must report Changed: %+v (changed %d)", row, rep.Changed)
+	}
+}
+
+// SR finding on noema#1154 (INV-16, INV-07): an evaluation failure is counted as UNKNOWN in the report and never reads as SAME or as a change.
+func TestAnEvaluationFailureInASetIsUnknownAndNeverSame(t *testing.T) {
+	u := recorded("dec_u", "UNKNOWN", []string{"INTERNAL_ERROR"}, lookup)
+	u.PolicyVersion = composite(t, "3.1")
+	boom, _ := pinnedPolicies(t, facts{err: errors.New("the sealed snapshot does not hold the facts")})
+	good, _ := pinnedPolicies(t, facts{})
+	rep, err := ReplaySet(ctx(t), newSource(u), boom, good, tenant, []string{"dec_u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := rep.Rows[0]
+	if row.Pinned.Verdict != VerdictUnknown || row.Pinned.Verdict == VerdictSame || rep.Unknown != 1 {
+		t.Fatalf("an evaluation failure must be UNKNOWN and counted: %+v (unknown %d)", row, rep.Unknown)
+	}
+}

@@ -106,8 +106,8 @@ func TestAPolicyThatCannotBeEvaluatedIsNotReplayableUnlessTheRecordSaidUnknown(t
 		t.Fatalf("err %v %+v", err, got)
 	}
 	got, err = r.Replay(ctx(t), tenant, "dec_12")
-	if err != nil || got.Verdict != VerdictSame {
-		t.Fatalf("a recorded UNKNOWN that replays as unevaluable (INV-16): err %v %+v", err, got)
+	if err != nil || got.Verdict != VerdictUnknown {
+		t.Fatalf("SR on #1154: a recorded UNKNOWN whose evaluation fails is UNKNOWN, never SAME (INV-16): err %v %+v", err, got)
 	}
 }
 

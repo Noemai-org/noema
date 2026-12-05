@@ -47,11 +47,13 @@ type Source interface {
 // Verdict is what a replay found.
 type Verdict string
 
-// The three verdicts. NOT_REPLAYABLE is never a pass: it says what the replay could not do.
+// The verdicts. NOT_REPLAYABLE is never a pass: it says what the replay could not do.
 const (
 	VerdictSame          Verdict = "SAME"
 	VerdictDifferent     Verdict = "DIFFERENT"
 	VerdictNotReplayable Verdict = "NOT_REPLAYABLE"
+	// VerdictUnknown is a replay whose policy stage could not be evaluated for a decision the Record says was UNKNOWN. It is never SAME: a failed evaluation proves nothing (INV-16, INV-07).
+	VerdictUnknown Verdict = "UNKNOWN"
 )
 
 // Difference is one thing that is not the same.
@@ -213,6 +215,7 @@ type Report struct {
 	Rows          []Row
 	Changed       int
 	NotReplayable int
+	Unknown       int
 }
 
 // ReplaySet replays the decisions against the pinned policies and against the candidate and reports the differences. The decisions are replayed in the order given.
