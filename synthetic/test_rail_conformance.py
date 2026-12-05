@@ -21,6 +21,13 @@ READ, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-bench-credential"
 RAIL = {"mock_switch": ("mock-switch", "SETTLED"), "mock_destination": ("mock-destination", "RECEIVED")}
 
 
+def create_database(url, db):
+    """CREATE DATABASE through psql, else through the container named by VELLUM_TEST_PG_CONTAINER (a developer machine with Docker and no PostgreSQL client)."""
+    container = os.environ.get("VELLUM_TEST_PG_CONTAINER")
+    cmd = ["docker", "exec", container, "psql", "-U", "postgres", "-qc", f"CREATE DATABASE {db}"] if container else ["psql", url, "-qc", f"CREATE DATABASE {db}"]
+    subprocess.run(cmd, check=True)
+
+
 class RailConformance(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -28,15 +35,15 @@ class RailConformance(unittest.TestCase):
         t = Path(cls.tmp.name)
         os.chmod(t, 0o755)
         url, cls.pg = pg_server(str(t))
-        cls.procs, cls.ports = [], {}
+        cls.procs, cls.ports, cls.logs = [], {}, {}
         for svc, (cmd, _) in RAIL.items():
-            exe = t / cmd
+            exe = t / (cmd + (".exe" if os.name == "nt" else ""))
             subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
-            db = f"{svc}_conf"
-            subprocess.run(["psql", url, "-qc", f"CREATE DATABASE {db}"], check=True)
+            db = f"{svc}_conf_{os.getpid()}"
+            create_database(url, db)
             dsn = url.replace("/postgres?", f"/{db}?")
             name = svc.upper()
-            env = {"PATH": os.environ["PATH"]}
+            env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")}
             for k, v in {"READ_CREDENTIAL_FILE": READ, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}.items():
                 f = t / f"{svc}.{k}"
                 f.write_text(v)
@@ -44,7 +51,8 @@ class RailConformance(unittest.TestCase):
             p, bp = port(), port()
             cls.ports[svc] = (p, bp)
             env[f"{name}_ADDR"], env[f"{name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
-            cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            cls.logs[svc] = open(t / f"{svc}.log", "w+b")  # noqa: SIM115 - read back if the service does not start
+            cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=cls.logs[svc], stderr=subprocess.STDOUT))
         for svc, (p, _) in cls.ports.items():
             for _ in range(100):
                 try:
@@ -53,16 +61,19 @@ class RailConformance(unittest.TestCase):
                 except OSError:
                     time.sleep(0.1)
             else:
-                raise RuntimeError(f"{svc} did not start")
+                cls.logs[svc].seek(0)
+                raise RuntimeError(f"{svc} did not start: {cls.logs[svc].read()[-600:]!r}")
 
     @classmethod
     def tearDownClass(cls):
         for p in cls.procs:
             p.terminate()
-            p.wait(5)
+            p.wait(30)
         if cls.pg:
             pre, b, d = cls.pg
             subprocess.run(pre + [f"{b}/pg_ctl", "-D", str(d / "data"), "-m", "immediate", "stop"], stdout=subprocess.DEVNULL)
+        for log in cls.logs.values():
+            log.close()
         cls.tmp.cleanup()
 
     def call(self, svc, bench, method, path, cred, body=None):
@@ -83,10 +94,10 @@ class RailConformance(unittest.TestCase):
                 self.assertEqual(self.call(svc, False, "POST", "/v1/apply", READ, {})[0], 404)
                 ev = {"ref": "TX-3002", "event_id": "ev-conf", "kind": "STATUS", "status": final, "effective_at": "2026-10-01T09:41:00Z", "visible_at": "2026-10-01T10:30:00Z"}
                 self.assertEqual(self.call(svc, True, "POST", "/control/v1/events", BENCH, ev)[0], 200)
-                self.assertNotEqual(self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)[1]["facts"]["status"], final)
+                self.assertNotEqual(self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)[1]["state"]["status"], final)
                 self.assertEqual(self.call(svc, True, "POST", "/control/v1/clock", BENCH, {"advance_seconds": 3000})[0], 200)
                 late = self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)[1]
-                self.assertEqual((late["facts"]["status"], late["facts"]["final"]), (final, True))
+                self.assertEqual((late["state"]["status"], late["state"]["final"]), (final, True))
                 self.assertEqual(list(validator_for("action-connector.v1", SCHEMAS, REGISTRY).iter_errors(late)), [], late)
 
 

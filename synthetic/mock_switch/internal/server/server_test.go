@@ -62,15 +62,15 @@ func call(t *testing.T, method, url, cred, body string) (int, http.Header, map[s
 func TestTheRuntimeReadsATransferAndEveryResponseIsLabelledSynthetic(t *testing.T) {
 	run, _ := servers(t)
 	code, h, out := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
-	if code != 200 || h.Get("X-Mock-Switch-Synthetic") != "true" || out["operation"] != "read_state" || out["direction"] != "RESPONSE" {
+	if code != 200 || h.Get("X-Mock-Switch-Synthetic") != "true" || out["operation"] != "read_state" || out["kind"] != "response" {
 		t.Fatalf("%d %v %v", code, h, out)
 	}
-	facts, _ := out["facts"].(map[string]any)
+	facts, _ := out["state"].(map[string]any)
 	if facts["status"] != "PENDING" || out["as_of"] != start {
 		t.Fatalf("%v", out)
 	}
-	if arr, ok := out["applied_corrections"].([]any); !ok || len(arr) != 0 {
-		t.Fatalf("the rail holds no Noema corrections: %v", out["applied_corrections"])
+	if arr, ok := out["corrections"].([]any); !ok || len(arr) != 0 {
+		t.Fatalf("the rail holds no Noema corrections: %v", out["corrections"])
 	}
 	if code, _, _ := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-9999", readCred, ""); code != 404 {
 		t.Fatalf("unknown transfer: %d", code)
@@ -123,14 +123,14 @@ func TestTheControlDrivesALateSettlementThatTheRuntimeThenReads(t *testing.T) {
 		t.Fatalf("add event: %d", code)
 	}
 	_, _, before := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
-	if f, _ := before["facts"].(map[string]any); f["status"] != "PENDING" {
+	if f, _ := before["state"].(map[string]any); f["status"] != "PENDING" {
 		t.Fatalf("%v", before)
 	}
 	if code, _, out := call(t, "POST", bench.URL+"/control/v1/clock", benchCred, `{"advance_seconds":3000}`); code != 200 || out["now"] != "2026-10-01T10:30:00Z" {
 		t.Fatalf("advance: %d %v", code, out)
 	}
 	_, _, after := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
-	if f, _ := after["facts"].(map[string]any); f["status"] != "SETTLED" || f["final"] != true {
+	if f, _ := after["state"].(map[string]any); f["status"] != "SETTLED" || f["final"] != true {
 		t.Fatalf("%v", after)
 	}
 }
