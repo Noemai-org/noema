@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/candidates-response.v3.json",
+  "title": "Candidate read response (v3: attributes from the pack)",
+  "description": "Version 3 (ruling A905, N17; AGENT-15; builds on A676). At most 20 candidates, newest first (occurred_at descending; ties by candidate_id ascending; JSON Schema cannot check the order, the reader and the Python test over fixtures do). A candidate carries its id, its resource reference, its time, `attributes[]` (each a pack attribute key and a typed, masked value) and `feature_scores` (an exact share per pack feature id). The schema names no attribute and no feature: the keys are the loaded pack's, checked by the core and by the model client against the pack. NO NAME OF ANY KIND leaves the read (A676): a string value is at most 64 characters with no run of five digits, and a name is never an attribute the pack declares for this API (packcheck). An empty list means NO_TRANSACTION_MATCH, never 'no such transfer happened' (REQ-AMB-002). A tenant mismatch is not a response: core returns 403 (REQ-CTX-006). DEFAULTS awaiting the Architect (AGENT-02): the value types STRING, INTEGER and BOOLEAN; the unit on an integer amount; non-negative integers; 16 attributes and 16 scores at most; a feature score as an exact numerator/denominator share, never a fraction (A166). v2 is not edited.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "3.0",
+      "description": "The contract's own version, major.minor."
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "candidates"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "Candidate": {
+      "description": "One candidate-shaped record: its id, reference and time, then what the pack says a candidate shows (attributes[]) and how well it fits (feature_scores). No name of any kind (A676).",
+      "type": "object",
+      "properties": {
+        "candidate_id": {
+          "type": "string",
+          "pattern": "^cand_[0-9A-Za-z]{2,32}$"
+        },
+        "resource_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+        },
+        "occurred_at": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "attributes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Attribute"
+          }
+        },
+        "feature_scores": {
+          "description": "An exact share per pack feature id, in [0, 1] (numerator not above denominator is checked by the reader).",
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "$ref": "#/$defs/Key"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Share"
+          }
+        }
+      },
+      "required": [
+        "candidate_id",
+        "resource_ref",
+        "occurred_at",
+        "attributes"
+      ],
+      "additionalProperties": false
+    },
+    "Attribute": {
+      "description": "A pack attribute key and a typed, masked value. `value_type` says which JSON type `value` has; `unit` is allowed on an INTEGER only (an amount: an ISO 4217 code or a pack unit). Keys are unique within a candidate (checked by the reader).",
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/Key"
+        },
+        "value_type": {
+          "type": "string",
+          "enum": [
+            "STRING",
+            "INTEGER",
+            "BOOLEAN"
+          ]
+        },
+        "value": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/MaskedString"
+            },
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "unit": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"
+            },
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/PackUnit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "value_type",
+        "value"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "value_type": {
+                "const": "STRING"
+              }
+            },
+            "required": [
+              "value_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/MaskedString"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value_type": {
+                "const": "INTEGER"
+              }
+            },
+            "required": [
+              "value_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "value_type": {
+                "const": "BOOLEAN"
+              }
+            },
+            "required": [
+              "value_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "unit"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value_type": {
+                "const": "INTEGER"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Key": {
+      "description": "A pack attribute or feature key.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "Share": {
+      "type": "object",
+      "properties": {
+        "numerator": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
+        "denominator": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        }
+      },
+      "required": [
+        "numerator",
+        "denominator"
+      ],
+      "additionalProperties": false
+    },
+    "MaskedString": {
+      "description": "A masked string: 1 to 64 characters, no line break and no run of five digits (the masking rule of the v1 client, REQ-CTX-007).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[^\\n]+$",
+      "not": {
+        "pattern": "[0-9]{5}"
+      }
+    }
+  }
+}
