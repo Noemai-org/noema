@@ -126,5 +126,35 @@ class Run(unittest.TestCase):
         self.assertNotIn("secret-looking", result["error"]["message"])
 
 
+class PollRole(unittest.TestCase):
+    """The Architect's ruling for noema#1113 (5 Dec): the reconstruction route is audit-only, so the poll for GRANT_ISSUED uses an audit session of the runner's own, never the customer's token."""
+
+    def test_the_poll_reads_with_an_audit_session_and_never_the_customers_token(self) -> None:
+        from types import SimpleNamespace
+        from typing import Any, cast
+
+        from benchmark.runner.run import _publish_after_grant
+
+        asked: list[tuple[str, list[str]]] = []
+        read_with: list[str] = []
+
+        def token_for(principal: str, roles: list[str]) -> str:
+            asked.append((principal, roles))
+            return "audit-session"
+
+        def reconstruction(token: str, correlation: str) -> dict[str, Any]:
+            read_with.append(token)
+            return {"events": [{"event_type": "GRANT_ISSUED"}]}
+
+        env = SimpleNamespace(sessions=SimpleNamespace(token_for=token_for), api=SimpleNamespace(reconstruction=reconstruction), policy=Publisher(), settle_timeout_s=1, poll_s=0,
+                              sleep=lambda s: None, now=iter([0.0, 0.0, 0.0, 0.0]).__next__)
+        _publish_after_grant(cast(RunEnv, env), {"case_id": "BEN-POL-0001"}, SimpleNamespace(correlation_id="corr_x"), "doc_1")
+        self.assertEqual(["audit-session"], read_with)
+        self.assertEqual(1, len(asked))
+        principal, roles = asked[0]
+        self.assertEqual(["audit"], roles)
+        self.assertRegex(principal, r"^usr_[a-z]{20}$")
+
+
 if __name__ == "__main__":
     unittest.main()
