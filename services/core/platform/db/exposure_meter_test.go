@@ -100,10 +100,10 @@ func TestAmountsAndEnvelopesAreBounded(t *testing.T) {
 	}
 	for _, amount := range []int64{0, -1, 9007199254740992} {
 		_, _, err := w.reserveAs("ten_a", "NGN", amount, "dec_x")
-		wantState(t, err, "23")
+		wantSQLState(t, err, "23514")
 	}
 	_, _, err := w.reserveAs("ten_a", "ngn", 1, "dec_x")
-	wantState(t, err, "23")
+	wantSQLState(t, err, "23514")
 	for _, bad := range []struct {
 		cur   string
 		limit int64
@@ -217,6 +217,60 @@ func TestOnlyTheFunctionsWriteAndNothingIsEdited(t *testing.T) {
 		var enabled, forced bool
 		if err := w.admin.QueryRow(c, `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = ('public.' || $1)::regclass`, tbl).Scan(&enabled, &forced); err != nil || !enabled || !forced {
 			t.Errorf("%s: row security enabled=%v forced=%v: %v", tbl, enabled, forced, err)
+		}
+	}
+}
+
+// REQ-TRU-014: the meter is per currency. A reservation in one currency neither uses nor is refused by another's envelope, and a decision reserved in one currency is not replayed in another.
+func TestTheMeterIsPerCurrency(t *testing.T) {
+	w := newCfWorld(t)
+	for _, cur := range []string{"NGN", "USD"} {
+		if err := w.envelope("ten_a", cur, 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := w.reserveAs("ten_a", "NGN", 100, "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	if used, limit, err := w.reserveAs("ten_a", "USD", 100, "dec_2"); err != nil || used != 100 || limit != 100 {
+		t.Fatalf("USD after a full NGN meter: used %d limit %d, %v", used, limit, err)
+	}
+	if used, _, err := w.read("ten_a", "USD"); err != nil || used != 100 {
+		t.Fatalf("USD read: used %d, %v", used, err)
+	}
+	_, _, err := w.reserveAs("ten_a", "USD", 100, "dec_1")
+	wantSQLState(t, err, "23505")
+	if n := countRows(t, w.admin, "exposure_entry"); n != 2 {
+		t.Fatalf("%d entries, want 2", n)
+	}
+}
+
+// REQ-SEC-004, INV-12: a login that is bound to no tenant (the migrating role) reserves nothing, and the provisioning login is recorded from the session, never a parameter. Another tenant's
+// login reads none of this tenant's envelope or entries directly.
+func TestNoTenantNoReservationAndRowsAreTheTenantsOwn(t *testing.T) {
+	w := newCfWorld(t)
+	if err := w.envelope("ten_a", "NGN", 100); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := w.reserveAs("ten_a", "NGN", 10, "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	c := ctx(t)
+	_, err := w.admin.Exec(c, `SELECT * FROM exposure_reserve('NGN', 1, 'dec_2')`)
+	wantSQLState(t, err, "42501")
+	var caller, by string
+	if err := w.admin.QueryRow(c, `SELECT session_user`).Scan(&caller); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.admin.QueryRow(c, `SELECT provisioned_by FROM exposure_envelope WHERE tenant_id = 'ten_a'`).Scan(&by); err != nil || by != caller {
+		t.Fatalf("provisioned_by %q, want the calling login %q (%v)", by, caller, err)
+	}
+	for _, tbl := range []string{"exposure_envelope", "exposure_entry"} {
+		if n := countRows(t, w.trustB, tbl); n != 0 {
+			t.Errorf("ten_b's login reads %d rows of %s", n, tbl)
+		}
+		if n := countRows(t, w.trustA, tbl); n != 1 {
+			t.Errorf("ten_a's login reads %d rows of %s, want 1", n, tbl)
 		}
 	}
 }
