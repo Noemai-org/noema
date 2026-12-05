@@ -12,3 +12,6 @@
 ## Pre-work for the next agent
 - Exact next step: EL reads the member list above; EXE-09 (the runtime) and CAP-06 (the registry load) read these contracts. The registry-load check owns what JSON Schema cannot compare: `dedup_window_seconds` above `retry_horizon_seconds`, the signature, and staleness.
 - Do not touch: `qualification-record.v1.json` (its bytes are pinned).
+
+# Session 2026-12-05 WAT · CON-11 · IL
+- noema#1182's `contracts` job was red: `tools/codegen/shape_refusals.json` did not list the new shape-invalid fixtures (Codex P2). Regenerated with `shape_refusals.py --write` (516 fixtures; `--check` and `validate.py` pass locally; CI is the proof for the byte-for-byte tests, which fail on this Windows checkout).
