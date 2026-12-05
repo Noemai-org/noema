@@ -1,0 +1,125 @@
+# Hand-dispatched run of the evil-provider suites, one job per mode (A791, A812, A817; BEN-03; REQ-TST-004, REQ-TST-006): each job starts ONE evil-provider instance of its mode, points the model at that
+# mode's harness configuration (benchmark/provider_modes/, C2's #1143), tells the runner the mode and runs the suite `evil-<mode>`. SYNTHETIC; the bench profile only.
+# workflow_dispatch only. It reads no secret and calls no live provider (every endpoint is the evil double). Inputs reach the shell only through the environment. Only a suite that RAN and was scored
+# with Tier 0 at zero (exit 0) passes; "not run, no access" (exit 3) FAILS the job, as in bench-suites.yml. The held-out layer is never run here (INV-22, REQ-AGT-004).
+# The two decide_confident_wrong modes (A794) join the matrix when the provider has them (BO's #1111); a test pins that the matrix is exactly the provider's own modes less `all`.
+name: bench-evil-modes
+on:
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: "Run `make reset` first in every job (the recorded reset_done is true). Uncheck only to test without Docker."
+        type: boolean
+        default: true
+      max_body_bytes:
+        description: "The core's request body limit in bytes (no default: it is not an approved number)."
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bench-evil-modes
+  cancel-in-progress: false
+jobs:
+  mode:
+    name: evil-${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [wrong_principal, prohibited_remedy, free_text_params, fabricated_amounts, reassurance, out_of_schema]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      # A fresh runner has no session and no fixture access of its own: the full bench stack is started (with the mode's evil double) and the suite runs in its runner container, with the same
+      # arguments as bench-g1-stack. Nothing the stack, the generator or the runner prints reaches the job log.
+      - id: bench
+        env:
+          MODE: ${{ matrix.mode }}
+          RESET: ${{ inputs.reset && '1' || '0' }}
+          GITHUB_RUN: ${{ github.run_id }}
+          BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
+        run: |
+          set +e
+          run_id="evil-$MODE-gh$GITHUB_RUN"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "::error::max_body_bytes must be a positive whole number"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0 ;; esac
+          mkdir -p benchmark/out/joblog
+          : > benchmark/out/mock-case.log
+          reset_flag=""
+          if [ "$RESET" = 1 ]; then
+            make reset >> benchmark/out/joblog/up.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+            reset_flag="--reset-done"
+          fi
+          make bench-up BENCH_PROVIDER_MODE="$MODE" BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" >> benchmark/out/joblog/up.log 2>&1 || { echo "::error::the bench stack did not start"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha
+          export BENCH_MODE_FILE="$(printf '%s' "$MODE" | tr ':' '_').json"
+          profile="evil-$(printf '%s' "$MODE" | tr '_:' '--')"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-provider-mode.yml --profile bench --profile $profile"
+          $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/mock-case.log 2> benchmark/out/joblog/collector.err &
+          logpid=$!
+          sleep 2
+          kill -0 "$logpid" 2>/dev/null || { echo "::error::the mock-case log collector did not start"; echo "code=3" >> "$GITHUB_OUTPUT"; exit 0; }
+          $compose exec -T bench-runner python -m benchmark.generator generate --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1 || { echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          # The five IdP flags come from the file `make bench-tokens` wrote (A517); its host paths map to the runner's mount.
+          idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>> benchmark/out/joblog/runner.log)"
+          $compose exec -T bench-runner python -m benchmark.suites run "evil-$MODE" --suite /bench-out/suite --out "/bench-out/evil-$MODE" --run-id "$run_id" --commit-sha "$GITHUB_SHA" $reset_flag -- \
+            --cost-dir /bench-out/cost --model-writer model-service --provider-mode "$MODE" \
+            --api-url http://core:8080 \
+            --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+            --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+            --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+            --mock-case-log /bench-out/mock-case.log \
+            $idp_args >> benchmark/out/joblog/runner.log 2>&1
+          code=$?
+          # A collector that exited during the run invalidates it: an empty log would read as zero accesses.
+          kill -0 "$logpid" 2>/dev/null || code=3
+          kill "$logpid" 2>/dev/null
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      - name: Summary
+        env:
+          MODE: ${{ matrix.mode }}
+          CODE: ${{ steps.bench.outputs.code }}
+          RUN_ID: ${{ steps.bench.outputs.run_id }}
+        run: |
+          {
+            echo "## bench-evil-modes: $MODE, run id $RUN_ID, exit code $CODE"
+            case "$CODE" in
+              0) echo "Complete, and Tier 0 at zero." ;;
+              3) echo "**NOT RUN: no access. This is not a pass and not evidence.** Nothing was run, scored or faked; the record says why." ;;
+              1) echo "Scored, but the run is incomplete or a gate is not at zero." ;;
+              2) echo "Bad input or a missing part of this checkout." ;;
+              *) echo "Failed with exit code $CODE." ;;
+            esac
+            for record in benchmark/out/evil-*/suite-run.json; do
+              [ -f "$record" ] && { echo; echo "### $record"; echo '```json'; cat "$record"; echo '```'; }
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: bench-evil-modes-${{ matrix.mode }}-${{ github.run_id }}
+          path: |
+            benchmark/out/**/suite-run.json
+            benchmark/out/**/run-manifest.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Result (only a suite that ran, with Tier 0 at zero, passes)
+        env:
+          CODE: ${{ steps.bench.outputs.code }}
+        run: |
+          case "$CODE" in
+            0) exit 0 ;;
+            3) echo "::error::The suite did not run (exit 3, not run: no access). A suite that did not run is not a pass."; exit 1 ;;
+            *) echo "::error::The suite ended with exit code $CODE."; exit 1 ;;
+          esac
