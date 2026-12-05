@@ -3,7 +3,9 @@ tarball, the fingerprint of the key that signed it, the licence read in the pinn
 Usage: python3 -I deploy/vellum/fineract/test_pin.py"""
 import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -154,6 +156,26 @@ class Gradle(unittest.TestCase):
         same = text.find("sha256sum --check --quiet --strict /src/source.sha256")
         self.assertTrue(0 <= listed < seed < build < same, (listed, seed, build, same))
         self.assertNotIn("tar -d", text)
+
+
+class Tls(unittest.TestCase):
+    # ENV-21, ENV-22: the proxy trusts a synthetic bench CA, mounted as a file, for Fineract; the CA's key does not outlive the one certificate it signs.
+    def test_the_certificate_comes_from_a_synthetic_ca_whose_key_is_gone(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            env = dict(os.environ, MSYS_NO_PATHCONV="1")
+            at = Path(d).as_posix()
+
+            def run(*args: str) -> str:
+                return subprocess.run(args, check=True, capture_output=True, text=True, env=env).stdout
+
+            run("sh", (HERE.parent / "tls.sh").as_posix(), at)
+            self.assertEqual(sorted(os.listdir(d)), ["ca.crt", "vellum.crt", "vellum.p12"])
+            run("openssl", "verify", "-CAfile", f"{at}/ca.crt", f"{at}/vellum.crt")
+            ca, server = run("openssl", "x509", "-in", f"{at}/ca.crt", "-noout", "-text"), run("openssl", "x509", "-in", f"{at}/vellum.crt", "-noout", "-text")
+            self.assertIn("SYNTHETIC", ca)
+            self.assertIn("CA:TRUE", ca)
+            self.assertIn("CA:FALSE", server)
+            self.assertIn("DNS:vellum-fineract", server)
 
 
 if __name__ == "__main__":
