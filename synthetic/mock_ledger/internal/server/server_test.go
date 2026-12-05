@@ -140,7 +140,7 @@ func TestApplyRefusesAnythingTheContractRefuses(t *testing.T) {
 	for name, body := range map[string]string{
 		"unknown member":    strings.Replace(ok, `"slot_key"`, `"retries":3,"slot_key"`, 1),
 		"wrong kind":        strings.Replace(ok, `"request"`, `"response"`, 1),
-		"no tenant":         strings.Replace(ok, `"tenant_id":"ten_synthetic01",`, ``, 1),
+		"no tenant":         strings.Replace(ok, `,"tenant_id":"ten_synthetic01"`, ``, 1),
 		"bad tenant":        strings.Replace(ok, `ten_synthetic01`, `tenant`, 1),
 		"wrong operation":   strings.Replace(ok, `"apply"`, `"describe"`, 1),
 		"not json":          `{`,
