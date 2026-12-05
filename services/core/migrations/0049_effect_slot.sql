@@ -20,7 +20,7 @@
 
 CREATE TABLE effect_slot (
   tenant_id               text        NOT NULL REFERENCES tenant (tenant_id),
-  slot_key                text        NOT NULL CHECK (char_length(slot_key) BETWEEN 1 AND 200),
+  slot_key                text        NOT NULL CHECK (slot_key ~ '^[A-Za-z0-9_.:|-]{1,200}$'),
   slot_epoch              integer     NOT NULL CHECK (slot_epoch >= 1),
   capability_id           text        NOT NULL CHECK (char_length(capability_id) BETWEEN 1 AND 200),
   logical_key             text        NOT NULL CHECK (char_length(logical_key) BETWEEN 1 AND 200),

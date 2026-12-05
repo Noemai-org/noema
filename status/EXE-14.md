@@ -16,3 +16,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed (the D
 - Open questions (owner): whether the slot key is derived by Trust or by the connector binding (Architect); the grant FK on `last_grant_id` is deliberately absent (the spend transaction checks the grant).
 - Files to read first: `services/core/migrations/0049_effect_slot.sql`, `platform/db/effect_slot_test.go`.
 - Do not touch: `0001` to `0048`.
+
+# Session 2026-12-05 13:10 WAT · EXE-14 (CON-11 alignment, A861)
+
+## Session summary
+- What changed: the slot key accepts exactly the characters `action-connector.v1` allows for `apply.slot_key` (`^[A-Za-z0-9_.:|-]{1,200}$`), so a slot can never hold a key its connector would refuse. Target-neutral; no connector, no vertical term. Migration 0049 is unmerged, so it is edited in place.
+- Why: A861 (build the slot code against CON-11, target-neutral).
+- Risks, and how they are contained: a key outside the set is now refused at reserve (23514); no caller exists yet (slice 2), so nothing is affected.
+- Tests added (REQ, INV, US or EC IDs): TestEffectSlotKeyUsesTheConnectorContractCharacterSet (REQ-EXE-009, REQ-CAP-007, INV-37).
+- Regression cases added: the same test.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 2 (spend wiring) once EXE-15/TRU-16 carry the slot key on the grant and record-event.v4 lands; take the slot key from the grant, never build it from a connector or target name.
+- Do not touch: the slot table's key (A851).
