@@ -404,7 +404,7 @@ def test_the_proposed_manifest_loads_fits_the_budget_and_covers_the_five_locales
     assert plan.dropped == () and plan.total_s <= 20 * 60 * 0.6  # leaves room: at most 60 percent of the 20 audio-minutes, the rest for recordings and reruns
     assert voices[Locale("pcm")].language == "pcm" and voices[Locale("pcm")].accent == "pidgin" and voices[Locale("en-NG")].language == "en" and voices[Locale("en-NG")].accent == "yoruba"
     for locale in (Locale("yo"), Locale("ha"), Locale("ig")):
-        assert voices[locale].language == locale.value
+        assert voices[locale].language == str(locale)
 
 
 @pytest.mark.parametrize(("failure", "word"), [(ProviderFailure.REJECTED, "rejected"), (ProviderFailure.UNAVAILABLE, "inconclusive"), (ProviderFailure.RATE_LIMITED, "inconclusive")])

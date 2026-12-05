@@ -27,7 +27,7 @@ LOCALES = tuple(map(Locale, CONFIGURED))
 
 
 def caps(tts: Support, locale: Locale = Locale("pcm"), name: str = "fake") -> ProviderCapabilities:
-    cells = tuple((item, tts if item is locale else Support.UNVERIFIED) for item in LOCALES)
+    cells = tuple((item, tts if item == locale else Support.UNVERIFIED) for item in LOCALES)
     return ProviderCapabilities(name, PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), cells, None, Support.YES, "v1", True)
 
 
