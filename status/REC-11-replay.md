@@ -21,3 +21,17 @@ Updated 2026-12-02. All data is SYNTHETIC. State: library and tests in review (s
 - REC-11 stays at the policy stage for the POC (A839, in DEC-2026-12-03-architect-rulings-a835-a842, docs#270). Replay covers the policy stage only: it does not re-derive steps T1 to T10 and T12 to T15.
 - REC-15's incident bundle states "replay covers the policy stage only" (A839, second bullet). REC-15 is EL's task; this file is the input from REC-11.
 - The capability set (T11) is added to the Trust decision payload by C1 only if time remains after EXE-13; otherwise it goes in the debt register (A839, first bullet). Until then a decision's capability set is not in the Record, so the library cannot replay it.
+
+# Session 2026-12-05 21:10 WAT · REC-11 (order on noema#1154)
+
+## Session summary
+- What changed (PR links): noema#1154. (1) A policy stage that cannot be evaluated is UNKNOWN whatever the Record says (it was NOT_REPLAYABLE unless the record said UNKNOWN): a failed baseline is never SAME and never "not replayable". NOT_REPLAYABLE is only for a decision with no policy stage by design. (2) `Report` gains `Replayed` and `Failed` (SR's replay count); `Replayed + Failed + NotReplayable` equals the rows. (3) A recorded query that names another snapshot than the decision's (or none) is refused with `ErrInput` (Codex 4811894194).
+- Why: the Architect's order on noema#1154 ("a failed baseline is UNKNOWN; post the replay count (replayed, failed) that SR asked for") and Codex's P2s. Codex 4776428327 (candidate against pinned stage) was fixed at the earlier green `f6500fb0` (`changed` compares the stages; `TestALoosenedCandidateReportsChanged`) and is answered, not changed again.
+- Risks, and how they are contained: the old test that expected NOT_REPLAYABLE for a failed evaluation of a recorded ALLOW changed its expected result because the order changes the behaviour (it became `TestAPolicyThatCannotBeEvaluatedIsUnknownWhateverTheRecordSaid`; not deleted, not weakened). The order names the baseline; the same rule applies to a candidate's failed evaluation, which is the safer reading.
+- Tests added (REQ-REC-011, INV-12, INV-16, INV-07, INV-21): `TestAPolicyThatCannotBeEvaluatedIsUnknownWhateverTheRecordSaid`, `TestAQueryOfAnotherSnapshotThanTheRecordedOneIsRefused`, `TestAFailedBaselineIsUnknownAndTheReportCountsReplayedAndFailed`.
+- Regression cases added: the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the real `Source` adapter fills `Recorded.SnapshotID` and each query's `SnapshotID` from the same Record row; a mismatch is `ErrInput`.
+- Do not touch: `changed` (Codex 4776428327 relies on it).
+

@@ -52,7 +52,7 @@ const (
 	VerdictSame          Verdict = "SAME"
 	VerdictDifferent     Verdict = "DIFFERENT"
 	VerdictNotReplayable Verdict = "NOT_REPLAYABLE"
-	// VerdictUnknown is a replay whose policy stage could not be evaluated for a decision the Record says was UNKNOWN. It is never SAME: a failed evaluation proves nothing (INV-16, INV-07).
+	// VerdictUnknown is a replay whose policy stage could not be evaluated, whatever the Record says. It is never SAME and never "not replayable": a failed evaluation proves nothing either way (INV-16, INV-07).
 	VerdictUnknown Verdict = "UNKNOWN"
 )
 
@@ -121,6 +121,10 @@ func readRecorded(ctx context.Context, src Source, tenantID, decisionID string) 
 		if q.TenantID != tenantID {
 			return Recorded{}, fmt.Errorf("%w: a recorded query names another tenant", ErrTenant)
 		}
+		// A query is evaluated against the evidence of the snapshot it names; replaying the recorded decision against another snapshot's evidence would not be a replay of it.
+		if rec.SnapshotID != "" && q.SnapshotID != rec.SnapshotID {
+			return Recorded{}, fmt.Errorf("%w: a recorded query names another snapshot than the decision's", ErrInput)
+		}
 	}
 	return rec, nil
 }
@@ -140,10 +144,7 @@ func replayOne(ctx context.Context, pol intake.Policies, rec Recorded, compareVe
 		return notReplayable(rec, "a clarification is not made by the policy"), nil
 	}
 	unevaluable := func(note string) Result {
-		if rec.Outcome == string(decide.Unknown) {
-			return Result{DecisionID: rec.DecisionID, Verdict: VerdictUnknown, Note: note + ", and the Record says UNKNOWN (INV-16): nothing is proved either way"}
-		}
-		return notReplayable(rec, note)
+		return Result{DecisionID: rec.DecisionID, Verdict: VerdictUnknown, Note: note + ": nothing is proved either way (INV-16)"}
 	}
 	answers := make([]intake.PolicyEvaluation, 0, len(rec.Queries))
 	for _, q := range rec.Queries {
@@ -212,10 +213,16 @@ type Row struct {
 
 // Report is the result of a set replay. It is a report and never a Decision Record: it has no signature, no ID of its own and nothing that Execution could take for a decision.
 type Report struct {
-	Rows          []Row
-	Changed       int
+	Rows    []Row
+	Changed int
+	// NotReplayable counts the decisions that have no policy stage by design (no snapshot, no policy query, a clarification).
 	NotReplayable int
-	Unknown       int
+	// Unknown counts the decisions where either replay could not be evaluated.
+	Unknown int
+	// Replayed counts the decisions whose pinned and candidate replays both reached a policy stage; Failed counts the decisions where either evaluation failed. Replayed + Failed + NotReplayable is the number
+	// of rows, so no decision drops out of the count.
+	Replayed int
+	Failed   int
 }
 
 // ReplaySet replays the decisions against the pinned policies and against the candidate and reports the differences. The decisions are replayed in the order given.
@@ -257,8 +264,12 @@ func ReplaySet(ctx context.Context, src Source, pinned, candidate intake.Policie
 		if cand.Verdict == VerdictNotReplayable {
 			rep.NotReplayable++
 		}
-		if pin.Verdict == VerdictUnknown || cand.Verdict == VerdictUnknown {
+		switch {
+		case pin.Verdict == VerdictUnknown || cand.Verdict == VerdictUnknown:
 			rep.Unknown++
+			rep.Failed++
+		case pin.Stage != "" && cand.Stage != "":
+			rep.Replayed++
 		}
 		rep.Rows = append(rep.Rows, row)
 	}
