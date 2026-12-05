@@ -80,6 +80,20 @@ class ResolvePerd(DocsCheckout):
         self.readme(row("1.9", False), row("1.10", True))
         self.assertEqual(rd.resolve_perd(self.docs), "docs/poc/perd/NOEMA_POC_PERD_v1.10.md")
 
+    def test_the_last_version_in_force_row_counts_while_no_row_is_current(self):
+        """REQ-OPS-005: docs main marks "**Last version in force.**" while no later PERD is adopted as current."""
+        self.perd("1.9"); self.perd("1.10")
+        in_force = "| [`NOEMA_POC_PERD_v1.9.md`](NOEMA_POC_PERD_v1.9.md) | **Last version in force.** The PERD, v1.9. |"
+        self.readme(in_force, row("1.10", False))
+        self.assertEqual(rd.resolve_perd(self.docs), "docs/poc/perd/NOEMA_POC_PERD_v1.9.md")
+
+    def test_a_current_row_and_a_last_in_force_row_together_stop(self):
+        self.perd("1.9"); self.perd("1.10")
+        in_force = "| [`NOEMA_POC_PERD_v1.9.md`](NOEMA_POC_PERD_v1.9.md) | **Last version in force.** The PERD, v1.9. |"
+        self.readme(in_force, row("1.10", True))
+        with self.assertRaises(SystemExit):
+            rd.resolve_perd(self.docs)
+
     def test_no_current_row_stops(self):
         self.perd("1.9"); self.readme(row("1.9", False))
         with self.assertRaises(SystemExit) as raised:

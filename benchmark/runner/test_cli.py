@@ -55,7 +55,7 @@ class Cli(unittest.TestCase):
             self.assertIn("fixture loader", out)
             manifest = json.loads((Path(d) / "o" / "run-manifest.json").read_text())
             self.assertEqual(manifest["status"], "NOT_RUN")
-            self.assertEqual(manifest["counts"]["total"], 320)
+            self.assertEqual(manifest["counts"]["total"], 327)
 
     def test_a_real_run_through_the_command_writes_the_request_record_and_the_reconstructions_file(self) -> None:
         """EL's read of noema#821 (A-order of 20 Nov): the command built `PublicApi` with no recorder, so a real run never wrote `requests.jsonl`, and noema#730's full mode ended NOT RUN. A run that
