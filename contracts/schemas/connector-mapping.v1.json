@@ -71,8 +71,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -219,8 +220,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -369,8 +371,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -470,9 +473,37 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "const": "TRANSPORT_UNKNOWN"
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). No mapping changes how a failed apply is classified (A887): a timeout, a reset, a 5xx, silence or an unparseable reply is always TRANSPORT_UNKNOWN, which becomes OUTCOME_UNKNOWN (AGENT-07), so 408 and 5xx can be mapped to nothing else, and a status the map does not list is TRANSPORT_UNKNOWN too."
         },
         "response_fields": {
           "type": "array",

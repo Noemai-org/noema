@@ -15,3 +15,10 @@
 
 # Session 2026-12-05 WAT · CON-11 · IL
 - noema#1182's `contracts` job was red: `tools/codegen/shape_refusals.json` did not list the new shape-invalid fixtures (Codex P2). Regenerated with `shape_refusals.py --write` (516 fixtures; `--check` and `validate.py` pass locally; CI is the proof for the byte-for-byte tests, which fail on this Windows checkout).
+
+# Session 2026-12-05 WAT · CON-11 · IL (A864)
+- The connector record is `connector-qualification-record.v1`; `transport_class` gains `SILENCE`; describe`s `consistency` is replaced by `status_read` (`READ_YOUR_WRITES`, or `EVENTUAL` with `lag_bound_seconds`, shape from noema#1195). Red commit first; regenerated Go, Pydantic and `shape_refusals.json`. The one local failure left is the v1 byte-for-byte check, which fails on this Windows checkout (CRLF); CI is the proof.
+
+# Session 2026-12-05 WAT · CON-11 · IL · A884, A886, A887
+- `subject_ref` required on FindEffectRequest and ApplyRequest; tier B rule and NO_AUTHORITATIVE_ABSENCE; mapping paths are relative templates; 408 and 5xx on apply can only be TRANSPORT_UNKNOWN.
+- Consumers to merge this head once: noema#1166, #1198, #1199, #1207, #1209.

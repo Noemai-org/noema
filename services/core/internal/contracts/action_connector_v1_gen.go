@@ -14,6 +14,7 @@ type ActionConnectorV1ApplyRequest struct {
 	Operation       string                                              `json:"operation"`
 	Kind            string                                              `json:"kind"`
 	TenantId        CommonV1TenantId                                    `json:"tenant_id"`
+	SubjectRef      CommonV1ResourceRef                                 `json:"subject_ref"`
 	Command         string                                              `json:"command"`
 	IdempotencyKey  CommonV1IdempotencyKeyId                            `json:"idempotency_key"`
 	ExpectedVersion string                                              `json:"expected_version"`
@@ -21,7 +22,7 @@ type ActionConnectorV1ApplyRequest struct {
 	Params          map[string]ActionConnectorV1ApplyRequestParamsValue `json:"params"`
 }
 
-var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "command", "idempotency_key", "expected_version", "slot_key", "params"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, closed: true}
+var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "subject_ref", "command", "idempotency_key", "expected_version", "slot_key", "params"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyRequestShape.check(b)
@@ -311,6 +312,7 @@ const (
 	ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET ActionConnectorV1ApplyResponseOption5TransportClass = "CONNECTION_RESET"
 	ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR     ActionConnectorV1ApplyResponseOption5TransportClass = "SERVER_ERROR"
 	ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE     ActionConnectorV1ApplyResponseOption5TransportClass = "UNPARSEABLE"
+	ActionConnectorV1ApplyResponseOption5TransportClassSILENCE         ActionConnectorV1ApplyResponseOption5TransportClass = "SILENCE"
 )
 
 func (e *ActionConnectorV1ApplyResponseOption5TransportClass) UnmarshalJSON(b []byte) error {
@@ -319,7 +321,7 @@ func (e *ActionConnectorV1ApplyResponseOption5TransportClass) UnmarshalJSON(b []
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5TransportClass: %w", err)
 	}
 	switch v := ActionConnectorV1ApplyResponseOption5TransportClass(s); v {
-	case ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT, ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET, ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR, ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE:
+	case ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT, ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET, ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR, ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE, ActionConnectorV1ApplyResponseOption5TransportClassSILENCE:
 		*e = v
 		return nil
 	}
@@ -365,13 +367,13 @@ type ActionConnectorV1DescribeResponse struct {
 	Kind                   string                                              `json:"kind"`
 	Commands               []ActionConnectorV1DescribeResponseCommandsItem     `json:"commands"`
 	InFlightHorizonSeconds int64                                               `json:"in_flight_horizon_seconds"`
-	Consistency            ActionConnectorV1DescribeResponseConsistency        `json:"consistency"`
+	StatusRead             ActionConnectorV1DescribeResponseStatusRead         `json:"status_read"`
 	OtherWriters           []ActionConnectorV1DescribeResponseOtherWritersItem `json:"other_writers"`
 	Finality               []ActionConnectorV1DescribeResponseFinalityItem     `json:"finality"`
 	TimeSemantics          ActionConnectorV1DescribeResponseTimeSemantics      `json:"time_semantics"`
 }
 
-var ActionConnectorV1DescribeResponseShape = objectShape{name: "ActionConnectorV1DescribeResponse", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "consistency": true, "other_writers": true, "finality": true, "time_semantics": true}, required: []string{"schema_version", "operation", "kind", "commands", "in_flight_horizon_seconds", "consistency", "other_writers", "finality", "time_semantics"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "consistency": true, "other_writers": true, "finality": true, "time_semantics": true}, closed: true}
+var ActionConnectorV1DescribeResponseShape = objectShape{name: "ActionConnectorV1DescribeResponse", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "status_read": true, "other_writers": true, "finality": true, "time_semantics": true}, required: []string{"schema_version", "operation", "kind", "commands", "in_flight_horizon_seconds", "status_read", "other_writers", "finality", "time_semantics"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "status_read": true, "other_writers": true, "finality": true, "time_semantics": true}, closed: true}
 
 func (t *ActionConnectorV1DescribeResponse) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1DescribeResponseShape.check(b)
@@ -482,29 +484,6 @@ func (e *ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule) Unmarshal
 	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule: %q is not one of its values", s)
 }
 
-// ActionConnectorV1DescribeResponseConsistency is generated from action-connector.v1.json#$defs/DescribeResponse/properties/consistency.
-type ActionConnectorV1DescribeResponseConsistency struct {
-	ReadYourWrites  bool   `json:"read_your_writes"`
-	LagBoundSeconds *int64 `json:"lag_bound_seconds"`
-}
-
-var ActionConnectorV1DescribeResponseConsistencyShape = objectShape{name: "ActionConnectorV1DescribeResponseConsistency", props: map[string]bool{"read_your_writes": true, "lag_bound_seconds": true}, required: []string{"read_your_writes", "lag_bound_seconds"}, nonNull: map[string]bool{"read_your_writes": true}, closed: true}
-
-func (t *ActionConnectorV1DescribeResponseConsistency) UnmarshalJSON(b []byte) error {
-	raw, err := ActionConnectorV1DescribeResponseConsistencyShape.check(b)
-	if err != nil {
-		return err
-	}
-	type alias ActionConnectorV1DescribeResponseConsistency
-	var a alias
-	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseConsistency: %w", err)
-	}
-	_ = raw
-	*t = ActionConnectorV1DescribeResponseConsistency(a)
-	return nil
-}
-
 // ActionConnectorV1DescribeResponseFinalityItem is generated from action-connector.v1.json#$defs/DescribeResponse/properties/finality/items.
 type ActionConnectorV1DescribeResponseFinalityItem struct {
 	State    string                                                `json:"state"`
@@ -572,6 +551,51 @@ func (t *ActionConnectorV1DescribeResponseOtherWritersItem) UnmarshalJSON(b []by
 	_ = raw
 	*t = ActionConnectorV1DescribeResponseOtherWritersItem(a)
 	return nil
+}
+
+// ActionConnectorV1DescribeResponseStatusRead is generated from action-connector.v1.json#$defs/DescribeResponse/properties/status_read.
+// How the status read behaves (A864): read-your-writes, or eventual with a declared lag bound.
+type ActionConnectorV1DescribeResponseStatusRead struct {
+	Consistency     ActionConnectorV1DescribeResponseStatusReadConsistency `json:"consistency"`
+	LagBoundSeconds *int64                                                 `json:"lag_bound_seconds,omitempty"`
+}
+
+var ActionConnectorV1DescribeResponseStatusReadShape = objectShape{name: "ActionConnectorV1DescribeResponseStatusRead", props: map[string]bool{"consistency": true, "lag_bound_seconds": true}, required: []string{"consistency"}, nonNull: map[string]bool{"consistency": true, "lag_bound_seconds": true}, closed: true}
+
+func (t *ActionConnectorV1DescribeResponseStatusRead) UnmarshalJSON(b []byte) error {
+	raw, err := ActionConnectorV1DescribeResponseStatusReadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ActionConnectorV1DescribeResponseStatusRead
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusRead: %w", err)
+	}
+	_ = raw
+	*t = ActionConnectorV1DescribeResponseStatusRead(a)
+	return nil
+}
+
+// ActionConnectorV1DescribeResponseStatusReadConsistency is generated from action-connector.v1.json#$defs/DescribeResponse/properties/status_read/properties/consistency.
+type ActionConnectorV1DescribeResponseStatusReadConsistency string
+
+const (
+	ActionConnectorV1DescribeResponseStatusReadConsistencyREADYOURWRITES ActionConnectorV1DescribeResponseStatusReadConsistency = "READ_YOUR_WRITES"
+	ActionConnectorV1DescribeResponseStatusReadConsistencyEVENTUAL       ActionConnectorV1DescribeResponseStatusReadConsistency = "EVENTUAL"
+)
+
+func (e *ActionConnectorV1DescribeResponseStatusReadConsistency) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusReadConsistency: %w", err)
+	}
+	switch v := ActionConnectorV1DescribeResponseStatusReadConsistency(s); v {
+	case ActionConnectorV1DescribeResponseStatusReadConsistencyREADYOURWRITES, ActionConnectorV1DescribeResponseStatusReadConsistencyEVENTUAL:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusReadConsistency: %q is not one of its values", s)
 }
 
 // ActionConnectorV1DescribeResponseTimeSemantics is generated from action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics.
@@ -651,10 +675,11 @@ type ActionConnectorV1FindEffectRequest struct {
 	Operation      string                   `json:"operation"`
 	Kind           string                   `json:"kind"`
 	TenantId       CommonV1TenantId         `json:"tenant_id"`
+	SubjectRef     CommonV1ResourceRef      `json:"subject_ref"`
 	IdempotencyKey CommonV1IdempotencyKeyId `json:"idempotency_key"`
 }
 
-var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, closed: true}
+var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "subject_ref", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "idempotency_key": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectRequestShape.check(b)

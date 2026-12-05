@@ -20,3 +20,5 @@ Commands: `acct.cap.update_contact_channel` (email or phone, to the one value pe
 Tests: `make env-mock-customer-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `synthetic/test_vellum_conformance.py` (runs the binaries and validates every live response against the contract schema).
 
 `MOCK_CUSTOMER_TENANT_ID` (required, no default): the one tenant this reference build serves; an apply for any other tenant is refused with 403 before the store is touched. `find_effect` answers `NOT_YET_KNOWN` while an apply with that key is in flight, and every read is one REPEATABLE READ snapshot.
+
+At CON-11 `c333822c` (A886): an apply carries `subject_ref` and is refused `SUBJECT_MISMATCH` when its parameters name another record. The two reads are HTTP GETs, so the request members travel as query parameters: `tenant_id` on both, `subject_ref` on `find_effect` (409 when the key belongs to another subject).

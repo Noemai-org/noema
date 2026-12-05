@@ -13,5 +13,16 @@
   "duplicate_command.json": "uniqueItems",
   "missing_apply.json": "required",
   "an_operation_describe.json": "additionalProperties",
-  "pointer_not_a_pointer.json": "pattern"
+  "pointer_not_a_pointer.json": "pattern",
+  "path_with_a_double_slash.json": "pattern",
+  "path_network_reference.json": "pattern",
+  "path_with_dot_dot.json": "pattern",
+  "path_ending_in_dot_dot.json": "pattern",
+  "path_with_a_scheme.json": "pattern",
+  "path_with_an_encoded_dot.json": "pattern",
+  "apply_500_mapped_to_refused.json": "const",
+  "apply_503_mapped_to_applied.json": "const",
+  "apply_502_mapped_to_version_conflict.json": "const",
+  "apply_504_mapped_to_duplicate.json": "const",
+  "apply_408_mapped_to_refused.json": "const"
 }
