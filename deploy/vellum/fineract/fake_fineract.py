@@ -1,13 +1,18 @@
 """A fake Fineract for the offline tests of the probe and the seed (ENV-22; AGENT-12 does not apply: this is a test double of an HTTP shape, never a failure mode). It keeps savings accounts, transactions and clients in memory
 and answers only the routes of Apache Fineract 1.16.1 that the probe uses. Synthetic. Usage: imported by test_probe.py."""
+import base64
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 
+class _Server(ThreadingHTTPServer):
+    request_queue_size = 64  # the race probe opens many connections at once
+
+
 class FakeFineract:
-    def __init__(self, expire_idempotency: bool = False, reject_deposits_with_key: bool = False, versioning: str = "none") -> None:
+    def __init__(self, expire_idempotency: bool = False, reject_deposits_with_key: bool = False, versioning: str = "none", error_on_replay: bool = False, refuse_second_undo: bool = False, forbid: dict | None = None) -> None:
         # versioning: "none" (no version field), "enforced" (a stale version is answered 409), "ignored" (a version is shown and any write is accepted).
         self.tx: dict[int, dict] = {}
         self.clients: dict[int, dict] = {1: {"id": 1, "emailAddress": "a@example.invalid", "mobileNo": "0000"}}
@@ -18,6 +23,12 @@ class FakeFineract:
         if versioning != "none":
             self.clients[1]["version"] = 1
         self.next_id = 100
+        self.error_on_replay = error_on_replay
+        self.refuse_second_undo = refuse_second_undo
+        self.forbid = forbid or {}
+        self.role_permissions: dict[str, list[str]] = {}
+        self._role_names: dict[str, str] = {}
+        self.lock = threading.Lock()
         self.requests: list[tuple[str, str, dict]] = []
         outer = self
 
@@ -55,7 +66,15 @@ class FakeFineract:
                     return self._send(200 if c else 404, c or {})
                 self._send(404, {})
 
+            def _user(self) -> str:
+                auth = (self.headers.get("Authorization") or "").removeprefix("Basic ")
+                return base64.b64decode(auth).decode().split(":", 1)[0] if auth else ""
+
             def do_POST(self) -> None:  # noqa: N802
+                with outer.lock:
+                    self._post()
+
+            def _post(self) -> None:
                 body = self._body()
                 outer.requests.append(("POST", self.path, dict(self.headers)))
                 u = urlparse(self.path)
@@ -63,12 +82,20 @@ class FakeFineract:
                 parts = u.path.strip("/").split("/")
                 if parts[:3] == ["fineract-provider", "api", "v1"]:
                     parts = parts[3:]
+                if parts == ["roles"]:
+                    outer.next_id += 1
+                    outer._role_names[str(outer.next_id)] = body["name"]
+                    return self._send(200, {"resourceId": outer.next_id})
+                if parts == ["users"]:
+                    return self._send(200, {"resourceId": 2})
+                if (q.get("command") or [""])[0] in outer.forbid.get(self._user(), ()):
+                    return self._send(403, {})
                 key = self.headers.get("Idempotency-Key")
                 if key and outer.reject_deposits_with_key:
                     return self._send(404, {})
                 if key and key in outer.keys and not outer.expire_idempotency:
                     code, resp = outer.keys[key]
-                    return self._send(code, resp)
+                    return self._send(500 if outer.error_on_replay else code, resp)
                 cmd = (q.get("command") or [""])[0]
                 if len(parts) == 3 and parts[2] == "transactions" and cmd in ("deposit", "holdAmount"):
                     outer.next_id += 1
@@ -79,6 +106,8 @@ class FakeFineract:
                     t = outer.tx.get(int(parts[3]))
                     if not t:
                         return self._send(404, {})
+                    if t["reversed"] and outer.refuse_second_undo:
+                        return self._send(403, {})
                     t["reversed"] = True
                     resp = {"resourceId": t["resourceId"]}
                 else:
@@ -91,6 +120,9 @@ class FakeFineract:
                 body = self._body()
                 outer.requests.append(("PUT", self.path, dict(self.headers)))
                 parts = urlparse(self.path).path.strip("/").split("/")
+                if parts[-1] == "permissions":
+                    outer.role_permissions[outer._role_names[parts[-2]]] = sorted(k for k, v in body["permissions"].items() if v)
+                    return self._send(200, {})
                 c = outer.clients.get(int(parts[-1]))
                 if not c:
                     return self._send(404, {})
@@ -101,7 +133,7 @@ class FakeFineract:
                     c["version"] += 1
                 self._send(200, {"clientId": c["id"], "changes": body})
 
-        self.server = HTTPServer(("127.0.0.1", 0), H)
+        self.server = _Server(("127.0.0.1", 0), H)
         self.url = f"http://127.0.0.1:{self.server.server_port}/fineract-provider/api"
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
