@@ -155,3 +155,19 @@ func TestNoSourceFileNamesAClassificationOfAPack(t *testing.T) {
 		t.Fatalf("the package names something that is not a core state or a finality kind: %v", stray)
 	}
 }
+
+// The ceiling is the contract's 2^53-1 and it is inclusive: the largest window is accepted, one more is refused, and a number with leading digits that only look short is not mistaken for a small one.
+func TestTheLargestWindowTheContractCarriesIsAcceptedAndOneMoreIsNot(t *testing.T) {
+	doc := func(w string) []byte {
+		return []byte(`{"classifications":[{"classification":"a","state":"EFFECT_CONFIRMED","terminal":true,"freezes_target":false,"finality":{"kind":"REVOCABLE_WITHIN","window_seconds":` + w + `}}]}`)
+	}
+	tb, err := lattice.Load(doc("9007199254740991"))
+	if err != nil || tb.Lookup("a").Finality.WindowSeconds != 9007199254740991 {
+		t.Fatalf("Load of 2^53-1 = %+v, %v; want accepted", tb.Lookup("a"), err)
+	}
+	for _, w := range []string{"9007199254740992", "10000000000000000", "99999999999999999999"} {
+		if _, err := lattice.Load(doc(w)); err == nil {
+			t.Fatalf("a window of %s was accepted", w)
+		}
+	}
+}
