@@ -69,7 +69,7 @@ func (c *Connector) check(req contracts.ActionConnectorV1ApplyRequest) (plan, st
 	case headerKey(req.IdempotencyKey) == "":
 		return plan{}, "INVALID_PARAMS"
 	}
-	p := plan{op: op, command: req.Command, key: string(req.IdempotencyKey), contact: map[string]string{}}
+	p := plan{op: op, subject: string(req.SubjectRef), command: req.Command, key: string(req.IdempotencyKey), contact: map[string]string{}}
 	allowed := map[Op][]string{Undo: {"transaction_id"}, Hold: {"amount_minor", "currency"}, Deposit: {"amount_minor", "currency", "original_ref"}, ClientUpdate: {"mobile_no", "email"}}[op]
 	for name, raw := range req.Params {
 		if name != "subject_ref" && !contains(allowed, name) {
@@ -82,7 +82,10 @@ func (c *Connector) check(req contracts.ActionConnectorV1ApplyRequest) (plan, st
 		ok := false
 		switch name {
 		case "subject_ref":
-			p.subject, ok = text, isText
+			if isText && text != p.subject {
+				return plan{}, "SUBJECT_MISMATCH" // the parameters map to another subject than the grant's (A886)
+			}
+			ok = isText
 		case "transaction_id":
 			p.transactionID, ok = number, isNumber && number > 0
 		case "amount_minor":
@@ -126,13 +129,30 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 	if err != nil {
 		return refused("STATE_UNREADABLE") // nothing was sent
 	}
-	c.remember(p.subject)
 	if effect, ok := c.effectOf(before, p.key); ok {
 		return duplicate(effect)
+	}
+	var target transaction
+	if p.op == Undo {
+		found := false
+		for _, t := range before.transactions {
+			if t.ID == p.transactionID {
+				target, found = t, true
+			}
+		}
+		switch {
+		case !found:
+			return refused("SUBJECT_MISMATCH")
+		case !target.Type.Deposit && !target.Type.Withdrawal:
+			return refused("PROHIBITED_CAPABILITY") // undoing a hold releases it (A878); only a posting is ever undone
+		}
 	}
 	// Fineract has no conditional write: this compare narrows the window between revalidation and write and does not close it (describe: writers are not fenced).
 	if before.version != req.ExpectedVersion {
 		return encode(contracts.ActionConnectorV1ApplyResponseOption3{SchemaVersion: schema, Operation: "apply", Kind: "response", Result: "VERSION_CONFLICT", CurrentVersion: before.version})
+	}
+	if p.op == Undo && target.Reversed {
+		return refused("ALREADY_REVERSED") // Fineract answers a second undo with success
 	}
 	method, path, body := http.MethodPost, "", map[string]string{}
 	switch p.op {
@@ -164,7 +184,7 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 }
 
 func (c *Connector) send(ctx context.Context, p plan, method, path string, body []byte) contracts.ActionConnectorV1ApplyResponse {
-	status, header, raw, err := c.call(ctx, c.cfg.Write, method, path, body, headerKey(contracts.CommonV1IdempotencyKeyId(p.key)))
+	status, header, _, err := c.call(ctx, c.cfg.Write, method, path, body, headerKey(contracts.CommonV1IdempotencyKeyId(p.key)))
 	if err != nil {
 		var timeout net.Error
 		switch {
@@ -198,24 +218,45 @@ func (c *Connector) send(ctx context.Context, p plan, method, path string, body 
 		}
 		return unknown("UNPARSEABLE")
 	}
-	var answer struct {
-		ResourceID int64 `json:"resourceId"`
-		ClientID   int64 `json:"clientId"`
-	}
-	if json.Unmarshal(raw, &answer) != nil {
+	// A success status is a transport fact (AGENT-21), and Fineract answers success and writes nothing for a key it saw on another account. Only the subject's own record shows the effect.
+	after, err := c.read(ctx, p.subject)
+	if err != nil {
 		return unknown("UNPARSEABLE")
 	}
-	ref := ""
-	switch {
-	case p.op == ClientUpdate && answer.ClientID > 0:
-		ref = "client:" + p.id
-	case p.op != ClientUpdate && answer.ResourceID > 0:
-		ref = "savings:" + p.id + ":tx:" + strconv.FormatInt(answer.ResourceID, 10)
-	default:
+	effect, ok := c.confirm(p, after)
+	if !ok {
 		return unknown("UNPARSEABLE")
 	}
-	effect := contracts.ActionConnectorV1Effect{Command: p.command, EffectRef: ref, AppliedAt: timestamp(c.cfg.Clock.Now())}
 	return encode(contracts.ActionConnectorV1ApplyResponseOption1{SchemaVersion: schema, Operation: "apply", Kind: "response", Result: "APPLIED", Effect: effect})
+}
+
+// confirm looks for the write in the subject's record as read after it.
+func (c *Connector) confirm(p plan, after subjectState) (contracts.ActionConnectorV1Effect, bool) {
+	effect := contracts.ActionConnectorV1Effect{Command: p.command, AppliedAt: timestamp(c.cfg.Clock.Now())}
+	switch p.op {
+	case Hold, Deposit:
+		for _, t := range after.transactions {
+			if t.ExternalID == p.key && !t.Reversed && ((p.op == Hold && t.Type.AmountHold) || (p.op == Deposit && t.Type.Deposit)) {
+				effect.EffectRef = "savings:" + p.id + ":tx:" + strconv.FormatInt(t.ID, 10)
+				return effect, true
+			}
+		}
+	case Undo:
+		for _, t := range after.transactions {
+			if t.ID == p.transactionID && t.Reversed {
+				effect.EffectRef = "savings:" + p.id + ":tx:" + strconv.FormatInt(t.ID, 10)
+				return effect, true
+			}
+		}
+	case ClientUpdate:
+		mobile, setMobile := p.contact["mobileNo"]
+		email, setEmail := p.contact["emailAddress"]
+		if (!setMobile || after.mobile == mobile) && (!setEmail || after.email == email) {
+			effect.EffectRef = "client:" + p.id
+			return effect, true
+		}
+	}
+	return contracts.ActionConnectorV1Effect{}, false
 }
 
 func contains(list []string, s string) bool {

@@ -30,6 +30,10 @@ func (c *Connector) call(ctx context.Context, cred Credential, method, path stri
 	if err != nil {
 		return 0, nil, nil, errNotSent
 	}
+	// The credential is attached only after the host the request would reach is the configured one (A887).
+	if req.URL.Scheme != c.base.Scheme || req.URL.Host != c.base.Host || req.URL.User != nil {
+		return 0, nil, nil, errNotSent
+	}
 	req.SetBasicAuth(cred.User, strings.TrimRight(string(password), "\r\n"))
 	req.Header.Set("Fineract-Platform-TenantId", c.cfg.FineractTenant)
 	req.Header.Set("Accept", "application/json")
@@ -56,6 +60,7 @@ type transaction struct {
 	Date       []int  `json:"date"`
 	Type       struct {
 		Deposit    bool `json:"deposit"`
+		Withdrawal bool `json:"withdrawal"`
 		AmountHold bool `json:"amountHold"`
 	} `json:"transactionType"`
 }

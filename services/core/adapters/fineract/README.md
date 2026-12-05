@@ -1,6 +1,6 @@
 # adapters/fineract
 
-As of 5 Dec 2026 (ENV-22; A861, A864, A874, A878). SYNTHETIC use only.
+As of 5 Dec 2026 (ENV-22; A861, A864, A874, A878, A885, A886, A887). SYNTHETIC use only.
 
 **What it does.** The Action Connector adapter (`action-connector.v1`) for a core banking system that serves the Apache Fineract REST API. It only translates: no command layer, no retry, no policy.
 
@@ -12,34 +12,34 @@ As of 5 Dec 2026 (ENV-22; A861, A864, A874, A878). SYNTHETIC use only.
 
 Write credential permissions in Fineract (A874 as corrected by A878). Reads use a second credential (INV-38) that needs `READ_SAVINGSACCOUNT` and `READ_CLIENT`.
 
-| Operation | Fineract request | Fineract permission | `params` besides `subject_ref` |
+| Operation | Fineract request | Fineract permission | `params` |
 |---|---|---|---|
 | `undo` | `POST /v1/savingsaccounts/{id}/transactions/{tx}?command=undo` | `UNDOTRANSACTION_SAVINGSACCOUNT` | `transaction_id` |
 | `hold` | `POST /v1/savingsaccounts/{id}/transactions?command=holdAmount` | `HOLDAMOUNT_SAVINGSACCOUNT` | `amount_minor`, `currency` |
 | `deposit` | `POST /v1/savingsaccounts/{id}/transactions?command=deposit` | `DEPOSIT_SAVINGSACCOUNT` | `amount_minor`, `currency`, `original_ref` (optional) |
 | `client_update` | `PUT /v1/clients/{id}` | `UPDATE_CLIENT` | `mobile_no`, `email` |
 
-Releasing a hold is prohibited (A878). There is no operation for it, `New` refuses a command whose name holds `release`, and `Apply` answers `REFUSED PROHIBITED_CAPABILITY` and sends nothing.
+Releasing a hold is prohibited (A878). There is no operation for it, `New` refuses a command whose name holds `release`, and `Apply` answers `REFUSED PROHIBITED_CAPABILITY` and sends nothing. **Undoing a hold releases it**, so `undo` is sent only for a deposit or a withdrawal on the named account.
+
+**Runtime profiles (A885).** The four-permission credential exists only for the qualification kit. While this connector is tier C, no Noema runtime profile mounts a Fineract write credential.
 
 The pinned release refuses a deposit without a payment type (`Config.PaymentTypeID`) and a hold without a reason (a fixed text is sent).
 
-Example: command ID `x.cmd.credit_back` configured as `deposit`, `params {"subject_ref":"x.account:12","amount_minor":1050,"currency":"NGN"}`. Command IDs and resource kinds come from configuration; the package holds no pack name.
+Example: command ID `x.cmd.credit_back` configured as `deposit`, `subject_ref x.account:12`, `params {"amount_minor":1050,"currency":"NGN"}`. A `subject_ref` inside `params` must equal the request's, else `SUBJECT_MISMATCH`. Command IDs and resource kinds come from configuration; the package holds no pack name.
 
 ## What this target cannot give
 
 Read in the pinned source (Apache Fineract 1.16.1). A live probe has not confirmed them yet unless the pull request says so.
 
-- **No lookup by key alone.** `find_effect` carries only the key; Fineract finds a transaction only under an account. The adapter searches the accounts it has been asked about since it started, and otherwise answers `NOT_YET_KNOWN`.
+- **No lookup by key alone.** Fineract finds a transaction only under an account, so `find_effect` reads the account its `subject_ref` names (A886). It works after a restart.
+- **A 200 proves nothing.** `APPLIED` is answered only after the subject's own record shows the effect; otherwise `TRANSPORT_UNKNOWN`. A key reused on another account is answered 200 and writes nothing.
+- **A second undo is answered 200** by Fineract; the adapter answers `REFUSED ALREADY_REVERSED`.
 - **Undo and client update carry no key**, so they are never found by key.
 - **Never `ABSENT_AUTHORITATIVE`.** No in-flight horizon is established; `describe` gives the contract's maximum.
 - **No version or conditional write.** The version token is a digest of the state; the adapter compares it just before writing. Another writer can still act in between.
 - **No per-original rule** and **no per-customer credential scope** (A874): Noema's effect slot and grant are the controls.
 - **The key** is sent as `Idempotency-Key` in base64url (43 characters; the column holds 50, a Noema key has 71). Fineract scopes it by action and entity, not by account or request body, so a replayed answer counts only if the subject's own record shows the key.
 - **Dates, not instants:** a found effect's `applied_at` has a zero time of day.
-
-## Contract notes (CON-11)
-
-`apply` has no subject member, so the subject travels as `params.subject_ref`. `find_effect` has no subject member either (see above).
 
 ## Not built
 

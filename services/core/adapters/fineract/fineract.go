@@ -9,9 +9,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -53,12 +53,11 @@ type Config struct {
 	Clock              clock.Clock
 }
 
-// Connector is the adapter. It remembers only which subjects it has been asked about, so that find_effect has somewhere to look.
+// Connector is the adapter. It keeps no state: every request names its subject (A886).
 type Connector struct {
 	cfg  Config
+	base *url.URL
 	http *http.Client
-	mu   sync.Mutex
-	seen map[string]bool
 }
 
 var commandRe = regexp.MustCompile(`\A[a-z][a-z0-9_.]{1,63}\z`)
@@ -68,6 +67,10 @@ func New(cfg Config) (*Connector, error) {
 	if cfg.BaseURL == "" || cfg.FineractTenant == "" || cfg.Tenant == "" || cfg.SavingsKind == "" || cfg.ClientKind == "" || cfg.Zone == nil || cfg.HTTP == nil || cfg.Clock == nil ||
 		cfg.Write.User == "" || cfg.Write.PasswordFile == "" || cfg.Read.User == "" || cfg.Read.PasswordFile == "" || cfg.DedupWindowSeconds < 0 || cfg.PaymentTypeID <= 0 {
 		return nil, errors.New("fineract: the configuration is incomplete")
+	}
+	base, err := url.Parse(cfg.BaseURL)
+	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		return nil, errors.New("fineract: the base address is not an http address of one host (A887)")
 	}
 	if cfg.Write.User == cfg.Read.User {
 		return nil, errors.New("fineract: the read and write credentials must differ (INV-38)")
@@ -88,7 +91,7 @@ func New(cfg Config) (*Connector, error) {
 	cfg.Commands = commands
 	client := *cfg.HTTP
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // a credential never follows a redirect
-	return &Connector{cfg: cfg, http: &client, seen: map[string]bool{}}, nil
+	return &Connector{cfg: cfg, base: base, http: &client}, nil
 }
 
 var keyRe = regexp.MustCompile(`\Aidk_v1_[0-9a-f]{64}\z`)
@@ -105,22 +108,6 @@ func headerKey(k contracts.CommonV1IdempotencyKeyId) string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-func (c *Connector) remember(subject string) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.seen[subject] = true
-}
-
-func (c *Connector) subjects() []string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	out := make([]string, 0, len(c.seen))
-	for s := range c.seen {
-		out = append(out, s)
-	}
-	return out
-}
-
 // ReadState reads one subject with the read credential.
 func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
 	if req.TenantId != c.cfg.Tenant {
@@ -130,19 +117,14 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 	if err != nil {
 		return contracts.ActionConnectorV1ReadStateResponse{}, err
 	}
-	c.remember(string(req.SubjectRef))
 	return c.stateResponse(s), nil
 }
 
-// FindEffect answers FOUND only from Fineract's own record, and otherwise NOT_YET_KNOWN. It never answers ABSENT_AUTHORITATIVE (INV-37): no in-flight horizon is established for this target.
-// Fineract has no lookup by key alone, so only the savings accounts this process has been asked about are searched; an undo or a client update carries no key and is never found.
+// FindEffect answers FOUND only from Fineract's own record of the named subject (A886), and otherwise NOT_YET_KNOWN. It never answers ABSENT_AUTHORITATIVE (INV-37): no in-flight horizon is
+// established for this target. An undo or a client update leaves no key on Fineract and is never found.
 func (c *Connector) FindEffect(ctx context.Context, req contracts.ActionConnectorV1FindEffectRequest) contracts.ActionConnectorV1FindEffectResponse {
 	if req.TenantId == c.cfg.Tenant && keyRe.MatchString(string(req.IdempotencyKey)) {
-		for _, subject := range c.subjects() {
-			s, err := c.read(ctx, subject)
-			if err != nil {
-				continue
-			}
+		if s, err := c.read(ctx, string(req.SubjectRef)); err == nil {
 			if effect, ok := c.effectOf(s, string(req.IdempotencyKey)); ok {
 				return encode(contracts.ActionConnectorV1FindEffectResponseOption1{SchemaVersion: schema, Operation: "find_effect", Kind: "response", Result: "FOUND", Effect: effect})
 			}
