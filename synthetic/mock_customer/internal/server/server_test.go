@@ -58,7 +58,7 @@ func do(t *testing.T, ts *httptest.Server, method, path, cred, body string) (int
 }
 
 func applyBody() string {
-	b, _ := json.Marshal(map[string]any{"schema_version": "1.0", "operation": "apply", "direction": "REQUEST", "command": probeCommand,
+	b, _ := json.Marshal(map[string]any{"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": "ten_synthetic01", "command": probeCommand,
 		"params": probeParams(probeSubject), "idempotency_key": key, "expected_version": "v1", "slot_key": probeSlot})
 	return string(b)
 }
@@ -111,7 +111,7 @@ func TestApplyThenFindEffectOverHTTP(t *testing.T) {
 		t.Fatalf("%d %v", c, b)
 	}
 	c, b, _ = do(t, ts, "POST", "/v1/apply", writeCred, applyBody())
-	if c != 200 || b["result"] != "APPLIED" || b["operation"] != "apply" || b["direction"] != "RESPONSE" {
+	if c != 200 || b["result"] != "APPLIED" || b["operation"] != "apply" || b["kind"] != "response" {
 		t.Fatalf("%d %v", c, b)
 	}
 	if c, b, _ = do(t, ts, "GET", "/v1/effects/"+key, readCred, ""); c != 200 || b["result"] != "FOUND" || b["effect"] == nil {
@@ -120,8 +120,17 @@ func TestApplyThenFindEffectOverHTTP(t *testing.T) {
 	if c, b, _ = do(t, ts, "POST", "/v1/apply", writeCred, applyBody()); c != 200 || b["result"] != "DUPLICATE" {
 		t.Fatalf("%d %v", c, b)
 	}
-	if c, b, _ = do(t, ts, "GET", "/v1/records/"+probeRef, readCred, ""); c != 200 || b["version_token"] != "v2" {
+	if c, b, _ = do(t, ts, "GET", "/v1/records/"+probeRef, readCred, ""); c != 200 || b["version_token"] != "v2" || b["state"] == nil || len(b["corrections"].([]any)) != 1 {
 		t.Fatalf("%d %v", c, b)
+	}
+	correction := b["corrections"].([]any)[0].(map[string]any)
+	if correction["idempotency_key"] != key || correction["command"] != probeCommand || correction["applied_at"] == nil {
+		t.Fatalf("%v", correction)
+	}
+	late := strings.Replace(applyBody(), key, "idk_v1_"+strings.Repeat("e", 64), 1)
+	late = strings.Replace(late, `"`+probeSlot+`"`, `"`+probeSlot+`.late"`, 1)
+	if c, b, _ = do(t, ts, "POST", "/v1/apply", writeCred, late); c != 200 || b["result"] != "VERSION_CONFLICT" || b["current_version"] != "v2" {
+		t.Fatalf("a stale version names the current one: %d %v", c, b)
 	}
 }
 
@@ -130,7 +139,9 @@ func TestApplyRefusesAnythingTheContractRefuses(t *testing.T) {
 	ok := applyBody()
 	for name, body := range map[string]string{
 		"unknown member":    strings.Replace(ok, `"slot_key"`, `"retries":3,"slot_key"`, 1),
-		"wrong direction":   strings.Replace(ok, `"REQUEST"`, `"RESPONSE"`, 1),
+		"wrong kind":        strings.Replace(ok, `"request"`, `"response"`, 1),
+		"no tenant":         strings.Replace(ok, `"tenant_id":"ten_synthetic01",`, ``, 1),
+		"bad tenant":        strings.Replace(ok, `ten_synthetic01`, `tenant`, 1),
 		"wrong operation":   strings.Replace(ok, `"apply"`, `"describe"`, 1),
 		"not json":          `{`,
 		"version two":       strings.Replace(ok, `"1.0"`, `"2.0"`, 1),
@@ -149,7 +160,7 @@ func TestDescribeDeclaresEveryGuarantee(t *testing.T) {
 	if c != 200 || b["operation"] != "describe" {
 		t.Fatalf("%d %v", c, b)
 	}
-	for _, m := range []string{"commands", "atomic", "deduplication", "in_flight_horizon_seconds", "status_read", "uniqueness_rule", "other_writers", "finality", "time_semantics"} {
+	for _, m := range []string{"commands", "in_flight_horizon_seconds", "consistency", "other_writers", "finality", "time_semantics"} {
 		if _, ok := b[m]; !ok {
 			t.Fatalf("describe lacks %s", m)
 		}
