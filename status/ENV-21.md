@@ -5,3 +5,4 @@
 
 # Session 2026-12-05 · ENV-21 · IL · write routes and attempt log
 - Vellum write routes classed "write"; strict query and path; GET /control/v1/attempts (A903). monetary_calls also counts a write that got no answer. Effects from target state: no counter reads it yet.
+- Bench CA per upstream (HOSTILITY_PROXY_TLS_CA_<UPSTREAM>, /etc/hostility-proxy/ca). On the dev machine antivirus intercepts localhost TLS, so the Go TLS test was run under Linux.

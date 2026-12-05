@@ -98,3 +98,7 @@ Not yet true: `mock_record` does not exist, so its four paths are the reference 
 A route of `"class": "write"` changes state: the mocks' `POST /v1/apply` and the Fineract adapter's requests (deposit, holdAmount, undo, client update). It accepts only the query it lists and a path with nothing encoded; `releaseAmount` is never forwarded.
 `GET /control/v1/attempts` (bench credential) lists one line per forwarded write, each retry its own line: target, route class, method, idempotency-key hash, response class, times (the proxy clock, SYNTHETIC). Effects are never counted from it; they are counted from the target's own state.
 No Fineract connector-mapping document is committed, so its write routes are taken from the adapter (noema#1209).
+
+## A bench CA for one upstream (ENV-21, ENV-22)
+
+`HOSTILITY_PROXY_TLS_CA_<UPSTREAM>` names a PEM file directly inside `/etc/hostility-proxy/ca`. For that https upstream only its certificates are trusted. In the vellum profile it is the synthetic CA of `deploy/vellum/tls.sh`, for `fineract`. No Compose file mounts it yet.

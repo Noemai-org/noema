@@ -8,6 +8,7 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"io"
@@ -58,13 +59,14 @@ type Stats struct {
 
 // Server holds the state of one proxy.
 type Server struct {
-	opt    Options
-	engine *plan.Engine
-	clock  *clockHolder
-	trace  *trace
-	reqlog *requestLog
-	stale  *stale
-	held   *held
+	clients map[string]*http.Client // upstreams with their own roots
+	opt     Options
+	engine  *plan.Engine
+	clock   *clockHolder
+	trace   *trace
+	reqlog  *requestLog
+	stale   *stale
+	held    *held
 	// entropy is the Server's own source for a new request log generation (nil: crypto/rand).
 	entropy io.Reader
 	stats   Stats
@@ -84,7 +86,28 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Server{opt: o, engine: plan.NewEngine(), clock: newClockHolder(), trace: &trace{}, reqlog: reqlog, stale: newStale(), held: newHeld(), entropy: o.Entropy}, nil
+	clients := map[string]*http.Client{}
+	for name, roots := range o.UpstreamRoots {
+		clients[name] = withRoots(o.Client, roots)
+	}
+	return &Server{clients: clients, opt: o, engine: plan.NewEngine(), clock: newClockHolder(), trace: &trace{}, reqlog: reqlog, stale: newStale(), held: newHeld(), entropy: o.Entropy}, nil
+}
+
+// client is the client of one upstream: the shared one, or one that trusts only that upstream's bench CA.
+func (s *Server) client(upstream string) *http.Client {
+	if c := s.clients[upstream]; c != nil {
+		return c
+	}
+	return s.opt.Client
+}
+
+// withRoots copies base, trusting only roots.
+func withRoots(base *http.Client, roots *x509.CertPool) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
+	c := *base
+	c.Transport = t
+	return &c
 }
 
 // MissingUpstreamError says a route names an upstream with no URL.
@@ -364,7 +387,7 @@ func (s *Server) forward(ctx context.Context, c *call) (*upstreamResponse, error
 	if c.rt.Class == routes.ClassWrite {
 		done = s.attempt(c)
 	}
-	res, err := s.opt.Client.Do(req)
+	res, err := s.client(c.rt.Upstream).Do(req)
 	if err != nil {
 		done(noResponse)
 		return nil, err
