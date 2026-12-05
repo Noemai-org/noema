@@ -1,7 +1,0 @@
-{
-  "schema_version": "1.0",
-  "operation": "apply",
-  "direction": "RESPONSE",
-  "result": "UNKNOWN_OUTCOME",
-  "transport_class": "HTTP_200"
-}
