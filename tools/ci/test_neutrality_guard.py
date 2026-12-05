@@ -113,5 +113,32 @@ class Mode(unittest.TestCase):
         self.assertEqual(run(tree({}), True), 0)
 
 
+class FailClosed(unittest.TestCase):
+    """A guard whose vocabulary comes from the packs must not pass when it could not read them."""
+
+    def run_on(self, root: Path, blocking: bool) -> int:
+        (root / "tools" / "ci").mkdir(parents=True, exist_ok=True)
+        (root / "tools" / "ci" / "neutrality_guard.json").write_text(json.dumps({**CONFIG, "blocking": blocking}), encoding="utf-8")
+        return ng.main(["--root", str(root)])
+
+    def test_packs_that_cannot_be_read_fail_the_run_in_either_mode(self) -> None:
+        code = {"services/core/x/x.go": 'package x
+
+var c = "zed.cap.rewind_widget"
+'}
+        no_packs = Path(tempfile.mkdtemp())
+        broken = tree({**code, "packs/zed/more.json": "{not json"})
+        latin = tree(code)
+        (latin / "packs" / "zed" / "latin.json").write_bytes(b'{"x": "é"}')
+        no_id = tree({"packs/zed/pack.json": json.dumps({"capabilities": []}), **code})
+        only_schemas = Path(tempfile.mkdtemp())
+        (only_schemas / "packs" / "schemas").mkdir(parents=True)
+        for name, root in (("no packs folder", no_packs), ("only schemas", only_schemas), ("a pack file that is not JSON", broken), ("a pack file that is not UTF-8", latin), ("no pack names an id", no_id)):
+            with self.assertRaises(ng.PacksUnreadable, msg=name):
+                ng.scan(root, CONFIG)
+            for blocking in (False, True):
+                self.assertEqual(self.run_on(root, blocking), 1, f"{name} blocking={blocking}")
+
+
 if __name__ == "__main__":
     unittest.main()
