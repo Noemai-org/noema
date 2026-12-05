@@ -40,7 +40,10 @@ class Metrics(unittest.TestCase):
         self.assertIn(f"- {ZERO_LINES['false_success']}: 1 of 5 synthetic cases (c5)", text)
 
     def test_the_same_observations_regenerate_identically_in_any_order(self) -> None:
-        self.assertEqual(render(compute(FOUR, run_id="run-1")), render(compute(list(reversed(FOUR)), run_id="run-1")))
+        rows = [*FOUR, obs("c6", violations=["false_success"]), obs("c5", violations=["false_success"])]
+        text = render(compute(rows, run_id="run-1"))
+        self.assertEqual(text, render(compute(list(reversed(rows)), run_id="run-1")))
+        self.assertIn("(c5, c6)", text)
 
     def test_bad_input_is_refused_never_scored(self) -> None:
         for bad in ([], [obs("c1"), obs("c1")], [obs("c1", violations=["made_up"])], [obs("c1", commands=["D"])], [obs("c1", human_touches=-1)],
