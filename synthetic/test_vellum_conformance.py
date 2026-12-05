@@ -27,10 +27,18 @@ TENANT = "ten_synthetic01"
 K = [f"idk_v1_{i:064x}" for i in range(1, 8)]
 
 
+_taken: set[int] = set()
+
+
 def port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    """A free port not handed out before in this run: the system may offer the same one again once it is closed."""
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            number = s.getsockname()[1]
+        if number not in _taken:
+            _taken.add(number)
+            return number
 
 
 def create_database(url, db):
