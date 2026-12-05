@@ -2,13 +2,13 @@
 -- never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole). Number 0055 is a claim (0052 TRU-17, 0053 CON-12, 0054 TRU-19); the later PR to merge renumbers (A34);
 -- `Migrate` accepts a gap.
 --
--- The tenant kill switch (0017, 0042) stays as it is. The brake adds scopes narrower than the tenant: one capability, one agent, one principal (A829: a principal-scoped brake is how the POC
+-- The tenant kill switch (0017, 0042) stays as it is. The brake adds scopes narrower than the tenant: one capability or one principal (A829: a principal-scoped brake is how the POC
 -- models "delegation revoked mid-flight"). The tenant has its own switch and is not a scope kind here. One row per (tenant, kind, key); the row is created on its first engage or clear and
 -- never deleted; only `engaged`, `changed_by` and `changed_at` ever move. The state of one scope never touches another scope or the tenant switch (a clear never clears a wider scope).
 --
 --   kill_switch_scope_apply_t(kind, key, on)   engages or clears one scope of the calling login's own tenant and returns the previous state (false for a scope never seen). It takes no tenant
 --                                              argument: the tenant is admin_login_tenant() of 0042. SECURITY DEFINER, owned by record_append, EXECUTE for record_emitter alone; a login of
---                                              another emitter is refused inside (42501). The kind is CAPABILITY, AGENT or PRINCIPAL; the key is an identifier (letters, digits, `_ . : @ -`, 1 to 128).
+--                                              another emitter is refused inside (42501). The kind is CAPABILITY or PRINCIPAL (the POC has three scopes, the tenant's own on the 0042 switch, and no AGENT scope, A866); the key is an identifier (letters, digits, `_ . : @ -`, 1 to 128).
 --   kill_switch_scope                          Execution reads its own tenant's rows (row security on decision_login_tenant()) and writes none; no login holds INSERT, UPDATE or DELETE.
 --
 -- Not here: the spend-side refusal, the cancellation of queued work and the fence on in-flight work (the lock order of A835), the listener's routes and the Record payload members: later slices.
@@ -17,7 +17,7 @@ GRANT CREATE ON SCHEMA public TO record_append;
 
 CREATE TABLE kill_switch_scope (
   tenant_id  text NOT NULL REFERENCES tenant (tenant_id),
-  scope_kind text NOT NULL CHECK (scope_kind IN ('CAPABILITY', 'AGENT', 'PRINCIPAL')),
+  scope_kind text NOT NULL CHECK (scope_kind IN ('CAPABILITY', 'PRINCIPAL')),
   scope_key  text NOT NULL CHECK (scope_key ~ '^[A-Za-z0-9_.:@-]{1,128}$'),
   engaged    boolean NOT NULL,
   changed_by text NOT NULL CHECK (changed_by <> ''),
