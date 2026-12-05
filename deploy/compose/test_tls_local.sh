@@ -53,4 +53,12 @@ TLS_OPERATOR_MIN_REMAINING_SECONDS=90000 sh "$here/tls_local.sh" "$work/tls" >/d
 [ "$svc_before" = "$(cat "$work"/tls/ca.crt "$work"/tls/model.crt "$work"/tls/core-client.crt "$work"/tls/temporal.crt | cksum)" ] || fail "making the operator side again changed the service side"
 openssl verify -CAfile "$work/tls/operator-ca.crt" "$work/tls/operator-client.crt" "$work/tls/ops.crt" >/dev/null 2>&1 || fail "the remade operator certificates do not verify against the remade operator CA"
 for f in operator-ca.key ca.key; do [ ! -e "$work/tls/$f" ] || fail "$f was left behind"; done
+# A set made before A831 holds 365-day operator certificates with plenty of time left: they are made again, because the listener refuses their total validity (SR and Codex on noema#1146).
+for old in operator-client ops; do
+  ( cd "$work" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" openssl req -x509 -newkey rsa:2048 -nodes -keyout old.key -out old.crt -days 365 -subj "/CN=$old" >/dev/null 2>&1 ) || fail "could not make a long-lived certificate"
+  cp "$work/old.crt" "$work/tls/$old.crt"; cp "$work/old.key" "$work/tls/$old.key"
+  sh "$here/tls_local.sh" "$work/tls" >/dev/null || fail "tls_local.sh failed on an old set"
+  openssl x509 -in "$work/tls/$old.crt" -noout -checkend 86401 >/dev/null 2>&1 && fail "a 365-day $old certificate was kept"
+  openssl verify -CAfile "$work/tls/operator-ca.crt" "$work/tls/$old.crt" >/dev/null 2>&1 || fail "the remade $old certificate does not verify"
+done
 echo "test_tls_local.sh: ok"
