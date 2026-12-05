@@ -63,6 +63,10 @@ func main() {
 	if err != nil {
 		fatal("database url", err)
 	}
+	tenant := os.Getenv("MOCK_LEDGER_TENANT_ID") // this reference build serves exactly one tenant; no default (AGENT-16)
+	if !server.ValidTenant(tenant) {
+		fatal("tenant", fmt.Errorf("MOCK_LEDGER_TENANT_ID must be a tenant id (ten_...)"))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	st, err := store.Open(ctx, dsn)
@@ -82,7 +86,7 @@ func main() {
 		}
 	}()
 	slog.Info("mock_ledger (SYNTHETIC) listening")
-	if err := listen(env("MOCK_LEDGER_ADDR", ":8096"), server.New(st, read, write)).ListenAndServe(); err != nil {
+	if err := listen(env("MOCK_LEDGER_ADDR", ":8096"), server.New(st, read, write, tenant)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }
