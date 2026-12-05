@@ -89,7 +89,7 @@ func (u *PolicyRuleV2ParamsValue) UnmarshalJSON(b []byte) error {
 }
 
 // PolicyRuleV2 is generated from policy-rule.v2.json.
-// PERD §23.4 PolicyRule at v2 (PCK-06, N9, OD-P-156): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION > TENANT_SECURITY > REGULATORY > WORKFL...
+// PERD §23.4 PolicyRule at v2 (PCK-06, N9, A863 to A877): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION > TENANT_SECURITY > REGULATORY > WO...
 type PolicyRuleV2 struct {
 	RuleId         CommonV1PackId                      `json:"rule_id"`
 	Class          PolicyRuleV2Class                   `json:"class"`

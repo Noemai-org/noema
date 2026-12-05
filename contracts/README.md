@@ -367,9 +367,9 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Check (not in the schema).** Which params are bound, and that an identifier is masked or hashed before it is written, is `execution/controller` (`DiscloseParams`, `StepParamPolicy`), tested in `stepparams_test.go`; the composition builds the policy from the pack's outcome definitions (no definition binds a plan param today).
 - **Tests.** `tools/contracts/test_receipt_step_params.py`, `execution/controller/stepparams_test.go`, `platform/ceilings/ceilings_test.go`.
 
-## policy-rule.v2 and pack.v2 (PCK-06, N9, OD-P-156)
+## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877)
 
 - **What changed.** `policy-rule.v2.json` is `policy-rule.v1.json` plus the optional `control_refs`: 1 to 16 unique strings of 1 to 120 characters with no line break. `pack.v2.json` is `pack.v1.json` with `schema_version` `2.x` and policy rules read at `policy-rule.v2`. The v1 files are untouched and their bytes are pinned by a test.
-- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds are the OD-P-156 proposed default.
+- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds rest on the Architect's ruling record of 5 Dec 2026 (A863 to A877, the PCK-06 row).
 - **Migration note (AGENT-15).** New version files beside the old. No producer or consumer reads `pack.v2` yet: the pack loader still reads `pack.v1`, so nothing on `main` changes behaviour. Showing `control_refs` in the reconstruction and the export needs a reconstruction contract version and comes with CON-10.
 - **Tests.** `tools/contracts/test_pck06_control_refs.py`, fixtures under `contracts/fixtures/{valid,invalid}/{policy-rule.v2,pack.v2}`.

@@ -18,7 +18,7 @@ Every schema in `contracts/schemas/` has exactly one row, and every row names an
 | `recon-rule-set.v1.json` | §22 | §22.3 | REQ-RES-001, REQ-RES-005 | The pack's reconciliation rule set; from rule-set version 2 each compared pair and single-valued field declares `convergence_window_seconds` (A659) |
 | `evidence-source.v1.json` | §15.5, §43.5 | §21.4 | REQ-CTX-001, REQ-CTX-003 | |
 | `policy-rule.v1.json` | §15.3 | §23.4 | REQ-TRU-001 | |
-| `policy-rule.v2.json` | §15.3 | §23.4 | REQ-TRU-001, REQ-AUD-003 | PCK-06 (N9, OD-P-156): adds the optional `control_refs` (opaque tags; a reference, not a claim). The old file is untouched |
+| `policy-rule.v2.json` | §15.3 | §23.4 | REQ-TRU-001, REQ-AUD-003 | PCK-06 (N9, A863 to A877): adds the optional `control_refs` (opaque tags; a reference, not a claim). The old file is untouched |
 | `policy-version.v1.json` | §15.3, INV-26 | §23.4 | REQ-TRU-001 | |
 | `clock.v1.json` | §15.3 | §23.5 | REQ-TRU-001 | SYNTHETIC until validated by counsel |
 | `sla-evaluated-payload.v1.json` | §15.3, §23.5 | §23.5, §32.2 (REQ-TRU-006) | REQ-TRU-006, REQ-AUD-001 | The payload of the `SLA_EVALUATED` Record event (A681, OD-P-116): clock, label, phase, times in Unix seconds, elapsed and remaining seconds, and the routing (priority, owner queue, raised, reroute). A new file, so no existing contract changes meaning (AGENT-15 migration note: additive). SYNTHETIC |

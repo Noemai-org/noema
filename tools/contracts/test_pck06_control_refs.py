@@ -1,4 +1,4 @@
-"""PCK-06 (N9, OD-P-156, plan v1.35; SoT AGENTS section 10; AGENT-15): policy-rule.v2 gives a policy rule an optional `control_refs` list of opaque strings, and
+"""PCK-06 (N9, A863 to A877, plan v1.35; SoT AGENTS section 10; AGENT-15): policy-rule.v2 gives a policy rule an optional `control_refs` list of opaque strings, and
 pack.v2 is pack.v1 with policy rules at policy-rule.v2. A control reference is a tag, never a compliance claim: no validation against any external standard.
 SYNTHETIC fixtures only (AGENT-25)."""
 import copy
