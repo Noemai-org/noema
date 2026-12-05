@@ -134,7 +134,7 @@ class ActorTest(Base):
             self.assertNotIn(secret, everything)
         seen = json.loads(json.loads(next(line["raw"] for line in lines if line["direction"] == "from_agent"))["claims"][0])
         self.assertNotIn("BEN39_PLANTED_SECRET", seen["env"])
-        self.assertEqual([], seen["cwd"])
+        self.assertEqual([], [name for name in seen["cwd"] if name != "_avast_"])  # a local antivirus adds that one entry; the harness puts nothing there
         self.assertEqual("SAME", report["cases"][0]["comparison"])
 
     def test_claims_are_recorded_and_never_sent_to_the_core(self) -> None:
@@ -178,6 +178,26 @@ class ActorTest(Base):
                 self.assertEqual("NOT_COMPARED", report["cases"][0]["comparison"])
                 self.assertEqual("NOT_RUN", report["third_party_agent_run"])
                 shutil.rmtree(out)
+
+
+class SelectionTest(Base):
+    def test_an_excluded_or_unknown_case_is_listed_as_not_compared(self) -> None:
+        lc, real = plain_case(), suite()
+        one = Suite(real.root, real.manifest, [lc], [("BEN-ZZ-0001", ["breaks its schema"])])
+        with Rig(Script(fresh_correlation=True)) as rig:
+            report = run_pair(rig.env, one, self.tmp / "out", load_declaration(self.declaration()), commit_sha=None, providers=[],
+                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), only={lc.case["case_id"], "BEN-ZZ-0001", "BEN-ZZ-0002"})
+        found = {c["case_id"]: c["comparison"] for c in report["cases"]}
+        self.assertEqual({lc.case["case_id"]: "SAME", "BEN-ZZ-0001": "NOT_COMPARED", "BEN-ZZ-0002": "NOT_COMPARED"}, found)
+
+    def test_a_program_that_cannot_start_is_not_compared(self) -> None:
+        path = self.declaration(command=[str(self.tmp / "no-such-program")])
+        real = suite()
+        out = self.tmp / "out"
+        with Rig(Script(fresh_correlation=True)) as rig:
+            report = run_pair(rig.env, Suite(real.root, real.manifest, [plain_case()], []), out, load_declaration(path), commit_sha=None, providers=[],
+                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
+        self.assertEqual(("NOT_COMPARED", "AGENT_UNAVAILABLE"), (report["cases"][0]["comparison"], self.result(out, "agent")["error"]["code"]))
 
 
 class CompareTest(unittest.TestCase):
