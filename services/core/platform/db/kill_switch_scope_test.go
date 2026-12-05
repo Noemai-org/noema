@@ -7,13 +7,14 @@ package db_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 )
 
-func scopeWorld(t *testing.T) (admin *pgxpool.Pool, ctl, ctlB, exec, execB *pgxpool.Pool) {
+func scopeDB(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
 	admin, dsn := migratedDSN(t)
 	for _, id := range []string{"ten_a", "ten_b"} {
@@ -21,6 +22,12 @@ func scopeWorld(t *testing.T) (admin *pgxpool.Pool, ctl, ctlB, exec, execB *pgxp
 			t.Fatal(err)
 		}
 	}
+	return admin, dsn
+}
+
+func scopeWorld(t *testing.T) (admin *pgxpool.Pool, ctl, ctlB, exec, execB *pgxpool.Pool) {
+	t.Helper()
+	admin, dsn := scopeDB(t)
 	return admin, testpg.EmitterLogin(t, admin, dsn, "ten_a", "admin"), testpg.EmitterLogin(t, admin, dsn, "ten_b", "admin"),
 		testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_a"), testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_b")
 }
@@ -33,7 +40,7 @@ func apply(t *testing.T, pool *pgxpool.Pool, kind, key string, on bool) (prev bo
 
 // REQ-EXE-008: the admin login engages and clears a scope of its own tenant and learns the previous state; engaging an engaged scope and clearing a clear one are allowed.
 func TestTheAdminLoginEngagesAndClearsAScopeAndLearnsThePreviousState(t *testing.T) {
-	_, ctl, _, exec, _ := scopeWorld(t)
+	admin, ctl, _, exec, _ := scopeWorld(t)
 	for _, c := range []struct{ kind, key string }{{"CAPABILITY", "fin.cap.refund_correction"}, {"AGENT", "agt_9K2"}, {"PRINCIPAL", "prn_1"}} {
 		if prev, err := apply(t, ctl, c.kind, c.key, true); err != nil || prev {
 			t.Fatalf("%s engage: previous %v, %v; want false", c.kind, prev, err)
@@ -44,6 +51,10 @@ func TestTheAdminLoginEngagesAndClearsAScopeAndLearnsThePreviousState(t *testing
 		var engaged bool
 		if err := exec.QueryRow(ctx(t), `SELECT engaged FROM kill_switch_scope WHERE scope_kind = $1 AND scope_key = $2`, c.kind, c.key).Scan(&engaged); err != nil || !engaged {
 			t.Fatalf("%s read by Execution: engaged %v, %v", c.kind, engaged, err)
+		}
+		var by string
+		if err := admin.QueryRow(ctx(t), `SELECT changed_by FROM kill_switch_scope WHERE scope_kind = $1 AND scope_key = $2`, c.kind, c.key).Scan(&by); err != nil || !strings.HasPrefix(by, "record_emitter__ten_a_") {
+			t.Fatalf("%s changed_by %q, %v; want the admin login that engaged it", c.kind, by, err)
 		}
 		if prev, err := apply(t, ctl, c.kind, c.key, false); err != nil || !prev {
 			t.Fatalf("%s clear: previous %v, %v; want true", c.kind, prev, err)
@@ -59,7 +70,9 @@ func TestTheAdminLoginEngagesAndClearsAScopeAndLearnsThePreviousState(t *testing
 
 // INV-11, INV-12: every other login is refused by the function itself; the admin login has no direct privilege on the table; Execution reads and never writes.
 func TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly(t *testing.T) {
-	admin, ctl, _, exec, _ := scopeWorld(t)
+	admin, dsn := scopeDB(t)
+	ctl := testpg.EmitterLogin(t, admin, dsn, "ten_a", "admin")
+	exec := testpg.TenantLogin(t, admin, dsn, "execution_rw", "ten_a")
 	if _, err := apply(t, ctl, "CAPABILITY", "fin.cap.x", true); err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +80,13 @@ func TestOnlyTheAdminLoginAppliesAScopeAndNobodyWritesTheTableDirectly(t *testin
 		t.Fatal("Execution engaged a scope")
 	} else {
 		wantCode(t, err, denied, "execution_rw applying a scope")
+	}
+	// an emitter login that is not the admin login holds the same EXECUTE right and is refused inside the function, not by a missing tenant
+	edge := testpg.EmitterLogin(t, admin, dsn, "ten_a", "core-edge")
+	if _, err := apply(t, edge, "CAPABILITY", "fin.cap.z", true); err == nil {
+		t.Fatal("a non-admin emitter login engaged a scope")
+	} else {
+		wantCode(t, err, denied, "a non-admin emitter login applying a scope")
 	}
 	_, err := exec.Exec(ctx(t), `UPDATE kill_switch_scope SET engaged = false`)
 	wantCode(t, err, denied, "execution_rw updating the table")
@@ -172,5 +192,43 @@ func TestAScopeRowIsNeverDeletedAndItsKeyNeverMoves(t *testing.T) {
 	var enabled, forced bool
 	if err := admin.QueryRow(ctx(t), `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = 'public.kill_switch_scope'::regclass`).Scan(&enabled, &forced); err != nil || !enabled || !forced {
 		t.Fatalf("row security enabled=%v forced=%v: %v", enabled, forced, err)
+	}
+}
+
+// INV-11 (one switch, one answer): a second change waits for the first and reads the state the first left, so the previous state it learns is never stale. The first clear is held open in
+// a transaction; the second engage starts meanwhile and must answer "was clear" (the first's result), not "was engaged" (the state before the first).
+func TestASecondChangeReadsTheStateTheFirstLeft(t *testing.T) {
+	_, ctl, _, _, _ := scopeWorld(t)
+	if _, err := apply(t, ctl, "PRINCIPAL", "prn_race", true); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := ctl.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx(t)) //nolint:errcheck // rollback after commit is a no-op
+	var first bool
+	if err := tx.QueryRow(ctx(t), `SELECT kill_switch_scope_apply_t('PRINCIPAL', 'prn_race', false)`).Scan(&first); err != nil || !first {
+		t.Fatalf("first clear: previous %v, %v; want true", first, err)
+	}
+	type answer struct {
+		prev bool
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		prev, err := apply(t, ctl, "PRINCIPAL", "prn_race", true)
+		done <- answer{prev, err}
+	}()
+	select {
+	case a := <-done:
+		t.Fatalf("the second change answered (%v, %v) while the first was still open", a.prev, a.err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-done; a.err != nil || a.prev {
+		t.Fatalf("second engage: previous %v, %v; want false (the state the first clear left)", a.prev, a.err)
 	}
 }
