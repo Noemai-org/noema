@@ -10,14 +10,16 @@ import (
 
 // readAll reads every page of a query, each page on the retry budget. It returns the cases of a complete answer, or the
 // reason there is none. An answer that is not complete is never read as "no such case" (INV-19).
-func (r *run) readAll(q CaseQuery, kind string) ([]Case, Reason) {
-	var all []Case
+func (r *run) readAll(q CaseQuery, kind string) ([]TargetRecord, Reason) {
+	var all []TargetRecord
 	for page := 1; page <= r.v.cfg.Budget.MaxPages; page++ {
 		pg, reason := r.readPage(q, kind, page)
 		if reason != "" {
 			return nil, reason
 		}
-		all = append(all, pg.Items...)
+		for _, c := range pg.Items {
+			all = append(all, c.Target())
+		}
 		if pg.Complete {
 			return all, ""
 		}

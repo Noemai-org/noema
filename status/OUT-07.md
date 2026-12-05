@@ -1,6 +1,6 @@
 # Status · OUT-07 · Outcome reads a generic target record (Core Engineer 2)
 
-Updated 2026-12-05. All data is SYNTHETIC. State: red head (tests and a stub); the conversion and the verifier's use of it follow as the green commit. Merges after G1 (A860: READY by Sun 6 Dec, merge on Mon 7 Dec after G1 passes).
+Updated 2026-12-05. All data is SYNTHETIC. State: red head pushed (tests and a stub); green built (the conversion at the read, `consistent` and `env` on `TargetRecord`), pushed 20 minutes or more after the red. Merges after G1 (A860: READY by Sun 6 Dec, merge on Mon 7 Dec after G1 passes).
 
 # Session 2026-12-05 04:30 WAT · OUT-07
 

@@ -310,17 +310,17 @@ func evalBool(p *ip.Program, env ip.Env) (value, known bool) {
 
 // consistent checks that every case read belongs to this tenant and transaction, that the key's case is the case under
 // that key, that at most one case holds the key, and that the key's case is among the transaction's cases and identical in both reads.
-func (r *run) consistent(byKey, byTx []Case) bool {
+func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 	if len(byKey) > 1 {
 		return false
 	}
 	for _, c := range byKey {
-		if c.TenantID != r.req.TenantID || c.PrincipalID != r.rc.PrincipalID || c.IdempotencyKey != r.rc.IdempotencyKey || c.TransactionRef != r.req.TransactionRef {
+		if c.TenantID != r.req.TenantID || c.PrincipalID != r.rc.PrincipalID || c.IdempotencyKey != r.rc.IdempotencyKey || c.SubjectRef != r.req.TransactionRef {
 			return false
 		}
 	}
 	for _, c := range byTx {
-		if c.TenantID != r.req.TenantID || c.PrincipalID != r.rc.PrincipalID || c.TransactionRef != r.req.TransactionRef {
+		if c.TenantID != r.req.TenantID || c.PrincipalID != r.rc.PrincipalID || c.SubjectRef != r.req.TransactionRef {
 			return false
 		}
 	}
@@ -339,8 +339,8 @@ func (r *run) consistent(byKey, byTx []Case) bool {
 		// The two reads are separate. The case under our key must be the very same record in both (every field), or it changed
 		// between them and neither read can be relied on.
 		for _, c := range byTx {
-			if c.CaseID == byKey[0].CaseID {
-				return c == byKey[0]
+			if c.ID == byKey[0].ID {
+				return c.Equal(byKey[0])
 			}
 		}
 		return false
@@ -350,17 +350,14 @@ func (r *run) consistent(byKey, byTx []Case) bool {
 
 // env builds the predicate environment from the transaction's cases. A status the descriptor does not list is schema
 // drift: the evidence is UNKNOWN, not a case to be compared.
-func (r *run) env(cases []Case) (ip.Env, bool) {
+func (r *run) env(cases []TargetRecord) (ip.Env, bool) {
 	status := r.v.scope.Entities[caseEntity]["status"]
 	rows := make([]ip.Row, 0, len(cases))
 	for _, c := range cases {
 		if status.Kind == ip.KindEnum && !contains(status.Values, c.Status) {
 			return ip.Env{}, false
 		}
-		row := ip.Row{"id": ip.Ref(c.CaseID), "subject": ip.Ref(c.TransactionRef), "status": ip.Enum(c.Status), "created_by_intent": ip.Ref(c.CreatedByIntent), "epoch": ip.Int(c.Epoch)}
-		if c.OwnerQueue != "" {
-			row["owner_queue"] = ip.Ref(c.OwnerQueue)
-		}
+		row := c.Row()
 		rows = append(rows, row)
 	}
 	vars := make(map[string]ip.Value, len(r.req.Bindings))

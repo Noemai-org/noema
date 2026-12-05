@@ -8,7 +8,7 @@
 
 | Package | What it is |
 |---|---|
-| `verifier` | `Verify(ctx, Request)`: settle window, read budget, verify by key, fail closed, signing through a port. A verification has an ID; a redelivery returns the stored verdict and reads and writes nothing. Reads only through `CaseReader`, which has no write method. |
+| `verifier` | `Verify(ctx, Request)`: settle window, read budget, verify by key, fail closed, signing through a port. A verification has an ID; a redelivery returns the stored verdict and reads and writes nothing. Reads only through `CaseReader`, which has no write method. Each case is converted at the read to a generic `TargetRecord` (OUT-07, N9): core fields plus attributes the pack names; the decision code names no vertical attribute (a test). |
 | `receiptsig` | `Checker`: verifies an Execution receipt with `core-execution`'s public key, read through the verify-only `PublicKeys`; INVALID for a receipt that is not genuine, an error when it cannot tell. No private key. |
 | `predicate` | `LoadPack`: scope from a pack's descriptors and variables, every success predicate type-checked at load. |
 | `store` | `Store` over PostgreSQL as `outcome_rw`: `LoadReceipt`, and `RecordVerdict` (one transaction through `outcome_record_verdict`). |
