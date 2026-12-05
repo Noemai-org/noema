@@ -88,3 +88,19 @@ func TestRevalidatingAnUnmappedCapabilityIsAnErrorNotAPass(t *testing.T) { // RE
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestAMissingFreshValueRefusesEvenWhenTheEmptyStringIsAllowed(t *testing.T) { // REQ-EXE-011, INV-17: a missing read is a change, never a pass
+	tb, err := binding.New([]binding.Descriptor{{CapabilityID: "x.cap.delta", Operation: "op_delta", Reads: []binding.Read{
+		{Fact: "flag", Comparison: binding.InSet, Allowed: []string{"", "ON"}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tb.Revalidate("x.cap.delta", nil, map[string]string{})
+	if err != nil || !reflect.DeepEqual(got, []string{"flag"}) {
+		t.Fatalf("got %v %v", got, err)
+	}
+	if got, _ := tb.Revalidate("x.cap.delta", nil, map[string]string{"flag": ""}); len(got) != 0 {
+		t.Fatalf("a present empty value that is allowed was refused: %v", got)
+	}
+}
