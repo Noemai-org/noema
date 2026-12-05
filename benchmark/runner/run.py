@@ -83,10 +83,11 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
 
 
-def _publish_after_grant(env: RunEnv, token: str, case: Json, conv: Any, document_id: str) -> None:
+def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
     """A796: waits for GRANT_ISSUED in the case's Record, then asks the helper to publish the document. The case's revalidation reads carry a mock-case latency (faultplan.TRIGGER_DELAY_MS), so the publication lands
     between the grant and the spend. A grant that does not appear, or a helper that does not publish, is the case's ERROR."""
     assert env.policy is not None  # `driven` admitted the kind only because a publisher is configured
+    token = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])  # the reconstruction route is audit-only (noema#783): never the customer's session
     try:
         await_event(lambda: [e["event_type"] for e in env.api.reconstruction(token, conv.correlation_id)["events"]], "GRANT_ISSUED",
                     timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
@@ -166,7 +167,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     conv = env.api.start(token, f"{case['case_id']}-t1", texts[0], locale_hint=locale)
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
-        _publish_after_grant(env, token, case, conv, document_id)
+        _publish_after_grant(env, case, conv, document_id)
     env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):

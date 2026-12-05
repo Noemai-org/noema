@@ -186,3 +186,8 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-05 · BEN-03 · the trigger poll role
+
+## Session summary
+- The GRANT_ISSUED poll reads the audit-only reconstruction route with an audit session of the runner, never the customer token. 1 test, seen failing first.
