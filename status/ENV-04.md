@@ -512,3 +512,6 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 # Session 2026-12-05 WAT · ENV-04 · IL (noema#1146)
 - SR and Codex: an existing 365-day operator certificate was kept (`-checkend` asks time left, not total life). `tls_local.sh` now also remakes the operator side when either certificate is still valid 86401 s from now. Red commit first; red and green run locally with a temporary, uncommitted `pwd -W` shim (this Windows host); `main` merged.
+
+# Session 2026-12-05 WAT (second) · ENV-04 · IL (noema#1146)
+- Architect order of 5 Dec: every run of `tls_local.sh` mints a fresh operator side of at most 24 hours; a longer one is refused and nothing is installed. The service side is kept. A running ops listener must be restarted to trust the new operator CA. `TLS_OPERATOR_MIN_REMAINING_SECONDS` is gone.
