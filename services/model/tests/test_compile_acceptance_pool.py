@@ -4,6 +4,7 @@ Run 44521380842 refused the fifth of the five calls the pipeline starts together
 pipeline and the real harness run against a scripted model (SYNTHETIC), each call holding a worker of the real `BoundedBlockingPool` for a moment as a blocking HTTP call would, and the pool
 refuses as `UrllibTransport` does (`ProviderError(UNAVAILABLE, local=True)`). No socket, no key."""
 
+import asyncio
 import sys
 import threading
 import time
@@ -54,9 +55,22 @@ class PooledModel:
         return await self._inner.complete(request)
 
 
-def pipeline_at(workers: int) -> tuple[PooledModel, PipelineResult]:
+class LatePool:
+    """A host that is slow to start one call (a loaded CI runner): the `nth` call to reach the pool is held back by `stall_s` before it asks for a worker. This is how the run's flake is forced on purpose."""
+
+    def __init__(self, pool: BoundedBlockingPool, *, nth: int, stall_s: float) -> None:
+        self._pool, self._nth, self._stall_s, self._arrivals = pool, nth, stall_s, 0
+
+    async def run(self, call: Any) -> Any:
+        self._arrivals += 1
+        if self._arrivals == self._nth:
+            await asyncio.sleep(self._stall_s)
+        return await self._pool.run(call)
+
+
+def pipeline_at(workers: int, *, late_fifth_s: float = 0.0) -> tuple[PooledModel, PipelineResult]:
     pool = BoundedBlockingPool(workers, name="test-llm")
-    model = PooledModel(pool)
+    model = PooledModel(LatePool(pool, nth=5, stall_s=late_fifth_s) if late_fifth_s else pool)  # type: ignore[arg-type]
     harness, _ = harness_for(model)  # type: ignore[arg-type]
     try:
         result = run(run_pipeline(make_input(), pipeline_config(), harness, FakeSource((candidate("a"),)), normaliser, no_errors))
@@ -80,6 +94,20 @@ def test_at_the_old_size_of_four_the_fifth_call_is_refused_and_the_screen_is_sil
     refused = [c for c in result.calls if c.attempts[0].outcome is AttemptOutcome.UNAVAILABLE]
     assert len(refused) >= 1
     assert "utterance" not in result.injection_signals
+
+
+def test_the_control_refuses_the_fifth_call_however_late_the_host_starts_it() -> None:
+    """The flake (noema#1182, job 145733084658: `assert (0 >= 1)`): the control held a worker for 50 ms of real time, so a fifth call that reached the pool after the first four had
+    finished found a free worker and was not refused. The hold must last until all five calls have reached the pool, so a late start changes nothing (REQ-TST-010; AGENT-12: no timing in a fault)."""
+    model, result = pipeline_at(4, late_fifth_s=0.3)
+    assert model.refused == 1 and model.most_in_flight == 4
+    assert "utterance" not in result.injection_signals
+
+
+def test_the_acceptance_size_still_holds_all_five_however_late_the_host_starts_the_fifth() -> None:
+    model, result = pipeline_at(POOL_SIZE, late_fifth_s=0.3)
+    assert model.most_in_flight == 5 and model.refused == 0
+    assert "utterance" in result.injection_signals
 
 
 def test_the_live_backend_builds_its_transport_with_the_acceptance_pool_size(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
