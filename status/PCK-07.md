@@ -43,3 +43,6 @@ State: PR open; see the session section below.
 - N10: `cmd/grantdrill` takes its identifiers from an embedded neutral SYNTHETIC fixture. N11: five domain examples in comments reworded.
 - Left: 12 findings (11 forbidden imports, 1 classification set in `execution/bridge`), other N-fixes.
 - The 2026-11-23 session record was already restored.
+
+# Session 2026-12-05 · PCK-07 · IL · fail closed
+- The guards fail in either mode when packs/ is missing, empty, unreadable or names no pack_id. The mode is the `blocking` switch (A877); no date.

@@ -12,7 +12,7 @@ guarded the same way, and a word that no pack uses is never a finding. A finding
   pack_code           an executable file inside `packs/` (packs are data; `packs/tests` holds their tests)
 
 Comments, docstrings, tests, `testdata` and generated files are not code. The mode is a switch in the config (`blocking`, A877): false prints and exits 0, true makes a finding exit 1. The pull request that fixes
-the last finding turns it on; no date does. The zero-diff check (a pack-only change shows no diff under `services/`) is `core_frozen_diff.py` (TST-07), not this file.
+the last finding turns it on; no date does. In either mode the run fails when the packs cannot be read. The zero-diff check (a pack-only change shows no diff under `services/`) is `core_frozen_diff.py` (TST-07), not this file.
 
 Usage: neutrality_guard.py [--root DIR] [--config FILE]
 """
@@ -70,13 +70,19 @@ def _pack_files(root: Path):
         yield p
 
 
+class PacksUnreadable(Exception):
+    """The vocabulary comes from the packs: without them the guards would find nothing and pass."""
+
+
 def vocabulary(root: Path) -> Vocabulary:
     docs = []
     for p in _pack_files(root):
         try:
             docs.append(json.loads(p.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            continue
+        except (OSError, ValueError) as e:
+            raise PacksUnreadable(f"{p.relative_to(root).as_posix()} cannot be read ({type(e).__name__})") from e
+    if not docs:
+        raise PacksUnreadable("no pack file under packs/")
     pack_ids = set()
 
     def walk(d):
@@ -91,6 +97,8 @@ def vocabulary(root: Path) -> Vocabulary:
 
     for d in docs:
         walk(d)
+    if not pack_ids:
+        raise PacksUnreadable("no pack file names a pack_id")
     ids = {s for d in docs for s in _strings(d) if ID_RE.match(s) and s.split(".", 1)[0] in pack_ids}
     return Vocabulary(frozenset(ids), frozenset(pack_ids))
 
@@ -256,7 +264,11 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     config = json.loads((args.config or args.root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
     m = mode(config)
-    found = scan(args.root, config)
+    try:
+        found = scan(args.root, config)
+    except PacksUnreadable as e:
+        print(f"neutrality-guard FAIL: {e}; the guard cannot judge the tree (mode {m})")
+        return 1
     counts = {}
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
