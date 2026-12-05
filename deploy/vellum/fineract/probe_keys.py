@@ -98,14 +98,17 @@ def role_scope(writer: FineractClient, reader: FineractClient, sid: int, cid: in
     """The write user may do its four writes; it may not withdraw, and the read user may not deposit. A release is never tried with these credentials (A878)."""
     run = _run()
     may: dict[str, int] = {}
+    codes: dict[str, list] = {}  # Fineract's error codes only, never its free text
     may["deposit"], made = _send(writer, sid, "deposit", f"probe-{run}-role-dep")
-    may["hold"], _ = _send(writer, sid, "holdAmount", f"probe-{run}-role-hold")
+    may["hold"], held = _send(writer, sid, "holdAmount", f"probe-{run}-role-hold")
+    if may["hold"] != 200:
+        codes["hold"] = [e.get("userMessageGlobalisationCode") for e in held.get("errors") or []] or [held.get("userMessageGlobalisationCode")]
     tx = made.get("resourceId")
     may["undo"] = writer.call("POST", f"/v1/savingsaccounts/{sid}/transactions/{tx}?command=undo", _body("", "1"))[0] if tx else 0
     may["client_update"] = writer.call("PUT", f"/v1/clients/{cid}", {"mobileNo": "0800000099"})[0]
     may_not = {"writer_withdrawal": _send(writer, sid, "withdrawal", f"probe-{run}-role-wd")[0], "reader_deposit": _send(reader, sid, "deposit", f"probe-{run}-role-rd")[0]}
     ok = all(s == 200 for s in may.values()) and all(s in (401, 403) for s in may_not.values())
-    return {"status": "proven" if ok else "gap", "allowed_http": may, "forbidden_http": may_not}
+    return {"status": "proven" if ok else "gap", "allowed_http": may, "forbidden_http": may_not, "refusal_codes": codes}
 
 
 def main() -> int:
