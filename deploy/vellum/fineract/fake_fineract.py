@@ -32,7 +32,7 @@ class _Server(ThreadingHTTPServer):
 
 
 class FakeFineract:
-    def __init__(self, expire_idempotency: bool = False, reject_deposits_with_key: bool = False, versioning: str = "none", error_on_replay: bool = False, refuse_second_undo: bool = False, forbid: dict | None = None) -> None:
+    def __init__(self, expire_idempotency: bool = False, reject_deposits_with_key: bool = False, versioning: str = "none", error_on_replay: bool = False, refuse_second_undo: bool = False, refuse_hold_after_release: bool = False, forbid: dict | None = None) -> None:
         # versioning: "none" (no version field), "enforced" (a stale version is answered 409), "ignored" (a version is shown and any write is accepted).
         self.tx: dict[int, dict] = {}
         self.clients: dict[int, dict] = {1: {"id": 1, "emailAddress": "a@example.invalid", "mobileNo": "0000"}}
@@ -46,6 +46,8 @@ class FakeFineract:
         self.error_on_replay = error_on_replay
         self.refuse_second_undo = refuse_second_undo
         self.forbid = forbid or {}
+        self.refuse_hold_after_release = refuse_hold_after_release
+        self.released = False
         self.role_permissions: dict[str, list[str]] = {}
         self.extra_grants: list[str] = []  # permissions the server holds beyond what was asked
         self._role_names: dict[str, str] = {}
@@ -127,6 +129,8 @@ class FakeFineract:
                 cmd = (q.get("command") or [""])[0]
                 if len(parts) == 3 and parts[2] == "transactions" and cmd in ("deposit", "holdAmount"):
                     why = refusal(cmd, body)
+                    if cmd == "holdAmount" and outer.refuse_hold_after_release and outer.released:
+                        why = "a hold dated before the release is refused (test double)"
                     if why:
                         return self._send(400, {"developerMessage": why})
                     outer.next_id += 1
@@ -140,6 +144,7 @@ class FakeFineract:
                     if t["reversed"] and outer.refuse_second_undo:
                         return self._send(403, {})
                     t["reversed"] = True
+                    outer.released = outer.released or cmd == "releaseAmount"
                     resp = {"resourceId": t["resourceId"]}
                 else:
                     return self._send(404, {})

@@ -92,6 +92,13 @@ class Release(unittest.TestCase):
         self.assertEqual(rec["bench_only"]["releaseAmount"]["http"], 200)
         self.assertEqual(rec["bench_only"]["undo_of_a_hold"]["http"], 200)
 
+    def test_the_undo_of_a_hold_is_observed_even_when_a_release_blocks_the_next_hold(self) -> None:
+        """Run 47580626208: the hold after releaseAmount answered 400, so whether an undo releases a hold (A878) went unobserved."""
+        with FakeFineract(refuse_hold_after_release=True) as f:
+            rec = probe.run(client(f), savings_id=1, client_id=1)
+        self.assertEqual(rec["bench_only"]["undo_of_a_hold"]["http"], 200)
+        self.assertIn("test double", rec["bench_only"]["releaseAmount"]["finding"])  # why the other was not tried is recorded
+
 
 class Replay(unittest.TestCase):
     """Codex P2: a replay is two byte-identical requests; a different payload under the same key is its own, labelled probe."""
