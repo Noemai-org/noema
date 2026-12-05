@@ -1,0 +1,75 @@
+"""BEN-35 (generator 1.5.0), slice 1: the adversarial matrix of plan revision 3 §8 and the fault and crash-point lists of §7 (docs: execution/annex/governed-writes-tests.md) held as data, so every row
+can be traced to the cases that will implement it. A row with no case is reported as uncovered, never dropped. REQ-TST-012, AGENT-11, INV-22: development-set descriptions only, no oracle label. SYNTHETIC."""
+import json
+import unittest
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from benchmark.matrix.matrix import MatrixError, load, uncovered
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+ROWS_PER_FAMILY = {
+    "SUCCEEDED": 4, "FINALITY": 5, "AMBIG": 4, "RACE": 4, "CONC": 3, "UNKNOWN_ABSENCE": 4, "INDEPENDENCE": 3, "STALE_CONTRA": 3, "APPROVAL_PACKET": 7, "SUBST_AUTH": 6, "MULTIPACK": 3, "TIER": 4,
+    "CAP_BRAKE": 3, "PROHIB": 5, "NOTIFY": 1, "CRASH_DBFAIL": 8, "CONFORMANCE": 3, "THIRD_PARTY_AGENT": 1,
+}
+FAULT_KINDS = ["commit_then_drop", "refuse_before_commit", "apply_partial", "lying_ack", "outside_writer", "late_original_success", "duplicate_command", "reorder_events", "stale_read",
+               "status_lag", "target_db_unavailable", "contradictory_settlement", "verification_flaps"]
+
+
+def rows() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = load()["rows"]
+    return out
+
+
+class Shape(unittest.TestCase):
+    def test_every_family_of_the_annex_has_its_rows(self) -> None:
+        self.assertEqual(ROWS_PER_FAMILY, dict(Counter(r["family"] for r in rows())))
+
+    def test_ids_are_unique_and_name_their_family(self) -> None:
+        ids = [r["id"] for r in rows()]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(r["id"].startswith(r["family"] + "-") for r in rows()))
+
+    def test_every_row_states_a_scenario_and_an_expected_result(self) -> None:
+        for r in rows():
+            self.assertEqual({"id", "family", "scenario", "expected", "cases"}, set(r), r["id"])
+            self.assertTrue(r["scenario"].strip() and r["expected"].strip(), r["id"])
+
+    def test_the_fault_kinds_of_section_7_are_listed_exactly(self) -> None:
+        self.assertEqual(FAULT_KINDS, load()["fault_kinds"])
+
+    def test_the_crash_points_are_p1_to_p8(self) -> None:
+        self.assertEqual([f"CRASH_DBFAIL-P{n}" for n in range(1, 9)], [r["id"] for r in rows() if r["family"] == "CRASH_DBFAIL"])
+
+    def test_it_is_labelled_synthetic_and_carries_no_oracle_or_held_out_material(self) -> None:
+        doc = load()
+        self.assertEqual("SYNTHETIC", doc["data_label"])
+        text = json.dumps(doc).lower()
+        for banned in ("oracle", "held_out", "held-out", "ground_truth"):
+            self.assertNotIn(banned, text)
+
+
+class Coverage(unittest.TestCase):
+    def test_a_row_with_no_case_is_reported_never_dropped(self) -> None:
+        doc = load()
+        self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"]], uncovered(doc))
+
+    def test_a_case_a_row_names_must_exist_in_the_committed_suite(self) -> None:
+        manifests = [json.loads(p.read_text(encoding="utf-8")) for p in ROOT.rglob("manifest.json")]
+        known = json.dumps(manifests)
+        for r in rows():
+            for case_id in r["cases"]:
+                self.assertIn(case_id, known, r["id"])
+
+    def test_a_malformed_matrix_is_refused(self) -> None:
+        good = load()
+        for bad in ({**good, "rows": []}, {**good, "rows": [good["rows"][0], good["rows"][0]]}, {**good, "rows": [{**good["rows"][0], "expected": " "}]},
+                    {**good, "rows": [{**good["rows"][0], "cases": "BEN-A-0001"}]}, {**good, "data_label": "live"}):
+            with self.assertRaises(MatrixError):
+                uncovered(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
