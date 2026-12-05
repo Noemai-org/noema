@@ -1,13 +1,14 @@
 {
   "schema_version": "1.0",
   "operation": "apply",
-  "direction": "REQUEST",
+  "kind": "request",
+  "tenant_id": "ten_aa",
   "command": "fin.cap.reverse_failed_debit",
-  "params": {
-    "transaction": "TX88213",
-    "amount_minor": 125000
-  },
   "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "expected_version": "v7",
-  "slot_key": "fin.debit:TX88213"
+  "slot_key": "ten_aa|fin.transaction:TX88213|1",
+  "params": {
+    "amount_minor": 125000,
+    "currency": "NGN"
+  }
 }

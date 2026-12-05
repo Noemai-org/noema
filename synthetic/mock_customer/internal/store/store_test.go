@@ -52,7 +52,7 @@ func TestApplyThenReadShowsTheEffectAndANewVersion(t *testing.T) {
 		t.Fatalf("got %+v %v", r, err)
 	}
 	s, ok, err := st.ReadState(ctx, probeSubject)
-	if err != nil || !ok || s.VersionToken != "v2" || len(s.AppliedCorrections) != 1 || s.AsOf == "" {
+	if err != nil || !ok || s.VersionToken != "v2" || len(s.Corrections) != 1 || s.Corrections[0].AppliedAt == "" || s.AsOf == "" {
 		t.Fatalf("got %+v %v %v", s, ok, err)
 	}
 }
@@ -67,7 +67,7 @@ func TestTheSameKeyAndPayloadIsADuplicateAndChangesNothing(t *testing.T) {
 	if err != nil || r.Result != "DUPLICATE" || r.Existing == nil {
 		t.Fatalf("got %+v %v", r, err)
 	}
-	if s, _, _ := st.ReadState(ctx, probeSubject); s.VersionToken != "v2" || len(s.AppliedCorrections) != 1 {
+	if s, _, _ := st.ReadState(ctx, probeSubject); s.VersionToken != "v2" || len(s.Corrections) != 1 {
 		t.Fatalf("a duplicate changed the state: %+v", s)
 	}
 }
@@ -88,11 +88,11 @@ func TestTheSameKeyWithAnotherPayloadIsRefused(t *testing.T) {
 func TestAStaleVersionIsAConflictAndAppliesNothing(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
-	if r, err := st.Apply(ctx, probe(1, "v9")); err != nil || r.Result != "VERSION_CONFLICT" {
+	if r, err := st.Apply(ctx, probe(1, "v9")); err != nil || r.Result != "VERSION_CONFLICT" || r.CurrentVersion != "v1" {
 		t.Fatalf("got %+v %v", r, err)
 	}
 	s, _, _ := st.ReadState(ctx, probeSubject)
-	if s.VersionToken != "v1" || len(s.AppliedCorrections) != 0 {
+	if s.VersionToken != "v1" || len(s.Corrections) != 0 {
 		t.Fatalf("a conflict applied something: %+v", s)
 	}
 }
@@ -132,7 +132,7 @@ func TestFindEffectIsFoundOrAuthoritativelyAbsentNeverUnknown(t *testing.T) {
 	if _, err := st.Apply(ctx, probe(1, "v1")); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := st.FindEffect(ctx, key(1)); err != nil || r.Result != "FOUND" || r.Effect == nil || r.Effect.IdempotencyKey != key(1) {
+	if r, err := st.FindEffect(ctx, key(1)); err != nil || r.Result != "FOUND" || r.Effect == nil || r.Effect.Command != probeCommand || r.Effect.AppliedAt == "" {
 		t.Fatalf("got %+v %v", r, err)
 	}
 }

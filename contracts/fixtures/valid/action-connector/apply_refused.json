@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "operation": "apply",
-  "direction": "RESPONSE",
+  "kind": "response",
   "result": "REFUSED",
-  "code": "REMEDY_SLOT_TAKEN"
+  "code": "ORIGINAL_ALREADY_CORRECTED"
 }

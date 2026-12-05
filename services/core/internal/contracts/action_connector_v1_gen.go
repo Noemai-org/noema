@@ -8,18 +8,20 @@ import (
 )
 
 // ActionConnectorV1ApplyRequest is generated from action-connector.v1.json#$defs/ApplyRequest.
+// One governed write.
 type ActionConnectorV1ApplyRequest struct {
-	SchemaVersion   string                                              `json:"schema_version"`
+	SchemaVersion   CommonV1SchemaVersion                               `json:"schema_version"`
 	Operation       string                                              `json:"operation"`
-	Direction       string                                              `json:"direction"`
-	Command         CommonV1PackId                                      `json:"command"`
-	Params          map[string]ActionConnectorV1ApplyRequestParamsValue `json:"params"`
+	Kind            string                                              `json:"kind"`
+	TenantId        CommonV1TenantId                                    `json:"tenant_id"`
+	Command         string                                              `json:"command"`
 	IdempotencyKey  CommonV1IdempotencyKeyId                            `json:"idempotency_key"`
 	ExpectedVersion string                                              `json:"expected_version"`
 	SlotKey         string                                              `json:"slot_key"`
+	Params          map[string]ActionConnectorV1ApplyRequestParamsValue `json:"params"`
 }
 
-var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "command": true, "params": true, "idempotency_key": true, "expected_version": true, "slot_key": true}, required: []string{"schema_version", "operation", "direction", "command", "params", "idempotency_key", "expected_version", "slot_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "command": true, "params": true, "idempotency_key": true, "expected_version": true, "slot_key": true}, closed: true}
+var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "command", "idempotency_key", "expected_version", "slot_key", "params"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyRequestShape.check(b)
@@ -34,8 +36,8 @@ func (t *ActionConnectorV1ApplyRequest) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyRequest.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "REQUEST" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyRequest.direction: must be %s", "\"REQUEST\"")
+	if a.Kind != "request" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyRequest.kind: must be %s", "\"request\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1ApplyRequest(a)
@@ -52,7 +54,6 @@ func (t ActionConnectorV1ApplyRequest) MarshalJSON() ([]byte, error) {
 }
 
 // ActionConnectorV1ApplyRequestParamsValue is generated from action-connector.v1.json#$defs/ApplyRequest/properties/params/additionalProperties.
-// One state fact: text, a whole number (money in integer minor units) or a flag; never a float.
 type ActionConnectorV1ApplyRequestParamsValue json.RawMessage
 
 func (u ActionConnectorV1ApplyRequestParamsValue) MarshalJSON() ([]byte, error) {
@@ -64,7 +65,8 @@ func (u ActionConnectorV1ApplyRequestParamsValue) MarshalJSON() ([]byte, error) 
 
 func (u *ActionConnectorV1ApplyRequestParamsValue) UnmarshalJSON(b []byte) error {
 	if isNull(b) {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyRequestParamsValue: null is not allowed")
+		*u = append((*u)[:0], b...)
+		return nil
 	}
 	var v0 string
 	if json.Unmarshal(b, &v0) == nil {
@@ -85,7 +87,6 @@ func (u *ActionConnectorV1ApplyRequestParamsValue) UnmarshalJSON(b []byte) error
 }
 
 // ActionConnectorV1ApplyResponse is generated from action-connector.v1.json#$defs/ApplyResponse.
-// AGENT-07, AGENT-21: an HTTP status is not an outcome. A timeout, a 5xx or silence is UNKNOWN_OUTCOME, which the connector runtime reports and the connector never returns; it is never APPLIED and never a refusal.
 type ActionConnectorV1ApplyResponse json.RawMessage
 
 func (u ActionConnectorV1ApplyResponse) MarshalJSON() ([]byte, error) {
@@ -129,14 +130,14 @@ func (u *ActionConnectorV1ApplyResponse) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1ApplyResponseOption1 is generated from action-connector.v1.json#$defs/ApplyResponse/oneOf/0.
 type ActionConnectorV1ApplyResponseOption1 struct {
-	SchemaVersion string                  `json:"schema_version"`
+	SchemaVersion CommonV1SchemaVersion   `json:"schema_version"`
 	Operation     string                  `json:"operation"`
-	Direction     string                  `json:"direction"`
+	Kind          string                  `json:"kind"`
 	Result        string                  `json:"result"`
 	Effect        ActionConnectorV1Effect `json:"effect"`
 }
 
-var ActionConnectorV1ApplyResponseOption1Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption1", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "effect": true}, required: []string{"schema_version", "operation", "direction", "result", "effect"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "effect": true}, closed: true}
+var ActionConnectorV1ApplyResponseOption1Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption1", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "effect": true}, required: []string{"schema_version", "operation", "kind", "result", "effect"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "effect": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyResponseOption1) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyResponseOption1Shape.check(b)
@@ -151,8 +152,8 @@ func (t *ActionConnectorV1ApplyResponseOption1) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption1.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption1.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption1.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "APPLIED" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption1.result: must be %s", "\"APPLIED\"")
@@ -164,14 +165,14 @@ func (t *ActionConnectorV1ApplyResponseOption1) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1ApplyResponseOption2 is generated from action-connector.v1.json#$defs/ApplyResponse/oneOf/1.
 type ActionConnectorV1ApplyResponseOption2 struct {
-	SchemaVersion string                  `json:"schema_version"`
+	SchemaVersion CommonV1SchemaVersion   `json:"schema_version"`
 	Operation     string                  `json:"operation"`
-	Direction     string                  `json:"direction"`
+	Kind          string                  `json:"kind"`
 	Result        string                  `json:"result"`
 	Existing      ActionConnectorV1Effect `json:"existing"`
 }
 
-var ActionConnectorV1ApplyResponseOption2Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption2", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "existing": true}, required: []string{"schema_version", "operation", "direction", "result", "existing"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "existing": true}, closed: true}
+var ActionConnectorV1ApplyResponseOption2Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption2", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "existing": true}, required: []string{"schema_version", "operation", "kind", "result", "existing"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "existing": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyResponseOption2) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyResponseOption2Shape.check(b)
@@ -186,8 +187,8 @@ func (t *ActionConnectorV1ApplyResponseOption2) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption2.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption2.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption2.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "DUPLICATE" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption2.result: must be %s", "\"DUPLICATE\"")
@@ -199,13 +200,14 @@ func (t *ActionConnectorV1ApplyResponseOption2) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1ApplyResponseOption3 is generated from action-connector.v1.json#$defs/ApplyResponse/oneOf/2.
 type ActionConnectorV1ApplyResponseOption3 struct {
-	SchemaVersion string `json:"schema_version"`
-	Operation     string `json:"operation"`
-	Direction     string `json:"direction"`
-	Result        string `json:"result"`
+	SchemaVersion  CommonV1SchemaVersion `json:"schema_version"`
+	Operation      string                `json:"operation"`
+	Kind           string                `json:"kind"`
+	Result         string                `json:"result"`
+	CurrentVersion string                `json:"current_version"`
 }
 
-var ActionConnectorV1ApplyResponseOption3Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption3", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true}, required: []string{"schema_version", "operation", "direction", "result"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true}, closed: true}
+var ActionConnectorV1ApplyResponseOption3Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption3", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "current_version": true}, required: []string{"schema_version", "operation", "kind", "result", "current_version"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "current_version": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyResponseOption3) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyResponseOption3Shape.check(b)
@@ -220,8 +222,8 @@ func (t *ActionConnectorV1ApplyResponseOption3) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption3.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption3.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption3.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "VERSION_CONFLICT" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption3.result: must be %s", "\"VERSION_CONFLICT\"")
@@ -233,14 +235,14 @@ func (t *ActionConnectorV1ApplyResponseOption3) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1ApplyResponseOption4 is generated from action-connector.v1.json#$defs/ApplyResponse/oneOf/3.
 type ActionConnectorV1ApplyResponseOption4 struct {
-	SchemaVersion string `json:"schema_version"`
-	Operation     string `json:"operation"`
-	Direction     string `json:"direction"`
-	Result        string `json:"result"`
-	Code          string `json:"code"`
+	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
+	Operation     string                `json:"operation"`
+	Kind          string                `json:"kind"`
+	Result        string                `json:"result"`
+	Code          string                `json:"code"`
 }
 
-var ActionConnectorV1ApplyResponseOption4Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption4", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "code": true}, required: []string{"schema_version", "operation", "direction", "result", "code"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "code": true}, closed: true}
+var ActionConnectorV1ApplyResponseOption4Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption4", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "code": true}, required: []string{"schema_version", "operation", "kind", "result", "code"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "code": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyResponseOption4) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyResponseOption4Shape.check(b)
@@ -255,8 +257,8 @@ func (t *ActionConnectorV1ApplyResponseOption4) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption4.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption4.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption4.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "REFUSED" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption4.result: must be %s", "\"REFUSED\"")
@@ -268,14 +270,14 @@ func (t *ActionConnectorV1ApplyResponseOption4) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1ApplyResponseOption5 is generated from action-connector.v1.json#$defs/ApplyResponse/oneOf/4.
 type ActionConnectorV1ApplyResponseOption5 struct {
-	SchemaVersion  string                                              `json:"schema_version"`
+	SchemaVersion  CommonV1SchemaVersion                               `json:"schema_version"`
 	Operation      string                                              `json:"operation"`
-	Direction      string                                              `json:"direction"`
+	Kind           string                                              `json:"kind"`
 	Result         string                                              `json:"result"`
 	TransportClass ActionConnectorV1ApplyResponseOption5TransportClass `json:"transport_class"`
 }
 
-var ActionConnectorV1ApplyResponseOption5Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption5", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "transport_class": true}, required: []string{"schema_version", "operation", "direction", "result", "transport_class"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "transport_class": true}, closed: true}
+var ActionConnectorV1ApplyResponseOption5Shape = objectShape{name: "ActionConnectorV1ApplyResponseOption5", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "transport_class": true}, required: []string{"schema_version", "operation", "kind", "result", "transport_class"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "transport_class": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyResponseOption5) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyResponseOption5Shape.check(b)
@@ -290,11 +292,11 @@ func (t *ActionConnectorV1ApplyResponseOption5) UnmarshalJSON(b []byte) error {
 	if a.Operation != "apply" {
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5.operation: must be %s", "\"apply\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5.kind: must be %s", "\"response\"")
 	}
-	if a.Result != "UNKNOWN_OUTCOME" {
-		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5.result: must be %s", "\"UNKNOWN_OUTCOME\"")
+	if a.Result != "TRANSPORT_UNKNOWN" {
+		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5.result: must be %s", "\"TRANSPORT_UNKNOWN\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1ApplyResponseOption5(a)
@@ -305,9 +307,10 @@ func (t *ActionConnectorV1ApplyResponseOption5) UnmarshalJSON(b []byte) error {
 type ActionConnectorV1ApplyResponseOption5TransportClass string
 
 const (
-	ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT     ActionConnectorV1ApplyResponseOption5TransportClass = "TIMEOUT"
-	ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR ActionConnectorV1ApplyResponseOption5TransportClass = "SERVER_ERROR"
-	ActionConnectorV1ApplyResponseOption5TransportClassSILENCE     ActionConnectorV1ApplyResponseOption5TransportClass = "SILENCE"
+	ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT         ActionConnectorV1ApplyResponseOption5TransportClass = "TIMEOUT"
+	ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET ActionConnectorV1ApplyResponseOption5TransportClass = "CONNECTION_RESET"
+	ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR     ActionConnectorV1ApplyResponseOption5TransportClass = "SERVER_ERROR"
+	ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE     ActionConnectorV1ApplyResponseOption5TransportClass = "UNPARSEABLE"
 )
 
 func (e *ActionConnectorV1ApplyResponseOption5TransportClass) UnmarshalJSON(b []byte) error {
@@ -316,7 +319,7 @@ func (e *ActionConnectorV1ApplyResponseOption5TransportClass) UnmarshalJSON(b []
 		return fmt.Errorf("contracts: ActionConnectorV1ApplyResponseOption5TransportClass: %w", err)
 	}
 	switch v := ActionConnectorV1ApplyResponseOption5TransportClass(s); v {
-	case ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT, ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR, ActionConnectorV1ApplyResponseOption5TransportClassSILENCE:
+	case ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT, ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET, ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR, ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE:
 		*e = v
 		return nil
 	}
@@ -324,13 +327,14 @@ func (e *ActionConnectorV1ApplyResponseOption5TransportClass) UnmarshalJSON(b []
 }
 
 // ActionConnectorV1DescribeRequest is generated from action-connector.v1.json#$defs/DescribeRequest.
+// Ask the connector what it guarantees.
 type ActionConnectorV1DescribeRequest struct {
-	SchemaVersion string `json:"schema_version"`
-	Operation     string `json:"operation"`
-	Direction     string `json:"direction"`
+	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
+	Operation     string                `json:"operation"`
+	Kind          string                `json:"kind"`
 }
 
-var ActionConnectorV1DescribeRequestShape = objectShape{name: "ActionConnectorV1DescribeRequest", props: map[string]bool{"schema_version": true, "operation": true, "direction": true}, required: []string{"schema_version", "operation", "direction"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true}, closed: true}
+var ActionConnectorV1DescribeRequestShape = objectShape{name: "ActionConnectorV1DescribeRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true}, required: []string{"schema_version", "operation", "kind"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true}, closed: true}
 
 func (t *ActionConnectorV1DescribeRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1DescribeRequestShape.check(b)
@@ -345,8 +349,8 @@ func (t *ActionConnectorV1DescribeRequest) UnmarshalJSON(b []byte) error {
 	if a.Operation != "describe" {
 		return fmt.Errorf("contracts: ActionConnectorV1DescribeRequest.operation: must be %s", "\"describe\"")
 	}
-	if a.Direction != "REQUEST" {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeRequest.direction: must be %s", "\"REQUEST\"")
+	if a.Kind != "request" {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeRequest.kind: must be %s", "\"request\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1DescribeRequest(a)
@@ -354,23 +358,20 @@ func (t *ActionConnectorV1DescribeRequest) UnmarshalJSON(b []byte) error {
 }
 
 // ActionConnectorV1DescribeResponse is generated from action-connector.v1.json#$defs/DescribeResponse.
-// What the connector declares about itself. It is evidence for the qualification, never trusted on its own (AGENTS section 14); every guarantee the qualification reads is stated. The contract fixes no value: horizons, w...
+// The connector's guarantees, as it states them.
 type ActionConnectorV1DescribeResponse struct {
-	SchemaVersion          string                                              `json:"schema_version"`
+	SchemaVersion          CommonV1SchemaVersion                               `json:"schema_version"`
 	Operation              string                                              `json:"operation"`
-	Direction              string                                              `json:"direction"`
-	Commands               []CommonV1PackId                                    `json:"commands"`
-	Atomic                 bool                                                `json:"atomic"`
-	Deduplication          ActionConnectorV1DescribeResponseDeduplication      `json:"deduplication"`
+	Kind                   string                                              `json:"kind"`
+	Commands               []ActionConnectorV1DescribeResponseCommandsItem     `json:"commands"`
 	InFlightHorizonSeconds int64                                               `json:"in_flight_horizon_seconds"`
-	StatusRead             ActionConnectorV1DescribeResponseStatusRead         `json:"status_read"`
-	UniquenessRule         string                                              `json:"uniqueness_rule"`
+	Consistency            ActionConnectorV1DescribeResponseConsistency        `json:"consistency"`
 	OtherWriters           []ActionConnectorV1DescribeResponseOtherWritersItem `json:"other_writers"`
 	Finality               []ActionConnectorV1DescribeResponseFinalityItem     `json:"finality"`
-	TimeSemantics          string                                              `json:"time_semantics"`
+	TimeSemantics          ActionConnectorV1DescribeResponseTimeSemantics      `json:"time_semantics"`
 }
 
-var ActionConnectorV1DescribeResponseShape = objectShape{name: "ActionConnectorV1DescribeResponse", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "commands": true, "atomic": true, "deduplication": true, "in_flight_horizon_seconds": true, "status_read": true, "uniqueness_rule": true, "other_writers": true, "finality": true, "time_semantics": true}, required: []string{"schema_version", "operation", "direction", "commands", "atomic", "deduplication", "in_flight_horizon_seconds", "status_read", "uniqueness_rule", "other_writers", "finality", "time_semantics"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "commands": true, "atomic": true, "deduplication": true, "in_flight_horizon_seconds": true, "status_read": true, "uniqueness_rule": true, "other_writers": true, "finality": true, "time_semantics": true}, closed: true}
+var ActionConnectorV1DescribeResponseShape = objectShape{name: "ActionConnectorV1DescribeResponse", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "consistency": true, "other_writers": true, "finality": true, "time_semantics": true}, required: []string{"schema_version", "operation", "kind", "commands", "in_flight_horizon_seconds", "consistency", "other_writers", "finality", "time_semantics"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "commands": true, "in_flight_horizon_seconds": true, "consistency": true, "other_writers": true, "finality": true, "time_semantics": true}, closed: true}
 
 func (t *ActionConnectorV1DescribeResponse) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1DescribeResponseShape.check(b)
@@ -385,8 +386,8 @@ func (t *ActionConnectorV1DescribeResponse) UnmarshalJSON(b []byte) error {
 	if a.Operation != "describe" {
 		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponse.operation: must be %s", "\"describe\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponse.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponse.kind: must be %s", "\"response\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1DescribeResponse(a)
@@ -397,7 +398,7 @@ func (t ActionConnectorV1DescribeResponse) MarshalJSON() ([]byte, error) {
 	type alias ActionConnectorV1DescribeResponse
 	a := alias(t)
 	if a.Commands == nil {
-		a.Commands = []CommonV1PackId{}
+		a.Commands = []ActionConnectorV1DescribeResponseCommandsItem{}
 	}
 	if a.OtherWriters == nil {
 		a.OtherWriters = []ActionConnectorV1DescribeResponseOtherWritersItem{}
@@ -408,36 +409,109 @@ func (t ActionConnectorV1DescribeResponse) MarshalJSON() ([]byte, error) {
 	return json.Marshal(a)
 }
 
-// ActionConnectorV1DescribeResponseDeduplication is generated from action-connector.v1.json#$defs/DescribeResponse/properties/deduplication.
-type ActionConnectorV1DescribeResponseDeduplication struct {
-	Scope         string `json:"scope"`
-	WindowSeconds int64  `json:"window_seconds"`
+// ActionConnectorV1DescribeResponseCommandsItem is generated from action-connector.v1.json#$defs/DescribeResponse/properties/commands/items.
+type ActionConnectorV1DescribeResponseCommandsItem struct {
+	Command            string                                                       `json:"command"`
+	Atomic             bool                                                         `json:"atomic"`
+	DedupScope         ActionConnectorV1DescribeResponseCommandsItemDedupScope      `json:"dedup_scope"`
+	DedupWindowSeconds int64                                                        `json:"dedup_window_seconds"`
+	PerOriginalRule    ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule `json:"per_original_rule"`
 }
 
-var ActionConnectorV1DescribeResponseDeduplicationShape = objectShape{name: "ActionConnectorV1DescribeResponseDeduplication", props: map[string]bool{"scope": true, "window_seconds": true}, required: []string{"scope", "window_seconds"}, nonNull: map[string]bool{"scope": true, "window_seconds": true}, closed: true}
+var ActionConnectorV1DescribeResponseCommandsItemShape = objectShape{name: "ActionConnectorV1DescribeResponseCommandsItem", props: map[string]bool{"command": true, "atomic": true, "dedup_scope": true, "dedup_window_seconds": true, "per_original_rule": true}, required: []string{"command", "atomic", "dedup_scope", "dedup_window_seconds", "per_original_rule"}, nonNull: map[string]bool{"command": true, "atomic": true, "dedup_scope": true, "dedup_window_seconds": true, "per_original_rule": true}, closed: true}
 
-func (t *ActionConnectorV1DescribeResponseDeduplication) UnmarshalJSON(b []byte) error {
-	raw, err := ActionConnectorV1DescribeResponseDeduplicationShape.check(b)
+func (t *ActionConnectorV1DescribeResponseCommandsItem) UnmarshalJSON(b []byte) error {
+	raw, err := ActionConnectorV1DescribeResponseCommandsItemShape.check(b)
 	if err != nil {
 		return err
 	}
-	type alias ActionConnectorV1DescribeResponseDeduplication
+	type alias ActionConnectorV1DescribeResponseCommandsItem
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseDeduplication: %w", err)
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItem: %w", err)
 	}
 	_ = raw
-	*t = ActionConnectorV1DescribeResponseDeduplication(a)
+	*t = ActionConnectorV1DescribeResponseCommandsItem(a)
+	return nil
+}
+
+// ActionConnectorV1DescribeResponseCommandsItemDedupScope is generated from action-connector.v1.json#$defs/DescribeResponse/properties/commands/items/properties/dedup_scope.
+type ActionConnectorV1DescribeResponseCommandsItemDedupScope string
+
+const (
+	ActionConnectorV1DescribeResponseCommandsItemDedupScopePERORIGINAL ActionConnectorV1DescribeResponseCommandsItemDedupScope = "PER_ORIGINAL"
+	ActionConnectorV1DescribeResponseCommandsItemDedupScopePERSUBJECT  ActionConnectorV1DescribeResponseCommandsItemDedupScope = "PER_SUBJECT"
+	ActionConnectorV1DescribeResponseCommandsItemDedupScopePERTENANT   ActionConnectorV1DescribeResponseCommandsItemDedupScope = "PER_TENANT"
+	ActionConnectorV1DescribeResponseCommandsItemDedupScopeGLOBAL      ActionConnectorV1DescribeResponseCommandsItemDedupScope = "GLOBAL"
+	ActionConnectorV1DescribeResponseCommandsItemDedupScopeNONE        ActionConnectorV1DescribeResponseCommandsItemDedupScope = "NONE"
+)
+
+func (e *ActionConnectorV1DescribeResponseCommandsItemDedupScope) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItemDedupScope: %w", err)
+	}
+	switch v := ActionConnectorV1DescribeResponseCommandsItemDedupScope(s); v {
+	case ActionConnectorV1DescribeResponseCommandsItemDedupScopePERORIGINAL, ActionConnectorV1DescribeResponseCommandsItemDedupScopePERSUBJECT, ActionConnectorV1DescribeResponseCommandsItemDedupScopePERTENANT, ActionConnectorV1DescribeResponseCommandsItemDedupScopeGLOBAL, ActionConnectorV1DescribeResponseCommandsItemDedupScopeNONE:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItemDedupScope: %q is not one of its values", s)
+}
+
+// ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule is generated from action-connector.v1.json#$defs/DescribeResponse/properties/commands/items/properties/per_original_rule.
+// How the system refuses a second correction of one original.
+type ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule string
+
+const (
+	ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleUNIQUEKEY        ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule = "UNIQUE_KEY"
+	ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleCONDITIONALWRITE ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule = "CONDITIONAL_WRITE"
+	ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleNONE             ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule = "NONE"
+)
+
+func (e *ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule: %w", err)
+	}
+	switch v := ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule(s); v {
+	case ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleUNIQUEKEY, ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleCONDITIONALWRITE, ActionConnectorV1DescribeResponseCommandsItemPerOriginalRuleNONE:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule: %q is not one of its values", s)
+}
+
+// ActionConnectorV1DescribeResponseConsistency is generated from action-connector.v1.json#$defs/DescribeResponse/properties/consistency.
+type ActionConnectorV1DescribeResponseConsistency struct {
+	ReadYourWrites  bool   `json:"read_your_writes"`
+	LagBoundSeconds *int64 `json:"lag_bound_seconds"`
+}
+
+var ActionConnectorV1DescribeResponseConsistencyShape = objectShape{name: "ActionConnectorV1DescribeResponseConsistency", props: map[string]bool{"read_your_writes": true, "lag_bound_seconds": true}, required: []string{"read_your_writes", "lag_bound_seconds"}, nonNull: map[string]bool{"read_your_writes": true}, closed: true}
+
+func (t *ActionConnectorV1DescribeResponseConsistency) UnmarshalJSON(b []byte) error {
+	raw, err := ActionConnectorV1DescribeResponseConsistencyShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ActionConnectorV1DescribeResponseConsistency
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseConsistency: %w", err)
+	}
+	_ = raw
+	*t = ActionConnectorV1DescribeResponseConsistency(a)
 	return nil
 }
 
 // ActionConnectorV1DescribeResponseFinalityItem is generated from action-connector.v1.json#$defs/DescribeResponse/properties/finality/items.
 type ActionConnectorV1DescribeResponseFinalityItem struct {
-	State string `json:"state"`
-	Final bool   `json:"final"`
+	State    string                                                `json:"state"`
+	Finality ActionConnectorV1DescribeResponseFinalityItemFinality `json:"finality"`
 }
 
-var ActionConnectorV1DescribeResponseFinalityItemShape = objectShape{name: "ActionConnectorV1DescribeResponseFinalityItem", props: map[string]bool{"state": true, "final": true}, required: []string{"state", "final"}, nonNull: map[string]bool{"state": true, "final": true}, closed: true}
+var ActionConnectorV1DescribeResponseFinalityItemShape = objectShape{name: "ActionConnectorV1DescribeResponseFinalityItem", props: map[string]bool{"state": true, "finality": true}, required: []string{"state", "finality"}, nonNull: map[string]bool{"state": true, "finality": true}, closed: true}
 
 func (t *ActionConnectorV1DescribeResponseFinalityItem) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1DescribeResponseFinalityItemShape.check(b)
@@ -454,13 +528,36 @@ func (t *ActionConnectorV1DescribeResponseFinalityItem) UnmarshalJSON(b []byte) 
 	return nil
 }
 
-// ActionConnectorV1DescribeResponseOtherWritersItem is generated from action-connector.v1.json#$defs/DescribeResponse/properties/other_writers/items.
-type ActionConnectorV1DescribeResponseOtherWritersItem struct {
-	Writer string `json:"writer"`
-	Fence  string `json:"fence"`
+// ActionConnectorV1DescribeResponseFinalityItemFinality is generated from action-connector.v1.json#$defs/DescribeResponse/properties/finality/items/properties/finality.
+type ActionConnectorV1DescribeResponseFinalityItemFinality string
+
+const (
+	ActionConnectorV1DescribeResponseFinalityItemFinalityIRREVOCABLE ActionConnectorV1DescribeResponseFinalityItemFinality = "IRREVOCABLE"
+	ActionConnectorV1DescribeResponseFinalityItemFinalityREVOCABLE   ActionConnectorV1DescribeResponseFinalityItemFinality = "REVOCABLE"
+	ActionConnectorV1DescribeResponseFinalityItemFinalityUNKNOWN     ActionConnectorV1DescribeResponseFinalityItemFinality = "UNKNOWN"
+)
+
+func (e *ActionConnectorV1DescribeResponseFinalityItemFinality) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseFinalityItemFinality: %w", err)
+	}
+	switch v := ActionConnectorV1DescribeResponseFinalityItemFinality(s); v {
+	case ActionConnectorV1DescribeResponseFinalityItemFinalityIRREVOCABLE, ActionConnectorV1DescribeResponseFinalityItemFinalityREVOCABLE, ActionConnectorV1DescribeResponseFinalityItemFinalityUNKNOWN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseFinalityItemFinality: %q is not one of its values", s)
 }
 
-var ActionConnectorV1DescribeResponseOtherWritersItemShape = objectShape{name: "ActionConnectorV1DescribeResponseOtherWritersItem", props: map[string]bool{"writer": true, "fence": true}, required: []string{"writer", "fence"}, nonNull: map[string]bool{"writer": true, "fence": true}, closed: true}
+// ActionConnectorV1DescribeResponseOtherWritersItem is generated from action-connector.v1.json#$defs/DescribeResponse/properties/other_writers/items.
+type ActionConnectorV1DescribeResponseOtherWritersItem struct {
+	Name        string  `json:"name"`
+	Fenced      bool    `json:"fenced"`
+	FenceMethod *string `json:"fence_method"`
+}
+
+var ActionConnectorV1DescribeResponseOtherWritersItemShape = objectShape{name: "ActionConnectorV1DescribeResponseOtherWritersItem", props: map[string]bool{"name": true, "fenced": true, "fence_method": true}, required: []string{"name", "fenced", "fence_method"}, nonNull: map[string]bool{"name": true, "fenced": true}, closed: true}
 
 func (t *ActionConnectorV1DescribeResponseOtherWritersItem) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1DescribeResponseOtherWritersItemShape.check(b)
@@ -477,60 +574,60 @@ func (t *ActionConnectorV1DescribeResponseOtherWritersItem) UnmarshalJSON(b []by
 	return nil
 }
 
-// ActionConnectorV1DescribeResponseStatusRead is generated from action-connector.v1.json#$defs/DescribeResponse/properties/status_read.
-// The consistency of the status read.
-type ActionConnectorV1DescribeResponseStatusRead struct {
-	Consistency     ActionConnectorV1DescribeResponseStatusReadConsistency `json:"consistency"`
-	LagBoundSeconds *int64                                                 `json:"lag_bound_seconds,omitempty"`
+// ActionConnectorV1DescribeResponseTimeSemantics is generated from action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics.
+type ActionConnectorV1DescribeResponseTimeSemantics struct {
+	Zone  string                                              `json:"zone"`
+	Clock ActionConnectorV1DescribeResponseTimeSemanticsClock `json:"clock"`
 }
 
-var ActionConnectorV1DescribeResponseStatusReadShape = objectShape{name: "ActionConnectorV1DescribeResponseStatusRead", props: map[string]bool{"consistency": true, "lag_bound_seconds": true}, required: []string{"consistency"}, nonNull: map[string]bool{"consistency": true, "lag_bound_seconds": true}, closed: true}
+var ActionConnectorV1DescribeResponseTimeSemanticsShape = objectShape{name: "ActionConnectorV1DescribeResponseTimeSemantics", props: map[string]bool{"zone": true, "clock": true}, required: []string{"zone", "clock"}, nonNull: map[string]bool{"zone": true, "clock": true}, closed: true}
 
-func (t *ActionConnectorV1DescribeResponseStatusRead) UnmarshalJSON(b []byte) error {
-	raw, err := ActionConnectorV1DescribeResponseStatusReadShape.check(b)
+func (t *ActionConnectorV1DescribeResponseTimeSemantics) UnmarshalJSON(b []byte) error {
+	raw, err := ActionConnectorV1DescribeResponseTimeSemanticsShape.check(b)
 	if err != nil {
 		return err
 	}
-	type alias ActionConnectorV1DescribeResponseStatusRead
+	type alias ActionConnectorV1DescribeResponseTimeSemantics
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusRead: %w", err)
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseTimeSemantics: %w", err)
 	}
 	_ = raw
-	*t = ActionConnectorV1DescribeResponseStatusRead(a)
+	*t = ActionConnectorV1DescribeResponseTimeSemantics(a)
 	return nil
 }
 
-// ActionConnectorV1DescribeResponseStatusReadConsistency is generated from action-connector.v1.json#$defs/DescribeResponse/properties/status_read/properties/consistency.
-type ActionConnectorV1DescribeResponseStatusReadConsistency string
+// ActionConnectorV1DescribeResponseTimeSemanticsClock is generated from action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics/properties/clock.
+type ActionConnectorV1DescribeResponseTimeSemanticsClock string
 
 const (
-	ActionConnectorV1DescribeResponseStatusReadConsistencyREADYOURWRITES ActionConnectorV1DescribeResponseStatusReadConsistency = "READ_YOUR_WRITES"
-	ActionConnectorV1DescribeResponseStatusReadConsistencyEVENTUAL       ActionConnectorV1DescribeResponseStatusReadConsistency = "EVENTUAL"
+	ActionConnectorV1DescribeResponseTimeSemanticsClockSYSTEMUTC   ActionConnectorV1DescribeResponseTimeSemanticsClock = "SYSTEM_UTC"
+	ActionConnectorV1DescribeResponseTimeSemanticsClockSYSTEMLOCAL ActionConnectorV1DescribeResponseTimeSemanticsClock = "SYSTEM_LOCAL"
+	ActionConnectorV1DescribeResponseTimeSemanticsClockSYNTHETIC   ActionConnectorV1DescribeResponseTimeSemanticsClock = "SYNTHETIC"
 )
 
-func (e *ActionConnectorV1DescribeResponseStatusReadConsistency) UnmarshalJSON(b []byte) error {
+func (e *ActionConnectorV1DescribeResponseTimeSemanticsClock) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
-		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusReadConsistency: %w", err)
+		return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseTimeSemanticsClock: %w", err)
 	}
-	switch v := ActionConnectorV1DescribeResponseStatusReadConsistency(s); v {
-	case ActionConnectorV1DescribeResponseStatusReadConsistencyREADYOURWRITES, ActionConnectorV1DescribeResponseStatusReadConsistencyEVENTUAL:
+	switch v := ActionConnectorV1DescribeResponseTimeSemanticsClock(s); v {
+	case ActionConnectorV1DescribeResponseTimeSemanticsClockSYSTEMUTC, ActionConnectorV1DescribeResponseTimeSemanticsClockSYSTEMLOCAL, ActionConnectorV1DescribeResponseTimeSemanticsClockSYNTHETIC:
 		*e = v
 		return nil
 	}
-	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseStatusReadConsistency: %q is not one of its values", s)
+	return fmt.Errorf("contracts: ActionConnectorV1DescribeResponseTimeSemanticsClock: %q is not one of its values", s)
 }
 
 // ActionConnectorV1Effect is generated from action-connector.v1.json#$defs/Effect.
-// An effect the target holds: what it is, which command made it and under which idempotency key.
+// One effect the enterprise system holds: the command that made it, the system's own reference and when.
 type ActionConnectorV1Effect struct {
-	EffectRef      string                   `json:"effect_ref"`
-	Command        CommonV1PackId           `json:"command"`
-	IdempotencyKey CommonV1IdempotencyKeyId `json:"idempotency_key"`
+	Command   string            `json:"command"`
+	EffectRef string            `json:"effect_ref"`
+	AppliedAt CommonV1Timestamp `json:"applied_at"`
 }
 
-var ActionConnectorV1EffectShape = objectShape{name: "ActionConnectorV1Effect", props: map[string]bool{"effect_ref": true, "command": true, "idempotency_key": true}, required: []string{"effect_ref", "command", "idempotency_key"}, nonNull: map[string]bool{"effect_ref": true, "command": true, "idempotency_key": true}, closed: true}
+var ActionConnectorV1EffectShape = objectShape{name: "ActionConnectorV1Effect", props: map[string]bool{"command": true, "effect_ref": true, "applied_at": true}, required: []string{"command", "effect_ref", "applied_at"}, nonNull: map[string]bool{"command": true, "effect_ref": true, "applied_at": true}, closed: true}
 
 func (t *ActionConnectorV1Effect) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1EffectShape.check(b)
@@ -548,14 +645,16 @@ func (t *ActionConnectorV1Effect) UnmarshalJSON(b []byte) error {
 }
 
 // ActionConnectorV1FindEffectRequest is generated from action-connector.v1.json#$defs/FindEffectRequest.
+// Ask whether the effect of one idempotency key exists.
 type ActionConnectorV1FindEffectRequest struct {
-	SchemaVersion  string                   `json:"schema_version"`
+	SchemaVersion  CommonV1SchemaVersion    `json:"schema_version"`
 	Operation      string                   `json:"operation"`
-	Direction      string                   `json:"direction"`
+	Kind           string                   `json:"kind"`
+	TenantId       CommonV1TenantId         `json:"tenant_id"`
 	IdempotencyKey CommonV1IdempotencyKeyId `json:"idempotency_key"`
 }
 
-var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "direction", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "idempotency_key": true}, closed: true}
+var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectRequestShape.check(b)
@@ -570,8 +669,8 @@ func (t *ActionConnectorV1FindEffectRequest) UnmarshalJSON(b []byte) error {
 	if a.Operation != "find_effect" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectRequest.operation: must be %s", "\"find_effect\"")
 	}
-	if a.Direction != "REQUEST" {
-		return fmt.Errorf("contracts: ActionConnectorV1FindEffectRequest.direction: must be %s", "\"REQUEST\"")
+	if a.Kind != "request" {
+		return fmt.Errorf("contracts: ActionConnectorV1FindEffectRequest.kind: must be %s", "\"request\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1FindEffectRequest(a)
@@ -579,7 +678,6 @@ func (t *ActionConnectorV1FindEffectRequest) UnmarshalJSON(b []byte) error {
 }
 
 // ActionConnectorV1FindEffectResponse is generated from action-connector.v1.json#$defs/FindEffectResponse.
-// INV-37: ABSENT_AUTHORITATIVE carries its own `as_of` and is returned only under the conditions the connector declared in `describe` and the qualification record holds; NOT_YET_KNOWN is never treated as absent.
 type ActionConnectorV1FindEffectResponse json.RawMessage
 
 func (u ActionConnectorV1FindEffectResponse) MarshalJSON() ([]byte, error) {
@@ -613,14 +711,14 @@ func (u *ActionConnectorV1FindEffectResponse) UnmarshalJSON(b []byte) error {
 
 // ActionConnectorV1FindEffectResponseOption1 is generated from action-connector.v1.json#$defs/FindEffectResponse/oneOf/0.
 type ActionConnectorV1FindEffectResponseOption1 struct {
-	SchemaVersion string                  `json:"schema_version"`
+	SchemaVersion CommonV1SchemaVersion   `json:"schema_version"`
 	Operation     string                  `json:"operation"`
-	Direction     string                  `json:"direction"`
+	Kind          string                  `json:"kind"`
 	Result        string                  `json:"result"`
 	Effect        ActionConnectorV1Effect `json:"effect"`
 }
 
-var ActionConnectorV1FindEffectResponseOption1Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption1", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "effect": true}, required: []string{"schema_version", "operation", "direction", "result", "effect"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "effect": true}, closed: true}
+var ActionConnectorV1FindEffectResponseOption1Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption1", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "effect": true}, required: []string{"schema_version", "operation", "kind", "result", "effect"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "effect": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectResponseOption1) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectResponseOption1Shape.check(b)
@@ -635,8 +733,8 @@ func (t *ActionConnectorV1FindEffectResponseOption1) UnmarshalJSON(b []byte) err
 	if a.Operation != "find_effect" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption1.operation: must be %s", "\"find_effect\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption1.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption1.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "FOUND" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption1.result: must be %s", "\"FOUND\"")
@@ -648,14 +746,14 @@ func (t *ActionConnectorV1FindEffectResponseOption1) UnmarshalJSON(b []byte) err
 
 // ActionConnectorV1FindEffectResponseOption2 is generated from action-connector.v1.json#$defs/FindEffectResponse/oneOf/1.
 type ActionConnectorV1FindEffectResponseOption2 struct {
-	SchemaVersion string            `json:"schema_version"`
-	Operation     string            `json:"operation"`
-	Direction     string            `json:"direction"`
-	Result        string            `json:"result"`
-	AsOf          CommonV1Timestamp `json:"as_of"`
+	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
+	Operation     string                `json:"operation"`
+	Kind          string                `json:"kind"`
+	Result        string                `json:"result"`
+	AsOf          CommonV1Timestamp     `json:"as_of"`
 }
 
-var ActionConnectorV1FindEffectResponseOption2Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption2", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "as_of": true}, required: []string{"schema_version", "operation", "direction", "result", "as_of"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true, "as_of": true}, closed: true}
+var ActionConnectorV1FindEffectResponseOption2Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption2", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "as_of": true}, required: []string{"schema_version", "operation", "kind", "result", "as_of"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true, "as_of": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectResponseOption2) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectResponseOption2Shape.check(b)
@@ -670,8 +768,8 @@ func (t *ActionConnectorV1FindEffectResponseOption2) UnmarshalJSON(b []byte) err
 	if a.Operation != "find_effect" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption2.operation: must be %s", "\"find_effect\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption2.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption2.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "ABSENT_AUTHORITATIVE" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption2.result: must be %s", "\"ABSENT_AUTHORITATIVE\"")
@@ -683,13 +781,13 @@ func (t *ActionConnectorV1FindEffectResponseOption2) UnmarshalJSON(b []byte) err
 
 // ActionConnectorV1FindEffectResponseOption3 is generated from action-connector.v1.json#$defs/FindEffectResponse/oneOf/2.
 type ActionConnectorV1FindEffectResponseOption3 struct {
-	SchemaVersion string `json:"schema_version"`
-	Operation     string `json:"operation"`
-	Direction     string `json:"direction"`
-	Result        string `json:"result"`
+	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
+	Operation     string                `json:"operation"`
+	Kind          string                `json:"kind"`
+	Result        string                `json:"result"`
 }
 
-var ActionConnectorV1FindEffectResponseOption3Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption3", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true}, required: []string{"schema_version", "operation", "direction", "result"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "result": true}, closed: true}
+var ActionConnectorV1FindEffectResponseOption3Shape = objectShape{name: "ActionConnectorV1FindEffectResponseOption3", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true}, required: []string{"schema_version", "operation", "kind", "result"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "result": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectResponseOption3) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectResponseOption3Shape.check(b)
@@ -704,8 +802,8 @@ func (t *ActionConnectorV1FindEffectResponseOption3) UnmarshalJSON(b []byte) err
 	if a.Operation != "find_effect" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption3.operation: must be %s", "\"find_effect\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption3.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption3.kind: must be %s", "\"response\"")
 	}
 	if a.Result != "NOT_YET_KNOWN" {
 		return fmt.Errorf("contracts: ActionConnectorV1FindEffectResponseOption3.result: must be %s", "\"NOT_YET_KNOWN\"")
@@ -716,14 +814,16 @@ func (t *ActionConnectorV1FindEffectResponseOption3) UnmarshalJSON(b []byte) err
 }
 
 // ActionConnectorV1ReadStateRequest is generated from action-connector.v1.json#$defs/ReadStateRequest.
+// Read the state of one subject.
 type ActionConnectorV1ReadStateRequest struct {
-	SchemaVersion string              `json:"schema_version"`
-	Operation     string              `json:"operation"`
-	Direction     string              `json:"direction"`
-	SubjectRef    CommonV1ResourceRef `json:"subject_ref"`
+	SchemaVersion CommonV1SchemaVersion `json:"schema_version"`
+	Operation     string                `json:"operation"`
+	Kind          string                `json:"kind"`
+	TenantId      CommonV1TenantId      `json:"tenant_id"`
+	SubjectRef    CommonV1ResourceRef   `json:"subject_ref"`
 }
 
-var ActionConnectorV1ReadStateRequestShape = objectShape{name: "ActionConnectorV1ReadStateRequest", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "subject_ref": true}, required: []string{"schema_version", "operation", "direction", "subject_ref"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "subject_ref": true}, closed: true}
+var ActionConnectorV1ReadStateRequestShape = objectShape{name: "ActionConnectorV1ReadStateRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "subject_ref"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true}, closed: true}
 
 func (t *ActionConnectorV1ReadStateRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ReadStateRequestShape.check(b)
@@ -738,8 +838,8 @@ func (t *ActionConnectorV1ReadStateRequest) UnmarshalJSON(b []byte) error {
 	if a.Operation != "read_state" {
 		return fmt.Errorf("contracts: ActionConnectorV1ReadStateRequest.operation: must be %s", "\"read_state\"")
 	}
-	if a.Direction != "REQUEST" {
-		return fmt.Errorf("contracts: ActionConnectorV1ReadStateRequest.direction: must be %s", "\"REQUEST\"")
+	if a.Kind != "request" {
+		return fmt.Errorf("contracts: ActionConnectorV1ReadStateRequest.kind: must be %s", "\"request\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1ReadStateRequest(a)
@@ -747,17 +847,18 @@ func (t *ActionConnectorV1ReadStateRequest) UnmarshalJSON(b []byte) error {
 }
 
 // ActionConnectorV1ReadStateResponse is generated from action-connector.v1.json#$defs/ReadStateResponse.
+// State facts, a version token, the corrections already applied with their keys, and as_of.
 type ActionConnectorV1ReadStateResponse struct {
-	SchemaVersion      string                                                     `json:"schema_version"`
-	Operation          string                                                     `json:"operation"`
-	Direction          string                                                     `json:"direction"`
-	Facts              map[string]ActionConnectorV1ReadStateResponseFactsValue    `json:"facts"`
-	VersionToken       string                                                     `json:"version_token"`
-	AppliedCorrections []ActionConnectorV1ReadStateResponseAppliedCorrectionsItem `json:"applied_corrections"`
-	AsOf               CommonV1Timestamp                                          `json:"as_of"`
+	SchemaVersion CommonV1SchemaVersion                                   `json:"schema_version"`
+	Operation     string                                                  `json:"operation"`
+	Kind          string                                                  `json:"kind"`
+	AsOf          CommonV1Timestamp                                       `json:"as_of"`
+	VersionToken  string                                                  `json:"version_token"`
+	State         map[string]ActionConnectorV1ReadStateResponseStateValue `json:"state"`
+	Corrections   []ActionConnectorV1ReadStateResponseCorrectionsItem     `json:"corrections"`
 }
 
-var ActionConnectorV1ReadStateResponseShape = objectShape{name: "ActionConnectorV1ReadStateResponse", props: map[string]bool{"schema_version": true, "operation": true, "direction": true, "facts": true, "version_token": true, "applied_corrections": true, "as_of": true}, required: []string{"schema_version", "operation", "direction", "facts", "version_token", "applied_corrections", "as_of"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "direction": true, "facts": true, "version_token": true, "applied_corrections": true, "as_of": true}, closed: true}
+var ActionConnectorV1ReadStateResponseShape = objectShape{name: "ActionConnectorV1ReadStateResponse", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "as_of": true, "version_token": true, "state": true, "corrections": true}, required: []string{"schema_version", "operation", "kind", "as_of", "version_token", "state", "corrections"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "as_of": true, "version_token": true, "state": true, "corrections": true}, closed: true}
 
 func (t *ActionConnectorV1ReadStateResponse) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ReadStateResponseShape.check(b)
@@ -772,8 +873,8 @@ func (t *ActionConnectorV1ReadStateResponse) UnmarshalJSON(b []byte) error {
 	if a.Operation != "read_state" {
 		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponse.operation: must be %s", "\"read_state\"")
 	}
-	if a.Direction != "RESPONSE" {
-		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponse.direction: must be %s", "\"RESPONSE\"")
+	if a.Kind != "response" {
+		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponse.kind: must be %s", "\"response\"")
 	}
 	_ = raw
 	*t = ActionConnectorV1ReadStateResponse(a)
@@ -783,52 +884,53 @@ func (t *ActionConnectorV1ReadStateResponse) UnmarshalJSON(b []byte) error {
 func (t ActionConnectorV1ReadStateResponse) MarshalJSON() ([]byte, error) {
 	type alias ActionConnectorV1ReadStateResponse
 	a := alias(t)
-	if a.Facts == nil {
-		a.Facts = map[string]ActionConnectorV1ReadStateResponseFactsValue{}
+	if a.State == nil {
+		a.State = map[string]ActionConnectorV1ReadStateResponseStateValue{}
 	}
-	if a.AppliedCorrections == nil {
-		a.AppliedCorrections = []ActionConnectorV1ReadStateResponseAppliedCorrectionsItem{}
+	if a.Corrections == nil {
+		a.Corrections = []ActionConnectorV1ReadStateResponseCorrectionsItem{}
 	}
 	return json.Marshal(a)
 }
 
-// ActionConnectorV1ReadStateResponseAppliedCorrectionsItem is generated from action-connector.v1.json#$defs/ReadStateResponse/properties/applied_corrections/items.
-type ActionConnectorV1ReadStateResponseAppliedCorrectionsItem struct {
+// ActionConnectorV1ReadStateResponseCorrectionsItem is generated from action-connector.v1.json#$defs/ReadStateResponse/properties/corrections/items.
+type ActionConnectorV1ReadStateResponseCorrectionsItem struct {
 	IdempotencyKey CommonV1IdempotencyKeyId `json:"idempotency_key"`
-	EffectRef      string                   `json:"effect_ref"`
+	Command        string                   `json:"command"`
+	AppliedAt      CommonV1Timestamp        `json:"applied_at"`
 }
 
-var ActionConnectorV1ReadStateResponseAppliedCorrectionsItemShape = objectShape{name: "ActionConnectorV1ReadStateResponseAppliedCorrectionsItem", props: map[string]bool{"idempotency_key": true, "effect_ref": true}, required: []string{"idempotency_key", "effect_ref"}, nonNull: map[string]bool{"idempotency_key": true, "effect_ref": true}, closed: true}
+var ActionConnectorV1ReadStateResponseCorrectionsItemShape = objectShape{name: "ActionConnectorV1ReadStateResponseCorrectionsItem", props: map[string]bool{"idempotency_key": true, "command": true, "applied_at": true}, required: []string{"idempotency_key", "command", "applied_at"}, nonNull: map[string]bool{"idempotency_key": true, "command": true, "applied_at": true}, closed: true}
 
-func (t *ActionConnectorV1ReadStateResponseAppliedCorrectionsItem) UnmarshalJSON(b []byte) error {
-	raw, err := ActionConnectorV1ReadStateResponseAppliedCorrectionsItemShape.check(b)
+func (t *ActionConnectorV1ReadStateResponseCorrectionsItem) UnmarshalJSON(b []byte) error {
+	raw, err := ActionConnectorV1ReadStateResponseCorrectionsItemShape.check(b)
 	if err != nil {
 		return err
 	}
-	type alias ActionConnectorV1ReadStateResponseAppliedCorrectionsItem
+	type alias ActionConnectorV1ReadStateResponseCorrectionsItem
 	var a alias
 	if err := json.Unmarshal(b, &a); err != nil {
-		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponseAppliedCorrectionsItem: %w", err)
+		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponseCorrectionsItem: %w", err)
 	}
 	_ = raw
-	*t = ActionConnectorV1ReadStateResponseAppliedCorrectionsItem(a)
+	*t = ActionConnectorV1ReadStateResponseCorrectionsItem(a)
 	return nil
 }
 
-// ActionConnectorV1ReadStateResponseFactsValue is generated from action-connector.v1.json#$defs/ReadStateResponse/properties/facts/additionalProperties.
-// One state fact: text, a whole number (money in integer minor units) or a flag; never a float.
-type ActionConnectorV1ReadStateResponseFactsValue json.RawMessage
+// ActionConnectorV1ReadStateResponseStateValue is generated from action-connector.v1.json#$defs/ReadStateResponse/properties/state/additionalProperties.
+type ActionConnectorV1ReadStateResponseStateValue json.RawMessage
 
-func (u ActionConnectorV1ReadStateResponseFactsValue) MarshalJSON() ([]byte, error) {
+func (u ActionConnectorV1ReadStateResponseStateValue) MarshalJSON() ([]byte, error) {
 	if len(u) == 0 {
 		return []byte("null"), nil
 	}
 	return []byte(u), nil
 }
 
-func (u *ActionConnectorV1ReadStateResponseFactsValue) UnmarshalJSON(b []byte) error {
+func (u *ActionConnectorV1ReadStateResponseStateValue) UnmarshalJSON(b []byte) error {
 	if isNull(b) {
-		return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponseFactsValue: null is not allowed")
+		*u = append((*u)[:0], b...)
+		return nil
 	}
 	var v0 string
 	if json.Unmarshal(b, &v0) == nil {
@@ -845,11 +947,11 @@ func (u *ActionConnectorV1ReadStateResponseFactsValue) UnmarshalJSON(b []byte) e
 		*u = append((*u)[:0], b...)
 		return nil
 	}
-	return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponseFactsValue: matches none of its alternatives")
+	return fmt.Errorf("contracts: ActionConnectorV1ReadStateResponseStateValue: matches none of its alternatives")
 }
 
 // ActionConnectorV1 is generated from action-connector.v1.json.
-// CON-11, PERD v1.32 section 39.5, REQ-CAP-007 (SoT v1.13 INV-33, INV-34, INV-37, INV-38): the one contract through which a governed write is reached, whatever the route (native, declarative mapping, coded adapter). Fou...
+// CON-11, REQ-CAP-007; INV-33, INV-34, INV-37, INV-38; PERD §39.5 (A853). The one contract every governed write goes through, whatever the route (native, declarative mapping, coded adapter): `read_state`, `find_effect`,...
 type ActionConnectorV1 json.RawMessage
 
 func (u ActionConnectorV1) MarshalJSON() ([]byte, error) {

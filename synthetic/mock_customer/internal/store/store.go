@@ -28,17 +28,24 @@ var epoch = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
 // Effect is what the target holds after a command (contract: Effect).
 type Effect struct {
-	EffectRef      string `json:"effect_ref"`
-	Command        string `json:"command"`
-	IdempotencyKey string `json:"idempotency_key"`
+	EffectRef string `json:"effect_ref"`
+	Command   string `json:"command"`
+	AppliedAt string `json:"applied_at"`
+}
+
+// Correction is one applied command on a subject, as read_state lists it (contract: ReadStateResponse.corrections).
+type Correction struct {
+	IdempotencyKey string
+	Command        string
+	AppliedAt      string
 }
 
 // State is the read_state result.
 type State struct {
-	Facts              map[string]any
-	VersionToken       string
-	AppliedCorrections []Effect
-	AsOf               string
+	Facts        map[string]any
+	VersionToken string
+	Corrections  []Correction
+	AsOf         string
 }
 
 // ApplyRequest is the apply request, typed from the contract.
@@ -52,10 +59,11 @@ type ApplyRequest struct {
 
 // ApplyResult is the apply result; the members used depend on Result.
 type ApplyResult struct {
-	Result   string
-	Effect   *Effect
-	Existing *Effect
-	Code     string
+	Result         string
+	Effect         *Effect
+	Existing       *Effect
+	Code           string
+	CurrentVersion string // set for VERSION_CONFLICT
 }
 
 // FindResult is the find_effect result.
@@ -169,18 +177,18 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	if err != nil {
 		return State{}, false, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT effect_ref, command, idempotency_key FROM effects WHERE subject = $1 ORDER BY seq`, subject)
+	rows, err := s.pool.Query(ctx, `SELECT idempotency_key, command, applied_at FROM effects WHERE subject = $1 ORDER BY seq`, subject)
 	if err != nil {
 		return State{}, false, err
 	}
 	defer rows.Close()
-	corr := []Effect{}
+	corr := []Correction{}
 	for rows.Next() {
-		var e Effect
-		if err := rows.Scan(&e.EffectRef, &e.Command, &e.IdempotencyKey); err != nil {
+		var c Correction
+		if err := rows.Scan(&c.IdempotencyKey, &c.Command, &c.AppliedAt); err != nil {
 			return State{}, false, err
 		}
-		corr = append(corr, e)
+		corr = append(corr, c)
 	}
 	if err := rows.Err(); err != nil {
 		return State{}, false, err
@@ -189,14 +197,14 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	if err != nil {
 		return State{}, false, err
 	}
-	return State{Facts: facts, VersionToken: token(version), AppliedCorrections: corr, AsOf: asOf}, true, nil
+	return State{Facts: facts, VersionToken: token(version), Corrections: corr, AsOf: asOf}, true, nil
 }
 
 // FindEffect answers from this service's own table in one read. The service is synchronous and read-your-writes, so an
 // unknown key is absent authoritatively: nothing is in flight (INV-37). It never answers NOT_YET_KNOWN.
 func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) {
 	var e Effect
-	err := s.pool.QueryRow(ctx, `SELECT effect_ref, command, idempotency_key FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.IdempotencyKey)
+	err := s.pool.QueryRow(ctx, `SELECT effect_ref, command, applied_at FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt)
 	if err == nil {
 		return FindResult{Result: "FOUND", Effect: &e}, nil
 	}
@@ -237,7 +245,7 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	h := hashOf(r)
 	var prior Effect
 	var priorHash string
-	err = tx.QueryRow(ctx, `SELECT effect_ref, command, idempotency_key, payload_hash FROM effects WHERE idempotency_key = $1`, r.IdempotencyKey).Scan(&prior.EffectRef, &prior.Command, &prior.IdempotencyKey, &priorHash)
+	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at, payload_hash FROM effects WHERE idempotency_key = $1`, r.IdempotencyKey).Scan(&prior.EffectRef, &prior.Command, &prior.AppliedAt, &priorHash)
 	if err == nil {
 		if priorHash == h {
 			return ApplyResult{Result: "DUPLICATE", Existing: &prior}, nil
@@ -269,7 +277,7 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 		return refused("REMEDY_SLOT_TAKEN"), nil
 	}
 	if r.ExpectedVersion != token(version) {
-		return ApplyResult{Result: "VERSION_CONFLICT"}, nil
+		return ApplyResult{Result: "VERSION_CONFLICT", CurrentVersion: token(version)}, nil
 	}
 	facts, err := loadFacts(raw)
 	if err != nil {
@@ -293,9 +301,13 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	if err := tx.QueryRow(ctx, `SELECT nextval('effect_ref_seq')`).Scan(&n); err != nil {
 		return ApplyResult{}, err
 	}
-	e := Effect{EffectRef: fmt.Sprintf("SYNTHETIC-effect-%06d", n), Command: r.Command, IdempotencyKey: r.IdempotencyKey}
-	if _, err := tx.Exec(ctx, `INSERT INTO effects (idempotency_key, payload_hash, command, subject, slot_key, effect_ref) VALUES ($1,$2,$3,$4,$5,$6)`,
-		e.IdempotencyKey, h, e.Command, subject, r.SlotKey, e.EffectRef); err != nil {
+	appliedAt, err := tick(ctx, tx)
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	e := Effect{EffectRef: fmt.Sprintf("SYNTHETIC-effect-%06d", n), Command: r.Command, AppliedAt: appliedAt}
+	if _, err := tx.Exec(ctx, `INSERT INTO effects (idempotency_key, payload_hash, command, subject, slot_key, effect_ref, applied_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+		r.IdempotencyKey, h, e.Command, subject, r.SlotKey, e.EffectRef, appliedAt); err != nil {
 		if isUnique(err) {
 			return refused("REMEDY_SLOT_TAKEN"), nil
 		}

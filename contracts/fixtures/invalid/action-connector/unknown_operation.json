@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "operation": "delete",
-  "direction": "REQUEST",
-  "subject_ref": "fin.transaction:TX88213"
+  "operation": "rollback",
+  "kind": "request",
+  "tenant_id": "ten_aa"
 }

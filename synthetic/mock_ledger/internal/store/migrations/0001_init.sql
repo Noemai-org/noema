@@ -16,6 +16,7 @@ CREATE TABLE effects (
   subject         text NOT NULL REFERENCES records (record_id),
   slot_key        text NOT NULL,
   effect_ref      text NOT NULL,
+  applied_at      text NOT NULL, -- the SYNTHETIC clock's reading when the effect was applied (contract: Effect.applied_at)
   seq             bigint GENERATED ALWAYS AS IDENTITY,
   created_at      timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT effects_slot_key_uq UNIQUE (slot_key),

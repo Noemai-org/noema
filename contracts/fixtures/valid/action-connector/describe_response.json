@@ -1,35 +1,40 @@
 {
   "schema_version": "1.0",
   "operation": "describe",
-  "direction": "RESPONSE",
+  "kind": "response",
   "commands": [
-    "fin.cap.reverse_failed_debit"
+    {
+      "command": "fin.cap.reverse_failed_debit",
+      "atomic": true,
+      "dedup_scope": "PER_ORIGINAL",
+      "dedup_window_seconds": 86400,
+      "per_original_rule": "UNIQUE_KEY"
+    }
   ],
-  "atomic": true,
-  "deduplication": {
-    "scope": "idempotency key within the tenant",
-    "window_seconds": 172800
+  "in_flight_horizon_seconds": 30,
+  "consistency": {
+    "read_your_writes": true,
+    "lag_bound_seconds": null
   },
-  "in_flight_horizon_seconds": 900,
-  "status_read": {
-    "consistency": "READ_YOUR_WRITES"
-  },
-  "uniqueness_rule": "one reversal per original debit, enforced by a conditional write",
   "other_writers": [
     {
-      "writer": "SYNTHETIC batch settlement job",
-      "fence": "it takes the same record lock"
+      "name": "branch_ops",
+      "fenced": true,
+      "fence_method": "row version"
     }
   ],
   "finality": [
     {
-      "state": "REVERSED",
-      "final": true
+      "state": "SETTLED",
+      "finality": "IRREVOCABLE"
     },
     {
       "state": "PENDING",
-      "final": false
+      "finality": "UNKNOWN"
     }
   ],
-  "time_semantics": "every timestamp is UTC from the target's own clock"
+  "time_semantics": {
+    "zone": "Africa/Lagos",
+    "clock": "SYNTHETIC"
+  }
 }

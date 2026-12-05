@@ -4,100 +4,123 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, Literal, TypeAlias, Union
+from typing import Annotated, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1ResourceRef, CommonV1Timestamp
+from .common_v1 import CommonV1IdempotencyKeyId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
 
 # ActionConnectorV1ApplyRequestParamsValue: one of several shapes. Source: action-connector.v1.json#$defs/ApplyRequest/properties/params/additionalProperties
-ActionConnectorV1ApplyRequestParamsValue: TypeAlias = Union[Annotated[str, StringConstraints(max_length=256)], Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)], bool]
+ActionConnectorV1ApplyRequestParamsValue: TypeAlias = Union[str, int, bool, None]
 
 
 class ActionConnectorV1ApplyResponseOption3(ContractModel):
     """ActionConnectorV1ApplyResponseOption3 Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/2"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['VERSION_CONFLICT']
+    current_version: Annotated[str, StringConstraints(min_length=1, max_length=256)]
 
 
 class ActionConnectorV1ApplyResponseOption4(ContractModel):
     """ActionConnectorV1ApplyResponseOption4 Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/3"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['REFUSED']
-    code: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{2,63}\\Z')]
+    code: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{1,63}\\Z')]
 
 
 class ActionConnectorV1ApplyResponseOption5TransportClass(StrEnum):
     """ActionConnectorV1ApplyResponseOption5TransportClass Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/4/properties/transport_class"""
 
     TIMEOUT = 'TIMEOUT'
+    CONNECTION_RESET = 'CONNECTION_RESET'
     SERVER_ERROR = 'SERVER_ERROR'
-    SILENCE = 'SILENCE'
+    UNPARSEABLE = 'UNPARSEABLE'
 
 
 class ActionConnectorV1DescribeRequest(ContractModel):
-    """ActionConnectorV1DescribeRequest Source: action-connector.v1.json#$defs/DescribeRequest"""
+    """Ask the connector what it guarantees. Source: action-connector.v1.json#$defs/DescribeRequest"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['describe']
-    direction: Literal['REQUEST']
+    kind: Literal['request']
 
 
-class ActionConnectorV1DescribeResponseDeduplication(ContractModel):
-    """ActionConnectorV1DescribeResponseDeduplication Source: action-connector.v1.json#$defs/DescribeResponse/properties/deduplication"""
+class ActionConnectorV1DescribeResponseCommandsItemDedupScope(StrEnum):
+    """ActionConnectorV1DescribeResponseCommandsItemDedupScope Source: action-connector.v1.json#$defs/DescribeResponse/properties/commands/items/properties/dedup_scope"""
+
+    PER_ORIGINAL = 'PER_ORIGINAL'
+    PER_SUBJECT = 'PER_SUBJECT'
+    PER_TENANT = 'PER_TENANT'
+    GLOBAL = 'GLOBAL'
+    NONE = 'NONE'
+
+
+class ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule(StrEnum):
+    """How the system refuses a second correction of one original. Source: action-connector.v1.json#$defs/DescribeResponse/properties/commands/items/properties/per_original_rule"""
+
+    UNIQUE_KEY = 'UNIQUE_KEY'
+    CONDITIONAL_WRITE = 'CONDITIONAL_WRITE'
+    NONE = 'NONE'
+
+
+class ActionConnectorV1DescribeResponseConsistency(ContractModel):
+    """ActionConnectorV1DescribeResponseConsistency Source: action-connector.v1.json#$defs/DescribeResponse/properties/consistency"""
 
     model_config = ConfigDict(extra="forbid")
-    scope: Annotated[str, StringConstraints(min_length=1, max_length=200)]
-    window_seconds: Annotated[int, Field(ge=1, le=9007199254740991)]
+    read_your_writes: bool
+    lag_bound_seconds: Annotated[int, Field(ge=0, le=31536000)] | None
 
 
-class ActionConnectorV1DescribeResponseFinalityItem(ContractModel):
-    """ActionConnectorV1DescribeResponseFinalityItem Source: action-connector.v1.json#$defs/DescribeResponse/properties/finality/items"""
+class ActionConnectorV1DescribeResponseFinalityItemFinality(StrEnum):
+    """ActionConnectorV1DescribeResponseFinalityItemFinality Source: action-connector.v1.json#$defs/DescribeResponse/properties/finality/items/properties/finality"""
 
-    model_config = ConfigDict(extra="forbid")
-    state: Annotated[str, StringConstraints(min_length=1, max_length=64)]
-    final: bool
+    IRREVOCABLE = 'IRREVOCABLE'
+    REVOCABLE = 'REVOCABLE'
+    UNKNOWN = 'UNKNOWN'
 
 
 class ActionConnectorV1DescribeResponseOtherWritersItem(ContractModel):
     """ActionConnectorV1DescribeResponseOtherWritersItem Source: action-connector.v1.json#$defs/DescribeResponse/properties/other_writers/items"""
 
     model_config = ConfigDict(extra="forbid")
-    writer: Annotated[str, StringConstraints(min_length=1, max_length=200)]
-    fence: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+    name: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{0,63}\\Z')]
+    fenced: bool
+    fence_method: Annotated[str, StringConstraints(max_length=200)] | None
 
 
-class ActionConnectorV1DescribeResponseStatusReadConsistency(StrEnum):
-    """ActionConnectorV1DescribeResponseStatusReadConsistency Source: action-connector.v1.json#$defs/DescribeResponse/properties/status_read/properties/consistency"""
+class ActionConnectorV1DescribeResponseTimeSemanticsClock(StrEnum):
+    """ActionConnectorV1DescribeResponseTimeSemanticsClock Source: action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics/properties/clock"""
 
-    READ_YOUR_WRITES = 'READ_YOUR_WRITES'
-    EVENTUAL = 'EVENTUAL'
+    SYSTEM_UTC = 'SYSTEM_UTC'
+    SYSTEM_LOCAL = 'SYSTEM_LOCAL'
+    SYNTHETIC = 'SYNTHETIC'
 
 
 class ActionConnectorV1Effect(ContractModel):
-    """An effect the target holds: what it is, which command made it and under which idempotency key. Source: action-connector.v1.json#$defs/Effect"""
+    """One effect the enterprise system holds: the command that made it, the system's own reference and when. Source: action-connector.v1.json#$defs/Effect"""
 
     model_config = ConfigDict(extra="forbid")
-    effect_ref: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-    command: CommonV1PackId
-    idempotency_key: CommonV1IdempotencyKeyId
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    effect_ref: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_.:-]{1,128}\\Z')]
+    applied_at: CommonV1Timestamp
 
 
 class ActionConnectorV1FindEffectRequest(ContractModel):
-    """ActionConnectorV1FindEffectRequest Source: action-connector.v1.json#$defs/FindEffectRequest"""
+    """Ask whether the effect of one idempotency key exists. Source: action-connector.v1.json#$defs/FindEffectRequest"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['find_effect']
-    direction: Literal['REQUEST']
+    kind: Literal['request']
+    tenant_id: CommonV1TenantId
     idempotency_key: CommonV1IdempotencyKeyId
 
 
@@ -105,9 +128,9 @@ class ActionConnectorV1FindEffectResponseOption1(ContractModel):
     """ActionConnectorV1FindEffectResponseOption1 Source: action-connector.v1.json#$defs/FindEffectResponse/oneOf/0"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['find_effect']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['FOUND']
     effect: ActionConnectorV1Effect
 
@@ -116,9 +139,9 @@ class ActionConnectorV1FindEffectResponseOption2(ContractModel):
     """ActionConnectorV1FindEffectResponseOption2 Source: action-connector.v1.json#$defs/FindEffectResponse/oneOf/1"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['find_effect']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['ABSENT_AUTHORITATIVE']
     as_of: CommonV1Timestamp
 
@@ -127,55 +150,58 @@ class ActionConnectorV1FindEffectResponseOption3(ContractModel):
     """ActionConnectorV1FindEffectResponseOption3 Source: action-connector.v1.json#$defs/FindEffectResponse/oneOf/2"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['find_effect']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['NOT_YET_KNOWN']
 
 
 class ActionConnectorV1ReadStateRequest(ContractModel):
-    """ActionConnectorV1ReadStateRequest Source: action-connector.v1.json#$defs/ReadStateRequest"""
+    """Read the state of one subject. Source: action-connector.v1.json#$defs/ReadStateRequest"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['read_state']
-    direction: Literal['REQUEST']
+    kind: Literal['request']
+    tenant_id: CommonV1TenantId
     subject_ref: CommonV1ResourceRef
 
 
-class ActionConnectorV1ReadStateResponseAppliedCorrectionsItem(ContractModel):
-    """ActionConnectorV1ReadStateResponseAppliedCorrectionsItem Source: action-connector.v1.json#$defs/ReadStateResponse/properties/applied_corrections/items"""
+class ActionConnectorV1ReadStateResponseCorrectionsItem(ContractModel):
+    """ActionConnectorV1ReadStateResponseCorrectionsItem Source: action-connector.v1.json#$defs/ReadStateResponse/properties/corrections/items"""
 
     model_config = ConfigDict(extra="forbid")
     idempotency_key: CommonV1IdempotencyKeyId
-    effect_ref: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    applied_at: CommonV1Timestamp
 
 
-# ActionConnectorV1ReadStateResponseFactsValue: one of several shapes. Source: action-connector.v1.json#$defs/ReadStateResponse/properties/facts/additionalProperties
-ActionConnectorV1ReadStateResponseFactsValue: TypeAlias = Union[Annotated[str, StringConstraints(max_length=256)], Annotated[int, Field(ge=-9007199254740991, le=9007199254740991)], bool]
+# ActionConnectorV1ReadStateResponseStateValue: one of several shapes. Source: action-connector.v1.json#$defs/ReadStateResponse/properties/state/additionalProperties
+ActionConnectorV1ReadStateResponseStateValue: TypeAlias = Union[str, int, bool, None]
 
 
 class ActionConnectorV1ApplyRequest(ContractModel):
-    """ActionConnectorV1ApplyRequest Source: action-connector.v1.json#$defs/ApplyRequest"""
+    """One governed write. Source: action-connector.v1.json#$defs/ApplyRequest"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['REQUEST']
-    command: CommonV1PackId
-    params: dict[str, ActionConnectorV1ApplyRequestParamsValue]
+    kind: Literal['request']
+    tenant_id: CommonV1TenantId
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
     idempotency_key: CommonV1IdempotencyKeyId
-    expected_version: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-    slot_key: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    expected_version: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    slot_key: Annotated[str, StringConstraints(pattern='\\A[A-Za-z0-9_.:|-]{1,200}\\Z')]
+    params: dict[str, ActionConnectorV1ApplyRequestParamsValue | None]
 
 
 class ActionConnectorV1ApplyResponseOption1(ContractModel):
     """ActionConnectorV1ApplyResponseOption1 Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/0"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['APPLIED']
     effect: ActionConnectorV1Effect
 
@@ -184,9 +210,9 @@ class ActionConnectorV1ApplyResponseOption2(ContractModel):
     """ActionConnectorV1ApplyResponseOption2 Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/1"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['RESPONSE']
+    kind: Literal['response']
     result: Literal['DUPLICATE']
     existing: ActionConnectorV1Effect
 
@@ -195,20 +221,38 @@ class ActionConnectorV1ApplyResponseOption5(ContractModel):
     """ActionConnectorV1ApplyResponseOption5 Source: action-connector.v1.json#$defs/ApplyResponse/oneOf/4"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['apply']
-    direction: Literal['RESPONSE']
-    result: Literal['UNKNOWN_OUTCOME']
+    kind: Literal['response']
+    result: Literal['TRANSPORT_UNKNOWN']
     transport_class: ActionConnectorV1ApplyResponseOption5TransportClass
 
 
-class ActionConnectorV1DescribeResponseStatusRead(ContractModel):
-    """The consistency of the status read. Source: action-connector.v1.json#$defs/DescribeResponse/properties/status_read"""
+class ActionConnectorV1DescribeResponseCommandsItem(ContractModel):
+    """ActionConnectorV1DescribeResponseCommandsItem Source: action-connector.v1.json#$defs/DescribeResponse/properties/commands/items"""
 
     model_config = ConfigDict(extra="forbid")
-    consistency: ActionConnectorV1DescribeResponseStatusReadConsistency
-    lag_bound_seconds: Annotated[int, Field(ge=1, le=9007199254740991)] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['lag_bound_seconds'])
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    atomic: bool
+    dedup_scope: ActionConnectorV1DescribeResponseCommandsItemDedupScope
+    dedup_window_seconds: Annotated[int, Field(ge=0, le=31536000)]
+    per_original_rule: ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule
+
+
+class ActionConnectorV1DescribeResponseFinalityItem(ContractModel):
+    """ActionConnectorV1DescribeResponseFinalityItem Source: action-connector.v1.json#$defs/DescribeResponse/properties/finality/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    state: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{1,63}\\Z')]
+    finality: ActionConnectorV1DescribeResponseFinalityItemFinality
+
+
+class ActionConnectorV1DescribeResponseTimeSemantics(ContractModel):
+    """ActionConnectorV1DescribeResponseTimeSemantics Source: action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics"""
+
+    model_config = ConfigDict(extra="forbid")
+    zone: Annotated[str, StringConstraints(pattern='\\A[A-Za-z_]+(/[A-Za-z0-9_+-]+)*\\Z')]
+    clock: ActionConnectorV1DescribeResponseTimeSemanticsClock
 
 
 # ActionConnectorV1FindEffectResponse: one of several shapes. Source: action-connector.v1.json#$defs/FindEffectResponse
@@ -216,16 +260,16 @@ ActionConnectorV1FindEffectResponse: TypeAlias = Union[ActionConnectorV1FindEffe
 
 
 class ActionConnectorV1ReadStateResponse(ContractModel):
-    """ActionConnectorV1ReadStateResponse Source: action-connector.v1.json#$defs/ReadStateResponse"""
+    """State facts, a version token, the corrections already applied with their keys, and as_of. Source: action-connector.v1.json#$defs/ReadStateResponse"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['read_state']
-    direction: Literal['RESPONSE']
-    facts: dict[str, ActionConnectorV1ReadStateResponseFactsValue]
-    version_token: Annotated[str, StringConstraints(min_length=1, max_length=128)]
-    applied_corrections: list[ActionConnectorV1ReadStateResponseAppliedCorrectionsItem]
+    kind: Literal['response']
     as_of: CommonV1Timestamp
+    version_token: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    state: dict[str, ActionConnectorV1ReadStateResponseStateValue | None]
+    corrections: Annotated[list[ActionConnectorV1ReadStateResponseCorrectionsItem], Field(max_length=64)]
 
 
 # ActionConnectorV1ApplyResponse: one of several shapes. Source: action-connector.v1.json#$defs/ApplyResponse
@@ -233,21 +277,18 @@ ActionConnectorV1ApplyResponse: TypeAlias = Union[ActionConnectorV1ApplyResponse
 
 
 class ActionConnectorV1DescribeResponse(ContractModel):
-    """What the connector declares about itself. It is evidence for the qualification, never trusted on its own (AGENTS section 14); every guarantee the qualification reads is stated. The contract fixes no value: horizons, w... Source: action-connector.v1.json#$defs/DescribeResponse"""
+    """The connector's guarantees, as it states them. Source: action-connector.v1.json#$defs/DescribeResponse"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: Annotated[str, StringConstraints(pattern='\\A1\\.[0-9]+\\Z')]
+    schema_version: CommonV1SchemaVersion
     operation: Literal['describe']
-    direction: Literal['RESPONSE']
-    commands: Annotated[list[CommonV1PackId], Field(min_length=1)]
-    atomic: bool
-    deduplication: ActionConnectorV1DescribeResponseDeduplication
-    in_flight_horizon_seconds: Annotated[int, Field(ge=1, le=9007199254740991)]
-    status_read: ActionConnectorV1DescribeResponseStatusRead
-    uniqueness_rule: Annotated[str, StringConstraints(min_length=1, max_length=400)]
-    other_writers: list[ActionConnectorV1DescribeResponseOtherWritersItem]
-    finality: Annotated[list[ActionConnectorV1DescribeResponseFinalityItem], Field(min_length=1)]
-    time_semantics: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+    kind: Literal['response']
+    commands: Annotated[list[ActionConnectorV1DescribeResponseCommandsItem], Field(min_length=1, max_length=32)]
+    in_flight_horizon_seconds: Annotated[int, Field(ge=0, le=31536000)]
+    consistency: ActionConnectorV1DescribeResponseConsistency
+    other_writers: Annotated[list[ActionConnectorV1DescribeResponseOtherWritersItem], Field(max_length=16)]
+    finality: Annotated[list[ActionConnectorV1DescribeResponseFinalityItem], Field(max_length=32)]
+    time_semantics: ActionConnectorV1DescribeResponseTimeSemantics
 
 
 # ActionConnectorV1: one of several shapes. Source: action-connector.v1.json
@@ -262,10 +303,11 @@ ActionConnectorV1ApplyResponseOption4.model_rebuild()
 ActionConnectorV1ApplyResponseOption5.model_rebuild()
 ActionConnectorV1DescribeRequest.model_rebuild()
 ActionConnectorV1DescribeResponse.model_rebuild()
-ActionConnectorV1DescribeResponseDeduplication.model_rebuild()
+ActionConnectorV1DescribeResponseCommandsItem.model_rebuild()
+ActionConnectorV1DescribeResponseConsistency.model_rebuild()
 ActionConnectorV1DescribeResponseFinalityItem.model_rebuild()
 ActionConnectorV1DescribeResponseOtherWritersItem.model_rebuild()
-ActionConnectorV1DescribeResponseStatusRead.model_rebuild()
+ActionConnectorV1DescribeResponseTimeSemantics.model_rebuild()
 ActionConnectorV1Effect.model_rebuild()
 ActionConnectorV1FindEffectRequest.model_rebuild()
 ActionConnectorV1FindEffectResponseOption1.model_rebuild()
@@ -273,4 +315,4 @@ ActionConnectorV1FindEffectResponseOption2.model_rebuild()
 ActionConnectorV1FindEffectResponseOption3.model_rebuild()
 ActionConnectorV1ReadStateRequest.model_rebuild()
 ActionConnectorV1ReadStateResponse.model_rebuild()
-ActionConnectorV1ReadStateResponseAppliedCorrectionsItem.model_rebuild()
+ActionConnectorV1ReadStateResponseCorrectionsItem.model_rebuild()

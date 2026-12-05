@@ -1,19 +1,20 @@
 {
   "schema_version": "1.0",
   "operation": "read_state",
-  "direction": "RESPONSE",
-  "facts": {
+  "kind": "response",
+  "as_of": "2026-12-05T10:00:00Z",
+  "version_token": "v7",
+  "state": {
     "status": "FAILED",
     "amount_minor": 125000,
     "currency": "NGN",
     "reversed": false
   },
-  "version_token": "v7",
-  "applied_corrections": [
+  "corrections": [
     {
       "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "effect_ref": "SYNTHETIC-effect-0001"
+      "command": "fin.cap.reverse_failed_debit",
+      "applied_at": "2026-12-05T09:00:00Z"
     }
-  ],
-  "as_of": "2026-12-05T10:00:00Z"
+  ]
 }

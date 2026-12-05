@@ -1,5 +1,5 @@
 {
   "schema_version": "1.0",
   "operation": "describe",
-  "direction": "REQUEST"
+  "kind": "request"
 }

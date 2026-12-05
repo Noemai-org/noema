@@ -25,8 +25,10 @@ const (
 var (
 	versionRe = regexp.MustCompile(`^1\.[0-9]+$`)
 	keyRe     = regexp.MustCompile(`^idk_v1_[0-9a-f]{64}$`)
-	packIDRe  = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
-	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	commandRe = regexp.MustCompile(`^[a-z][a-z0-9_.]{1,63}$`)
+	tenantRe  = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
+	slotRe    = regexp.MustCompile(`^[A-Za-z0-9_.:|-]{1,200}$`)
+	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
 type handler struct {
@@ -70,8 +72,8 @@ func (h *handler) authorize(r *http.Request, want, other []byte) int {
 	return http.StatusUnauthorized
 }
 
-func envelope(op, direction string, extra map[string]any) map[string]any {
-	m := map[string]any{"schema_version": schemaVersion, "operation": op, "direction": direction}
+func envelope(op string, extra map[string]any) map[string]any {
+	m := map[string]any{"schema_version": schemaVersion, "operation": op, "kind": "response"}
 	for k, v := range extra {
 		m[k] = v
 	}
@@ -113,7 +115,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func effectJSON(e *store.Effect) map[string]any {
-	return map[string]any{"effect_ref": e.EffectRef, "command": e.Command, "idempotency_key": e.IdempotencyKey}
+	return map[string]any{"effect_ref": e.EffectRef, "command": e.Command, "applied_at": e.AppliedAt}
 }
 
 func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef string) {
@@ -131,11 +133,11 @@ func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef s
 		fail(w, 404, "no such subject")
 		return
 	}
-	corr := make([]map[string]any, 0, len(s.AppliedCorrections))
-	for _, c := range s.AppliedCorrections {
-		corr = append(corr, map[string]any{"idempotency_key": c.IdempotencyKey, "effect_ref": c.EffectRef})
+	corr := make([]map[string]any, 0, len(s.Corrections))
+	for _, c := range s.Corrections {
+		corr = append(corr, map[string]any{"idempotency_key": c.IdempotencyKey, "command": c.Command, "applied_at": c.AppliedAt})
 	}
-	reply(w, 200, envelope("read_state", "RESPONSE", map[string]any{"facts": s.Facts, "version_token": s.VersionToken, "applied_corrections": corr, "as_of": s.AsOf}))
+	reply(w, 200, envelope("read_state", map[string]any{"state": s.Facts, "version_token": s.VersionToken, "corrections": corr, "as_of": s.AsOf}))
 }
 
 func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string) {
@@ -155,14 +157,15 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 	if f.Result == "ABSENT_AUTHORITATIVE" {
 		extra["as_of"] = f.AsOf
 	}
-	reply(w, 200, envelope("find_effect", "RESPONSE", extra))
+	reply(w, 200, envelope("find_effect", extra))
 }
 
 // applyIn is the apply request with every member a pointer, so an absent member is told from an empty one.
 type applyIn struct {
 	SchemaVersion   *string        `json:"schema_version"`
 	Operation       *string        `json:"operation"`
-	Direction       *string        `json:"direction"`
+	Kind            *string        `json:"kind"`
+	TenantID        *string        `json:"tenant_id"`
 	Command         *string        `json:"command"`
 	Params          map[string]any `json:"params"`
 	IdempotencyKey  *string        `json:"idempotency_key"`
@@ -177,13 +180,13 @@ func decodeApply(body []byte) (store.ApplyRequest, bool) {
 	if dec.Decode(&in) != nil || dec.More() {
 		return store.ApplyRequest{}, false
 	}
-	if in.SchemaVersion == nil || !versionRe.MatchString(*in.SchemaVersion) || in.Operation == nil || *in.Operation != "apply" || in.Direction == nil || *in.Direction != "REQUEST" {
+	if in.SchemaVersion == nil || !versionRe.MatchString(*in.SchemaVersion) || in.Operation == nil || *in.Operation != "apply" || in.Kind == nil || *in.Kind != "request" || in.TenantID == nil || !tenantRe.MatchString(*in.TenantID) {
 		return store.ApplyRequest{}, false
 	}
-	if in.Command == nil || !packIDRe.MatchString(*in.Command) || in.Params == nil || in.IdempotencyKey == nil || !keyRe.MatchString(*in.IdempotencyKey) {
+	if in.Command == nil || !commandRe.MatchString(*in.Command) || in.Params == nil || len(in.Params) > 32 || in.IdempotencyKey == nil || !keyRe.MatchString(*in.IdempotencyKey) {
 		return store.ApplyRequest{}, false
 	}
-	if in.ExpectedVersion == nil || *in.ExpectedVersion == "" || len(*in.ExpectedVersion) > 128 || in.SlotKey == nil || *in.SlotKey == "" || len(*in.SlotKey) > 200 {
+	if in.ExpectedVersion == nil || *in.ExpectedVersion == "" || len(*in.ExpectedVersion) > 256 || in.SlotKey == nil || !slotRe.MatchString(*in.SlotKey) {
 		return store.ApplyRequest{}, false
 	}
 	for name, v := range in.Params {
@@ -227,23 +230,27 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		extra["existing"] = effectJSON(res.Existing)
 	case "REFUSED":
 		extra["code"] = res.Code
+	case "VERSION_CONFLICT":
+		extra["current_version"] = res.CurrentVersion
 	}
-	reply(w, 200, envelope("apply", "RESPONSE", extra))
+	reply(w, 200, envelope("apply", extra))
 }
 
-// describe is the target's own declaration, SYNTHETIC. The horizon and window are this target's, not Noema's (AGENT-16): the
-// qualification reads them and checks that the window exceeds the retry horizon.
+// describe is the target's own declaration, SYNTHETIC. The window and horizon are this target's, not Noema's (AGENT-16): the
+// qualification reads them and checks that the window exceeds the retry horizon. One effect per slot key is a unique constraint
+// (UNIQUE_KEY); an effect is never undone by any command (IRREVOCABLE).
 func describe() map[string]any {
-	return envelope("describe", "RESPONSE", map[string]any{
-		"commands":                  store.CommandIDs(),
-		"atomic":                    true,
-		"deduplication":             map[string]any{"scope": "idempotency key, across all records", "window_seconds": 172800},
+	commands := []map[string]any{}
+	for _, id := range store.CommandIDs() {
+		commands = append(commands, map[string]any{"command": id, "atomic": true, "dedup_scope": "GLOBAL", "dedup_window_seconds": 172800, "per_original_rule": "UNIQUE_KEY"})
+	}
+	return envelope("describe", map[string]any{
+		"commands":                  commands,
 		"in_flight_horizon_seconds": 1,
-		"status_read":               map[string]any{"consistency": "READ_YOUR_WRITES"},
-		"uniqueness_rule":           "one effect per slot key, a unique constraint of the database; a second key for the same slot is refused REMEDY_SLOT_TAKEN",
+		"consistency":               map[string]any{"read_your_writes": true, "lag_bound_seconds": nil},
 		"other_writers":             []any{},
-		"finality":                  []map[string]any{{"state": "APPLIED", "final": true}, {"state": "REVERSED", "final": true}},
-		"time_semantics":            "SYNTHETIC clock kept in the database; every timestamp is UTC and advances one second per reading",
+		"finality":                  []map[string]any{{"state": "APPLIED", "finality": "IRREVOCABLE"}},
+		"time_semantics":            map[string]any{"zone": "UTC", "clock": "SYNTHETIC"},
 	})
 }
 

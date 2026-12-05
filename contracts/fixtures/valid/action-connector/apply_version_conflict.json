@@ -1,6 +1,7 @@
 {
   "schema_version": "1.0",
   "operation": "apply",
-  "direction": "RESPONSE",
-  "result": "VERSION_CONFLICT"
+  "kind": "response",
+  "result": "VERSION_CONFLICT",
+  "current_version": "v8"
 }
