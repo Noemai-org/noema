@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/action-connector.v1.json",
   "title": "Action Connector contract (v1)",
-  "description": "CON-11, REQ-CAP-007; INV-33, INV-34, INV-37, INV-38; PERD §39.5 (A853). The one contract every governed write goes through, whatever the route (native, declarative mapping, coded adapter): `read_state`, `find_effect`, `apply` and `describe`, as eight messages (a request and a response each). `find_effect` answers FOUND, ABSENT_AUTHORITATIVE or NOT_YET_KNOWN; only ABSENT_AUTHORITATIVE lets Execution retry or release a slot (INV-37), and a connector may answer it only when the in-flight horizon has passed since the last dispatch and the read is read-your-writes consistent or past its declared lag bound (the `describe` response carries those facts; the qualification record pins them). `apply` answers APPLIED, DUPLICATE, VERSION_CONFLICT, REFUSED or a transport class, which is an unknown outcome and never a success or a failure (INV-07). No message carries a credential: the write credential is file-mounted per command and never given to verification (INV-38). SYNTHETIC examples only.",
+  "description": "CON-11, REQ-CAP-007; INV-33, INV-34, INV-37, INV-38; PERD §39.5 (A853). The one contract every governed write goes through, whatever the route (native, declarative mapping, coded adapter): `read_state`, `find_effect`, `apply` and `describe`, as eight messages (a request and a response each). `find_effect` answers FOUND, ABSENT_AUTHORITATIVE or NOT_YET_KNOWN; only ABSENT_AUTHORITATIVE lets Execution retry or release a slot (INV-37), and a connector may answer it only when the in-flight horizon has passed since the last dispatch and the status read is READ_YOUR_WRITES or past its declared lag bound (the `describe` response carries those facts; the qualification record pins them). `apply` answers APPLIED, DUPLICATE, VERSION_CONFLICT, REFUSED or a transport class, which is an unknown outcome and never a success or a failure (INV-07). No message carries a credential: the write credential is file-mounted per command and never given to verification (INV-38). SYNTHETIC examples only.",
   "oneOf": [
     {
       "$ref": "#/$defs/ReadStateRequest"
@@ -475,7 +475,8 @@
                 "TIMEOUT",
                 "CONNECTION_RESET",
                 "SERVER_ERROR",
-                "UNPARSEABLE"
+                "UNPARSEABLE",
+            "SILENCE"
               ]
             }
           },
@@ -579,31 +580,49 @@
           "maximum": 31536000,
           "description": "How long after a dispatch an effect may still appear."
         },
-        "consistency": {
+        "status_read": {
           "type": "object",
           "additionalProperties": false,
+          "description": "How the status read behaves (A864): read-your-writes, or eventual with a declared lag bound.",
           "properties": {
-            "read_your_writes": {
-              "type": "boolean"
+            "consistency": {
+              "enum": [
+                "READ_YOUR_WRITES",
+                "EVENTUAL"
+              ]
             },
             "lag_bound_seconds": {
-              "oneOf": [
-                {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 31536000
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The status read's declared lag bound; null when none is declared."
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 31536000,
+              "description": "The declared lag bound: required when the read is EVENTUAL, absent when it is READ_YOUR_WRITES."
             }
           },
           "required": [
-            "read_your_writes",
-            "lag_bound_seconds"
-          ]
+            "consistency"
+          ],
+          "if": {
+            "properties": {
+              "consistency": {
+                "const": "EVENTUAL"
+              }
+            },
+            "required": [
+              "consistency"
+            ]
+          },
+          "then": {
+            "required": [
+              "lag_bound_seconds"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "lag_bound_seconds"
+              ]
+            }
+          }
         },
         "other_writers": {
           "type": "array",
@@ -693,7 +712,7 @@
         "kind",
         "commands",
         "in_flight_horizon_seconds",
-        "consistency",
+        "status_read",
         "other_writers",
         "finality",
         "time_semantics"
