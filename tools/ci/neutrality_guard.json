@@ -1,0 +1,9 @@
+{
+  "blocking_from": "2026-12-08",
+  "go_roots": ["services/core"],
+  "py_roots": ["services/model"],
+  "schema_roots": ["contracts/schemas"],
+  "sql_roots": ["services/core/migrations"],
+  "l3_layer": ["services/core/adapters"],
+  "l3_may_be_imported_from": ["services/core/cmd", "services/core/adapters"]
+}

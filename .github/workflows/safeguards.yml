@@ -137,6 +137,12 @@ jobs:
       - name: pr-base-guard reads the base live (A818)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pr_base_guard_workflow.py
+      - name: Neutrality guards' own tests (PCK-07)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_neutrality_guard.py
+      - name: Neutrality guards, report-only until the date in tools/ci/neutrality_guard.json (PCK-07, INV-14)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/neutrality_guard.py
       - name: Administrator credential absent from workflows (SEC-02)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_no_admin_in_workflows.py

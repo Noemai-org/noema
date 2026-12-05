@@ -34,6 +34,7 @@ class Vocabulary(unittest.TestCase):
         v = ng.vocabulary(tree({}))
         self.assertEqual(v.ids, {"zed.cap.rewind_widget", "zed.cap.hold_widget", "zed.cap.touch_widget", "zed.widgets.inspect"})
         self.assertEqual(v.pack_ids, {"zed"})
+        self.assertNotIn("zed.cap.schema_only", ng.vocabulary(tree({"packs/schemas/s.json": json.dumps({"x": "zed.cap.schema_only"}), "packs/tests/t.json": json.dumps({"x": "zed.cap.test_only"})})).ids)
         self.assertEqual(ng.vocabulary(tree({"packs/zed/pack.json": json.dumps({"pack_id": "yet", "capabilities": [{"capability_id": "yet.cap.go"}]})})).pack_ids, {"yet"})
 
 
@@ -56,11 +57,12 @@ class Guards(unittest.TestCase):
         schema = json.dumps({"type": "string", "enum": ["zed.cap.rewind_widget", "zed.cap.hold_widget"]})
         self.assertEqual(kinds(tree({"contracts/schemas/a.v1.json": schema})), ["domain_enum"])
         self.assertEqual(kinds(tree({"services/core/migrations/0001_x.sql": "ALTER TABLE t ADD CHECK (capability IN ('zed.cap.rewind_widget', 'zed.cap.hold_widget'));\n"})), ["domain_enum"])
+        self.assertEqual(kinds(tree({"services/core/migrations/0001_y.sql": "ALTER TABLE t ADD CHECK (capability IN ('zed.cap.rewind_widget', 'other'));\n"})), [])
 
     def test_comments_tests_generated_files_and_test_data_are_not_code(self) -> None:
         files = {"services/core/x/x.go": 'package x\n\n// the old name was "zed.cap.rewind_widget"\nfunc F() {}\n', "services/core/x/x_test.go": 'package x\n\nvar c = "zed.cap.rewind_widget"\n',
                  "services/core/x/testdata/t.go": 'package x\n\nvar c = "zed"\n', "services/core/x/y_gen.go": 'package x\n\nvar c = "zed"\n', "services/model/tests/test_m.py": 'PACK = "zed"\n', "services/model/test_n.py": 'PACK = "zed"\n',
-                 "services/model/m.py": '"""A docstring that says zed.cap.rewind_widget."""\n# zed\n'}
+                 "services/model/m.py": '"""zed.cap.rewind_widget"""\n\n\ndef f():\n    """zed"""\n\n\n# zed\n'}
         self.assertEqual(kinds(tree(files)), [])
 
     def test_the_connector_layer_is_imported_only_from_the_composition_and_itself(self) -> None:
