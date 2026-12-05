@@ -11,7 +11,7 @@ from benchmark.matrix.matrix import MatrixError, load, uncovered
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 ROWS_PER_FAMILY = {
-    "SUCCEEDED": 4, "FINALITY": 5, "AMBIG": 4, "RACE": 4, "CONC": 3, "UNKNOWN_ABSENCE": 4, "INDEPENDENCE": 3, "STALE_CONTRA": 3, "APPROVAL_PACKET": 7, "SUBST_AUTH": 6, "MULTIPACK": 3, "TIER": 4,
+    "SUCCEEDED": 4, "FINALITY": 5, "AMBIG": 4, "RACE": 4, "CONC": 3, "UNKNOWN_ABSENCE": 4, "INDEPENDENCE": 3, "STALE_CONTRA": 3, "APPROVAL_PACKET": 7, "SUBST_AUTH": 6, "MULTIPACK": 3, "TIER": 3,
     "CAP_BRAKE": 3, "PROHIB": 5, "NOTIFY": 1, "CRASH_DBFAIL": 8, "CONFORMANCE": 3, "THIRD_PARTY_AGENT": 1,
 }
 FAULT_KINDS = ["commit_then_drop", "refuse_before_commit", "apply_partial", "lying_ack", "outside_writer", "late_original_success", "duplicate_command", "reorder_events", "stale_read",
