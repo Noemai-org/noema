@@ -14,6 +14,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -39,6 +40,11 @@ def port():
         if number not in _taken:
             _taken.add(number)
             return number
+
+
+def with_database(url, db):
+    """The same server URL naming another database, with or without a query."""
+    return urlsplit(url)._replace(path=f"/{db}").geturl()
 
 
 def create_database(url, db):
@@ -88,7 +94,7 @@ class Conformance(unittest.TestCase):
             subprocess.run(["go", "build", "-o", str(exe), f"./cmd/{cmd}"], cwd=HERE / svc, check=True)
             db = f"{svc}_conf_{os.getpid()}"  # a server given by URL outlives a run
             create_database(url, db)
-            dsn = url.replace("/postgres?", f"/{db}?")
+            dsn = with_database(url, db)
             env_name = svc.upper()
             files = {"READ_CREDENTIAL_FILE": READ, "WRITE_CREDENTIAL_FILE": WRITE, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}
             env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")}
