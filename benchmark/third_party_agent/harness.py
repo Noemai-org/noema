@@ -271,4 +271,8 @@ def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, 
             continue
         human, agent = (json.loads((out / name / "results" / f"{case_id}.json").read_text(encoding="utf-8")) for name in ("human", "agent"))
         cases.append({"case_id": case_id, **compare(human, agent, arms["human"].correlations.get(case_id), arms["agent"].correlations.get(case_id))})
+    listed = {c["case_id"] for c in cases}
+    left_out = ({case_id for case_id, _ in suite.invalid} | (only or set())) - listed
+    cases += [{"case_id": case_id, "comparison": "NOT_COMPARED", "reason": "not run: not in the suite, or excluded for breaking its schema"}
+              for case_id in sorted(left_out) if only is None or case_id in only]
     return write_report(out, cases, declaration, None)
