@@ -31,3 +31,22 @@ test("UI-07: tier B and C are displayed as given without claiming an outcome", (
     assert.doesNotMatch(html, /Verified|Completed/u);
   }
 });
+test("UI-07: money is rendered exactly, including minor units", () => {
+  const p = structuredClone(packet);
+  p.value.total.amount_minor = 2000001;
+  p.value.derivation[0].part.amount_minor = Number.MAX_SAFE_INTEGER;
+  const html = render(p);
+  assert.ok(html.includes("NGN 20,000 and 1 kobo"));
+  assert.ok(html.includes("NGN 90,071,992,547,409 and 91 kobo"));
+  assert.deepEqual(scanVisibleText(html.replace(/<[^>]*>/gu, " ")), []);
+});
+test("UI-07: the customer entry cannot reach the operator packet module", async () => {
+  const { dirReader, reach } = await import("./support/module_graph.mjs");
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../build/js/", import.meta.url));
+  const customer = reach(dirReader(root), ["main.js", "overlay.js", "contract_types/customer.js"]);
+  assert.ok(!customer.reached.has("approval-packet.js"));
+  assert.ok(!customer.reached.has("contract_types/approval_packet_v1.js"));
+  assert.ok(!customer.reached.has("contract_types/operator.js"));
+  assert.deepEqual(customer.computed, []);
+});
