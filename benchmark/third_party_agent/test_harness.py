@@ -276,6 +276,32 @@ class SandboxTest(Base):
         self.assertEqual(1, len(self.starts(rig)), "only the human arm reached the core")
 
 
+class Sender:
+    """A webhook sender that only remembers what it was asked to deliver."""
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, str]] = []
+
+    def deliver(self, case_id: str, event: str) -> None:
+        self.asked.append((case_id, event))
+
+
+class WebhookTest(Base):
+    def test_each_arm_delivers_under_a_message_id_of_its_own(self) -> None:
+        sender = Sender()
+        lc = with_timeline(plain_case(), ["webhook:settlement_updated"])
+        real = suite()
+        with Rig(Script(fresh_correlation=True)) as rig:
+            rig.env.webhooks = sender
+            run_pair(rig.env, Suite(real.root, real.manifest, [lc], []), self.tmp / "out", load_declaration(self.declaration()), commit_sha=None, providers=[],
+                     suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
+        self.assertEqual(2, len(sender.asked))
+        self.assertEqual(2, len({case_id for case_id, _ in sender.asked}), "the agent arm repeated the human arm's message id")
+        for case_id, _ in sender.asked:
+            self.assertTrue(case_id.startswith(lc.case["case_id"]))
+            self.assertRegex(case_id, r"^[A-Za-z0-9_.-]+$")
+
+
 class SelectionTest(Base):
     def test_an_excluded_or_unknown_case_is_listed_as_not_compared(self) -> None:
         lc, real = plain_case(), suite()
