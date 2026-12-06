@@ -190,6 +190,17 @@ env-mock-customer-build:
 env-mock-conformance:
 	python3 -I synthetic/test_vellum_conformance.py
 
+# mock_record (ENV-25): real PostgreSQL; scripts/test.sh starts a throwaway server. The conformance test runs the binary against the contract schema.
+.PHONY: env-mock-record-test env-mock-record-build env-record-conformance
+env-mock-record-test:
+	cd synthetic/mock_record && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-record-build:
+	docker build -t noema-mock-record:dev synthetic/mock_record
+
+env-record-conformance:
+	python3 -I synthetic/test_record_conformance.py
+
 env-mock-switch-test:
 	cd synthetic/mock_switch && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
 

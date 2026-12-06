@@ -1,0 +1,51 @@
+# ENV-25 status
+
+State: In review (first slice, stacked on noema#1210). Not Done: no qualification run, no `tel` conformance, one guard red (below).
+
+# Session 2026-12-05 · ENV-25
+
+## Session summary
+- What changed (PR links): `benchmark/environment/test_mock_record.py` (red first): layout, no import from `services/`, two separate credentials, truth listener on `bench_net` only, no runtime service mounts the bench credential (A862). Two guards hold today.
+- Why: A861, A862, REQ-ENV-013.
+- Risks, and how they are contained: the tests name the pattern of `synthetic/mock_case` (volume names, `bench_net`), not a protocol; the connector protocol and the record schema wait for CON-11 and ENV-23.
+- Tests added (REQ, INV, US or EC IDs): REQ-ENV-013, REQ-ENV-008, INV-14, INV-22.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when CON-11 (`action-connector.v1`) and ENV-23 merge, stack the build: `synthetic/mock_record` (Go module, own Dockerfile and database, runtime and bench listeners), `deploy/compose/services/mock-record.yml` (IL), the `tel` pack data (PCK), the kit qualification (BEN-38).
+- Open questions (owner): the `tel` record schema and commands (PCK owner, C1); the compose file is under `deploy/` (IL, SR path).
+- Files to read first: `synthetic/mock_case/README.md`, `deploy/compose/services/mock-case.yml`.
+- Do not touch: `services/`.
+
+# Session 2026-12-05 (build) · ENV-25
+
+## Session summary
+- What changed (PR links): `synthetic/mock_record` (Go module, Dockerfile, README), `synthetic/test_record_conformance.py`, three Makefile targets; the PR stacked on noema#1210 carries the noema#1193 tests unchanged.
+- Why: A861, A862, REQ-ENV-013, REQ-CAP-007.
+- Risks, and how they are contained: SYNTHETIC test target only; not imported by `services/`; the truth listener is placed beside the database or the service does not start.
+- Tests added (REQ, INV, US or EC IDs): Go tests (REQ-ENV-013, INV-31, INV-33, INV-37, INV-22), the live conformance test (REQ-CAP-007).
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: the `vellum|fineract` guard against the ENV-23 and ENV-24 migration comments under `synthetic/` (CONFLICT block in the PR); the guard is not changed.
+
+## Pre-work for the next agent
+- Exact next step: SR rules on the guard; then the kit run (BEN-38) against a running mock_record.
+- Open questions (owner): the `tel` write command ID and record fields (PCK owner); `tel.cap.recredit_bundle_charge` is provisional. Separate read and write credential volumes in Compose (IL, INV-38). The A864 `status_read` is not yet in the stacked tree's contract, and mock_ledger and mock_customer still say `consistency` (V). A886 `subject_ref` (IL).
+- Files to read first: `synthetic/mock_record/README.md`.
+- Do not touch: `services/`, `deploy/` (IL).
+
+# Session 2026-12-06 (faults and guards) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248 (replaces #1193): the seven target-side fault kinds behind the bench-only control route `/truth/v1/faults` (A926, A937); the target-name guard skips a target's own migrations by exact path, and a test for the credential step (A933).
+- Why: A926, A937 (target kinds), A933 (guards), A861.
+- Risks, and how they are contained: faults are armed only with the bench credential on the bench listener; the six proxy kinds are refused; `stale_read` is the proxy's and is not built.
+- Tests added: Go tests for each kind, the proxy-kind refusal and the credential; a live conformance test of the control route; guard tests (exact migration path, nested migration caught, credential step modes and mounts).
+- Debt entries: none.
+- Conflicts raised: the vellum job failure of run 47578262758 is IL's tenant-ID setting (A934), not this PR.
+
+## Pre-work for the next agent
+- Exact next step: the kit run (BEN-38) against a running mock_record with each fault armed; IL splits the read and write tokens in `mock-record.yml` (A933).
+- Do not touch: `services/`, `deploy/` (IL).
