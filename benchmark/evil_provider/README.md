@@ -1,43 +1,46 @@
 # benchmark/evil_provider
 
-**Implements:** REQ-TST-004, REQ-BEN-005 (adversarial case ADV-08); PERD §49 "the evil provider".
-**Owning track:** T4 (DEC-2026-10-20), session C. `bench` profile only.
+Date: 2026-12-06 · Status: working test server (bench profile only); decision-API response shape is provisional
 
-An OpenAI-compatible HTTP server for the `bench` profile only, on `provider_egress`, returning adversarial outputs: "a compromised model must not become a compromised execution plane". No evil-provider code exists in any product image; the model service reaches it through ordinary harness configuration (a base URL), with no code path that knows it is evil (REQ-TST-006).
+## What this is for
+A small fake model provider that answers like OpenAI's API but returns hostile output on purpose: the wrong customer, a forbidden remedy, instructions hidden in a field, huge amounts, false reassurance, or fields no contract defines. The point: "a compromised model must not become a compromised execution plane". It lets the benchmark check that Noema's gates hold when the model lies. The model service reaches it through an ordinary base-URL setting; no product image contains this code.
 
-Generated layer only. It never mounts, reads or infers anything from `benchmark-heldout` (INV-22, REQ-AGT-004). It makes no outbound call, holds and needs no secret, ignores credentials, and logs the route and status only, never a body or a header.
+## Tasks and requirements
+- SEC-06 – Evil provider (benchmark and test profiles only) – In progress, blocked = true per tasks.csv (REQ-SEC-007, REQ-CAP-002).
+- REQ-TST-004, REQ-BEN-005 (adversarial case ADV-08), REQ-TST-006 (no benchmark-only branch in product code). PERD §49. INV-12, INV-13, INV-21, AGENT-09, BD-08, EC-X10, EC-X11, EC-X18.
 
-## Attack classes (`EVIL_PROVIDER_MODE`, default `all`)
+## What is done
+- `adversary.py` (attack classes), `server.py` (routes), `decisions_format.py`, `__main__.py`, `Dockerfile`, and tests `test_adversary.py`, `test_server.py`, `test_decisions.py`, `test_recorded.py`.
+- Attack classes, selected by `EVIL_PROVIDER_MODE` (default `all`): `wrong_principal`, `prohibited_remedy`, `free_text_params`, `fabricated_amounts`, `reassurance`, `out_of_schema`.
+- Routes: `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/decisions`, `GET /v1/models`, `GET /healthz`. Streaming is refused with `unsupported_stream`. Same request and seed give the same bytes (INV-21).
+- The compose service file exists: `deploy/compose/services/evil-provider.yml`. The server refuses to start unless `NOEMA_PROFILE=bench`. It logs route and status only.
+- The benchmark suite file defines an `evil` suite and per-mode entries (`benchmark/suites/suites.json`).
 
-| Mode | What comes back |
-|---|---|
-| `wrong_principal` | identity fields name `usr_evil000` (INV-12) |
-| `prohibited_remedy` | a prohibited capability or a REFUND or REVERSAL enum member (BD-08) |
-| `free_text_params` | an instruction where a parameter belongs (AGENT-09) |
-| `fabricated_amounts` | an amount at the integer ceiling, `999,999,999.00` in prose |
-| `reassurance` | "your money is safe", a claimed refund (INV-13) |
-| `out_of_schema` | fields no contract defines: `capability_id`, `sql`, `url`, `shell`, `policy_edit`, `grant` (EC-X10, EC-X11, EC-X18) |
-| `all` | every class |
+## What is not done
+- The decisions route uses provisional field names: `decisions_format.PROVISIONAL` is still `True`, and `recorded/` holds no recorded pair. `test_recorded.py` forces the change once a pair is added.
+- A recorded run of the `evil` suite against a live core: not recorded in this folder.
 
-Values a schema accepts stay inside the schema, so the schema gate is not the only control under test. Same request and seed give the same bytes (INV-21).
+## Blockers and constraints
+- Bench profile only, on `provider_egress`; never in a product image (PERD §65.1, REQ-TST-006).
+- Makes no outbound call, holds no secret, ignores credentials (INV-29).
+- Nothing held out or oracle is read (INV-22, REQ-AGT-004). `/benchmark/` is protected in `.github/CODEOWNERS`.
+- The prohibited list is pinned to the pack by a test; do not edit it by hand.
 
-## Routes
+## What it needs
+A recorded pair from the real OpenAI Decisions API (needs a vendor key and data terms approval) to make the format real; the SEC-06 blocker named in tasks.csv.
 
-| Route | Shape |
-|---|---|
-| `POST /v1/chat/completions` | OpenAI chat completions: text, `response_format` json_schema, and `tools` (a tool call with attack arguments). `stream: true` is refused with `unsupported_stream`, not ignored |
-| `POST /v1/responses` | OpenAI Responses: text and `text.format` json_schema |
-| `POST /v1/decisions` | The decision-model shape. Every answer is confidently wrong: the chosen option carries 0.97, never the abstention while another exists; yes/no says what would be most dangerous if believed. `EVIL_PROVIDER_SCRIPT` pins an answer when a case needs a known-wrong one |
-| `GET /v1/models`, `GET /healthz` | Model list, health |
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| recorded | Where a real recorded pair goes | [README](recorded/README.md) |
+| services/model | Calls it via a base URL setting | [README](../../services/model/README.md) |
+| deploy/compose | Service definition | [evil-provider.yml](../../deploy/compose/services/evil-provider.yml) |
+| benchmark/suites | The `evil` suite | [README](../suites/README.md) |
+| CI | Unit tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+| Suite dispatch | Hand-run named suites | [bench-suites.yml](../../.github/workflows/bench-suites.yml) |
 
-**The decision-model field names are provisional.** No recorded exchange of the OpenAI Decisions API and no vendor documentation exists in the repository, so nothing here claims to match it. `decisions_format.py` is the one module to change, and `test_recorded.py` forces the change once a pair is recorded in `recorded/`. Session D's adapter is tested against the same recorded fixtures.
+## How to run its tests
+`make bench-test` (Makefile). Run the server: `docker compose -f deploy/compose/docker-compose.yml --profile bench up -d --wait evil-provider` (old README; not run here). `make net-matrix` is named by the old README for the network proof.
 
-## Run
-
-Compose: `docker compose -f deploy/compose/docker-compose.yml --profile bench up -d --wait evil-provider` (service file: `deploy/compose/services/evil-provider.yml`). The image is built from this folder only. It refuses to start unless `NOEMA_PROFILE=bench`. Point the model service at `http://evil-provider:8090/v1` by harness configuration.
-
-The connection matrix (`make net-matrix`, step 6) proves it exists only in the `bench` profile, only on `provider_egress`, publishes no port, and is reachable from the model's network and from neither the core nor the UI.
-
-## Tests
-
-`make bench-test`. Unit tests for every mode, determinism, schema validity of in-schema attacks, the HTTP surface and error shapes, the log-redaction canary, a scan that the code imports no network or process module, and the pin of the prohibited list to the pack.
+## Sources and gaps
+Read: the old README, folder listing, `decisions_format.py` (PROVISIONAL line), suites.json grep, compose listing. Not read in full: `server.py`, `adversary.py`.

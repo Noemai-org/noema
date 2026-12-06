@@ -1,9 +1,38 @@
 # benchmark/model_cost
 
-Bench-only cost files for the model service (REQ-NFR-007). Added 8 Nov 2026 by the Architect's ruling A55 on noema#293: the writer lives in the benchmark tree and is handed to the service from outside; the service's runtime code reads no benchmark variable and holds no writer.
+Date: 2026-12-06 · Status: built; bench-only writer for model-call cost files
 
-- `cost_files.py`: `CostFileTelemetry` wraps a telemetry object and also writes each `MODEL_CALL_RECORDED` record to `<out>/cost/<correlation_id>-<NNN>.json`. Standard library only. Exact names (an id outside `[A-Za-z0-9_-]` is refused, not rewritten), 999 calls per id, files created exclusively, and nothing written through a symbolic link at `<out>` or `<out>/cost` (INV-22).
-- `model_app.py`: the entry point the bench compose override starts (`model_cost.model_app:app`). It needs `BENCH_OUT` and refuses to start without it. It imports the service's package, which the benchmark environment does not install, so `benchmark/pyproject.toml` has a mypy override ignoring the missing `noema_model` import; the service's tests load it.
-- `test_cost_files.py`: the writer's tests (unittest, run by `make bench-test`). The service-side tests are in `services/model/tests/test_main_telemetry.py`: the service ignores `BENCH_OUT`, its runtime package holds no writer, the entry point writes the call record, and the compose override mounts only benchmark output and this directory (read-only), never held-out custody.
+## What this is for
+The benchmark needs to know what each model call cost. The model service already reports a record for each call; this folder writes those records to files that the benchmark reads, without the service itself knowing about the benchmark. Per ruling A55 (noema#293, 8 Nov 2026), the writer lives here and is handed to the service from outside: the service's runtime code reads no benchmark variable and holds no writer.
 
-Run: `python -m unittest benchmark.model_cost.test_cost_files`.
+## Tasks and requirements
+- REQ-NFR-007 (cost). Ruling A55. INV-22 (nothing written through a symbolic link).
+- No task ID found in tasks.csv, status/ or the code for this folder. (The runner's `--cost-dir` flag in the Makefile uses it; BEN-03 is the runner row, Done per tasks.csv, but no file ties this folder to it.)
+
+## What is done
+- `cost_files.py`: `CostFileTelemetry` wraps a telemetry object and also writes each `MODEL_CALL_RECORDED` record to `<out>/cost/<correlation_id>-<NNN>.json`. Standard library only. An id outside `[A-Za-z0-9_-]` is refused, 999 calls per id, files created exclusively, and nothing is written through a symbolic link at `<out>` or `<out>/cost`.
+- `model_app.py`: the entry point the bench compose override starts (`model_cost.model_app:app`). It needs `BENCH_OUT` and refuses to start without it. It imports the model service's package, so `benchmark/pyproject.toml` has a mypy override for the missing `noema_model` import.
+- `test_cost_files.py`: the writer tests. Service-side tests are in `services/model/tests/test_main_telemetry.py`.
+
+## What is not done
+`model_app.py` itself is only exercised by the service-side tests (the benchmark environment does not install the service). No end-to-end cost report is recorded here.
+
+## Blockers and constraints
+The service ignores `BENCH_OUT` and holds no writer (A55). The compose override mounts only benchmark output and this directory, read-only, never held-out custody (INV-22). Standard library only (AGENT-14).
+
+## What it needs
+The model service installed (for `model_app.py`); the compose override that starts it.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| services/model | The service this wraps | [README](../../services/model/README.md) |
+| benchmark/runner | Reads cost files (`--cost-dir`) | [README](../runner/README.md) |
+| deploy/compose | Bench model override | [bench-model.yml](../../deploy/compose/bench-model.yml) |
+| CI | Bench model workflow | [bench-model-up.yml](../../.github/workflows/bench-model-up.yml) |
+
+## How to run its tests
+`python -m unittest benchmark.model_cost.test_cost_files` (old README); `make bench-test` also runs it.
+
+## Sources and gaps
+Read: the old README, folder listing, Makefile references. Not recorded: a task ID; whether `bench-model-up.yml` starts `model_app` (not read).

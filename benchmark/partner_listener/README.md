@@ -1,10 +1,34 @@
 # benchmark/partner_listener
 
-**Implements:** REQ-API-006, REQ-API-007.
-**Owning track:** none is named in the build prompt of DEC-2026-10-20; PERD §65.1 puts the reference partner listener in the `demo` profile.
+Date: 2026-12-06 · Status: empty placeholder; nothing built
 
-The reference partner listener.
+## What this is for
+This folder is reserved for the reference partner listener: a small receiver that stands in for a partner's endpoint to take callbacks (for example "outcome updated" messages) in the demo setup. Nothing calls it today.
 
-Generated layer only. It never mounts, reads or infers anything from `benchmark-heldout` (INV-22, REQ-AGT-004).
+## Tasks and requirements
+- REQ-API-006 and REQ-API-007 (the old README). No task ID in tasks.csv lists these two REQs by themselves; OUT-05 (outcome.updated callbacks) is the nearest row by topic – Backlog, blocked = true per tasks.csv – but no file ties it to this folder, so it is not claimed.
+- PERD §65.1 puts the reference partner listener in the `demo` profile.
 
-Created by T1 of DEC-2026-10-20. Empty: nothing is built here yet.
+## What is done
+Only this README. The folder contains no other file.
+
+## What is not done
+The listener itself. A comment in `deploy/compose/docker-compose.yml` says the demo profile's listener does not exist yet.
+
+## Blockers and constraints
+Nothing held out is read (INV-22). No owner track is named in the DEC-2026-10-20 build prompt. A new service needs an [OPEN] entry and approval (AGENT-14).
+
+## What it needs
+An owner and a task card; callback contracts from the core.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| deploy/compose | Names the demo profile | [docker-compose.yml](../../deploy/compose/docker-compose.yml) |
+| contracts | Callback event schemas | [contracts/schemas](../../contracts/schemas) |
+
+## How to run its tests
+No test command found.
+
+## Sources and gaps
+Read: the old README, `ls`, one grep of deploy/compose. Not recorded: an owner or task.

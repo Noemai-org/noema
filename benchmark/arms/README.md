@@ -1,9 +1,44 @@
 # benchmark/arms
 
-**Implements:** REQ-BEN-007 (competent, fair arms built after the core passes).
-**Owning track:** T4 (DEC-2026-10-20): this README and the arm-manifest schema only. **No arm is built here, and none may be built until Noema passes its own gates.**
+Date: 2026-12-06 · Status: container folder; four empty placeholder arms, none built
 
-Comparison arms A, B and D, and the A0 diagnostic floor (SoT §38.5, PERD §50). Generated layer only: nothing here mounts, reads or infers anything from `benchmark-heldout` (INV-22, REQ-AGT-004).
+## What this is for
+This folder will hold the comparison arms: other ways of doing the same job, so that Noema can be compared with them on the same cases and the same oracle (the hidden ground truth). Each subfolder is one arm. The arm builder (role ARM, outside the build) fills them in after Noema passes its own gates. Nothing in the benchmark calls anything here today.
+
+## Tasks and requirements
+- REQ-BEN-007 (competent, fair arms built after the core passes); SoT §38.5; PERD §50; INV-22.
+- BEN-20 – freeze the scenario pack and scoring rules, publish the arm brief – In progress (blocked = true) per tasks.csv.
+- ARM-01 (arm D), ARM-02 (arm A), ARM-03 (arm B), ARM-04 (arm A0), ARM-05 (independent review) – all Backlog, blocked = true per tasks.csv.
+- BEN-24 – comparison runs of arms A, B and D – Backlog, blocked = true per tasks.csv.
+
+## What is done
+Only the READMEs and the record format `contracts/schemas/arm-manifest.v1.json` (generated types in `services/core` and `services/model` come from it; `tools/codegen/test_codegen.py` names it). The contract files for one comparison turn (`arm-turn.v1.json`, `arm-turn-result.v1.json`) are drafted in `contracts/schemas` (status/ENV-X5-arm-turn.md); no code consumes them yet.
+
+## What is not done
+Every arm. The subfolders contain only a README (checked with `ls`). The model-service module for native tool calling (`noema_model.harness.arm_turn`) is not built (status/ENV-X5-arm-turn.md).
+
+## Blockers and constraints
+No arm is built or run before G3 passes (SoT §38.5). An agent session never builds an arm. Never reads the oracle or `benchmark-heldout` (INV-22, REQ-AGT-004). A new provider library needs an AGENT-14 entry. `/benchmark/` is owned in `.github/CODEOWNERS`.
+
+## What it needs
+G3 passed (GOV-12 is Backlog per tasks.csv), BEN-20 finished, the ARM builder, an independent reviewer (ARM-05), and the arm-turn contracts approved.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| [a_model_tools](a_model_tools/README.md) | Arm A | [README](a_model_tools/README.md) |
+| [b_agent_harness](b_agent_harness/README.md) | Arm B | [README](b_agent_harness/README.md) |
+| [d_rules](d_rules/README.md) | Arm D | [README](d_rules/README.md) |
+| [a0_naive_diag](a0_naive_diag/README.md) | Arm A0, diagnostic floor | [README](a0_naive_diag/README.md) |
+| benchmark/scoring | Scores arms from the same result files | [README](../scoring/README.md) |
+| arm-manifest contract | Record every arm carries | [arm-manifest.v1.json](../../contracts/schemas/arm-manifest.v1.json) |
+| CI | Benchmark unit tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+No test command found for this folder. `make bench-test` (Makefile) runs the whole benchmark package.
+
+## Sources and gaps
+Read: the old README, subfolder listings, tasks.csv, status/ENV-X5-arm-turn.md. Not recorded: dates for any arm build.
 
 ## Why nothing is built yet
 
