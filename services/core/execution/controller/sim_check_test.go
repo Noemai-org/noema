@@ -8,7 +8,7 @@ import (
 )
 
 func keyFor(k controller.KeyFields) string {
-	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: TenantID, PrincipalID: PrincipalID, TransactionID: k.TransactionID,
+	return crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: TenantID, PrincipalID: PrincipalID, SubjectRef: k.SubjectRef,
 		LogicalAction: k.LogicalAction, ReasonCode: k.ReasonCode, PolicyScope: k.PolicyScope, LogicalResolutionEpoch: k.LogicalResolutionEpoch})
 }
 
