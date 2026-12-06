@@ -18,6 +18,8 @@ Only the READMEs and the record format `contracts/schemas/arm-manifest.v1.json` 
 Every arm. The subfolders contain only a README (checked with `ls`). The model-service module for native tool calling (`noema_model.harness.arm_turn`) is not built (status/ENV-X5-arm-turn.md).
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 No arm is built or run before G3 passes (SoT §38.5). An agent session never builds an arm. Never reads the oracle or `benchmark-heldout` (INV-22, REQ-AGT-004). A new provider library needs an AGENT-14 entry. `/benchmark/` is owned in `.github/CODEOWNERS`.
 
 ## What it needs

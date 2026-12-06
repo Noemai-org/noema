@@ -20,6 +20,8 @@ Only this README. The record format for an arm exists as `contracts/schemas/arm-
 The arm itself: there is no code, config or prompt here. The folder holds nothing else (checked with `ls`).
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - No comparison arm may be built or run before G3 passes (SoT §38.5, AGENTS section 3); an agent session never builds an arm.
 - The arm gets the same fixtures, instructions, adapters, auth context, capabilities, model access and time budget as Noema, and no Noema-specific information (REQ-BEN-007).
 - Never mounts, reads or infers anything from `benchmark-heldout` or the oracle (INV-22, REQ-AGT-004).

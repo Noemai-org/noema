@@ -15,6 +15,8 @@ Nothing in this folder (only a README). The generator's fault-plan code and its 
 No file of its own. Whether this folder will ever hold anything is not recorded.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 Nothing held out is read (INV-22). Fault effects come from mock-case plans or the hostility proxy, never mocked in tests (AGENT-12, REQ-TST-004).
 
 ## What it needs

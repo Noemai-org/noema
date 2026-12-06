@@ -21,6 +21,8 @@ A small fake model provider that answers like OpenAI's API but returns hostile o
 - A recorded run of the `evil` suite against a live core: not recorded in this folder.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - Bench profile only, on `provider_egress`; never in a product image (PERD §65.1, REQ-TST-006).
 - Makes no outbound call, holds no secret, ignores credentials (INV-29).
 - Nothing held out or oracle is read (INV-22, REQ-AGT-004). `/benchmark/` is protected in `.github/CODEOWNERS`.

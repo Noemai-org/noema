@@ -16,6 +16,8 @@ Only this README. The folder contains no other file.
 The listener itself. A comment in `deploy/compose/docker-compose.yml` says the demo profile's listener does not exist yet.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 Nothing held out is read (INV-22). No owner track is named in the DEC-2026-10-20 build prompt. A new service needs an [OPEN] entry and approval (AGENT-14).
 
 ## What it needs

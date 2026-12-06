@@ -22,6 +22,8 @@ A fixture is the synthetic "world" a case runs in: ledger entries, switch record
 - Field names are the PERD §34.4 `[REC]` shapes; when the partner interface is frozen the adapter mapping changes and the scenarios are rerun. Existing cases in a fixture cannot be seeded: mock-case has no seed route.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - Benchmark-only; never reachable from the core (DEC-2026-10-26 D2). Never reads `benchmark-heldout` (INV-22, REQ-AGT-004).
 - Synthetic data only, labelled so (AGENT-25). The credential comes from a file, never an argument or environment value.
 - The core's reading of the stand-in is core work, not done here.

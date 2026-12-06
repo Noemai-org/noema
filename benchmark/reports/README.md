@@ -15,6 +15,8 @@ Only this README (checked with `ls`). Reports come from `benchmark/scoring` and 
 No file of its own. The release evidence bundle (BEN-27) is not built.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 Every number shows its n, how the cases were generated, the conditions and the bound. Nothing held out (INV-22, REQ-AGT-004). Publication goes through `benchmark/publication`.
 
 ## What it needs

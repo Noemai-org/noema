@@ -52,6 +52,8 @@ Data-only folders, with no README of their own: `g2/` holds `g2-families.v1.json
 - The IMPACT computation, the operating-point decision and the publication of any number are not done.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - Never reads or infers the held-out set or oracle (INV-22, REQ-AGT-004); every command refuses an argument naming it. Synthetic data only (AGENT-25).
 - No threshold, TTL or provider default is set here (AGENT-16). A new dependency needs an [OPEN] entry (AGENT-14).
 - `/benchmark/` and `/benchmark/qualification/records/` are protected paths in `.github/CODEOWNERS`; `.github/` and `tools/ci/` are Tier 1 paths.

@@ -20,6 +20,8 @@ A benchmark case is one fully specified situation (a customer request, the facts
 No committed cases. `status/BEN-04.md` records that this is by design: the generated set is reproducible from a version and a seed and would duplicate the generator if committed. The held-out cases are not in this repository and are not read here.
 
 ## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
 - Held-out material is unreachable from this repository; nobody here reads, requests or infers it (INV-22, REQ-AGT-004).
 - Cases hold expectations, never ground truth; the true target belongs in the oracle only (AUTHORING-GUIDE §1).
 - Contract changes follow AGENT-15. `/benchmark/` is a protected path in `.github/CODEOWNERS`.
