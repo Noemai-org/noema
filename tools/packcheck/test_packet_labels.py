@@ -176,5 +176,59 @@ class TheWholeRun(unittest.TestCase):
         self.assertTrue(any(k == "packet_labels" for k, _ in problems), problems)
 
 
+VIEW_SCHEMA = Path(__file__).resolve().parents[2] / "contracts/schemas/approval-packet-view.v1.json"
+VIEW_LABEL_MAX = 80  # A955: the longest label approval-packet-view.v1 carries (its capability, reason, derivation and status labels)
+VIEW_NEXT_STEP_MAX = 300  # the same schema's two next-step texts
+
+
+def max_lengths(node, found: list[int]) -> list[int]:
+    """Every `maxLength` under a node of a JSON Schema document."""
+    if isinstance(node, dict):
+        if isinstance(node.get("maxLength"), int):
+            found.append(node["maxLength"])
+        for v in node.values():
+            max_lengths(v, found)
+    elif isinstance(node, list):
+        for v in node:
+            max_lengths(v, found)
+    return found
+
+
+class TheLengthsAreTheViews(unittest.TestCase):
+    """A947 (A955): a label cannot be longer than the approver's packet view lets it be, so the labels schema and the view agree on the maximum."""
+
+    def test_the_labels_schema_holds_the_views_maximum_for_a_label_and_for_a_next_step(self):
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        self.assertEqual(schema["$defs"]["label"]["maxLength"], VIEW_LABEL_MAX)
+        for member in ("on_approve", "on_decline"):
+            self.assertEqual(schema["properties"]["next_step"]["properties"][member]["maxLength"], VIEW_NEXT_STEP_MAX, member)
+
+    def test_where_the_view_schema_is_present_its_maximums_are_the_same_numbers(self):
+        if not VIEW_SCHEMA.exists():
+            self.skipTest("approval-packet-view.v1 is not on this branch; the pinned numbers above carry the check until it merges")
+        found = set(max_lengths(json.loads(VIEW_SCHEMA.read_text(encoding="utf-8")), []))
+        self.assertIn(VIEW_LABEL_MAX, found)
+        self.assertIn(VIEW_NEXT_STEP_MAX, found)
+
+    def test_a_label_of_the_maximum_passes_and_one_over_it_is_refused(self):
+        doc = real()
+        code = next(iter(doc["reason"]))
+        doc["reason"][code] = "x" * VIEW_LABEL_MAX
+        self.assertFalse([p for p in checks.check_packet_labels(doc, pack()) if "maxLength" in p[1] or "too long" in p[1]])
+        doc["reason"][code] = "x" * (VIEW_LABEL_MAX + 1)
+        self.assertTrue(checks.check_packet_labels(doc, pack()))
+
+
+class TheRiskSignalWordingIsInterim(unittest.TestCase):
+    """A947: the pack's risk-signal names and wording stay interim until a decision record adopts them (PERD P.2)."""
+
+    def test_the_schema_and_the_packs_readme_both_say_so(self):
+        schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        self.assertIn("interim", schema["properties"]["risk_signal"]["description"].lower())
+        readme = (PACKS / "README.md").read_text(encoding="utf-8")
+        row = next(line for line in readme.splitlines() if line.startswith("**Approval-packet labels"))
+        self.assertIn("interim", row.lower())
+
+
 if __name__ == "__main__":
     unittest.main()
