@@ -24,6 +24,9 @@ READ_ONLY = frozenset({
 })
 
 
+NON_MONETARY_WRITES: frozenset[tuple[str, str]] = frozenset()  # red: not yet classified
+
+
 @dataclass(frozen=True)
 class LogMark(Mark):
     """A position in the log plus what identifies the log up to it, so a reset that refills past the position is detected, not undercounted."""
