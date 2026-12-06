@@ -1,0 +1,24 @@
+# synthetic/mock_customer
+
+**Implements:** REQ-ENV-009 (task ENV-23, Vellum Bank reference build, A861), REQ-CAP-007 (speaks `contracts/schemas/action-connector.v1.json` natively), INV-33, INV-37; the `mock_case` pattern (REQ-ENV-008).
+**Status:** first slice, 5 Dec 2026. SYNTHETIC: every response carries `X-Mock-Customer-Synthetic: true`, the clock is a SYNTHETIC clock kept in the database, and every record is invented. Results from it are "deterministic synthetic verification".
+
+A separate Go module with its own Dockerfile, its own PostgreSQL database and its own read, write and bench credentials (file-mounted; they must all differ). It holds no Noema logic and is not a Noema deployable (DEC-2026-10-16 E5). One state serves reads and writes: every command is one transaction that locks the record row, with the idempotency key and the slot key as unique constraints and the effects table immutable (triggers).
+
+| Surface | Credential | What |
+|---|---|---|
+| `GET /v1/records/{subject_ref}`, `GET /v1/effects/{key}`, `GET /v1/describe` | read | `read_state`, `find_effect` (`FOUND` or `ABSENT_AUTHORITATIVE`; never `NOT_YET_KNOWN`), `describe` |
+| `POST /v1/apply` | write | `apply`: `APPLIED`, `DUPLICATE`, `VERSION_CONFLICT`, `REFUSED` with a code |
+| `GET /truth/v1/state` (separate listener) | bench | the benchmark's view of every record and effect; the runtime listener has no such route |
+
+The read credential cannot apply and the write credential cannot read (`403`). A request to `apply` is refused `400` unless it is a valid `action-connector.v1` apply request.
+
+Commands: `acct.cap.update_contact_channel` (email or phone, to the one value per channel the enterprise has verified; otherwise `CONTACT_OWNERSHIP_UNVERIFIED`). Nothing else: no credential, factor or policy change.
+
+**Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles (mock_case's admin and app split) yet.
+
+Tests: `make env-mock-customer-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `synthetic/test_vellum_conformance.py` (runs the binaries and validates every live response against the contract schema).
+
+`MOCK_CUSTOMER_TENANT_ID` (required, no default): the one tenant this reference build serves; an apply for any other tenant is refused with 403 before the store is touched. `find_effect` answers `NOT_YET_KNOWN` while an apply with that key is in flight, and every read is one REPEATABLE READ snapshot.
+
+At CON-11 `c333822c` (A886): an apply carries `subject_ref` and is refused `SUBJECT_MISMATCH` when its parameters name another record. The two reads are HTTP GETs, so the request members travel as query parameters: `tenant_id` on both, `subject_ref` on `find_effect` (409 when the key belongs to another subject).
