@@ -219,7 +219,7 @@ BENCH_INTRON = $(if $(NOEMA_BENCH_INTRON_KEY_FILE),-f deploy/compose/bench-intro
 # The optional ops listener overlay (A775, A721): only when NOEMA_BENCH_OPS is set, and only once the core image holds /usr/local/bin/ops (EL's cmd/ops main). It also gives NOEMA_EMITTERS the
 # emitter `admin`, so the database makes record_emitter__<tenant>__admin and secrets_local.sh makes its own secret; without the overlay the emitters are the default (core-edge).
 BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
-BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge admin,core-edge)
+BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
 BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) --profile bench

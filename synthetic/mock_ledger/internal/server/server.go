@@ -8,9 +8,9 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"io"
-	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Noemai-org/noema/synthetic/mock_ledger/internal/store"
@@ -223,6 +223,7 @@ func decodeApply(body []byte) (store.ApplyRequest, addressed, bool) {
 	var in applyIn
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
+	dec.UseNumber() // a number is checked as written, never after a float64 rounding
 	if dec.Decode(&in) != nil || dec.More() {
 		return store.ApplyRequest{}, addressed{}, false
 	}
@@ -244,10 +245,12 @@ func decodeApply(body []byte) (store.ApplyRequest, addressed, bool) {
 		}
 		switch x := v.(type) {
 		case string, bool, nil: // the contract permits null
-		case float64:
-			if x != math.Trunc(x) {
+		case json.Number:
+			n, ok := exactInteger(x.String())
+			if !ok {
 				return store.ApplyRequest{}, addressed{}, false
 			}
+			in.Params[name] = n // whole numbers only, as int64: money is integer minor units
 		default:
 			return store.ApplyRequest{}, addressed{}, false
 		}
@@ -335,4 +338,18 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		}
 		reply(w, 200, t)
 	})
+}
+
+// exactInteger reads a JSON number literal as a whole number without ever rounding: an optional minus, digits, and at most a fraction of zeros;
+// no exponent; within the range every double holds exactly (2^53 - 1). Anything else is refused.
+func exactInteger(lit string) (int64, bool) {
+	whole, frac, _ := strings.Cut(lit, ".")
+	if strings.Trim(frac, "0") != "" || strings.ContainsAny(lit, "eE") || len(whole) > 17 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(whole, 10, 64)
+	if err != nil || n > 9007199254740991 || n < -9007199254740991 {
+		return 0, false
+	}
+	return n, true
 }

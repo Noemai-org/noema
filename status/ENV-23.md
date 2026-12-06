@@ -16,3 +16,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - Open questions (owner): how a mock service writes its Record emitter events (`mock-ledger`, `mock-customer` exist as `written_by` identities in `record-event.v3`; no document says when or how a mock appends) (Architect); whether separate admin and app database roles are wanted as in mock_case (EL).
 - Files to read first: `synthetic/mock_ledger/README.md`.
 - Do not touch: `contracts/schemas/action-connector.v1.json` (CON-11, noema#1195); `synthetic/reference_target/` (noema#1196, superseded by this PR).
+
+# Session 2026-12-05 23:50 WAT · ENV-23
+
+## Session summary
+- What changed (noema#1198): CON-11 head c333822c merged once; `NOT_YET_KNOWN` while a write is in flight; one-snapshot reads; one configured tenant, enforced; null parameters; `subject_ref`; `status_read`; at most 64 corrections per record.
+- Why: A886, A894, A906; Codex findings.
+- Risks: no CI job runs these modules on this branch; no tenant columns (one tenant per service). noema#1210's Compose needs `MOCK_LEDGER_TENANT_ID` and `MOCK_CUSTOMER_TENANT_ID` (told IL there).
+- Tests added (REQ-ENV-009, REQ-CAP-007, INV-11, INV-37): store and server tests for each item; both modules and the live conformance run passed locally. The last commit's database-URL helper is covered by its unit test, not by a later live run.
+- Regression cases added: those tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the kit self-test stacked on noema#1207 (adapter plus harness controls), then the FaultPlan v3 hooks; "Done when" is not met.
+- Open questions (IL): which `fault-plan.v3` kinds the target produces.
+- Files to read first: `benchmark/connector_kit/kit.py` (noema#1207), `synthetic/mock_ledger/README.md`.
+- Do not touch: noema#1210's Compose, netcheck and CI files (IL's); `contracts/` (IL's, noema#1182).
