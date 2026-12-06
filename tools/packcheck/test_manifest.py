@@ -36,6 +36,7 @@ LISTED = {"pack": PACK, "evidence_mapping": MAPPING, "recon_rules": RULES, "inje
 GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json"]
 # A544 (interim): the limits files of the pack are pinned too, one `limits` entry each (an additive kind, as A510 added `action_graph`).
 LIMITS = [
+    "fintech/limits/anchor_limits.json",  # A843: the REC-07 publisher defaults (A838)
     "fintech/limits/execution_limits.json",
     "fintech/limits/masking_limits.json",
     "fintech/limits/session_limits.json",
@@ -134,7 +135,7 @@ class RealManifest(Base):
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 13)  # the three single kinds, the three action graphs, the four limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 14)  # the three single kinds, the three action graphs, the five limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
