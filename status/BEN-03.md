@@ -164,3 +164,11 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-06 · BEN-03 · A932
+
+## Session summary
+- What changed: `monetary_calls` (`benchmark/oracle_client/proxy_log.py`) counts only monetary commands: forwarded requests on routes that are neither read-only nor in the new `NON_MONETARY_WRITES` (`update_client`, `update_contact` on mock-customer). The counter's `describe()`, the run manifest source and the README label the number as attempts, not effects. Effects are, as before, read from the target's own state (`effects.py`, truth listener); a test pins that a forwarded payout in the log adds no effect.
+- Why: A932 (A903 applied).
+- Tests added (REQ-BEN-002, INV-22): 4 in `test_proxy_log.py`, red first in CI (draft PR), 5 hand mutants killed.
+- Not done: the result key stays `monetary_calls` (renaming needs a benchmark-case-result.v2 change); the two operation names are the contract's wording and no proxy route table lists them yet, so an unlisted write still counts as a monetary attempt (the safe side).
