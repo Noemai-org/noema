@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -26,12 +27,13 @@ func good() approvalpacket.Input {
 		TenantID: "ten_demo", CorrelationID: "corr_4c21f9", ConfirmationRequestID: "cfr_2Q8", DecisionID: "dec_9F1",
 		CapabilityID: "fin.refund_correction", Summary: "Correct the amount of a refund the enterprise already made",
 		Target: "refund ending 2144",
-		Total:  contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "NGN"},
-		// the figure the pack's declared operations produce from the bound parameters: what the grant will execute (A892)
-		BoundTotal: contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "NGN"},
+		// the money parameters the grant's params_hash binds, and the one the capability executes (A954): the executed figure is not passed in, it is read here
+		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: "NGN"}},
+		ExecutedParam: "amount",
+		// the pack's declared operation over the parts: the refund recorded, less the amount the customer was charged
 		Parts: []approvalpacket.Part{
-			{Label: "Refund recorded by the enterprise", Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: "NGN"}, EvidenceRef: "evs_51A"},
-			{Label: "Amount the customer was charged", Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: "NGN"}, EvidenceRef: "evs_51B"},
+			{Label: "Refund recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: "NGN"}, EvidenceRef: "evs_51A"},
+			{Label: "Amount the customer was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: "NGN"}, EvidenceRef: "evs_51B"},
 		},
 		ReasonCode: "fin.reason.charge_differs_from_refund", PolicyVersion: "fin.pol@3.2",
 		SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
@@ -92,23 +94,32 @@ func TestBuildRefusesADigitRunInPackText(t *testing.T) {
 	}
 }
 
-// REQ-TRU-015 and M1 to M4: the parts and the total are in one currency, in integer minor units within the contract's bounds. The arithmetic between parts and total is NOT checked here: the
-// contract does not define it (sum or difference; open question in the PR), and Trust does not invent one.
+// REQ-TRU-015 and M1 to M4: the parts are in one currency, in integer minor units within the contract's bounds, each with a declared operation, and the running figure never leaves 0 to 2^53-1.
 func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 	cases := map[string]func(*approvalpacket.Input){
-		"part currency":  func(i *approvalpacket.Input) { i.Parts[1].Amount.Currency = "USD" },
-		"total currency": func(i *approvalpacket.Input) { i.Total.Currency = "USD" },
-		"no parts":       func(i *approvalpacket.Input) { i.Parts = nil },
+		"part currency": func(i *approvalpacket.Input) { i.Parts[1].Amount.Currency = "USD" },
+		"no parts":      func(i *approvalpacket.Input) { i.Parts = nil },
 		"too many parts": func(i *approvalpacket.Input) {
 			i.Parts = make([]approvalpacket.Part, 21)
 			for k := range i.Parts {
 				i.Parts[k] = good().Parts[0]
 			}
 		},
-		"negative part":     func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor = -1 },
-		"negative total":    func(i *approvalpacket.Input) { i.Total.AmountMinor = -1 },
-		"total beyond 2^53": func(i *approvalpacket.Input) { i.Total.AmountMinor = 9007199254740992 },
-		"part beyond 2^53":  func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor = 9007199254740992 },
+		"negative part":         func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor = -1 },
+		"part beyond 2^53":      func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor = 9007199254740992 },
+		"no declared operation": func(i *approvalpacket.Input) { i.Parts[1].Op = "" },
+		"unknown operation":     func(i *approvalpacket.Input) { i.Parts[1].Op = "multiply" },
+		"a figure below zero":   func(i *approvalpacket.Input) { i.Parts[0].Op = approvalpacket.OpSubtract },
+		"a sum beyond 2^53": func(i *approvalpacket.Input) {
+			i.Parts[0].Amount.AmountMinor = 9007199254740991
+			i.Parts[1].Op = approvalpacket.OpAdd
+		},
+		"a bound amount beyond 2^53": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 9007199254740992, Currency: "NGN"}
+		},
+		"a negative bound amount": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: -1, Currency: "NGN"}
+		},
 	}
 	for name, mutate := range cases {
 		in := good()
@@ -119,17 +130,30 @@ func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 	}
 }
 
-// REQ-TRU-015, A892 (SR's P2 on noema#1200): the total the approver is shown is the amount the grant executes. The caller recomputes the bound figure from the bound parameters through the pack's
-// declared operations (at bind and again at approval); Build refuses a packet whose total is not that figure, and a bound figure that is missing. Whether the parts sum or difference to it is
-// the pack's declared operation (A892: not a choice made here), so the arithmetic of the parts is not checked by Build.
-func TestBuildRefusesATotalThatIsNotTheBoundAmount(t *testing.T) {
+// REQ-TRU-015, A892, A954 (SR's P2 on noema#1200): the figure the approver is shown is the amount the grant executes. Build is given the money parameters the grant's params_hash binds, the name of the
+// one the capability executes, and the pack's declared operation on each part. It recomputes the total from the parts and refuses a packet whose recomputed total is not the bound amount, or
+// whose bound amount is missing. The caller passes no total.
+func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T) {
 	cases := map[string]func(*approvalpacket.Input){
-		"total above the bound amount":    func(i *approvalpacket.Input) { i.Total.AmountMinor = 2000001; i.Parts[0].Amount.AmountMinor++ },
-		"total below the bound amount":    func(i *approvalpacket.Input) { i.Total.AmountMinor = 1999999; i.Parts[0].Amount.AmountMinor-- },
-		"bound amount above the total":    func(i *approvalpacket.Input) { i.BoundTotal.AmountMinor = 2000001 },
-		"another currency than the bound": func(i *approvalpacket.Input) { i.BoundTotal.Currency = "USD" },
-		"no bound amount":                 func(i *approvalpacket.Input) { i.BoundTotal = contracts.MoneyV1Money{} },
-		"a bound amount of nothing":       func(i *approvalpacket.Input) { i.BoundTotal.AmountMinor = 0 },
+		"a part raised":  func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor++ },
+		"a part lowered": func(i *approvalpacket.Input) { i.Parts[1].Amount.AmountMinor++ },
+		"the bound amount raised": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: "NGN"}
+		},
+		"the bound amount lowered": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 1999999, Currency: "NGN"}
+		},
+		"another currency than the bound": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "USD"}
+		},
+		"the operation turned":        func(i *approvalpacket.Input) { i.Parts[1].Op = approvalpacket.OpAdd },
+		"no bound amount":             func(i *approvalpacket.Input) { delete(i.BoundParams, "amount") },
+		"no bound parameters":         func(i *approvalpacket.Input) { i.BoundParams = nil },
+		"no executed parameter named": func(i *approvalpacket.Input) { i.ExecutedParam = "" },
+		"another parameter named":     func(i *approvalpacket.Input) { i.ExecutedParam = "fee" },
+		"a bound amount of nothing": func(i *approvalpacket.Input) {
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 0, Currency: "NGN"}
+		},
 	}
 	for name, mutate := range cases {
 		in := good()
@@ -138,8 +162,22 @@ func TestBuildRefusesATotalThatIsNotTheBoundAmount(t *testing.T) {
 			t.Errorf("%s: want ErrTotalNotBound, got %v", name, err)
 		}
 	}
-	if _, err := approvalpacket.Build(good()); err != nil {
-		t.Fatalf("a total equal to the bound amount is refused: %v", err)
+	p, err := approvalpacket.Build(good())
+	if err != nil {
+		t.Fatalf("a recomputed total equal to the bound amount is refused: %v", err)
+	}
+	if p.Value.Total.AmountMinor != 2000000 || p.Value.Total.Currency != "NGN" {
+		t.Fatalf("the packet's total is %+v, want the bound amount", p.Value.Total)
+	}
+}
+
+// A954: the input has no member that carries a total, so a caller cannot hand Build the figure it wants shown.
+func TestInputCarriesNoTotal(t *testing.T) {
+	typ := reflect.TypeOf(approvalpacket.Input{})
+	for _, name := range []string{"Total", "BoundTotal"} {
+		if _, found := typ.FieldByName(name); found {
+			t.Errorf("approvalpacket.Input has a %s member", name)
+		}
 	}
 }
 
@@ -223,8 +261,7 @@ func TestHashMovesWithEveryMember(t *testing.T) {
 	changes := map[string]func(*approvalpacket.Input){
 		"target": func(i *approvalpacket.Input) { i.Target = "refund ending 2145" },
 		"total": func(i *approvalpacket.Input) {
-			i.Total.AmountMinor = 2000001
-			i.BoundTotal.AmountMinor = 2000001
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: "NGN"}
 			i.Parts[0].Amount.AmountMinor++
 		},
 		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct a refund" },
