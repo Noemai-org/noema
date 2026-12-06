@@ -79,7 +79,7 @@
     },
     "missing_guarantees": {
       "type": "array",
-      "maxItems": 9,
+      "maxItems": 10,
       "uniqueItems": true,
       "items": {
         "enum": [
@@ -91,9 +91,11 @@
           "UNFENCED_OTHER_WRITERS",
           "FINALITY_UNKNOWN",
           "NO_INDEPENDENT_VERIFICATION",
-          "NO_AUTHORITATIVE_ABSENCE"
+          "NO_AUTHORITATIVE_ABSENCE",
+          "NO_PAYLOAD_BINDING"
         ]
-      }
+      },
+      "description": "What the target did not give. NO_PAYLOAD_BINDING (A925): a key reused with a different payload was not refused. It is outside the tier B pair, so it forces tier C (A884)."
     },
     "kit_run_sha256": {
       "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash",
