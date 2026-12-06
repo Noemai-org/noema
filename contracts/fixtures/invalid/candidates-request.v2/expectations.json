@@ -11,6 +11,7 @@
   "range_float_bound.json": "required",
   "range_missing_max.json": "required",
   "range_unit_lower_case.json": "required",
+  "range_unit_trailing_newline.json": "pattern",
   "schema_version_1.json": "pattern",
   "text_empty.json": "required",
   "text_too_long.json": "required",

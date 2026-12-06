@@ -13,6 +13,7 @@
   "integer_typed_string.json": "type",
   "occurred_at_not_utc.json": "pattern",
   "schema_version_2.json": "const",
+  "schema_version_3_1.json": "const",
   "score_denominator_zero.json": "minimum",
   "score_float.json": "type",
   "score_is_a_number.json": "type",
@@ -27,6 +28,7 @@
   "twenty_one_candidates.json": "maxItems",
   "unit_lower_case.json": "pattern",
   "unit_on_a_string.json": "const",
+  "unit_trailing_newline.json": "pattern",
   "v2_member_account_last4.json": "additionalProperties",
   "v2_member_recipient_match.json": "additionalProperties"
 }
