@@ -7,5 +7,9 @@
   "units_exponent_negative.json": "minimum",
   "units_without_exponent.json": "required",
   "units_unknown_member.json": "additionalProperties",
-  "units_patterns_empty.json": "minItems"
+  "units_patterns_empty.json": "minItems",
+  "candidate_feature_key_upper_case.json": "pattern",
+  "candidate_feature_unknown_member.json": "additionalProperties",
+  "locale_format_bad_locale.json": "pattern",
+  "locale_format_without_number.json": "required"
 }
