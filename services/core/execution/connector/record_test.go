@@ -20,7 +20,7 @@ const (
 
 func rec(tier contracts.ConnectorQualificationRecordV1Tier, missing ...g) *contracts.ConnectorQualificationRecordV1 {
 	return &contracts.ConnectorQualificationRecordV1{
-		Tier: tier, QualifiedAt: "2026-12-05T08:00:00Z", ValidUntil: "2026-12-05T10:00:00Z", MissingGuarantees: missing,
+		ConnectorId: "x.conn", Command: "x.cmd", Tier: tier, QualifiedAt: "2026-12-05T08:00:00Z", ValidUntil: "2026-12-05T10:00:00Z", MissingGuarantees: missing,
 	}
 }
 
@@ -38,7 +38,7 @@ func TestTheRecordDecidesTheTierTheGateSees(t *testing.T) { // A884
 		{"C stays C", rec(contracts.ConnectorQualificationRecordV1TierC), connector.TierC},
 	}
 	for _, c := range cases {
-		q, err := connector.FromRecord(c.r)
+		q, err := connector.FromRecord(c.r, "x.conn", "x.cmd")
 		if err != nil || q.Tier != c.want {
 			t.Errorf("%s: got %+v %v, want %v", c.name, q, err, c.want)
 		}
@@ -46,7 +46,7 @@ func TestTheRecordDecidesTheTierTheGateSees(t *testing.T) { // A884
 }
 
 func TestTheRecordsValidUntilIsTheExpiry(t *testing.T) { // REQ-EXE-010, A884: an expired record means C
-	q, err := connector.FromRecord(rec(contracts.ConnectorQualificationRecordV1TierA))
+	q, err := connector.FromRecord(rec(contracts.ConnectorQualificationRecordV1TierA), "x.conn", "x.cmd")
 	if err != nil || !q.ExpiresAt.Equal(time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("%+v %v", q, err)
 	}
@@ -59,10 +59,23 @@ func TestARecordTheGateCannotReadIsRefused(t *testing.T) { // INV-03: fail close
 	for name, r := range map[string]*contracts.ConnectorQualificationRecordV1{
 		"nil":          nil,
 		"no tier":      rec(""),
-		"bad validity": {Tier: contracts.ConnectorQualificationRecordV1TierA, ValidUntil: "tomorrow"},
+		"bad validity": {ConnectorId: "x.conn", Command: "x.cmd", Tier: contracts.ConnectorQualificationRecordV1TierA, ValidUntil: "tomorrow"},
 	} {
-		if q, err := connector.FromRecord(r); err == nil {
+		if q, err := connector.FromRecord(r, "x.conn", "x.cmd"); err == nil {
 			t.Errorf("%s: accepted %+v", name, q)
 		}
+	}
+}
+
+func TestAValidRecordForAnotherConnectorOrCommandIsRefused(t *testing.T) { // A953: the record must be the one for this connector and this command
+	r := rec(contracts.ConnectorQualificationRecordV1TierA)
+	if _, err := connector.FromRecord(r, "other.conn", "x.cmd"); err == nil {
+		t.Error("a record for another connector was accepted")
+	}
+	if _, err := connector.FromRecord(r, "x.conn", "other.cmd"); err == nil {
+		t.Error("a record for another command was accepted")
+	}
+	if _, err := connector.FromRecord(r, "", ""); err == nil {
+		t.Error("an empty wanted connector and command was accepted")
 	}
 }
