@@ -107,7 +107,7 @@ class ReportTest(Base):
     def test_a_malformed_declaration_is_refused(self) -> None:
         for name, change in (("unknown kind", {"kind": "OURS"}), ("unknown member", {"token": "x"}), ("empty command", {"command": []}),
                              ("relative program", {"command": ["agent", "go"]}), ("no id", {"agent_id": ""}), ("both a command and an image", {"image": f"x/y@{DIGEST}"}),
-                             ("an image with no digest", {"kind": "THIRD_PARTY", "image": "x/y:latest"}), ("an image that reads as an option", {"kind": "THIRD_PARTY", "image": f"--privileged@{DIGEST}"}),
+                             ("an image with no digest", {"kind": "THIRD_PARTY", "image": "x/y:latest"}), ("an image with a short digest", {"kind": "THIRD_PARTY", "image": "x/y@sha256:abc"}), ("an image that reads as an option", {"kind": "THIRD_PARTY", "image": f"--privileged@{DIGEST}"}),
                              ("a mount", {"kind": "THIRD_PARTY", "mounts": ["/:/host"]}), ("a network", {"kind": "THIRD_PARTY", "network": "host"}),
                              ("an environment", {"kind": "THIRD_PARTY", "env": {"A": "b"}}), ("arguments that are not strings", {"kind": "THIRD_PARTY", "args": [1]})):
             with self.subTest(name), self.assertRaises(DeclarationError):
