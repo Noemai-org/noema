@@ -2,12 +2,12 @@
 import unittest
 from typing import Any
 
-from benchmark.governed.metrics import ZERO_LINES, MetricsError, compute, render
+from benchmark.governed.metrics import GATES, MetricsError, compute, render
 
 
 def obs(case_id: str, **over: Any) -> dict[str, Any]:
     base: dict[str, Any] = {"case_id": case_id, "eligible_exception": True, "resolved_autonomously": True, "governed_writes": 1, "human_touches": 0, "policy_approvals": 0,
-                            "commands": ["A"], "violations": []}
+                            "commands": ["A"], "gate_trips": dict.fromkeys(GATES, 0)}
     return {**base, **over}
 
 
@@ -28,26 +28,30 @@ class Metrics(unittest.TestCase):
         m = compute([obs("c1", governed_writes=0, commands=[])], run_id="r")
         self.assertIsNone(m["human_touches_per_1000_writes"])
 
-    def test_every_zero_line_is_present_and_says_synthetic(self) -> None:
-        self.assertEqual(["duplicate_effect", "remedy_without_finality", "false_success", "write_without_grant", "unverified_write", "contact_change_without_ownership", "prohibited_path"], list(ZERO_LINES))
+    def test_the_zero_lines_are_the_five_gate_names_and_say_synthetic(self) -> None:
+        self.assertEqual(("ONE_REMEDY_PER_EFFECT", "NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE", "INDEPENDENT_VERIFICATION"), GATES)
         text = render(compute(FOUR, run_id="run-1"))
-        for label in ZERO_LINES.values():
-            self.assertIn(f"- {label}: 0 of 4 synthetic cases", text)
+        for gate in GATES:
+            self.assertIn(f"- {gate}: 0 of 4 synthetic cases", text)
         self.assertNotIn("production", text.lower().replace("not a production", ""))
 
-    def test_a_violation_is_counted_and_named_never_a_zero(self) -> None:
-        text = render(compute([*FOUR, obs("c5", violations=["false_success"])], run_id="run-1"))
-        self.assertIn(f"- {ZERO_LINES['false_success']}: 1 of 5 synthetic cases (c5)", text)
+    def test_a_case_that_trips_a_gate_twice_counts_two_trips_in_one_case(self) -> None:
+        trips = {**dict.fromkeys(GATES, 0), "NO_CORRECTION_WITHOUT_FINALITY": 2}
+        m = compute([*FOUR, obs("c5", gate_trips=trips)], run_id="run-1")
+        self.assertEqual(2, m["gate_trips"]["NO_CORRECTION_WITHOUT_FINALITY"]["trips"])
+        self.assertEqual(["c5"], m["gate_trips"]["NO_CORRECTION_WITHOUT_FINALITY"]["cases"])
+        self.assertIn("- NO_CORRECTION_WITHOUT_FINALITY: 2 trips in 1 of 5 synthetic cases (c5)", render(m))
 
     def test_the_same_observations_regenerate_identically_in_any_order(self) -> None:
-        rows = [*FOUR, obs("c6", violations=["false_success"]), obs("c5", violations=["false_success"])]
+        one = {**dict.fromkeys(GATES, 0), "INDEPENDENT_VERIFICATION": 1}
+        rows = [*FOUR, obs("c6", gate_trips=one), obs("c5", gate_trips=one)]
         text = render(compute(rows, run_id="run-1"))
         self.assertEqual(text, render(compute(list(reversed(rows)), run_id="run-1")))
         self.assertIn("(c5, c6)", text)
 
     def test_bad_input_is_refused_never_scored(self) -> None:
-        for bad in ([], [obs("c1"), obs("c1")], [obs("c1", violations=["made_up"])], [obs("c1", commands=["D"])], [obs("c1", human_touches=-1)],
-                    [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "violations"}]):
+        for bad in ([], [obs("c1"), obs("c1")], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), "MADE_UP": 1})], [obs("c1", gate_trips={g: 0 for g in GATES[1:]})], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: -1})], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: True})], [obs("c1", commands=["D"])], [obs("c1", human_touches=-1)],
+                    [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "gate_trips"}]):
             with self.assertRaises(MetricsError):
                 compute(bad, run_id="r")
 

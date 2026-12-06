@@ -13,3 +13,7 @@
 - Exact next step: build observations from `reconstruction` events once the A870 event types are emitted.
 - Open questions: none.
 - Do not touch: the frozen scorecard contract without a change request.
+
+# Session 2026-12-06 · BEN-37 · gate_trips (A923, SR)
+
+- The zero lines are the five A871 gate names; each observation carries `gate_trips` (a count per gate, one trip per dispatch). The seven plan-section-9 line names are gone from this module.
