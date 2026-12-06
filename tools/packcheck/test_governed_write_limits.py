@@ -177,6 +177,21 @@ class ShapeIsRefused(unittest.TestCase):
             problems = checks.run(dst / "fintech_v1.json")
         self.assertTrue(any("governed_write_limits" in k or "governed" in msg for k, msg in problems), problems)
 
+    def test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails(self):
+        """Codex P2 on noema#1205 (second): the file is required of the pack's limits folder, not only while trust_limits.json exists, so deleting both files and their manifest entries must not pass."""
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            gone = ("fintech/limits/trust_limits.json", REL)
+            for rel in gone:
+                (dst / rel).unlink()
+            m = dst / "fintech/manifest.v1.json"
+            doc = json.loads(m.read_text(encoding="utf-8"))
+            doc["files"] = [f for f in doc["files"] if f["path"] not in gone]
+            m.write_text(json.dumps(doc), encoding="utf-8")
+            problems = checks.run(dst / "fintech_v1.json")
+        self.assertTrue(any(k == "governed_write_limits" for k, msg in problems), problems)
+
     def test_a_file_for_another_pack_fails(self):
         self.assertTrue(self.problems(lambda d: d.__setitem__("pack_id", "other")))
 
