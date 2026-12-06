@@ -61,10 +61,16 @@ class PolicyRuleV2(unittest.TestCase):
 
 
 class PackV2(unittest.TestCase):
-    def test_every_v1_pack_is_a_valid_v2_pack_at_version_two(self):
+    def test_every_v1_pack_is_a_valid_v2_pack_at_version_two_once_its_read_names_are_wrapped(self):
+        """A922: pack.v2 reads capabilities at capability-descriptor.v3, whose `revalidation_reads` entries are `{name, comparison}`; the one mechanical migration of a v1 pack is to wrap each
+        v2 read name as `{name, comparison: EQUALS_GRANT}` (the migration #1162 states). Nothing else changes."""
         for f in sorted((FIXTURES / "valid" / "pack").glob("*.json")):
             doc = json.loads(f.read_text())
             doc["schema_version"] = "2.0"
+            for capability in doc.get("capabilities", []):
+                reads = capability.get("revalidation_reads")
+                if isinstance(reads, list):
+                    capability["revalidation_reads"] = [{"name": r, "comparison": "EQUALS_GRANT"} if isinstance(r, str) else r for r in reads]
             with self.subTest(f.name):
                 self.assertEqual(errs("pack.v2", doc), [])
 
