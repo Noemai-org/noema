@@ -1,0 +1,32 @@
+{
+  "project": "Apache Fineract",
+  "version": "1.16.1",
+  "source_url": "https://downloads.apache.org/fineract/1.16.1/apache-fineract-src-1.16.1.tar.gz",
+  "sha512_url": "https://downloads.apache.org/fineract/1.16.1/apache-fineract-src-1.16.1.tar.gz.sha512",
+  "signature_url": "https://downloads.apache.org/fineract/1.16.1/apache-fineract-src-1.16.1.tar.gz.asc",
+  "keys_url": "https://downloads.apache.org/fineract/KEYS",
+  "source_sha512": "5ddc34d5abb53ce74678c6557b075d5ef04a4299f5eb59af632ffb0178d8733d2a6b6140544975728aefa1338452f7c46a920c2b6a961dbec6b01caa5e7c6d7a",
+  "signer_fingerprint": "63DB20DD87E4B34FCD9BBB0DA9A14F22F57DA182",
+  "signer_signing_fingerprint": "250775BDB5FE7D53E4AF95C00E895A1A7A090CFC",
+  "signer_note": "Release signature made 26 Oct 2026 UTC by an Apache Fineract release manager whose key is in the project's KEYS file; verified here with GnuPG 'Good signature'. The key is not in a web of trust; the pin of the two fingerprints is the trust.",
+  "license": {
+    "spdx": "Apache-2.0",
+    "license_file": "LICENSE",
+    "license_file_sha256": "7e3b13f42d05b1da02165c5b0e200c9496a3e22f5642afa6b6909f3b1298cc98",
+    "notice_file": "NOTICE",
+    "notice_file_sha256": "3e9b097df85708ed2f323ec56c2692e2dcce686a5e30969c5c096caae6fd05ca",
+    "read_on": "2026-12-05",
+    "unmodified": true,
+    "note": "The LICENSE in the pinned source is the Apache License, Version 2.0, January 2004. Fineract is run unmodified and never patched; Noema distributes none of it."
+  },
+  "images": {
+    "database": "postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24",
+    "jdk": "eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec",
+    "jre": "eclipse-temurin:25-jre@sha256:9d77fb5aea608a432ba5d27f56955e785b8f7f2f646672f702d1c662d4de556c"
+  },
+  "build": {
+    "from": "source",
+    "patches": [],
+    "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"
+  }
+}

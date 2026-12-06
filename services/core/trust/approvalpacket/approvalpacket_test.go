@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -237,5 +238,41 @@ func TestPackageImportsStayNarrow(t *testing.T) {
 		if strings.Contains(string(src), banned) {
 			t.Errorf("approvalpacket.go contains %q", banned)
 		}
+	}
+}
+
+// REQ-SEC-003, AGENT-13, A259: the builder gives the shared digit-run verdict on pack text, vector by vector (contracts/fixtures/digit_run_vectors.json, the file the Record guard, the model redactor and
+// the UI scan read as well): a vector the guard refuses is refused here, and one it accepts is not refused for its digits. Money-exempt vectors are skipped: pack text never carries an amount.
+func TestBuildGivesTheSharedDigitRunVerdictOnPackText(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "digit_run_vectors.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Vectors []struct {
+			Name      string `json:"name"`
+			Input     string `json:"input"`
+			Refused   bool   `json:"refused"`
+			Exemption string `json:"exemption"`
+		} `json:"vectors"`
+	}
+	if err := json.Unmarshal(raw, &f); err != nil || len(f.Vectors) < 100 {
+		t.Fatalf("the shared vector file: %d vectors, %v", len(f.Vectors), err)
+	}
+	checked := 0
+	for _, v := range f.Vectors {
+		if v.Exemption != "" {
+			continue
+		}
+		in := good()
+		in.Summary = v.Input
+		_, err := approvalpacket.Build(in)
+		if got := errors.Is(err, approvalpacket.ErrDigitRun); got != v.Refused {
+			t.Errorf("%s: refused for digits %v, the shared verdict is %v (err %v)", v.Name, got, v.Refused, err)
+		}
+		checked++
+	}
+	if checked < 100 {
+		t.Fatalf("only %d vectors checked", checked)
 	}
 }

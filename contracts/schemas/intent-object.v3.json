@@ -51,15 +51,6 @@
         "asserted_by": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_-]*$"
-        },
-        "actor_kind": {
-          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/ActorKind"
-        },
-        "delegation_ref": {
-          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DelegationId"
-        },
-        "assurance": {
-          "$ref": "https://contracts.noema.invalid/enums.v1.json#/$defs/Assurance"
         }
       },
       "required": [

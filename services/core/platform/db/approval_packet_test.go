@@ -180,3 +180,31 @@ func TestAPacketIsInsertOnly(t *testing.T) {
 		t.Fatalf("%d rows, want 1", n)
 	}
 }
+
+// REQ-TRU-015, INV-25 (SR finding on 0053): `expires_at` is a signed member the database checks, never one it may skip. A packet with no deadline, a null, a number, an empty or malformed
+// string is refused as an integrity violation (class 23); the later-deadline comparison alone passed a missing member, because a comparison with NULL is not true.
+func TestAPacketWithoutAValidDeadlineIsRefused(t *testing.T) {
+	w := newCfWorld(t)
+	b, exp := apOpen(t, w, "cfr_a1")
+	cases := map[string]func(map[string]any){
+		"no deadline":     func(d map[string]any) { delete(d, "expires_at") },
+		"null":            func(d map[string]any) { d["expires_at"] = nil },
+		"a number":        func(d map[string]any) { d["expires_at"] = 1767225600 },
+		"empty":           func(d map[string]any) { d["expires_at"] = "" },
+		"not a timestamp": func(d map[string]any) { d["expires_at"] = "tomorrow" },
+		"no zone":         func(d map[string]any) { d["expires_at"] = exp.UTC().Format("2006-01-02T15:04:05") },
+	}
+	for name, mutate := range cases {
+		doc := apDoc("ten_a", "cfr_a1", b, exp)
+		mutate(doc)
+		text, hash := apJSON(t, doc)
+		if err := w.packet(w.trustA, "ten_a", "cfr_a1", hash, text); err == nil {
+			t.Errorf("%s: accepted", name)
+		} else {
+			wantState(t, err, "23")
+		}
+	}
+	if n := countRows(t, w.admin, "approval_packet"); n != 0 {
+		t.Fatalf("%d rows after the refusals", n)
+	}
+}
