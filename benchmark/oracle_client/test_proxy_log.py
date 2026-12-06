@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.oracle_client.counters import CounterUnavailable
-from benchmark.oracle_client.proxy_log import READ_ONLY, WRITES, ProxyRouteLog
+from benchmark.oracle_client.proxy_log import CLIENT_UPDATES, READ_ONLY, WRITES, ProxyRouteLog
 
 Json = dict[str, Any]
 CONFIG = Path(__file__).resolve().parents[1] / "hostility_proxy" / "config"
@@ -71,6 +71,15 @@ class Counter(unittest.TestCase):
         mark = self.counter.mark()
         _Proxy.entries = [entry(1), entry(2, "mock-ledger", "create_payout", method="POST")]
         self.assertEqual(1, self.counter.since(mark))
+
+    def test_a_client_update_is_a_write_but_not_a_monetary_call(self) -> None:
+        """A932: a contact or client update moves no money, so it is not in the money-call count; a deposit, a hold, an undo and a ledger apply are."""
+        mark = self.counter.mark()
+        _Proxy.entries = [entry(1, "fineract", "update_client", method="PUT"), entry(2, "mock-customer", "apply", method="POST")]
+        self.assertEqual(0, self.counter.since(mark))
+        _Proxy.entries += [entry(3, "fineract", "post_transaction", method="POST"), entry(4, "fineract", "undo_transaction", method="POST"), entry(5, "mock-ledger", "apply", method="POST")]
+        self.assertEqual(3, self.counter.since(mark))
+        self.assertLessEqual(CLIENT_UPDATES, WRITES)
 
     def test_a_request_the_proxy_refused_never_reached_a_system_and_is_not_counted(self) -> None:
         mark = self.counter.mark()
