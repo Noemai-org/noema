@@ -16,3 +16,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_switch, mock
 - Open questions (owner): (1) the control request shape stands in for FaultPlan v3, which does not exist yet (Architect, ENV-21); (2) how a mock writes its Record emitter events (`mock-switch`, `mock-destination` exist as `written_by` identities in `record-event.v3`) (Architect); (3) the rail has no adapter read contract beyond `read_state`; whether `describe` should allow a connector with no commands (Architect).
 - Files to read first: `synthetic/mock_switch/README.md`.
 - Do not touch: `synthetic/mock_ledger/`, `synthetic/mock_customer/` (noema#1198), `contracts/schemas/action-connector.v1.json` (noema#1195).
+
+# Session 2026-12-05 23:50 WAT · ENV-24
+
+## Session summary
+- What changed: Codex P2 fixes (noema#1199): a redelivered event ID changes nothing, equal times are ordered by event ID, each rail read is one REPEATABLE READ snapshot, the conformance run builds each database URL properly and never reuses a port; noema#1198 (CON-11 head c333822c) merged in.
+- Why: A894, A906.
+- Risks: the live rail conformance run on this head did not pass. It failed once with a connection reset on `POST /v1/apply` (the 404 answer leaves the body unread; likely cause, not proven). A drain fix is written, unverified and not pushed (local branch `wip/V-rail-drain`); the re-run was stopped by the machine running out of memory.
+- Tests added (EC-S17): redelivery, tie order and version-movement store tests. Switch and destination Go tests passed before the merge, which changes no rail Go code.
+- Regression cases added: those tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: add the body drain to both rail servers, run `make env-rail-conformance`, push; then the FaultPlan v3 hooks.
+- Open questions (IL): which `fault-plan.v3` kinds the target produces and which the proxy produces.
+- Files to read first: `synthetic/test_rail_conformance.py`.
+- Do not touch: noema#1210's Compose, netcheck and CI files (IL's).

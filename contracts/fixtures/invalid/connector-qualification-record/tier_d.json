@@ -1,9 +1,9 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "1.0",
   "connector_id": "ledger-a",
   "command": "fin.cap.reverse_failed_debit",
-  "tier": "A",
-  "qualified_at": "2026-12-01T09:00:00",
+  "tier": "D",
+  "qualified_at": "2026-12-01T09:00:00Z",
   "valid_until": "2027-01-01T09:00:00Z",
   "absence_conditions": {
     "in_flight_horizon_seconds": 30,

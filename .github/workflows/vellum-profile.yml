@@ -1,0 +1,122 @@
+# The vellum profile's own job (ENV-23, ENV-24, ENV-25; A861): the conformance tests of the Vellum targets, the profile brought up as Compose describes it, each target reached from the enterprise network, and the
+# qualification kit's own tests. What it saw is uploaded. SYNTHETIC; no secret, no provider, no write token. A target whose code is not in the tree is reported as NOT RUN, never passed over.
+name: vellum-profile
+on:
+  pull_request:
+    paths:
+      - 'deploy/compose/**'
+      - 'synthetic/mock_*/**'
+      - 'synthetic/test_*conformance.py'
+      - 'contracts/schemas/action-connector.v1.json'
+      - '.github/workflows/vellum-profile.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  COMPOSE_PROJECT_NAME: vellumci
+jobs:
+  vellum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # BEN-38: the kit (noema#1207) is not merged, so it is read at a pinned commit. Move to main when it merges.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 53fc8d81e9af182da04a9a4f28dda5614a5b5b5a
+          path: ext/kit
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: synthetic/mock_ledger/go.mod
+          cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Test requirements
+        run: |
+          set -eu
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r tools/contracts/requirements.lock
+          mkdir -p out
+      - name: Conformance, ENV-23 (mock_ledger, mock_customer)
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" -I synthetic/test_vellum_conformance.py 2>&1 | tee out/conformance-env23.txt
+      - name: Conformance, ENV-24 (mock_switch, mock_destination)
+        if: always()
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/venv/bin/python" -I synthetic/test_rail_conformance.py 2>&1 | tee out/conformance-env24.txt
+      - name: Conformance, ENV-25 (mock_record)
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -d synthetic/mock_record ]; then
+            sh synthetic/mock_record/scripts/test.sh 2>&1 | tee out/conformance-env25.txt
+            "$RUNNER_TEMP/venv/bin/python" -I benchmark/environment/test_mock_record.py 2>&1 | tee -a out/conformance-env25.txt
+          else
+            echo "::warning::ENV-25 NOT RUN: synthetic/mock_record is not in this tree (noema#1248)"
+            echo "ENV-25 NOT RUN: synthetic/mock_record is not in this tree (noema#1248)." > out/conformance-env25.txt
+          fi
+      - name: Bring up the vellum profile
+        if: always()
+        run: |
+          set -euo pipefail
+          compose="docker compose -f deploy/compose/docker-compose.yml --profile vellum"
+          # Only the services of the vellum profile; mock-record's only when its build context exists.
+          services=$($compose config --format json | HAS_RECORD=$([ -d synthetic/mock_record ] && echo 1 || echo 0) python3 -I -c 'import json,os,sys
+          for name, s in json.load(sys.stdin)["services"].items():
+              if "vellum" in s.get("profiles", []) and (os.environ["HAS_RECORD"] == "1" or not name.startswith("mock-record")):
+                  print(name)')
+          echo "$services" | tee out/services.txt
+          $compose up -d --build $services
+      - name: Reach each target from the enterprise network; a read without a credential is refused
+        run: |
+          set -euo pipefail
+          image=$(sed -n 's/^ *image: \(postgres:[^ ]*\)$/\1/p' deploy/compose/services/vellum-bank.yml | head -1)
+          get() { docker run --rm --network "${COMPOSE_PROJECT_NAME}_tushe_net" "$image" wget -q -T 3 -O- "$1"; }
+          targets="mock-ledger:8096 mock-customer:8099 mock-switch:8102 mock-destination:8105"
+          if grep -qx mock-record out/services.txt; then targets="$targets mock-record:8108"; fi
+          for target in $targets; do
+            ok=0
+            for _ in $(seq 1 40); do
+              if get "http://$target/healthz" >> out/reach.txt; then ok=1; break; fi
+              sleep 3
+            done
+            [ "$ok" = 1 ] || { echo "$target did not answer"; exit 1; }
+            echo " <- $target" >> out/reach.txt
+          done
+          for target in mock-ledger:8096 mock-customer:8099; do
+            if get "http://$target/v1/describe" > /dev/null 2>&1; then echo "$target answered a read without a credential"; exit 1; fi
+            echo "$target: read without a credential refused" >> out/reach.txt
+          done
+          cat out/reach.txt
+      - name: Qualification kit, its own tests (not a qualification of these targets)
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/kitvenv"
+          "$RUNNER_TEMP/kitvenv/bin/pip" install --quiet --require-hashes -r ext/kit/benchmark/requirements.lock
+          (cd ext/kit && "$RUNNER_TEMP/kitvenv/bin/python" -m unittest benchmark.connector_kit.test_kit) 2>&1 | tee out/kit-self-test.txt
+          note="KIT NOT RUN AGAINST THE TARGETS: they offer no control to make a fresh subject, fail a command part way or hold one in flight (owners: ENV-23, ENV-25)."
+          echo "::warning::$note"
+          echo "$note" | tee -a out/kit-self-test.txt
+      - name: Keep the service logs
+        if: always()
+        run: docker compose -f deploy/compose/docker-compose.yml --profile vellum logs --no-color > out/compose-logs.txt 2>&1 || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: vellum-profile
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Stop
+        if: always()
+        run: docker compose -f deploy/compose/docker-compose.yml --profile vellum down -v

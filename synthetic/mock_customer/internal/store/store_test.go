@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/testpg"
 )
@@ -194,5 +196,112 @@ func TestTruthShowsEveryRecordAndEffect(t *testing.T) {
 	tr, err := st.Truth(ctx)
 	if err != nil || len(tr.Effects) != 1 || tr.Records[probeSubject]["_version"] != "v2" {
 		t.Fatalf("got %+v %v", tr, err)
+	}
+}
+
+// While a write with that key is in flight, find_effect never says ABSENT_AUTHORITATIVE: the write can still commit (Codex P1 on noema#1198; INV-37, A894).
+func TestFindEffectIsNotYetKnownWhileAWriteWithThatKeyIsInFlight(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	blocker, err := st.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocker.Rollback(ctx) }() // released below
+	if _, err := blocker.Exec(ctx, `SELECT 1 FROM records WHERE record_id = $1 FOR UPDATE`, probeSubject); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan ApplyResult, 1)
+	go func() {
+		r, err := st.Apply(ctx, probe(1, "v1"))
+		if err != nil {
+			t.Error(err)
+		}
+		done <- r
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting int
+		if err := st.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	got, err := st.FindEffect(ctx, key(1))
+	if err != nil || got.Result != "NOT_YET_KNOWN" || got.Effect != nil || got.AsOf != "" {
+		t.Fatalf("in flight: %+v %v", got, err)
+	}
+	if err := blocker.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.Result != "APPLIED" {
+		t.Fatalf("%+v", r)
+	}
+	if got, err := st.FindEffect(ctx, key(1)); err != nil || got.Result != "FOUND" {
+		t.Fatalf("after: %+v %v", got, err)
+	}
+}
+
+// Each read is one REPEATABLE READ snapshot: the version, the facts and the corrections are never from different moments (Codex P2 on noema#1198; A894).
+func TestAReadStateNeverMixesTwoMoments(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	stop := make(chan struct{})
+	var bad atomic.Int64
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				s, ok, err := st.ReadState(ctx, probeSubject)
+				if err != nil || !ok {
+					bad.Add(1)
+					return
+				}
+				if s.VersionToken != fmt.Sprintf("v%d", len(s.Corrections)+1) {
+					bad.Add(1)
+				}
+			}
+		}()
+	}
+	st.hookBetweenReads = func() { time.Sleep(15 * time.Millisecond) }
+	time.Sleep(50 * time.Millisecond)
+	if r, err := st.Apply(ctx, probe(1, "v1")); err != nil || r.Result != "APPLIED" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	close(stop)
+	wg.Wait()
+	if n := bad.Load(); n != 0 {
+		t.Fatalf("%d reads mixed two moments", n)
+	}
+}
+
+// action-connector.v1 allows at most 64 corrections on a read: the 65th effect on a record is refused, so the read stays whole (Codex P2 on noema#1198).
+func TestARecordNeverCarriesMoreCorrectionsThanTheContractAllows(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	for i := 100; i < 164; i++ {
+		if _, err := st.pool.Exec(ctx, `INSERT INTO effects (idempotency_key, payload_hash, command, subject, slot_key, effect_ref, applied_at) VALUES ($1, 'h', $2, $3, $4, $5, '2026-12-05T10:00:00Z')`,
+			key(i), probeCommand, probeSubject, fmt.Sprintf("slot-%d", i), fmt.Sprintf("fill-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := st.Apply(ctx, probe(1, "v1"))
+	if err != nil || r.Result != "REFUSED" || r.Code != "CORRECTION_LIMIT" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	s, _, err := st.ReadState(ctx, probeSubject)
+	if err != nil || len(s.Corrections) != 64 || s.VersionToken != "v1" {
+		t.Fatalf("%d %s %v", len(s.Corrections), s.VersionToken, err)
 	}
 }

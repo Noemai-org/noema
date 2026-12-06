@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Literal, TypeAlias, Union
+from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1IdempotencyKeyId, CommonV1ResourceRef, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp
@@ -42,6 +42,7 @@ class ActionConnectorV1ApplyResponseOption5TransportClass(StrEnum):
     CONNECTION_RESET = 'CONNECTION_RESET'
     SERVER_ERROR = 'SERVER_ERROR'
     UNPARSEABLE = 'UNPARSEABLE'
+    SILENCE = 'SILENCE'
 
 
 class ActionConnectorV1DescribeRequest(ContractModel):
@@ -71,14 +72,6 @@ class ActionConnectorV1DescribeResponseCommandsItemPerOriginalRule(StrEnum):
     NONE = 'NONE'
 
 
-class ActionConnectorV1DescribeResponseConsistency(ContractModel):
-    """ActionConnectorV1DescribeResponseConsistency Source: action-connector.v1.json#$defs/DescribeResponse/properties/consistency"""
-
-    model_config = ConfigDict(extra="forbid")
-    read_your_writes: bool
-    lag_bound_seconds: Annotated[int, Field(ge=0, le=31536000)] | None
-
-
 class ActionConnectorV1DescribeResponseFinalityItemFinality(StrEnum):
     """ActionConnectorV1DescribeResponseFinalityItemFinality Source: action-connector.v1.json#$defs/DescribeResponse/properties/finality/items/properties/finality"""
 
@@ -94,6 +87,13 @@ class ActionConnectorV1DescribeResponseOtherWritersItem(ContractModel):
     name: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{0,63}\\Z')]
     fenced: bool
     fence_method: Annotated[str, StringConstraints(max_length=200)] | None
+
+
+class ActionConnectorV1DescribeResponseStatusReadConsistency(StrEnum):
+    """ActionConnectorV1DescribeResponseStatusReadConsistency Source: action-connector.v1.json#$defs/DescribeResponse/properties/status_read/properties/consistency"""
+
+    READ_YOUR_WRITES = 'READ_YOUR_WRITES'
+    EVENTUAL = 'EVENTUAL'
 
 
 class ActionConnectorV1DescribeResponseTimeSemanticsClock(StrEnum):
@@ -121,6 +121,7 @@ class ActionConnectorV1FindEffectRequest(ContractModel):
     operation: Literal['find_effect']
     kind: Literal['request']
     tenant_id: CommonV1TenantId
+    subject_ref: CommonV1ResourceRef
     idempotency_key: CommonV1IdempotencyKeyId
 
 
@@ -188,6 +189,7 @@ class ActionConnectorV1ApplyRequest(ContractModel):
     operation: Literal['apply']
     kind: Literal['request']
     tenant_id: CommonV1TenantId
+    subject_ref: CommonV1ResourceRef
     command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
     idempotency_key: CommonV1IdempotencyKeyId
     expected_version: Annotated[str, StringConstraints(min_length=1, max_length=256)]
@@ -247,6 +249,15 @@ class ActionConnectorV1DescribeResponseFinalityItem(ContractModel):
     finality: ActionConnectorV1DescribeResponseFinalityItemFinality
 
 
+class ActionConnectorV1DescribeResponseStatusRead(ContractModel):
+    """How the status read behaves (A864): read-your-writes, or eventual with a declared lag bound. Source: action-connector.v1.json#$defs/DescribeResponse/properties/status_read"""
+
+    model_config = ConfigDict(extra="forbid")
+    consistency: ActionConnectorV1DescribeResponseStatusReadConsistency
+    lag_bound_seconds: Annotated[int, Field(ge=1, le=31536000)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['lag_bound_seconds'])
+
+
 class ActionConnectorV1DescribeResponseTimeSemantics(ContractModel):
     """ActionConnectorV1DescribeResponseTimeSemantics Source: action-connector.v1.json#$defs/DescribeResponse/properties/time_semantics"""
 
@@ -285,7 +296,7 @@ class ActionConnectorV1DescribeResponse(ContractModel):
     kind: Literal['response']
     commands: Annotated[list[ActionConnectorV1DescribeResponseCommandsItem], Field(min_length=1, max_length=32)]
     in_flight_horizon_seconds: Annotated[int, Field(ge=0, le=31536000)]
-    consistency: ActionConnectorV1DescribeResponseConsistency
+    status_read: ActionConnectorV1DescribeResponseStatusRead
     other_writers: Annotated[list[ActionConnectorV1DescribeResponseOtherWritersItem], Field(max_length=16)]
     finality: Annotated[list[ActionConnectorV1DescribeResponseFinalityItem], Field(max_length=32)]
     time_semantics: ActionConnectorV1DescribeResponseTimeSemantics
@@ -304,9 +315,9 @@ ActionConnectorV1ApplyResponseOption5.model_rebuild()
 ActionConnectorV1DescribeRequest.model_rebuild()
 ActionConnectorV1DescribeResponse.model_rebuild()
 ActionConnectorV1DescribeResponseCommandsItem.model_rebuild()
-ActionConnectorV1DescribeResponseConsistency.model_rebuild()
 ActionConnectorV1DescribeResponseFinalityItem.model_rebuild()
 ActionConnectorV1DescribeResponseOtherWritersItem.model_rebuild()
+ActionConnectorV1DescribeResponseStatusRead.model_rebuild()
 ActionConnectorV1DescribeResponseTimeSemantics.model_rebuild()
 ActionConnectorV1Effect.model_rebuild()
 ActionConnectorV1FindEffectRequest.model_rebuild()

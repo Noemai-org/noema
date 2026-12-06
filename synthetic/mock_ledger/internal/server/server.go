@@ -27,22 +27,30 @@ var (
 	keyRe     = regexp.MustCompile(`^idk_v1_[0-9a-f]{64}$`)
 	commandRe = regexp.MustCompile(`^[a-z][a-z0-9_.]{1,63}$`)
 	tenantRe  = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
+	subjectRe = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`)
 	slotRe    = regexp.MustCompile(`^[A-Za-z0-9_.:|-]{1,200}$`)
 	nameRe    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 )
 
 type handler struct {
-	st    *store.Store
-	read  []byte
-	write []byte
+	st     *store.Store
+	read   []byte
+	write  []byte
+	tenant string
 }
 
+// ValidTenant reports whether id has the contract's tenant form.
+func ValidTenant(id string) bool { return tenantRe.MatchString(id) }
+
 // New returns the handler. The credentials are the bearer secrets of the read routes and of apply; they must differ.
-func New(st *store.Store, readCredential, writeCredential string) http.Handler {
+func New(st *store.Store, readCredential, writeCredential, tenantID string) http.Handler {
+	if !tenantRe.MatchString(tenantID) {
+		panic("mock_ledger: a tenant id of the contract's form must be set")
+	}
 	if readCredential == "" || writeCredential == "" || readCredential == writeCredential {
 		panic("mock_ledger: the read and write credentials must be set and different")
 	}
-	return &handler{st: st, read: []byte(readCredential), write: []byte(writeCredential)}
+	return &handler{st: st, read: []byte(readCredential), write: []byte(writeCredential), tenant: tenantID}
 }
 
 func reply(w http.ResponseWriter, code int, body any) {
@@ -118,12 +126,34 @@ func effectJSON(e *store.Effect) map[string]any {
 	return map[string]any{"effect_ref": e.EffectRef, "command": e.Command, "applied_at": e.AppliedAt}
 }
 
+// subjectID is the target's own record ID inside a subject_ref.
+func subjectID(ref string) string {
+	_, id, _ := strings.Cut(ref, ":")
+	return id
+}
+
+// forTenant answers 400 for a read that names no tenant and 403 for another tenant's; neither reaches the store (REQ-SEC-004).
+func (h *handler) forTenant(w http.ResponseWriter, r *http.Request) bool {
+	switch tenant := r.URL.Query().Get("tenant_id"); {
+	case !tenantRe.MatchString(tenant):
+		fail(w, 400, "tenant_id is required")
+	case tenant != h.tenant:
+		fail(w, 403, "tenant")
+	default:
+		return true
+	}
+	return false
+}
+
 func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef string) {
-	_, id, ok := strings.Cut(subjectRef, ":")
-	if !ok || id == "" {
+	if !subjectRe.MatchString(subjectRef) {
 		fail(w, 400, "subject_ref is <vertical>.<kind>:<id>")
 		return
 	}
+	if !h.forTenant(w, r) {
+		return
+	}
+	id := subjectID(subjectRef)
 	s, found, err := h.st.ReadState(r.Context(), id)
 	if err != nil {
 		fail(w, 500, "store")
@@ -145,9 +175,21 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		fail(w, 400, "the key has the idempotency form")
 		return
 	}
+	if !h.forTenant(w, r) {
+		return
+	}
+	subjectRef := r.URL.Query().Get("subject_ref")
+	if !subjectRe.MatchString(subjectRef) {
+		fail(w, 400, "subject_ref is required")
+		return
+	}
 	f, err := h.st.FindEffect(r.Context(), key)
 	if err != nil {
 		fail(w, 500, "store")
+		return
+	}
+	if f.Effect != nil && f.Subject != subjectID(subjectRef) {
+		fail(w, 409, "the key belongs to another subject") // never FOUND for it, and never ABSENT either
 		return
 	}
 	extra := map[string]any{"result": f.Result}
@@ -166,6 +208,7 @@ type applyIn struct {
 	Operation       *string        `json:"operation"`
 	Kind            *string        `json:"kind"`
 	TenantID        *string        `json:"tenant_id"`
+	SubjectRef      *string        `json:"subject_ref"`
 	Command         *string        `json:"command"`
 	Params          map[string]any `json:"params"`
 	IdempotencyKey  *string        `json:"idempotency_key"`
@@ -173,37 +216,43 @@ type applyIn struct {
 	SlotKey         *string        `json:"slot_key"`
 }
 
-func decodeApply(body []byte) (store.ApplyRequest, bool) {
+// addressed is who an apply names: the tenant and the subject (A886).
+type addressed struct{ tenant, subjectRef string }
+
+func decodeApply(body []byte) (store.ApplyRequest, addressed, bool) {
 	var in applyIn
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&in) != nil || dec.More() {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, addressed{}, false
 	}
 	if in.SchemaVersion == nil || !versionRe.MatchString(*in.SchemaVersion) || in.Operation == nil || *in.Operation != "apply" || in.Kind == nil || *in.Kind != "request" || in.TenantID == nil || !tenantRe.MatchString(*in.TenantID) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, addressed{}, false
 	}
 	if in.Command == nil || !commandRe.MatchString(*in.Command) || in.Params == nil || len(in.Params) > 32 || in.IdempotencyKey == nil || !keyRe.MatchString(*in.IdempotencyKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, addressed{}, false
 	}
 	if in.ExpectedVersion == nil || *in.ExpectedVersion == "" || len(*in.ExpectedVersion) > 256 || in.SlotKey == nil || !slotRe.MatchString(*in.SlotKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, addressed{}, false
+	}
+	if in.SubjectRef == nil || !subjectRe.MatchString(*in.SubjectRef) {
+		return store.ApplyRequest{}, addressed{}, false
 	}
 	for name, v := range in.Params {
 		if !nameRe.MatchString(name) {
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, addressed{}, false
 		}
 		switch x := v.(type) {
-		case string, bool:
+		case string, bool, nil: // the contract permits null
 		case float64:
 			if x != math.Trunc(x) {
-				return store.ApplyRequest{}, false
+				return store.ApplyRequest{}, addressed{}, false
 			}
 		default:
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, addressed{}, false
 		}
 	}
-	return store.ApplyRequest{Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, true
+	return store.ApplyRequest{Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, addressed{*in.TenantID, *in.SubjectRef}, true
 }
 
 func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
@@ -212,9 +261,17 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unreadable or too large")
 		return
 	}
-	req, ok := decodeApply(body)
+	req, who, ok := decodeApply(body)
 	if !ok {
 		fail(w, 400, "not an apply request of action-connector.v1")
+		return
+	}
+	if who.tenant != h.tenant {
+		fail(w, 403, "tenant") // this reference build serves one tenant: another is refused before the store is touched (REQ-SEC-004, INV-11)
+		return
+	}
+	if subject, _ := req.Params["subject"].(string); subject != subjectID(who.subjectRef) { // A886: never apply to a subject the grant does not name
+		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "SUBJECT_MISMATCH"}))
 		return
 	}
 	res, err := h.st.Apply(r.Context(), req)
@@ -247,7 +304,7 @@ func describe() map[string]any {
 	return envelope("describe", map[string]any{
 		"commands":                  commands,
 		"in_flight_horizon_seconds": 1,
-		"consistency":               map[string]any{"read_your_writes": true, "lag_bound_seconds": nil},
+		"status_read":               map[string]any{"consistency": "READ_YOUR_WRITES"},
 		"other_writers":             []any{},
 		"finality":                  []map[string]any{{"state": "APPLIED", "finality": "IRREVOCABLE"}},
 		"time_semantics":            map[string]any{"zone": "UTC", "clock": "SYNTHETIC"},

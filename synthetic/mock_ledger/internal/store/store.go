@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,10 +72,21 @@ type FindResult struct {
 	Result string
 	Effect *Effect
 	AsOf   string
+	Subject string // the record the found effect changed
 }
 
+// maxCorrections is the most corrections action-connector.v1 lets one read carry (ReadStateResponse.corrections maxItems).
+const maxCorrections = 64
+
 // Store is safe for concurrent use.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool *pgxpool.Pool
+
+	mu       sync.Mutex
+	inFlight map[string]int // idempotency keys with an apply that has started and not ended: find_effect may not call them absent (INV-37)
+
+	hookBetweenReads func() // nil outside tests: widens the window between the two reads of ReadState
+}
 
 // Open connects with dsn.
 func Open(ctx context.Context, dsn string) (*Store, error) {
@@ -86,7 +98,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, inFlight: map[string]int{}}, nil
 }
 
 // Close releases the pool.
@@ -162,11 +174,32 @@ func loadFacts(raw []byte) (map[string]any, error) {
 	return m, nil
 }
 
-// ReadState returns the subject's facts, version token, corrections and as_of; false when the subject does not exist.
+// snapshot is one REPEATABLE READ, read-only transaction: every statement in it sees the same moment (A894; Codex on noema#1198).
+func (s *Store) snapshot(ctx context.Context, q interface {
+	BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error)
+}) (pgx.Tx, error) {
+	return q.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+}
+
+// clockAt is the SYNTHETIC clock as the snapshot sees it: a read does not move it.
+func clockAt(ctx context.Context, tx pgx.Tx) (string, error) {
+	var n int64
+	if err := tx.QueryRow(ctx, `SELECT ticks FROM synthetic_clock WHERE id = 1`).Scan(&n); err != nil {
+		return "", err
+	}
+	return epoch.Add(time.Duration(n) * time.Second).Format("2006-01-02T15:04:05Z"), nil
+}
+
+// ReadState returns the subject's facts, version token, corrections and as_of from one snapshot; false when the subject does not exist.
 func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, error) {
+	tx, err := s.snapshot(ctx, s.pool)
+	if err != nil {
+		return State{}, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
 	var raw []byte
 	var version int
-	err := s.pool.QueryRow(ctx, `SELECT facts, version FROM records WHERE record_id = $1`, subject).Scan(&raw, &version)
+	err = tx.QueryRow(ctx, `SELECT facts, version FROM records WHERE record_id = $1`, subject).Scan(&raw, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return State{}, false, nil
 	}
@@ -177,7 +210,10 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	if err != nil {
 		return State{}, false, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT idempotency_key, command, applied_at FROM effects WHERE subject = $1 ORDER BY seq`, subject)
+	if s.hookBetweenReads != nil {
+		s.hookBetweenReads()
+	}
+	rows, err := tx.Query(ctx, `SELECT idempotency_key, command, applied_at FROM effects WHERE subject = $1 ORDER BY seq`, subject)
 	if err != nil {
 		return State{}, false, err
 	}
@@ -193,25 +229,71 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	if err := rows.Err(); err != nil {
 		return State{}, false, err
 	}
-	asOf, err := tick(ctx, s.pool)
+	rows.Close()
+	asOf, err := clockAt(ctx, tx)
 	if err != nil {
 		return State{}, false, err
 	}
 	return State{Facts: facts, VersionToken: token(version), Corrections: corr, AsOf: asOf}, true, nil
 }
 
-// FindEffect answers from this service's own table in one read. The service is synchronous and read-your-writes, so an
-// unknown key is absent authoritatively: nothing is in flight (INV-37). It never answers NOT_YET_KNOWN.
+func (s *Store) enter(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.inFlight[key]++
+}
+
+func (s *Store) leave(key string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inFlight[key]--; s.inFlight[key] == 0 {
+		delete(s.inFlight, key)
+	}
+}
+
+func (s *Store) pending(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inFlight[key] > 0
+}
+
+// FindEffect says ABSENT_AUTHORITATIVE only when no apply with that key is in flight (INV-37, A894): one that has started in this
+// process, or holds the key's database lock, could still commit, so the answer is NOT_YET_KNOWN. The session lock is taken before
+// the snapshot begins, so an apply that finished earlier is visible in it.
 func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) {
+	if s.pending(key) {
+		return FindResult{Result: "NOT_YET_KNOWN"}, nil
+	}
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return FindResult{}, err
+	}
+	defer conn.Release()
+	var locked bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock_shared(hashtext($1))`, key).Scan(&locked); err != nil {
+		return FindResult{}, err
+	}
+	if !locked {
+		return FindResult{Result: "NOT_YET_KNOWN"}, nil
+	}
+	defer func() {
+		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock_shared(hashtext($1))`, key) // released with the session if this fails
+	}()
+	tx, err := s.snapshot(ctx, conn)
+	if err != nil {
+		return FindResult{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // read-only; nothing to commit
 	var e Effect
-	err := s.pool.QueryRow(ctx, `SELECT effect_ref, command, applied_at FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt)
+	var subject string
+	err = tx.QueryRow(ctx, `SELECT effect_ref, command, applied_at, subject FROM effects WHERE idempotency_key = $1`, key).Scan(&e.EffectRef, &e.Command, &e.AppliedAt, &subject)
 	if err == nil {
-		return FindResult{Result: "FOUND", Effect: &e}, nil
+		return FindResult{Result: "FOUND", Effect: &e, Subject: subject}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return FindResult{}, err
 	}
-	asOf, err := tick(ctx, s.pool)
+	asOf, err := clockAt(ctx, tx)
 	if err != nil {
 		return FindResult{}, err
 	}
@@ -234,6 +316,8 @@ func isUnique(err error) bool {
 // Apply runs one command in one transaction. The checks run in the order of the contract's results: a known key (duplicate or
 // conflict), the command and subject, the slot, the version, the command's own rule, and only then the write.
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
+	s.enter(r.IdempotencyKey)
+	defer s.leave(r.IdempotencyKey)
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return ApplyResult{}, err
@@ -275,6 +359,13 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	}
 	if taken {
 		return refused("REMEDY_SLOT_TAKEN"), nil
+	}
+	var applied int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM effects WHERE subject = $1`, subject).Scan(&applied); err != nil {
+		return ApplyResult{}, err
+	}
+	if applied >= maxCorrections { // read_state lists them all and the contract allows no more (the record row is locked above)
+		return refused("CORRECTION_LIMIT"), nil
 	}
 	if r.ExpectedVersion != token(version) {
 		return ApplyResult{Result: "VERSION_CONFLICT", CurrentVersion: token(version)}, nil

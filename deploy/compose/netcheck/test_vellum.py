@@ -47,6 +47,8 @@ class Bites(unittest.TestCase):
             "a secret in the environment": lambda c: svc(c, "mock-record").setdefault("environment", {}).update({"MOCK_RECORD_WRITE_TOKEN": "x"}),
             "the writer of secrets has a network": lambda c: svc(c, "vellum-credentials").pop("network_mode"),
             "a target without its database": lambda c: c["services"].pop("mock-ledger-db"),
+            # vellum-profile run 47578259845: mock_ledger and mock_customer stop at start without their one tenant id
+            "the ledger has no tenant": lambda c: svc(c, "mock-ledger")["environment"].pop("MOCK_LEDGER_TENANT_ID", None),
         }
         for what, change in cases.items():
             config = copy.deepcopy(base)
