@@ -379,6 +379,8 @@
  "outcome-verdict/verdict_succeeded.json": "enum",
  "pack.v2/candidate_feature_unknown_member.json": "additionalProperties",
  "pack.v2/compliance_claim_member.json": "additionalProperties",
+ "pack.v2/intent_node_v1_expected_direction.json": "additionalProperties",
+ "pack.v2/intent_node_v1_matcher_ref.json": "additionalProperties",
  "pack.v2/locale_format_without_number.json": "required",
  "pack.v2/units_unknown_member.json": "additionalProperties",
  "pack.v2/units_without_exponent.json": "required",

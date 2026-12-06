@@ -28,7 +28,7 @@
     "intent_nodes": {
       "type": "array",
       "items": {
-        "$ref": "https://contracts.noema.invalid/intent-node.v1.json"
+        "$ref": "https://contracts.noema.invalid/intent-node.v2.json"
       },
       "minItems": 1
     },

@@ -13,7 +13,7 @@ from .common_v1 import CommonV1PackId, CommonV1Semver, CommonV1Vertical
 from .enums_v1 import EnumsV1CoreReasonCode, EnumsV1RetrySafety
 from .evidence_descriptor_v1 import EvidenceDescriptorV1, EvidenceDescriptorV1FieldType
 from .evidence_source_v1 import EvidenceSourceV1
-from .intent_node_v1 import IntentNodeV1
+from .intent_node_v2 import IntentNodeV2
 from .outcome_definition_v1 import OutcomeDefinitionV1
 from .policy_rule_v2 import PolicyRuleV2
 from .reason_catalogue_entry_v1 import ReasonCatalogueEntryV1
@@ -220,7 +220,7 @@ class PackV2(ContractModel):
     pack_version: CommonV1Semver
     name: Annotated[str, StringConstraints(min_length=1)]
     tenant_zone: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*\\Z')] | None = Field(default=None)
-    intent_nodes: Annotated[list[IntentNodeV1], Field(min_length=1)]
+    intent_nodes: Annotated[list[IntentNodeV2], Field(min_length=1)]
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
     capabilities: list[CapabilityDescriptorV3]

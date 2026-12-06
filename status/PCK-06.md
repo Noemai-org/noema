@@ -48,3 +48,19 @@ Updated 2026-12-04. All data is SYNTHETIC. State: red head pushed (tests and fix
 - Open questions (owner): the two list-entry shapes (Architect).
 - Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_a922_pack_v2.py`.
 - Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).
+
+
+# Session 2026-12-06 13:00 WAT · PCK-06 (pack.v2 at intent-node.v2, A905, A936)
+
+## Session summary
+- What changed (PR links): noema#1310, stacked on noema#1215 (the branch also holds a merge of noema#1174, where `pack.v2.json` is created). `pack.v2` reads `intent_nodes` at `intent-node.v2`; the v1-to-v2 migration test now also moves a node's `matcher_ref` and `expected_direction` under `party_matcher`; INVENTORY row, README migration note, models.
+- Why: A905 (`party_matcher` replaces the two v1 members), A936 (stacking allowed).
+- Risks, and how they are contained: nothing reads `pack.v2` yet. The one mapping A905 leaves open, `expected_direction: X` to `expected_values: {direction: X}`, is my smallest default and is named in the PR for the Architect. `packs/fintech_v1.json` still carries `matcher_ref` (a v1 pack) and is not moved here.
+- Tests added (INV-14, AGENT-15, REQ-INT-005): two tests in `tools/contracts/test_pck06_control_refs.py`; fixtures `valid/pack/with_matcher_and_expected_direction.json`, `valid/pack.v2/with_party_matcher.json`, two invalid pack.v2 fixtures.
+- Regression cases added: the two invalid fixtures. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after noema#1215 and noema#1174 merge, move `packs/fintech_v1.json`, packcheck and the loaders to `pack.v2` (Architect's word on timing).
+- Open questions (owner): the `direction` mapping (Architect).
+- Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_pck06_control_refs.py`.
+- Do not touch: `pack.v1.json`, `intent-node.v1.json` (bytes pinned).

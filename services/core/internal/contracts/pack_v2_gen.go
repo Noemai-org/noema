@@ -514,7 +514,7 @@ type PackV2 struct {
 	PackVersion         CommonV1Semver                            `json:"pack_version"`
 	Name                string                                    `json:"name"`
 	TenantZone          *string                                   `json:"tenant_zone,omitempty"`
-	IntentNodes         []IntentNodeV1                            `json:"intent_nodes"`
+	IntentNodes         []IntentNodeV2                            `json:"intent_nodes"`
 	TrustProfiles       []TrustProfileV1                          `json:"trust_profiles"`
 	OutcomeDefinitions  []OutcomeDefinitionV1                     `json:"outcome_definitions"`
 	Capabilities        []CapabilityDescriptorV3                  `json:"capabilities"`
@@ -557,7 +557,7 @@ func (t PackV2) MarshalJSON() ([]byte, error) {
 	type alias PackV2
 	a := alias(t)
 	if a.IntentNodes == nil {
-		a.IntentNodes = []IntentNodeV1{}
+		a.IntentNodes = []IntentNodeV2{}
 	}
 	if a.TrustProfiles == nil {
 		a.TrustProfiles = []TrustProfileV1{}

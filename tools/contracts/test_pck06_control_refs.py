@@ -38,6 +38,19 @@ def migrate_disambiguation(disambiguation):
         disambiguation["party_matcher"] = matcher
 
 
+def migrate_pack(doc):
+    """The migrations of a v1 pack: the version, each node's disambiguation (A905) and each v2 read name wrapped as `{name, comparison: EQUALS_GRANT}` (A922)."""
+    doc = copy.deepcopy(doc)
+    doc["schema_version"] = "2.0"
+    for node in doc.get("intent_nodes", []):
+        migrate_disambiguation(node.get("disambiguation"))
+    for capability in doc.get("capabilities", []):
+        reads = capability.get("revalidation_reads")
+        if isinstance(reads, list):
+            capability["revalidation_reads"] = [{"name": r, "comparison": "EQUALS_GRANT"} if isinstance(r, str) else r for r in reads]
+    return doc
+
+
 def load(rel):
     return json.loads((FIXTURES / rel).read_text(encoding="utf-8"))
 
@@ -77,16 +90,9 @@ class PolicyRuleV2(unittest.TestCase):
 class PackV2(unittest.TestCase):
     def test_every_v1_pack_is_a_valid_v2_pack_at_version_two_once_its_read_names_are_wrapped(self):
         """A922: pack.v2 reads capabilities at capability-descriptor.v3, whose `revalidation_reads` entries are `{name, comparison}`; the one mechanical migration of a v1 pack is to wrap each
-        v2 read name as `{name, comparison: EQUALS_GRANT}` (the migration #1162 states). Nothing else changes."""
+        v2 read name as `{name, comparison: EQUALS_GRANT}` (the migration #1162 states); A905 adds the move of each node's `matcher_ref` and `expected_direction` under `party_matcher`. Nothing else changes."""
         for f in sorted((FIXTURES / "valid" / "pack").glob("*.json")):
-            doc = json.loads(f.read_text())
-            doc["schema_version"] = "2.0"
-            for node in doc.get("intent_nodes", []):
-                migrate_disambiguation(node.get("disambiguation"))
-            for capability in doc.get("capabilities", []):
-                reads = capability.get("revalidation_reads")
-                if isinstance(reads, list):
-                    capability["revalidation_reads"] = [{"name": r, "comparison": "EQUALS_GRANT"} if isinstance(r, str) else r for r in reads]
+            doc = migrate_pack(json.loads(f.read_text()))
             with self.subTest(f.name):
                 self.assertEqual(errs("pack.v2", doc), [])
 
@@ -109,10 +115,7 @@ class PackV2(unittest.TestCase):
         doc = load("valid/pack/with_matcher_and_expected_direction.json")
         self.assertEqual(errs("pack.v1", doc), [])
         self.assertNotEqual(errs("pack.v2", {**doc, "schema_version": "2.0"}), [])
-        migrated = copy.deepcopy(doc)
-        migrated["schema_version"] = "2.0"
-        for node in migrated["intent_nodes"]:
-            migrate_disambiguation(node.get("disambiguation"))
+        migrated = migrate_pack(doc)
         party = migrated["intent_nodes"][0]["disambiguation"]["party_matcher"]
         self.assertEqual(party, {"matcher_ref": "fintech/lexicons/recipient_matcher.json", "expected_values": {"direction": "OUTGOING"}})
         self.assertEqual(errs("pack.v2", migrated), [])
