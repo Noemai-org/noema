@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/edge"
 	"github.com/Noemai-org/noema/services/core/edge/session"
@@ -31,6 +32,9 @@ const (
 	labelRiskSignal    = "risk_signal"
 	labelActorKind     = "actor_kind"
 )
+
+// labelMaxChars is the contract's maxLength of a label (approval-packet-view.v1.json), counted in characters. A longer label is refused, never cut (A955).
+const labelMaxChars = 80
 
 // approvalPacketRow is the stored packet: the exact text that was hashed and the hash it was stored with (0053).
 type approvalPacketRow struct{ Hash, JSON string }
@@ -120,7 +124,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 	}
 	label := func(kind, code string) (string, error) {
 		l, ok := labels.Label(kind, code)
-		if !ok || l == "" || payloadguard.Mask(l) != l {
+		if !ok || l == "" || utf8.RuneCountInString(l) > labelMaxChars || payloadguard.Mask(l) != l {
 			return "", errPacketNotServable
 		}
 		return l, nil

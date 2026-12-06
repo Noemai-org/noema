@@ -93,3 +93,20 @@
 - Risks: nothing writes the packet table yet from a live decision (Trust assembly, #1200, is not wired), so the route serves nothing in the running stack until the CONFIRM slice; the route is not mounted in the composition (A883 wiring slice).
 - Tests added: `cmd/core/approval_packet_route_test.go` (red `1539a150`), plus an empty-label case added with the green after a hand mutant survived.
 - Not done: mounting the route; the pack's labels for slot status, connector tier, risk signals and actor kind (the pack has none; a label source is a port).
+
+# Session 2026-12-06 06:20 WAT · CON-12 (slice 4)
+
+## Session summary
+- What changed (PR links): noema#1225, A955. The route refuses a label longer than the contract's 80 characters (counted in characters) with INTERNAL_SAFETY_BLOCK; it never truncates one.
+- Why: A955 (an over-long label fails closed). Packcheck's own bound on the pack's labels is C2's noema#1293.
+- Risks, and how they are contained: a pack whose label is over 80 characters makes every packet that shows it refuse; that is the intended fail-closed result, and packcheck is where it is caught first.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-015, REQ-SEC-003, AGENT-13: `TestAnOverLongLabelRefusesTheAnswerAndIsNeverTruncated` (81 and 99 characters per code kind; exactly 80 characters of two bytes each is shown whole). Three hand mutants (`>=`, byte length, `+1`) killed.
+- Regression cases added: the test above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Postgres-backed `ApprovalPacketRows` and the pack-backed `PacketLabels` (later slices); the route is not mounted in the composition yet.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/approval_packet_route.go`.
+- Do not touch: `contracts/schemas/approval-packet-view.v1.json`.
