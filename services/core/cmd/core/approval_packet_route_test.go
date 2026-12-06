@@ -284,6 +284,41 @@ func TestACodeWithoutALabelOrWithAnUnmaskedOneRefusesTheAnswer(t *testing.T) {
 	}
 }
 
+// A955: a label is at most the contract's 80 characters. A longer one is never truncated and never shown: the whole answer is INTERNAL_SAFETY_BLOCK with nothing of the label in it. A label of exactly 80
+// characters is shown whole, and the bound counts characters, not bytes (JSON Schema maxLength).
+func TestAnOverLongLabelRefusesTheAnswerAndIsNeverTruncated(t *testing.T) {
+	long := strings.Repeat("Long label ", 9) // 99 characters
+	for key := range apvLabelSet() {
+		t.Run("81 characters for "+key[0]+" "+key[1], func(t *testing.T) {
+			l := apvLabelSet()
+			l[key] = strings.Repeat("x", 81)
+			h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, nil)}, l)
+			rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+			if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" || strings.Contains(rec.Body.String(), "xxx") {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
+		t.Run("99 characters for "+key[0]+" "+key[1], func(t *testing.T) {
+			l := apvLabelSet()
+			l[key] = long
+			h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, nil)}, l)
+			rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+			if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" || strings.Contains(rec.Body.String(), "Long label") {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
+		t.Run("exactly 80 characters for "+key[0]+" "+key[1], func(t *testing.T) {
+			l := apvLabelSet()
+			l[key] = strings.Repeat("é", 80) // 160 bytes, 80 characters
+			h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, nil)}, l)
+			rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), strings.Repeat("é", 80)) {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
 // A store that fails is DEPENDENCY_UNAVAILABLE and names nothing of the failure; a route with no store or no label source serves nothing.
 func TestAFailingStoreIsUnavailableAndAnUnwiredRouteServesNothing(t *testing.T) {
 	h, iss := apvSetup(t, &apvPackets{err: errors.New("synthetic store failure with detail")}, apvLabelSet())
