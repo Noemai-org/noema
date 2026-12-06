@@ -59,6 +59,10 @@ func main() {
 	if err != nil {
 		fatal("database url", err)
 	}
+	tenant := os.Getenv("MOCK_DESTINATION_TENANT_ID") // this service serves exactly one tenant; no default (AGENT-16)
+	if !server.ValidTenant(tenant) {
+		fatal("tenant", fmt.Errorf("MOCK_DESTINATION_TENANT_ID must be a tenant id (ten_...)"))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	st, err := store.Open(ctx, dsn)
@@ -78,7 +82,7 @@ func main() {
 		}
 	}()
 	slog.Info("mock_destination (SYNTHETIC) listening")
-	if err := listen(env("MOCK_DESTINATION_ADDR", ":8105"), server.New(st, read)).ListenAndServe(); err != nil {
+	if err := listen(env("MOCK_DESTINATION_ADDR", ":8105"), server.New(st, read, tenant)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }
