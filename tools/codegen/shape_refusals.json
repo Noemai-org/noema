@@ -95,6 +95,7 @@
  "clarification-view/internal_slot_name_shown.json": "additionalProperties",
  "clarification-view/missing_question.json": "required",
  "clarification-view/question_key_shown.json": "additionalProperties",
+ "clarification-view/request_id_shown.json": "additionalProperties",
  "clarification-view/slot_type_unknown.json": "enum",
  "clarification-view/tenant_id_shown.json": "additionalProperties",
  "clarification/none_of_these_not_offered.json": "const",

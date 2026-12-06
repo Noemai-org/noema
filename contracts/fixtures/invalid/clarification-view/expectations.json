@@ -10,5 +10,7 @@
   "slot_type_unknown.json": "enum",
   "accepted_input_unknown.json": "enum",
   "clarification_id_off_pattern.json": "pattern",
-  "missing_question.json": "required"
+  "missing_question.json": "required",
+  "request_id_shown.json": "additionalProperties",
+  "question_comma_grouped.json": "pattern"
 }
