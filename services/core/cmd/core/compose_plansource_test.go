@@ -158,7 +158,7 @@ func TestAPlanThatHashesDifferentlyIsRefusedWithNoStep(t *testing.T) {
 	}
 }
 
-// The grant and the decision must agree on everything the plan depends on: the outcome, the pinned policy version, the pack version and the intent hash (INV-03, INV-17).
+// The grant and the decision must agree on everything the plan depends on: the outcome, the pinned policy version, the pack version, the intent hash and a non-empty correlation id (INV-03, INV-17; A956).
 func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
 	cases := map[string]func(w *plsWorld){
 		"the outcome is a refusal":      func(w *plsWorld) { w.inputs.in.Outcome = "REJECT" },
@@ -171,14 +171,17 @@ func TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow(t *testing.T) {
 		"the intent hash is another": func(w *plsWorld) {
 			w.inputs.in.IntentHash = "sha256:00000000000000000000000000000000000000000000000000000000000000aa"
 		},
-		"the grant names no intent":       func(w *plsWorld) { w.grant.IntentHash = "" },
-		"the decision has no intent":      func(w *plsWorld) { w.inputs.in.IntentID = "" },
-		"the decision has no intent hash": func(w *plsWorld) { w.inputs.in.IntentHash = ""; w.grant.IntentHash = "" },
-		"the intent has no version":       func(w *plsWorld) { w.inputs.in.IntentVersion = 0 },
-		"neither names a policy":          func(w *plsWorld) { w.inputs.in.PolicyVersion = ""; w.grant.PolicyVersion = "" },
-		"neither names a pack":            func(w *plsWorld) { w.inputs.in.PackVersion = ""; w.grant.PackVersion = "" },
-		"the correlation is another":      func(w *plsWorld) { w.grant.CorrelationID = "cor_synthetic2" },
-		"the intent has no node":          func(w *plsWorld) { w.inputs.in.IntentNode = "" },
+		"the grant names no intent":         func(w *plsWorld) { w.grant.IntentHash = "" },
+		"the decision has no intent":        func(w *plsWorld) { w.inputs.in.IntentID = "" },
+		"the decision has no intent hash":   func(w *plsWorld) { w.inputs.in.IntentHash = ""; w.grant.IntentHash = "" },
+		"the intent has no version":         func(w *plsWorld) { w.inputs.in.IntentVersion = 0 },
+		"neither names a policy":            func(w *plsWorld) { w.inputs.in.PolicyVersion = ""; w.grant.PolicyVersion = "" },
+		"neither names a pack":              func(w *plsWorld) { w.inputs.in.PackVersion = ""; w.grant.PackVersion = "" },
+		"the correlation is another":        func(w *plsWorld) { w.grant.CorrelationID = "cor_synthetic2" },
+		"the grant names no correlation":    func(w *plsWorld) { w.grant.CorrelationID = "" },
+		"neither names a correlation":       func(w *plsWorld) { w.grant.CorrelationID = ""; w.inputs.in.CorrelationID = "" },
+		"the decision names no correlation": func(w *plsWorld) { w.inputs.in.CorrelationID = "" },
+		"the intent has no node":            func(w *plsWorld) { w.inputs.in.IntentNode = "" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
