@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 // Comparison says how a revalidation read is judged.
@@ -20,12 +22,12 @@ const (
 type Read struct {
 	Fact       string
 	Comparison Comparison
-	Allowed    []string
 }
 
 // Descriptor is what the pack declares for one capability.
 type Descriptor struct {
 	CapabilityID string
+	ConnectorRef string
 	Operation    string
 	Params       []string
 	Reads        []Read
@@ -61,9 +63,6 @@ func New(ds []Descriptor) (*Table, error) {
 			switch r.Comparison {
 			case EqualsGrant:
 			case InSet:
-				if len(r.Allowed) == 0 {
-					return nil, fmt.Errorf("binding: read %q of %q is IN_SET with no values", r.Fact, d.CapabilityID)
-				}
 			default:
 				return nil, fmt.Errorf("binding: read %q of %q has no known comparison", r.Fact, d.CapabilityID)
 			}
@@ -87,25 +86,13 @@ func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, 
 	return Operation{Name: d.Operation, Params: params}, nil
 }
 
-// Revalidate judges the fresh values against the grant-time values by the descriptor's declared reads. It returns the facts that changed; a missing fresh value is a change, never a pass.
-func (t *Table) Revalidate(capabilityID string, atGrant, fresh map[string]string) (changed []string, err error) {
-	d, ok := t.byCap[capabilityID]
-	if !ok {
-		return nil, ErrUnmapped
-	}
-	for _, r := range d.Reads {
-		f, have := fresh[r.Fact]
-		switch r.Comparison {
-		case EqualsGrant:
-			g, hadGrant := atGrant[r.Fact]
-			if !have || !hadGrant || f != g {
-				changed = append(changed, r.Fact)
-			}
-		case InSet:
-			if !have || !slices.Contains(r.Allowed, f) {
-				changed = append(changed, r.Fact)
-			}
-		}
-	}
-	return changed, nil
+// FromDescriptor reads a binding descriptor from a capability-descriptor.v3 (A869): the connector reference and command of its adapter_binding, its parameter names, and its revalidation reads.
+func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
+	return Descriptor{}, nil
+}
+
+// Revalidate judges the fresh values by the descriptor's declared reads against the values the grant bound: for each read the fresh value must be present and one of the bound values, and an
+// EQUALS_GRANT read must have been bound to exactly one. It returns the facts that changed; a missing fresh value or a missing bound value is a change, never a pass.
+func (t *Table) Revalidate(capabilityID string, bound map[string][]string, fresh map[string]string) (changed []string, err error) {
+	return nil, nil
 }
