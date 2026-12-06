@@ -367,6 +367,7 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Check (not in the schema).** Which params are bound, and that an identifier is masked or hashed before it is written, is `execution/controller` (`DiscloseParams`, `StepParamPolicy`), tested in `stepparams_test.go`; the composition builds the policy from the pack's outcome definitions (no definition binds a plan param today).
 - **Tests.** `tools/contracts/test_receipt_step_params.py`, `execution/controller/stepparams_test.go`, `platform/ceilings/ceilings_test.go`.
 
+
 ## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877, A896; N18, A905)
 
 - **What changed.** `policy-rule.v2.json` is `policy-rule.v1.json` plus the optional `control_refs`: 1 to 16 unique strings of 1 to 120 characters with no line break. `pack.v2.json` is `pack.v1.json` with `schema_version` `2.x` and policy rules read at `policy-rule.v2`. The v1 files are untouched and their bytes are pinned by a test.
@@ -385,6 +386,13 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** Additive for what they describe: every v3 error body is a v4 body, every v2 descriptor is a v3 descriptor. `integration-contract.v2` is a new major (`schema_version` 2.x; a v1 document is refused, and v1 refuses a WRITE credential). No producer writes a new code or member yet, so nothing is migrated. Consumers move when they need the new members; the generated models for v4, v3 and v2 are in `services/core/internal/contracts` and `services/model/noema_model/contracts`. The field names of `governed_write` and the WRITE credential are a smallest default (AGENT-02): PERD v1.32 lists the contents and names no fields; both Founders confirm by approving. AMBIGUOUS_SUBJECT is added beside AMBIGUOUS_COUNTERPARTY, which this slice does not remove or rename (no refactor before G1, A849).
 - **Not in this slice.** `enums.v2` and `record-event.v4` (the vendored state registry and event-type table must carry the new values first), `pack.v2`, `money.v2`, `intent-slot.v3`, `decision-record.v3` (no committed fields) and `fault-plan.v3` (no committed parameters). See `status/CON-10.md`.
 - **Fixtures and models.** `fixtures/{valid,invalid}/errors.v4`, `capability-descriptor.v3` and `integration-contract.v2`: every previous valid fixture carried forward, plus the new members and 51 invalid cases (the carried-forward ones included), each with its expected keyword. Models come from `make codegen`.
+
+## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877)
+
+- **What changed.** `policy-rule.v2.json` is `policy-rule.v1.json` plus the optional `control_refs`: 1 to 16 unique strings of 1 to 120 characters with no line break. `pack.v2.json` is `pack.v1.json` with `schema_version` `2.x` and policy rules read at `policy-rule.v2`. The v1 files are untouched and their bytes are pinned by a test.
+- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds rest on the Architect's ruling record of 5 Dec 2026 (A863 to A877, the PCK-06 row).
+- **Migration note (AGENT-15).** New version files beside the old. No producer or consumer reads `pack.v2` yet: the pack loader still reads `pack.v1`, so nothing on `main` changes behaviour. Showing `control_refs` in the reconstruction and the export needs a reconstruction contract version and comes with CON-10.
+- **Tests.** `tools/contracts/test_pck06_control_refs.py`, fixtures under `contracts/fixtures/{valid,invalid}/{policy-rule.v2,pack.v2}`.
 
 ## enums.v2, record-event.v4 and the completed capability-descriptor.v3 (CON-10 part 1, second slice; A869, A870, A871, A879; AGENT-15)
 
