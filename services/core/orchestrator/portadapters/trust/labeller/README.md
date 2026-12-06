@@ -17,7 +17,7 @@ The candidate labelling port of the Trust Candidates adapter. It renders the pac
 
 ## What is not done
 
-- No non-test import found outside this folder (search in `services/core`); it is not wired into the composition. `../README-candidates.md` still says the labelling port is "not built".
+- No non-test import found outside this folder (search in `services/core`); it is not wired into the composition. The Candidates section of [`../README.md`](../README.md) (folded in from the former `README-candidates.md`, A973) still says the labelling port is "not built"; that text dates from 2026-11-18.
 
 ## Blockers and constraints
 
@@ -34,7 +34,7 @@ The candidate labelling port of the Trust Candidates adapter. It renders the pac
 |---|---|---|
 | trust adapters | the Candidates adapter that needs a labeller | [services/core/orchestrator/portadapters/trust](..) |
 | ranker | sibling port: scores candidates | [services/core/orchestrator/portadapters/trust/ranker](../ranker) |
-| candidates notes | earlier notes on the Candidates adapter | [services/core/orchestrator/portadapters/trust/README-candidates.md](../README-candidates.md) |
+| candidates notes | the Candidates adapter's notes, now the last section of the parent README (A973) | [services/core/orchestrator/portadapters/trust/README.md](../README.md) |
 | `core.yml` workflow | CI job that runs the core tests (shards, `go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../../../.github/workflows/core.yml) |
 
 ## How to run its tests
