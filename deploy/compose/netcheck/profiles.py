@@ -885,6 +885,14 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} mounts the ops TLS key volume; only ops (read-only) and ops-tls-init may (INV-29)")
         if name != "ops-tls-init" and any(isinstance(v, dict) and v.get("type") == "bind" and str(v.get("source", "")).replace("\\", "/").rsplit("/", 1)[-1] == "ops.key" for v in (svc.get("volumes") or [])):
             bad.append(f"{profile}: {name} mounts the host file ops.key; only ops-tls-init may, and ops reads the copy it makes")
+        # A787 (the core-explainer logins, after EL's migration 0046): trust-dsn-init runs the `explainer` job into the explainer volume, from the per-login emitter secret of the core-explainer emitter, and no other
+        # service runs it. The core reads the volume read-only (the DSN-volume rule above), and the emitter secrets stay with postgres and trust-dsn-init (the rule above).
+        if name == TRUST_DSN_INIT:
+            jobs_now = str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")).split()
+            if "explainer:/out/explainer" not in jobs_now:
+                bad.append(f"{profile}: {TRUST_DSN_INIT} must run the explainer job into /out/explainer (A787)")
+        if name != TRUST_DSN_INIT and re.search(r"(^|\s)explainer:", str((svc.get("environment") or {}).get("TRUST_DSN_JOBS", "")) if isinstance(svc.get("environment"), dict) else ""):
+            bad.append(f"{profile}: {name} runs the explainer DSN job; only {TRUST_DSN_INIT} may (A787)")
         if name == "ops-keys-init":
             if str((svc.get("environment") or {}).get("CORE_KEYS_FILES", "")) != "core_admin_ed25519_seed_1=/out/admin/admin.ed25519.1.key" or [x if isinstance(x, str) else x.get("source") for x in (svc.get("secrets") or [])] != ["core_admin_ed25519_seed_1"]:
                 bad.append(f"{profile}: ops-keys-init must turn the admin seed, and only that secret, into admin.ed25519.1.key (A775)")
@@ -1067,6 +1075,9 @@ def self_test(configs):
         "ops-tls-init mounts the core's key as well": ("bench+ops", lambda c: c["services"]["ops-tls-init"]["volumes"].append({"type": "bind", "source": "/h/secrets/tls/model.key", "target": "/in/m.key", "read_only": True})),
         "the core mounts the ops key volume": ("bench+ops", lambda c: c["services"]["core"].setdefault("volumes", []).append({"type": "volume", "source": "ops_tls_key", "target": "/run/x", "read_only": True})),
         "ops-tls-init is dropped": ("bench+ops", lambda c: c["services"].pop("ops-tls-init")),
+        "trust-dsn-init loses the explainer job": ("bench", lambda c: c["services"]["trust-dsn-init"]["environment"].update({"TRUST_DSN_JOBS": c["services"]["trust-dsn-init"]["environment"]["TRUST_DSN_JOBS"].replace(" explainer:/out/explainer", "")})),
+        "another one-shot runs the explainer job": ("bench", lambda c: c["services"]["core-keys-init"]["environment"].update({"TRUST_DSN_JOBS": "explainer:/out/x"})),
+        "the model mounts the explainer logins again": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "explainer_dsns", "target": "/x", "read_only": True})),
         "ops loses its switch timeout": ("bench+ops", lambda c: c["services"]["ops"]["environment"].pop("NOEMA_OPS_SWITCH_TIMEOUT_MS")),
         "ops header timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_HEADER_TIMEOUT_MS": "60000"})),
         "ops read timeout changes": ("bench+ops", lambda c: c["services"]["ops"]["environment"].update({"NOEMA_OPS_READ_TIMEOUT_MS": "0"})),
