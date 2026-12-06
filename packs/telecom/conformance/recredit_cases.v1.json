@@ -4,8 +4,21 @@
   "pack": "tel",
   "capability": "tel.cap.recredit_bundle",
   "profile": "ci-conformance",
+  "capability_scope": {
+    "capability": "tel.cap.recredit_bundle",
+    "profiles": [
+      "ci-conformance"
+    ],
+    "conformance_only": true
+  },
+  "limit_labels": {
+    "rate_per_principal_per_hour": "SYNTHETIC_PLACEHOLDER",
+    "timeout_ms": "SYNTHETIC_PLACEHOLDER",
+    "circuit_breaker.error_rate": "SYNTHETIC_PLACEHOLDER",
+    "circuit_breaker.window_s": "SYNTHETIC_PLACEHOLDER"
+  },
   "contract": "action-connector.v1",
-  "target": "Vellum Communications mock_record (ENV-25); not built, so these cases have not been run",
+  "target": "Vellum Communications mock_record (ENV-25), SoT 15.4's synthetic reference target (A931); not built, so these cases have not been run",
   "cases": [
     {
       "id": "TEL-DUP-01",
