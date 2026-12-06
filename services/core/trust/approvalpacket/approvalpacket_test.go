@@ -27,6 +27,8 @@ func good() approvalpacket.Input {
 		CapabilityID: "fin.refund_correction", Summary: "Correct the amount of a refund the enterprise already made",
 		Target: "refund ending 2144",
 		Total:  contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "NGN"},
+		// the figure the pack's declared operations produce from the bound parameters: what the grant will execute (A892)
+		BoundTotal: contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "NGN"},
 		Parts: []approvalpacket.Part{
 			{Label: "Refund recorded by the enterprise", Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: "NGN"}, EvidenceRef: "evs_51A"},
 			{Label: "Amount the customer was charged", Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: "NGN"}, EvidenceRef: "evs_51B"},
@@ -117,6 +119,30 @@ func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 	}
 }
 
+// REQ-TRU-015, A892 (SR's P2 on noema#1200): the total the approver is shown is the amount the grant executes. The caller recomputes the bound figure from the bound parameters through the pack's
+// declared operations (at bind and again at approval); Build refuses a packet whose total is not that figure, and a bound figure that is missing. Whether the parts sum or difference to it is
+// the pack's declared operation (A892: not a choice made here), so the arithmetic of the parts is not checked by Build.
+func TestBuildRefusesATotalThatIsNotTheBoundAmount(t *testing.T) {
+	cases := map[string]func(*approvalpacket.Input){
+		"total above the bound amount":    func(i *approvalpacket.Input) { i.Total.AmountMinor = 2000001; i.Parts[0].Amount.AmountMinor++ },
+		"total below the bound amount":    func(i *approvalpacket.Input) { i.Total.AmountMinor = 1999999; i.Parts[0].Amount.AmountMinor-- },
+		"bound amount above the total":    func(i *approvalpacket.Input) { i.BoundTotal.AmountMinor = 2000001 },
+		"another currency than the bound": func(i *approvalpacket.Input) { i.BoundTotal.Currency = "USD" },
+		"no bound amount":                 func(i *approvalpacket.Input) { i.BoundTotal = contracts.MoneyV1Money{} },
+		"a bound amount of nothing":       func(i *approvalpacket.Input) { i.BoundTotal.AmountMinor = 0 },
+	}
+	for name, mutate := range cases {
+		in := good()
+		mutate(&in)
+		if _, err := approvalpacket.Build(in); !errors.Is(err, approvalpacket.ErrTotalNotBound) {
+			t.Errorf("%s: want ErrTotalNotBound, got %v", name, err)
+		}
+	}
+	if _, err := approvalpacket.Build(good()); err != nil {
+		t.Fatalf("a total equal to the bound amount is refused: %v", err)
+	}
+}
+
 // REQ-TRU-015: the packet cannot name an evidence set that differs from the one it is bound to, and cannot carry a malformed value.
 func TestBuildRefusesAMalformedInput(t *testing.T) {
 	cases := map[string]func(*approvalpacket.Input){
@@ -195,8 +221,12 @@ func TestHashMovesWithEveryMember(t *testing.T) {
 		t.Fatal("the same input gave two hashes")
 	}
 	changes := map[string]func(*approvalpacket.Input){
-		"target":     func(i *approvalpacket.Input) { i.Target = "refund ending 2145" },
-		"total":      func(i *approvalpacket.Input) { i.Total.AmountMinor = 2000001; i.Parts[0].Amount.AmountMinor++ },
+		"target": func(i *approvalpacket.Input) { i.Target = "refund ending 2145" },
+		"total": func(i *approvalpacket.Input) {
+			i.Total.AmountMinor = 2000001
+			i.BoundTotal.AmountMinor = 2000001
+			i.Parts[0].Amount.AmountMinor++
+		},
 		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct a refund" },
 		"tier":       func(i *approvalpacket.Input) { i.ConnectorTier = "B" },
 		"expiry":     func(i *approvalpacket.Input) { i.ExpiresAt = i.ExpiresAt.Add(time.Second) },
