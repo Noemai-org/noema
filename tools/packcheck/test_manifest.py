@@ -154,7 +154,7 @@ class RealManifest(Base):
 
     def test_every_json_file_of_a_listed_kind_is_listed(self):
         listed = {f["path"] for f in self.load()["files"]}
-        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing") for p in (PACKS / d).rglob("*.json")}
+        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/labels") for p in (PACKS / d).rglob("*.json")}
         found |= {p.name for p in PACKS.glob("fintech_v*.json")}
         found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("recipient_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
         self.assertEqual(found, listed)
@@ -272,6 +272,11 @@ class UnlistedFile(Base):
 
     def test_a947_a_second_packet_labels_file_beside_the_listed_one_fails(self):
         root, manifest = self.tree()
+        labels = "fintech/labels/packet_labels.json"
+        (root / labels).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(PACKS / labels, root / labels)
+        self.edit(root, manifest, lambda d: d["files"].append({"kind": "packet_labels", "path": labels, "sha256": sha256(PACKS / labels)}))
+        self.assertEqual(self.check(manifest, root), [])
         (root / "fintech/labels/packet_labels.v2.json").write_text("{}", encoding="utf-8")
         self.fails(root, manifest, "packet_labels.v2.json", "not listed")
 

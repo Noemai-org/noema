@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://packs.noema.invalid/fintech/schemas/packet_labels.v1.json",
   "title": "fin.packet_labels",
-  "description": "The plain-language labels of the approval packet's fields, as pack data (A919, A900; REQ-TRU-015, REQ-UI-001; INV-14). Every code the approver's packet view shows (capability, reason, slot status, connector tier, risk signal, actor kind) and the two next-step texts has a label here, from the pack and never from code, and packcheck refuses a packet field without one. Whether each family is complete against its vocabulary is packcheck's (`check_packet_labels`), not the schema's. SYNTHETIC. Not pinned by the manifest yet: no loader consumes it (the templates and lexicons are the precedent).",
+  "description": "The plain-language labels of the approval packet's fields, as pack data (A919, A900; REQ-TRU-015, REQ-UI-001; INV-14). Every code the approver's packet view shows (capability, reason, slot status, connector tier, risk signal, actor kind) and the two next-step texts has a label here, from the pack and never from code, and packcheck refuses a packet field without one. Whether each family is complete against its vocabulary is packcheck's (`check_packet_labels`), not the schema's. SYNTHETIC. Pinned by the manifest as kind `packet_labels` (A947); the core reads no label.",
   "type": "object",
   "$defs": {
     "label": {
