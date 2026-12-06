@@ -73,3 +73,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 - Exact next step: unchanged (slice 2, spend wiring on decision-grant.v2 of #1163).
 - Do not touch: the slot key (A851).
 - Follow-up (23:50 WAT): at green `b8134f42` `tests (0)` failed in `TestEveryPathThatTouchesTheDecisionTablesHasBeenReviewed`: `effect_slot_reserve` now reads `decision_record`, so it needs its reviewed-path entry in `rls_paths_test.go` (with the reason, as `effect_slot_release` has). I ran only the slot tests locally, not the whole `platform/db` package; the next run covers the package (the pgsodium tests fail locally only, as on main).
+
+
+# Session 2026-12-06 04:00 UTC · EXE-14 (ruling A921: tying the release to its slot)
+
+## Session summary
+- What changed (PR link: noema#1181): `effect_slot_release` (0049, edited in place because unmerged) now requires (1) the releasing decision's `evidence_finding_ref` to equal the finding ID stored with the release and (2) the releasing grant's `slot_key` to equal the slot's key. Both are read from the signed documents already stored (`decision_record.json`, `decision_grant.json`), so no column is added and the migration does not wait for decision-record.v3 or decision-grant.v2 to merge; a document without the member is refused (fail closed). The epoch is matched through the finding, which is bound to one `(slot_key, slot_epoch)` and which the decision cites; the grant's key (A890: never the epoch) cannot carry it.
+- Why: A921 (SR's and Codex's P2s on #1181); A936.
+- Risks, and how they are contained: P0 path (execution, migrations); SR reads the schema. The two members are read from the stored JSON until slice 2 binds them to columns; if decision-grant.v2 names the member differently the read fails closed (a release is refused), never open. VERIFY_BY_KEY stays an internal typed result (a test proves no errors contract names it).
+- Tests added (REQ-EXE-009, INV-37, AGENT-08): `TestEffectSlotReleaseNeedsTheDecisionsEvidenceFindingRefToEqualTheStoredFinding`, `TestEffectSlotReleaseNeedsTheReleasingGrantsSlotKeyAndTheSlotsEpoch`, `TestEffectSlotASpendInsideASavepointIsRefused` (a real SAVEPOINT; this guard passed at the red head because the xmin check already refused it: it is a regression guard, A921 asks for the proof), `TestEffectSlotVerifyByKeyIsAnInternalResultAndNotAContractErrorCode`.
+- Regression cases added: the same, committed red first (6cd4a821; the first two fail at the red head).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 2 (stacked on #1163) binds `slot_key` and `evidence_finding_ref` to the spend transaction's inputs and appends the EFFECT_SLOT_* events.
+- Do not touch: the slot key (A851); 0049's release rules without a ruling.
