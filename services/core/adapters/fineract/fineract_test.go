@@ -24,6 +24,7 @@ type fake struct {
 	tx     map[string][]map[string]any // account id -> transactions
 	next   int
 	writes []string // "METHOD path?query user key"
+	paths  []string // "METHOD path?query" of every request
 	reads  []string // user of each read
 	answer func(w http.ResponseWriter) bool
 	mobile string
@@ -33,6 +34,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	user, _, _ := r.BasicAuth()
+	f.paths = append(f.paths, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/"), "/"), "/")
 	if r.Method == http.MethodGet {
 		f.reads = append(f.reads, user)
