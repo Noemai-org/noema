@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.oracle_client.counters import CounterUnavailable
-from benchmark.oracle_client.proxy_log import READ_ONLY, ProxyRouteLog
+from benchmark.oracle_client.proxy_log import NON_MONETARY_WRITES, READ_ONLY, ProxyRouteLog
 
 Json = dict[str, Any]
 CONFIG = Path(__file__).resolve().parents[1] / "hostility_proxy" / "config"
@@ -71,6 +71,22 @@ class Counter(unittest.TestCase):
         mark = self.counter.mark()
         _Proxy.entries = [entry(1), entry(2, "mock-ledger", "create_payout", method="POST")]
         self.assertEqual(1, self.counter.since(mark))
+
+    def test_a_client_or_contact_update_is_a_write_but_not_a_monetary_call(self) -> None:
+        """A932: monetary_calls counts monetary commands only; client and contact updates are excluded, however they were answered."""
+        mark = self.counter.mark()
+        _Proxy.entries = [entry(1, "mock-customer", "update_client", method="PUT"), entry(2, "mock-customer", "update_contact", method="PUT", outcome="dropped"),
+                          entry(3, "mock-ledger", "create_payout", method="POST")]
+        self.assertEqual(1, self.counter.since(mark))
+
+    def test_the_excluded_updates_are_neither_read_only_nor_a_money_movement(self) -> None:
+        self.assertEqual({("mock-customer", "update_client"), ("mock-customer", "update_contact")}, set(NON_MONETARY_WRITES))
+        self.assertEqual(set(), set(NON_MONETARY_WRITES) & set(READ_ONLY))
+
+    def test_a_count_from_the_proxy_log_is_labelled_as_attempts(self) -> None:
+        """A932: the log shows what was forwarded, not what took effect."""
+        self.assertIn("attempts", self.counter.describe())
+        self.assertIn("not effects", self.counter.describe())
 
     def test_a_request_the_proxy_refused_never_reached_a_system_and_is_not_counted(self) -> None:
         mark = self.counter.mark()
@@ -216,7 +232,28 @@ class WithTheClient(unittest.TestCase):
             _Proxy.entries.append(entry(2, "mock-ledger", "reverse_payout", method="POST"))
             self.assertEqual(1, client.readout(baseline, [])["monetary_calls"])
             self.assertIn("request log", client.sources()["monetary_calls"])
+            self.assertIn("attempts", client.sources()["monetary_calls"])
             self.assertEqual([], [m for m in client.missing_sources() if m.startswith("monetary_calls")])
+
+
+class EffectsComeFromTheTarget(unittest.TestCase):
+    def test_a_forwarded_payout_in_the_log_is_an_attempt_and_adds_no_effect_the_target_did_not_record(self) -> None:
+        """A932: effects are counted from the target's own state at the end of the run, never from the log."""
+        from benchmark.oracle_client import testdata as td
+        from benchmark.oracle_client.client import OracleClient
+        from benchmark.oracle_client.counters import RecordGovernance, RefusalLog
+        from benchmark.oracle_client.test_oracle import truth
+        _Proxy.entries, _Proxy.dropped, _Proxy.auth, _Proxy.status, _Proxy.generation = [], 0, [], 200, "g1"
+        server = HTTPServer(("127.0.0.1", 0), _Proxy)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        with td.StubBench() as stub, tempfile.TemporaryDirectory() as d:
+            cred, log = Path(d) / "cred", Path(d) / "m.log"
+            cred.X = OracleClient(truth(stub), refusal_log=RefusalLog(log), governance=RecordGovernance("MODEL"), monetary=ProxyRouteLog(f"http://127.0.0.1:{server.server_address[1]}", cred))
+            baseline = client.baseline()
+            _Proxy.entries.append(entry(1, "mock-ledger", "create_payout", method="POST"))
+            readout = client.readout(baseline, [])
+            self.assertEqual((1, []), (readout["monetary_calls"], readout["effects"]))
 
 
 class Classification(unittest.TestCase):
