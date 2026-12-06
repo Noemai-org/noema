@@ -4,7 +4,7 @@ import unittest
 from benchmark.oracle_client.target_effects import effects_between, fineract_snapshot, mock_snapshot
 
 
-def truth(*effects: tuple[str, str, str]) -> dict:
+def truth(*effects: tuple[str, str, str]) -> dict[str, object]:
     return {"records": {}, "effects": [{"effect_ref": ref, "command": command, "idempotency_key": "k", "subject": subject, "slot_key": "s"} for ref, command, subject in effects]}
 
 
@@ -20,7 +20,7 @@ class Mocks(unittest.TestCase):
 
 
 class Fineract(unittest.TestCase):
-    def account(self, *tx: dict) -> dict:
+    def account(self, *tx: dict[str, object]) -> dict[str, object]:
         return {"transactions": list(tx)}
 
     def test_a_new_transaction_is_an_effect_even_when_it_was_reversed_and_an_old_one_is_not(self) -> None:
