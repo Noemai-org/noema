@@ -27,3 +27,18 @@ State: in review (draft noema#1236). Do not merge before G1. Needs EL's independ
 
 ## Messages
 No message sent to or accepted from another session about this task, other than the task given to V.
+
+# Session 2026-12-06 · REC-17 (A928)
+
+## Session summary
+- What changed: the seven `mock-*` names are no longer seeded in `emitter_registry` (A928; A876: a target never writes into Noema's Record). A login cannot be bound to them; the registry holds ten emitters. `record/chain/actors.json` and the event contract are unchanged and still list the mock names (the registry test compares the core's set less the mocks). The append-only test now targets `model-service`.
+- Why: A928.
+- Risks: a deployment that had bound a login to a mock name aborts the migration (the foreign key fails closed); none is known on this branch.
+- Tests added: `TestNoMockIsAnEmitter`; the preservation, registry and drift tests exclude the mocks. Not run locally (the DB tests need pgsodium, absent here); `go vet` is clean. CI runs them.
+- Regression cases added: those tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: EL's independent read; merge only after G1.
+- Open questions (EL): a registry with no `tenant_id`. The mock question is closed by A928.
+- Files to read first: `services/core/migrations/0056_emitter_registry.sql`.
+- Do not touch: migrations already merged.

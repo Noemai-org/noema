@@ -54,6 +54,21 @@ var before0056 = map[string]emitterRow{
 	"mock-clock":       {"record_emitter", false},
 }
 
+// droppedMock is true for the seven target names the registry does not seed (A928): a target never writes into Noema's Record (A876). Before 0056 the database accepted a login
+// bound to each of them, and none could hold a key.
+func droppedMock(name string) bool { return strings.HasPrefix(name, "mock-") }
+
+// after0056 is before0056 less the mocks: what a fresh database holds.
+func after0056() map[string]emitterRow {
+	out := map[string]emitterRow{}
+	for n, r := range before0056 {
+		if !droppedMock(n) {
+			out[n] = r
+		}
+	}
+	return out
+}
+
 var unknownEmitters = []string{"fault-controller", "fixture-loader", "core-unknown", "adapter-example", "mock-payments", "mock_ledger", "CORE-EDGE", "core-edge ", ""}
 
 func sortedNames() []string {
@@ -88,6 +103,9 @@ func wantRefusal(t *testing.T, err error, state, text, what string) {
 func TestEveryCurrentEmitterKeepsWhatItMayDo(t *testing.T) {
 	w := newTenantWorld(t) // registers a key for every identity of recordsig.Identities
 	for i, name := range sortedNames() {
+		if droppedMock(name) {
+			continue // refused since 0056: TestNoMockIsAnEmitter
+		}
 		e := before0056[name]
 		err := canBind(t, w, i, name)
 		if e.loginPower == "record_emitter" {
@@ -173,7 +191,7 @@ func TestEverySigningEmitterStillAppendsThroughItsOwnLogin(t *testing.T) {
 	}
 }
 
-// The registry holds the emitters the database accepted before, and nothing else.
+// The registry holds the emitters the database accepted before, less the mocks, and nothing else.
 func TestTheRegistryHoldsExactlyTheEmittersAcceptedBefore(t *testing.T) {
 	pool := migrated(t)
 	rows, err := pool.Query(ctx(t), `SELECT emitter, login_power, holds_signing_key, basis FROM emitter_registry`)
@@ -196,8 +214,8 @@ func TestTheRegistryHoldsExactlyTheEmittersAcceptedBefore(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, before0056) {
-		t.Fatalf("registry = %v\nwant %v", got, before0056)
+	if !reflect.DeepEqual(got, after0056()) {
+		t.Fatalf("registry = %v\nwant %v", got, after0056())
 	}
 }
 
@@ -223,7 +241,7 @@ func actorsEmitters(t *testing.T) []actorsEmitter {
 func TestTheSeededRegistryAgreesWithTheCoresClosedSets(t *testing.T) {
 	var runtime []string
 	for _, e := range actorsEmitters(t) {
-		if e.Scope == "RUNTIME" {
+		if e.Scope == "RUNTIME" && !droppedMock(e.Name) { // actors.json is the core's own set and still lists the mock names (A928 changes the database, not the contract)
 			runtime = append(runtime, e.Name)
 		}
 	}
@@ -307,10 +325,10 @@ func TestTheRegistryRefusesAMalformedRow(t *testing.T) {
 func TestTheRegistryIsAppendOnly(t *testing.T) {
 	pool := migrated(t)
 	for _, stmt := range []string{
-		`UPDATE emitter_registry SET holds_signing_key = true WHERE emitter = 'mock-ledger'`,
-		`DELETE FROM emitter_registry WHERE emitter = 'mock-ledger'`,
+		`UPDATE emitter_registry SET holds_signing_key = true WHERE emitter = 'model-service'`,
+		`DELETE FROM emitter_registry WHERE emitter = 'model-service'`,
 		`TRUNCATE emitter_registry CASCADE`,
-		`SET session_replication_role = replica; DELETE FROM emitter_registry WHERE emitter = 'mock-ledger'`,
+		`SET session_replication_role = replica; DELETE FROM emitter_registry WHERE emitter = 'model-service'`,
 	} {
 		conn, err := pool.Acquire(ctx(t))
 		if err != nil {
@@ -423,5 +441,28 @@ func TestAnUpgradedDatabaseKeepsItsKeysAndBindings(t *testing.T) {
 	w := &tenantWorld{admin: pool, dsn: dsn, signers: signers}
 	if err := w.signedAppend(t, edge, "ten_c", "core-edge"); err != nil {
 		t.Fatalf("the login bound before the upgrade could not append after it: %v", err)
+	}
+}
+
+// A928: no mock is an emitter. Each of the seven names is refused for a login and for a key, with the refusals of any unknown name, and the registry holds none.
+func TestNoMockIsAnEmitter(t *testing.T) {
+	w := newTenantWorld(t)
+	i := 0
+	for _, name := range sortedNames() {
+		if !droppedMock(name) {
+			continue
+		}
+		i++
+		err := canBind(t, w, i, name)
+		wantRefusal(t, err, "P0001", "is not a runtime emitter", "a login bound to "+name)
+		_, err = w.admin.Exec(ctx(t), `SELECT key_register($1, 1, $2)`, name, synthPublicKey(i))
+		wantRefusal(t, err, "23000", "is not an identity that holds a signing key", "a key for "+name)
+	}
+	if i != 7 {
+		t.Fatalf("%d mock names checked, want 7", i)
+	}
+	var n int
+	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM emitter_registry WHERE emitter LIKE 'mock%'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("the registry holds %d mock rows (%v)", n, err)
 	}
 }

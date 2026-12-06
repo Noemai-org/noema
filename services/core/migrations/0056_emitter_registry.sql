@@ -2,14 +2,15 @@
 --
 -- record_event.written_by carries no CHECK constraint. What the database accepted was two lists written into function bodies (both last replaced by 0046): noema_sig.signing_identity
 -- (who may hold a Record signing key) and the IF ... NOT IN list of provision_emitter_login (which names a login may be bound to). This migration replaces both lists with rows of
--- emitter_registry, so that adding an emitter is a row and not a new function body. It seeds exactly what was accepted before: no emitter is added, removed or given a key it had not.
+-- emitter_registry, so that adding an emitter is a row and not a new function body. It seeds what was accepted before, less the seven mock names (A928): a target never writes into Noema's Record (A876), so
+-- mock-ledger, mock-switch, mock-destination, mock-customer, mock-policy, mock-case and mock-clock are no emitters and no login can be bound to them. No emitter is added and none is given a key it had not.
 --
 -- The table.
 --   * One row per emitter of the platform. Like signing_key it holds no tenant_id: an emitter name is the same for every tenant, and what is per tenant stays the login mapping (tenant_login).
 --   * login_power: which logins write as the emitter. One of the five power names (those logins' emitter, fixed by record_insert_t, which this migration does not touch) or
 --     'record_emitter' (a login bound to the name by provision_emitter_login).
---   * holds_signing_key: whether key_register accepts a key of the identity. Without a key an emitter cannot append (0019), which stays the rule for the model service and the mocks
---     (OD-P-73). A target never writes into Noema's Record (A876): a mock name can never hold a key. A signing name has no digit, because signing_key's key ID carries none (0013).
+--   * holds_signing_key: whether key_register accepts a key of the identity. Without a key an emitter cannot append (0019), which stays the rule for the model service
+--     (OD-P-73). A target never writes into Noema's Record (A876): a mock name is not registered, and a row named mock* can never hold a key. A signing name has no digit, because signing_key's key ID carries none (0013).
 --   * basis: the section, ruling or decision that names the emitter.
 --
 -- Who may write it: the owner, noema_migrator (and a superuser), and nobody else. No power and no runtime login holds any privilege; record_append, which owns the definer function
@@ -44,14 +45,7 @@ INSERT INTO public.emitter_registry (emitter, login_power, holds_signing_key, ba
   ('core-record',      'record_emitter', true,  'PERD 41.1'),
   ('core-explainer',   'record_emitter', true,  'A787'),
   ('admin',            'record_emitter', true,  'PERD 41.1'),
-  ('model-service',    'record_emitter', false, 'PERD 41.1; no key, OD-P-73'),
-  ('mock-ledger',      'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-switch',      'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-destination', 'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-customer',    'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-policy',      'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-case',        'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876'),
-  ('mock-clock',       'record_emitter', false, 'PERD 34.1; no key, OD-P-73 and A876');
+  ('model-service',    'record_emitter', false, 'PERD 41.1; no key, OD-P-73');
 
 ALTER TABLE public.emitter_registry OWNER TO noema_migrator;
 REVOKE ALL ON public.emitter_registry FROM PUBLIC;
