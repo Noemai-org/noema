@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "CONTACT_OWNERSHIP_UNVERIFIED",
+    "message": "We could not confirm the contact detail is yours.",
+    "retryable": false,
+    "correlation_id": "corr_4c21f9"
+  }
+}

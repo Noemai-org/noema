@@ -171,9 +171,40 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "const": 429
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "const": "UNAVAILABLE"
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). (A924) On every operation, a 408, a 429 or a 5xx can only mean unavailable or not yet known, and no mapping can change that: read_state UNAVAILABLE, find_effect NOT_YET_KNOWN or UNAVAILABLE, apply TRANSPORT_UNKNOWN. A timeout, a reset, silence or an unparseable reply is the same, and a status the map does not list is too."
         },
         "response_fields": {
           "type": "array",
@@ -321,9 +352,43 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "const": 429
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "enum": [
+                        "NOT_YET_KNOWN",
+                        "UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). (A924) On every operation, a 408, a 429 or a 5xx can only mean unavailable or not yet known, and no mapping can change that: read_state UNAVAILABLE, find_effect NOT_YET_KNOWN or UNAVAILABLE, apply TRANSPORT_UNKNOWN. A timeout, a reset, silence or an unparseable reply is the same, and a status the map does not list is too."
         },
         "response_fields": {
           "type": "array",
@@ -484,6 +549,9 @@
                           "const": 408
                         },
                         {
+                          "const": 429
+                        },
+                        {
                           "minimum": 500
                         }
                       ]
@@ -503,7 +571,7 @@
               }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). No mapping changes how a failed apply is classified (A887): a timeout, a reset, a 5xx, silence or an unparseable reply is always TRANSPORT_UNKNOWN, which becomes OUTCOME_UNKNOWN (AGENT-07), so 408 and 5xx can be mapped to nothing else, and a status the map does not list is TRANSPORT_UNKNOWN too."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). No mapping changes how a failed apply is classified (A887, A924): a timeout, a reset, a 408, a 429, a 5xx, silence or an unparseable reply is always TRANSPORT_UNKNOWN, which becomes OUTCOME_UNKNOWN (AGENT-07), so those can be mapped to nothing else, and a status the map does not list is TRANSPORT_UNKNOWN too."
         },
         "response_fields": {
           "type": "array",
