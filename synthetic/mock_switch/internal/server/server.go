@@ -113,12 +113,13 @@ func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type eventIn struct {
-	Ref         *string `json:"ref"`
-	EventID     *string `json:"event_id"`
-	Kind        *string `json:"kind"`
-	Status      *string `json:"status"`
-	EffectiveAt *string `json:"effective_at"`
-	VisibleAt   *string `json:"visible_at"`
+	Ref            *string `json:"ref"`
+	EventID        *string `json:"event_id"`
+	Kind           *string `json:"kind"`
+	Status         *string `json:"status"`
+	EffectiveAt    *string `json:"effective_at"`
+	VisibleAt      *string `json:"visible_at"`
+	DestinationAck *bool   `json:"destination_ack"`
 }
 
 type clockIn struct {
@@ -166,7 +167,7 @@ func NewBench(st *store.Store, benchCredential string) http.Handler {
 				fail(w, 400, "not an event request")
 				return
 			}
-			if err := st.AddEvent(r.Context(), store.EventIn{Ref: *in.Ref, EventID: *in.EventID, Kind: *in.Kind, Status: *in.Status, EffectiveAt: *in.EffectiveAt, VisibleAt: *in.VisibleAt}); err != nil {
+			if err := st.AddEvent(r.Context(), store.EventIn{Ref: *in.Ref, EventID: *in.EventID, Kind: *in.Kind, Status: *in.Status, EffectiveAt: *in.EffectiveAt, VisibleAt: *in.VisibleAt, DestinationAck: in.DestinationAck}); err != nil {
 				fail(w, 400, err.Error())
 				return
 			}

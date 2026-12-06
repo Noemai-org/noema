@@ -99,6 +99,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.readState(w, r, strings.TrimPrefix(p, "/v1/records/"))
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/principals/"):
+		if c := h.authorize(r, h.read, h.write); c != 0 {
+			fail(w, c, "credential")
+			return
+		}
+		h.readPrincipal(w, r, strings.TrimPrefix(p, "/v1/principals/"))
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/effects/"):
 		if c := h.authorize(r, h.read, h.write); c != 0 {
 			fail(w, c, "credential")
@@ -168,6 +174,18 @@ func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef s
 		corr = append(corr, map[string]any{"idempotency_key": c.IdempotencyKey, "command": c.Command, "applied_at": c.AppliedAt})
 	}
 	reply(w, 200, envelope("read_state", map[string]any{"state": s.Facts, "version_token": s.VersionToken, "corrections": corr, "as_of": s.AsOf}))
+}
+
+func (h *handler) readPrincipal(w http.ResponseWriter, r *http.Request, id string) {
+	if !h.forTenant(w, r) {
+		return
+	}
+	p, found := h.st.Principal(id)
+	if !found {
+		fail(w, 404, "no such principal")
+		return
+	}
+	reply(w, 200, map[string]any{"principal": p})
 }
 
 func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string) {

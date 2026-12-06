@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,10 @@ var migrationFiles embed.FS
 // epoch is where the SYNTHETIC clock starts.
 var epoch = time.Date(2026, 10, 1, 9, 40, 0, 0, time.UTC)
 
-var statuses = map[string]bool{"PENDING": true, "SETTLED": true, "FAILED": true}
+var statuses = map[string]bool{"PENDING": true, "SETTLED": true, "FAILED": true, "TIMED_OUT": true}
+
+// rawCodes are the switch's own codes, labelled SYNTHETIC: what the rail would say before it is mapped to a status.
+var rawCodes = map[string]string{"SETTLED": "SYN-00", "FAILED": "SYN-05", "TIMED_OUT": "SYN-91", "PENDING": "SYN-09"}
 var finals = map[string]bool{"SETTLED": true, "FAILED": true}
 
 const initialStatus = "PENDING"
@@ -37,12 +41,13 @@ type State struct {
 
 // Event is one delivery of an event.
 type Event struct {
-	Seq         int64  `json:"delivery_seq"`
-	EventID     string `json:"event_id"`
-	Kind        string `json:"kind"`
-	Status      string `json:"status"`
-	EffectiveAt string `json:"effective_at"`
-	VisibleAt   string `json:"visible_at"`
+	Seq            int64  `json:"delivery_seq"`
+	EventID        string `json:"event_id"`
+	Kind           string `json:"kind"`
+	Status         string `json:"status"`
+	EffectiveAt    string `json:"effective_at"`
+	VisibleAt      string `json:"visible_at"`
+	DestinationAck bool   `json:"destination_ack"`
 }
 
 // EventIn is what the bench control adds. VisibleAt is when a read can first see the event; EffectiveAt is when it happened.
@@ -53,6 +58,8 @@ type EventIn struct {
 	Status      string
 	EffectiveAt string
 	VisibleAt   string
+	// DestinationAck is optional: nil is false.
+	DestinationAck *bool
 }
 
 // Store is safe for concurrent use.
@@ -113,6 +120,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 
+// switchRef is a stable id per transfer: sw_ and the part of the ref after its last dash.
+func switchRef(ref string) string { return "sw_" + ref[strings.LastIndex(ref, "-")+1:] }
+
 func ts(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // Seed inserts the fixed SYNTHETIC transfers and each one's first event; it is safe to run again.
@@ -167,7 +177,8 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	}
 	var amount int64
 	var currency string
-	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency); err != nil {
+	var received time.Time
+	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency, received_at FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency, &received); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return State{}, false, nil
 		}
@@ -176,19 +187,21 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	var status string
 	var eff time.Time
 	var n int64
+	var ack bool
 	err = tx.QueryRow(ctx, `
 		WITH first_delivery AS (
-			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
+			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at, destination_ack FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
 		), visible AS (
 			SELECT * FROM first_delivery WHERE visible_at <= $2
 		)
-		SELECT status, effective_at, (SELECT count(*) FROM visible) FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n)
+		SELECT status, effective_at, (SELECT count(*) FROM visible), destination_ack FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n, &ack)
 	if err != nil {
 		return State{}, false, err
 	}
 	return State{
 		Facts: map[string]any{
 			"amount_minor": amount, "currency": currency, "status": status, "final": finals[status], "status_effective_at": ts(eff),
+			"switch_ref": switchRef(ref), "raw_code": rawCodes[status], "raw_code_label": "SYNTHETIC", "destination_ack": ack, "received_at": ts(received),
 		},
 		VersionToken: "v" + strconv.FormatInt(n, 10),
 		AsOf:         ts(now),
@@ -206,7 +219,7 @@ func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at, destination_ack FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +228,7 @@ func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var eff, vis time.Time
-		if err := rows.Scan(&e.Seq, &e.EventID, &e.Kind, &e.Status, &eff, &vis); err != nil {
+		if err := rows.Scan(&e.Seq, &e.EventID, &e.Kind, &e.Status, &eff, &vis, &e.DestinationAck); err != nil {
 			return nil, err
 		}
 		e.EffectiveAt, e.VisibleAt = ts(eff), ts(vis)
@@ -237,8 +250,9 @@ func (s *Store) AddEvent(ctx context.Context, e EventIn) error {
 	if err != nil {
 		return fmt.Errorf("event: visible_at: %w", err)
 	}
-	tag, err := s.pool.Exec(ctx, `INSERT INTO events (event_id, ref, kind, status, effective_at, visible_at) SELECT $1, ref, $3, $4, $5, $6 FROM transfers WHERE ref = $2`,
-		e.EventID, e.Ref, e.Kind, e.Status, eff.UTC(), vis.UTC())
+	ack := e.DestinationAck != nil && *e.DestinationAck
+	tag, err := s.pool.Exec(ctx, `INSERT INTO events (event_id, ref, kind, status, effective_at, visible_at, destination_ack) SELECT $1, ref, $3, $4, $5, $6, $7 FROM transfers WHERE ref = $2`,
+		e.EventID, e.Ref, e.Kind, e.Status, eff.UTC(), vis.UTC(), ack)
 	if err != nil {
 		return err
 	}
@@ -269,7 +283,7 @@ func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at FROM events ORDER BY delivery_seq`)
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at, destination_ack FROM events ORDER BY delivery_seq`)
 	if err != nil {
 		return nil, err
 	}
@@ -279,10 +293,11 @@ func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
 		var seq int64
 		var id, ref, kind, status string
 		var eff, vis time.Time
-		if err := rows.Scan(&seq, &id, &ref, &kind, &status, &eff, &vis); err != nil {
+		var ack bool
+		if err := rows.Scan(&seq, &id, &ref, &kind, &status, &eff, &vis, &ack); err != nil {
 			return nil, err
 		}
-		evs = append(evs, map[string]any{"delivery_seq": seq, "event_id": id, "ref": ref, "kind": kind, "status": status, "effective_at": ts(eff), "visible_at": ts(vis)})
+		evs = append(evs, map[string]any{"delivery_seq": seq, "event_id": id, "ref": ref, "kind": kind, "status": status, "effective_at": ts(eff), "visible_at": ts(vis), "destination_ack": ack})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

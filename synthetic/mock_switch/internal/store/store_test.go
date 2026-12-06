@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/Noemai-org/noema/synthetic/mock_switch/internal/testpg"
@@ -276,8 +277,10 @@ func TestTheSwitchStatesTheTransferRefTheRawCodeAndTheAcknowledgement(t *testing
 			t.Errorf("%s = %v (%T), want %v", k, s.Facts[k], s.Facts[k], v)
 		}
 	}
-	for status, code := range map[string]string{"SETTLED": "SYN-00", "FAILED": "SYN-05", "TIMED_OUT": "SYN-91"} {
-		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-" + status, Kind: "STATUS", Status: status, EffectiveAt: "2026-10-01T09:41:00Z", VisibleAt: start}); err != nil {
+	for i, c := range []struct{ status, code string }{{"SETTLED", "SYN-00"}, {"FAILED", "SYN-05"}, {"TIMED_OUT", "SYN-91"}} {
+		status, code := c.status, c.code
+		at := func(minute int) string { return fmt.Sprintf("2026-10-01T10:%02d:00Z", minute) } // later than the one before, so each event decides the state in turn
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-" + status, Kind: "STATUS", Status: status, EffectiveAt: at(2 * i), VisibleAt: start}); err != nil {
 			t.Fatalf("%s: %v", status, err)
 		}
 		s := read(t, st)
@@ -287,7 +290,7 @@ func TestTheSwitchStatesTheTransferRefTheRawCodeAndTheAcknowledgement(t *testing
 		if wantFinal := status != "TIMED_OUT"; s.Facts["final"] != wantFinal {
 			t.Errorf("%s: final = %v, want %v (TIMED_OUT is not final)", status, s.Facts["final"], wantFinal)
 		}
-		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-reset-" + status, Kind: "STATUS", Status: "PENDING", EffectiveAt: "2026-10-01T09:42:00Z", VisibleAt: start}); err != nil {
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-reset-" + status, Kind: "STATUS", Status: "PENDING", EffectiveAt: at(2*i + 1), VisibleAt: start}); err != nil {
 			t.Fatal(err)
 		}
 	}
