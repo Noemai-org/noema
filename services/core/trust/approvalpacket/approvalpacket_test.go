@@ -110,6 +110,10 @@ func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 		"no declared operation": func(i *approvalpacket.Input) { i.Parts[1].Op = "" },
 		"unknown operation":     func(i *approvalpacket.Input) { i.Parts[1].Op = "multiply" },
 		"a figure below zero":   func(i *approvalpacket.Input) { i.Parts[0].Op = approvalpacket.OpSubtract },
+		"a figure one below zero": func(i *approvalpacket.Input) {
+			i.Parts[0].Amount.AmountMinor = 100
+			i.Parts[1].Amount.AmountMinor = 101
+		},
 		"a sum beyond 2^53": func(i *approvalpacket.Input) {
 			i.Parts[0].Amount.AmountMinor = 9007199254740991
 			i.Parts[1].Op = approvalpacket.OpAdd
@@ -150,7 +154,11 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 		"no bound amount":             func(i *approvalpacket.Input) { delete(i.BoundParams, "amount") },
 		"no bound parameters":         func(i *approvalpacket.Input) { i.BoundParams = nil },
 		"no executed parameter named": func(i *approvalpacket.Input) { i.ExecutedParam = "" },
-		"another parameter named":     func(i *approvalpacket.Input) { i.ExecutedParam = "fee" },
+		"an empty name that is bound": func(i *approvalpacket.Input) {
+			i.BoundParams[""] = i.BoundParams["amount"]
+			i.ExecutedParam = ""
+		},
+		"another parameter named": func(i *approvalpacket.Input) { i.ExecutedParam = "fee" },
 		"a bound amount of nothing": func(i *approvalpacket.Input) {
 			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 0, Currency: "NGN"}
 		},

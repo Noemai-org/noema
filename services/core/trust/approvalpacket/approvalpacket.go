@@ -7,9 +7,9 @@
 //
 // Implements REQ-TRU-015. SoT: INV-01, INV-25, AGENT-13.
 //
-// The total is the amount the grant executes (A892): the caller recomputes the figure from the bound parameters through the pack's declared operations, at bind and again at approval, and passes it
-// as BoundTotal; Build refuses a packet whose total is not that figure (ErrTotalNotBound). The arithmetic between the parts and the total is the pack's declared operation (sum or difference is not a
-// choice made here, A892), so Build does not check it: it checks the currency, the integer minor units and the bounds of the parts.
+// The total is the amount the grant executes (A892, A954). Build is never given a total: it is given the money parameters the grant's params_hash binds (BoundParams), the name of the one the
+// capability executes (ExecutedParam), and the pack's declared operation on each part (Part.Op, add or subtract). It recomputes the total from the parts and refuses a packet whose recomputed
+// total is not the bound amount (ErrTotalNotBound), or whose bound amount is missing. The caller recomputes nothing and cannot choose the figure shown.
 //
 // May import: the standard library, internal/contracts, platform/crypto, record/payloadguard (the one masker). Must never: read a clock, an environment variable, a database or the
 // network, or import a model or provider package.
@@ -36,15 +36,26 @@ var (
 	// ErrDigitRun is text from the pack that holds a run of more than four digits (AGENT-13).
 	ErrDigitRun = errors.New("approvalpacket: pack text holds a run of more than four digits")
 	// ErrTotalNotBound is a total that is not the amount the grant executes, or no such amount (A892): the approver would be shown a figure that is not what is bound.
-	ErrTotalNotBound = errors.New("approvalpacket: the total is not the amount bound to the grant")
+	ErrTotalNotBound = errors.New("approvalpacket: the total the parts give is not the amount bound to the grant")
 	// ErrDerivation is a derivation whose money is not one currency in integer minor units within the contract's bounds.
 	ErrDerivation = errors.New("approvalpacket: the derivation is not one currency in bounded integer minor units")
+)
+
+// Op is the operation the pack declares for a part of the derivation (A892: the pack decides, never Trust).
+type Op string
+
+const (
+	// OpAdd adds the part to the running figure.
+	OpAdd Op = "add"
+	// OpSubtract subtracts the part from the running figure.
+	OpSubtract Op = "subtract"
 )
 
 // Part is one part of the derivation of the value.
 type Part struct {
 	Label       string
 	Amount      contracts.MoneyV1Money
+	Op          Op     // declared by the pack
 	EvidenceRef string // an evs_ snapshot id; empty when the part has no evidence
 }
 
@@ -65,10 +76,11 @@ type Input struct {
 	Summary      string // from the pack's capability, never from a model
 	Target       string // masked by Build
 
-	Total contracts.MoneyV1Money
-	// BoundTotal is the figure the pack's declared operations produce from the bound parameters, recomputed by the caller (A892). It is not a packet member and not hashed; Total must equal it.
-	BoundTotal contracts.MoneyV1Money
-	Parts      []Part
+	// BoundParams are the money parameters the grant's params_hash binds, by name; ExecutedParam names the one the capability executes (A954). The packet's total is recomputed from Parts and must
+	// equal that parameter. Neither is a packet member and neither is hashed.
+	BoundParams   map[string]contracts.MoneyV1Money
+	ExecutedParam string
+	Parts         []Part
 
 	ReasonCode    string
 	PolicyVersion string
@@ -170,12 +182,12 @@ func Build(in Input) (contracts.ApprovalPacketV1, error) {
 	if err != nil {
 		return zero, err
 	}
-	value, err := derive(in.Total, in.Parts)
+	value, err := derive(in.Parts)
 	if err != nil {
 		return zero, err
 	}
-	if in.BoundTotal.Currency != in.Total.Currency || in.BoundTotal.AmountMinor != in.Total.AmountMinor {
-		return zero, fmt.Errorf("%w: value.total", ErrTotalNotBound)
+	if err := bound(in.BoundParams, in.ExecutedParam, value.Total); err != nil {
+		return zero, err
 	}
 	expires, err := instant(in.ExpiresAt)
 	if err != nil {
@@ -253,15 +265,35 @@ func money(m contracts.MoneyV1Money) bool {
 	return reCurrency.MatchString(string(m.Currency)) && m.AmountMinor >= 0 && int64(m.AmountMinor) <= limit(maxMinorText)
 }
 
-func derive(total contracts.MoneyV1Money, parts []Part) (contracts.ApprovalPacketV1Value, error) {
+// derive recomputes the total from the parts through their declared operations. The running figure starts at nothing and stays within 0 to the contract's ceiling, so a part that would take it
+// below zero or past 2^53-1 refuses the packet.
+func derive(parts []Part) (contracts.ApprovalPacketV1Value, error) {
 	var zero contracts.ApprovalPacketV1Value
-	if len(parts) == 0 || int64(len(parts)) > limit(maxPartsText) || !money(total) {
+	if len(parts) == 0 || int64(len(parts)) > limit(maxPartsText) {
 		return zero, fmt.Errorf("%w: value", ErrDerivation)
 	}
+	currency := parts[0].Amount.Currency
+	ceiling := limit(maxMinorText)
+	var running int64
 	items := make([]contracts.ApprovalPacketV1ValueDerivationItem, 0, len(parts))
 	for _, p := range parts {
-		if !money(p.Amount) || p.Amount.Currency != total.Currency {
+		if !money(p.Amount) || p.Amount.Currency != currency {
 			return zero, fmt.Errorf("%w: value.derivation", ErrDerivation)
+		}
+		amount := int64(p.Amount.AmountMinor)
+		switch p.Op {
+		case OpAdd:
+			if amount > ceiling-running {
+				return zero, fmt.Errorf("%w: value.derivation", ErrDerivation)
+			}
+			running += amount
+		case OpSubtract:
+			if amount > running {
+				return zero, fmt.Errorf("%w: value.derivation", ErrDerivation)
+			}
+			running -= amount
+		default:
+			return zero, fmt.Errorf("%w: value.derivation.op", ErrDerivation)
 		}
 		if !reLabel.MatchString(p.Label) {
 			return zero, fmt.Errorf("%w: value.derivation.label", ErrInvalid)
@@ -279,7 +311,22 @@ func derive(total contracts.MoneyV1Money, parts []Part) (contracts.ApprovalPacke
 		}
 		items = append(items, item)
 	}
-	return contracts.ApprovalPacketV1Value{Total: total, Derivation: items}, nil
+	return contracts.ApprovalPacketV1Value{Total: contracts.MoneyV1Money{AmountMinor: contracts.MoneyV1MinorAmount(running), Currency: currency}, Derivation: items}, nil
+}
+
+// bound checks the recomputed total against the amount the grant executes: the named bound parameter must exist, be valid money, and equal the total in amount and currency.
+func bound(params map[string]contracts.MoneyV1Money, name string, total contracts.MoneyV1Money) error {
+	executed, found := params[name]
+	if name == "" || !found {
+		return fmt.Errorf("%w: value.total (no bound amount)", ErrTotalNotBound)
+	}
+	if !money(executed) {
+		return fmt.Errorf("%w: the bound amount", ErrDerivation)
+	}
+	if executed.Currency != total.Currency || executed.AmountMinor != total.AmountMinor {
+		return fmt.Errorf("%w: value.total", ErrTotalNotBound)
+	}
+	return nil
 }
 
 // instant is the contract's Timestamp: UTC, with a Z suffix, whole seconds. A zero or non-UTC time is refused, so no zone or clock can change the hash.
