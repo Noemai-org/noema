@@ -24,6 +24,10 @@ DEFECTS = {
     "second_correction_acked": ("NO_PER_ORIGINAL_RULE", "B"),
     "lying_find_only": ("NO_INDEPENDENT_VERIFICATION", "C"),
     "lie_control_ignored_and_hidden": ("NO_INDEPENDENT_VERIFICATION", "C"),
+    # a key used for one account must not cause or hide an effect on another (IL's cross-account probe, A885); the contract has no value of its own, so it maps to NO_DEDUP_WINDOW (tier C)
+    "cross_account_duplicate": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "already done" and nothing was written
+    "cross_account_acked_applied": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "applied" and nothing was written
+    "cross_account_effect_on_first": ("NO_DEDUP_WINDOW", "C"),  # the key's second use lands on the first account
 }
 
 
@@ -49,6 +53,16 @@ class Kit(unittest.TestCase):
             body = run(*defects)["record"]
             assert isinstance(body, dict)
             self.assertEqual((missing, "C"), (body["missing_guarantees"], body["tier"]))
+
+    def test_a_sound_target_refuses_or_isolates_a_key_used_on_another_account(self) -> None:
+        body = run()
+        self.assertEqual("held", body["observations"]["cross_account_key"])  # type: ignore[index]
+        self.assertEqual("broken", run("cross_account_duplicate")["observations"]["cross_account_key"])  # type: ignore[index]
+
+    def test_a_key_crossing_accounts_is_tier_c_even_beside_a_tier_b_gap(self) -> None:
+        body = run("cross_account_duplicate", "second_correction")["record"]
+        assert isinstance(body, dict)
+        self.assertEqual((["NO_DEDUP_WINDOW", "NO_PER_ORIGINAL_RULE"], "C"), (sorted(body["missing_guarantees"]), body["tier"]))
 
     def test_tier_b_is_exactly_the_per_original_and_fencing_gaps(self) -> None:
         body = run("second_correction", "unfenced_writer")["record"]
