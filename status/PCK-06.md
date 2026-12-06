@@ -32,3 +32,19 @@ Updated 2026-12-04. All data is SYNTHETIC. State: red head pushed (tests and fix
 - Open questions (owner): the three defaults above (Architect).
 - Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_n18_pack_units.py`.
 - Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).
+
+
+# Session 2026-12-06 04:10 WAT · PCK-06 (A922: capabilities at v3, candidate_features[], locale_formats)
+
+## Session summary
+- What changed (PR links): noema#1174. `pack.v2` reads capabilities at `capability-descriptor.v3`; gains the optional `candidate_features[]` and `locale_formats`; the `units[]` wording says A922 adopted the unit ID form, the exponent bound and the pattern bounds; fixtures migrated (each `revalidation_reads` name wrapped as `{name, comparison: EQUALS_GRANT}`), INVENTORY, README, models.
+- Why: A922 (this answers Codex's `units[]` P2; unblocks EL's noema#1170), A909 (plan section 5.4 names `candidate_features[]` and the locale formats).
+- Risks, and how they are contained: pack.v2 is no longer a superset of pack.v1, stated in the migration note; nothing reads pack.v2 yet. The entry members of the two new lists are my smallest defaults (A922 names the lists, not their members): the attribute table entry `{key, value_type?, filter?, values?}` mirrors the table noema#1215 reads as data, and the locale entry is `{locale, date, time, number}`.
+- Tests added (INV-14, AGENT-04, AGENT-15, EXP-07): `tools/contracts/test_a922_pack_v2.py`; `test_pck06_control_refs.py` now wraps the read names when it migrates a v1 pack (the same claim, with the one migration stated).
+- Regression cases added: four invalid pack.v2 fixtures. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1215's client reads `candidate_features[]` from the loaded pack instead of data passed in; the pack loader moves to pack.v2 with the pack's data migration; pack.v2 moves to intent-node.v2 after noema#1215 merges (stacked, A936).
+- Open questions (owner): the two list-entry shapes (Architect).
+- Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_a922_pack_v2.py`.
+- Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).
