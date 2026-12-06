@@ -1,0 +1,180 @@
+"""packcheck against the pack's approval-packet labels (A919; REQ-TRU-015, REQ-UI-001; INV-14; AGENT-13).
+
+`packs/fintech/labels/packet_labels.json` gives every code the approver's packet view shows (capability, reason, slot status, connector tier, risk signal, actor
+kind) and the two next-step texts a plain-language label, from the pack and not from code. packcheck refuses a packet field without a label: a code of a
+closed vocabulary (the pack's capabilities and reason catalogue; the SlotState and ActorKind lists of enums.v2; the tiers A, B and C) with no label, a label for
+a code that is not one, an empty or over-long label, one with a run of five digits (AGENT-13) and one that reads as a code. A pack with a limits folder and no
+labels file is refused. All data SYNTHETIC. The file is not pinned by the manifest yet: no loader consumes it (the templates and lexicons are the precedent).
+"""
+import copy
+import json
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import checks  # noqa: E402
+import test_manifest as tm  # noqa: E402
+
+REL = "fintech/labels/packet_labels.json"
+PACKS = tm.PACKS
+SCHEMA = PACKS / "schemas/packet_labels.v1.json"
+ENUMS = tm.ROOT / "contracts/schemas/enums.v2.json" if hasattr(tm, "ROOT") else Path(__file__).resolve().parents[2] / "contracts/schemas/enums.v2.json"
+FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
+
+
+def real() -> dict:
+    return json.loads((PACKS / REL).read_text(encoding="utf-8"))
+
+
+def pack() -> dict:
+    return json.loads((PACKS / "fintech_v1.json").read_text(encoding="utf-8"))
+
+
+def enum_values(name: str) -> list[str]:
+    return json.loads(ENUMS.read_text(encoding="utf-8"))["$defs"][name]["enum"]
+
+
+class EveryCodeIsLabelled(unittest.TestCase):
+    def setUp(self):
+        self.v = real()
+
+    def test_the_header_names_the_pack_the_locale_and_the_synthetic_label(self):
+        self.assertEqual((self.v["schema_version"], self.v["pack_id"], self.v["label"], self.v["locale"]), ("1.0", "fin", "SYNTHETIC", "en-NG"))
+
+    def test_every_capability_of_the_pack_has_a_label_and_no_other_code_does(self):
+        self.assertEqual(sorted(self.v["capability"]), sorted(c["capability_id"] for c in pack()["capabilities"]))
+
+    def test_every_reason_code_of_the_pack_catalogue_has_a_label_and_no_other_code_does(self):
+        self.assertEqual(sorted(self.v["reason"]), sorted(r["code"] for r in pack()["reason_catalogue"]))
+
+    def test_every_slot_status_of_enums_v2_has_a_label(self):
+        self.assertEqual(sorted(self.v["slot_status"]), sorted(enum_values("SlotState")))
+
+    def test_every_actor_kind_of_enums_v2_has_a_label(self):
+        self.assertEqual(sorted(self.v["actor_kind"]), sorted(enum_values("ActorKind")))
+
+    def test_the_three_connector_tiers_have_a_label(self):
+        self.assertEqual(sorted(self.v["connector_tier"]), ["A", "B", "C"])
+
+    def test_the_pack_declares_at_least_one_risk_signal_and_each_name_is_a_name(self):
+        self.assertTrue(self.v["risk_signal"])
+        for code in self.v["risk_signal"]:
+            self.assertRegex(code, r"^[a-z][a-z0-9_]{1,40}$")
+
+    def test_both_next_step_texts_are_given(self):
+        self.assertEqual(sorted(self.v["next_step"]), ["on_approve", "on_decline"])
+
+    def test_every_label_is_plain_language(self):
+        """1 to 80 characters (next-step texts to 300), no run of five digits, no code-shaped word, and not the code itself."""
+        for family in FAMILIES:
+            for code, label in self.v[family].items():
+                with self.subTest(family=family, code=code):
+                    self.assertTrue(1 <= len(label) <= 80)
+                    self.assertNotRegex(label, r"[0-9]{5}")
+                    self.assertNotRegex(label, r"[A-Za-z0-9]+[_.][A-Za-z0-9]+")
+                    self.assertNotEqual(label.strip().lower(), code.lower())
+        for key, text in self.v["next_step"].items():
+            self.assertTrue(1 <= len(text) <= 300, key)
+            self.assertNotRegex(text, r"[0-9]{5}")
+
+    def test_no_vendor_or_environment_name_is_in_the_file(self):
+        text = (PACKS / REL).read_text(encoding="utf-8").lower()
+        for term in ("vellum", "tushe", "fineract"):
+            self.assertNotIn(term, text)
+
+    def test_the_schema_exists_and_is_strict(self):
+        doc = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        self.assertIs(doc["additionalProperties"], False)
+
+
+class AnUnlabelledFieldIsRefused(unittest.TestCase):
+    def problems(self, mutate):
+        doc = copy.deepcopy(real())
+        mutate(doc)
+        fn = getattr(checks, "check_packet_labels", None)
+        if fn is None:
+            self.fail("tools/packcheck/checks.py has no check_packet_labels(labels, pack) (A919)")
+        return fn(doc, pack())
+
+    def test_the_shipped_file_passes(self):
+        self.assertEqual(self.problems(lambda d: None), [])
+
+    def test_a_code_without_a_label_fails_in_every_family(self):
+        for family in FAMILIES:
+            if family == "risk_signal":
+                continue
+            with self.subTest(family):
+                code = sorted(real()[family])[0]
+                found = self.problems(lambda d, f=family, c=code: d[f].pop(c))
+                self.assertTrue(found and all(k == "packet_labels" for k, _ in found), found)
+                self.assertTrue(any(code in msg for _, msg in found), found)
+
+    def test_a_label_for_a_code_that_is_not_one_fails(self):
+        for family in ("capability", "reason", "slot_status", "connector_tier", "actor_kind"):
+            with self.subTest(family):
+                self.assertTrue(self.problems(lambda d, f=family: d[f].__setitem__("not_a_code", "Something")))
+
+    def test_an_empty_over_long_or_digit_run_label_fails(self):
+        code = sorted(real()["slot_status"])[0]
+        for bad in ("", "   ", "x" * 81, "Account 12345 held", 5, None):
+            with self.subTest(repr(bad)):
+                self.assertTrue(self.problems(lambda d, b=bad: d["slot_status"].__setitem__(code, b)))
+
+    def test_a_label_that_is_the_code_or_reads_as_a_code_fails(self):
+        code = sorted(real()["slot_status"])[0]
+        for bad in (code, code.lower(), "slot_reserved", "fin.cap.thing"):
+            with self.subTest(bad):
+                self.assertTrue(self.problems(lambda d, b=bad: d["slot_status"].__setitem__(code, b)))
+
+    def test_a_missing_family_or_next_step_text_or_an_unknown_member_fails(self):
+        for family in (*FAMILIES, "next_step"):
+            with self.subTest(family):
+                self.assertTrue(self.problems(lambda d, f=family: d.pop(f)))
+        self.assertTrue(self.problems(lambda d: d["next_step"].pop("on_decline")))
+        self.assertTrue(self.problems(lambda d: d.__setitem__("confidence", "high")))
+
+    def test_a_risk_signal_name_off_the_pattern_or_with_no_label_fails(self):
+        self.assertTrue(self.problems(lambda d: d["risk_signal"].__setitem__("Bad Name", "A thing")))
+        self.assertTrue(self.problems(lambda d: d["risk_signal"].__setitem__("new_signal", "")))
+        self.assertTrue(self.problems(lambda d: d["risk_signal"].clear()))
+
+    def test_the_wrong_pack_or_locale_fails(self):
+        self.assertTrue(self.problems(lambda d: d.__setitem__("pack_id", "other")))
+        self.assertTrue(self.problems(lambda d: d.__setitem__("locale", "en_NG")))
+
+
+class TheWholeRun(unittest.TestCase):
+    def run_on_copy(self, mutate):
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "packs"
+            shutil.copytree(PACKS, dst)
+            mutate(dst)
+            return checks.run(dst / "fintech_v1.json")
+
+    def test_the_shipped_pack_passes_with_no_packet_label_problem(self):
+        self.assertEqual([p for p in checks.run(PACKS / "fintech_v1.json") if p[0] == "packet_labels"], [])
+
+    def test_a_pack_with_a_limits_folder_and_no_labels_file_fails(self):
+        problems = self.run_on_copy(lambda dst: (dst / REL).unlink())
+        self.assertTrue(any(k == "packet_labels" for k, _ in problems), problems)
+
+    def test_a_label_removed_from_the_file_fails_the_whole_run(self):
+        def drop(dst):
+            f = dst / REL
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d["connector_tier"].pop("B")
+            f.write_text(json.dumps(d), encoding="utf-8")
+        problems = self.run_on_copy(drop)
+        self.assertTrue(any(k == "packet_labels" and "B" in m for k, m in problems), problems)
+
+    def test_a_file_that_is_not_json_fails_the_whole_run(self):
+        problems = self.run_on_copy(lambda dst: (dst / REL).write_text("{", encoding="utf-8"))
+        self.assertTrue(any(k == "packet_labels" for k, _ in problems), problems)
+
+
+if __name__ == "__main__":
+    unittest.main()
