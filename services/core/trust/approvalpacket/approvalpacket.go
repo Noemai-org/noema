@@ -7,8 +7,9 @@
 //
 // Implements REQ-TRU-015. SoT: INV-01, INV-25, AGENT-13.
 //
-// The arithmetic between the parts of the derivation and its total is NOT checked: the contract does not define it (open question in noema#1179). Build checks the currency, the integer
-// minor units and the bounds only.
+// The total is the amount the grant executes (A892): the caller recomputes the figure from the bound parameters through the pack's declared operations, at bind and again at approval, and passes it
+// as BoundTotal; Build refuses a packet whose total is not that figure (ErrTotalNotBound). The arithmetic between the parts and the total is the pack's declared operation (sum or difference is not a
+// choice made here, A892), so Build does not check it: it checks the currency, the integer minor units and the bounds of the parts.
 //
 // May import: the standard library, internal/contracts, platform/crypto, record/payloadguard (the one masker). Must never: read a clock, an environment variable, a database or the
 // network, or import a model or provider package.
@@ -34,6 +35,8 @@ var (
 	ErrInvalid = errors.New("approvalpacket: a member is malformed or outside its bound")
 	// ErrDigitRun is text from the pack that holds a run of more than four digits (AGENT-13).
 	ErrDigitRun = errors.New("approvalpacket: pack text holds a run of more than four digits")
+	// ErrTotalNotBound is a total that is not the amount the grant executes, or no such amount (A892): the approver would be shown a figure that is not what is bound.
+	ErrTotalNotBound = errors.New("approvalpacket: the total is not the amount bound to the grant")
 	// ErrDerivation is a derivation whose money is not one currency in integer minor units within the contract's bounds.
 	ErrDerivation = errors.New("approvalpacket: the derivation is not one currency in bounded integer minor units")
 )
@@ -63,7 +66,9 @@ type Input struct {
 	Target       string // masked by Build
 
 	Total contracts.MoneyV1Money
-	Parts []Part
+	// BoundTotal is the figure the pack's declared operations produce from the bound parameters, recomputed by the caller (A892). It is not a packet member and not hashed; Total must equal it.
+	BoundTotal contracts.MoneyV1Money
+	Parts      []Part
 
 	ReasonCode    string
 	PolicyVersion string
@@ -168,6 +173,9 @@ func Build(in Input) (contracts.ApprovalPacketV1, error) {
 	value, err := derive(in.Total, in.Parts)
 	if err != nil {
 		return zero, err
+	}
+	if in.BoundTotal.Currency != in.Total.Currency || in.BoundTotal.AmountMinor != in.Total.AmountMinor {
+		return zero, fmt.Errorf("%w: value.total", ErrTotalNotBound)
 	}
 	expires, err := instant(in.ExpiresAt)
 	if err != nil {
