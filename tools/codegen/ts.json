@@ -11,6 +11,7 @@
     "sse-event.v1.json"
   ],
   "operator": [
+    "approval-packet-view.v1.json",
     "approval-packet.v1.json",
     "clarification.v1.json",
     "confirmation-request.v1.json",

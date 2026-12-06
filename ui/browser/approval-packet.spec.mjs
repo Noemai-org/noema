@@ -27,3 +27,16 @@ for (const tier of ["A", "B", "C"]) test(`UI-07: tier ${tier} synthetic packet i
   await expect(page.getByText(packet.eligibility.reason_code)).toHaveCount(0);
   await assertAccessible(page);
 });
+
+test("A900: projected approval details and safety labels are accessible, with no internal codes", async ({ page }) => {
+  const { ApprovalPacketView } = await import("../build/js/approval-packet-view.js");
+  const raw = await readFile("../contracts/fixtures/valid/approval-packet-view/full_with_delegation.json", "utf8");
+  const packet = JSON.parse(raw);
+  const markup = renderToStaticMarkup(createElement(ApprovalPacketView, { packet: raw }));
+  await page.setContent(`<!doctype html><html lang="en"><head><title>Approval details</title></head><body><main>${markup}</main></body></html>`);
+  await expect(page.getByText(packet.eligibility.reason.label)).toBeVisible();
+  await expect(page.getByText(packet.safety.risk_signals[0].label)).toBeVisible();
+  await expect(page.getByText(packet.eligibility.reason.code)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Approve" })).toBeDisabled();
+  await assertAccessible(page);
+});

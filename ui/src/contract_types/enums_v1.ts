@@ -3,13 +3,6 @@ import { arr, bool, closed, has, int, lit, mapOf, num, obj, oneOfLit, req, str, 
 
 const PATTERN_0 = new RegExp("^ROLE:[a-z][a-z0-9_]*$", "u");
 
-/** EnumsV1ActorKind, generated from enums.v1.json#$defs/ActorKind. N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16). */
-export type EnumsV1ActorKind = "HUMAN" | "SERVICE" | "AGENT";
-
-export function parseEnumsV1ActorKind(v: unknown, p: string = "$"): EnumsV1ActorKind {
-  return oneOfLit(v, p, ["HUMAN", "SERVICE", "AGENT"] as const);
-}
-
 /** EnumsV1ApproverRequirement, generated from enums.v1.json#$defs/ApproverRequirement. SELF, MAKER_CHECKER, or ROLE:<role> (SoT §43.2a). */
 export type EnumsV1ApproverRequirement = EnumsV1ApproverRequirementOption1 | string;
 

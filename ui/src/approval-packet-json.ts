@@ -1,4 +1,4 @@
-import { ContractError, parseApprovalPacketV1, type ApprovalPacketV1 } from "./contract_types/operator.js";
+import { ContractError, parseApprovalPacketV1, parseApprovalPacketViewV1, type ApprovalPacketV1, type ApprovalPacketViewV1 } from "./contract_types/operator.js";
 
 // A reviver visits only the last duplicate member. Scan JSON string tokens as
 // well, so an earlier shadowed amount_minor cannot hide a decimal token.
@@ -27,7 +27,7 @@ function rejectShadowedMoneyTokens(raw: string): void {
 // JSON.parse normally erases whether a number was written as 20, 20.0 or 2e1.
 // Money v1 accepts integer tokens only. Refuse the packet if the engine cannot
 // supply the original token; the caller must bound bytes before buffering.
-export function parseApprovalPacketText(raw: string): ApprovalPacketV1 {
+function parseMoneySafe(raw: string): unknown {
   try {
     const parse = JSON.parse as unknown as (text: string, reviver: (this: unknown, key: string, value: unknown, context?: { source?: string }) => unknown) => unknown;
     const decoded = parse(raw, function (key, value, context) {
@@ -37,10 +37,18 @@ export function parseApprovalPacketText(raw: string): ApprovalPacketV1 {
       return value;
     });
     rejectShadowedMoneyTokens(raw);
-    return parseApprovalPacketV1(decoded);
+    return decoded;
   } catch (error) {
     if (error instanceof ContractError) throw error;
     if (error instanceof SyntaxError || error instanceof TypeError) throw new ContractError("$", "invalid approval packet");
     throw error;
   }
+}
+
+export function parseApprovalPacketText(raw: string): ApprovalPacketV1 {
+  return parseApprovalPacketV1(parseMoneySafe(raw));
+}
+
+export function parseApprovalPacketViewText(raw: string): ApprovalPacketViewV1 {
+  return parseApprovalPacketViewV1(parseMoneySafe(raw));
 }
