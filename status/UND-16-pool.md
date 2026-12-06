@@ -38,3 +38,26 @@ Run against `test_pool.py` (bench) and `test_compile_acceptance_pool.py` with `t
 
 # Session 2026-11-20 (later) · UND-16 · the fan-out is the sum of all gathers (Integration Lead)
 - A480 (noema#832 follow-up): `fan_out_of` sums the calls every `asyncio.gather` of `run_pipeline` starts (a bare-name argument is an existing task or coroutine, not a new call) and takes the larger of that and the tasks `create_task` makes. The real pipeline's is 5 against a pool of 6 (unchanged). A synthetic pipeline of two gathers (three and two calls) is 5, not the widest 3; that case failed first.
+
+# Session 2026-12-05 21:10 WAT · UND-16 · the flaky pool control (Core Engineer 2)
+
+## Session summary
+- What changed (PR link in the PR body): `services/model/tests/test_compile_acceptance_pool.py` only. The scripted model's hold is now a gate that opens by count, not by time: a call that gets a worker keeps it until every call of its pipeline stage (`STAGES = (1, 5, 1)`) has taken a worker or been refused. Two new tests force the late start on purpose (`LatePool` holds the last fan-out call back by 0.1 s).
+- Why: `test_at_the_old_size_of_four_the_fifth_call_is_refused_and_the_screen_is_silently_empty` failed on noema#1182 (job 145733084658, `assert (0 >= 1)`).
+- Root cause: the control held each worker for `time.sleep(0.05)`. The fifth call is refused only if it asks for a worker while the first four still hold theirs. On a loaded runner the fifth call reached the pool after the 50 ms had passed, found a free worker and was not refused, so `refused` was 0. The control depended on wall-clock scheduling, which no test may do.
+- Reproduction: `test_the_control_refuses_the_fifth_call_however_late_the_host_starts_it` failed on the old model with `assert (0 == 1)` (red head `61014604`).
+- Risks, and how they are contained: test-only; the pool, its size (4 for the control, `POOL_SIZE` 7 for the run) and every limit are unchanged. The gate has a 10 s guard that only fails a hung test if the pipeline's shape changes.
+- Tests added (REQ-INT-002, REQ-TST-010; INV-16, INV-02): the two late-start tests. Result: 250 runs of each of the four tests under four busy loops, no failure.
+- Regression cases added: the late-start pair. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none. If the pipeline's stages change, update `STAGES`; the gate guard fails the test with "the stage never completed".
+- Do not touch: the pool size or any limit.
+
+# Session 2026-12-06 05:30 WAT · UND-16 · Codex P2 on the late-start tests (Core Engineer 2)
+
+## Session summary
+- What changed: the two late-start tests now run the harness with a call timeout of 5 s (`LATE_CALL_TIMEOUT_MS`, a test value), not the 200 ms default of `tests/support.py::raw_config`. `harness_for` gains an optional `timeout_ms` (default unchanged).
+- Why: Codex found that the 100 ms forced delay sat inside the 200 ms provider timeout; a loaded runner could cancel the late call before it reached the pool, and the other workers would wait for a stage outcome that never registers.
+- Evidence: the five tests of the file pass 5 of 5 runs under three busy loops; the model tests that can be collected here pass (3579; 17 errors are the missing `fastapi` on this machine, none touch this change). The follow-up is test-only and no failing test was written first: the harm Codex names is a timing race that cannot be forced without sleeping; this is disclosed.
+- Debt entries: none. Conflicts raised: none.
