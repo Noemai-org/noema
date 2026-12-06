@@ -13,6 +13,7 @@ from validate import FIXTURES, ROOT, load_schemas, make_registry, validator_for 
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 NAME = "clarification-view.v1"
+FOLDER = "clarification-view"  # a v1 contract's fixtures sit in a folder without the version
 MEMBERS = ["accepted_input", "clarification_id", "question", "schema_version", "slot_type"]
 # Everything the customer must never see of a clarification (PERD 40.1): the internal keys of clarification.v1 and of the slot it is about.
 FORBIDDEN = ["confidence", "question_key", "slot", "candidate_set_id", "candidate_set_version", "options", "allow_none", "none_option_id", "mode", "attribute", "round",
@@ -24,7 +25,7 @@ def errs(doc):
 
 
 def good(**over):
-    doc = json.loads((FIXTURES / "valid" / NAME / "slot_text.json").read_text(encoding="utf-8"))
+    doc = json.loads((FIXTURES / "valid" / FOLDER / "slot_text.json").read_text(encoding="utf-8"))
     doc.update(over)
     return doc
 
@@ -94,14 +95,14 @@ class TheCustomerNeverSees(unittest.TestCase):
 
 class TheFixtures(unittest.TestCase):
     def test_every_invalid_fixture_fails_and_each_is_listed(self):
-        folder = FIXTURES / "invalid" / NAME
+        folder = FIXTURES / "invalid" / FOLDER
         expectations = json.loads((folder / "expectations.json").read_text(encoding="utf-8"))
         self.assertEqual({p.name for p in folder.glob("*.json")} - {"expectations.json"}, set(expectations))
         for name in expectations:
             self.assertTrue(errs(json.loads((folder / name).read_text(encoding="utf-8"))), name)
 
     def test_the_forbidden_members_each_have_an_invalid_fixture(self):
-        names = {p.stem for p in (FIXTURES / "invalid" / NAME).glob("*.json")}
+        names = {p.stem for p in (FIXTURES / "invalid" / FOLDER).glob("*.json")}
         for name in ("confidence_shown", "question_key_shown", "internal_slot_name_shown", "candidate_set_shown", "tenant_id_shown"):
             self.assertIn(name, names)
 
