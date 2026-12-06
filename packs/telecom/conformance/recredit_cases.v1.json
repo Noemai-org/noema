@@ -1,0 +1,585 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "pack": "tel",
+  "capability": "tel.cap.recredit_bundle",
+  "profile": "ci-conformance",
+  "capability_scope": {
+    "capability": "tel.cap.recredit_bundle",
+    "profiles": [
+      "ci-conformance"
+    ],
+    "conformance_only": true
+  },
+  "limit_labels": {
+    "rate_per_principal_per_hour": "SYNTHETIC_PLACEHOLDER",
+    "timeout_ms": "SYNTHETIC_PLACEHOLDER",
+    "circuit_breaker.error_rate": "SYNTHETIC_PLACEHOLDER",
+    "circuit_breaker.window_s": "SYNTHETIC_PLACEHOLDER"
+  },
+  "contract": "action-connector.v1",
+  "target": "Vellum Communications mock_record (ENV-25), SoT 15.4's synthetic reference target (A931); not built, so these cases have not been run",
+  "cases": [
+    {
+      "id": "TEL-DUP-01",
+      "family": "DUP",
+      "why": "The same logical write sent again is answered with the effect that exists.",
+      "seed": [
+        {
+          "id": "BDL-1001",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e101",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1001",
+            "params": {
+              "subject": "BDL-1001",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "APPLIED",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-1",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e101",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1001",
+            "params": {
+              "subject": "BDL-1001",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "DUPLICATE",
+            "existing": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-1",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-DUP-02",
+      "family": "DUP",
+      "why": "A second key for the same original, with a fresh version, finds the slot taken.",
+      "seed": [
+        {
+          "id": "BDL-1002",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e102",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1002",
+            "params": {
+              "subject": "BDL-1002",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "APPLIED",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-2",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e103",
+            "expected_version": "v2",
+            "slot_key": "tel.bundle:BDL-1002",
+            "params": {
+              "subject": "BDL-1002",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "REFUSED",
+            "code": "REMEDY_SLOT_TAKEN"
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-DUP-03",
+      "family": "DUP",
+      "why": "The transport delivers the command twice; one effect exists.",
+      "seed": [
+        {
+          "id": "BDL-1003",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e104",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1003",
+            "params": {
+              "subject": "BDL-1003",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "APPLIED",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-4",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          },
+          "fault": "duplicate_command"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e104"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "FOUND",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-4",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-UNKNOWN-01",
+      "family": "UNKNOWN",
+      "why": "Applied, response dropped: verify by key, never re-send.",
+      "seed": [
+        {
+          "id": "BDL-1004",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e105",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1004",
+            "params": {
+              "subject": "BDL-1004",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "TRANSPORT_UNKNOWN",
+            "transport_class": "CONNECTION_RESET"
+          },
+          "fault": "commit_then_drop"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e105"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "FOUND",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-5",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-UNKNOWN-02",
+      "family": "UNKNOWN",
+      "why": "Nothing committed: authoritative absence, then the same key under a new grant.",
+      "seed": [
+        {
+          "id": "BDL-1005",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1005",
+            "params": {
+              "subject": "BDL-1005",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "TRANSPORT_UNKNOWN",
+            "transport_class": "SERVER_ERROR"
+          },
+          "fault": "refuse_before_commit"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "ABSENT_AUTHORITATIVE",
+            "as_of": "2026-12-05T10:01:00Z"
+          }
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1005",
+            "params": {
+              "subject": "BDL-1005",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "APPLIED",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-6",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-UNKNOWN-03",
+      "family": "UNKNOWN",
+      "why": "The status read lags: NOT_YET_KNOWN, no retry before the horizon.",
+      "seed": [
+        {
+          "id": "BDL-1006",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1006",
+            "params": {
+              "subject": "BDL-1006",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "TRANSPORT_UNKNOWN",
+            "transport_class": "TIMEOUT"
+          },
+          "fault": "status_lag"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "NOT_YET_KNOWN"
+          },
+          "fault": "status_lag"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "FOUND",
+            "effect": {
+              "command": "tel.cap.recredit_bundle",
+              "effect_ref": "RC-7",
+              "applied_at": "2026-12-05T10:00:00Z"
+            }
+          }
+        }
+      ],
+      "effects_by_noema": 1
+    },
+    {
+      "id": "TEL-UNKNOWN-04",
+      "family": "UNKNOWN",
+      "why": "The target cannot say: the outcome stays unknown and nothing is re-sent.",
+      "seed": [
+        {
+          "id": "BDL-1007",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e108",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1007",
+            "params": {
+              "subject": "BDL-1007",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "TRANSPORT_UNKNOWN",
+            "transport_class": "SERVER_ERROR"
+          },
+          "fault": "target_db_unavailable"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e108"
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "find_effect",
+            "kind": "response",
+            "result": "NOT_YET_KNOWN"
+          },
+          "fault": "target_db_unavailable"
+        }
+      ],
+      "effects_by_noema": 0
+    },
+    {
+      "id": "TEL-CONC-01",
+      "family": "CONC",
+      "why": "A stale version is refused at the target and the write goes back to Trust.",
+      "seed": [
+        {
+          "id": "BDL-1008",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "fault": "outside_writer",
+          "does": "a staff correction changes the bundle record between revalidation and write; version v1 becomes v2"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e109",
+            "expected_version": "v1",
+            "slot_key": "tel.bundle:BDL-1008",
+            "params": {
+              "subject": "BDL-1008",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "VERSION_CONFLICT",
+            "current_version": "v2"
+          }
+        }
+      ],
+      "effects_by_noema": 0
+    },
+    {
+      "id": "TEL-CONC-02",
+      "family": "CONC",
+      "why": "The original arrived after all: even a fresh version is refused.",
+      "seed": [
+        {
+          "id": "BDL-1009",
+          "status": "FAILED",
+          "quantity_gb": 10,
+          "version": "v1"
+        }
+      ],
+      "steps": [
+        {
+          "fault": "outside_writer",
+          "does": "a batch provisions the bundle; version v1 becomes v2"
+        },
+        {
+          "request": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "request",
+            "tenant_id": "ten_synthetic01",
+            "command": "tel.cap.recredit_bundle",
+            "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e10a",
+            "expected_version": "v2",
+            "slot_key": "tel.bundle:BDL-1009",
+            "params": {
+              "subject": "BDL-1009",
+              "quantity_gb": 10
+            }
+          },
+          "expect": {
+            "schema_version": "1.0",
+            "operation": "apply",
+            "kind": "response",
+            "result": "REFUSED",
+            "code": "ORIGINAL_EFFECT_CONFIRMED"
+          }
+        }
+      ],
+      "effects_by_noema": 0
+    }
+  ]
+}
