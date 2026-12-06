@@ -51,7 +51,7 @@ class Metrics(unittest.TestCase):
 
     def test_bad_input_is_refused_never_scored(self) -> None:
         for bad in ([], [obs("c1"), obs("c1")], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), "MADE_UP": 1})], [obs("c1", gate_trips={g: 0 for g in GATES[1:]})], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: -1})], [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: True})], [obs("c1", commands=["D"])], [obs("c1", human_touches=-1)],
-                    [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "violations"}]):
+                    [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "gate_trips"}]):
             with self.assertRaises(MetricsError):
                 compute(bad, run_id="r")
 
