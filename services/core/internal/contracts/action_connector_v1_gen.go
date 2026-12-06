@@ -14,6 +14,7 @@ type ActionConnectorV1ApplyRequest struct {
 	Operation       string                                              `json:"operation"`
 	Kind            string                                              `json:"kind"`
 	TenantId        CommonV1TenantId                                    `json:"tenant_id"`
+	SubjectRef      CommonV1ResourceRef                                 `json:"subject_ref"`
 	Command         string                                              `json:"command"`
 	IdempotencyKey  CommonV1IdempotencyKeyId                            `json:"idempotency_key"`
 	ExpectedVersion string                                              `json:"expected_version"`
@@ -21,7 +22,7 @@ type ActionConnectorV1ApplyRequest struct {
 	Params          map[string]ActionConnectorV1ApplyRequestParamsValue `json:"params"`
 }
 
-var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "command", "idempotency_key", "expected_version", "slot_key", "params"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, closed: true}
+var ActionConnectorV1ApplyRequestShape = objectShape{name: "ActionConnectorV1ApplyRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "subject_ref", "command", "idempotency_key", "expected_version", "slot_key", "params"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "command": true, "idempotency_key": true, "expected_version": true, "slot_key": true, "params": true}, closed: true}
 
 func (t *ActionConnectorV1ApplyRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1ApplyRequestShape.check(b)
@@ -674,10 +675,11 @@ type ActionConnectorV1FindEffectRequest struct {
 	Operation      string                   `json:"operation"`
 	Kind           string                   `json:"kind"`
 	TenantId       CommonV1TenantId         `json:"tenant_id"`
+	SubjectRef     CommonV1ResourceRef      `json:"subject_ref"`
 	IdempotencyKey CommonV1IdempotencyKeyId `json:"idempotency_key"`
 }
 
-var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "idempotency_key": true}, closed: true}
+var ActionConnectorV1FindEffectRequestShape = objectShape{name: "ActionConnectorV1FindEffectRequest", props: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "idempotency_key": true}, required: []string{"schema_version", "operation", "kind", "tenant_id", "subject_ref", "idempotency_key"}, nonNull: map[string]bool{"schema_version": true, "operation": true, "kind": true, "tenant_id": true, "subject_ref": true, "idempotency_key": true}, closed: true}
 
 func (t *ActionConnectorV1FindEffectRequest) UnmarshalJSON(b []byte) error {
 	raw, err := ActionConnectorV1FindEffectRequestShape.check(b)

@@ -31,6 +31,8 @@ class ConnectorQualificationRecordV1MissingGuaranteesItem(StrEnum):
     UNFENCED_OTHER_WRITERS = 'UNFENCED_OTHER_WRITERS'
     FINALITY_UNKNOWN = 'FINALITY_UNKNOWN'
     NO_INDEPENDENT_VERIFICATION = 'NO_INDEPENDENT_VERIFICATION'
+    NO_AUTHORITATIVE_ABSENCE = 'NO_AUTHORITATIVE_ABSENCE'
+    NO_PAYLOAD_BINDING = 'NO_PAYLOAD_BINDING'
 
 
 class ConnectorQualificationRecordV1Tier(StrEnum):
@@ -52,7 +54,7 @@ class ConnectorQualificationRecordV1(ContractModel):
     qualified_at: CommonV1Timestamp
     valid_until: CommonV1Timestamp
     absence_conditions: ConnectorQualificationRecordV1AbsenceConditions
-    missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=8)]
+    missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=10)]
     kit_run_sha256: CommonV1Hash
     sig: CommonV1Sig
 

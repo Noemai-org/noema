@@ -10,5 +10,7 @@
   "find_effect_unknown_result.json": "oneOf",
   "found_without_effect.json": "oneOf",
   "read_state_request_wrong_kind.json": "oneOf",
-  "unknown_operation.json": "oneOf"
+  "unknown_operation.json": "oneOf",
+  "apply_request_without_subject_ref.json": "required",
+  "find_effect_request_without_subject_ref.json": "required"
 }
