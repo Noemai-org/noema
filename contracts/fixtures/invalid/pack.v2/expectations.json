@@ -11,5 +11,7 @@
   "candidate_feature_key_upper_case.json": "pattern",
   "candidate_feature_unknown_member.json": "additionalProperties",
   "locale_format_bad_locale.json": "pattern",
-  "locale_format_without_number.json": "required"
+  "locale_format_without_number.json": "required",
+  "intent_node_v1_matcher_ref.json": "additionalProperties",
+  "intent_node_v1_expected_direction.json": "additionalProperties"
 }

@@ -24,6 +24,20 @@ def errs(name, doc):
     return list(validator_for(name, SCHEMAS, REGISTRY).iter_errors(doc))
 
 
+def migrate_disambiguation(disambiguation):
+    """A905: the one mechanical migration of a v1 intent node. `matcher_ref` moves under `party_matcher`; `expected_direction` becomes `expected_values: {direction: <value>}`
+    (the pack attribute `direction`; the mapping is a default, named in the pull request for the Architect)."""
+    if not isinstance(disambiguation, dict):
+        return
+    ref = disambiguation.pop("matcher_ref", None)
+    direction = disambiguation.pop("expected_direction", None)
+    if ref is not None:
+        matcher = {"matcher_ref": ref}
+        if direction is not None:
+            matcher["expected_values"] = {"direction": direction}
+        disambiguation["party_matcher"] = matcher
+
+
 def load(rel):
     return json.loads((FIXTURES / rel).read_text(encoding="utf-8"))
 
@@ -67,6 +81,8 @@ class PackV2(unittest.TestCase):
         for f in sorted((FIXTURES / "valid" / "pack").glob("*.json")):
             doc = json.loads(f.read_text())
             doc["schema_version"] = "2.0"
+            for node in doc.get("intent_nodes", []):
+                migrate_disambiguation(node.get("disambiguation"))
             for capability in doc.get("capabilities", []):
                 reads = capability.get("revalidation_reads")
                 if isinstance(reads, list):
@@ -84,6 +100,22 @@ class PackV2(unittest.TestCase):
     def test_the_pack_reads_its_rules_at_policy_rule_v2(self):
         rules = SCHEMAS["pack.v2.json"]["properties"]["policy"]["properties"]["rules"]["items"]
         self.assertEqual(rules, {"$ref": "https://contracts.noema.invalid/policy-rule.v2.json"})
+
+    def test_the_pack_reads_its_intent_nodes_at_intent_node_v2(self):  # A905
+        items = SCHEMAS["pack.v2.json"]["properties"]["intent_nodes"]["items"]
+        self.assertEqual(items, {"$ref": "https://contracts.noema.invalid/intent-node.v2.json"})
+
+    def test_a_v1_node_with_matcher_ref_and_expected_direction_migrates_to_party_matcher(self):  # A905
+        doc = load("valid/pack/with_matcher_and_expected_direction.json")
+        self.assertEqual(errs("pack.v1", doc), [])
+        self.assertNotEqual(errs("pack.v2", {**doc, "schema_version": "2.0"}), [])
+        migrated = copy.deepcopy(doc)
+        migrated["schema_version"] = "2.0"
+        for node in migrated["intent_nodes"]:
+            migrate_disambiguation(node.get("disambiguation"))
+        party = migrated["intent_nodes"][0]["disambiguation"]["party_matcher"]
+        self.assertEqual(party, {"matcher_ref": "fintech/lexicons/recipient_matcher.json", "expected_values": {"direction": "OUTGOING"}})
+        self.assertEqual(errs("pack.v2", migrated), [])
 
 
 if __name__ == "__main__":
