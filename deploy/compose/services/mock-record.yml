@@ -1,0 +1,71 @@
+# Vellum Communications' record service in the `vellum` profile (ENV-25; A861, A862; REQ-ENV-013). Included by ../docker-compose.yml. SYNTHETIC. The service (synthetic/mock_record) is BO's and is not built yet:
+# this file is what it must run with. Settings it must read: MOCK_RECORD_READ_CREDENTIAL_FILE, MOCK_RECORD_WRITE_CREDENTIAL_FILE, MOCK_RECORD_BENCH_CREDENTIAL_FILE, MOCK_RECORD_DSN_FILE, MOCK_RECORD_ADDR, MOCK_RECORD_BENCH_BIND_VIA, MOCK_RECORD_BENCH_PORT (A934).
+# Its truth listener must bind on bench_net only, through `vellum-anchor` (A934); the read and write tokens are two volumes (A933); it runs as uid 65532, which owns the credential files. netcheck/vellum.py holds the mounts and the networks.
+networks:
+  tushe_net:
+    internal: true
+  bench_net:
+    internal: true
+volumes:
+  mock_record_read_credential: {}
+  mock_record_write_credential: {}
+  mock_record_bench_credential: {}
+  mock_record_db_credentials: {}
+  mock_record_db_data: {}
+services:
+  mock-record-credentials:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init.sh", "token", "/creds/mock_record/read/token", "token", "/creds/mock_record/write/token", "token", "/creds/mock_record/bench/token", "database", "/creds/mock_record/db", "mock_record", "mock-record-db"]
+    volumes:
+      - ../vellum-bank/init.sh:/init.sh:ro
+      - mock_record_read_credential:/creds/mock_record/read
+      - mock_record_write_credential:/creds/mock_record/write
+      - mock_record_bench_credential:/creds/mock_record/bench
+      - mock_record_db_credentials:/creds/mock_record/db
+  mock-record-db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      mock-record-credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_record
+      POSTGRES_DB: mock_record
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_record_db_credentials:/run/creds/db:ro
+      - mock_record_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mock_record -d mock_record"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-record:
+    image: noema-mock-record:dev
+    build:
+      context: ../../../synthetic/mock_record
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-record-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_RECORD_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_RECORD_WRITE_CREDENTIAL_FILE: /run/creds/write/token
+      MOCK_RECORD_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_RECORD_DSN_FILE: /run/creds/db/dsn
+      MOCK_RECORD_ADDR: ":8108"
+      MOCK_RECORD_BENCH_BIND_VIA: vellum-anchor # A934
+      MOCK_RECORD_BENCH_PORT: "8109"
+    volumes:
+      - mock_record_read_credential:/run/creds/read:ro
+      - mock_record_write_credential:/run/creds/write:ro
+      - mock_record_bench_credential:/run/creds/bench:ro
+      - mock_record_db_credentials:/run/creds/db:ro
