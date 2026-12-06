@@ -1,0 +1,9 @@
+{
+  "actor_free_text.json": "oneOf",
+  "free_text_field.json": "additionalProperties",
+  "grant_voided_unknown_reason.json": "enum",
+  "lower_case_type.json": "enum",
+  "major_three.json": "pattern",
+  "missing_actor.json": "required",
+  "unknown_new_type.json": "enum"
+}
