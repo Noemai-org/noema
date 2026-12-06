@@ -55,7 +55,7 @@ type slotResult struct {
 // created here when the test has not made it; the call is refused when the transaction cannot spend it.
 func (w *slotWorld) reserve(t testing.TB, pool *pgxpool.Pool, slot, capability, logical, grant, decision string) (slotResult, error) {
 	t.Helper()
-	w.newGrant(t, w.tenantOf(pool), decision, grant)
+	w.newGrant(t, w.tenantOf(pool), decision, grant, slot)
 	return w.spendAndReserve(t, pool, true, slot, capability, logical, grant, decision)
 }
 
@@ -66,13 +66,14 @@ func (w *slotWorld) tenantOf(pool *pgxpool.Pool) string {
 	return "ten_a"
 }
 
-// newGrant makes a grant for an existing decision when there is none yet (the grant is Trust's; the tests use the admin login to stand in for it).
-func (w *slotWorld) newGrant(t testing.TB, tenant, decision, grant string) {
+// newGrant makes a grant for an existing decision when there is none yet (the grant is Trust's; the tests use the admin login to stand in for it). A reservation needs a grant whose `slot_key`
+// (decision-grant.v2, A890) is the slot's (A944); an empty `slot` leaves the member out of the stored document.
+func (w *slotWorld) newGrant(t testing.TB, tenant, decision, grant, slot string) {
 	t.Helper()
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		 SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1, 'correlation_id', 'cor_' || $1) || `+testpg.GrantBoundSQL+`, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa'
+		 SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1, 'correlation_id', 'cor_' || $1) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($4::text, ''))) || `+testpg.GrantBoundSQL+`, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa'
 		 FROM decision_record d WHERE d.tenant_id = $2 AND d.decision_id = $3
-		 ON CONFLICT DO NOTHING`, grant, tenant, decision); err != nil {
+		 ON CONFLICT DO NOTHING`, grant, tenant, decision, slot); err != nil {
 		t.Fatalf("new grant %s: %v", grant, err)
 	}
 }
@@ -102,6 +103,12 @@ func (w *slotWorld) advance(pool *pgxpool.Pool, t testing.TB, slot string, epoch
 	return err
 }
 
+// advanceBy is the advance a holder makes (A944): the holding grant is named, and only it moves the slot.
+func (w *slotWorld) advanceBy(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, to, grant string) error {
+	_, err := pool.Exec(ctx(t), `SELECT effect_slot_advance($1, $2, $3, $4)`, slot, epoch, to, grant)
+	return err
+}
+
 // finding records the Outcome finding (a find_effect answer of ABSENT_AUTHORITATIVE, with its as_of) as the tenant's Outcome login. Execution has no way to write one (A888).
 func (w *slotWorld) finding(pool *pgxpool.Pool, t testing.TB, id, slot string, epoch int) error {
 	_, err := pool.Exec(ctx(t), `SELECT effect_slot_record_finding($1, $2, $3, now(), 'read_' || $1)`, id, slot, epoch)
@@ -111,12 +118,12 @@ func (w *slotWorld) finding(pool *pgxpool.Pool, t testing.TB, id, slot string, e
 // newDecision records a new ALLOW decision and a grant for it, after whatever happened before (created_at is the database's own clock). It cites no finding and names no slot.
 func (w *slotWorld) newDecision(t testing.TB, decision, grant string) {
 	t.Helper()
-	w.newDecisionRef(t, decision, grant, "", "")
+	w.newDecisionRef(t, decision, grant, "", 0, "")
 }
 
 // newDecisionRef is newDecision for a decision that cites an Outcome finding (A921: the decision's optional `evidence_finding_ref`, decision-record.v3) and a grant that names the slot
-// (A890, A921: decision-grant.v2's `slot_key`). An empty argument leaves the member out of the stored document.
-func (w *slotWorld) newDecisionRef(t testing.TB, decision, grant, slot, finding string) {
+// (A890, A921: decision-grant.v2's `slot_key`, and A944: its `slot_epoch`). An empty or zero argument leaves the member out of the stored document.
+func (w *slotWorld) newDecisionRef(t testing.TB, decision, grant, slot string, epoch int, finding string) {
 	t.Helper()
 	for _, q := range []struct {
 		sql  string
@@ -125,7 +132,7 @@ func (w *slotWorld) newDecisionRef(t testing.TB, decision, grant, slot, finding 
 		{`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
 		  VALUES ($1::text, 'ten_a', jsonb_build_object('decision_id', $1::text, 'tenant_id', 'ten_a', 'outcome', 'ALLOW', 'sig', jsonb_build_object('key_id', 'k1', 'value', 'aa')) || jsonb_strip_nulls(jsonb_build_object('evidence_finding_ref', NULLIF($2::text, ''))) || ` + testpg.BoundFieldsSQL + `, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k1', 'aa')`, []any{decision, finding}},
 		{`INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		  VALUES ($1::text, 'ten_a', $2::text, 'n_' || $1::text, jsonb_build_object('decision_id', $2::text, 'tenant_id', 'ten_a', 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1::text, 'correlation_id', 'cor_' || $1::text) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($3::text, ''))) || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, []any{grant, decision, slot}},
+		  VALUES ($1::text, 'ten_a', $2::text, 'n_' || $1::text, jsonb_build_object('decision_id', $2::text, 'tenant_id', 'ten_a', 'capability_id', 'fin.cap.reverse_failed_debit', 'target_ref', 'tgt_' || $1::text, 'correlation_id', 'cor_' || $1::text) || jsonb_strip_nulls(jsonb_build_object('slot_key', NULLIF($3::text, ''), 'slot_epoch', NULLIF($4::int, 0))) || ` + testpg.GrantBoundSQL + `, 'pol_1', '1', now() + interval '1 hour', 'k1', 'aa')`, []any{grant, decision, slot, epoch}},
 	} {
 		if _, err := w.admin.Exec(ctx(t), q.sql, q.args...); err != nil {
 			t.Fatalf("new decision %s: %v", decision, err)
@@ -180,7 +187,7 @@ func (w *slotWorld) released(t testing.TB, slot string, epoch int, finding, deci
 	if err := w.finding(w.outA, t, finding, slot, epoch); err != nil {
 		t.Fatalf("finding %s: %v", finding, err)
 	}
-	w.newDecisionRef(t, decision, grant, slot, finding)
+	w.newDecisionRef(t, decision, grant, slot, epoch, finding)
 	if err := w.release(w.execA, t, slot, epoch, grant, decision, finding); err != nil {
 		t.Fatalf("release on %s: %v", finding, err)
 	}
@@ -319,9 +326,9 @@ func TestEffectSlotReserveResultsFollowA888(t *testing.T) {
 // so it cannot take a slot from the legitimate holder.
 func TestEffectSlotReserveNeedsAGrantSpentInThisTransaction(t *testing.T) {
 	w := newSlotWorld(t)
-	w.newGrant(t, "ten_a", "dec_1", "grt_ok")
-	w.newGrant(t, "ten_a", "dec_2", "grt_other")
-	w.newGrant(t, "ten_b", "dec_b1", "grt_b")
+	w.newGrant(t, "ten_a", "dec_1", "grt_ok", "slot_1")
+	w.newGrant(t, "ten_a", "dec_2", "grt_other", "slot_1")
+	w.newGrant(t, "ten_b", "dec_b1", "grt_b", "slot_1")
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_'||grant_id, 1, now() FROM decision_grant WHERE grant_id = 'grt_ok'`); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +364,7 @@ func TestEffectSlotReleaseNeedsANewGrantSpentInTheSameTransactionAfterAFinding(t
 	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
 		t.Fatalf("Outcome records the finding: %v", err)
 	}
-	w.newDecisionRef(t, "dec_new", "grt_new", "slot_1", "fnd_1")
+	w.newDecisionRef(t, "dec_new", "grt_new", "slot_1", 1, "fnd_1")
 	w.newDecision(t, "dec_new2", "grt_new2")
 
 	// called outside a spend transaction: refused (the grant is not spent in this transaction)
@@ -664,9 +671,9 @@ func TestEffectSlotReleaseNeedsTheDecisionsEvidenceFindingRefToEqualTheStoredFin
 	if err := w.finding(w.outA, t, "fnd_2", "slot_1", 1); err != nil {
 		t.Fatal(err)
 	}
-	w.newDecisionRef(t, "dec_none", "grt_none", "slot_1", "")
-	w.newDecisionRef(t, "dec_other", "grt_other", "slot_1", "fnd_2")
-	w.newDecisionRef(t, "dec_ok", "grt_ok", "slot_1", "fnd_1")
+	w.newDecisionRef(t, "dec_none", "grt_none", "slot_1", 1, "")
+	w.newDecisionRef(t, "dec_other", "grt_other", "slot_1", 1, "fnd_2")
+	w.newDecisionRef(t, "dec_ok", "grt_ok", "slot_1", 1, "fnd_1")
 	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_none", "dec_none", "fnd_1"), "23", "a decision that cites no finding")
 	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_other", "dec_other", "fnd_1"), "23", "a decision that cites another finding than the one stored")
 	if st := w.state(t, "slot_1", 1); st != "UNKNOWN" {
@@ -692,9 +699,9 @@ func TestEffectSlotReleaseNeedsTheReleasingGrantsSlotKeyAndTheSlotsEpoch(t *test
 			t.Fatal(err)
 		}
 	}
-	w.newDecisionRef(t, "dec_nokey", "grt_nokey", "", "fnd_1")
-	w.newDecisionRef(t, "dec_other", "grt_other", "slot_2", "fnd_1")
-	w.newDecisionRef(t, "dec_ok", "grt_ok", "slot_1", "fnd_1")
+	w.newDecisionRef(t, "dec_nokey", "grt_nokey", "", 1, "fnd_1")
+	w.newDecisionRef(t, "dec_other", "grt_other", "slot_2", 1, "fnd_1")
+	w.newDecisionRef(t, "dec_ok", "grt_ok", "slot_1", 1, "fnd_1")
 	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_nokey", "dec_nokey", "fnd_1"), "23", "a grant that names no slot key")
 	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_other", "dec_other", "fnd_1"), "23", "a grant whose slot key is another slot's")
 	if err := w.release(w.execA, t, "slot_1", 1, "grt_ok", "dec_ok", "fnd_1"); err != nil {
@@ -709,7 +716,7 @@ func TestEffectSlotReleaseNeedsTheReleasingGrantsSlotKeyAndTheSlotsEpoch(t *test
 			t.Fatal(err)
 		}
 	}
-	w.newDecisionRef(t, "dec_e1", "grt_e1", "slot_1", "fnd_1")
+	w.newDecisionRef(t, "dec_e1", "grt_e1", "slot_1", 2, "fnd_1")
 	wantCode(t, w.release(w.execA, t, "slot_1", 2, "grt_e1", "dec_e1", "fnd_1"), "23", "the finding and the decision of epoch 1 release nothing of epoch 2")
 	if st := w.state(t, "slot_1", 2); st != "UNKNOWN" {
 		t.Fatalf("epoch 2 stays held: %s", st)
@@ -724,12 +731,12 @@ func TestEffectSlotASpendInsideASavepointIsRefused(t *testing.T) {
 	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
 		t.Fatal(err)
 	}
-	w.newDecisionRef(t, "dec_new", "grt_new", "slot_1", "fnd_1")
+	w.newDecisionRef(t, "dec_new", "grt_new", "slot_1", 1, "fnd_1")
 	wantCode(t, w.releaseInSavepoint(w.execA, t, "slot_1", 1, "grt_new", "dec_new", "fnd_1"), "23", "a release whose grant was spent inside a savepoint")
 	if st := w.state(t, "slot_1", 1); st != "UNKNOWN" {
 		t.Fatalf("a refused release leaves the slot held: %s", st)
 	}
-	w.newGrant(t, "ten_a", "dec_2", "grt_sp")
+	w.newGrant(t, "ten_a", "dec_2", "grt_sp", "slot_sp")
 	tx, err := w.execA.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
@@ -766,4 +773,120 @@ func TestEffectSlotVerifyByKeyIsAnInternalResultAndNotAContractErrorCode(t *test
 	if err != nil || r.Result != "VERIFY_BY_KEY" {
 		t.Fatalf("the same key on an UNKNOWN slot gets the typed result, not an error: %+v %v", r, err)
 	}
+}
+
+// A944 (amends A921; Codex on noema#1181): a release also compares the releasing grant's `slot_epoch` with the slot's epoch. The member is read from the stored grant document, like `slot_key`; a grant
+// with no `slot_epoch`, or with another epoch than the slot's, releases nothing (fail closed), even when its key is the slot's and the decision cites the stored finding.
+func TestEffectSlotReleaseNeedsTheReleasingGrantsSlotEpochToEqualTheSlotsEpoch(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	if err := w.finding(w.outA, t, "fnd_1", "slot_1", 1); err != nil {
+		t.Fatal(err)
+	}
+	w.newDecisionRef(t, "dec_noepoch", "grt_noepoch", "slot_1", 0, "fnd_1")
+	w.newDecisionRef(t, "dec_wrong", "grt_wrong", "slot_1", 2, "fnd_1")
+	w.newDecisionRef(t, "dec_ok", "grt_ok", "slot_1", 1, "fnd_1")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_noepoch", "dec_noepoch", "fnd_1"), "23", "a grant that names no slot epoch")
+	wantCode(t, w.release(w.execA, t, "slot_1", 1, "grt_wrong", "dec_wrong", "fnd_1"), "23", "a grant whose slot epoch is another epoch's")
+	if st := w.state(t, "slot_1", 1); st != "UNKNOWN" {
+		t.Fatalf("a refused release leaves the slot held: %s", st)
+	}
+	if err := w.release(w.execA, t, "slot_1", 1, "grt_ok", "dec_ok", "fnd_1"); err != nil {
+		t.Fatalf("a grant of this slot's key and epoch releases it: %v", err)
+	}
+}
+
+// A921, A944: the epoch is also matched through the finding. A finding is bound to one (slot_key, slot_epoch); the decision cites it; so the epoch-1 finding releases nothing of epoch 2, even when the
+// releasing grant names epoch 2 and the slot's key. (SR lists this test as missing on noema#1181.)
+func TestEffectSlotReleaseMatchesTheSlotsEpochThroughTheFinding(t *testing.T) {
+	w := newSlotWorld(t)
+	slotInUnknown(t, w, "slot_1")
+	w.released(t, "slot_1", 1, "fnd_1", "dec_r1", "grt_r1")
+	if r, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_slot_1", "grt_e2", "dec_1"); err != nil || r.Epoch != 2 {
+		t.Fatalf("epoch 2 is reserved after the release: %+v %v", r, err)
+	}
+	for _, to := range []string{"DISPATCHED", "UNKNOWN"} {
+		if err := w.advance(w.execA, t, "slot_1", 2, to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.newDecisionRef(t, "dec_e2", "grt_e2b", "slot_1", 2, "fnd_1") // the grant names epoch 2; the finding it cites is epoch 1's
+	wantCode(t, w.release(w.execA, t, "slot_1", 2, "grt_e2b", "dec_e2", "fnd_1"), "23", "an epoch-1 finding releases nothing of epoch 2")
+	if st := w.state(t, "slot_1", 2); st != "UNKNOWN" {
+		t.Fatalf("epoch 2 stays held: %s", st)
+	}
+	if err := w.finding(w.outA, t, "fnd_2", "slot_1", 2); err != nil {
+		t.Fatal(err)
+	}
+	w.newDecisionRef(t, "dec_e2ok", "grt_e2ok", "slot_1", 2, "fnd_2")
+	if err := w.release(w.execA, t, "slot_1", 2, "grt_e2ok", "dec_e2ok", "fnd_2"); err != nil {
+		t.Fatalf("the epoch-2 finding releases epoch 2: %v", err)
+	}
+}
+
+// A944 (Codex thread 4814123297 on noema#1181): a reservation needs the grant's `slot_key` to equal the slot key. A grant with no slot key, or with another slot's, takes no slot, and a retry of the same
+// holder under a new grant must name the key too.
+func TestEffectSlotReserveNeedsTheGrantsSlotKeyToEqualTheSlotKey(t *testing.T) {
+	w := newSlotWorld(t)
+	w.newGrant(t, "ten_a", "dec_1", "grt_nokey", "")
+	w.newGrant(t, "ten_a", "dec_2", "grt_other", "slot_2")
+	wantCodeOnReserve := func(grant, decision, what string) {
+		t.Helper()
+		_, err := w.spendAndReserve(t, w.execA, true, "slot_1", revCap, "lk_1", grant, decision)
+		wantCode(t, err, "23", what)
+	}
+	wantCodeOnReserve("grt_nokey", "dec_1", "a grant that names no slot key")
+	wantCodeOnReserve("grt_other", "dec_2", "a grant whose slot key is another slot's")
+	if n := w.rows(t, "slot_1"); n != 0 {
+		t.Fatalf("a refused reservation writes nothing: %d rows", n)
+	}
+	if r, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_ok", "dec_1"); err != nil || r.Result != "RESERVED" {
+		t.Fatalf("a grant of this slot's key reserves it: %+v %v", r, err)
+	}
+	// a retry of the same holder (the slot is still RESERVED) under a grant that does not name the key keeps the old grant
+	w.newGrant(t, "ten_a", "dec_2", "grt_retry_nokey", "")
+	_, err := w.spendAndReserve(t, w.execA, true, "slot_1", revCap, "lk_1", "grt_retry_nokey", "dec_2")
+	wantCode(t, err, "23", "a retry whose grant names no slot key")
+	var last string
+	if err := w.admin.QueryRow(ctx(t), `SELECT last_grant_id FROM effect_slot WHERE slot_key = 'slot_1' AND slot_epoch = 1`).Scan(&last); err != nil || last != "grt_ok" {
+		t.Fatalf("the holder's grant is unchanged by a refused retry: %q %v", last, err)
+	}
+}
+
+// A944: effect_slot_advance allows only RESERVED to DISPATCHED, and DISPATCHED to APPLIED or UNKNOWN, and only by the holding grant (the slot's last grant). Any other arrow, and any other grant, is refused.
+func TestEffectSlotAdvanceIsByTheHoldingGrantAndAlongTheThreeArrowsOnly(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, "DISPATCHED", "grt_other"), "23", "a grant that does not hold the slot")
+	wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, "DISPATCHED", "grt_nope"), "23", "a made-up grant")
+	for _, to := range []string{"APPLIED", "UNKNOWN", "RESERVED", "RELEASED"} {
+		wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, to, "grt_1"), "23", "RESERVED to "+to)
+	}
+	if err := w.advanceBy(w.execA, t, "slot_1", 1, "DISPATCHED", "grt_1"); err != nil {
+		t.Fatalf("the holding grant dispatches: %v", err)
+	}
+	wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, "APPLIED", "grt_other"), "23", "another grant cannot apply the slot")
+	for _, to := range []string{"RESERVED", "DISPATCHED", "RELEASED"} {
+		wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, to, "grt_1"), "23", "DISPATCHED to "+to)
+	}
+	if err := w.advanceBy(w.execA, t, "slot_1", 1, "UNKNOWN", "grt_1"); err != nil {
+		t.Fatalf("the holding grant records an unknown outcome: %v", err)
+	}
+	for _, to := range []string{"APPLIED", "DISPATCHED", "RESERVED", "RELEASED"} {
+		wantCode(t, w.advanceBy(w.execA, t, "slot_1", 1, to, "grt_1"), "23", "UNKNOWN to "+to+": only a release on a finding, or a verdict, leaves UNKNOWN")
+	}
+	if _, err := w.reserve(t, w.execA, "slot_2", revCap, "lk_2", "grt_2", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, to := range []string{"DISPATCHED", "APPLIED"} {
+		if err := w.advanceBy(w.execA, t, "slot_2", 1, to, "grt_2"); err != nil {
+			t.Fatalf("RESERVED, DISPATCHED, APPLIED by the holding grant: %s: %v", to, err)
+		}
+	}
+	for _, to := range []string{"RESERVED", "DISPATCHED", "UNKNOWN", "RELEASED"} {
+		wantCode(t, w.advanceBy(w.execA, t, "slot_2", 1, to, "grt_2"), "23", "APPLIED is final: to "+to)
+	}
+	wantCode(t, w.advanceBy(w.execB, t, "slot_2", 1, "DISPATCHED", "grt_2"), "P0002", "another tenant's login finds no such slot")
 }
