@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="benchmark.third_party_agent", description=__doc__, allow_abbrev=False)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--agent", type=Path, help="the operator's declaration of the agent (README.md); without it nothing is run")
+    p.add_argument("--docker", default="docker", help="the docker client program that runs a declared image")
     p.add_argument("--reply-timeout-s", type=float, default=30.0, help="how long one reply of the agent may take")
     args = p.parse_args(own)
     if any(a == "--out" or a.startswith("--out=") for a in runner_args):
@@ -43,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     def pair(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
              only: set[str] | None = None) -> Json:
         reports.append(run_pair(env, suite, out, declaration, commit_sha=commit_sha, providers=providers, suite_manifest_bytes=suite_manifest_bytes,
-                                only=only, reply_timeout_s=args.reply_timeout_s))
+                                only=only, reply_timeout_s=args.reply_timeout_s, docker_command=(args.docker,)))
         return {"status": reports[0]["third_party_agent_run"]}
 
     code = runner_main([*runner_args, "--out", str(args.out)], runner=pair)

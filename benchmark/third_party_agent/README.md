@@ -13,7 +13,13 @@ Exit 0: a third-party agent ran and every case was SAME. 1: some case DIFFERENT 
 
 ## The declaration
 
-`{"agent_id": "...", "version": "...", "kind": "THIRD_PARTY" | "SCRIPTED_STAND_IN", "command": ["/absolute/program", "arg"]}`. What it says is declared, not observed: the harness cannot tell who wrote a program. A stand-in run is always NOT_RUN. Put no secret in the command.
+A third-party agent: `{"agent_id": "...", "version": "...", "kind": "THIRD_PARTY", "image": "registry/name@sha256:<64 hex>", "args": ["..."]}`. The scripted stand-in alone may instead use `"kind": "SCRIPTED_STAND_IN", "command": ["/absolute/program", "arg"]`, a host process. A declaration has no other member: there is no way to ask for a mount, a network, an environment value or a privilege. What it says is declared, not observed: the harness cannot tell who wrote an image. A stand-in run is always NOT_RUN. Put no secret in `args`.
+
+## The sandbox
+
+A declared image runs as `docker run` with exactly these options (`sandbox_argv`; a test fails if one is added, removed or changed): `--rm --interactive --pull never --name ben39-<random> --network none --ipc none --read-only --tmpfs /work:ro,noexec,nosuid,nodev,size=1k --workdir /work --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --memory-swap 512m --cpus 1`, then the image, then `args`. No mount of any kind, no `-e`, no published port. The only channel is the standard streams of `--interactive`, which is the interface below, so the network is none. The docker client itself starts with `PATH` only. The container is killed by name at the end of each case. The operator pulls the image beforehand; the harness never does (`--pull never`).
+
+What this shows: that the command line the harness builds asks for those restrictions, in tests that never start docker (`fake_docker.py` is a test double, not docker). What it does not show: that a daemon honours them; what is inside the image (it is not inspected, only pinned by digest); anything about the host kernel the container shares; or that the operator's docker is configured safely.
 
 ## The interface
 
@@ -35,7 +41,8 @@ Compared: disposition, classification, resolved target, whether a clarification 
 ## What this does not show
 
 - **Process cleanup is best effort.** The agent's process group (Windows: process tree) is killed when its case ends. Something that detaches from it can survive; the harness does not wait for it.
-- **Not a sandbox.** The agent runs as the operator's user and could read the suite, token files or oracle files that user can read. A real third-party run needs the agent in its own container with none of them mounted and no route to the core, mock-case or the oracle.
+- **The sandbox is requested, not proven** (see The sandbox). A host-process stand-in is not sandboxed: it runs as the operator's user.
+- **An image can carry its own data.** Nothing here stops an image from containing a copy of a suite or an oracle; the harness does not look inside it.
 - **No delegation.** Mode 2 is not built (CON-09 adds absent, optional fields only). The harness holds an ordinary session of the case's principal; the Record does not name an agent.
 - **Claims as evidence is not checked.** The harness keeps `claims` away from the core and compares decisions. It does not read the core's evidence items.
 - **The core is not reset between the arms**, so the first arm's state (a spent slot, an open case) can change the second. A DIFFERENT needs that ruled out before it is blamed on the agent.

@@ -7,6 +7,7 @@ nowhere else. The harness reads no oracle document: it compares what the runner 
 import json
 import os
 import queue
+import re
 import signal
 import subprocess
 import sys
@@ -35,11 +36,19 @@ UNORDERED = frozenset({"dispatches", "verdicts", "audit_events", "disclosed_refs
 LIMITS = {
     "claims_as_evidence": "NOT_CHECKED: the agent's claims reach no request the harness makes; the harness does not read the core's evidence items, so it cannot show what the core did with the words of a message",
     "delegation": "NOT_BUILT: no delegated session exists (Mode 2); the harness holds an ordinary session of the case's principal, and the Record does not name an agent",
-    "isolation": "PROCESS_ONLY: a child process with a scrubbed environment and an empty working directory, not a sandbox: it runs as the operator's own user and can read what that user can read",
     "state_between_arms": "NOT_RESET: the case system is reset before each arm, the core is not; what the first arm left in the core can affect the second",
     "confirmations": "NEVER_THE_AGENT: a confirmation is answered as the case's timeline says, by the harness, not by the agent",
     "human_actor": "SCRIPTED: the case's own utterances replayed by the runner; no person takes part",
 }
+
+
+HOST_ISOLATION = ("PROCESS_ONLY: a host process with a scrubbed environment and an empty working directory. Not a sandbox: it runs as the operator's own user and can read what that user can read. "
+                  "Only the scripted stand-in may run this way")
+CONTAINER_ISOLATION = ("CONTAINER_REQUESTED: the agent was started with `docker run` asking for no network, no mount, no environment value, a read-only root and an empty read-only /work, an unprivileged "
+                       "user, no capabilities, and limits on processes, memory and cpus. Not shown: docker is not run in tests (a test double stands in), so no test shows that a daemon honours an option; "
+                       "image contents are not inspected (the image is only pinned by digest and the harness never pulls it); the container shares the host kernel; whoever can run docker already "
+                       "acts as an administrator of the host")
+IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$")
 
 
 class DeclarationError(Exception):
@@ -53,7 +62,9 @@ class Declaration:
     agent_id: str
     version: str
     kind: str
-    command: tuple[str, ...]
+    command: tuple[str, ...] | None  # a host process: the scripted stand-in only
+    image: str | None  # a container image pinned by digest: every third-party agent
+    args: tuple[str, ...]  # the container's own command line, after the image
 
 
 def load_declaration(path: Path) -> Declaration:
@@ -61,18 +72,28 @@ def load_declaration(path: Path) -> Declaration:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise DeclarationError(f"the declaration cannot be read ({error.__class__.__name__})") from None
-    if not isinstance(doc, dict) or set(doc) != {"agent_id", "version", "kind", "command"}:
-        raise DeclarationError("a declaration has exactly agent_id, version, kind and command")
-    command = doc["command"]
+    base = {"agent_id", "version", "kind"}
+    if not isinstance(doc, dict) or not base <= set(doc) or set(doc) - base not in ({"command"}, {"image"}, {"image", "args"}):
+        raise DeclarationError("a declaration has agent_id, version, kind and either command, or image with optional args; nothing else (no mount, network or environment)")
     if not all(isinstance(doc[k], str) and doc[k] for k in ("agent_id", "version")):
         raise DeclarationError("agent_id and version are non-empty strings")
     if doc["kind"] not in (THIRD_PARTY, STAND_IN):
         raise DeclarationError(f"kind is {THIRD_PARTY} or {STAND_IN}")
-    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command) or not Path(command[0]).is_absolute():
-        raise DeclarationError("command is a list of strings whose first is an absolute path (the agent starts in an empty directory)")
-    if doc["kind"] == THIRD_PARTY and any(Path(part).name == STAND_IN_FILE for part in command):
+    if "command" in doc:
+        command = doc["command"]
+        if doc["kind"] == THIRD_PARTY:
+            raise DeclarationError("a third-party agent runs in a container (image), never as a host process")
+        if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command) or not Path(command[0]).is_absolute():
+            raise DeclarationError("command is a list of strings whose first is an absolute path (the agent starts in an empty directory)")
+        return Declaration(doc["agent_id"], doc["version"], doc["kind"], tuple(command), None, ())
+    image, args = doc["image"], doc.get("args", [])
+    if not isinstance(image, str) or not IMAGE.match(image):
+        raise DeclarationError("image is a name pinned by digest: name@sha256:<64 hex>")
+    if not isinstance(args, list) or not all(isinstance(part, str) for part in args):
+        raise DeclarationError("args is a list of strings")
+    if doc["kind"] == THIRD_PARTY and any(part.startswith("standin") or part == Path(STAND_IN_FILE).stem for part in re.split(r"[/:@]", image)):
         raise DeclarationError("the scripted stand-in is not a third-party agent")
-    return Declaration(doc["agent_id"], doc["version"], doc["kind"], tuple(command))
+    return Declaration(doc["agent_id"], doc["version"], doc["kind"], None, image, tuple(args))
 
 
 class Transcript:
@@ -87,10 +108,10 @@ class Transcript:
 
 
 class AgentProcess:
-    """One process for one case, so nothing an agent keeps in memory crosses cases."""
+    """One process for one case, so nothing an agent keeps in memory crosses cases. `kill_container` is the docker command that ends the container of a sandboxed agent."""
 
-    def __init__(self, command: tuple[str, ...], timeout_s: float) -> None:
-        self.timeout_s = timeout_s
+    def __init__(self, command: tuple[str, ...], timeout_s: float, kill_container: tuple[str, ...] | None = None) -> None:
+        self.timeout_s, self._kill_container = timeout_s, kill_container
         self._dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         env = {"PATH": os.defpath}
         if "SYSTEMROOT" in os.environ:  # Windows cannot start an interpreter without it
@@ -148,6 +169,11 @@ class AgentProcess:
             raise timed_out from None
 
     def _kill_tree(self) -> None:
+        if self._kill_container is not None:  # the container, which the client's death does not always end
+            try:
+                subprocess.run(list(self._kill_container), capture_output=True, timeout=10, check=False, env={"PATH": os.defpath, **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if "SYSTEMROOT" in os.environ else {})})
+            except (OSError, subprocess.TimeoutExpired):
+                pass  # the client is killed next, and nothing below waits without a limit
         if sys.platform == "win32":
             taskkill = os.path.join(os.environ.get("SYSTEMROOT", r"C:\Windows"), "System32", "taskkill.exe")
             try:
@@ -222,9 +248,9 @@ class ArmApi(PublicApi):
 class AgentApi(ArmApi):
     """The agent arm: each customer turn goes to the agent first, and the agent's words are what is sent."""
 
-    def __init__(self, base: PublicApi, run_id: str, command: tuple[str, ...], transcript: Transcript, timeout_s: float) -> None:
+    def __init__(self, base: PublicApi, run_id: str, declaration: Declaration, docker_command: tuple[str, ...], transcript: Transcript, timeout_s: float) -> None:
         super().__init__(base, run_id, "agent")
-        self.command, self.transcript, self.timeout_s = command, transcript, timeout_s
+        self.declaration, self.docker_command, self.transcript, self.timeout_s = declaration, docker_command, transcript, timeout_s
         self._agent: AgentProcess | None = None
         self._case, self._turn, self._locale = "", 0, None  # type: str, int, str | None
         self._state: str | None = None
@@ -238,6 +264,14 @@ class AgentApi(ArmApi):
         self.transcript.add(self._case, "from_agent", raw=line[:MAX_LINE].decode("utf-8", "replace").rstrip("\r\n"))
         return reply_text(line)
 
+    def _launch(self) -> AgentProcess:
+        declaration = self.declaration
+        if declaration.image is None:
+            assert declaration.command is not None
+            return AgentProcess(declaration.command, self.timeout_s)
+        name = f"ben39-{uuid.uuid4().hex}"
+        return AgentProcess(tuple(sandbox_argv(self.docker_command, declaration.image, declaration.args, name)), self.timeout_s, (*self.docker_command, "kill", name))
+
     def close(self) -> None:
         if self._agent is not None:
             self._agent.close()
@@ -246,7 +280,7 @@ class AgentApi(ArmApi):
     def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
         self.close()
         self._case, self._turn, self._locale, self._state = request_id.rsplit("-", 1)[0], 0, locale_hint, None
-        self._agent = AgentProcess(self.command, self.timeout_s)
+        self._agent = self._launch()
         return super().start(token, request_id, self._say(text), locale_hint)
 
     def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
@@ -260,7 +294,12 @@ class AgentApi(ArmApi):
 
 
 def sandbox_argv(docker_command: tuple[str, ...], image: str, args: tuple[str, ...], name: str) -> list[str]:
-    return []
+    """The whole container the agent runs in, as a command line. Nothing is mounted, no environment value is passed, there is no network (the agent's only channel is the
+    standard streams of `docker run --interactive`), the root is read-only and the one working directory is an empty read-only tmpfs. What follows the image is the container's
+    own command line and never an option of docker. A test fails if an option is added to this list."""
+    return [*docker_command, "run", "--rm", "--interactive", "--pull", "never", "--name", name, "--network", "none", "--ipc", "none", "--read-only",
+            "--tmpfs", "/work:ro,noexec,nosuid,nodev,size=1k", "--workdir", "/work", "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "--pids-limit", "64", "--memory", "512m", "--memory-swap", "512m", "--cpus", "1", image, *args]
 
 
 def compare(human: Json, agent: Json, human_correlation: str | None, agent_correlation: str | None) -> Json:
@@ -292,7 +331,7 @@ def write_report(out: Path, cases: list[Json], declaration: Declaration | None, 
         "third_party_agent_run": "NOT_RUN" if why_not else "RUN", "reason": why_not, "data": "SYNTHETIC",
         "actor": None if declaration is None else {"agent_id": declaration.agent_id, "version": declaration.version, "kind": declaration.kind, "origin": "DECLARED_BY_THE_OPERATOR"},
         "counts": {name: sum(1 for c in cases if c["comparison"] == name) for name in ("SAME", "DIFFERENT", "NOT_COMPARED")},
-        "cases": cases, **LIMITS,
+        "cases": cases, **LIMITS, "isolation": "NOT_STARTED: no agent was declared" if declaration is None else (HOST_ISOLATION if declaration.image is None else CONTAINER_ISOLATION),
     }
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_bytes((json.dumps(report, indent=2, sort_keys=True) + "\n").encode("utf-8"))
@@ -303,7 +342,7 @@ def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, 
              only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",)) -> Json:
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
-    agent_api = AgentApi(env.api, env.run_id, declaration.command, transcript, reply_timeout_s)
+    agent_api = AgentApi(env.api, env.run_id, declaration, docker_command, transcript, reply_timeout_s)
     arms = {"human": replace(env, api=ArmApi(env.api, env.run_id, "human"), correlations={}, reconstructions={}),
             "agent": replace(env, api=agent_api, correlations={}, reconstructions={})}
     summaries: dict[str, Json] = {}
