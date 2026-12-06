@@ -61,7 +61,7 @@ jobs:
       # BEN-38: the connector (noema#1209) and the kit (noema#1207) are not merged, so each is checked out at a pinned commit, read only. Move the pins to main when both merge.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: 24d397c0f0d6bf66c3cbbdf7d53ba02a1ca1b520
+          ref: c1d440432196f52b6eabd82c84bddc4546e97abb
           path: ext/adapter
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
