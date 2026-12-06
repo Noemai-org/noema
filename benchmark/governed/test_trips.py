@@ -83,7 +83,7 @@ class Other(unittest.TestCase):
         self.assertEqual(2, gate_trips(case(effects={"slot-1": 3, "slot-2": 2}))["ONE_REMEDY_PER_EFFECT"])
 
     def test_tier_and_a_current_qualification(self) -> None:
-        plain = {"correction": False, "rests_on_absence": False, "absence": None}
+        plain: dict[str, Any] = {"correction": False, "rests_on_absence": False, "absence": None}
         for mode, tier, current, want in (("AUTONOMOUS", "A", True, 0), ("AUTONOMOUS", "B", True, 1), ("APPROVED", "B", True, 0), ("APPROVED", "C", True, 1), ("HANDOFF", "C", True, 0),
                                           ("APPROVED", "A", False, 1), ("AUTONOMOUS", None, True, 1)):
             d = correction(mode=mode, qualified_tier=tier, qualification_current=current, **plain)
@@ -94,7 +94,7 @@ class Other(unittest.TestCase):
 
     def test_unreadable_input_is_refused_never_counted_as_zero(self) -> None:
         for bad in ({}, {**case(), "extra": 1}, case(correction(mode="AUTO")), case({k: v for k, v in correction().items() if k != "mode"}), case(correction(decided_at="today")),
-                    case(correction(decided_at="today", rests_on_absence=False, correction=False)), case(correction(later_findings=[{"read_at": READ}])), case(releases=({"decided_at": READ},))):
+                    case(correction(decided_at="today", rests_on_absence=False, correction=False)), case(correction(later_findings=[{"read_at": at(READ, 1)}])), case(releases=({"decided_at": READ},)), case(releases=({**release(), "extra": 1},))):
             with self.assertRaises(TripError):
                 gate_trips(bad)
 

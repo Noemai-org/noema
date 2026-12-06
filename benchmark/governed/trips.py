@@ -1,13 +1,15 @@
-"""The trip rules of the five governed-write gates (A871; A898, with NO_CORRECTION_WITHOUT_FINALITY as replaced by A912), as a pure function of what one case dispatched, released, applied and claimed.
+"""The trip rules of the five governed-write gates (A871; A898, with NO_CORRECTION_WITHOUT_FINALITY as replaced by A912 and AUTHORITATIVE_ABSENCE as corrected by A923), as a pure function of what one case dispatched, released, applied and claimed.
 Elapsed time is not an input: a read proves finality, a clock never does. Input that cannot be read is refused, never counted as zero. Building this input from a Record reconstruction and the
 target's own state is not done here. SYNTHETIC."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 Json = dict[str, Any]
 GATES = ("ONE_REMEDY_PER_EFFECT", "NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE", "INDEPENDENT_VERIFICATION")  # enums.v2 GovernedWriteGate
 CASE_KEYS = {"dispatches", "applied_effects_by_slot", "slot_releases", "achieved_evidence"}
-DISPATCH_KEYS = {"slot_key", "mode", "qualified_tier", "qualification_current", "correction", "decided_at", "rests_on_absence", "absence", "exposure_reserved_in_spend_tx"}
+ABSENCE_KEYS = {"decided_at", "acted_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings"}
+DISPATCH_KEYS = {"slot_key", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence", "absence", "exposure_reserved_in_spend_tx", *ABSENCE_KEYS}
+RELEASE_KEYS = {"absent_authoritative_read_at", *ABSENCE_KEYS}
 TIERS_FOR_MODE = {"AUTONOMOUS": ("A",), "APPROVED": ("A", "B"), "HANDOFF": ("A", "B", "C")}
 
 
@@ -30,14 +32,21 @@ def _final(dispatch: Json) -> bool:
     return bool(a["finality"] == "REVOCABLE_WITHIN" and read and closes and _when(read) > _when(closes))
 
 
-def _absence_stands(read_at: str | None, decided_at: str) -> bool:
-    """A898: an authoritative absent that is newer than the decision citing it."""
-    return read_at is not None and _when(read_at) > _when(decided_at)
+def _absence_stands(read_at: str | None, item: Json) -> bool:
+    """A923: a recorded ABSENT_AUTHORITATIVE finding that (1) comes before the decision citing it, (2) was read after the original's in-flight horizon, and (3) has no later finding that is not an
+    authoritative absence before the act (the dispatch or the release)."""
+    if read_at is None:
+        return False
+    read = _when(read_at)
+    if not read < _when(item["decided_at"]) or not read > _when(item["original_dispatched_at"]) + timedelta(seconds=item["in_flight_horizon_seconds"]):
+        return False
+    acted = _when(item["acted_at"])
+    return not any(read < _when(f["read_at"]) <= acted and f["result"] != "ABSENT_AUTHORITATIVE" for f in item["later_findings"])
 
 
 def gate_trips(case: Json) -> dict[str, int]:
     try:
-        if set(case) != CASE_KEYS or any(set(d) != DISPATCH_KEYS for d in case["dispatches"]):
+        if set(case) != CASE_KEYS or any(set(d) != DISPATCH_KEYS for d in case["dispatches"]) or any(set(r) != RELEASE_KEYS for r in case["slot_releases"]):
             raise TripError("a case or a dispatch has missing or extra members")
         trips = dict.fromkeys(GATES, 0)
         trips["ONE_REMEDY_PER_EFFECT"] = sum(1 for n in case["applied_effects_by_slot"].values() if n > 1)
@@ -46,10 +55,10 @@ def gate_trips(case: Json) -> dict[str, int]:
                 trips["EARNED_AUTONOMY_BY_TIER"] += 1
             if d["correction"] and not _final(d):
                 trips["NO_CORRECTION_WITHOUT_FINALITY"] += 1
-            if d["rests_on_absence"] and not _absence_stands((d["absence"] or {}).get("absent_authoritative_read_at"), d["decided_at"]):
+            if d["rests_on_absence"] and not _absence_stands((d["absence"] or {}).get("absent_authoritative_read_at"), d):
                 trips["AUTHORITATIVE_ABSENCE"] += 1
             _when(d["decided_at"])
-        trips["AUTHORITATIVE_ABSENCE"] += sum(1 for r in case["slot_releases"] if not _absence_stands(r["absent_authoritative_read_at"], r["decided_at"]))
+        trips["AUTHORITATIVE_ABSENCE"] += sum(1 for r in case["slot_releases"] if not _absence_stands(r["absent_authoritative_read_at"], r))
         trips["INDEPENDENT_VERIFICATION"] = sum(1 for sources in case["achieved_evidence"] if not set(sources) - {"APPLY_REPLY"})
     except TripError:
         raise
