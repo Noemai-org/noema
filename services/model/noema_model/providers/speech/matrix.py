@@ -20,6 +20,7 @@ from noema_model.platform.config import (
     require_str,
 )
 from noema_model.providers.speech.base import Locale, PipelineMode, ProviderCapabilities, Support
+from noema_model.providers.speech.locales import LOCALES
 
 MATRIX_PATH = Path(__file__).with_name("capability_matrix.json")
 _TOP_KEYS = frozenset({"matrix_version", "as_of", "basis", "providers"})
@@ -39,8 +40,8 @@ def _enum[E: StrEnum](kind: type[E], source: Mapping[str, Any], key: str, where:
 
 def _locales(source: Mapping[str, Any], key: str, where: str) -> tuple[tuple[Locale, Support], ...]:
     cells = require_mapping(source.get(key), f"{where}.{key}")
-    reject_unknown(cells, frozenset(item.value for item in Locale), f"{where}.{key}")
-    return tuple((locale, _enum(Support, cells, locale.value, f"{where}.{key}")) for locale in Locale)
+    reject_unknown(cells, frozenset(LOCALES), f"{where}.{key}")
+    return tuple((Locale(tag), _enum(Support, cells, tag, f"{where}.{key}")) for tag in LOCALES)
 
 
 def _latency(source: Mapping[str, Any], where: str) -> int | None:
