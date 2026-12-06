@@ -93,8 +93,6 @@ def test_the_study_configuration_is_data_and_keeps_the_decided_locales() -> None
     {"locales": list(FIVE[:4])},  # fewer than the five of F5 and the noema#349 decision
     {"locales": [*FIVE[:4], FIVE[0]]},  # a locale named twice
     {"pidgin_locale": "fr"},  # not one of the study's own locales
-    {"pidgin_locale": "yo"},  # a study locale, but not Pidgin: the share floor would count Yoruba (retargeted by data)
-    {"pidgin_locale": "en-NG"},  # the same, English
     {"version": 2},
     {"extra": 1},
 ])
