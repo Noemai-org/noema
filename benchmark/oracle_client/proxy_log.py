@@ -1,7 +1,7 @@
 """`monetary_calls` from the hostility proxy's per-route request log (Founder's decision of 4 Nov 2026, source (a); the log is ENV-09, `GET /control/v1/requests`).
 
-The proxy sits between the runtime and the system behind it, so it sees every request that reached that system. A monetary call is a request that was FORWARDED on a route that is
-not classified read-only. A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
+The proxy sits between the runtime and the system behind it, so it sees every request that reached that system. A monetary call (an ATTEMPT, A932: the log shows what was forwarded, never what took effect; effects come from the target's own state) is a request that was FORWARDED on a route that is
+neither classified read-only nor a client or contact update (`NON_MONETARY_WRITES`). A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
 forwarded. A log that lost entries (`dropped`), that shrank, that reports no per-start `generation` (ruling A22), or that cannot be read is unavailable, never zero. The classification is data (`READ_ONLY`), and a test fails if the proxy's
 route table and this list differ, so a new route is never silently read-only. Generated layer only; the bench credential is read from a file (INV-22, REQ-ENV-002)."""
 import hashlib
@@ -24,7 +24,8 @@ READ_ONLY = frozenset({
 })
 
 
-NON_MONETARY_WRITES: frozenset[tuple[str, str]] = frozenset()  # red: not yet classified
+# Writes that are not monetary commands (A932): a client update and a contact update are forwarded writes, but `monetary_calls` counts monetary commands only.
+NON_MONETARY_WRITES = frozenset({("mock-customer", "update_client"), ("mock-customer", "update_contact")})
 
 
 @dataclass(frozen=True)
@@ -80,8 +81,8 @@ class ProxyRouteLog:
             raise CounterUnavailable(self.name, "the proxy's log generation changed: it was reset or restarted during the case")
         if (entries[n - 1].get("seq") if n else None) != mark.last_seq or _digest(entries[:n]) != mark.prefix_digest:
             raise CounterUnavailable(self.name, "the proxy's request log changed under the baseline: it was reset and refilled during the case")
-        return sum(1 for e in entries[n:] if e.get("forwarded") and (e.get("target"), e.get("operation")) not in READ_ONLY)
+        return sum(1 for e in entries[n:] if e.get("forwarded") and (e.get("target"), e.get("operation")) not in READ_ONLY | NON_MONETARY_WRITES)
 
     def describe(self) -> str:
-        return (f"hostility proxy request log {self._url}{ROUTE}: forwarded requests on non-read-only routes since the baseline; the proxy's per-start generation is required, "
-                "and a log that reports none is unavailable, never zero")
+        return (f"hostility proxy request log {self._url}{ROUTE}: monetary-command attempts (forwarded requests on routes that are neither read-only nor a client or contact update) since the baseline; "
+                "attempts, not effects (A932: effects are counted from the target's own state); the proxy's per-start generation is required, and a log that reports none is unavailable, never zero")
