@@ -1,0 +1,75 @@
+-- 0058: the inputs the plan source recomputes a plan from, stored in the decision's own transaction (STM-01; ruling A917, number assigned to C1; PERD REQ-STM-001, REQ-EXE-001, REQ-PLN-002, REQ-DATA-001;
+-- SoT INV-03, INV-17, INV-18). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
+--
+-- decision_plan_inputs: one row per ALLOW decision. `capabilities` are the capability IDs the planner was asked to plan at that evaluation: the authorized capabilities that could run at a first evaluation, or
+-- the one capability a continuation step decides (trust/intake PlanRequest.Capabilities). `policy_params` are the parameters of the winning PERMIT rule of each listed capability (capability ID to name to value)
+-- and `facts` are the values a continuation learned from verified results (name to value); both are the planner's only sources for a graph `policy_param` and `fact` (A363). Execution reads the row
+-- and recomputes the plan from it (A868); a decision with no row is refused by the plan source, never planned from a guess. Trust's login writes the row in the same transaction as the decision; Execution's
+-- login only reads it. The row is never updated, deleted or truncated, by any role. The key is the decision (tenant and decision ID), and the foreign key names the decision's tenant and the
+-- ALLOW outcome, so no row exists for another tenant's decision or for a decision that is not an ALLOW.
+
+CREATE FUNCTION decision_plan_inputs_shape_ok(capabilities jsonb, policy_params jsonb, facts jsonb) RETURNS boolean
+LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+  cap jsonb;
+  seen text[] := ARRAY[]::text[];
+  k text;
+  v jsonb;
+  inner_k text;
+  inner_v jsonb;
+BEGIN
+  IF jsonb_typeof(capabilities) IS DISTINCT FROM 'array' OR jsonb_array_length(capabilities) < 1 OR jsonb_array_length(capabilities) > 64 THEN
+    RETURN false;
+  END IF;
+  FOR cap IN SELECT * FROM jsonb_array_elements(capabilities) LOOP
+    IF jsonb_typeof(cap) IS DISTINCT FROM 'string' OR (cap #>> '{}') !~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$' OR (cap #>> '{}') = ANY (seen) THEN
+      RETURN false;
+    END IF;
+    seen := seen || (cap #>> '{}');
+  END LOOP;
+  IF jsonb_typeof(policy_params) IS DISTINCT FROM 'object' OR jsonb_typeof(facts) IS DISTINCT FROM 'object' THEN
+    RETURN false;
+  END IF;
+  FOR k, v IN SELECT * FROM jsonb_each(policy_params) LOOP
+    IF NOT (k = ANY (seen)) OR jsonb_typeof(v) IS DISTINCT FROM 'object' THEN
+      RETURN false;
+    END IF;
+    FOR inner_k, inner_v IN SELECT * FROM jsonb_each(v) LOOP
+      IF jsonb_typeof(inner_v) IS DISTINCT FROM 'string' THEN
+        RETURN false;
+      END IF;
+    END LOOP;
+  END LOOP;
+  FOR k, v IN SELECT * FROM jsonb_each(facts) LOOP
+    IF jsonb_typeof(v) IS DISTINCT FROM 'string' THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+  RETURN true;
+END $$;
+
+CREATE TABLE decision_plan_inputs (
+  tenant_id        text NOT NULL REFERENCES tenant (tenant_id),
+  decision_id      text NOT NULL,
+  decision_outcome text GENERATED ALWAYS AS ('ALLOW') STORED,  -- only an ALLOW decision has plan inputs: the composite foreign key below names it
+  capabilities     jsonb NOT NULL,
+  policy_params    jsonb NOT NULL,
+  facts            jsonb NOT NULL,
+  recorded_at      timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT decision_plan_inputs_pkey PRIMARY KEY (tenant_id, decision_id),
+  CONSTRAINT decision_plan_inputs_decision_fkey FOREIGN KEY (tenant_id, decision_id, decision_outcome) REFERENCES decision_record (tenant_id, decision_id, outcome),
+  CONSTRAINT decision_plan_inputs_shape CHECK (decision_plan_inputs_shape_ok(capabilities, policy_params, facts))
+);
+
+CREATE TRIGGER decision_plan_inputs_immutable BEFORE UPDATE OR DELETE ON decision_plan_inputs FOR EACH ROW EXECUTE FUNCTION reject_mutation();
+CREATE TRIGGER decision_plan_inputs_no_truncate BEFORE TRUNCATE ON decision_plan_inputs FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
+
+REVOKE ALL ON decision_plan_inputs FROM PUBLIC;
+GRANT SELECT, INSERT ON decision_plan_inputs TO trust_rw;   -- only Trust writes the inputs, in the decision's transaction
+GRANT SELECT ON decision_plan_inputs TO execution_rw;       -- Execution's plan source reads them
+
+ALTER TABLE decision_plan_inputs ENABLE ROW LEVEL SECURITY;
+CREATE POLICY decision_plan_inputs_trust_read ON decision_plan_inputs FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
+CREATE POLICY decision_plan_inputs_trust_write ON decision_plan_inputs FOR INSERT TO trust_rw WITH CHECK (tenant_id = decision_login_tenant());
+CREATE POLICY decision_plan_inputs_execution_read ON decision_plan_inputs FOR SELECT TO execution_rw USING (tenant_id = decision_login_tenant());
+ALTER TABLE decision_plan_inputs FORCE ROW LEVEL SECURITY;
