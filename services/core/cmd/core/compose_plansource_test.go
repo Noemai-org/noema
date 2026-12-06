@@ -300,13 +300,14 @@ func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
 // facts the decision planned with, and from nowhere else (A363).
 func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
 	w := plsWorldOf(t)
+	w.inputs.in.Capabilities = []string{w.capID, "synthetic.second_capability"} // a first evaluation can name several; the plan is recomputed over all of them
 	w.inputs.in.PolicyParams = map[string]map[string]string{w.capID: {"limit_class": "standard"}}
 	w.inputs.in.Facts = map[string]string{"case_id": "case_synth1"}
 	if _, err := w.src.Plan(plsDeadline(t), w.grant); err != nil {
 		t.Fatal(err)
 	}
 	r := w.graphs.req
-	if !reflect.DeepEqual(r.Capabilities, []string{w.capID}) || !reflect.DeepEqual(r.PolicyParams, w.inputs.in.PolicyParams) || !reflect.DeepEqual(r.Facts, w.inputs.in.Facts) {
+	if !reflect.DeepEqual(r.Capabilities, w.inputs.in.Capabilities) || !reflect.DeepEqual(r.PolicyParams, w.inputs.in.PolicyParams) || !reflect.DeepEqual(r.Facts, w.inputs.in.Facts) {
 		t.Errorf("plan request %+v; want the stored capabilities, policy params and facts", r)
 	}
 }
