@@ -131,11 +131,12 @@ class RealManifest(Base):
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher", "packet_labels")}, LISTED)
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 14)  # the three single kinds, the three action graphs, the five limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "packet_labels"], ["fintech/labels/packet_labels.json"])  # A947 (A919)
+        self.assertEqual(len(doc["files"]), 15)  # the three single kinds, the three action graphs, the five limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
@@ -268,6 +269,11 @@ class UnlistedFile(Base):
                 root, manifest = self.tree()
                 (root / rel).write_text("{}", encoding="utf-8")
                 self.fails(root, manifest, rel, "not listed")
+
+    def test_a947_a_second_packet_labels_file_beside_the_listed_one_fails(self):
+        root, manifest = self.tree()
+        (root / "fintech/labels/packet_labels.v2.json").write_text("{}", encoding="utf-8")
+        self.fails(root, manifest, "packet_labels.v2.json", "not listed")
 
     def test_a_nested_unlisted_file_fails(self):
         root, manifest = self.tree()

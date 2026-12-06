@@ -121,7 +121,16 @@ class ManifestSchema(unittest.TestCase):
 
     def test_kinds_are_a_closed_list(self):
         kinds = schema()["properties"]["files"]["items"]["properties"]["kind"]["enum"]
-        self.assertEqual(sorted(kinds), ["action_graph", "evidence_mapping", "injection_patterns", "limits", "pack", "priority_routing", "recipient_matcher", "recon_rules"])  # A710: the recipient matcher's data; A510: the action graphs are pinned too; A544: the limits files; A645: the injection patterns; PCK-09 (A644): the priority routing member
+        self.assertEqual(sorted(kinds), ["action_graph", "evidence_mapping", "injection_patterns", "limits", "pack", "packet_labels", "priority_routing", "recipient_matcher", "recon_rules"])  # A710: the recipient matcher's data; A510: the action graphs are pinned too; A544: the limits files; A645: the injection patterns; PCK-09 (A644): the priority routing member
+
+    def test_a947_one_packet_labels_file_is_valid_and_two_are_refused_and_an_old_manifest_without_it_still_validates(self):
+        """A947 (A919): the approval-packet labels are pinned as kind `packet_labels`: at most one, never required, so every earlier manifest is still valid."""
+        self.assertEqual(errors(good()), [])
+        for count, valid in ((1, True), (2, False)):
+            d = good()
+            for i in range(count):
+                d["files"].append({"kind": "packet_labels", "path": f"fintech/labels/packet_labels{'' if i == 0 else '.' + str(i)}.json", "sha256": HEX})
+            self.assertEqual(not errors(d), valid, f"{count} packet_labels files")
 
     def test_the_action_graph_kind_may_repeat_and_an_old_manifest_without_it_still_validates(self):
         doc = good()
