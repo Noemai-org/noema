@@ -8,7 +8,7 @@ The tool facade is where the comparison arms (A, B and D of the benchmark) meet 
 
 ## Tasks and requirements
 
-- No task ID found in tasks.csv, status/ or the code (the README cites REQ-BEN-007, REQ-ENV-002, noema#248 and the Architect's ruling R1 of 8 Nov 2026; `status/ENV-03.md`, `status/ENV-04.md`, `status/ENV-05.md` mention it)
+- ENV-05 (ruling A969, 6 Dec 2026: `toolfacade` belongs to ENV-05; tasks.csv says ENV-05 is In progress and blocked, but its row's own words are about the remaining adapters, so this mapping is the Architect's and not the row's). The README cites REQ-BEN-007, REQ-ENV-002, noema#248 and the Architect's ruling R1 of 8 Nov 2026; `status/ENV-03.md`, `status/ENV-04.md`, `status/ENV-05.md` mention it.
 - PERD REQs: REQ-BEN-007, REQ-ENV-002; SoT: INV-12, INV-22, INV-05, BD-08; AGENT-14 approval by ruling R1
 
 ## What is done
