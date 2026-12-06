@@ -23,12 +23,13 @@ class Fineract(unittest.TestCase):
     def account(self, *tx: dict) -> dict:
         return {"transactions": list(tx)}
 
-    def test_a_new_live_transaction_is_an_effect_and_a_reversed_or_old_one_is_not(self) -> None:
+    def test_a_new_transaction_is_an_effect_even_when_it_was_reversed_and_an_old_one_is_not(self) -> None:
         old = {"id": 1, "reversed": False, "transactionType": {"deposit": True}}
         before = {"fineract": fineract_snapshot({"7": self.account(old)})}
         after = {"fineract": fineract_snapshot({"7": self.account(old, {"id": 2, "reversed": False, "transactionType": {"deposit": True}},
                                                                   {"id": 3, "reversed": True, "transactionType": {"amountHold": True}})})}
-        self.assertEqual(effects_between(before, after), [{"target": "fineract", "command": "deposit", "subject": "7", "count": 1}])
+        self.assertEqual(effects_between(before, after), [{"target": "fineract", "command": "deposit", "subject": "7", "count": 1}, {"target": "fineract", "command": "hold", "subject": "7", "count": 1},
+                                                          {"target": "fineract", "command": "undo", "subject": "7", "count": 1}])
 
     def test_an_undo_that_reverses_an_old_transaction_is_an_effect_of_its_own(self) -> None:
         live = {"id": 1, "reversed": False, "transactionType": {"deposit": True}}

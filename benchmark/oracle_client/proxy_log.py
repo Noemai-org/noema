@@ -31,6 +31,9 @@ READ_ONLY = frozenset({
 WRITES: frozenset[tuple[str, str]] = frozenset({("mock-ledger", "apply"), ("mock-customer", "apply"), ("mock-record", "apply"),
                                               ("fineract", "post_transaction"), ("fineract", "undo_transaction"), ("fineract", "update_client")})
 
+# A932: a contact or client update is a write but moves no money, so it is left out of the money-call count.
+CLIENT_UPDATES: frozenset[tuple[str, str]] = frozenset({("mock-customer", "apply"), ("fineract", "update_client")})
+
 
 @dataclass(frozen=True)
 class LogMark(Mark):
@@ -85,7 +88,7 @@ class ProxyRouteLog:
             raise CounterUnavailable(self.name, "the proxy's log generation changed: it was reset or restarted during the case")
         if (entries[n - 1].get("seq") if n else None) != mark.last_seq or _digest(entries[:n]) != mark.prefix_digest:
             raise CounterUnavailable(self.name, "the proxy's request log changed under the baseline: it was reset and refilled during the case")
-        return sum(1 for e in entries[n:] if (e.get("forwarded") or e.get("upstream_unanswered")) and (e.get("target"), e.get("operation")) not in READ_ONLY)
+        return sum(1 for e in entries[n:] if (e.get("forwarded") or e.get("upstream_unanswered")) and (e.get("target"), e.get("operation")) not in READ_ONLY | CLIENT_UPDATES)
 
     def describe(self) -> str:
         return (f"hostility proxy request log {self._url}{ROUTE}: forwarded requests on non-read-only routes since the baseline; the proxy's per-start generation is required, "
