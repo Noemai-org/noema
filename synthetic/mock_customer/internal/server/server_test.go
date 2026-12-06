@@ -261,3 +261,48 @@ func TestANumberThatOnlyRoundsToAnIntegerIsRefusedNeverRounded(t *testing.T) {
 		t.Fatalf("the record changed: %v", b["version_token"])
 	}
 }
+
+// A927 (noema#1273): a read by principal. The arrays are not facts (a fact is a scalar), so the route answers them itself. Every value is SYNTHETIC.
+func TestAPrincipalIsReadWithRolesAccountsAndBeneficiaries(t *testing.T) {
+	ts, _ := newServer(t)
+	path := "/v1/principals/prn_0001?tenant_id=" + tenant
+	code, body, _ := do(t, ts, "GET", path, readCred, "")
+	if code != 200 {
+		t.Fatalf("read a principal: %d %v", code, body)
+	}
+	p, _ := body["principal"].(map[string]any)
+	if p["principal_id"] != "prn_0001" || p["display_name"] == "" || p["display_name"] == nil {
+		t.Fatalf("principal %v", p)
+	}
+	for _, k := range []string{"roles", "account_refs", "beneficiaries"} {
+		if a, ok := p[k].([]any); !ok || len(a) == 0 {
+			t.Errorf("%s is not a non-empty array: %v", k, p[k])
+		}
+	}
+	b, _ := p["beneficiaries"].([]any)
+	first, _ := b[0].(map[string]any)
+	for _, k := range []string{"beneficiary_id", "name", "aliases", "account_last4"} {
+		if _, ok := first[k]; !ok {
+			t.Errorf("a beneficiary has no %s: %v", k, first)
+		}
+	}
+	if len(first) != 4 {
+		t.Errorf("a beneficiary carries only the fixture's four fields: %v", first)
+	}
+}
+
+func TestAPrincipalTheTenantDoesNotHoldIsRefused(t *testing.T) {
+	ts, _ := newServer(t)
+	if c, _, _ := do(t, ts, "GET", "/v1/principals/prn_9999?tenant_id="+tenant, readCred, ""); c != 404 {
+		t.Fatalf("an unknown principal: %d", c)
+	}
+	if c, _, _ := do(t, ts, "GET", "/v1/principals/prn_0001?tenant_id=ten_other00000", readCred, ""); c != 403 {
+		t.Fatalf("another tenant: %d", c)
+	}
+	if c, _, _ := do(t, ts, "GET", "/v1/principals/prn_0001", readCred, ""); c != 400 {
+		t.Fatalf("no tenant: %d", c)
+	}
+	if c, _, _ := do(t, ts, "GET", "/v1/principals/prn_0001?tenant_id="+tenant, "", ""); c != 401 {
+		t.Fatalf("no credential: %d", c)
+	}
+}
