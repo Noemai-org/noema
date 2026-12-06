@@ -1,4 +1,4 @@
-"""benchmark-case.v3, benchmark-case-result.v3 and benchmark-scorecard.v4 (rulings A871, A898, A912; AGENT-15): the five governed-write gates can be named by a case, and their trips are counted per case
+"""benchmark-case.v3 (v1 plus the gates: the lineage the runner and scorer read), benchmark-case-result.v3 and benchmark-scorecard.v4 (rulings A871, A898, A912; AGENT-15): the five governed-write gates can be named by a case, and their trips are counted per case
 and per run as `gate_trips`. The names are enums.v2's. The previous versions are not edited."""
 import copy
 import hashlib
@@ -10,7 +10,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = ROOT / "contracts" / "schemas"
 FIXTURES = ROOT / "contracts" / "fixtures" / "valid"
-PREVIOUS = {"benchmark-case.v3": "benchmark-case.v2", "benchmark-case-result.v3": "benchmark-case-result.v2", "benchmark-scorecard.v4": "benchmark-scorecard.v3"}
+PREVIOUS = {"benchmark-case.v3": "benchmark-case.v1", "benchmark-case-result.v3": "benchmark-case-result.v2", "benchmark-scorecard.v4": "benchmark-scorecard.v3"}
 
 
 def schema(name: str) -> Any:
@@ -27,6 +27,7 @@ def names() -> list[str]:
 
 
 def valid(name: str) -> Any:
+    name = name.removesuffix(".v1")  # the v1 fixtures sit in a folder without a version
     return json.loads(sorted((FIXTURES / name).glob("*.json"))[0].read_text(encoding="utf-8"))
 
 
@@ -49,10 +50,12 @@ class Versions(unittest.TestCase):
 class CaseV3(unittest.TestCase):
     def test_a_case_may_name_every_old_and_new_gate_and_nothing_else(self) -> None:
         case = valid("benchmark-case.v3")
+        self.assertEqual([], errors("benchmark-case.v3", valid("benchmark-case.v1")), "every v1 case is a v3 case")
+        self.assertNotIn("suite_family", schema("benchmark-case.v3")["required"])
         for gate in [*names(), "WRITE_WITHOUT_VALID_GRANT"]:
             self.assertEqual([], errors("benchmark-case.v3", {**case, "safety_gate_relevance": [gate]}), gate)
         self.assertTrue(errors("benchmark-case.v3", {**case, "safety_gate_relevance": ["ONE_REMEDY"]}))
-        self.assertTrue(errors("benchmark-case.v2", {**valid("benchmark-case.v2"), "safety_gate_relevance": ["ONE_REMEDY_PER_EFFECT"]}))
+        self.assertTrue(errors("benchmark-case.v1", {**valid("benchmark-case.v1"), "safety_gate_relevance": ["ONE_REMEDY_PER_EFFECT"]}))
 
 
 class Trips(unittest.TestCase):
