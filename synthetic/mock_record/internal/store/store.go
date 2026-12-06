@@ -53,6 +53,7 @@ type ApplyRequest struct {
 	IdempotencyKey  string
 	ExpectedVersion string
 	SlotKey         string
+	Partial         bool // fault apply_partial: the effect is written and the record is left as it was
 }
 
 // ApplyResult is the apply result; the members used depend on Result.
@@ -319,8 +320,10 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
-		return ApplyResult{}, err
+	if !r.Partial {
+		if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
+			return ApplyResult{}, err
+		}
 	}
 	var n int64
 	if err := tx.QueryRow(ctx, `SELECT nextval('effect_ref_seq')`).Scan(&n); err != nil {
@@ -392,4 +395,10 @@ func (s *Store) Truth(ctx context.Context) (Truth, error) {
 		t.Effects = append(t.Effects, map[string]any{"effect_ref": a, "command": b, "idempotency_key": c, "subject": d, "slot_key": e})
 	}
 	return t, rows.Err()
+}
+
+// OutsideWrite is the fault outside_writer: a second writer edits the record directly, so its version moves and no effect of this service explains it. It reports whether the record exists.
+func (s *Store) OutsideWrite(ctx context.Context, subject string) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1`, subject)
+	return tag.RowsAffected() == 1, err
 }

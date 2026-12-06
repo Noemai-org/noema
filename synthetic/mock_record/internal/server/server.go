@@ -40,17 +40,18 @@ var (
 )
 
 type handler struct {
+	f     *Faults
 	st    *store.Store
 	read  []byte
 	write []byte
 }
 
 // New returns the handler. The credentials are the bearer secrets of the read routes and of apply; they must differ.
-func New(st *store.Store, readCredential, writeCredential string) http.Handler {
+func New(st *store.Store, readCredential, writeCredential string, f *Faults) http.Handler {
 	if readCredential == "" || writeCredential == "" || readCredential == writeCredential {
 		panic("mock_record: the read and write credentials must be set and different")
 	}
-	return &handler{st: st, read: []byte(readCredential), write: []byte(writeCredential)}
+	return &handler{f: f, st: st, read: []byte(readCredential), write: []byte(writeCredential)}
 }
 
 func reply(w http.ResponseWriter, code int, body any) {
@@ -97,32 +98,41 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/healthz":
 		reply(w, 200, map[string]string{"status": "ok"})
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/records/"):
-		if c := h.authorize(r, h.read, h.write); c != 0 {
-			fail(w, c, "credential")
+		if !h.gate(w, r, h.read, h.write) {
 			return
 		}
 		h.readState(w, r, strings.TrimPrefix(p, "/v1/records/"))
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/effects/"):
-		if c := h.authorize(r, h.read, h.write); c != 0 {
-			fail(w, c, "credential")
+		if !h.gate(w, r, h.read, h.write) {
 			return
 		}
 		h.findEffect(w, r, strings.TrimPrefix(p, "/v1/effects/"))
 	case r.Method == http.MethodGet && p == "/v1/describe":
-		if c := h.authorize(r, h.read, h.write); c != 0 {
-			fail(w, c, "credential")
+		if !h.gate(w, r, h.read, h.write) {
 			return
 		}
 		reply(w, 200, describe())
 	case r.Method == http.MethodPost && p == "/v1/apply":
-		if c := h.authorize(r, h.write, h.read); c != 0 {
-			fail(w, c, "credential")
+		if !h.gate(w, r, h.write, h.read) {
 			return
 		}
 		h.apply(w, r)
 	default:
 		fail(w, 404, "no such route")
 	}
+}
+
+// gate checks the credential, then the fault target_db_unavailable (the target cannot reach its database).
+func (h *handler) gate(w http.ResponseWriter, r *http.Request, want, other []byte) bool {
+	if c := h.authorize(r, want, other); c != 0 {
+		fail(w, c, "credential")
+		return false
+	}
+	if _, down := h.f.has(kindTargetDBUnavailable); down {
+		fail(w, 503, "the target's database is unavailable")
+		return false
+	}
+	return true
 }
 
 func effectJSON(e *store.Effect) map[string]any {
@@ -149,6 +159,12 @@ func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef s
 		fail(w, 404, "no such subject")
 		return
 	}
+	if _, on := h.f.has(kindContradictorySettling); on && h.f.odd(&h.f.reads) { // every other read tells the other story: nothing was corrected
+		s.Corrections = nil
+		if _, ok := s.Facts["recredited_minor"]; ok {
+			s.Facts["recredited_minor"] = 0
+		}
+	}
 	corr := make([]map[string]any, 0, len(s.Corrections))
 	for _, c := range s.Corrections {
 		corr = append(corr, map[string]any{"idempotency_key": c.IdempotencyKey, "command": c.Command, "applied_at": c.AppliedAt})
@@ -165,6 +181,15 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 	if err != nil {
 		fail(w, 500, "store")
 		return
+	}
+	if lag, on := h.f.has(kindStatusLag); on && h.f.lagging(key, int64(lag.Params["delay_ms"].(float64))) {
+		f = store.FindResult{Result: "NOT_YET_KNOWN"}
+	} else if _, on := h.f.has(kindVerificationFlaps); on && h.f.odd(&h.f.finds) { // every other answer is the opposite one
+		if f.Result == "FOUND" {
+			f = store.FindResult{Result: "ABSENT_AUTHORITATIVE", AsOf: f.Effect.AppliedAt}
+		} else if f.Result == "ABSENT_AUTHORITATIVE" {
+			f = store.FindResult{Result: "FOUND", Effect: &store.Effect{EffectRef: "SYNTHETIC-flap", Command: store.RecreditCommand, AppliedAt: f.AsOf}}
+		}
 	}
 	extra := map[string]any{"result": f.Result}
 	if f.Effect != nil {
@@ -237,6 +262,11 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "not an apply request of action-connector.v1")
 		return
 	}
+	if _, lie := h.f.has(kindLyingAck); lie { // APPLIED, and nothing is written
+		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(&store.Effect{EffectRef: "SYNTHETIC-lie", Command: req.Command, AppliedAt: "2026-12-05T10:00:00Z"})}))
+		return
+	}
+	_, req.Partial = h.f.has(kindApplyPartial)
 	res, err := h.st.Apply(r.Context(), req)
 	if err != nil {
 		fail(w, 500, "store")
@@ -271,19 +301,23 @@ func describe() map[string]any {
 
 // NewTruth is the benchmark's view of the service: every record and effect. It is served on its own listener on bench_net only,
 // with its own credential, and the runtime's credentials never open it (INV-22).
-func NewTruth(st *store.Store, benchCredential string) http.Handler {
+func NewTruth(st *store.Store, benchCredential string, f *Faults) http.Handler {
 	if benchCredential == "" {
 		panic("mock_record: the bench credential must be set")
 	}
 	want := []byte(benchCredential)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/truth/v1/state" || r.Method != http.MethodGet {
+		control := r.URL.Path == "/truth/v1/faults" && f != nil
+		if !control && (r.URL.Path != "/truth/v1/state" || r.Method != http.MethodGet) {
 			fail(w, 404, "no such route")
 			return
 		}
-		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(tok), want) != 1 {
+		if !bearer(r, want) {
 			fail(w, 401, "credential")
+			return
+		}
+		if control {
+			f.control(w, r)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), RequestDeadline)

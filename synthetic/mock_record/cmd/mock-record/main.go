@@ -41,17 +41,18 @@ func main() {
 	if err := st.Seed(ctx); err != nil {
 		fatal("seed", err)
 	}
+	faults := server.NewFaults(st)
 	truth, err := listen.Bench(cfg.BenchAddr, cfg.DSN)
 	if err != nil {
 		fatal("truth listener", err)
 	}
 	go func() {
-		if err := serving("", server.NewTruth(st, cfg.Bench)).Serve(truth); err != nil {
+		if err := serving("", server.NewTruth(st, cfg.Bench, faults)).Serve(truth); err != nil {
 			fatal("truth listener", err)
 		}
 	}()
 	slog.Info("mock_record (SYNTHETIC) listening", "address", cfg.Addr, "truth_address", truth.Addr().String())
-	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write)).ListenAndServe(); err != nil {
+	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write, faults)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }
