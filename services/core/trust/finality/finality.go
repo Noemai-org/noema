@@ -1,11 +1,11 @@
-// Package finality is the decision table of Trust over the effect-state lattice, finality and the per-tenant exposure meter (TRU-17 slice 1; REQ-TRU-014, INV-32, INV-31, INV-20).
+// Package finality is the decision table of Trust over the effect-state lattice, finality and the per-tenant exposure meter (TRU-17 slice 1; REQ-TRU-014, INV-32, INV-31, INV-20; A893, A912).
 //
 // Implements REQ-TRU-014 (the table; the meter's database row, its update in the spend transaction and the CONFIRM with the packet are later slices).
 //
 // May import: the standard library, trust/lattice.
 //
-// Must never: read a clock (the caller passes both times), name a pack classification, hold a window, an envelope or a threshold (they are Founder data in the pack, AGENT-16, FD-18), cache the
-// meter, treat elapsed time as finality, or return a number out of the reserved amount that would take the meter past its limit.
+// Must never: read a clock (the caller passes the dates it holds; there is no "now"), name a pack classification, hold a window, an envelope or a threshold (they are Founder data in the pack,
+// AGENT-16, FD-18), cache the meter, treat elapsed time as finality, or return a number out of the reserved amount that would take the meter past its limit.
 package finality
 
 import (
@@ -34,24 +34,27 @@ type Amount struct {
 	Currency string
 }
 
-// Meter is the tenant's exposure meter as read in the spend transaction, never cached. Readable is false when the row could not be read.
+// Meter is the tenant's exposure meter as read in the spend transaction, never cached. Declared is true when the pack declares an envelope for the tenant (the table reads the declaration,
+// never a number of its own); with none declared the meter is not consulted. Readable is false when a declared envelope's row could not be read.
 type Meter struct {
+	Declared bool
 	Readable bool
 	Currency string
 	Used     int64
 	Limit    int64
 }
 
-// Input is everything the table reads. ConfirmedAt is when the absence was confirmed; Now is the caller's clock (SYNTHETIC in the POC).
+// Input is everything the table reads. EffectAt is the instant the original effect was attempted, where the declared window starts. ReadAt is the date of the authoritative read that recorded
+// the absence (A912: the read proves finality, not the clock). There is no "now": a time that passes changes no answer (SYNTHETIC dates in the POC).
 type Input struct {
 	Declaration lattice.Declaration
-	ConfirmedAt time.Time
-	Now         time.Time
+	EffectAt    time.Time
+	ReadAt      time.Time
 	Remedy      Amount
 	Meter       Meter
 }
 
-// Result is the table's answer. Reserve is the amount the spend transaction must add to the meter; it is non-zero only for an eligible revocable remedy.
+// Result is the table's answer. Reserve is the amount the spend transaction must add to the meter; it is non-zero only where the pack declares an envelope and an eligible remedy fits it (A893: every remedy reserves, whatever its finality).
 type Result struct {
 	Disposition Disposition
 	Reason      string // ReasonFinalityNotEstablished, or empty (the other reason codes are the caller's, §32.2)
@@ -76,22 +79,39 @@ func Decide(in Input) Result {
 	}
 }
 
+// absence decides a confirmed absence, on two grounds (A912), both requiring the absence: (a) final absence, (b) room on a declared envelope. Where an envelope is declared every eligible remedy
+// reserves and one that does not fit escalates, whatever its finality (A893); where none is declared only (a) allows.
 func absence(in Input) Result {
 	notEstablished := Result{Disposition: Escalate, Reason: ReasonFinalityNotEstablished}
+	final, kindDeclared := false, true
 	switch in.Declaration.Finality.Kind {
 	case lattice.Irrevocable:
-		return Result{Disposition: Eligible}
+		final = true
 	case lattice.RevocableWithin:
 		w := in.Declaration.Finality.WindowSeconds
-		if w <= 0 || in.ConfirmedAt.IsZero() || !in.Now.After(in.ConfirmedAt.Add(time.Duration(w)*time.Second)) {
+		if w <= 0 {
 			return notEstablished
 		}
-		r, m := in.Remedy, in.Meter
-		if !m.Readable || m.Currency == "" || m.Currency != r.Currency || r.Minor <= 0 || m.Used < 0 || m.Limit < 0 || r.Minor > m.Limit-m.Used {
-			return notEstablished
-		}
-		return Result{Disposition: Eligible, Reserve: r.Minor}
+		// the read is dated after the window closed: not at the close, not before the effect, not undated
+		final = !in.EffectAt.IsZero() && !in.ReadAt.IsZero() && in.ReadAt.After(in.EffectAt.Add(time.Duration(w)*time.Second))
 	default:
+		kindDeclared = false // an undeclared finality is not eligible, with or without room
+	}
+	if !kindDeclared {
 		return notEstablished
 	}
+	if !in.Meter.Declared {
+		if final {
+			return Result{Disposition: Eligible}
+		}
+		return notEstablished
+	}
+	r, m := in.Remedy, in.Meter
+	if m.Readable && m.Currency != "" && m.Currency == r.Currency && r.Minor > 0 && m.Used >= 0 && m.Limit >= 0 && r.Minor <= m.Limit-m.Used {
+		return Result{Disposition: Eligible, Reserve: r.Minor}
+	}
+	if final {
+		return Result{Disposition: Escalate} // absence is final but the declared envelope has no room: a person decides; the reason code is the caller's
+	}
+	return notEstablished
 }

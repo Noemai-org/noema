@@ -214,6 +214,16 @@ func TestOnlyTheFunctionsWriteAndNothingIsEdited(t *testing.T) {
 				t.Errorf("%s was allowed to Trust", stmt)
 			}
 		}
+		if tbl == "exposure_envelope" {
+			// A920: a registry like tenant_login. No power role holds any privilege on it; Trust reads through exposure_read() and reserves through exposure_reserve().
+			for _, role := range []string{"trust_rw", "execution_rw", "outcome_rw", "evidence_rw", "orchestrator_rw", "record_append"} {
+				var any bool
+				if err := w.admin.QueryRow(c, `SELECT has_table_privilege($1, 'public.exposure_envelope', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')`, role).Scan(&any); err != nil || any {
+					t.Errorf("%s holds a privilege on exposure_envelope (%v, %v)", role, any, err)
+				}
+			}
+			continue
+		}
 		var enabled, forced bool
 		if err := w.admin.QueryRow(c, `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE oid = ('public.' || $1)::regclass`, tbl).Scan(&enabled, &forced); err != nil || !enabled || !forced {
 			t.Errorf("%s: row security enabled=%v forced=%v: %v", tbl, enabled, forced, err)
@@ -265,12 +275,17 @@ func TestNoTenantNoReservationAndRowsAreTheTenantsOwn(t *testing.T) {
 	if err := w.admin.QueryRow(c, `SELECT provisioned_by FROM exposure_envelope WHERE tenant_id = 'ten_a'`).Scan(&by); err != nil || by != caller {
 		t.Fatalf("provisioned_by %q, want the calling login %q (%v)", by, caller, err)
 	}
-	for _, tbl := range []string{"exposure_envelope", "exposure_entry"} {
-		if n := countRows(t, w.trustB, tbl); n != 0 {
-			t.Errorf("ten_b's login reads %d rows of %s", n, tbl)
-		}
-		if n := countRows(t, w.trustA, tbl); n != 1 {
-			t.Errorf("ten_a's login reads %d rows of %s, want 1", n, tbl)
-		}
+	if n := countRows(t, w.trustB, "exposure_entry"); n != 0 {
+		t.Errorf("ten_b's login reads %d rows of exposure_entry", n)
+	}
+	if n := countRows(t, w.trustA, "exposure_entry"); n != 1 {
+		t.Errorf("ten_a's login reads %d rows of exposure_entry, want 1", n)
+	}
+	// the envelope is read through exposure_read() only, and only the login's own tenant's (A920)
+	if _, limit, err := w.read("ten_a", "NGN"); err != nil || limit != 100 {
+		t.Errorf("ten_a's login reads limit %d (%v), want its own 100", limit, err)
+	}
+	if _, limit, err := w.read("ten_b", "NGN"); err == nil {
+		t.Errorf("ten_b's login reads limit %d of ten_a's envelope", limit)
 	}
 }

@@ -65,3 +65,16 @@
 - Exact next step: the spend transaction calls `exposure_reserve` for every remedy and appends EXPOSURE_RESERVED; the watch's closing calls `exposure_release('WATCH_CLOSED')` with EXPOSURE_RELEASED; a late success calls `exposure_record_late` with EXPOSURE_RECORDED.
 - Open questions (Architect): what closes an incident and releases a recorded late success (A893 gives REMEDY_UNDONE only).
 - Do not touch: the 0052 header (it carries the A893 text).
+
+# Session 2026-12-06 06:45 WAT · TRU-17 (A920, A893, A912: the non-superuser migrator and the finality grounds)
+
+## Session summary
+- What changed (PR noema#1184): red `0ad3e9d2` = `trust/finality/finality_test.go` rewritten to A912 (a compile failure: `Input.EffectAt`, `ReadAt` and `Meter.Declared` did not exist) and `platform/db/exposure_nonsuper_test.go` (migrates as a NOSUPERUSER member of `noema_migrator`; first assertion: `provision_exposure_envelope as the non-superuser migration login: new row violates row-level security policy for table "exposure_envelope" (SQLSTATE 42501)`). Green: `finality.Decide` drops `Now` and `ConfirmedAt` for the read's own date; ground (a) is irrevocable or a read dated strictly after `EffectAt + window`; ground (b) is room on a declared envelope; where an envelope is declared every eligible remedy reserves, irrevocable included, and one that does not fit escalates (SR's two P1s and the P2 of 5 Dec); 0052 makes `exposure_envelope` a registry (no row security, no power privilege; `registryTables` and `powerReadOnlyTables` name it) and `exposure_read` a definer function filtered on the tenant of `session_user`.
+- Why: A920 (a statement that needs superuser rights is not allowed), A912 and A893.
+- Risks, and how they are contained: the envelope loses forced row security by design; the guard exempts it only by name with the reason, and the privilege loop refuses any power-role privilege on it. An undeclared finality stays not eligible even with room (the safer reading; A912 (b) names no finality, so this is a point for the Architect). 0052 is unmerged, so it is edited in place. 11 of 12 hand mutants of `Decide` killed at first; the survivor (`!in.ReadAt.IsZero()` dropped) is equivalent (the zero time is never after a dated instant); the second survivor (the reason on final-but-full) now has an assertion. The existing assertions that pinned forced row security on `exposure_envelope` and counted its rows as Trust are replaced by the no-privilege and `exposure_read` assertions, because the property they pinned no longer exists by design (stated in the PR).
+- Tests added (REQ-TRU-014, INV-32, INV-31, REQ-SEC-004): the finality set above, `TestProvisionExposureEnvelopeWorksForTheNonSuperuserMigrationLogin`. Debt: `exposureNonSuperMigrated` duplicates `nonSuperMigrated` of noema#1188 until that merges; the copy and its own test file are then removed. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the spend transaction calls `exposure_reserve` whenever `Decide` returns a non-zero `Reserve`; the caller passes `ReadAt` (the dated authoritative read) and `EffectAt` (the original's attempt), never a clock.
+- Open questions (Architect): the undeclared finality with envelope room (A912 (b) names no finality).
+- Do not touch: the 0052 header.

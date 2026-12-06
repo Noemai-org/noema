@@ -8,12 +8,13 @@ The decision table of Trust over the effect-state lattice, finality and the expo
 | `EFFECT_PENDING`, `CORRECTION_PENDING`, `EFFECT_UNKNOWN`, `ORDER_UNCERTAIN` | WAIT with a watch |
 | `INSUFFICIENT_EVIDENCE` | WAIT with a watch (my reading: REQ-TRU-014 does not list it; the unmapped classification fails closed and the deadline of the watch escalates it) |
 | `EFFECT_CONFIRMED`, `CORRECTION_CONFIRMED` | REJECT |
-| `EFFECT_ABSENT_CONFIRMED`, `IRREVOCABLE` | ELIGIBLE, nothing reserved |
-| `EFFECT_ABSENT_CONFIRMED`, `REVOCABLE_WITHIN`, window passed, meter readable, same currency, room | ELIGIBLE, the remedy amount reserved |
-| `EFFECT_ABSENT_CONFIRMED`, anything else (undeclared, window not yet passed, no room, unreadable meter, another currency) | ESCALATE `FINALITY_NOT_ESTABLISHED` |
+| `EFFECT_ABSENT_CONFIRMED`, final absence (`IRREVOCABLE`, or `REVOCABLE_WITHIN` with the authoritative read dated after the window closed), no envelope declared | ELIGIBLE, nothing reserved (A912 (a), FINALITY-01) |
+| `EFFECT_ABSENT_CONFIRMED`, an envelope declared, readable, same currency, room | ELIGIBLE, the remedy amount reserved, whatever the finality (A893; A912 (b): a read inside the window is eligible on room alone) |
+| `EFFECT_ABSENT_CONFIRMED`, an envelope declared and no room (full, unreadable, another currency) | ESCALATE, nothing reserved; `FINALITY_NOT_ESTABLISHED` when absence is not final either, no reason code from the table when it is (FINALITY-03) |
+| `EFFECT_ABSENT_CONFIRMED`, no envelope declared and absence not final, or an undeclared finality | ESCALATE `FINALITY_NOT_ESTABLISHED` (FINALITY-02) |
 | any other state | ESCALATE (fail closed) |
 
-Elapsed time alone is never finality: a revocable effect is eligible only with an envelope that has room. The window must have **passed** (`Now` strictly after `ConfirmedAt + window`). The disposition is not yet a decision outcome: the caller maps it, and the policy and approval threshold apply after.
+Elapsed time alone is never finality, and the table reads no clock: `Input` carries `EffectAt` (where the declared window starts) and `ReadAt` (the date of the authoritative read that recorded the absence), and the read is final only when it is dated strictly **after** `EffectAt + window` (A912 (a)). Absence is required on both grounds. The disposition is not yet a decision outcome: the caller maps it, and the policy and approval threshold apply after.
 
 ## Limits (slice 3; REQ-TRU-014, REQ-TRU-015, REQ-TRU-012; A873)
 

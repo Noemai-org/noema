@@ -127,8 +127,8 @@ func TestAnUndeclaredFinalityIsNotEligible(t *testing.T) {
 // code is the caller's, so none is asserted.
 func assertEscalatesWithoutReserving(t *testing.T, r finality.Result) {
 	t.Helper()
-	if r.Disposition != finality.Escalate || r.Reserve != 0 {
-		t.Fatalf("Decide = %+v, want ESCALATE and nothing reserved", r)
+	if r.Disposition != finality.Escalate || r.Reserve != 0 || r.Reason == finality.ReasonFinalityNotEstablished {
+		t.Fatalf("Decide = %+v, want ESCALATE, nothing reserved, and not %s (absence is final; only the envelope has no room)", r, finality.ReasonFinalityNotEstablished)
 	}
 }
 
