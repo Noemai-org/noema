@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "pack_id": "acct",
   "pack_version": "1.0.0",
   "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",
@@ -37,7 +37,7 @@
   "trust_profiles": [
     {
       "profile_id": "acct.trust.contact.update",
-      "risk_class": "R3_governed_write",
+      "risk_class": "R2_non_monetary_write",
       "authority": {
         "principal_must_own": [
           "subject_resource"
@@ -88,9 +88,7 @@
       "capability_id": "acct.cap.update_contact_channel",
       "business_meaning": "Update the email or phone contact channel the customer already has on file (SYNTHETIC); limits, timeouts and freshness values are synthetic placeholders",
       "input_schema": "schemas/acct/update_contact_channel.v1.json",
-      "preconditions": [
-        "subject_resource.status == 'ACTIVE'"
-      ],
+      "preconditions": [],
       "authority": {
         "principal_must_own": [
           "subject_resource"
@@ -103,7 +101,7 @@
         "acct.pol.contact.permit_update",
         "acct.pol.contact.deny_substitution"
       ],
-      "risk_class": "R3_governed_write",
+      "risk_class": "R2_non_monetary_write",
       "side_effect_class": "CORRECTS_EFFECT",
       "blast_radius": "one contact channel for one principal",
       "idempotency": {
@@ -117,7 +115,10 @@
       "retry_safety": "QUERYABLE_BY_KEY",
       "concurrency_control": "CONDITIONAL_WRITE",
       "revalidation_reads": [
-        "subject_resource.status"
+        {
+          "name": "subject_resource.status",
+          "comparison": "IN_SET"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -164,6 +165,14 @@
         },
         "min_connector_tier": "B",
         "blind_spot": "A change the customer makes in their own app between our read and our write is caught only by the version check."
+      },
+      "adapter_binding": {
+        "connector_ref": "acct.profile_system",
+        "command": "update_contact_channel",
+        "param_map": {
+          "channel": "channel",
+          "value": "value"
+        }
       }
     }
   ],
