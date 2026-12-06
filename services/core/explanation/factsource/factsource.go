@@ -181,7 +181,7 @@ func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.Expl
 // pack does not list, an unusable unit or grouping are refused.
 func amount(cfg Config, p Payment) (string, bool) {
 	u, ok := cfg.Units[p.Currency]
-	if !ok || p.Currency == "" || p.AmountMinor < 0 || !u.usable() || !cfg.Formats.grouping() {
+	if !ok || p.Currency == "" || p.AmountMinor < 0 || !u.usable(p.Currency) || !cfg.Formats.grouping() {
 		return "", false
 	}
 	scale := int64(1)

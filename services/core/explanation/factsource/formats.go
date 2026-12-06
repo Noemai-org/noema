@@ -47,10 +47,10 @@ func (k Kinds) ofCase() []string  { return []string{k.CaseRef, k.CaseTeam, k.Cas
 func (k Kinds) usable() bool {
 	seen := map[string]bool{}
 	for _, s := range append(k.Subject(), k.ofCase()...) {
-		if len(s) > maxKind || !kindShape.MatchString(s) || seen[s] {
+		if len(s) > maxKind || !kindShape.MatchString(s) || seen[strings.ReplaceAll(s, ".", "_")] { // the fact id is the kind with its dots as underscores: one id is one fact
 			return false
 		}
-		seen[s] = true
+		seen[strings.ReplaceAll(s, ".", "_")] = true
 	}
 	return true
 }
@@ -60,8 +60,8 @@ func (c Config) Validate() error {
 	if !c.Kinds.usable() || c.Zone == nil || len(c.Units) == 0 || !c.Formats.grouping() || !c.Formats.suffix() || !c.Formats.times() {
 		return ErrConfig
 	}
-	for _, u := range c.Units {
-		if !u.usable() {
+	for code, u := range c.Units {
+		if !u.usable(code) {
 			return ErrConfig
 		}
 	}
@@ -83,23 +83,27 @@ func words(pattern string, placeholders ...string) (string, bool) {
 	return written, !strings.ContainsAny(written, "{}") && strings.IndexFunc(written, unicode.IsDigit) < 0
 }
 
-// marked is true when the written text holds a letter or a currency symbol, so an amount is never shown without its unit.
-func marked(written string) bool {
-	return strings.IndexFunc(written, func(r rune) bool { return unicode.IsLetter(r) || unicode.Is(unicode.Sc, r) }) >= 0
+// names is true when the written text carries the unit's own mark: an ISO code written as it is, or a pack unit's name (the last part of its ID) in any case. A mark that
+// is another unit's would show a wrong figure as known (INV-13).
+func names(written, code string) bool {
+	if i := strings.LastIndex(code, "."); i >= 0 {
+		return strings.Contains(strings.ToLower(written), strings.ToLower(code[i+1:]))
+	}
+	return strings.Contains(written, code)
 }
 
-func (u Unit) usable() bool {
+func (u Unit) usable(code string) bool {
 	if u.MinorExponent < 0 || u.MinorExponent > maxExponent {
 		return false
 	}
-	if w, ok := words(u.WholePattern, "{major}"); !ok || !marked(w) {
+	if w, ok := words(u.WholePattern, "{major}"); !ok || !names(w, code) {
 		return false
 	}
 	if u.MinorExponent == 0 {
 		return true
 	}
 	w, ok := words(u.Pattern, "{major}", "{minor}")
-	return ok && marked(w)
+	return ok && names(w, code)
 }
 
 func (f Formats) grouping() bool {

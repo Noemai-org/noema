@@ -33,3 +33,18 @@ All data is SYNTHETIC. State: the code slice in `explanation/factsource` is done
 
 ## Messages
 - From: the agent that assigns the Voice Engineer's tasks. To: this session. Purpose: do EXP-07 stacked on noema#1203, with rulings A894, A902 and A906 named as applying. Used for: the base branch and the scope. A894 (fault-plan.v3), A902 (migration numbers) and A906 (migration readers) change nothing in this task: it has no fault plan and no migration.
+
+# Session 2026-12-06 · EXP-07 (slice 2, A909, A922)
+
+## Session summary
+- What changed: `factsource.UnitsFromPack` and `factsource.FormatsFromPack` read pack.v2 `units` and `locale_formats` (noema#1174, merged in with no rebase). The pattern syntax is defined in `frompack.go` (the contract leaves it to this package). A unit's written mark must carry its own code (an ISO code, or the name part of a pack unit ID); two kinds that make one fact id are refused (both from the independent read of this PR).
+- Why: A909, A922; the review found a wrong-unit mark that validated.
+- Risks: the suffix word and the kinds are still not pack members, so the composition cannot yet build a whole Config from a pack; the date and time syntax allows no words (only tokens and ` ,./-:`), so a locale that writes "at" or "of" cannot be expressed.
+- Tests added (REQ-EXP-002, INV-13, INV-14): `frompack_test.go`; three hand mutants (any mark passes; a letter as group separator; dedup on the raw kind) each failed a test.
+- Regression cases added: those tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: a pack member for the suffix word and the fact kinds (Architect), then the composition builds `Config` from `UnitsFromPack`, `FormatsFromPack` and those.
+- Open questions (Architect): the suffix word and kinds; whether words in a locale's date or time are wanted (a token for literals).
+- Files to read first: `services/core/explanation/factsource/frompack.go`.
+- Do not touch: `contracts/` (C2, noema#1174).
