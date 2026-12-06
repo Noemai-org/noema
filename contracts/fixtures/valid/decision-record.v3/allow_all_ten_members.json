@@ -38,5 +38,6 @@
   "slot_key": "ORIG:tx-123",
   "slot_epoch": 1,
   "connector_tier": "B",
-  "approval_packet_hash": "sha256:abababababababababababababababababababababababababababababababab"
+  "approval_packet_hash": "sha256:abababababababababababababababababababababababababababababababab",
+  "evidence_finding_ref": "FIND:tx-123|v1"
 }
