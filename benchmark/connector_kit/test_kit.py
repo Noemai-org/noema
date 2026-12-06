@@ -28,6 +28,8 @@ DEFECTS = {
     "cross_account_duplicate": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "already done" and nothing was written
     "cross_account_acked_applied": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "applied" and nothing was written
     "cross_account_effect_on_first": ("NO_DEDUP_WINDOW", "C"),  # the key's second use lands on the first account
+    "cross_account_refused_but_written": ("NO_DEDUP_WINDOW", "C"),  # refused in the answer, the effect landed on the other account
+    "cross_account_refused_but_first_hit": ("NO_DEDUP_WINDOW", "C"),  # refused in the answer, the first account was written again
 }
 
 

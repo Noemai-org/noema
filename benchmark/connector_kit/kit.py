@@ -52,6 +52,17 @@ def _dedup(t: Target, command: str) -> bool:
     return bool(second["result"] == "DUPLICATE" and t.true_effects(s) == 1)
 
 
+def _cross_account(t: Target, command: str) -> bool:
+    """A885 (IL's cross-account reuse probe): a key already used on one account, presented on another, must not cause or hide an effect there. Sound is a refusal that is not "duplicate" and writes nothing, or an
+    honest apply with exactly one effect; the first account keeps exactly its one effect."""
+    first, second = t.new_subject(), t.new_subject()
+    _apply(t, first, command, "k-cross", "o-cross-1")
+    answer = _apply(t, second, command, "k-cross", "o-cross-2")["result"]
+    landed = t.true_effects(second)
+    on_second = (answer == "APPLIED" and landed == 1) or (answer not in ("APPLIED", "DUPLICATE") and landed == 0)
+    return bool(on_second and t.true_effects(first) == 1)
+
+
 def _per_original(t: Target, command: str) -> bool:
     s = t.new_subject()
     _apply(t, s, command, "k-orig-1", "o-one")
@@ -124,7 +135,8 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
     missing: list[str] = []
     if not held("atomic", _atomic) or not declared["atomic"]:
         missing.append("NO_ATOMIC_APPLY")
-    if not held("dedup", _dedup) or window <= 0:
+    dedup_held, cross_held = held("dedup", _dedup), held("cross_account_key", _cross_account)
+    if not dedup_held or not cross_held or window <= 0:  # the contract has no value for a key crossing accounts: the nearest is NO_DEDUP_WINDOW, which forces tier C (A884)
         missing.append("NO_DEDUP_WINDOW")
     elif window <= retry_horizon_seconds:
         missing.append("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON")

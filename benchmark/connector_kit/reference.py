@@ -42,6 +42,19 @@ class ReferenceTarget:
 
     def apply(self, subject: str, command: str, key: str, expected_version: str, original: str) -> Json:
         s = self._subjects[subject]
+        if key in self._keys and self._keys[key] != subject and "no_dedup" not in self.defects:
+            if "cross_account_duplicate" in self.defects:
+                return {"result": "DUPLICATE"}  # told "already done" for an account where nothing happened
+            if "cross_account_acked_applied" in self.defects:
+                return {"result": "APPLIED"}
+            if "cross_account_effect_on_first" in self.defects:
+                self._subjects[self._keys[key]]["effects"].append(key)
+                return {"result": "APPLIED"}
+            if "cross_account_refused_but_written" in self.defects:
+                s["effects"].append(key)  # refused in the answer, written all the same
+            if "cross_account_refused_but_first_hit" in self.defects:
+                self._subjects[self._keys[key]]["effects"].append(key)
+            return {"result": "REFUSED", "code": "KEY_USED_ON_ANOTHER_ACCOUNT"}
         if key in self._keys and "no_dedup" not in self.defects:
             return {"result": "APPLIED" if "duplicate_acked_as_applied" in self.defects else "DUPLICATE"}
         if s["held"]:
