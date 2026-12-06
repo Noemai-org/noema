@@ -47,3 +47,6 @@ Updated 2026-12-04. All data is SYNTHETIC. State: first slice in progress (error
 - Open questions (owner): none.
 - Files to read first: `contracts/schemas/decision-record.v3.json`, `tools/contracts/test_con10_part2a.py`.
 - Do not touch: `common.v1`, `decision-record.v2` (bytes pinned).
+
+## Points for the Architect (added 2026-12-05 after Codex's two P2s on noema#1203)
+- `capability-descriptor.v3`: `revalidation_reads` names capped at 200 characters; `adapter_binding` at 32 entries with lowercase keys. Smallest defaults (AGENT-02); no ruling covers them; changed only on a ruling.
