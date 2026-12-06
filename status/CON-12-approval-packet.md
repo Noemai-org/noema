@@ -54,6 +54,21 @@
 - Risks, and how they are contained: 0053 is unmerged, so it is edited in place; the request's own `expires_at` was already NOT NULL (0032).
 - Tests added: REQ-TRU-015, INV-25. Debt: none. Conflicts raised: none.
 
+# Session 2026-12-05 22:25 WAT · CON-12 slice 4 round 1 (A900)
+
+## Session summary
+- What changed (PR noema#1225): `contracts/schemas/approval-packet-view.v1.json`, its fixtures (2 valid, 14 invalid), the inventory row and the README section, and the generated Go and Pydantic models. Round 2 (the read handler) follows.
+- Why: A900 (the approver's read route needs a contract). The view is a projection of `approval-packet.v1` with a pack label for every code.
+- Risks, and how they are contained: additive, edits no existing contract. The member list is C1's reading of A900 and is marked PROVISIONAL.
+- Tests added (REQ-TRU-015, REQ-UI-001, AGENT-13): the fixtures; seven hand mutants of the schema are all killed by them. One fixture edit after the red: the synthetic currency token is the one the money contract allows (the red used a token the schema refuses); no expectation is weakened.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: round 2, the read handler for one packet by confirmation request ID (session identity, approver role, tenant from the session only, the labels from the pack, the hash recomputed from the stored text before anything is shown).
+- Open questions (Architect): what "packet ID" is (read here as the confirmation request ID), and where the pack declares labels for slot status, connector tier, risk signals and actor kind.
+- Files to read first: `contracts/schemas/approval-packet-view.v1.json`, `services/core/record/reconstruct/handler.go` (the pattern of a session-gated read).
+- Do not touch: the packet contract and the 0053 table.
+
 
 # Session 2026-12-05 21:58 WAT · CON-12 (restack, A889)
 
@@ -67,3 +82,31 @@
 - Do not touch: `enums.v1`, `common.v1`.
 
 - Restack on noema#1163 (this PR, #1200): `trust/approvalpacket` now names `contracts.EnumsV2ActorKind` and `contracts.CommonV2DelegationId` (the generated types of `enums.v2` and `common.v2`); no assertion and no behaviour changed.
+
+- Restack on noema#1163 (A889; PR #1225): `approval-packet-view.v1` references `enums.v2` `ActorKind` and `common.v2` `DelegationId` (unmerged schema, edited in place); models regenerated. No assertion changed.
+
+# Session 2026-12-05 22:00 WAT · CON-12 slice 4 round 2 (the read route, A900)
+
+## Session summary
+- What changed (PR noema#1225): `GET /v1/confirmations/{confirmation_request_id}/packet` (`cmd/core/approval_packet_route.go`) serves the approver the view of the stored packet: the approver role only; another tenant's, a missing and a malformed id are one not-found; the stored hash must be the SHA-256 of the stored text and the text must decode as `approval-packet.v1`; every code carries a label from the pack (a code with no label, an empty one or an unmasked one refuses the answer, 500 INTERNAL_SAFETY_BLOCK); the text members are masked; `Cache-Control: no-store`.
+- Why: A900 (FE stacks #1189 on it). REQ-TRU-015.
+- Risks: nothing writes the packet table yet from a live decision (Trust assembly, #1200, is not wired), so the route serves nothing in the running stack until the CONFIRM slice; the route is not mounted in the composition (A883 wiring slice).
+- Tests added: `cmd/core/approval_packet_route_test.go` (red `1539a150`), plus an empty-label case added with the green after a hand mutant survived.
+- Not done: mounting the route; the pack's labels for slot status, connector tier, risk signals and actor kind (the pack has none; a label source is a port).
+
+# Session 2026-12-06 06:20 WAT · CON-12 (slice 4)
+
+## Session summary
+- What changed (PR links): noema#1225, A955. The route refuses a label longer than the contract's 80 characters (counted in characters) with INTERNAL_SAFETY_BLOCK; it never truncates one.
+- Why: A955 (an over-long label fails closed). Packcheck's own bound on the pack's labels is C2's noema#1293.
+- Risks, and how they are contained: a pack whose label is over 80 characters makes every packet that shows it refuse; that is the intended fail-closed result, and packcheck is where it is caught first.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-015, REQ-SEC-003, AGENT-13: `TestAnOverLongLabelRefusesTheAnswerAndIsNeverTruncated` (81 and 99 characters per code kind; exactly 80 characters of two bytes each is shown whole). Three hand mutants (`>=`, byte length, `+1`) killed.
+- Regression cases added: the test above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Postgres-backed `ApprovalPacketRows` and the pack-backed `PacketLabels` (later slices); the route is not mounted in the composition yet.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/approval_packet_route.go`.
+- Do not touch: `contracts/schemas/approval-packet-view.v1.json`.

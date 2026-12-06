@@ -9,6 +9,7 @@ var Types = map[string]func() any{
 	"action-graph.v1#RecoveryAction":                                    func() any { return new(ActionGraphV1RecoveryAction) },
 	"action-graph.v2":                                                   func() any { return new(ActionGraphV2) },
 	"action-graph.v2#RecoveryAction":                                    func() any { return new(ActionGraphV2RecoveryAction) },
+	"approval-packet-view.v1":                                           func() any { return new(ApprovalPacketViewV1) },
 	"approval-packet.v1":                                                func() any { return new(ApprovalPacketV1) },
 	"arm-turn-result.v1":                                                func() any { return new(ArmTurnResultV1) },
 	"arm-turn.v1":                                                       func() any { return new(ArmTurnV1) },
