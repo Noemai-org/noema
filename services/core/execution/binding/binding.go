@@ -1,0 +1,129 @@
+package binding
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+// Comparison says how a revalidation read is judged.
+type Comparison string
+
+const (
+	// EqualsGrant: the fresh value must equal the value the grant was issued against.
+	EqualsGrant Comparison = "EQUALS_GRANT"
+	// InSet: the fresh value must be one of the listed values.
+	InSet Comparison = "IN_SET"
+)
+
+// Read is one declared revalidation read.
+type Read struct {
+	Fact       string
+	Comparison Comparison
+}
+
+// Descriptor is what the pack declares for one capability.
+type Descriptor struct {
+	CapabilityID string
+	ConnectorRef string
+	Operation    string
+	Params       []string
+	Reads        []Read
+}
+
+// Operation is the resolved call: the connector operation and the parameters, passed through unchanged.
+type Operation struct {
+	Name   string
+	Params map[string]any
+}
+
+var (
+	// ErrUnmapped: the capability has no descriptor, so it is not dispatched (REQ-EXE-011, failure behaviour).
+	ErrUnmapped = errors.New("binding: capability has no descriptor")
+	// ErrUnknownParam: a parameter the descriptor's input schema does not allow.
+	ErrUnknownParam = errors.New("binding: parameter not in the descriptor's input schema")
+)
+
+// Table is the binding table built from a pack's descriptors.
+type Table struct{ byCap map[string]Descriptor }
+
+// New builds a table. A descriptor with no operation, or two descriptors for one capability, is an error: a pack that is not whole binds nothing.
+func New(ds []Descriptor) (*Table, error) {
+	m := make(map[string]Descriptor, len(ds))
+	for _, d := range ds {
+		if d.CapabilityID == "" || d.Operation == "" {
+			return nil, errors.New("binding: a descriptor needs a capability and an operation")
+		}
+		if _, dup := m[d.CapabilityID]; dup {
+			return nil, fmt.Errorf("binding: duplicate descriptor for %q", d.CapabilityID)
+		}
+		for _, r := range d.Reads {
+			switch r.Comparison {
+			case EqualsGrant:
+			case InSet:
+			default:
+				return nil, fmt.Errorf("binding: read %q of %q has no known comparison", r.Fact, d.CapabilityID)
+			}
+		}
+		m[d.CapabilityID] = d
+	}
+	return &Table{byCap: m}, nil
+}
+
+// Resolve maps a capability and its parameters to the operation to call.
+func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, error) {
+	d, ok := t.byCap[capabilityID]
+	if !ok {
+		return Operation{}, ErrUnmapped
+	}
+	for k := range params {
+		if !slices.Contains(d.Params, k) {
+			return Operation{}, fmt.Errorf("%w: %q", ErrUnknownParam, k)
+		}
+	}
+	return Operation{Name: d.Operation, Params: params}, nil
+}
+
+// FromDescriptor reads a binding descriptor from a capability-descriptor.v3 (A869): the connector reference and command of its adapter_binding, its parameter names, and its revalidation reads.
+func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
+	if d == nil || d.AdapterBinding == nil {
+		return Descriptor{}, ErrUnmapped
+	}
+	out := Descriptor{CapabilityID: string(d.CapabilityId), ConnectorRef: d.AdapterBinding.ConnectorRef, Operation: d.AdapterBinding.Command}
+	for k := range d.AdapterBinding.ParamMap {
+		out.Params = append(out.Params, k)
+	}
+	slices.Sort(out.Params)
+	if d.RevalidationReads != nil {
+		for _, r := range *d.RevalidationReads {
+			switch r.Comparison {
+			case contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonEQUALSGRANT:
+				out.Reads = append(out.Reads, Read{Fact: r.Name, Comparison: EqualsGrant})
+			case contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonINSET:
+				out.Reads = append(out.Reads, Read{Fact: r.Name, Comparison: InSet})
+			default:
+				return Descriptor{}, fmt.Errorf("binding: read %q has no known comparison", r.Name)
+			}
+		}
+	}
+	return out, nil
+}
+
+// Revalidate judges the fresh values by the descriptor's declared reads against the values the grant bound: for each read the fresh value must be present and one of the bound values, and an
+// EQUALS_GRANT read must have been bound to exactly one. It returns the facts that changed; a missing fresh value or a missing bound value is a change, never a pass.
+func (t *Table) Revalidate(capabilityID string, bound map[string][]string, fresh map[string]string) (changed []string, err error) {
+	d, ok := t.byCap[capabilityID]
+	if !ok {
+		return nil, ErrUnmapped
+	}
+	for _, r := range d.Reads {
+		f, have := fresh[r.Fact]
+		set, hadBound := bound[r.Fact]
+		if !have || !hadBound || !slices.Contains(set, f) || (r.Comparison == EqualsGrant && len(set) != 1) {
+			changed = append(changed, r.Fact)
+		}
+	}
+	return changed, nil
+}
