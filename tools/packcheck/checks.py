@@ -1347,7 +1347,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("governed_write_limits", str(exc)))
         else:
             problems += check_governed_write_limits(governed)
-    elif limits_path.is_file():
+    elif governed_path.parent.is_dir():
         problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)

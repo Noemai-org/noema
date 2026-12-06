@@ -94,6 +94,6 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 - Do not touch: a value in the file (Founder data; a new `values_version` only).
 
 
-## Addendum 2026-12-05 23:15 WAT · Codex P2 on noema#1205 (make the governed-write limits file mandatory)
-- Not changed in this PR: the check can be mandatory only for a pack that declares governed writes, and the pack contract has no such declaration yet (CON-10 part 2, TRU-16 consumer #1176). Naming one pack in the checker would put an industry term in it.
-- Exact next step: when the declaration exists, `check_governed_write_limits` requires the file for a pack that makes it, with a failing test first. Owner: C2 with TRU-16.
+## Addendum 2026-12-06 · Codex P2s on noema#1205 (the governed-write limits file is mandatory)
+- Changed in this PR (this addendum replaces an earlier one that said it was not): `packcheck` requires `governed_write_limits.json` of any pack that has a `limits` folder, whether or not `trust_limits.json` is there, so deleting both files and their manifest entries no longer passes. A pack with no limits folder (a conformance pack, A544) is not asked for it. No industry term is named in the checker. Tests: `test_a_pack_with_limits_and_no_governed_write_file_fails` and `test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails`.
+- Open point (Architect, TRU-16): whether a pack should declare that it makes governed writes, so the file could be required by declaration and not by folder. Not decided here.
