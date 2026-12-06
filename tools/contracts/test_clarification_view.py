@@ -57,6 +57,16 @@ class TheShape(unittest.TestCase):
         for bad in ("text", "VOICE", "OPTION", "", None):
             self.assertTrue(errs(good(accepted_input=bad)), repr(bad))
 
+    def test_a947_the_projection_carries_no_request_id_and_takes_text_only(self):
+        """A947: the step's one ID is `clarification_id`; no `request_id` member exists or is accepted, and `accepted_input` is the single value TEXT."""
+        s = SCHEMAS[NAME + ".json"]
+        self.assertNotIn("request_id", s["properties"])
+        self.assertEqual(s["properties"]["accepted_input"]["enum"], ["TEXT"])
+        self.assertTrue(errs(good(request_id="clr_01HZZZ2A")))
+        doc = good()
+        doc["request_id"] = doc.pop("clarification_id")
+        self.assertTrue(errs(doc))
+
     def test_the_id_is_a_clarification_id(self):
         for bad in ("clr_", "clr_a", "CLR_abc", "req_abc", "", None, 7):
             self.assertTrue(errs(good(clarification_id=bad)), repr(bad))
@@ -64,7 +74,7 @@ class TheShape(unittest.TestCase):
     def test_the_question_is_one_to_three_hundred_characters_with_no_run_of_five_digits_of_any_script(self):
         for ok in ("When did it happen?", "x" * 300, "Which account, ending 1234?"):
             self.assertEqual(errs(good(question=ok)), [], ok)
-        for bad in ("", "x" * 301, "Call 12345 now", "٠١٢٣٤ now", "１２３４５", None, 5):
+        for bad in ("", "x" * 301, "Call 12345 now", "٠١٢٣٤ now", "１２３４５", None, 5, "4111,1111,1111,1111", "1,234,567,890"):
             self.assertTrue(errs(good(question=bad)), repr(bad))
 
     def test_a_missing_member_is_refused(self):
@@ -93,6 +103,14 @@ class TheCustomerNeverSees(unittest.TestCase):
         self.assertNotIn("additionalItems", s)
 
 
+class TheQuestionUsesTheCanonicalDigitRun(unittest.TestCase):
+    def test_the_question_pattern_holds_both_canonical_rules_five_joined_and_ten_comma_joined(self):
+        """Codex P2 on noema#1294: the question is held to the canonical guard of `tools/contracts/digit_run.py`, comma-grouped numbers included (A317 to A328, interim)."""
+        from digit_run import NO_FIVE_JOINED, NO_TEN_COMMA_JOINED
+        pattern = SCHEMAS[NAME + ".json"]["properties"]["question"]["pattern"]
+        self.assertTrue(pattern.startswith("^" + NO_FIVE_JOINED + NO_TEN_COMMA_JOINED))
+
+
 class TheFixtures(unittest.TestCase):
     def test_every_invalid_fixture_fails_and_each_is_listed(self):
         folder = FIXTURES / "invalid" / FOLDER
@@ -103,7 +121,7 @@ class TheFixtures(unittest.TestCase):
 
     def test_the_forbidden_members_each_have_an_invalid_fixture(self):
         names = {p.stem for p in (FIXTURES / "invalid" / FOLDER).glob("*.json")}
-        for name in ("confidence_shown", "question_key_shown", "internal_slot_name_shown", "candidate_set_shown", "tenant_id_shown"):
+        for name in ("confidence_shown", "question_key_shown", "internal_slot_name_shown", "candidate_set_shown", "tenant_id_shown", "request_id_shown", "question_comma_grouped"):
             self.assertIn(name, names)
 
 
