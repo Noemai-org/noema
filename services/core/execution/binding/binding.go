@@ -88,11 +88,42 @@ func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, 
 
 // FromDescriptor reads a binding descriptor from a capability-descriptor.v3 (A869): the connector reference and command of its adapter_binding, its parameter names, and its revalidation reads.
 func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
-	return Descriptor{}, nil
+	if d == nil || d.AdapterBinding == nil {
+		return Descriptor{}, ErrUnmapped
+	}
+	out := Descriptor{CapabilityID: string(d.CapabilityId), ConnectorRef: d.AdapterBinding.ConnectorRef, Operation: d.AdapterBinding.Command}
+	for k := range d.AdapterBinding.ParamMap {
+		out.Params = append(out.Params, k)
+	}
+	slices.Sort(out.Params)
+	if d.RevalidationReads != nil {
+		for _, r := range *d.RevalidationReads {
+			switch r.Comparison {
+			case contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonEQUALSGRANT:
+				out.Reads = append(out.Reads, Read{Fact: r.Name, Comparison: EqualsGrant})
+			case contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonINSET:
+				out.Reads = append(out.Reads, Read{Fact: r.Name, Comparison: InSet})
+			default:
+				return Descriptor{}, fmt.Errorf("binding: read %q has no known comparison", r.Name)
+			}
+		}
+	}
+	return out, nil
 }
 
 // Revalidate judges the fresh values by the descriptor's declared reads against the values the grant bound: for each read the fresh value must be present and one of the bound values, and an
 // EQUALS_GRANT read must have been bound to exactly one. It returns the facts that changed; a missing fresh value or a missing bound value is a change, never a pass.
 func (t *Table) Revalidate(capabilityID string, bound map[string][]string, fresh map[string]string) (changed []string, err error) {
-	return nil, nil
+	d, ok := t.byCap[capabilityID]
+	if !ok {
+		return nil, ErrUnmapped
+	}
+	for _, r := range d.Reads {
+		f, have := fresh[r.Fact]
+		set, hadBound := bound[r.Fact]
+		if !have || !hadBound || !slices.Contains(set, f) || (r.Comparison == EqualsGrant && len(set) != 1) {
+			changed = append(changed, r.Fact)
+		}
+	}
+	return changed, nil
 }
