@@ -66,7 +66,7 @@ func (s *Server) eventFeed(c *call, tree any, detail map[string]any) any {
 			if applied {
 				events = append([]any{events[0]}, events...)
 			}
-		case plan.ReorderEvents:
+		case plan.ReorderEvents, plan.ReorderEventsKind:
 			applied = len(events) >= 2
 			if applied {
 				i := int(e.Pick % uint64(len(events)-1))
