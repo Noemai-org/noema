@@ -11,3 +11,20 @@
 - Open questions (Architect): (1) a first evaluation's plan is built for the list of runnable capabilities (A511), and that list is not in the decision record; the source plans the grant's one capability, so a multi-capability plan's hash differs and is refused. (2) A continuation step's params need run-time facts, a winning PERMIT rule's params or an evidence packet (the escalate graph); none is in Postgres from the decision alone, so the planner refuses them and the case-create grant (A534) cannot pass this source until a ruling says where those inputs are read.
 - Files to read first: `cmd/core/compose_plansource.go`, `orchestrator/portadapters/trust/planner.go`, `execution/controller/controller.go` (`bound`).
 - Do not touch: `execution/` and `trust/` (the source reads, it changes no rule there).
+
+# Session 2026-12-06 06:30 WAT · STM-01 (plan source)
+
+## Session summary
+- What changed (PR links): noema#1224, A956: the plan source refuses a grant whose correlation id is empty, as well as one that differs from the decision's.
+- Why: A956; before this a grant that left its correlation empty was trusted to agree.
+- Risks, and how they are contained: every grant the controller builds carries its correlation, so no valid grant is refused; a test pins the three empty cases.
+- Tests added (REQ, INV, US or EC IDs): REQ-STM-001, INV-03, INV-17: three cases in `TestTheDecisionsPinsMustBeTheGrantsAndTheOutcomeAnAllow`.
+- Regression cases added: the same cases.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: A917, migration 0058: the first evaluation's runnable capabilities and the continuation steps' inputs are written in the decision transaction (Trust's login) and read by Execution's login; the source recomputes from them. It is a stacked slice on this branch.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_plansource.go`.
+- Do not touch: the grant and plan contracts.

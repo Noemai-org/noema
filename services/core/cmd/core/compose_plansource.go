@@ -119,7 +119,7 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional}, nil
 }
 
-// holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty is not trusted to agree.
+// holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.
 func holdsPins(in planInputs, g controller.Grant) error {
 	switch {
 	case in.Outcome != "ALLOW":
@@ -130,8 +130,8 @@ func holdsPins(in planInputs, g controller.Grant) error {
 		return refusePlan("the grant's pack version is not the decision's pinned version")
 	case g.IntentHash == "" || g.IntentHash != in.IntentHash:
 		return refusePlan("the grant's intent hash is not the decision's")
-	case g.CorrelationID != "" && g.CorrelationID != in.CorrelationID:
-		return refusePlan("the grant's correlation is not the decision's")
+	case g.CorrelationID == "" || g.CorrelationID != in.CorrelationID:
+		return refusePlan("the grant's correlation is empty or is not the decision's")
 	case in.IntentID == "" || in.IntentVersion < 1 || in.IntentNode == "":
 		return refusePlan("the decision names no admitted intent at a version")
 	}
