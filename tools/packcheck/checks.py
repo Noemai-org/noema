@@ -85,11 +85,27 @@ def load_graphs(pack: dict, base: Path) -> tuple[dict[str, dict], list[Problem]]
     return graphs, problems
 
 
+def schema_major(pack: dict) -> int:
+    """The major of the pack's own schema_version (1 when it names none or is off its shape; the schema then refuses it)."""
+    m = re.match(r"^([0-9]+)\.", str(pack.get("schema_version", "")))
+    return int(m[1]) if m else 1
+
+
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
-    errs = validate.validator_for("pack", schemas, registry).iter_errors(pack)
+    name = "pack.v2" if schema_major(pack) >= 2 else "pack"
+    errs = validate.validator_for(name, schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+
+
+def check_units(pack: dict) -> list[Problem]:
+    """A946 (amends A905, A922; N18): a pack.v2 that has a Quantity slot declares `units[]`. There is no fallback for v2. A pack.v1 keeps the gate's transitional check and is not refused
+    (debt entry in status/UND-19-n18.md: it goes when the fin pack moves to pack.v2)."""
+    if schema_major(pack) < 2 or pack.get("units"):
+        return []
+    slots = [f"{n['node_id']}.{s['name']}" for n in pack.get("intent_nodes", []) for s in n.get("slots", []) if s.get("type") == "Quantity"]
+    return [("units", f"a pack.v2 has a Quantity slot ({', '.join(slots)}) and declares no units[]: the pack is the only source of what a unit is (A946)")] if slots else []
 
 
 def check_references(pack: dict) -> list[Problem]:
@@ -1308,7 +1324,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             pack = validate.load_strict(pack_path)
         except ValueError as exc:
             return [("schema", str(exc))]
-    problems = check_schema(pack)
+    problems = check_schema(pack) + check_units(pack)
     graphs, graph_problems = ({}, []) if graphs_override is not None else load_graphs(pack, pack_path.parent)
     if graphs_override is not None:
         graphs = graphs_override

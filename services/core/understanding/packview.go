@@ -19,9 +19,10 @@ var ErrPack = errors.New(prefix + "the pack data is not usable")
 var packSlotType = map[string]bool{"Resource": true, "Quantity": true, "Party": true, "TimeRef": true, "Reference": true}
 
 type packFile struct {
-	PackID      string `json:"pack_id"`
-	PackVersion string `json:"pack_version"`
-	IntentNodes []struct {
+	SchemaVersion string `json:"schema_version"`
+	PackID        string `json:"pack_id"`
+	PackVersion   string `json:"pack_version"`
+	IntentNodes   []struct {
 		NodeID      string          `json:"node_id"`
 		Pack        string          `json:"pack"`
 		PackVersion string          `json:"pack_version"`
@@ -42,6 +43,24 @@ type packView struct {
 	id, version string
 	nodes       map[string]Node
 	units       []Unit
+	// transitional is true only for a pack.v1 (or a pack that names no schema version) that declares no units: the one case that keeps the check of noema#1204 (A946).
+	transitional bool
+}
+
+// TransitionalUnits reports whether the view keeps the transitional unit check of noema#1204: true only for a pack.v1 that declares no units. A pack.v2 never does (A946).
+func (v *packView) TransitionalUnits() bool { return v.transitional }
+
+var schemaVersionRe = regexp.MustCompile(`^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,5})$`)
+
+// isV2 reads the pack's own schema_version: a major of 2 or more is a pack.v2 (or later), whose units come from `units[]` and from nowhere else (A946). An absent version is
+// a synthetic pack of the pre-v2 shape. A version off its shape is refused by NewPackView before this is asked.
+func isV2(schemaVersion string) bool {
+	if schemaVersion == "" {
+		return false
+	}
+	major, _, _ := strings.Cut(schemaVersion, ".")
+	n, err := strconv.Atoi(major)
+	return err == nil && n >= 2
 }
 
 // A Unit is one entry of a pack's `units[]` (pack.v2, N18, rulings A905 and A922): the code (an ISO-4217 code or a pack unit ID of the form <pack namespace>.unit.<name>), how many
@@ -145,11 +164,16 @@ func NewPackView(raw []byte) (PackView, error) {
 		}
 		defined[o.OutcomeID] = true
 	}
+	if f.SchemaVersion != "" && !schemaVersionRe.MatchString(f.SchemaVersion) {
+		return nil, packErr("the pack's schema version is off its shape")
+	}
 	units, err := readUnits(f.Units)
 	if err != nil {
 		return nil, err
 	}
 	v := &packView{id: f.PackID, version: f.PackVersion, nodes: map[string]Node{}, units: units}
+	v.transitional = len(units) == 0 && !isV2(f.SchemaVersion)
+	hasQuantity := false
 	for _, n := range f.IntentNodes {
 		if !packIDRe.MatchString(n.NodeID) {
 			return nil, packErr("an intent node id is missing or off its shape")
@@ -172,6 +196,9 @@ func NewPackView(raw []byte) (PackView, error) {
 				return nil, packErr("a slot has a type the gate does not know")
 			}
 			node.Slots[s.Name] = s.Type
+			if s.Type == "Quantity" {
+				hasQuantity = true
+			}
 		}
 		if len(n.SubjectSlot) > 0 { // present: null, a number or an unknown or non-Resource slot are all refused (the contract's member is a slot name, never null)
 			var name string
@@ -190,6 +217,9 @@ func NewPackView(raw []byte) (PackView, error) {
 			node.Outcomes[o] = true
 		}
 		v.nodes[n.NodeID] = node
+	}
+	if hasQuantity && len(units) == 0 && isV2(f.SchemaVersion) {
+		return nil, packErr("a pack.v2 has a Quantity slot and declares no units")
 	}
 	return v, nil
 }

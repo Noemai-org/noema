@@ -88,8 +88,9 @@ func slotValid(typ string, raw json.RawMessage, unitOK func(string) bool) bool {
 }
 
 // unitOK says whether a Quantity slot's unit is acceptable. A pack that declares `units[]` is the only source of what a unit is (N18, A905: currencies come from the pack only, so no list in
-// the contract and no pattern fallback). A pack that declares none keeps the transitional check of noema#1204 (a currency of the money contract or a pack unit ID), until the fin pack
-// carries units; that path is a point for the Architect in the PR.
+// the contract and no pattern fallback). A pack.v2 has no fallback at all (A946): it declares its units or it is refused when it is loaded, and a view that is not transitional and has no units
+// accepts no unit. The transitional check of noema#1204 (a currency of the money contract or a pack unit ID) stays for a pack.v1 that declares none, until the fin pack moves to pack.v2
+// (debt entry in status/UND-19-n18.md), and for a view that does not say (a test double).
 func (g *Gate) unitOK() func(string) bool {
 	if uv, ok := g.pack.(UnitView); ok {
 		if units := uv.Units(); len(units) > 0 {
@@ -99,6 +100,9 @@ func (g *Gate) unitOK() func(string) bool {
 			}
 			return func(unit string) bool { return declared[unit] }
 		}
+	}
+	if tv, ok := g.pack.(interface{ TransitionalUnits() bool }); ok && !tv.TransitionalUnits() {
+		return func(string) bool { return false }
 	}
 	return func(unit string) bool { return currencyUnit(unit) || packUnitRe.MatchString(unit) }
 }
