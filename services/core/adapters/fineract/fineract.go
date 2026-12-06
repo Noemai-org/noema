@@ -41,6 +41,9 @@ type Config struct {
 	FineractTenant string // the Fineract-Platform-TenantId header
 	Tenant         contracts.CommonV1TenantId
 	Write, Read    Credential
+	// ReadOnly is the runtime profile while Fineract is tier C (A885): there is no write credential, Apply sends nothing and answers REFUSED READ_ONLY.
+	// A read-only configuration that names a write credential is refused, so the two cannot be mixed up.
+	ReadOnly bool
 	Commands       map[string]Op // the pack's capability command IDs; none is written in this package
 	SavingsKind    string        // the resource kind of a subject_ref that is a savings account
 	ClientKind     string        // the resource kind of a subject_ref that is a client record
@@ -65,14 +68,20 @@ var commandRe = regexp.MustCompile(`\A[a-z][a-z0-9_.]{1,63}\z`)
 // New refuses an incomplete configuration, and any command or operation that would release a hold.
 func New(cfg Config) (*Connector, error) {
 	if cfg.BaseURL == "" || cfg.FineractTenant == "" || cfg.Tenant == "" || cfg.SavingsKind == "" || cfg.ClientKind == "" || cfg.Zone == nil || cfg.HTTP == nil || cfg.Clock == nil ||
-		cfg.Write.User == "" || cfg.Write.PasswordFile == "" || cfg.Read.User == "" || cfg.Read.PasswordFile == "" || cfg.DedupWindowSeconds < 0 || cfg.PaymentTypeID <= 0 {
+		cfg.Read.User == "" || cfg.Read.PasswordFile == "" || cfg.DedupWindowSeconds < 0 || cfg.PaymentTypeID <= 0 {
+		return nil, errors.New("fineract: the configuration is incomplete")
+	}
+	if cfg.ReadOnly != (cfg.Write == Credential{}) {
+		return nil, errors.New("fineract: a read-only configuration holds no write credential, and any other holds one (A885)")
+	}
+	if !cfg.ReadOnly && (cfg.Write.User == "" || cfg.Write.PasswordFile == "") {
 		return nil, errors.New("fineract: the configuration is incomplete")
 	}
 	base, err := url.Parse(cfg.BaseURL)
 	if err != nil || (base.Scheme != "https" && base.Scheme != "http") || base.Host == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
 		return nil, errors.New("fineract: the base address is not an http address of one host (A887)")
 	}
-	if cfg.Write.User == cfg.Read.User {
+	if !cfg.ReadOnly && cfg.Write.User == cfg.Read.User {
 		return nil, errors.New("fineract: the read and write credentials must differ (INV-38)")
 	}
 	if len(cfg.Commands) == 0 {
@@ -141,8 +150,9 @@ func (c *Connector) Describe() contracts.ActionConnectorV1DescribeResponse {
 		Finality:      []contracts.ActionConnectorV1DescribeResponseFinalityItem{{State: "POSTED", Finality: "UNKNOWN"}},
 		TimeSemantics: contracts.ActionConnectorV1DescribeResponseTimeSemantics{Zone: c.cfg.Zone.String(), Clock: "SYNTHETIC"}}
 	for _, name := range sortedCommands(c.cfg.Commands) {
-		// A deposit, a hold, an undo and a client update are each one Fineract command, processed in one database transaction; the qualification kit, not this claim, decides.
-		d.Commands = append(d.Commands, contracts.ActionConnectorV1DescribeResponseCommandsItem{Command: name, Atomic: true, DedupScope: "PER_TENANT", DedupWindowSeconds: c.cfg.DedupWindowSeconds, PerOriginalRule: "NONE"})
+		// Only what the live run showed (run 47583361788, SR on #1209): atomic apply was not observed (no control fails a command part way), a key is scoped by action and entity and a
+		// different payload under a used key is not refused, so no dedup scope is claimed; the window is the deployment's declared one, 0 when none is declared.
+		d.Commands = append(d.Commands, contracts.ActionConnectorV1DescribeResponseCommandsItem{Command: name, Atomic: false, DedupScope: "NONE", DedupWindowSeconds: c.cfg.DedupWindowSeconds, PerOriginalRule: "NONE"})
 	}
 	return d
 }

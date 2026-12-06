@@ -100,7 +100,7 @@ func TestTheCommittedMappingIsExactlyWhatTheAdapterSends(t *testing.T) {
 	apply(t, c, request(cmdDeposit, key1, version(t, c, account), money()))
 	apply(t, c, request(cmdHold, key2, version(t, c, account), money()))
 	apply(t, c, request(cmdContact, key1, version(t, c, "x.contact:5"), map[string]any{"subject_ref": "x.contact:5", "mobile_no": "+2348000000001"}))
-	apply(t, c, request(cmdUndo, key2, version(t, c, account), map[string]any{"subject_ref": account, "transaction_id": 101}))
+	apply(t, c, request(cmdUndo, contracts.CommonV1IdempotencyKeyId("idk_v1_"+strings.Repeat("ab", 32)), version(t, c, account), map[string]any{"subject_ref": account, "transaction_id": 101}))
 	for _, p := range f.paths {
 		method, rest, _ := strings.Cut(p, " ")
 		path, query, _ := strings.Cut(strings.TrimPrefix(rest, "/api"), "?")

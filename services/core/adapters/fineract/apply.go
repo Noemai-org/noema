@@ -121,6 +121,9 @@ const holdReason = "governed hold"
 
 // Apply is one governed write: check, look for the key's own effect, compare the version, write once, and report only what the answer proves.
 func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	if c.cfg.ReadOnly {
+		return refused("READ_ONLY") // A885: nothing is sent and there is no write credential to send it with
+	}
 	p, code := c.check(req)
 	if code != "" {
 		return refused(code)
