@@ -22,7 +22,7 @@ Two deployables, split at the model boundary. The **Go core** (`services/core`) 
 | `benchmark/` | Case generator, runner, scoring, hostility proxy, evil provider, qualification records and suites. Held-out material is never here | [`benchmark/README.md`](benchmark/README.md) |
 | `synthetic/` | Synthetic enterprise pieces: `mock_case`, `standin`, `toolfacade`, `webhook_relay`, `proposer_swap` and the AT run records | each folder's README |
 | `deploy/compose/` | Docker Compose, six networks, the connection matrix, local secrets and TLS scripts | [`deploy/compose/README.md`](deploy/compose/README.md) |
-| `deploy/vellum/` | Vellum Bank on a pinned, unmodified Apache Fineract (`vellum` profile only) | [`deploy/vellum/README.md`](deploy/vellum/README.md) |
+| `deploy/vellum/` | Vellum Bank on a pinned, unmodified Apache Fineract: the pin and its verifier are built; the compose profile is not | [`deploy/vellum/README.md`](deploy/vellum/README.md) |
 | `tools/` | CI checks, architecture lint, codegen, packcheck, contract validation, vendored-copy tools | [`tools/ci/README.md`](tools/ci/README.md), [`tools/vendor/README.md`](tools/vendor/README.md), [`tools/packcheck/README.md`](tools/packcheck/README.md) |
 | `status/` | Task status and the cross-session message log, one file per task | [`status/README.md`](status/README.md) |
 | `docs/` | As-built notes (architecture, audits, templates) | [`docs/README.md`](docs/README.md) |
@@ -42,7 +42,7 @@ make net-matrix     # proves the network connection matrix
 make down
 ```
 
-Benchmark targets are prefixed `bench-` (`make bench-test`, `make bench-reproduce`, `make bench`, and the named suites `bench-us`, `bench-chaos`, `bench-evil`, `bench-full`). Without an environment, `make bench` reports "not run: no access" and exits 3; nothing is faked and nothing is scored. Read the `Makefile` for the full list and the compose README for profiles (`dev`, `ci`, `bench`, `demo`, `vellum`).
+Benchmark targets are prefixed `bench-` (`make bench-test`, `make bench-reproduce`, `make bench`, and the named suites `bench-us`, `bench-chaos`, `bench-evil`, `bench-full`). Without an environment, `make bench` reports "not run: no access" and exits 3; nothing is faked and nothing is scored. Read the `Makefile` for the full list and the compose README for profiles (`dev`, `ci`, `bench`, `demo`).
 
 Configuration: `.env.example` lists names only. Local secrets are file-mounted from a git-ignored path and are never committed.
 
