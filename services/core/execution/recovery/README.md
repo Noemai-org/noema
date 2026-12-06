@@ -24,6 +24,8 @@ When a write is uncertain or failed, the system must not simply try again. This 
 
 ## What is not done
 
+- **Composed after G1 (A970, 6 Dec 2026):** no production caller of `execution/recovery` is expected before G1; it is composed afterwards. `/readyz` names a `recovery` gap for the orchestrator's recovery slice (`cmd/core/compose_surfaces.go`) while no recovery setting is given; that line is about `orchestrator/recovery`, not this package, and no `/readyz` line names `execution/recovery` itself (grep of non-test code in `cmd/core`).
+
 - No importer in `services/core` (grep): the recovery decision path in production is `orchestrator/recovery` and the ledger's database guard. The Temporal recovery workflow that calls `Handle` and compensation (RCV-04, Backlog) are not here.
 - The earlier README says enforcement inside Spend was open for a ruling; the ledger now enforces the budget in the database (migration 0023, see `execution/ledger`). The Go gate here is therefore not the enforcement point.
 - tasks.csv: RCV-01 Done; RCV-02 In progress (blocked true); RCV-03, RCV-04 Backlog; RCV-05 Unassessed.

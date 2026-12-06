@@ -20,6 +20,8 @@ The circuit-breaker policy and the dispatch budget are numbers that must come fr
 
 ## What is not done
 
+- **Composed after G1 (A970, 6 Dec 2026):** no production caller of `execution/limits` is expected before G1; it is composed afterwards. No `/readyz` line names it today (grep of non-test code in `cmd/core`), so its absence is not yet visible there.
+
 - No importer in `services/core` (grep): nothing loads the pack's limits at start. The budget gate in `execution/recovery` and the breaker take their numbers from their callers.
 - Ceilings: `Load` accepts `min_samples` and `max_dispatches` up to 2147483647. The earlier README states the POC pack ceilings are `max_dispatches` at most 2 and `min_samples` at most 20 per the Founders' instruction of 8 Nov 2026, to be committed as a decision record, and that pack review must enforce them. No check for these ceilings was found in `tools/`, `packs/` or `contracts/` by grep.
 

@@ -33,6 +33,8 @@ Execution is the part of the core that carries out exactly what one Decision Gra
 
 ## What is not done
 
+- **Composed after G1 (A970, 6 Dec 2026):** `execution/recovery` and `execution/limits` have no production caller and none is expected before G1; they are composed afterwards (A970). `/readyz` names "execution: verifier not built" for the write path's verifier, and a `recovery` gap for the orchestrator's recovery slice; no `/readyz` line names `execution/limits`. Details: [recovery](recovery/README.md), [limits](limits/README.md).
+
 - Not wired from non-test code (grep over `services/core`): `execution/recovery` and `execution/limits` have no importer; `execution/breaker` is imported only by `limits`. The recovery and limits behaviour is therefore proven by tests but not yet on the production path.
 - tasks.csv rows still open: EXE-05, EXE-07, EXE-08, EXE-09, CAP-01, RCV-02, PLN-01, TST-05 are In progress; EXE-06, EXE-10, CAP-02, CAP-03, PLN-02, PLN-03, RCV-03, RCV-04 are Backlog; EXE-11 to EXE-17 are Unassessed.
 - The earlier README said the Postgres ledger and the case adapter were not built and that `planner/`, `registry/` and `recovery/` were empty; all of that is stale and was removed.

@@ -25,6 +25,8 @@ This is the heart of Outcome. `Verify` takes a verification request, waits out t
 
 ## What is not done
 
+- **Composed after G1 (A970, 6 Dec 2026):** no production caller of `verifier.New` is expected before G1; Outcome's verifier is composed afterwards. `/readyz` names the gap today as "execution: verifier not built" (`cmd/core/execution_side.go`, `WritePorts`). A README that says "no non-test caller" describes that state; it is not a defect.
+
 - No non-test caller constructs a `Verifier` (grep). tasks.csv says OUT-01 and OUT-02 are Done; RCV-05 (recovery on authoritative absence, INV-37) is Unassessed.
 - Pending outcomes and watches beyond the stored watch row belong to `watch` (empty).
 

@@ -29,6 +29,8 @@ Outcome independently decides whether an action achieved what it claimed. After 
 
 ## What is not done
 
+- **Composed after G1 (A970, 6 Dec 2026):** `verifier.New` has no production caller and none is expected before G1; Outcome's verifier is composed afterwards (A970). `/readyz` names the gap as "execution: verifier not built" (`cmd/core/execution_side.go`). Details: [outcome/verifier](verifier/README.md).
+
 - `watch` and `callbacks` are empty boundary packages (`doc.go` only). Durable outcome watches (OUT-03) and signed `outcome.updated` callbacks (OUT-05) are Backlog in tasks.csv.
 - `verifier.New` has no non-test caller in `services/core` (grep): `cmd/core` imports the verifier types and the request builder, but no production construction of a `Verifier` was found, and `receiptsig.Checker` is imported only by `adapters/outcome_e2e`. How verification runs in production is therefore not shown by the code read here.
 - Not built per the earlier README: the reader of Execution's public keys from the `signing_key` table (W4; `receiptsig.PublicKeys` is the interface), Outcome's own Ed25519 signer, and the inbound event inbox (OUT-04).
