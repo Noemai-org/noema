@@ -24,6 +24,20 @@ class Committed(unittest.TestCase):
     def test_the_committed_files_pass(self) -> None:
         self.assertEqual(vellum.problems(self.config), [])
 
+    def test_every_target_binds_its_truth_listener_through_the_anchor_and_names_no_address(self) -> None:
+        for name in ("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"):
+            env = self.config["services"][name]["environment"]
+            key = name.replace("-", "_").upper()
+            self.assertEqual(env.get(key + "_BENCH_BIND_VIA"), "vellum-anchor", name)
+            self.assertNotIn(key + "_BENCH_ADDR", env, name)
+        self.assertEqual(self.config["services"]["vellum-anchor"]["networks"], ["bench_net"])
+
+    def test_the_records_read_and_write_tokens_are_separate_volumes(self) -> None:
+        mounts = " ".join(self.config["services"]["mock-record"]["volumes"])
+        self.assertIn("mock_record_read_credential:", mounts)
+        self.assertIn("mock_record_write_credential:", mounts)
+        self.assertNotIn("mock_record_runtime_credential", mounts)
+
     def test_the_main_compose_file_includes_both(self) -> None:
         main = (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("services/vellum-bank.yml", main)
@@ -49,6 +63,13 @@ class Bites(unittest.TestCase):
             "a target without its database": lambda c: c["services"].pop("mock-ledger-db"),
             # vellum-profile run 47578259845: mock_ledger and mock_customer stop at start without their one tenant id
             "the ledger has no tenant": lambda c: svc(c, "mock-ledger")["environment"].pop("MOCK_LEDGER_TENANT_ID", None),
+            # A934: the truth listener binds on the bench network only, through an address that exists on bench_net alone
+            "a truth listener on every address": lambda c: svc(c, "mock-ledger")["environment"].update({"MOCK_LEDGER_BENCH_ADDR": ":8097"}),
+            "a truth listener with no bench anchor": lambda c: svc(c, "mock-switch")["environment"].pop("MOCK_SWITCH_BENCH_BIND_VIA", None),
+            "the anchor is also on the runtime network": lambda c: svc(c, "vellum-anchor").update({"networks": ["bench_net", "tushe_net"]}),
+            "the anchor is gone": lambda c: c["services"].pop("vellum-anchor"),
+            # A933: the record's read and write tokens are two volumes, so a reader cannot be handed the writer's
+            "the record's read and write tokens in one volume": lambda c: svc(c, "mock-record")["volumes"].append("mock_record_runtime_credential:/run/creds/runtime:ro"),
         }
         for what, change in cases.items():
             config = copy.deepcopy(base)
