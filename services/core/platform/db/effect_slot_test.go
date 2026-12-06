@@ -98,9 +98,13 @@ func (w *slotWorld) spendAndReserve(t testing.TB, pool *pgxpool.Pool, spend bool
 	return r, tx.Commit(ctx(t))
 }
 
+// advance is advanceBy as the slot's holding grant (A944: only the grant that holds the slot advances it); the grant is read through the admin login as the holder knows its own.
 func (w *slotWorld) advance(pool *pgxpool.Pool, t testing.TB, slot string, epoch int, to string) error {
-	_, err := pool.Exec(ctx(t), `SELECT effect_slot_advance($1, $2, $3)`, slot, epoch, to)
-	return err
+	var grant string
+	if err := w.admin.QueryRow(ctx(t), `SELECT last_grant_id FROM effect_slot WHERE slot_key = $1 AND slot_epoch = $2`, slot, epoch).Scan(&grant); err != nil {
+		return err
+	}
+	return w.advanceBy(pool, t, slot, epoch, to, grant)
 }
 
 // advanceBy is the advance a holder makes (A944): the holding grant is named, and only it moves the slot.
@@ -259,7 +263,7 @@ func TestEffectSlotStateGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCode(t, w.advance(w.execA, t, "slot_1", 1, "APPLIED"), "23", "RESERVED to APPLIED skips DISPATCHED")
-	for _, to := range []string{"DISPATCHED", "UNKNOWN", "APPLIED"} {
+	for _, to := range []string{"DISPATCHED", "APPLIED"} {
 		if err := w.advance(w.execA, t, "slot_1", 1, to); err != nil {
 			t.Fatalf("advance to %s: %v", to, err)
 		}
@@ -574,8 +578,8 @@ func TestEffectSlotKeyUsesTheConnectorContractCharacterSet(t *testing.T) {
 			t.Fatalf("a slot key the connector contract allows (%q) is refused: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"has space", "slash/key", "quote'key", "new\nline", "tilde~key", "é"} {
-		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", "grt_bad", "dec_1")
+	for i, bad := range []string{"has space", "slash/key", "quote'key", "new\nline", "tilde~key", "é"} {
+		_, err := w.reserve(t, w.execA, bad, revCap, "lk_bad", fmt.Sprintf("grt_bad_%d", i), "dec_1") // one grant per key: a grant names the key it was issued for (A944)
 		wantCode(t, err, "23514", "a slot key outside the connector contract's character set: "+bad)
 	}
 }

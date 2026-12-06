@@ -16,6 +16,11 @@
 -- grant, a decision or a finding of another slot or another epoch releases nothing. Only the spend transaction of that grant may release. VERIFY_BY_KEY is an internal typed result of the reservation, not
 -- a contract error code. A spend made inside a savepoint is refused (fail closed).
 --
+-- Ruling A944 (the Architect, 6 Dec 2026, amends A921): (1) a release also compares the releasing grant's `slot_epoch` (decision-grant.v2, read from the stored grant document, like `slot_key`) with the
+-- slot's epoch; a grant with no `slot_epoch` releases nothing (fail closed). (2) A reservation needs the grant's `slot_key` to equal the slot key; a grant with no slot key reserves nothing (Codex on
+-- noema#1181). (3) `effect_slot_advance` allows only RESERVED to DISPATCHED, and DISPATCHED to APPLIED or UNKNOWN, and only for the holding grant (the slot's last grant); any other arrow, and any other
+-- grant, is refused. RELEASED stays the release function's alone.
+--
 -- How it is written. The table has no direct write path. `effect_slot_reserve`, `effect_slot_advance` and `effect_slot_release` are the writers (SECURITY DEFINER, EXECUTE for `execution_rw`
 -- alone; the tenant comes from the calling login with power `execution`, never from an argument, INV-12); `effect_slot_record_finding` is the Outcome login's alone (power `outcome`). The reservation is `INSERT ... ON CONFLICT ON CONSTRAINT DO
 -- NOTHING` and then a read of the holder, so two concurrent holders cannot both win; the function is meant to run inside the spend transaction (E8), where the reservation and the Record
@@ -167,14 +172,19 @@ DECLARE
   v_epoch integer;
   v_inserted bigint;
   v_try integer := 0;
+  v_grant_slot text;
 BEGIN
   -- A slot is reserved only in the spend transaction of a grant (A888, INV-03, INV-37): the decision is a recorded ALLOW decision of this tenant, the grant is that decision's, and the grant_spend row
   -- is this transaction's own (its xmin; a spend inside a savepoint is refused: fail closed). Made-up ids write nothing, so they cannot take a slot from its legitimate holder.
   IF NOT EXISTS (SELECT 1 FROM public.decision_record d WHERE d.tenant_id = v_tenant AND d.decision_id = p_decision_id AND d.outcome = 'ALLOW') THEN
     RAISE EXCEPTION 'effect_slot: a reservation needs a recorded ALLOW decision of this tenant' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.decision_grant g WHERE g.tenant_id = v_tenant AND g.grant_id = p_grant_id AND g.decision_id = p_decision_id) THEN
+  SELECT g.json ->> 'slot_key' INTO v_grant_slot FROM public.decision_grant g WHERE g.tenant_id = v_tenant AND g.grant_id = p_grant_id AND g.decision_id = p_decision_id;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'effect_slot: a reservation needs a grant of that decision' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF v_grant_slot IS DISTINCT FROM p_slot_key THEN
+    RAISE EXCEPTION 'effect_slot: a reservation needs a grant whose slot key is this slot''s' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.grant_spend gs WHERE gs.tenant_id = v_tenant AND gs.grant_id = p_grant_id AND gs.xmin = pg_catalog.pg_current_xact_id()::text::xid) THEN
     RAISE EXCEPTION 'effect_slot: a reservation happens only in the transaction that spends the grant' USING ERRCODE = 'integrity_constraint_violation';
@@ -220,15 +230,25 @@ BEGIN
   END LOOP;
 END $$;
 
--- Advance along an arrow. RELEASED is reached only through effect_slot_release (the trigger and the release-evidence CHECK refuse it here).
-CREATE FUNCTION effect_slot_advance(p_slot_key text, p_slot_epoch integer, p_to text) RETURNS void
+-- Advance along an arrow (A944): RESERVED to DISPATCHED, and DISPATCHED to APPLIED or UNKNOWN, by the holding grant only (the slot's last grant). RELEASED is reached only through effect_slot_release,
+-- and a slot in UNKNOWN leaves it only by a release on an Outcome finding (the table's own arrows are wider, for a later verdict path that has no writer yet).
+CREATE FUNCTION effect_slot_advance(p_slot_key text, p_slot_epoch integer, p_to text, p_grant_id text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
-DECLARE v_tenant text := public.effect_slot_login_tenant();
+DECLARE
+  v_tenant text := public.effect_slot_login_tenant();
+  v_row public.effect_slot%ROWTYPE;
 BEGIN
-  UPDATE public.effect_slot s SET state = p_to, updated_at = now() WHERE s.tenant_id = v_tenant AND s.slot_key = p_slot_key AND s.slot_epoch = p_slot_epoch;
+  SELECT * INTO v_row FROM public.effect_slot s WHERE s.tenant_id = v_tenant AND s.slot_key = p_slot_key AND s.slot_epoch = p_slot_epoch FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'effect_slot: no such slot' USING ERRCODE = 'no_data_found';
   END IF;
+  IF p_grant_id IS DISTINCT FROM v_row.last_grant_id THEN
+    RAISE EXCEPTION 'effect_slot: only the grant that holds the slot advances it' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NOT ((v_row.state, p_to) IN (('RESERVED', 'DISPATCHED'), ('DISPATCHED', 'APPLIED'), ('DISPATCHED', 'UNKNOWN'))) THEN
+    RAISE EXCEPTION 'effect_slot: % to % is not an advance a holder may make', v_row.state, p_to USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  UPDATE public.effect_slot s SET state = p_to, updated_at = now() WHERE s.tenant_id = v_tenant AND s.slot_key = p_slot_key AND s.slot_epoch = p_slot_epoch;
 END $$;
 
 -- Record an Outcome finding: the connector's find_effect answer ABSENT_AUTHORITATIVE for a slot, its `as_of` and the connector's read reference. Called by the tenant's Outcome login only. Refused for a
@@ -255,7 +275,7 @@ END $$;
 -- Release (A888): only inside the spend transaction of a NEW grant. The caller has just spent `p_grant_id` in this very transaction (the grant_spend row is this transaction's own, which the
 -- function checks by the row's xmin, so a spend inside a savepoint is refused: fail closed), and passes the decision that grant was issued on and the Outcome finding of the absence. A release needs:
 -- the slot DISPATCHED or UNKNOWN (never RESERVED, APPLIED or RELEASED, so a repeat release is refused and the first one's evidence stays); a recorded ALLOW decision of this tenant that is not the
--- holder's own and that cites the finding (`evidence_finding_ref`, A921); a grant of that decision, with this slot's `slot_key`, that is not the slot's last grant; a finding of this slot, from after its last transition; and a decision recorded after that finding was. The instant of
+-- holder's own and that cites the finding (`evidence_finding_ref`, A921); a grant of that decision, with this slot's `slot_key` and `slot_epoch` (A944), that is not the slot's last grant; a finding of this slot, from after its last transition; and a decision recorded after that finding was. The instant of
 -- the absence is the finding's, never an argument. The next reserve then takes epoch + 1.
 CREATE FUNCTION effect_slot_release(p_slot_key text, p_slot_epoch integer, p_grant_id text, p_decision_id text, p_finding_id text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -267,6 +287,7 @@ DECLARE
   v_find public.effect_slot_finding%ROWTYPE;
   v_grant_decision text;
   v_grant_slot text;
+  v_grant_epoch text;
   v_decision_finding text;
 BEGIN
   SELECT * INTO v_row FROM public.effect_slot s WHERE s.tenant_id = v_tenant AND s.slot_key = p_slot_key AND s.slot_epoch = p_slot_epoch FOR UPDATE;
@@ -283,12 +304,15 @@ BEGIN
   IF p_decision_id = v_row.holder_decision_id THEN
     RAISE EXCEPTION 'effect_slot: a release needs a new Trust decision, not the holder''s own' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  SELECT g.decision_id, g.json ->> 'slot_key' INTO v_grant_decision, v_grant_slot FROM public.decision_grant g WHERE g.tenant_id = v_tenant AND g.grant_id = p_grant_id;
+  SELECT g.decision_id, g.json ->> 'slot_key', g.json ->> 'slot_epoch' INTO v_grant_decision, v_grant_slot, v_grant_epoch FROM public.decision_grant g WHERE g.tenant_id = v_tenant AND g.grant_id = p_grant_id;
   IF v_grant_decision IS DISTINCT FROM p_decision_id OR p_grant_id = v_row.last_grant_id THEN
     RAISE EXCEPTION 'effect_slot: a release needs a new grant of the new decision' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF v_grant_slot IS DISTINCT FROM p_slot_key THEN
     RAISE EXCEPTION 'effect_slot: a release needs a grant whose slot key is this slot''s' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF v_grant_epoch IS DISTINCT FROM p_slot_epoch::text THEN
+    RAISE EXCEPTION 'effect_slot: a release needs a grant whose slot epoch is this slot''s' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   IF v_decision_finding IS DISTINCT FROM p_finding_id THEN
     RAISE EXCEPTION 'effect_slot: a release needs a decision that cites the finding stored with the release' USING ERRCODE = 'integrity_constraint_violation';
@@ -308,10 +332,10 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION effect_slot_reserve(text, text, text, text, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION effect_slot_advance(text, integer, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION effect_slot_advance(text, integer, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION effect_slot_record_finding(text, text, integer, timestamptz, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION effect_slot_release(text, integer, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION effect_slot_reserve(text, text, text, text, text) TO execution_rw;
-GRANT EXECUTE ON FUNCTION effect_slot_advance(text, integer, text) TO execution_rw;
+GRANT EXECUTE ON FUNCTION effect_slot_advance(text, integer, text, text) TO execution_rw;
 GRANT EXECUTE ON FUNCTION effect_slot_record_finding(text, text, integer, timestamptz, text) TO outcome_rw;
 GRANT EXECUTE ON FUNCTION effect_slot_release(text, integer, text, text, text) TO execution_rw;

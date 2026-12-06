@@ -88,3 +88,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: slice 2 (stacked on #1163) binds `slot_key` and `evidence_finding_ref` to the spend transaction's inputs and appends the EFFECT_SLOT_* events.
 - Do not touch: the slot key (A851); 0049's release rules without a ruling.
+
+
+# Session 2026-12-06 06:00 UTC · EXE-14 (ruling A944: the release compares the grant's epoch, the reserve its key, the advance is by the holding grant)
+
+## Session summary
+- What changed (PR link: noema#1181): migration 0049, edited in place because unmerged. (1) `effect_slot_release` also compares the releasing grant's `slot_epoch` (read from the stored grant document, like `slot_key`) with the slot's epoch; a grant with no `slot_epoch` releases nothing. (2) `effect_slot_reserve` requires the grant's `slot_key` to equal the slot key, for a new slot and for a retry alike; a grant with no slot key reserves nothing (Codex thread 4814123297). (3) `effect_slot_advance(slot, epoch, to, grant)` allows only RESERVED to DISPATCHED and DISPATCHED to APPLIED or UNKNOWN, and only for the slot's holding grant (its last grant).
+- Why: A944 (amends A921); Codex on #1181; SR lists the savepoint test and the epoch-through-the-finding test as missing.
+- Risks, and how they are contained: P0 path (execution, migrations); SR reads the schema. The signature of `effect_slot_advance` changes (a fourth argument); no caller exists outside the tests. UNKNOWN to APPLIED is no longer an advance a holder can make: the table's own arrows still allow it, for a later verdict path that has no writer yet (point for the Architect). The grant members are read from the stored JSON, so a grant document that names them differently is refused (fail closed).
+- Tests added (REQ-EXE-009, INV-37, AGENT-08): `TestEffectSlotReleaseNeedsTheReleasingGrantsSlotEpochToEqualTheSlotsEpoch`, `TestEffectSlotReserveNeedsTheGrantsSlotKeyToEqualTheSlotKey`, `TestEffectSlotAdvanceIsByTheHoldingGrantAndAlongTheThreeArrowsOnly` (red at the red head), and `TestEffectSlotReleaseMatchesTheSlotsEpochThroughTheFinding` (a regression guard: the finding already binds the epoch). Named for SR: the savepoint test is `TestEffectSlotASpendInsideASavepointIsRefused` and the epoch-through-the-finding test is `TestEffectSlotReleaseMatchesTheSlotsEpochThroughTheFinding`, both in `services/core/platform/db/effect_slot_test.go`. Existing tests now give each grant the slot key (and, for a release, the epoch) it names, and `TestEffectSlotStateGraph` no longer advances UNKNOWN to APPLIED.
+- Regression cases added: the same, committed red first (5b4ea843).
+- Debt entries: none. Conflicts raised: none. The A942-A977 rulings record is not yet in docs main (ordered by the user's message of 6 Dec).
+
+## Pre-work for the next agent
+- Exact next step: slice 2 (spend wiring) reads `slot_key` and `slot_epoch` from decision-grant.v2.
+- Do not touch: the slot key (A851); 0049's release and reserve rules without a ruling.
