@@ -249,6 +249,7 @@ func TestFindEffectIsNotYetKnownWhileAWriteWithThatKeyIsInFlight(t *testing.T) {
 func TestAReadStateNeverMixesTwoMoments(t *testing.T) {
 	st := newStore(t)
 	ctx := context.Background()
+	st.hookBetweenReads = func() { time.Sleep(15 * time.Millisecond) } // set before any reader starts: the field is not synchronised
 	stop := make(chan struct{})
 	var bad atomic.Int64
 	var wg sync.WaitGroup
@@ -273,7 +274,6 @@ func TestAReadStateNeverMixesTwoMoments(t *testing.T) {
 			}
 		}()
 	}
-	st.hookBetweenReads = func() { time.Sleep(15 * time.Millisecond) }
 	time.Sleep(50 * time.Millisecond)
 	if r, err := st.Apply(ctx, probe(1, "v1")); err != nil || r.Result != "APPLIED" {
 		t.Fatalf("%+v %v", r, err)
