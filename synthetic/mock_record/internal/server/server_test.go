@@ -36,7 +36,8 @@ func newServer(t *testing.T) (*httptest.Server, *httptest.Server) {
 	if err := st.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	a, b := httptest.NewServer(New(st, readCred, writeCred)), httptest.NewServer(NewTruth(st, benchCred))
+	f := NewFaults(st)
+	a, b := httptest.NewServer(New(st, readCred, writeCred, f)), httptest.NewServer(NewTruth(st, benchCred, f))
 	t.Cleanup(a.Close)
 	t.Cleanup(b.Close)
 	return a, b
