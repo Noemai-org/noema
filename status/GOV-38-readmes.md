@@ -1,6 +1,6 @@
-# Status · GOV-36 · folder README reconciliation (Repo Steward)
+# Status · GOV-38 · folder README reconciliation (Repo Steward)
 
-Updated 2026-12-06. Not a plan task: no row exists for README work, so this file and the pull requests carry it (see "Open questions"). Owner: Repo Steward.
+Updated 2026-12-06. Task GOV-38 (A968, plan v1.41, docs#296; before that ruling the work was filed under GOV-36, which is the Tushe delta, so the commits and branch names still say GOV-36 and are not rewritten). This file was `status/GOV-36-readmes.md` and was renamed by A968. Owner: Repo Steward.
 
 ## Session 2026-12-06 (Repo Steward)
 - **What changed:** a `README.md` in every code or container folder of `noema`, in nine parts, each a separate pull request by area. About 330 files: roughly 160 new and 170 reconciled. Each follows one layout: what the folder is for, task and requirement IDs, what is done, what is not done, blockers and constraints, what it needs, what it works with (relative links), how to run its tests, and its sources and gaps.
