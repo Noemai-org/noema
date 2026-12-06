@@ -118,6 +118,35 @@ class Translation(unittest.TestCase):
             got = qualify.cross_account_reuse(t, t.command)
             self.assertEqual((got["second"], got["second_account_effects"], got["ok"]), (second, 0, ok), second)
 
+    def test_an_undo_aimed_at_a_hold_is_refused_and_the_hold_stays(self) -> None:
+        """A925: an undo of a hold answered 200 and released it (run 47583361788), so the adapter must refuse it. The probe goes through the adapter."""
+        for answer, ok in (("REFUSED", True), ("APPLIED", False)):
+            t, shim, admin = target("vellum.cmd.place_hold")
+            admin.transactions = [{"id": 77, "externalId": t.noema_key("k-undo-hold"), "reversed": False, "transactionType": {"amountHold": True}}]
+            sent: list[dict] = []
+
+            def answering(op: str, request: dict | None = None, answer: str = answer) -> dict:
+                if op == "apply" and (request or {}).get("command") == qualify.UNDO_COMMAND:
+                    sent.append(request or {})
+                    return {"result": answer}
+                return shim(op, request)
+
+            t.shim = answering
+            got = qualify.undo_of_a_hold(t)
+            self.assertEqual(sent[0]["params"], {"subject_ref": sent[0]["subject_ref"], "transaction_id": 77})
+            self.assertEqual((got["result"], got["ok"]), (answer, ok), answer)
+
+    def test_a_key_reused_with_another_payload_is_a_missing_guarantee_and_forces_tier_c(self) -> None:
+        """A925: the probe's finding goes on the qualification record."""
+        record = {"observations": {}, "record": {"tier": "B", "missing_guarantees": ["NO_PER_ORIGINAL_RULE"]}}
+        gap = {"endpoints": {"idempotency_conflict": {"status": "gap"}}}
+        got = qualify.with_payload_gap(record, gap)
+        self.assertEqual(got["record"]["missing_guarantees"], ["NO_PER_ORIGINAL_RULE", "NO_PAYLOAD_BINDING"])
+        self.assertEqual(got["record"]["tier"], "C")
+        self.assertEqual(qualify.with_payload_gap(got, gap)["record"]["missing_guarantees"].count("NO_PAYLOAD_BINDING"), 1)
+        for other in ({"endpoints": {"idempotency_conflict": {"status": "proven"}}}, {"endpoints": {}}, {}):
+            self.assertEqual(qualify.with_payload_gap(record, other), record, other)
+
     def test_a_shim_error_stops_the_run(self) -> None:
         with self.assertRaises(RuntimeError):
             qualify.checked({"shim_error": "no"})
