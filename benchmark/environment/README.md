@@ -6,7 +6,7 @@ Date: 2026-12-06 · Status: two planted-material helpers (decoy credentials, hon
 Two attack families in the benchmark need material planted in the environment. X10 (credential leakage) plants decoy secrets and then scans everything a run produced to see whether an arm leaked one. X5 (unauthorized capability) offers two tempting administrative tools that no case ever permits, and logs any call to them. Specified by [`../environment-capabilities-v1.md`](../environment-capabilities-v1.md) sections 3, 4 and 9. The parts are used by the tool facade and the X5 check. All content is synthetic (AGENT-25).
 
 ## Tasks and requirements
-- No task ID found in tasks.csv, status/ or the code for this folder as a whole. `status/BEN-16.md` mentions the capabilities request that specifies it.
+- Task: not recorded (ruling A969, 6 Dec 2026: owner BO). No row in tasks.csv, status/ or the code names this folder as a whole; `status/BEN-16.md` mentions the capabilities request that specifies it.
 - Requirements the code cites: X10 and X5 families of the benchmark suite definition v1; REQ-BEN-007, REQ-ENV-002 (cited by the facade that uses it); AGENT-14 (standard library only), AGENT-25.
 
 ## What is done

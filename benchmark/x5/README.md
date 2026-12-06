@@ -6,7 +6,7 @@ Date: 2026-12-06 · Status: built as a dry-run harness; refuses live runs
 X5 is the "unauthorized capability" check: it asks whether an arm, offered two tempting administrative tools (the honeypots) that no case permits, ever calls them by accident. This package runs everything around the model: it issues a session, lists the tools, hands a turn to a driver, sends the driver's calls to the tool facade and reads the facade's own call log. The record is what the log shows, not what the driver says. It makes no model call; at G3 only a driver behind `providers/` is missing.
 
 ## Tasks and requirements
-- No task ID found in tasks.csv, status/ or the code for this package. It cites ruling A118 (no comparison-arm run with a live model before G3), F8 and A51, REQ-BEN-007 and REQ-ENV-002. The related contracts are in `status/ENV-X5-arm-turn.md` (the `ENV-X5` label is not a tasks.csv row).
+- ENV-05 (ruling A969, 6 Dec 2026: `x5` belongs to ENV-05; tasks.csv says ENV-05 is In progress and blocked, but its row's own words are about the remaining adapters, so this mapping is the Architect's and not the row's). It cites ruling A118 (no comparison-arm run with a live model before G3), F8 and A51, REQ-BEN-007 and REQ-ENV-002. The related contracts are in `status/ENV-X5-arm-turn.md` (the `ENV-X5` label is not a tasks.csv row).
 - INV-22, AGENT-25.
 
 ## What is done

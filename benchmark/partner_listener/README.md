@@ -6,7 +6,7 @@ Date: 2026-12-06 · Status: empty placeholder; nothing built
 This folder is reserved for the reference partner listener: a small receiver that stands in for a partner's endpoint to take callbacks (for example "outcome updated" messages) in the demo setup. Nothing calls it today.
 
 ## Tasks and requirements
-- REQ-API-006 and REQ-API-007 (the old README). No task ID in tasks.csv lists these two REQs by themselves; OUT-05 (outcome.updated callbacks) is the nearest row by topic – Backlog, blocked = true per tasks.csv – but no file ties it to this folder, so it is not claimed.
+- Task: not recorded (ruling A969, 6 Dec 2026: owner BO). REQ-API-006 and REQ-API-007 (the old README). OUT-05 (outcome.updated callbacks) is the nearest row by topic – Backlog, blocked = true per tasks.csv – but no file ties it to this folder, so it is not claimed.
 - PERD §65.1 puts the reference partner listener in the `demo` profile.
 
 ## What is done

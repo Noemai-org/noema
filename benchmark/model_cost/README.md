@@ -7,7 +7,7 @@ The benchmark needs to know what each model call cost. The model service already
 
 ## Tasks and requirements
 - REQ-NFR-007 (cost). Ruling A55. INV-22 (nothing written through a symbolic link).
-- No task ID found in tasks.csv, status/ or the code for this folder. (The runner's `--cost-dir` flag in the Makefile uses it; BEN-03 is the runner row, Done per tasks.csv, but no file ties this folder to it.)
+- TST-04 (ruling A969, 6 Dec 2026, from git history; tasks.csv says Done). REQ-NFR-007 (cost). Ruling A55. INV-22 (nothing written through a symbolic link). The runner's `--cost-dir` flag in the Makefile uses this folder; BEN-03 is the runner row, Done per tasks.csv.
 
 ## What is done
 - `cost_files.py`: `CostFileTelemetry` wraps a telemetry object and also writes each `MODEL_CALL_RECORDED` record to `<out>/cost/<correlation_id>-<NNN>.json`. Standard library only. An id outside `[A-Za-z0-9_-]` is refused, 999 calls per id, files created exclusively, and nothing is written through a symbolic link at `<out>` or `<out>/cost`.
