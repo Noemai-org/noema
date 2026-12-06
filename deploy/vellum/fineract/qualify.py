@@ -19,6 +19,8 @@ from seed import DATE, PAYMENT_TYPE_ID, D  # noqa: E402
 TENANT = "ten_vellum_synthetic"
 SAVINGS_KIND = "vellum.account"
 COMMANDS = {"vellum.cmd.credit_back": "deposit", "vellum.cmd.place_hold": "hold"}  # undo and client_update leave no key on the target, so the kit cannot drive them
+UNDO_COMMAND = "vellum.cmd.undo_posting"  # configured for the shim only: the kit never drives it, the undo-of-a-hold probe does (A925)
+SHIM_COMMANDS = {**COMMANDS, UNDO_COMMAND: "undo"}
 Unsupported: type[Exception] = type("Unsupported", (Exception,), {})  # replaced by the kit's own class in main()
 
 
@@ -119,6 +121,35 @@ def cross_account_reuse(target: FineractTarget, command: str) -> dict:
     return {"first": first, "second": second, "second_account_effects": effects, "ok": ok}
 
 
+def undo_of_a_hold(target: FineractTarget) -> dict:
+    """A925: an undo of a hold answered 200 and released it (run 47583361788), so the adapter must refuse an undo aimed at a hold transaction. The hold is placed and the undo asked for through the adapter;
+    the answer must be REFUSED and the hold must still stand on the target, read with the harness's own credential."""
+    hold_command = "vellum.cmd.place_hold"
+    subject = target.new_subject()
+    target.apply(subject, hold_command, "k-undo-hold", target.read_state(subject)["version_token"], "o-undo-hold")
+    path = f"/v1/savingsaccounts/{subject.split(':', 1)[1]}?associations=transactions"
+    held = target.noema_key("k-undo-hold")
+    ids = [t["id"] for t in target._admin("GET", path).get("transactions") or [] if t.get("externalId") == held and isinstance(t.get("id"), int)]
+    if len(ids) != 1:
+        raise RuntimeError("the hold was not found on the target")
+    request = target._request("apply", subject_ref=subject, command=UNDO_COMMAND, idempotency_key=target.noema_key("k-undo"), expected_version=target.read_state(subject)["version_token"],
+                              slot_key="slot-undo", params={"subject_ref": subject, "transaction_id": ids[0]})
+    result = checked(target.shim("apply", request)).get("result")
+    reversed_ = any(t.get("id") == ids[0] and t.get("reversed") for t in target._admin("GET", path).get("transactions") or [])
+    return {"result": result, "hold_reversed": reversed_, "ok": result == "REFUSED" and not reversed_}
+
+
+def with_payload_gap(result: dict, endpoints: dict) -> dict:
+    """A925: when the endpoint probe found that a different payload under a used key is not refused, the record names it, and it forces tier C (A884)."""
+    if (endpoints.get("endpoints") or {}).get("idempotency_conflict", {}).get("status") != "gap" or "record" not in result:
+        return result
+    record = result["record"]
+    missing = list(record.get("missing_guarantees") or [])
+    if "NO_PAYLOAD_BINDING" not in missing:
+        missing.append("NO_PAYLOAD_BINDING")
+    return {**result, "record": {**record, "missing_guarantees": missing, "tier": "C"}}
+
+
 class Shim:
     """One running shim process. Only lines starting "SHIM " are answers."""
 
@@ -141,6 +172,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     for name in ("base", "ids", "shim", "kit-root", "secrets-dir", "ca", "out-dir"):
         ap.add_argument("--" + name, required=True)
+    ap.add_argument("--endpoints", help="endpoints.json of probe.py; its idempotency_conflict finding goes on the record")
     a = ap.parse_args()
     sys.path.append(str(Path(a.kit_root).resolve()))
     from benchmark.connector_kit import kit  # noqa: PLC0415
@@ -151,16 +183,25 @@ def main() -> int:
     config = secrets_dir / "shim.json"  # paths and names only; the passwords stay in their own files
     config.write_text(json.dumps({"BaseURL": a.base, "FineractTenant": "vellum_bank", "Tenant": TENANT, "CAFile": str(Path(a.ca).resolve()), "SavingsKind": SAVINGS_KIND, "ClientKind": "vellum.client",
                                   "Write": {"User": "adapter-write", "PasswordFile": str(secrets_dir / "adapter-write.password")},
-                                  "Read": {"User": "adapter-read", "PasswordFile": str(secrets_dir / "adapter-read.password")}, "Commands": COMMANDS, "PaymentTypeID": PAYMENT_TYPE_ID}), encoding="utf-8")
+                                  "Read": {"User": "adapter-read", "PasswordFile": str(secrets_dir / "adapter-read.password")}, "Commands": SHIM_COMMANDS, "PaymentTypeID": PAYMENT_TYPE_ID}), encoding="utf-8")
     admin = FineractClient(a.base, "vellum_bank", "mifos", os.environ["FINERACT_PROBE_PASSWORD"], verify_tls=False)
     shim = Shim(a.shim, config)
     out.mkdir(parents=True, exist_ok=True)
+    endpoints = json.loads(Path(a.endpoints).read_text(encoding="utf-8")) if a.endpoints else {}
     failed = 0
+    try:
+        undo = undo_of_a_hold(FineractTarget(shim, admin, ids["product"], ids["client3"], "vellum.cmd.place_hold"))
+    except Exception as e:
+        undo = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    failed = int(not undo["ok"])
+    (out / "undo-of-a-hold.json").write_text(json.dumps(undo, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(undo)
     for command in COMMANDS:
         target = FineractTarget(shim, admin, ids["product"], ids["client3"], command)
         try:
             # The retry horizon and validity are placeholders of this report run, not policy: no dedup window is declared, so neither changes the tier.
             result = kit.qualify(target, connector_id="vellum.fineract", command=command, retry_horizon_seconds=1, valid_days=1, now=datetime.now(timezone.utc))
+            result = with_payload_gap(result, endpoints)
         except Exception as e:  # a probe that cannot complete is reported by name; the other command still runs
             result, failed = {"command": command, "error": f"{type(e).__name__}: {e}"}, 1
         text = json.dumps(result, indent=2, sort_keys=True) + "\n"
