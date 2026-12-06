@@ -20,3 +20,19 @@
 - Open questions (Architect): the points above.
 - Files to read first: `packs/schemas/packet_labels.v1.json`, `tools/packcheck/checks.py` (`check_packet_labels`).
 - Do not touch: `packs/fintech/limits/*`.
+
+# Session 2026-12-06 06:00 WAT · PCK-08 (A947)
+
+## Session summary
+- What changed (PR links): noema#1293. A947: the labels schema says the maximum label is the approval packet view's (80; next-step texts 300) and a test pins both numbers (and compares them with `approval-packet-view.v1` once that schema is on the branch); the risk-signal names and wording are marked INTERIM in the schema and in `packs/README.md` (the wording is not changed); tests `TheLengthsAreTheViews` and `TheRiskSignalWordingIsInterim`. Red head `00d98e65` failed where intended.
+- Manifest kind `packet_labels` with a pinned hash: NOT in this pull request, on purpose. The core's pack loader (`services/core/platform/packload/packload.go`) refuses an unknown manifest kind, so pinning the file means a change to existing non-test code of a package `go list -deps ./services/core/cmd/core` lists, which waits for G1 (A915, A938). It is a separate stacked pull request (A936) so this one is not held.
+- Why: the order of 6 Dec 2026 item 5 (A947).
+- Risks, and how they are contained: data and tests only; no consumer.
+- Tests added (REQ-TRU-015, REQ-UI-001, INV-14, AGENT-13): `tools/packcheck/test_packet_labels.py` (four).
+- Regression cases added: the above. Debt entries: none. Conflicts raised: none (the A942 to A977 record is not in docs main yet; this follows the order as relayed).
+
+## Pre-work for the next agent
+- Exact next step: the stacked manifest-kind pull request (schema enum, `MANIFEST_KINDS`, loader, pin); then FE consumes the labels.
+- Open questions (Architect): is the loader change held for G1 (A915 says yes)? The risk-signal wording stays interim.
+- Files to read first: `packs/schemas/packet_labels.v1.json`, `tools/packcheck/test_packet_labels.py`.
+- Do not touch: `packs/fintech/limits/*`.

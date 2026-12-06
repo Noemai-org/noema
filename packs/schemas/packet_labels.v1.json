@@ -6,7 +6,7 @@
   "type": "object",
   "$defs": {
     "label": {
-      "description": "A plain-language label: one to eighty characters, no run of five digits (AGENT-13).",
+      "description": "A plain-language label: one to eighty characters, the same maximum as a label of approval-packet-view.v1 (A947, A955), no run of five digits (AGENT-13).",
       "type": "string",
       "minLength": 1,
       "maxLength": 80,
@@ -73,7 +73,7 @@
       }
     },
     "risk_signal": {
-      "description": "A risk signal name the pack declares to its label. The pack's declaration of its risk signals is this list (no other member declares them).",
+      "description": "A risk signal name the pack declares to its label. The pack's declaration of its risk signals is this list (no other member declares them). The names and the wording are INTERIM (A947): they stay so until a decision record adopts them (PERD P.2), and a change to them is a pack-data change that a Founder reviews (AGENT-16).",
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
