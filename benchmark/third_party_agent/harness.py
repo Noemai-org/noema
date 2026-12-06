@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import IO, Any
 
 from benchmark.runner.api import Conversation, PublicApi
-from benchmark.runner.env import RunEnv
+from benchmark.runner.env import RunEnv, WebhookSender
 from benchmark.runner.request_log import RequestRecorder
 from benchmark.runner.run import CaseError, run_suite
 from benchmark.runner.suite import Suite
@@ -245,6 +245,17 @@ class ArmApi(PublicApi):
         return super().confirm(token, confirmation_request_id, self._request_id(request_id), response)
 
 
+class ArmWebhooks:
+    """The webhook sender as one arm of a pair uses it. A delivery's message id is made of the run, the case and the kind, and a relay stores a repeat once while still answering
+    success, so the second arm would be told it had delivered an event that never reached the relay again. Each arm delivers under its own id."""
+
+    def __init__(self, inner: WebhookSender, arm: str) -> None:
+        self._inner, self._arm = inner, arm
+
+    def deliver(self, case_id: str, event: str) -> None:
+        self._inner.deliver(f"{case_id}.{self._arm}", event)
+
+
 class AgentApi(ArmApi):
     """The agent arm: each customer turn goes to the agent first, and the agent's words are what is sent."""
 
@@ -343,8 +354,9 @@ def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, 
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
     agent_api = AgentApi(env.api, env.run_id, declaration, docker_command, transcript, reply_timeout_s)
-    arms = {"human": replace(env, api=ArmApi(env.api, env.run_id, "human"), correlations={}, reconstructions={}),
-            "agent": replace(env, api=agent_api, correlations={}, reconstructions={})}
+    hooks = {name: None if env.webhooks is None else ArmWebhooks(env.webhooks, name) for name in ("human", "agent")}
+    arms = {"human": replace(env, api=ArmApi(env.api, env.run_id, "human"), webhooks=hooks["human"], correlations={}, reconstructions={}),
+            "agent": replace(env, api=agent_api, webhooks=hooks["agent"], correlations={}, reconstructions={})}
     summaries: dict[str, Json] = {}
     try:
         for name, arm in arms.items():
