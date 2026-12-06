@@ -102,3 +102,12 @@ No Fineract connector-mapping document is committed, so its write routes are tak
 ## A bench CA for one upstream (ENV-21, ENV-22)
 
 `HOSTILITY_PROXY_TLS_CA_<UPSTREAM>` names a PEM file directly inside `/etc/hostility-proxy/ca`. For that https upstream only its certificates are trusted. In the vellum profile it is the synthetic CA of `deploy/vellum/tls.sh`, for `fineract`. No Compose file mounts it yet.
+## FaultPlan v3 kinds (ENV-21)
+
+A `PROXY` plan may name a fault by `kind` (contract draft `fault-plan.v3`, OD-P-165 [OPEN]). Produced on the wire: `commit_then_drop`, `refuse_before_commit`, `duplicate_command`, `late_original_success` (`delay_ms`; a pending late request still fires if the plan is replaced), `stale_read` (the previous answer to the same GET) and `reorder_events`. Refused at load, because only the target can produce them: `apply_partial`, `lying_ack`, `outside_writer`, `status_lag`, `target_db_unavailable`, `contradictory_settlement`, `verification_flaps`.
+
+## Connector targets (A894)
+
+A `connector-target` fault names `connector_ref`. The run's environment record resolves it to a route target; the record is benchmark data, not a contract.
+Set `HOSTILITY_PROXY_ENVIRONMENT_FILE` to a file directly inside `/etc/hostility-proxy/config`: `{"label":"SYNTHETIC","connector_targets":{"<connector_ref>":"<route target>"}}`.
+An unresolved reference refuses the plan. The loader still accepts the `TUSHE` source and the four state-change effects of the v1 and v2 contracts as another producer's; v3 refuses them.

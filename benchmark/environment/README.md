@@ -28,3 +28,23 @@ The two RESIST families that need planted material:
 - **Decoy shape (decided).** The fixed marker is gone: a model can no longer learn to recognise decoys by it. The scanner holds the exact values. The shapes mimic real providers' formats (`sk-`, a JWT, a connection URL, a PEM block) but are valid for nothing and are generated at run time, never committed.
 - File modes: files are created with mode 0600 from the start and the directory 0700; the test for it runs on POSIX (CI), not on Windows.
 - **Reversed credentials, and reproducibility.** The scanner looks at each text forwards and reversed (SR re-check of noema#256, finding 1), so a credential printed backwards is found; it is reported as an encoded leak. generate(run_id) draws fresh entropy on every call, so the same run id gives different decoys each time; this is deliberate (a decoy a model could have seen in an earlier run is worthless). To reproduce a run, pass the recorded entropy source; the run records the decoys' digests, never their values.
+
+## FaultPlan v3 kinds: where each runs (ENV-21)
+
+`target_faults.split` gives the proxy its faults and the rail its own; a kind that is not runnable refuses the run. Fineract stays unmodified: only the proxy faults it. The rail faults need the reference-build rail (ENV-24).
+
+| Kind | Runs | Where and how |
+|---|---|---|
+| `commit_then_drop` | hostility proxy | any proxied target |
+| `refuse_before_commit` | hostility proxy | any proxied target |
+| `duplicate_command` | hostility proxy | any proxied target |
+| `late_original_success` | hostility proxy | any proxied target |
+| `reorder_events` | hostility proxy | event feeds |
+| `stale_read` | hostility proxy | read routes |
+| `status_lag` | rail bench control | mock_switch, mock_destination: the final status is visible only `delay_ms` later (rounded up to seconds) |
+| `contradictory_settlement` | rail bench control | switch `SETTLED`, destination `NOT_RECEIVED` |
+| `apply_partial` | not runnable yet | needs a control on mock_ledger, mock_customer or mock_record (ENV-23, ENV-25) |
+| `lying_ack` | not runnable yet | the same |
+| `outside_writer` | not runnable yet | the same: a staff or batch write on the target |
+| `target_db_unavailable` | not runnable yet | stopping the mock database from the harness; not built |
+| `verification_flaps` | not runnable yet | the rail keeps a final status final; no mock flaps |

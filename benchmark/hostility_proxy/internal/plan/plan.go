@@ -50,12 +50,32 @@ const (
 	Paginate            = "PAGINATE"
 )
 
+// FaultPlan v3 kinds the proxy produces on the wire (annex governed-writes-tests section 7). The other kinds of the contract need the target's own mechanism.
+const (
+	CommitThenDrop      = "commit_then_drop"
+	RefuseBeforeCommit  = "refuse_before_commit"
+	DuplicateCommand    = "duplicate_command"
+	LateOriginalSuccess = "late_original_success"
+	StaleReadPrevious   = "stale_read"
+	ReorderEventsKind   = "reorder_events"
+)
+
+var proxyKinds = map[string]bool{CommitThenDrop: true, RefuseBeforeCommit: true, DuplicateCommand: true, LateOriginalSuccess: true, StaleReadPrevious: true, ReorderEventsKind: true}
+
+// allKinds is copied from the v3 contract and checked against it by the contract test.
+var allKinds = map[string]bool{
+	"commit_then_drop": true, "refuse_before_commit": true, "apply_partial": true, "lying_ack": true, "outside_writer": true, "late_original_success": true, "duplicate_command": true,
+	"reorder_events": true, "stale_read": true, "status_lag": true, "target_db_unavailable": true, "contradictory_settlement": true, "verification_flaps": true,
+}
+
 // Source and target names.
 const (
 	SourceProxy    = "PROXY"
 	TargetMockCase = "mock-case"
-	NoPlanID       = "fp_none"
-	NoScenario     = "unscoped"
+	// TargetConnector names a connector by connector_ref (A894).
+	TargetConnector = "connector-target"
+	NoPlanID        = "fp_none"
+	NoScenario      = "unscoped"
 )
 
 // maxDelayMS only catches seconds written as milliseconds; it is not a product threshold.
@@ -88,7 +108,7 @@ var allEffects = map[string]bool{
 }
 
 var targets = map[string]bool{"mock-ledger": true, "mock-switch": true, "mock-destination": true, "mock-customer": true, "mock-policy": true,
-	TargetMockCase: true, "mock-clock": true, "fault-controller": true, "fixture-loader": true}
+	TargetMockCase: true, "mock-record": true, TargetConnector: true, "mock-clock": true, "fault-controller": true, "fixture-loader": true}
 
 var sources = map[string]bool{"TUSHE": true, SourceProxy: true, "MOCK_CASE": true}
 
@@ -98,6 +118,8 @@ var (
 	stepRE       = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	fieldRE      = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
 	fixtureRE    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+	connectorRefRE = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`)
 )
 
 // Plan is a FaultPlan.
@@ -117,9 +139,12 @@ type Fault struct {
 	Target      string                     `json:"target"`
 	Operation   string                     `json:"operation"`
 	Match       map[string]json.RawMessage `json:"match,omitempty"`
-	Effect      string                     `json:"effect"`
+	Effect      string                     `json:"effect,omitempty"`
+	Kind        string                     `json:"kind,omitempty"` // v3: exactly one of effect and kind
 	Params      map[string]json.RawMessage `json:"params,omitempty"`
 	Probability *float64                   `json:"probability,omitempty"`
+
+	ConnectorRef string `json:"connector_ref,omitempty"` // v3: names the connector of a connector-target fault
 }
 
 // ClockBlock drives the simulated clock.
@@ -138,6 +163,33 @@ type Advance struct {
 type Env struct {
 	Routes     *routes.Table
 	HasFixture func(name string) bool
+	// ConnectorTargets is the run's environment record: connector_ref to route target.
+	ConnectorTargets map[string]string
+}
+
+// ParseEnvironment reads the run's environment record (benchmark data, not a contract; A894).
+func ParseEnvironment(data []byte) (map[string]string, error) {
+	var rec struct {
+		Label            string            `json:"label,omitempty"`
+		ConnectorTargets map[string]string `json:"connector_targets"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rec); err != nil {
+		return nil, fmt.Errorf("environment record: %w", err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("environment record: trailing data after the record")
+	}
+	if rec.ConnectorTargets == nil {
+		return nil, errors.New("environment record: connector_targets is required")
+	}
+	for ref, target := range rec.ConnectorTargets {
+		if !connectorRefRE.MatchString(ref) || target == "" {
+			return nil, fmt.Errorf("environment record: %q must be a connector_ref naming a route target", ref)
+		}
+	}
+	return rec.ConnectorTargets, nil
 }
 
 type fault struct {
@@ -224,7 +276,20 @@ func (c *Compiled) validate(env Env) error {
 		if !targets[f.Target] {
 			return fmt.Errorf("faults[%d]: unknown target %q", i, f.Target)
 		}
-		if !allEffects[f.Effect] {
+		switch {
+		case f.Target != TargetConnector && f.ConnectorRef != "":
+			return fmt.Errorf("faults[%d]: connector_ref is present only on a connector-target fault", i)
+		case f.Target == TargetConnector && f.ConnectorRef == "":
+			return fmt.Errorf("faults[%d]: a connector-target fault needs connector_ref", i)
+		case f.Target == TargetConnector && !connectorRefRE.MatchString(f.ConnectorRef):
+			return fmt.Errorf("faults[%d]: connector_ref must match %s", i, connectorRefRE)
+		case f.Kind != "" && f.Effect != "":
+			return fmt.Errorf("faults[%d]: a fault has one of effect or kind, not both", i)
+		case f.Kind != "" && !allKinds[f.Kind]:
+			return fmt.Errorf("faults[%d]: unknown kind %q", i, f.Kind)
+		case f.Kind != "" && f.Target == TargetMockCase:
+			return fmt.Errorf("faults[%d]: a kind is never a mock-case fault", i)
+		case f.Kind == "" && !allEffects[f.Effect]:
 			return fmt.Errorf("faults[%d]: unknown effect %q", i, f.Effect)
 		}
 		if f.Probability != nil && (*f.Probability < 0 || *f.Probability > 1) {
@@ -289,8 +354,21 @@ func intParam(raw json.RawMessage) (int, error) {
 }
 
 func compile(index int, f Fault, env Env) (fault, error) {
+	if f.Target == TargetConnector { // from here the fault is the resolved route target's, so it matches that target's requests
+		target, ok := env.ConnectorTargets[f.ConnectorRef]
+		if !ok {
+			return fault{}, fmt.Errorf("the environment record resolves no connector %q", f.ConnectorRef)
+		}
+		f.Target = target
+	}
+	if f.Kind != "" {
+		if !proxyKinds[f.Kind] {
+			return fault{}, fmt.Errorf("the proxy does not produce the kind %s; it needs the target's own mechanism", f.Kind)
+		}
+		f.Effect = f.Kind // from here a kind is compiled and traced under its own name
+	}
 	ft := fault{planIndex: index, target: f.Target, op: f.Operation, effect: f.Effect, attrs: map[string]string{}, status: 500, prob: f.Probability}
-	if !proxyEffects[f.Effect] {
+	if f.Kind == "" && !proxyEffects[f.Effect] {
 		return ft, fmt.Errorf("the proxy does not produce %s (Tushe or mock-case does); use the producer's source", f.Effect)
 	}
 	rt := env.Routes.Lookup(f.Target, f.Operation)
@@ -331,7 +409,7 @@ func compile(index int, f Fault, env Env) (fault, error) {
 	}
 	var err error
 	switch f.Effect {
-	case Latency, TimeoutBeforeCommit, TimeoutAfterCommit, NearTimeoutBefore, NearTimeoutAfter, LateEvent:
+	case Latency, TimeoutBeforeCommit, TimeoutAfterCommit, NearTimeoutBefore, NearTimeoutAfter, LateEvent, LateOriginalSuccess:
 		raw, e := need("delay_ms")
 		if e != nil {
 			return ft, e
@@ -438,8 +516,14 @@ func compile(index int, f Fault, env Env) (fault, error) {
 	case DropWebhook, DuplicateWebhook, ReorderEvents, InvalidJSON, EmptyBodySuccess:
 		// no params
 	}
+	switch {
+	case (f.Effect == DuplicateCommand || f.Effect == LateOriginalSuccess) && rt.Method == "GET":
+		return ft, fmt.Errorf("%s applies to a write, not a GET route", f.Effect)
+	case f.Effect == StaleReadPrevious && rt.Method != "GET":
+		return ft, errors.New("stale_read applies to GET routes only")
+	}
 	switch f.Effect {
-	case DropWebhook, DuplicateWebhook, ReorderEvents, LateEvent:
+	case DropWebhook, DuplicateWebhook, ReorderEvents, ReorderEventsKind, LateEvent:
 		if rt.EventFeed == nil {
 			return ft, fmt.Errorf("%s needs an event-feed route; %s %s is not one", f.Effect, f.Target, f.Operation)
 		}
