@@ -179,7 +179,10 @@
       "retry_safety": "NONE",
       "concurrency_control": "NONE",
       "revalidation_reads": [
-        "subject_resource.status"
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -246,7 +249,10 @@
       "retry_safety": "QUERYABLE_BY_KEY",
       "concurrency_control": "CONDITIONAL_WRITE",
       "revalidation_reads": [
-        "subject_resource.status"
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",

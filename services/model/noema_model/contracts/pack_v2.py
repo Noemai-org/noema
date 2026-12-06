@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .capability_descriptor_v2 import CapabilityDescriptorV2
+from .capability_descriptor_v3 import CapabilityDescriptorV3
 from .clock_v1 import ClockV1
 from .common_v1 import CommonV1PackId, CommonV1Semver, CommonV1Vertical
 from .enums_v1 import EnumsV1CoreReasonCode, EnumsV1RetrySafety
@@ -79,6 +79,23 @@ class PackV2UnderstandingStateFlags(ContractModel):
     too_many_candidates_: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')] = Field(alias='TOO_MANY_CANDIDATES')
 
 
+class PackV2CandidateFeaturesItemFilter(StrEnum):
+    """PackV2CandidateFeaturesItemFilter Source: pack.v2.json#/properties/candidate_features/items/properties/filter"""
+
+    RANGE = 'RANGE'
+    WINDOW = 'WINDOW'
+    TEXT = 'TEXT'
+    EQUALS = 'EQUALS'
+
+
+class PackV2CandidateFeaturesItemValueType(StrEnum):
+    """PackV2CandidateFeaturesItemValueType Source: pack.v2.json#/properties/candidate_features/items/properties/value_type"""
+
+    STRING = 'STRING'
+    INTEGER = 'INTEGER'
+    BOOLEAN = 'BOOLEAN'
+
+
 class PackV2CaseReasonsItem(ContractModel):
     """PackV2CaseReasonsItem Source: pack.v2.json#/properties/case_reasons/items"""
 
@@ -117,6 +134,16 @@ class PackV2HandoffRoutesItem(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['intent_nodes'])
 
 
+class PackV2LocaleFormatsItem(ContractModel):
+    """PackV2LocaleFormatsItem Source: pack.v2.json#/properties/locale_formats/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    locale: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,3}(-[A-Z]{2})?\\Z')]
+    date: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
+    time: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
+    number: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
+
+
 class PackV2Policy(ContractModel):
     """PackV2Policy Source: pack.v2.json#/properties/policy"""
 
@@ -124,6 +151,15 @@ class PackV2Policy(ContractModel):
     policy_id: CommonV1PackId
     version: Annotated[str, StringConstraints(pattern='\\A[0-9]+\\.[0-9]+\\Z')]
     rules: list[PolicyRuleV2]
+
+
+class PackV2UnitsItem(ContractModel):
+    """PackV2UnitsItem Source: pack.v2.json#/properties/units/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    code: Annotated[str, StringConstraints(pattern='\\A([A-Z]{3}|[a-z][a-z0-9]*\\.unit\\.[a-z][a-z0-9_]*)\\Z')]
+    minor_exponent: Annotated[int, Field(ge=0, le=9)]
+    display_patterns: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]], Field(min_length=1, max_length=8)]
 
 
 class PackV2OutcomeBinding(ContractModel):
@@ -147,6 +183,17 @@ class PackV2UnderstandingRanking(ContractModel):
     max_raw_candidates: Annotated[int, Field(ge=1, le=20)]
     amount_tolerance_ratio: PackV2ExactNumber
     time_tolerance_seconds: Annotated[int, Field(ge=0)]
+
+
+class PackV2CandidateFeaturesItem(ContractModel):
+    """PackV2CandidateFeaturesItem Source: pack.v2.json#/properties/candidate_features/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]
+    value_type: PackV2CandidateFeaturesItemValueType | None = Field(default=None)
+    filter: PackV2CandidateFeaturesItemFilter | None = Field(default=None)
+    values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')]], Field(min_length=1, max_length=64)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'value_type', 'values'])
 
 
 class PackV2Understanding(ContractModel):
@@ -176,7 +223,7 @@ class PackV2(ContractModel):
     intent_nodes: Annotated[list[IntentNodeV1], Field(min_length=1)]
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
-    capabilities: list[CapabilityDescriptorV2]
+    capabilities: list[CapabilityDescriptorV3]
     evidence_sources: list[EvidenceSourceV1]
     policy: PackV2Policy
     clocks: list[ClockV1]
@@ -190,7 +237,10 @@ class PackV2(ContractModel):
     understanding: PackV2Understanding | None = Field(default=None)
     outcome_bindings: Annotated[list[PackV2OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
     explanation_advice: PackV2ExplanationAdvice | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding'])
+    units: Annotated[list[PackV2UnitsItem], Field(min_length=1)] | None = Field(default=None)
+    candidate_features: Annotated[list[PackV2CandidateFeaturesItem], Field(min_length=1, max_length=32)] | None = Field(default=None)
+    locale_formats: Annotated[list[PackV2LocaleFormatsItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
 PackV2OutcomeBinding.model_rebuild()
@@ -201,8 +251,11 @@ PackV2UnderstandingRanking.model_rebuild()
 PackV2UnderstandingRankingWeights.model_rebuild()
 PackV2UnderstandingSlotGatesItem.model_rebuild()
 PackV2UnderstandingStateFlags.model_rebuild()
+PackV2CandidateFeaturesItem.model_rebuild()
 PackV2CaseReasonsItem.model_rebuild()
 PackV2ExplanationAdvice.model_rebuild()
 PackV2HandoffRoutesItem.model_rebuild()
+PackV2LocaleFormatsItem.model_rebuild()
 PackV2Policy.model_rebuild()
+PackV2UnitsItem.model_rebuild()
 PackV2.model_rebuild()

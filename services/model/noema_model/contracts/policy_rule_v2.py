@@ -36,7 +36,7 @@ PolicyRuleV2ParamsValue: TypeAlias = Union[str, int, bool]
 
 
 class PolicyRuleV2(ContractModel):
-    """PERD §23.4 PolicyRule at v2 (PCK-06, N9, A863 to A877): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION > TENANT_SECURITY > REGULATORY > WO... Source: policy-rule.v2.json"""
+    """PERD §23.4 PolicyRule at v2 (PCK-06, N9, A863 to A877; control_refs bounds ruled by A896): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION ... Source: policy-rule.v2.json"""
 
     model_config = ConfigDict(extra="forbid")
     rule_id: CommonV1PackId

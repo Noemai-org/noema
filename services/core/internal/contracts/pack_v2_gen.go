@@ -264,6 +264,76 @@ func (t *PackV2UnderstandingStateFlags) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// PackV2CandidateFeaturesItem is generated from pack.v2.json#/properties/candidate_features/items.
+type PackV2CandidateFeaturesItem struct {
+	Key       string                                `json:"key"`
+	ValueType *PackV2CandidateFeaturesItemValueType `json:"value_type,omitempty"`
+	Filter    *PackV2CandidateFeaturesItemFilter    `json:"filter,omitempty"`
+	Values    *[]string                             `json:"values,omitempty"`
+}
+
+var PackV2CandidateFeaturesItemShape = objectShape{name: "PackV2CandidateFeaturesItem", props: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, required: []string{"key"}, nonNull: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, closed: true}
+
+func (t *PackV2CandidateFeaturesItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV2CandidateFeaturesItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV2CandidateFeaturesItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV2CandidateFeaturesItem: %w", err)
+	}
+	_ = raw
+	*t = PackV2CandidateFeaturesItem(a)
+	return nil
+}
+
+// PackV2CandidateFeaturesItemFilter is generated from pack.v2.json#/properties/candidate_features/items/properties/filter.
+type PackV2CandidateFeaturesItemFilter string
+
+const (
+	PackV2CandidateFeaturesItemFilterRANGE  PackV2CandidateFeaturesItemFilter = "RANGE"
+	PackV2CandidateFeaturesItemFilterWINDOW PackV2CandidateFeaturesItemFilter = "WINDOW"
+	PackV2CandidateFeaturesItemFilterTEXT   PackV2CandidateFeaturesItemFilter = "TEXT"
+	PackV2CandidateFeaturesItemFilterEQUALS PackV2CandidateFeaturesItemFilter = "EQUALS"
+)
+
+func (e *PackV2CandidateFeaturesItemFilter) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV2CandidateFeaturesItemFilter: %w", err)
+	}
+	switch v := PackV2CandidateFeaturesItemFilter(s); v {
+	case PackV2CandidateFeaturesItemFilterRANGE, PackV2CandidateFeaturesItemFilterWINDOW, PackV2CandidateFeaturesItemFilterTEXT, PackV2CandidateFeaturesItemFilterEQUALS:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV2CandidateFeaturesItemFilter: %q is not one of its values", s)
+}
+
+// PackV2CandidateFeaturesItemValueType is generated from pack.v2.json#/properties/candidate_features/items/properties/value_type.
+type PackV2CandidateFeaturesItemValueType string
+
+const (
+	PackV2CandidateFeaturesItemValueTypeSTRING  PackV2CandidateFeaturesItemValueType = "STRING"
+	PackV2CandidateFeaturesItemValueTypeINTEGER PackV2CandidateFeaturesItemValueType = "INTEGER"
+	PackV2CandidateFeaturesItemValueTypeBOOLEAN PackV2CandidateFeaturesItemValueType = "BOOLEAN"
+)
+
+func (e *PackV2CandidateFeaturesItemValueType) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV2CandidateFeaturesItemValueType: %w", err)
+	}
+	switch v := PackV2CandidateFeaturesItemValueType(s); v {
+	case PackV2CandidateFeaturesItemValueTypeSTRING, PackV2CandidateFeaturesItemValueTypeINTEGER, PackV2CandidateFeaturesItemValueTypeBOOLEAN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV2CandidateFeaturesItemValueType: %q is not one of its values", s)
+}
+
 // PackV2CaseReasonsItem is generated from pack.v2.json#/properties/case_reasons/items.
 type PackV2CaseReasonsItem struct {
 	Code  string  `json:"code"`
@@ -345,6 +415,31 @@ func (t *PackV2HandoffRoutesItem) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// PackV2LocaleFormatsItem is generated from pack.v2.json#/properties/locale_formats/items.
+type PackV2LocaleFormatsItem struct {
+	Locale string `json:"locale"`
+	Date   string `json:"date"`
+	Time   string `json:"time"`
+	Number string `json:"number"`
+}
+
+var PackV2LocaleFormatsItemShape = objectShape{name: "PackV2LocaleFormatsItem", props: map[string]bool{"locale": true, "date": true, "time": true, "number": true}, required: []string{"locale", "date", "time", "number"}, nonNull: map[string]bool{"locale": true, "date": true, "time": true, "number": true}, closed: true}
+
+func (t *PackV2LocaleFormatsItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV2LocaleFormatsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV2LocaleFormatsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV2LocaleFormatsItem: %w", err)
+	}
+	_ = raw
+	*t = PackV2LocaleFormatsItem(a)
+	return nil
+}
+
 // PackV2Policy is generated from pack.v2.json#/properties/policy.
 type PackV2Policy struct {
 	PolicyId CommonV1PackId `json:"policy_id"`
@@ -378,6 +473,39 @@ func (t PackV2Policy) MarshalJSON() ([]byte, error) {
 	return json.Marshal(a)
 }
 
+// PackV2UnitsItem is generated from pack.v2.json#/properties/units/items.
+type PackV2UnitsItem struct {
+	Code            string   `json:"code"`
+	MinorExponent   int64    `json:"minor_exponent"`
+	DisplayPatterns []string `json:"display_patterns"`
+}
+
+var PackV2UnitsItemShape = objectShape{name: "PackV2UnitsItem", props: map[string]bool{"code": true, "minor_exponent": true, "display_patterns": true}, required: []string{"code", "minor_exponent", "display_patterns"}, nonNull: map[string]bool{"code": true, "minor_exponent": true, "display_patterns": true}, closed: true}
+
+func (t *PackV2UnitsItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV2UnitsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV2UnitsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV2UnitsItem: %w", err)
+	}
+	_ = raw
+	*t = PackV2UnitsItem(a)
+	return nil
+}
+
+func (t PackV2UnitsItem) MarshalJSON() ([]byte, error) {
+	type alias PackV2UnitsItem
+	a := alias(t)
+	if a.DisplayPatterns == nil {
+		a.DisplayPatterns = []string{}
+	}
+	return json.Marshal(a)
+}
+
 // PackV2 is generated from pack.v2.json.
 // pack.v1 at v2 (PCK-06, AGENT-15): the same pack as data, with policy rules read at policy-rule.v2 so a rule may carry control_refs. SoT §15.5: everything Noema needs to serve one vertical, and no code. Loaded as data,...
 type PackV2 struct {
@@ -389,7 +517,7 @@ type PackV2 struct {
 	IntentNodes         []IntentNodeV1                            `json:"intent_nodes"`
 	TrustProfiles       []TrustProfileV1                          `json:"trust_profiles"`
 	OutcomeDefinitions  []OutcomeDefinitionV1                     `json:"outcome_definitions"`
-	Capabilities        []CapabilityDescriptorV2                  `json:"capabilities"`
+	Capabilities        []CapabilityDescriptorV3                  `json:"capabilities"`
 	EvidenceSources     []EvidenceSourceV1                        `json:"evidence_sources"`
 	Policy              PackV2Policy                              `json:"policy"`
 	Clocks              []ClockV1                                 `json:"clocks"`
@@ -403,9 +531,12 @@ type PackV2 struct {
 	Understanding       *PackV2Understanding                      `json:"understanding,omitempty"`
 	OutcomeBindings     *[]PackV2OutcomeBinding                   `json:"outcome_bindings,omitempty"`
 	ExplanationAdvice   *PackV2ExplanationAdvice                  `json:"explanation_advice,omitempty"`
+	Units               *[]PackV2UnitsItem                        `json:"units,omitempty"`
+	CandidateFeatures   *[]PackV2CandidateFeaturesItem            `json:"candidate_features,omitempty"`
+	LocaleFormats       *[]PackV2LocaleFormatsItem                `json:"locale_formats,omitempty"`
 }
 
-var PackV2Shape = objectShape{name: "PackV2", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true}, closed: true}
+var PackV2Shape = objectShape{name: "PackV2", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, closed: true}
 
 func (t *PackV2) UnmarshalJSON(b []byte) error {
 	raw, err := PackV2Shape.check(b)
@@ -435,7 +566,7 @@ func (t PackV2) MarshalJSON() ([]byte, error) {
 		a.OutcomeDefinitions = []OutcomeDefinitionV1{}
 	}
 	if a.Capabilities == nil {
-		a.Capabilities = []CapabilityDescriptorV2{}
+		a.Capabilities = []CapabilityDescriptorV3{}
 	}
 	if a.EvidenceSources == nil {
 		a.EvidenceSources = []EvidenceSourceV1{}

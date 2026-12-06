@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/policy-rule.v2.json",
   "title": "Policy rule",
-  "description": "PERD §23.4 PolicyRule at v2 (PCK-06, N9, A863 to A877): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION > TENANT_SECURITY > REGULATORY > WORKFLOW > DEFAULT, then within the winning class REJECT > ESCALATE > CONFIRM > WAIT > PERMIT.",
+  "description": "PERD §23.4 PolicyRule at v2 (PCK-06, N9, A863 to A877; control_refs bounds ruled by A896): policy-rule.v1 plus the optional control_refs. Precedence is a fixed property of the engine: class order SAFETY > PROHIBITION > TENANT_SECURITY > REGULATORY > WORKFLOW > DEFAULT, then within the winning class REJECT > ESCALATE > CONFIRM > WAIT > PERMIT.",
   "type": "object",
   "properties": {
     "rule_id": {
