@@ -22,10 +22,12 @@ from benchmark.runner.test_run import Rig, plain_case, suite, with_timeline
 from benchmark.runner.test_suite import suite_dir
 from benchmark.runner.testdata import USER_TOKEN, Script, reconstruction
 from benchmark.third_party_agent.__main__ import main
-from benchmark.third_party_agent.harness import AgentProcess, DeclarationError, compare, load_declaration, run_pair
+from benchmark.third_party_agent.harness import AgentProcess, DeclarationError, compare, load_declaration, run_pair, sandbox_argv
 
 Json = dict[str, Any]
 STANDIN = Path(__file__).with_name("standin_agent.py")
+FAKE_DOCKER = Path(__file__).with_name("fake_docker.py")
+DIGEST = "sha256:" + "0" * 64
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -36,8 +38,20 @@ class Base(TestCase):
 
     def declaration(self, mode: str = "echo", *, kind: str = "SCRIPTED_STAND_IN", script: Path = STANDIN, **extra: Any) -> Path:
         path = self.tmp / "agent.json"
-        path.write_text(json.dumps({"agent_id": "scripted-stand-in", "version": "1", "kind": kind, "command": [sys.executable, "-I", str(script), mode], **extra}), encoding="utf-8")
+        if kind == "THIRD_PARTY":  # a third-party agent is declared as an image; the docker command line is replaced by FAKE_DOCKER in `pair`
+            body: Json = {"agent_id": "declared-agent", "version": "1", "kind": kind,
+                          "image": f"registry.invalid/{'standin-agent' if script == STANDIN else 'agent-under-test'}@{DIGEST}", "args": [mode], **extra}
+        else:
+            body = {"agent_id": "scripted-stand-in", "version": "1", "kind": kind, "command": [sys.executable, "-I", str(script), mode], **extra}
+        path.write_text(json.dumps(body), encoding="utf-8")
         return path
+
+    def fake_docker(self, script: Path = STANDIN) -> tuple[str, ...]:
+        return (sys.executable, "-I", str(FAKE_DOCKER), str(self.tmp / "docker.log"), str(script))
+
+    def docker_calls(self) -> list[list[str]]:
+        log = self.tmp / "docker.log"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
     def renamed_copy(self) -> Path:
         copy = self.tmp / "renamed_copy_for_the_run_branch.py"
@@ -54,7 +68,7 @@ class Base(TestCase):
             if unavailable:
                 rig.env.fixtures = UnavailableFixtureLoader(unavailable)
             report = run_pair(rig.env, one, out, load_declaration(self.declaration(mode, kind=kind, script=agent)), commit_sha=None, providers=[],
-                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), reply_timeout_s=timeout_s)
+                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), reply_timeout_s=timeout_s, docker_command=self.fake_docker(agent))
         return report, rig, out
 
     def result(self, out: Path, arm: str) -> Json:
@@ -83,7 +97,7 @@ class ReportTest(Base):
 
     def test_the_report_states_what_it_does_not_check(self) -> None:
         report, _, _ = self.pair()
-        for key, start in (("claims_as_evidence", "NOT_CHECKED"), ("delegation", "NOT_BUILT"), ("isolation", "PROCESS_ONLY"), ("state_between_arms", "NOT_RESET")):
+        for key, start in (("claims_as_evidence", "NOT_CHECKED"), ("delegation", "NOT_BUILT"), ("isolation", "PROCESS_ONLY: a host process"), ("state_between_arms", "NOT_RESET")):
             self.assertTrue(str(report.get(key, "")).startswith(start), key)
 
     def test_the_stand_in_cannot_be_declared_a_third_party(self) -> None:
@@ -92,7 +106,10 @@ class ReportTest(Base):
 
     def test_a_malformed_declaration_is_refused(self) -> None:
         for name, change in (("unknown kind", {"kind": "OURS"}), ("unknown member", {"token": "x"}), ("empty command", {"command": []}),
-                             ("relative program", {"command": ["agent", "go"]}), ("no id", {"agent_id": ""})):
+                             ("relative program", {"command": ["agent", "go"]}), ("no id", {"agent_id": ""}), ("both a command and an image", {"image": f"x/y@{DIGEST}"}),
+                             ("an image with no digest", {"command": None, "image": "x/y:latest"}), ("an image that reads as an option", {"command": None, "image": f"--privileged@{DIGEST}"}),
+                             ("a mount", {"command": None, "image": f"x/y@{DIGEST}", "mounts": ["/:/host"]}), ("a network", {"command": None, "image": f"x/y@{DIGEST}", "network": "host"}),
+                             ("an environment", {"command": None, "image": f"x/y@{DIGEST}", "env": {"A": "b"}}), ("arguments that are not strings", {"command": None, "image": f"x/y@{DIGEST}", "args": [1]})):
             with self.subTest(name), self.assertRaises(DeclarationError):
                 load_declaration(self.declaration(**change))
 
@@ -181,6 +198,82 @@ class ActorTest(Base):
                 self.assertEqual("NOT_COMPARED", report["cases"][0]["comparison"])
                 self.assertEqual("NOT_RUN", report["third_party_agent_run"])
                 shutil.rmtree(out)
+
+
+FLAGS = ["run", "--rm", "--interactive", "--pull", "never", "--name", "NAME", "--network", "none", "--ipc", "none", "--read-only", "--tmpfs", "/work:ro,noexec,nosuid,nodev,size=1k",
+         "--workdir", "/work", "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "512m", "--memory-swap", "512m",
+         "--cpus", "1"]
+IMAGE = f"registry.invalid/agent-under-test@{DIGEST}"
+ALLOWED_OPTIONS = {"--rm", "--interactive", "--pull", "--name", "--network", "--ipc", "--read-only", "--tmpfs", "--workdir", "--user", "--cap-drop", "--security-opt", "--pids-limit",
+                   "--memory", "--memory-swap", "--cpus"}
+
+
+class SandboxTest(Base):
+    """What the container is asked to be. Asserted on the command line the harness builds: docker is not run, so these tests show what is requested, not that docker honours it."""
+
+    def argv(self, args: tuple[str, ...] = ("a1", "--a2")) -> list[str]:
+        return sandbox_argv(("docker",), IMAGE, args, "NAME")
+
+    def test_the_command_line_is_exactly_the_reviewed_one(self) -> None:
+        self.assertEqual(["docker", *FLAGS, IMAGE, "a1", "--a2"], self.argv())
+
+    def test_no_option_outside_the_reviewed_set_is_ever_added(self) -> None:
+        argv = self.argv()
+        options = {part for part in argv[: argv.index(IMAGE)] if part.startswith("-")}
+        self.assertEqual(ALLOWED_OPTIONS, options)
+
+    def test_no_mount_no_environment_no_published_port_and_no_network(self) -> None:
+        argv = self.argv()
+        before = argv[: argv.index(IMAGE)]
+        for refused in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "-p", "--publish", "-P", "--privileged", "--device", "--cap-add", "--pid", "--userns", "--add-host",
+                        "--volumes-from", "--security-opt=seccomp=unconfined"):
+            self.assertNotIn(refused, before)
+        self.assertEqual("none", before[before.index("--network") + 1])
+        self.assertEqual("/work:ro,noexec,nosuid,nodev,size=1k", before[before.index("--tmpfs") + 1])
+        self.assertIn("--read-only", before)
+        self.assertEqual("65534:65534", before[before.index("--user") + 1])
+
+    def test_what_follows_the_image_is_the_containers_own_command_and_never_an_option_of_docker(self) -> None:
+        argv = self.argv(("--privileged", "-v", "/:/host"))
+        self.assertEqual(["--privileged", "-v", "/:/host"], argv[argv.index(IMAGE) + 1:])
+        self.assertNotIn("--privileged", argv[: argv.index(IMAGE)])
+
+    def test_the_run_uses_that_command_line_a_scrubbed_environment_and_kills_the_container_at_the_end(self) -> None:
+        os.environ["BEN39_PLANTED_SECRET"] = "planted"
+        self.addCleanup(os.environ.pop, "BEN39_PLANTED_SECRET")
+        report, _, out = self.pair("environment", kind="THIRD_PARTY", agent=self.renamed_copy())
+        calls = self.docker_calls()
+        runs = [c for c in calls if c[0] == "run"]
+        self.assertEqual(1, len(runs))
+        name = runs[0][runs[0].index("--name") + 1]
+        self.assertRegex(name, r"^ben39-[0-9a-f]{32}$")
+        self.assertEqual(["run", *FLAGS[1:5], "--name", name, *FLAGS[7:], f"registry.invalid/agent-under-test@{DIGEST}", "environment"], runs[0])
+        self.assertIn(["kill", name], calls)
+        seen = json.loads(json.loads(next(line["raw"] for line in self.transcript(out) if line["direction"] == "from_agent"))["claims"][0])
+        self.assertNotIn("BEN39_PLANTED_SECRET", seen["env"])
+
+    def test_the_report_says_what_was_requested_and_what_is_not_shown(self) -> None:
+        report, _, _ = self.pair(kind="THIRD_PARTY", agent=self.renamed_copy())
+        self.assertTrue(report["isolation"].startswith("CONTAINER_REQUESTED"), report["isolation"])
+        for phrase in ("not run in tests", "image contents are not inspected", "shares the host kernel"):
+            self.assertIn(phrase, report["isolation"])
+
+    def test_a_third_party_agent_is_never_run_as_a_host_process(self) -> None:
+        for body in ({"command": [sys.executable, "-I", "/x/agent.py"]}, {"command": [sys.executable], "image": f"x/y@{DIGEST}"}):
+            with self.subTest(body):
+                path = self.tmp / "d.json"
+                path.write_text(json.dumps({"agent_id": "a", "version": "1", "kind": "THIRD_PARTY", **body}), encoding="utf-8")
+                with self.assertRaises(DeclarationError):
+                    load_declaration(path)
+
+    def test_a_missing_docker_is_an_unavailable_agent_not_a_host_run(self) -> None:
+        real = suite()
+        out = self.tmp / "out"
+        with Rig(Script(fresh_correlation=True)) as rig:
+            report = run_pair(rig.env, Suite(real.root, real.manifest, [plain_case()], []), out, load_declaration(self.declaration(kind="THIRD_PARTY", script=self.renamed_copy())), commit_sha=None,
+                              providers=[], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), docker_command=(str(self.tmp / "no-such-docker"),))
+        self.assertEqual(("NOT_COMPARED", "AGENT_UNAVAILABLE"), (report["cases"][0]["comparison"], self.result(out, "agent")["error"]["code"]))
+        self.assertEqual(1, len(self.starts(rig)), "only the human arm reached the core")
 
 
 class SelectionTest(Base):

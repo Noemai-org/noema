@@ -259,6 +259,10 @@ class AgentApi(ArmApi):
         return found
 
 
+def sandbox_argv(docker_command: tuple[str, ...], image: str, args: tuple[str, ...], name: str) -> list[str]:
+    return []
+
+
 def compare(human: Json, agent: Json, human_correlation: str | None, agent_correlation: str | None) -> Json:
     """SAME, DIFFERENT (naming the fields) or NOT_COMPARED (saying why). A missing side is never SAME."""
     if human["status"] != "COMPLETED" or agent["status"] != "COMPLETED":
@@ -296,7 +300,7 @@ def write_report(out: Path, cases: list[Json], declaration: Declaration | None, 
 
 
 def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
-             only: set[str] | None = None, reply_timeout_s: float = 30.0) -> Json:
+             only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",)) -> Json:
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
     agent_api = AgentApi(env.api, env.run_id, declaration.command, transcript, reply_timeout_s)
