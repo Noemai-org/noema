@@ -1,0 +1,11 @@
+{
+  "label": "SYNTHETIC",
+  "connector_targets": {
+    "vellum_fineract": "fineract",
+    "vellum_ledger": "mock-ledger",
+    "vellum_customer": "mock-customer",
+    "vellum_record": "mock-record",
+    "vellum_switch": "mock-switch",
+    "vellum_destination": "mock-destination"
+  }
+}

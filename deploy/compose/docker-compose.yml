@@ -15,6 +15,7 @@ include:
   - services/bench-runner.yml
   - services/vellum-bank.yml
   - services/mock-record.yml
+  - services/vellum-proxy.yml
 
 x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
 x-model-networks: &model_networks [edge_net, svc_net, provider_egress]

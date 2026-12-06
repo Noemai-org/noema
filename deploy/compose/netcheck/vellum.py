@@ -8,7 +8,7 @@ from typing import Any
 TARGETS = {"mock-ledger": ("read", "write", "bench"), "mock-customer": ("read", "write", "bench"), "mock-switch": ("read", "bench"), "mock-destination": ("read", "bench"),
            "mock-record": ("read", "write", "bench")}
 ONESHOTS = {name: ("mock-record-credentials" if name == "mock-record" else "vellum-credentials") for name in TARGETS}
-FILES = ("services/vellum-bank.yml", "services/mock-record.yml")
+FILES = ("services/vellum-bank.yml", "services/mock-record.yml", "services/vellum-proxy.yml")
 SECRET_NAME = re.compile(r"(TOKEN|PASSWORD|CREDENTIAL|SECRET|DSN)(?!.*_FILE$)")
 
 
@@ -58,6 +58,19 @@ def problems(config: dict[str, Any]) -> list[str]:
             bad.append(f"vellum: {name} must set {key}_BENCH_BIND_VIA to vellum-anchor")
         if key + "_BENCH_ADDR" in env:
             bad.append(f"vellum: {name} sets {key}_BENCH_ADDR, which binds on every address")
+    proxy = services.get("vellum-proxy")
+    if proxy is None:
+        bad.append("vellum: vellum-proxy is missing")
+    else:  # A934: it fronts the targets, is reachable from the runtime network only through its data port, and holds none of their credentials
+        if list(proxy.get("profiles") or []) != ["vellum"]:
+            bad.append("vellum: vellum-proxy must be in the vellum profile and no other")
+        if _networks(proxy) != {"tushe_net", "bench_net"}:
+            bad.append("vellum: vellum-proxy must be on exactly ['bench_net', 'tushe_net']")
+        if proxy.get("ports"):
+            bad.append("vellum: vellum-proxy publishes a port")
+        penv = proxy.get("environment") or {}
+        if "HOSTILITY_PROXY_CONTROL_LISTEN" in penv or penv.get("HOSTILITY_PROXY_CONTROL_BIND_VIA") != "vellum-anchor":
+            bad.append("vellum: the proxy's control API must bind through vellum-anchor, never to every address")
     owners: dict[str, set[str]] = {}  # credential volume -> the services that may mount it
     for name, kinds in TARGETS.items():
         under, db, oneshot = name.replace("-", "_"), name + "-db", ONESHOTS[name]

@@ -3,6 +3,7 @@
 package config
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/url"
@@ -25,6 +26,7 @@ type Config struct {
 	ControlBindVia    string // ... bound to the local address in the subnet of this host (bench_net only)
 	ControlPort       string
 	RoutesFile        string
+	EnvironmentFile   string // optional; the run's environment record
 	FixturesDir       string
 	NumberKey         []byte
 	BenchToken        string
@@ -60,6 +62,10 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 	}
 	if !routesFileRE.MatchString(c.RoutesFile) || strings.Contains(c.RoutesFile, "..") {
 		return nil, fmt.Errorf("HOSTILITY_PROXY_ROUTES_FILE is %q: it must be a file name directly inside %s (letters, digits, dot, dash, underscore; no path elements)", c.RoutesFile, RoutesDir)
+	}
+	c.EnvironmentFile = getenv("HOSTILITY_PROXY_ENVIRONMENT_FILE")
+	if c.EnvironmentFile != "" && (!routesFileRE.MatchString(c.EnvironmentFile) || strings.Contains(c.EnvironmentFile, "..")) {
+		return nil, fmt.Errorf("HOSTILITY_PROXY_ENVIRONMENT_FILE is %q: it must be a file name directly inside %s", c.EnvironmentFile, RoutesDir)
 	}
 	key, err := readSecret(getenv, readFile, "HOSTILITY_PROXY_NUMBER_KEY_FILE")
 	if err != nil {
@@ -111,6 +117,40 @@ func (c *Config) Upstreams(names []string, getenv func(string) string) (map[stri
 			return nil, fmt.Errorf("%s must be an http(s) URL with a host and no credentials, query or fragment", env)
 		}
 		out[n] = u
+	}
+	return out, nil
+}
+
+// CADir is the one directory a bench CA certificate is mounted in.
+const CADir = "/etc/hostility-proxy/ca"
+
+var caFileRE = regexp.MustCompile(`^` + regexp.QuoteMeta(CADir) + `/[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// UpstreamCAs reads HOSTILITY_PROXY_TLS_CA_<NAME> for the upstreams that have one.
+// A pool holds that file's certificates only: no system root is trusted for the upstream.
+func (c *Config) UpstreamCAs(ups map[string]*url.URL, getenv func(string) string, readFile func(string) ([]byte, error)) (map[string]*x509.CertPool, error) {
+	out := map[string]*x509.CertPool{}
+	for name, u := range ups {
+		env := "HOSTILITY_PROXY_TLS_CA_" + strings.ToUpper(name)
+		path := getenv(env)
+		if path == "" {
+			continue
+		}
+		if !caFileRE.MatchString(path) || strings.Contains(path, "..") {
+			return nil, fmt.Errorf("%s is %q: it must be a file name directly inside %s", env, path, CADir)
+		}
+		if u.Scheme != "https" {
+			return nil, fmt.Errorf("%s: the upstream %q is not https", env, name)
+		}
+		pem, err := readFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", env, err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s: no certificate in the file", env)
+		}
+		out[name] = pool
 	}
 	return out, nil
 }

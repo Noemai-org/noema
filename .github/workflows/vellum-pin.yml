@@ -1,0 +1,24 @@
+# Vellum Bank's pin (ENV-22; A861, OD-P-161; AGENT-14): the pinned Apache Fineract source release is the one Apache published and signed. Downloads the tarball, its SHA-512, its signature and the KEYS file from
+# the pinned Apache URLs (nothing from anyone else) and checks them against deploy/vellum/fineract/pin.json. No secret; a read-only token.
+name: vellum-pin
+on:
+  pull_request:
+    paths: ['deploy/vellum/**', '.github/workflows/vellum-pin.yml']
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The pin file's own tests
+        run: python3 -I deploy/vellum/fineract/test_pin.py
+      - name: The pinned source is what Apache published and signed
+        run: python3 -I deploy/vellum/fineract/verify_pin.py --fetch "$RUNNER_TEMP/fineract-src"

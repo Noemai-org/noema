@@ -38,6 +38,18 @@ class Committed(unittest.TestCase):
         self.assertIn("mock_record_write_credential:", mounts)
         self.assertNotIn("mock_record_runtime_credential", mounts)
 
+    def test_the_vellum_proxy_is_composed_with_its_upstreams_its_certificate_and_its_environment_record(self) -> None:
+        """A934: the proxy fronts the targets for the runtime. It holds each upstream, the bench CA directory and the run's environment record, and no target's credential."""
+        proxy = self.config["services"]["vellum-proxy"]
+        env = proxy["environment"]
+        self.assertEqual(env["HOSTILITY_PROXY_ROUTES_FILE"], "/etc/hostility-proxy/config/routes.vellum.json")
+        self.assertEqual(env["HOSTILITY_PROXY_ENVIRONMENT_FILE"], "/etc/hostility-proxy/config/environment.vellum.json")
+        for name in ("LEDGER", "CUSTOMER", "SWITCH", "DESTINATION", "RECORD", "FINERACT"):
+            self.assertIn("HOSTILITY_PROXY_UPSTREAM_" + (name if name == "FINERACT" else "VELLUM_" + name), env, name)
+        self.assertIn("HOSTILITY_PROXY_TLS_CA_FINERACT", env)
+        self.assertTrue(any(str(v).endswith(":/etc/hostility-proxy/ca:ro") for v in proxy["volumes"]))
+        self.assertEqual(proxy["profiles"], ["vellum"])
+
     def test_the_main_compose_file_includes_both(self) -> None:
         main = (COMPOSE / "docker-compose.yml").read_text(encoding="utf-8")
         self.assertIn("services/vellum-bank.yml", main)
@@ -68,6 +80,12 @@ class Bites(unittest.TestCase):
             "a truth listener with no bench anchor": lambda c: svc(c, "mock-switch")["environment"].pop("MOCK_SWITCH_BENCH_BIND_VIA", None),
             "the anchor is also on the runtime network": lambda c: svc(c, "vellum-anchor").update({"networks": ["bench_net", "tushe_net"]}),
             "the anchor is gone": lambda c: c["services"].pop("vellum-anchor"),
+            # A934: the proxy fronts the targets and holds none of their credentials
+            "the proxy mounts a target's bench credential": lambda c: svc(c, "vellum-proxy")["volumes"].append("mock_ledger_bench_credential:/x:ro"),
+            "the proxy publishes a port": lambda c: svc(c, "vellum-proxy").update({"ports": ["8080:8080"]}),
+            "the proxy is on no runtime network": lambda c: svc(c, "vellum-proxy").update({"networks": ["bench_net"]}),
+            "the proxy is in another profile": lambda c: svc(c, "vellum-proxy").update({"profiles": ["vellum", "ci"]}),
+            "the proxy listens for control on every address": lambda c: svc(c, "vellum-proxy")["environment"].update({"HOSTILITY_PROXY_CONTROL_LISTEN": ":8081"}),
             # A933: the record's read and write tokens are two volumes, so a reader cannot be handed the writer's
             "the record's read and write tokens in one volume": lambda c: svc(c, "mock-record")["volumes"].append("mock_record_runtime_credential:/run/creds/runtime:ro"),
         }
