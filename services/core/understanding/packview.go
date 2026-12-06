@@ -6,6 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
 )
 
 // ErrPack is returned by NewPackView for pack data that cannot give a sound view. The error names the rule, never the content of the pack.
@@ -31,11 +35,83 @@ type packFile struct {
 	OutcomeDefinitions []struct {
 		OutcomeID string `json:"outcome_id"`
 	} `json:"outcome_definitions"`
+	Units json.RawMessage `json:"units"`
 }
 
 type packView struct {
 	id, version string
 	nodes       map[string]Node
+	units       []Unit
+}
+
+// A Unit is one entry of a pack's `units[]` (pack.v2, N18, rulings A905 and A922): the code (an ISO-4217 code or a pack unit ID of the form <pack namespace>.unit.<name>), how many
+// decimal places a major unit has, and the patterns its amounts are written in. The core holds none of them in code (INV-14, AGENT-04).
+type Unit struct {
+	Code            string
+	MinorExponent   int
+	DisplayPatterns []string
+}
+
+// UnitView is implemented by a PackView that carries the pack's units. It is separate from PackView so that a view built from a pack that declares none, and every test double, stay valid.
+type UnitView interface {
+	Units() []Unit
+}
+
+var unitCodeRe = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`)
+
+const (
+	maxMinorExponent  = 9 // A922: exponents run from 0 to 9
+	maxUnitPatterns   = 8 // A922: pattern bounds as pack.v2 writes them: 1 to 8 unique single-line strings of 1 to 40 characters
+	maxPatternRunes   = 40
+	minUnitPatternLen = 1
+)
+
+type packUnitFile struct {
+	Code            string          `json:"code"`
+	MinorExponent   json.Number     `json:"minor_exponent"`
+	DisplayPatterns json.RawMessage `json:"display_patterns"`
+}
+
+// readUnits reads and checks `units[]` as pack.v2 does: a non-empty list of closed objects, each code once, the exponent a whole number from 0 to 9, the patterns 1 to 8 unique single lines.
+func readUnits(raw json.RawMessage) ([]Unit, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	var files []packUnitFile
+	if err := dec.Decode(&files); err != nil || len(files) == 0 {
+		return nil, packErr("the units are not a non-empty list of units")
+	}
+	seen := map[string]bool{}
+	out := make([]Unit, 0, len(files))
+	for _, f := range files {
+		if !unitCodeRe.MatchString(f.Code) {
+			return nil, packErr("a unit code is off its shape")
+		}
+		if seen[f.Code] {
+			return nil, packErr("a unit code is repeated")
+		}
+		seen[f.Code] = true
+		exp, err := strconv.ParseInt(string(f.MinorExponent), 10, 64)
+		if err != nil || exp < 0 || exp > maxMinorExponent {
+			return nil, packErr("a unit's minor exponent is missing, fractional or outside 0 to 9")
+		}
+		var patterns []string
+		if json.Unmarshal(f.DisplayPatterns, &patterns) != nil || len(patterns) < 1 || len(patterns) > maxUnitPatterns {
+			return nil, packErr("a unit has no display patterns, too many, or not a list of strings")
+		}
+		distinct := map[string]bool{}
+		for _, p := range patterns {
+			if n := utf8.RuneCountInString(p); n < minUnitPatternLen || n > maxPatternRunes || strings.ContainsAny(p, "\r\n") || distinct[p] {
+				return nil, packErr("a unit display pattern is empty, too long, spans lines or repeats")
+			}
+			distinct[p] = true
+		}
+		out = append(out, Unit{Code: f.Code, MinorExponent: int(exp), DisplayPatterns: patterns})
+	}
+	return out, nil
 }
 
 func packErr(why string) error { return fmt.Errorf("%w: %s", ErrPack, why) }
@@ -69,7 +145,11 @@ func NewPackView(raw []byte) (PackView, error) {
 		}
 		defined[o.OutcomeID] = true
 	}
-	v := &packView{id: f.PackID, version: f.PackVersion, nodes: map[string]Node{}}
+	units, err := readUnits(f.Units)
+	if err != nil {
+		return nil, err
+	}
+	v := &packView{id: f.PackID, version: f.PackVersion, nodes: map[string]Node{}, units: units}
 	for _, n := range f.IntentNodes {
 		if !packIDRe.MatchString(n.NodeID) {
 			return nil, packErr("an intent node id is missing or off its shape")
@@ -115,6 +195,15 @@ func NewPackView(raw []byte) (PackView, error) {
 }
 
 func (v *packView) Ref() (string, string) { return v.id, v.version }
+
+// Units hands out a copy of the pack's units, none when the pack declares none.
+func (v *packView) Units() []Unit {
+	out := make([]Unit, len(v.units))
+	for i, u := range v.units {
+		out[i] = Unit{Code: u.Code, MinorExponent: u.MinorExponent, DisplayPatterns: append([]string(nil), u.DisplayPatterns...)}
+	}
+	return out
+}
 
 func (v *packView) Node(id string) (Node, bool) {
 	n, ok := v.nodes[id]
