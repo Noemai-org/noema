@@ -43,11 +43,11 @@ type Config struct {
 	Write, Read    Credential
 	// ReadOnly is the runtime profile while Fineract is tier C (A885): there is no write credential, Apply sends nothing and answers REFUSED READ_ONLY.
 	// A read-only configuration that names a write credential is refused, so the two cannot be mixed up.
-	ReadOnly bool
-	Commands       map[string]Op // the pack's capability command IDs; none is written in this package
-	SavingsKind    string        // the resource kind of a subject_ref that is a savings account
-	ClientKind     string        // the resource kind of a subject_ref that is a client record
-	Zone           *time.Location
+	ReadOnly    bool
+	Commands    map[string]Op // the pack's capability command IDs; none is written in this package
+	SavingsKind string        // the resource kind of a subject_ref that is a savings account
+	ClientKind  string        // the resource kind of a subject_ref that is a client record
+	Zone        *time.Location
 	// PaymentTypeID is the Fineract payment type a deposit names; the pinned release refuses a deposit without one.
 	PaymentTypeID int64
 	// DedupWindowSeconds is how long Fineract keeps a command's key in this deployment; 0 states that no window is declared.
