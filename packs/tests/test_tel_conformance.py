@@ -141,5 +141,63 @@ class Cases(unittest.TestCase):
                         self.assertNotEqual(request["expected_version"], step["expect"]["current_version"])
 
 
+SCOPE = "ci-conformance"
+PLACEHOLDER = "SYNTHETIC_PLACEHOLDER"
+# The only files that may name the capability or the telecom conformance pack: the pack, its input schema, its cases, the checker's one exception, the tests, the READMEs and the status note.
+ALLOWED = {
+    "packs/conformance/conformance_telecom.json", "packs/schemas/tel/recredit_bundle.v1.json", "packs/telecom/conformance/recredit_cases.v1.json",
+    "packs/telecom/README.md", "packs/README.md", "packs/tests/test_tel_conformance.py", "packs/tests/test_pack_shapes.py",
+    "tools/packcheck/checks.py", "tools/packcheck/test_packcheck.py", "tools/packcheck/test_manifest.py", "status/TST-07-tel.md",
+}
+NEEDLES = ("tel.cap.recredit_bundle", "conformance_telecom", "recredit_cases")
+
+
+def leaves(d, prefix=""):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from leaves(v, prefix + k + ".")
+        else:
+            yield prefix + k
+
+
+class Scope(unittest.TestCase):
+    """A931 (SOT-C-53): a conformance capability, CI profile only; its limits are synthetic placeholders; mock_record is SoT 15.4's synthetic reference target."""
+
+    def test_the_data_says_ci_profile_only_and_the_target(self):
+        doc = load(CASES_PATH)
+        self.assertEqual(doc["capability_scope"], {"capability": CAP, "profiles": [SCOPE], "conformance_only": True})
+        self.assertEqual(doc["profile"], SCOPE)
+        self.assertIn("mock_record", doc["target"])
+        meaning = capability()["business_meaning"]
+        self.assertIn("CI conformance profile only", meaning)
+        self.assertIn("SYNTHETIC", meaning)
+
+    def test_every_limit_carries_the_synthetic_placeholder_label(self):
+        labels = load(CASES_PATH)["limit_labels"]
+        self.assertEqual(sorted(labels), sorted(leaves(capability()["limits"])))
+        self.assertEqual(set(labels.values()), {PLACEHOLDER})
+
+    def test_the_capability_is_in_no_other_pack_profile_or_tenant_pack_set(self):
+        manifest = (PACKS / "fintech" / "manifest.v1.json").read_text(encoding="utf-8")
+        self.assertNotIn("telecom", manifest)
+        self.assertNotIn("conformance", manifest)
+        hits = set()
+        for top in ("packs", "deploy", "services", "benchmark", "synthetic", "tools", "ui", ".github", "Makefile", "status"):
+            base = ROOT / top
+            files = [base] if base.is_file() else [f for f in base.rglob("*") if f.is_file() and f.suffix in (".json", ".yml", ".yaml", ".go", ".py", ".md", ".sql", ".env", ".toml", ".ts", ".tsx", ".csv", "")]
+            for f in files:
+                if "__pycache__" in f.parts or "node_modules" in f.parts:
+                    continue
+                try:
+                    text = f.read_text(encoding="utf-8")
+                except (UnicodeDecodeError, OSError):
+                    continue
+                if any(n in text for n in NEEDLES):
+                    hits.add(f.relative_to(ROOT).as_posix())
+        self.assertEqual(sorted(hits - ALLOWED), [], "the capability or the telecom conformance pack is named outside its own files")
+        other = [p.name for p in (PACKS / "conformance").glob("*.json") if CAP in p.read_text(encoding="utf-8")]
+        self.assertEqual(other, ["conformance_telecom.json"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,3 +14,6 @@ State: In progress. Stacked on noema#1182 (`feat/CON-11-action-connector-contrac
 - Not done: the cases have no runner and have not run (`mock_record`, ENV-25, is not built); no `governed_write` or `adapter_binding` (`pack.v1` refuses them); the run does not yet join noema#1187's job.
 - [OPEN] Who points `pack.v1` (or `pack.v2`, noema#1174) at `capability-descriptor.v3`? Same blocker as noema#1170.
 - [OPEN] SoT 15.4 says the capability runs against "Noema's synthetic reference target"; ENV-25 says `tel` conformance runs against `mock_record`. The cases name `mock_record`.
+
+## A931 (6 Dec 2026)
+- Ruling: the re-credit is a conformance capability, CI profile only (SoT 15.4); its limits stay synthetic placeholders; `mock_record` is the "synthetic reference target"; no Founder decision. This commit asks the data to say so and tests it (SOT-C-53).
