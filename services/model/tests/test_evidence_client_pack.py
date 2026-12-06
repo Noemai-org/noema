@@ -120,6 +120,9 @@ def test_the_table_is_read_strictly_from_the_pack_data() -> None:
     lambda d: d["attributes"].append({"key": "x1", "value_type": "STRING", "unknown": 1}),
     lambda d: d["features"].append("Bad"),
     lambda d: d["features"].append("party_match"),
+    lambda d: d["attributes"].append({"key": "x1\n", "value_type": "STRING"}),                       # a pattern means the whole string: no line break after the key
+    lambda d: d["features"].append("score\n"),
+    lambda d: d["attributes"].append({"key": "x1", "value_type": "STRING", "filter": "EQUALS", "values": ["A\n"]}),
     lambda d: d.pop("features"),
     lambda d: d.update(attributes=[]),
     lambda d: d.update(attributes=[{"key": f"a{i}", "value_type": "BOOLEAN"} for i in range(17)]),
