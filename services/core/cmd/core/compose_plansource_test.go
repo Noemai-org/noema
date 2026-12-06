@@ -111,7 +111,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 		t.Fatal(err)
 	}
 	w := &plsWorld{capID: capID,
-		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1"}},
+		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", Capabilities: []string{capID}}},
 		graphs: &plsGraphs{g: graph},
 		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}},
 		grant: controller.Grant{TenantID: plsTenant, DecisionID: plsDecision, CapabilityID: capID, PlanHash: planHash, PlanStep: 0, ParamsHash: paramsHash, IntentHash: plsHash, PolicyVersion: plsPolicy, PackVersion: plsPack,
@@ -293,5 +293,44 @@ func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
 	var re *execreg.Error
 	if err == nil || !reflect.DeepEqual(step, controller.PlanStep{}) || !(errors.Is(err, errPlanRefused) || errors.As(err, &re)) {
 		t.Errorf("Plan = %+v, %v; want a refusal and no step", step, err)
+	}
+}
+
+// A917, A868: the plan is recomputed from the inputs stored with the decision, so the planner is asked for the capabilities that could run at that evaluation and is given the policy params and the
+// facts the decision planned with, and from nowhere else (A363).
+func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
+	w := plsWorldOf(t)
+	w.inputs.in.PolicyParams = map[string]map[string]string{w.capID: {"limit_class": "standard"}}
+	w.inputs.in.Facts = map[string]string{"case_id": "case_synth1"}
+	if _, err := w.src.Plan(plsDeadline(t), w.grant); err != nil {
+		t.Fatal(err)
+	}
+	r := w.graphs.req
+	if !reflect.DeepEqual(r.Capabilities, []string{w.capID}) || !reflect.DeepEqual(r.PolicyParams, w.inputs.in.PolicyParams) || !reflect.DeepEqual(r.Facts, w.inputs.in.Facts) {
+		t.Errorf("plan request %+v; want the stored capabilities, policy params and facts", r)
+	}
+}
+
+// A917: a missing input refuses. A decision with no stored capabilities, a stored capability that is empty, or one that is not the grant's capability gives no plan and the graph is not read.
+func TestMissingStoredPlanInputsRefuseTheStepWithoutReadingTheGraph(t *testing.T) {
+	cases := map[string]func(w *plsWorld){
+		"no stored capabilities":              func(w *plsWorld) { w.inputs.in.Capabilities = nil },
+		"an empty list of capabilities":       func(w *plsWorld) { w.inputs.in.Capabilities = []string{} },
+		"an empty capability":                 func(w *plsWorld) { w.inputs.in.Capabilities = []string{""} },
+		"the grant's capability is not there": func(w *plsWorld) { w.inputs.in.Capabilities = []string{"synthetic.other_capability"} },
+		"a stored capability twice":           func(w *plsWorld) { w.inputs.in.Capabilities = []string{w.capID, w.capID} },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			mutate(w)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+			}
+			if w.graphs.req.IntentID != "" {
+				t.Errorf("the graph was read for %+v after the stored inputs were refused", w.graphs.req)
+			}
+		})
 	}
 }
