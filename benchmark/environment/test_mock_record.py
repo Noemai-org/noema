@@ -25,14 +25,42 @@ def bench_mount_offenders(config: dict[str, Any], volume: str = BENCH_VOLUME) ->
     return sorted(n for n, s in services.items() if n not in MAY_MOUNT_BENCH and any(v.get("source") == volume for v in s.get("volumes", [])))
 
 
+def enterprise_mount_offenders(config: dict[str, Any], volume: str = BENCH_VOLUME) -> list[str]:
+    """Services on the enterprise network (`tushe_net`) that mount `volume`, the target itself apart (A933)."""
+    services: dict[str, Any] = config["services"]
+    return sorted(n for n, s in services.items() if n != "mock-record" and "tushe_net" in (s.get("networks") or {}) and any(v.get("source") == volume for v in s.get("volumes", [])))
+
+
+def credential_step_offenders(config: dict[str, Any], init_sh: str) -> list[str]:
+    """What the one-shot does that A933 does not allow: a network, a path of its own bench volume other than `token`, a mount of another target's volume, or a file mode wider than 0600."""
+    step: dict[str, Any] = config["services"]["mock-record-credentials"]
+    bad: list[str] = []
+    if step.get("network_mode") != "none" or step.get("networks"):
+        bad.append("the step has a network")
+    for v in step.get("volumes", []):
+        if v.get("source") and v["source"].endswith("_credential") and not v["source"].startswith("mock_record_"):
+            bad.append(f"the step mounts {v['source']}")
+    args = [str(a) for a in step.get("entrypoint", [])]
+    written = [args[i + 1] for i, a in enumerate(args[:-1]) if a == "token"]
+    for path in written:
+        if path.startswith("/creds/mock_record/bench/") and path != "/creds/mock_record/bench/token":
+            bad.append(f"the step writes {path} in the bench volume")
+    if "/creds/mock_record/bench/token" not in written:
+        bad.append("the step does not write the bench token")
+    modes = re.findall(r"chmod\s+([0-7]{3,4})(?![0-9])", init_sh)
+    if not modes or any(int(m, 8) & 0o177 for m in modes):
+        bad.append(f"the step's file modes are {modes}, not 0600 or tighter")
+    return bad
+
+
 def naming(pattern: re.Pattern[str], files: dict[str, str]) -> list[str]:
     """The non-test files whose text matches. Test files are named `*_test.go` or `test_*`."""
     return sorted(n for n, text in files.items() if not (n.endswith("_test.go") or n.rsplit("/", 1)[-1].startswith("test_")) and pattern.search(text))
 
 
 def is_core_migration(path: str) -> bool:
-    """Every migration but a synthetic target's own (`synthetic/` at the repository root; A861)."""
-    return not path.startswith("synthetic/")
+    """Every migration but a synthetic target's own, by exact path (A861, A933): `synthetic/<target>/internal/store/migrations/<file>.sql` or `synthetic/<target>/migrations/<file>.sql`."""
+    return not re.fullmatch(r"synthetic/[^/]+/(?:internal/store/)?migrations/[^/]+\.sql", path)
 
 
 def core_files() -> dict[str, str]:
@@ -92,6 +120,12 @@ class Credentials(unittest.TestCase):
         self.assertIn("mock-record", config["services"], "mock-record is not in the stack")
         self.assertEqual([], bench_mount_offenders(config))
 
+    def test_the_credential_step_writes_only_its_own_files_with_no_wider_mode_and_no_enterprise_service_mounts_the_bench_volume(self) -> None:
+        """A933: the one-shot may mount the bench volume if it writes only its own credential files (mode 0600 or tighter) and no service on the enterprise network mounts that volume but the target itself."""
+        config = rendered()
+        self.assertEqual([], enterprise_mount_offenders(config))
+        self.assertEqual([], credential_step_offenders(config, (ROOT / "deploy" / "compose" / "vellum-bank" / "init.sh").read_text(encoding="utf-8")))
+
     def test_the_truth_listener_is_on_the_bench_network_only(self) -> None:
         """A861: a truth interface for the benchmark only (as mock-case's `bench_net` listener)."""
         text = read(SERVICE / "README.md")
@@ -133,11 +167,29 @@ class GuardsBite(unittest.TestCase):
         files = {"services/a.go": "// Vellum", "contracts/b.json": "FINERACT", "services/a_test.go": "vellum", "services/test_x.py": "fineract", "services/c.go": "record"}
         self.assertEqual(["contracts/b.json", "services/a.go"], naming(TARGET_NAMES, files))
 
-    def test_a_targets_own_migration_is_outside_core_and_every_other_migration_is_inside(self) -> None:
-        """A861: the target names are allowed under `synthetic/` (the targets' own code), nowhere in core."""
-        self.assertFalse(is_core_migration("synthetic/mock_ledger/migrations/0001_init.sql"))
-        for path in ("services/core/record/migrations/0001_init.sql", "deploy/migrations/0001_init.sql", "migrations/synthetic_x.sql", "services/synthetic/migrations/0001.sql"):
+    def test_only_a_targets_own_migration_directory_is_outside_core_by_exact_path(self) -> None:
+        """A861, A933: the target names are allowed in `synthetic/<target>/internal/store/migrations/*.sql` (or `synthetic/<target>/migrations/*.sql`) and nowhere else."""
+        for path in ("synthetic/mock_ledger/internal/store/migrations/0001_init.sql", "synthetic/mock_ledger/migrations/0001_init.sql"):
+            self.assertFalse(is_core_migration(path), path)
+        for path in ("services/core/record/migrations/0001_init.sql", "deploy/migrations/0001_init.sql", "migrations/synthetic_x.sql", "services/synthetic/migrations/0001.sql",
+                     "synthetic/mock_ledger/internal/other/migrations/0001.sql", "synthetic/a/b/internal/store/migrations/0001.sql", "synthetic/mock_ledger/internal/store/migrations/sub/0001.sql",
+                     "synthetic/migrations/0001.sql", "synthetic/mock_ledger/internal/store/migrations/0001.sql.bak", "x/synthetic/mock_ledger/migrations/0001.sql"):
             self.assertTrue(is_core_migration(path), path)
+
+    def test_a_wider_mode_a_network_and_an_enterprise_mount_are_named(self) -> None:
+        step = {"network_mode": "none", "entrypoint": ["/bin/sh", "/init.sh", "token", "/creds/mock_record/bench/token"], "volumes": [{"source": BENCH_VOLUME}]}
+        good = {"services": {"mock-record-credentials": step, "mock-record": {"networks": {"tushe_net": None}, "volumes": [{"source": BENCH_VOLUME}]}}}
+        self.assertEqual([], enterprise_mount_offenders(good))
+        self.assertEqual([], credential_step_offenders(good, "keep() { chmod 0400 \"$1\"; }"))
+        self.assertEqual([], credential_step_offenders(good, "chmod 600 f"))
+        self.assertTrue(credential_step_offenders(good, "chmod 0644 f"))
+        self.assertTrue(credential_step_offenders(good, "chmod 0660 f"))
+        self.assertTrue(credential_step_offenders(good, "echo nothing"))
+        self.assertTrue(credential_step_offenders({"services": {"mock-record-credentials": {**step, "network_mode": "bridge"}}}, "chmod 0400 f"))
+        self.assertTrue(credential_step_offenders({"services": {"mock-record-credentials": {**step, "entrypoint": step["entrypoint"] + ["token", "/creds/mock_record/bench/other"]}}}, "chmod 0400 f"))
+        self.assertTrue(credential_step_offenders({"services": {"mock-record-credentials": {**step, "volumes": [{"source": "mock_ledger_bench_credential"}]}}}, "chmod 0400 f"))
+        leak = {"services": {**good["services"], "helper": {"networks": {"tushe_net": None}, "volumes": [{"source": BENCH_VOLUME}]}, "quiet": {"networks": {"bench_net": None}, "volumes": [{"source": BENCH_VOLUME}]}}}
+        self.assertEqual(["helper"], enterprise_mount_offenders(leak))
 
     def test_the_database_credential_name_is_caught(self) -> None:
         self.assertEqual(["services/a.yml"], naming(DB_SECRETS, {"services/a.yml": "mock_record_db_credentials:/x"}))

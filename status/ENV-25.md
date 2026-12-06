@@ -35,3 +35,17 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 - Open questions (owner): the `tel` write command ID and record fields (PCK owner); `tel.cap.recredit_bundle_charge` is provisional. Separate read and write credential volumes in Compose (IL, INV-38). The A864 `status_read` is not yet in the stacked tree's contract, and mock_ledger and mock_customer still say `consistency` (V). A886 `subject_ref` (IL).
 - Files to read first: `synthetic/mock_record/README.md`.
 - Do not touch: `services/`, `deploy/` (IL).
+
+# Session 2026-12-06 (faults and guards) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248 (replaces #1193): the seven target-side fault kinds behind the bench-only control route `/truth/v1/faults` (A926, A937); the target-name guard skips a target's own migrations by exact path, and a test for the credential step (A933).
+- Why: A926, A937 (target kinds), A933 (guards), A861.
+- Risks, and how they are contained: faults are armed only with the bench credential on the bench listener; the six proxy kinds are refused; `stale_read` is the proxy's and is not built.
+- Tests added: Go tests for each kind, the proxy-kind refusal and the credential; a live conformance test of the control route; guard tests (exact migration path, nested migration caught, credential step modes and mounts).
+- Debt entries: none.
+- Conflicts raised: the vellum job failure of run 47578262758 is IL's tenant-ID setting (A934), not this PR.
+
+## Pre-work for the next agent
+- Exact next step: the kit run (BEN-38) against a running mock_record with each fault armed; IL splits the read and write tokens in `mock-record.yml` (A933).
+- Do not touch: `services/`, `deploy/` (IL).

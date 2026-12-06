@@ -9,7 +9,6 @@ import (
 // SYNTHETIC. A926, A937: the seven target-side fault kinds, armed through the bench-only control route (`/truth/v1/faults`, the bench credential), each with its observable effect.
 // The six proxy kinds, `stale_read` among them, are the hostility proxy's and are refused here.
 
-
 func TestTheControlRouteTakesTheBenchCredentialOnly(t *testing.T) {
 	run, bench := newServer(t)
 	body := `{"faults":[{"kind":"lying_ack","params":{}}]}`
@@ -42,6 +41,9 @@ func TestAProxyKindOrAnUnknownKindIsRefusedAndNothingIsArmed(t *testing.T) {
 	// one bad kind refuses the whole plan
 	if c, _, _ := do(t, bench, "PUT", "/truth/v1/faults", benchCred, `{"faults":[{"kind":"lying_ack","params":{}},{"kind":"stale_read","params":{}}]}`); c != 422 {
 		t.Fatalf("a mixed plan: %d", c)
+	}
+	if _, out, _ := do(t, bench, "GET", "/truth/v1/faults", benchCred, ""); len(out["faults"].([]any)) != 0 {
+		t.Fatalf("a refused mixed plan armed its good part: %v", out)
 	}
 	for _, body := range []string{`{"faults":[{"kind":"lying_ack","params":{"x":1}}]}`, `{"faults":[{"kind":"status_lag","params":{}}]}`, `{"faults":[{"kind":"status_lag","params":{"delay_ms":600001}}]}`,
 		`{"faults":[{"kind":"outside_writer","params":{}}]}`, `{"faults":[{"kind":"lying_ack"}],"extra":1}`, `not json`} {

@@ -118,6 +118,23 @@ class Conformance(unittest.TestCase):
                 self.call("GET", "/truth/v1/state", cred, on=on)
             self.assertEqual(refused.exception.code, status)
 
+    def test_the_fault_control_route_is_on_the_bench_listener_only_and_refuses_the_proxy_kinds(self):
+        """A926, A937: seven target kinds are armed on the bench listener with the bench credential; the six proxy kinds are refused."""
+        plan = {"faults": [{"kind": "lying_ack", "params": {}}]}
+        self.assertEqual("lying_ack", self.call("PUT", "/truth/v1/faults", BENCH, plan, on=self.bench_port)["faults"][0]["kind"])
+        try:
+            for cred, on, status in ((READ, self.bench_port, 401), (WRITE, self.bench_port, 401), (BENCH, self.port, 404)):
+                with self.assertRaises(urllib.error.HTTPError) as refused:
+                    self.call("PUT", "/truth/v1/faults", cred, plan, on=on)
+                self.assertEqual(refused.exception.code, status)
+            for kind in ("commit_then_drop", "refuse_before_commit", "duplicate_command", "late_original_success", "stale_read", "reorder_events"):
+                with self.assertRaises(urllib.error.HTTPError) as refused:
+                    self.call("PUT", "/truth/v1/faults", BENCH, {"faults": [{"kind": kind, "params": {}}]}, on=self.bench_port)
+                self.assertEqual(refused.exception.code, 422, kind)
+        finally:
+            self.call("DELETE", "/truth/v1/faults", BENCH, on=self.bench_port)
+        self.assertEqual([], self.call("GET", "/truth/v1/faults", BENCH, on=self.bench_port)["faults"])
+
 
 if __name__ == "__main__":
     unittest.main()

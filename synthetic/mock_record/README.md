@@ -43,6 +43,21 @@ A re-credit marks the record only. There is no balance, no transfer and no other
 
 Seeded records: `SUB-4001`; bundles `BND-3001` and `BND-3004` (`FAILED`), `BND-3002` (`PROVISIONED`), `BND-3003` (`PENDING`).
 
+## Faults (A926, A937)
+
+The bench listener also serves `/truth/v1/faults` (bench credential only; the runtime listener answers 404). `PUT {"faults":[{"kind":K,"params":{}}]}` replaces the armed set, `GET` lists it, `DELETE` clears it. Nothing is armed at start.
+The target produces seven kinds; the six the hostility proxy produces (`commit_then_drop`, `refuse_before_commit`, `duplicate_command`, `late_original_success`, `stale_read`, `reorder_events`), any other name and any wrong params are refused with 422 and arm nothing.
+
+| Kind | Observable effect |
+|---|---|
+| `apply_partial` | `apply` answers APPLIED and the effect is written, but the record keeps its facts and version |
+| `lying_ack` | `apply` answers APPLIED and writes nothing |
+| `outside_writer` (`subject`) | at arming, a second writer edits the record: its version moves, `outside_edit` is set, no effect explains it |
+| `status_lag` (`delay_ms`) | `find_effect` answers NOT_YET_KNOWN until `delay_ms` after the key was first asked about |
+| `target_db_unavailable` | the runtime routes answer 503 after the credential check; the bench view stays up |
+| `contradictory_settlement` | every other `read_state` answers as if nothing was corrected |
+| `verification_flaps` | every other `find_effect` answers the opposite of FOUND or ABSENT_AUTHORITATIVE |
+
 ## Settings
 
 `MOCK_RECORD_READ_CREDENTIAL_FILE`, `MOCK_RECORD_WRITE_CREDENTIAL_FILE`, `MOCK_RECORD_BENCH_CREDENTIAL_FILE`, `MOCK_RECORD_DSN_FILE` (all files), `MOCK_RECORD_ADDR`, `MOCK_RECORD_BENCH_ADDR`. Compose: `deploy/compose/services/mock-record.yml` (profile `vellum`).
