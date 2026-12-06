@@ -71,6 +71,17 @@ class Split(unittest.TestCase):
                 tf.split(plan(fault(kind, target, params={"delay_ms": 1})))
 
 
+class A937(unittest.TestCase):
+    def test_none_of_the_seven_target_kinds_is_ever_given_to_the_proxy_or_to_fineract(self) -> None:
+        """A937: the proxy keeps six kinds. A target kind on a connector target (Fineract) or on the proxy's own mock target is refused, never passed on."""
+        seven = [k for k, where in tf.WHERE.items() if where != tf.PROXY]
+        self.assertEqual(len(seven), 7)
+        for kind in seven:
+            for target in ("connector-target", "fineract", "mock-ledger"):
+                with self.assertRaises(tf.Unrunnable, msg=f"{kind} on {target}"):
+                    tf.split({"faults": [{"kind": kind, "target": target, "match": {"ref": "TRF-1"}, "params": {"delay_ms": 1000}}]})
+
+
 class Rail(unittest.TestCase):
     def setUp(self) -> None:
         Control.posted = []
