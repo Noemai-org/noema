@@ -33,8 +33,14 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 
 | Kind | What it does here |
 |---|---|
-| `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. So `read_state` shows the change while `find_effect` says `ABSENT_AUTHORITATIVE`. That is the hazard of a partial commit, on purpose. |
+| `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. `read_state` shows the change, and `find_effect` for that key says `NOT_YET_KNOWN`, never absent (A991). The key is stored, so a reset does not change this. |
+| `crash_midway` | The next matching apply stops after its first write and rolls back; the answer is 500 and nothing persists (A994). |
 | `lying_ack` | The next matching apply answers `APPLIED` and writes nothing. |
 | `outside_writer` | Writes at the moment it is posted (`count` times): the subject gains `outside_edit` and a new version. |
 | `target_db_unavailable` | Every request on the runtime listener is 503 for `params.duration_ms` of this process's clock. The bench listener stays up. |
 | `verification_flaps` | Over the next `params.count` `find_effect` reads of the subject, the first, third and so on answer the opposite (`NOT_YET_KNOWN` stays). |
+
+## Controls for the qualification harness (A994; bench listener and bench credential only)
+
+- `POST /control/v1/subjects` makes a fresh subject, a copy of one seed record, and answers `subject_ref` and `version_token`.
+- `POST /control/v1/hold` with `{"ref":"<subject ref>","duration_ms":n}` (1 to 8000) keeps the next apply on that ref in flight, before it touches the database, until `POST /control/v1/release` with `{"ref":…}` or the duration ends. Meanwhile `find_effect` for its key says `NOT_YET_KNOWN`. The apply goes on even if its caller gives up. A reset releases every hold.

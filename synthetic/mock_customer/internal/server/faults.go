@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/store"
 )
@@ -20,6 +21,7 @@ var faultIDRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
 const (
 	maxFaultCount = 1000
 	maxDownMillis = 600000
+	maxHoldMillis = 8000 // under the listener's 10 s write timeout, so a held apply can still answer
 )
 
 // paramOf names the one parameter a kind takes and its upper bound; a kind without an entry takes none.
@@ -28,7 +30,7 @@ var paramOf = map[string]struct {
 	max  int64
 }{store.TargetDBUnavailable: {"duration_ms", maxDownMillis}, store.VerificationFlaps: {"count", maxFaultCount}}
 
-var faultKinds = []string{store.ApplyPartial, store.LyingAck, store.OutsideWriter, store.TargetDBUnavailable, store.VerificationFlaps}
+var faultKinds = []string{store.ApplyPartial, store.LyingAck, store.OutsideWriter, store.TargetDBUnavailable, store.VerificationFlaps, store.CrashMidway}
 
 func decodeFault(r io.Reader) (store.Fault, bool) {
 	body, err := io.ReadAll(io.LimitReader(r, maxBody+1))
@@ -72,4 +74,48 @@ func postFault(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	default:
 		reply(w, 200, map[string]string{"fault_id": f.ID})
 	}
+}
+
+// holdIn is the body of a hold and of a release (which takes no duration).
+type holdIn struct {
+	Ref        string `json:"ref"`
+	DurationMS *int64 `json:"duration_ms"`
+}
+
+func decodeHold(r io.Reader) (holdIn, bool) {
+	var in holdIn
+	dec := json.NewDecoder(io.LimitReader(r, maxBody))
+	dec.DisallowUnknownFields()
+	return in, dec.Decode(&in) == nil && !dec.More() && subjectRe.MatchString(in.Ref)
+}
+
+func postHold(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	in, ok := decodeHold(r.Body)
+	if !ok || in.DurationMS == nil || *in.DurationMS < 1 || *in.DurationMS > maxHoldMillis {
+		fail(w, 422, "a hold has a ref and a duration_ms from 1 to 8000")
+		return
+	}
+	st.Faults.Hold(in.Ref, time.Duration(*in.DurationMS)*time.Millisecond)
+	reply(w, 200, map[string]string{"result": "HELD"})
+}
+
+func postRelease(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	in, ok := decodeHold(r.Body)
+	switch {
+	case !ok || in.DurationMS != nil:
+		fail(w, 422, "a release has a ref and nothing else")
+	case !st.Faults.Release(in.Ref):
+		fail(w, 404, "nothing holds that ref")
+	default:
+		reply(w, 200, map[string]string{"result": "RELEASED"})
+	}
+}
+
+func postSubject(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	id, version, err := st.NewSubject(r.Context())
+	if err != nil {
+		fail(w, 500, "store")
+		return
+	}
+	reply(w, 200, map[string]string{"subject_ref": store.SubjectKind + ":" + id, "version_token": version})
 }
