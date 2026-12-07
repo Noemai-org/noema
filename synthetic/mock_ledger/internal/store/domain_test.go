@@ -103,3 +103,14 @@ func TestThereIsNoCommandToReleaseAHoldMoveOrAdjust(t *testing.T) {
 		}
 	}
 }
+
+// A1017: a held record refuses every writer, the other money command included.
+func TestAHeldChargeRefusesItsRefund(t *testing.T) {
+	st := newStore(t)
+	if r := applyOne(t, st, "fin.cap.place_dispute_hold", map[string]any{"subject": "ENT-1003"}, 1, "fin.hold:ENT-1003"); r.Result != "APPLIED" {
+		t.Fatalf("got %+v", r)
+	}
+	if r := applyOne(t, st, "fin.cap.refund_unmatched_charge", map[string]any{"subject": "ENT-1003", "amount_minor": 7500}, 2, "fin.charge:ENT-1003"); r.Code != "SUBJECT_HELD" {
+		t.Fatalf("got %+v", r)
+	}
+}
