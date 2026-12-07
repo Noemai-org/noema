@@ -4,13 +4,17 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -30,6 +34,24 @@ type Switcher interface {
 	Set(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 }
+
+// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. Engage only: nothing here clears a scope.
+type Braker interface {
+	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
+}
+
+// FreezeResolver clears a reversal freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
+// tenant names the freeze row, appends CONTRADICTION_FREEZE_CLEARED in one transaction, and returns ErrFreezeNotFound for a decision or a row that is not the tenant's and ErrFreezeRefused for a
+// decision that does not name the row or does not lift the freeze.
+type FreezeResolver interface {
+	Resolve(ctx context.Context, tenantID, correlationID, freezeEventID, decisionID string, c controlplane.Caller) error
+}
+
+// Errors of a freeze resolution.
+var (
+	ErrFreezeNotFound = errors.New("opslistener: no such decision or freeze row for this tenant")
+	ErrFreezeRefused  = errors.New("opslistener: the decision does not clear this freeze row")
+)
 
 // Config is the listener's whole configuration. Every field is required.
 type Config struct {
@@ -55,6 +77,10 @@ type Config struct {
 	// stops working within that time (there is no revocation list).
 	WriteTimeout    time.Duration
 	MaxCertValidity time.Duration
+	// Freezes resolves a reversal freeze (A799, A802). Required.
+	Freezes FreezeResolver
+	// Brakes engages the capability and principal scopes (A866). Required once the route is built.
+	Brakes Braker
 }
 
 var (
@@ -81,7 +107,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
-		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
@@ -120,6 +146,8 @@ func (l *Listener) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:clear", l.serve(false))
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
 	return mux
 }
 
@@ -203,6 +231,100 @@ func (l *Listener) serve(on bool) http.HandlerFunc {
 		default:
 			reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 		}
+	}
+}
+
+// engageSuffix is the one action of the scoped brake route. Nothing clears a scope here (A866).
+const engageSuffix = ":engage"
+
+// engageScope engages a capability or a principal scope (A866, A948). The scope is in the path; the request has no body and no reason code, and the answers are a closed set that names nothing.
+func (l *Listener) engageScope(w http.ResponseWriter, r *http.Request) {
+	caller, ok := l.callerOf(r)
+	if !ok {
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	tenantID, kind, keyAction := r.PathValue("tenant"), r.PathValue("kind"), r.PathValue("keyaction")
+	key, hasAction := strings.CutSuffix(keyAction, engageSuffix)
+	var scope brake.Scope
+	var perr error
+	switch kind {
+	case "capability":
+		scope, perr = brake.Parse(string(brake.Capability), key)
+	case "principal":
+		scope, perr = brake.Parse(string(brake.Principal), key)
+	default:
+		perr = brake.ErrScope
+	}
+	if !tenantRe.MatchString(tenantID) || !hasAction || perr != nil || hasBody(r) {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	corr, err := l.cfg.CorrelationIDs()
+	if err != nil || corr == "" {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	switch err := l.cfg.Brakes.Engage(r.Context(), tenantID, corr, scope, caller); {
+	case err == nil:
+		reply(w, http.StatusOK, `{"kill_switch":true,"scope":"`+string(scope.Kind)+`"}`)
+	case errors.Is(err, controlplane.ErrForbidden):
+		reply(w, http.StatusForbidden, `{"error":"forbidden"}`)
+	case errors.Is(err, controlplane.ErrCaller):
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+	default:
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+	}
+}
+
+var (
+	freezeEventRe = regexp.MustCompile(`\Arecev_[0-9A-Za-z]{2,32}\z`)
+	decisionIDRe  = regexp.MustCompile(`\Adec_[0-9A-Za-z]{2,32}\z`)
+)
+
+// maxFreezeBody bounds the body of the freeze route: one object with one short ID.
+const maxFreezeBody = 256
+
+// resolveFreeze clears a reversal freeze (A799, A802). Identity is the verified certificate's name (INV-12): the body names the decision and nothing else, and a body that names anyone or
+// anything more is refused. The resolver checks that the decision names the freeze row.
+func (l *Listener) resolveFreeze(w http.ResponseWriter, r *http.Request) {
+	caller, ok := l.callerOf(r)
+	if !ok {
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	tenantID, freezeID := r.PathValue("tenant"), r.PathValue("freeze")
+	if !tenantRe.MatchString(tenantID) || !freezeEventRe.MatchString(freezeID) || r.Body == nil {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFreezeBody))
+	dec.DisallowUnknownFields()
+	var in struct {
+		DecisionID string `json:"decision_id"`
+	}
+	if err := dec.Decode(&in); err != nil || dec.More() || !decisionIDRe.MatchString(in.DecisionID) {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	corr, err := l.cfg.CorrelationIDs()
+	if err != nil || corr == "" {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	switch err := l.cfg.Freezes.Resolve(r.Context(), tenantID, corr, freezeID, in.DecisionID, caller); {
+	case err == nil:
+		reply(w, http.StatusOK, `{"freeze":"resolved"}`)
+	case errors.Is(err, ErrFreezeNotFound):
+		reply(w, http.StatusNotFound, `{"error":"not_found"}`)
+	case errors.Is(err, ErrFreezeRefused):
+		reply(w, http.StatusConflict, `{"error":"refused"}`)
+	default:
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
 }
 

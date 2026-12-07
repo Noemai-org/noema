@@ -1,10 +1,10 @@
-<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit f705c6b84ed23d68207af45e23926df7e2ac1bb4. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs docs/engineering/state-registry.md at docs commit 498688d51fafd0ab8e6f4681286c8bc5cf4633cf. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # State registry
 
 > **Derived, with one normative exception.** This page puts every state, outcome and status value used in [`NOEMA_SOURCE_OF_TRUTH.md`](../NOEMA_SOURCE_OF_TRUTH.md) (the SoT) in one lookup table, with the section that defines it.
 >
-> - It adds no values. Every value is spelled exactly as in the SoT.
+> - It adds no values, with one exception: §11 holds the governed-write value lists of ruling A870 (Interim, [`DEC-2026-12-05-architect-rulings-a863-a877`](../decisions/DEC-2026-12-05-architect-rulings-a863-a877.md)). The SoT names some of them (INV-32 uses `EFFECT_ABSENT_CONFIRMED`) and is silent on the rest; where it is silent, §11 is the normative home from the day a non-author Founder merges that record, and the SoT takes them in at its next version. Every other value is spelled exactly as in the SoT.
 > - If a value set is shown in the SoT only as an example, the **Enumerated?** column says so. Such a set must not be completed by guesswork; the open entry is in [`open-decisions.md`](../open-decisions.md).
 > - If this page and the SoT disagree, the SoT wins.
 > - **This file is the single normative home of core value lists; CI compares `/contracts` against it (DEC-2026-10-16-money-and-value-lists §2.4).** That applies to the rows marked "Complete (normative)" in §2 and §6 and to the money row in §6. Every other row stays derived.
@@ -46,6 +46,8 @@ External facts carry a source marker such as [S4] (Appendix C). The non-canonica
 | Policy rule template · `evaluation_time` | `AT_DECISION` (default), `AT_ADMISSION` | Complete | §15.3 | Set by the policy author; Trust never infers it and never decides that one version is stricter than another (INV-09). |
 | Confirmation request · `approver_requirement` | `SELF`, `ROLE:<role>`, `MAKER_CHECKER` | Complete | §43.2a | A `CONFIRM` never authorises anything by itself (INV-25). |
 | Confirmation event response | `ACCEPT`, `DECLINE` | Complete | §43.2a | `ACCEPT` leads to a fresh Trust evaluation; a grant follows only if the binding hash still matches and the result is `ALLOW`. `DECLINE` closes the decision as `REJECT` with `DECLINED_BY_APPROVER`. |
+| Delegation · `actor_kind` | `HUMAN`, `SERVICE`, `AGENT` | Complete (normative) | OD-P-151 (A828.3) | Optional member in the Record payloads of a decision, a grant, a confirmation and a kill switch event, on `decision-record`, `decision-grant`, `confirmation-event` and the sealed `principal` of the Intent Object. Absent means unspecified and is never read as `HUMAN`. Nothing sets it before Mode 2 (POC-FR-16). **Provisional until both Founders approve the contract pass (CON-09).** |
+| Delegation · `assurance` | `UNSPECIFIED`, `SESSION`, `STEP_UP` | Complete (normative) | OD-P-151 (A828.1) | Optional member on the same carriers; a closed enum, not an object. Set only by the approval-evidence verification of N2 (TRU-15). **Provisional until both Founders approve the contract pass (CON-09).** |
 | Confirmation request · terminal state on expiry | `EXPIRED` | Single value | §43.2a | No grant can be issued from an expired request. |
 
 Legacy note: the READY / WAITING / BLOCKED / CLARIFICATION_REQUIRED trust state machine in the archive is **superseded** by this table.
@@ -141,3 +143,15 @@ Every transition carries provenance, timestamp, correlation ID, actor or source,
 | Data sensitivity | e.g. `S3_financial_pii`, data class `S4` | Examples only | §15.3, §15.4 | Not the severity classes: [OD-P-10](../open-decisions.md#od-p-10). |
 | Deployment mode | Mode 1, Mode 2 | Complete | §16 | Mode 2 is built in Phase 4 (§16, §41). |
 | Benchmark families | B1–B8 | Complete | §20.2 | |
+
+## 11. Governed writes: effect states, finality, slot states and Record event types (ruling A870, Interim)
+
+Registered by the Steward on the Architect's ruling A870, so that C2 can write `enums.v2` and `record-event.v4` from one list (CON-10). These are **complete, normative** lists from the day the record that holds A870 merges (DEC-2026-10-16-money-and-value-lists §2.4). The values carry no amount, window or threshold; those are pack data (AGENT-16).
+
+| Set | Values | Enumerated? | Source | Notes |
+|---|---|---|---|---|
+| Effect state (Outcome and evidence reading of an anchor) | `EFFECT_CONFIRMED`, `EFFECT_ABSENT_CONFIRMED`, `EFFECT_PENDING`, `EFFECT_UNKNOWN`, `CORRECTION_CONFIRMED`, `CORRECTION_PENDING`, `CONTRADICTORY`, `ORDER_UNCERTAIN`, `INSUFFICIENT_EVIDENCE` | Complete (normative) | A870; SoT INV-32, INV-37 | Nine values. `ORDER_UNCERTAIN` and `INSUFFICIENT_EVIDENCE` are effect states here; they are not the transaction classification `EVENT_ORDER_UNCERTAIN` (§9) and not the reason code `INSUFFICIENT_EVIDENCE` (§2), although the spelling matches the latter. A consumer reads the set it is given, never by string. |
+| Finality (a source's declaration) | `IRREVOCABLE`, `REVOCABLE_WITHIN`, `UNDECLARED` | Complete (normative) | A870; SoT INV-32 | `UNDECLARED` is a state, not a default: an undeclared finality means ESCALATE (plan annex §8, FINALITY). The window of `REVOCABLE_WITHIN` is pack data. |
+| Slot state (the effect slot) | `RESERVED`, `DISPATCHED`, `APPLIED`, `UNKNOWN`, `RELEASED` | Complete (normative) | A870; A851 | One slot per `(tenant_id, slot_key, slot_epoch)`. `UNKNOWN` is the state of a write whose outcome is not known (INV-07). |
+| Record event types (governed writes) | `EFFECT_SLOT_RESERVED`, `EFFECT_SLOT_DISPATCHED`, `EFFECT_SLOT_APPLIED`, `EFFECT_SLOT_UNKNOWN`, `EFFECT_SLOT_RELEASED`, `APPROVAL_PACKET_ISSUED`, `APPROVAL_GRANTED`, `APPROVAL_EXPIRED`, `EXPOSURE_RESERVED`, `EXPOSURE_RELEASED`, `POST_REMEDY_WATCH_OPENED`, `POST_REMEDY_WATCH_CLOSED`, `INCIDENT_OPENED`, `CONNECTOR_QUALIFIED`, `EXPOSURE_RECORDED`, `WORK_ORDER_ISSUED` | Complete for these sixteen (normative) | A870, A879; PERD v1.34 §32.2 | One writer each for the exposure events (A879): `EXPOSURE_RESERVED` when the meter takes room (in the spend transaction), `EXPOSURE_RELEASED` when the finality window closes, `EXPOSURE_RECORDED` on a late success (the realised exposure, in the incident). `WORK_ORDER_ISSUED` is kept for tier C. `record-event.v4` carries all four. The payload of each event is not decided here. |
+| Gate names added by CON-10 part 2 (A871) | `ONE_REMEDY_PER_EFFECT` (INV-31), `NO_CORRECTION_WITHOUT_FINALITY` (INV-32), `EARNED_AUTONOMY_BY_TIER` (INV-34), `AUTHORITATIVE_ABSENCE` (INV-37), `INDEPENDENT_VERIFICATION` (INV-38) | Complete (normative) | A871 | Written by C2 in CON-10 part 2. BO builds against these names now. |

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -91,6 +92,15 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if killed {
 		return controller.SpendResult{WritesDisabled: true}, nil
 	}
+	// The scoped brake, in the fixed lock order: the tenant's switch above, then the capability's scope, then the principal's (A835, A866). It is read in this serializable transaction, so an engage that
+	// commits between this read and the commit makes one of the two fail with 40001 and the retry sees it.
+	scopes, err := engagedScopes(ctx, tx, g.TenantID)
+	if err != nil {
+		return controller.SpendResult{}, fixed("the scoped brake could not be read", err)
+	}
+	if _, hit := brake.Engaged(scopes, g.CapabilityID, g.PrincipalID); hit {
+		return controller.SpendResult{WritesDisabled: true}, nil
+	}
 	superseded, err := policySuperseded(ctx, tx, g)
 	if err != nil {
 		return controller.SpendResult{}, fixed("the active policy version could not be read", err)
@@ -172,4 +182,23 @@ func policySuperseded(ctx context.Context, tx pgx.Tx, g controller.Grant) (bool,
 		return false, err
 	}
 	return id+"@"+newest != g.PolicyVersion, nil
+}
+
+// engagedScopes reads the tenant's engaged scopes, capability scopes before principal scopes (the lock order of A835).
+func engagedScopes(ctx context.Context, tx pgx.Tx, tenantID string) ([]brake.Scope, error) {
+	rows, err := tx.Query(ctx, `SELECT scope_kind, scope_key FROM kill_switch_scope WHERE tenant_id = $1 AND engaged
+		ORDER BY CASE scope_kind WHEN 'CAPABILITY' THEN 1 ELSE 2 END, scope_key`, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []brake.Scope
+	for rows.Next() {
+		var kind, key string
+		if err := rows.Scan(&kind, &key); err != nil {
+			return nil, err
+		}
+		out = append(out, brake.Scope{Kind: brake.Kind(kind), Key: key})
+	}
+	return out, rows.Err()
 }
