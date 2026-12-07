@@ -10,3 +10,11 @@
 ## Pre-work for the next agent
 - Exact next step: TRU-17 reads `Lookup(...)`; C2's `pack.v2` names the field and the fintech pack's classifications and windows come from the Founders (PCK-08).
 - Files to read first: `services/core/trust/lattice/README.md`. Do not touch: the nine states without a decision record.
+
+# Session 2026-12-05 21:00 WAT · TRU-16 (SR finding: a member repeated in another letter case)
+
+## Session summary
+- What changed (PR noema#1176): red `600e2aa8` (three cases in `TestATableThatIsNotExactlyRightIsRefusedWhole`: `state` then `State`, `Terminal` alone, a nested `Kind`: all loaded); the green makes `Load` refuse any key that is not exactly a defined member name, before the repeat check.
+- Why: `encoding/json` matches struct fields without regard to case, so the later spelling won on the member that decides whether a correction is eligible.
+- Risks, and how they are contained: the defined names are a closed set beside the struct tags; the red cases fail if a name is added to one and not the other.
+- Tests added: REQ-TRU-013. Debt: none. Conflicts raised: none.

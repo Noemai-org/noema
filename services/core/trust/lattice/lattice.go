@@ -116,10 +116,10 @@ type tableDoc struct {
 	Classifications []rowDoc `json:"classifications"`
 }
 
-// Load reads the pack's table: a closed object with a non-empty list, every member of every row present, none unknown, none repeated, no data after the document. A table that fails any
+// Load reads the pack's table: a closed object with a non-empty list, every member of every row present, none unknown (a name in another letter case is unknown), none repeated, no data after the document. A table that fails any
 // of this is refused whole and maps nothing.
 func Load(raw []byte) (Table, error) {
-	if repeatsAMember(raw) {
+	if hasABadMember(raw) {
 		return Table{}, ErrTable
 	}
 	var doc tableDoc
@@ -172,8 +172,15 @@ func (r rowDoc) declaration() (string, Declaration, bool) {
 	return *r.Classification, Declaration{State: st, Terminal: *r.Terminal, FreezesTarget: *r.FreezesTarget, Finality: f}, true
 }
 
-// repeatsAMember reports whether any object in the document names a member twice, at any depth (encoding/json keeps the last one and says nothing), or the document is not one value.
-func repeatsAMember(raw []byte) bool {
+// definedMembers are the member names of the table, exactly as written. encoding/json matches a struct field without regard to letter case, so a row naming "State" after "state" would load
+// and the later one would win (SR finding on #1176). Every key must therefore be one of these byte for byte. A name defined here but at the wrong depth is refused by DisallowUnknownFields.
+var definedMembers = map[string]bool{
+	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
+}
+
+// hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the
+// document is not one value. encoding/json keeps the last of a repeated member and says nothing.
+func hasABadMember(raw []byte) bool {
 	return walk(json.NewDecoder(bytes.NewReader(raw))) != nil
 }
 
@@ -194,7 +201,7 @@ func walk(dec *json.Decoder) error {
 				return err
 			}
 			key, _ := k.(string)
-			if seen[key] {
+			if !definedMembers[key] || seen[key] {
 				return errors.New("repeated")
 			}
 			seen[key] = true
