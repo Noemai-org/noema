@@ -55,6 +55,15 @@ class AcctPackV1(unittest.TestCase):
         for r in pack()["policy"]["rules"]:
             self.assertTrue(r["rule_id"].startswith("acct.pol."), r["rule_id"])
 
+    def test_the_account_node_ranks_with_equal_weights_and_an_exact_matcher(self):  # A981, REQ-AMB-003 (interim)
+        p = pack()
+        w = [float(v) for v in p["understanding"]["ranking"]["weights"].values()]
+        self.assertEqual(len(set(w)), 1)
+        ref = p["intent_nodes"][0]["disambiguation"]["matcher_ref"]
+        m = json.loads((Path(__file__).resolve().parents[1] / ref).read_text())
+        self.assertEqual(set(m["tiers"]) - {"mark"}, {"exact"})
+        self.assertIn("INTERIM", m["note"])
+
     def test_no_money_capability_exists(self):  # INV-05, BD-08
         for c in pack()["capabilities"]:
             self.assertNotEqual(c["risk_class"], "R4_monetary_write")

@@ -22,7 +22,8 @@
       "disambiguation": {
         "strategy": "ranked_candidates",
         "auto_resolve_margin": 0.35,
-        "max_candidates_before_escalate": 4
+        "max_candidates_before_escalate": 4,
+        "matcher_ref": "acct/lexicons/contact_matcher.json"
       },
       "lexicon_refs": [],
       "trust_profile": "acct.trust.contact.update",
@@ -266,6 +267,54 @@
     },
     "current_channel_kind": {
       "type": "String"
+    }
+  },
+  "understanding": {
+    "ranking": {
+      "weights": {
+        "amount": "0.2",
+        "recipient": "0.2",
+        "temporal": "0.2",
+        "relationship": "0.2",
+        "type_direction": "0.2"
+      },
+      "absolute_floor": "0.70",
+      "max_raw_candidates": 20,
+      "amount_tolerance_ratio": "0.01",
+      "time_tolerance_seconds": 7200
+    },
+    "proposable_flags": [
+      {
+        "flag": "MULTIPLE_INTENTS",
+        "question": "Does the customer ask for more than one thing?"
+      },
+      {
+        "flag": "CONTRADICTS_PRIOR_TURN",
+        "question": "Does the customer contradict something said earlier?"
+      }
+    ],
+    "locales": [
+      {
+        "code": "en-NG",
+        "label": "Nigerian English"
+      }
+    ],
+    "material_flags": [
+      "COUNTERPARTY_MULTIPLE_MATCH",
+      "MULTIPLE_TRANSACTIONS_MATCH",
+      "NO_TRANSACTION_MATCH",
+      "AMOUNT_LOW_CONFIDENCE",
+      "KEY_SLOT_LOW_ASR_CONFIDENCE",
+      "INTENT_UNCLEAR",
+      "MULTIPLE_INTENTS",
+      "CONTRADICTS_PRIOR_TURN"
+    ],
+    "intent_unclear_flag": "INTENT_UNCLEAR",
+    "out_of_scope_flag": "OUT_OF_SCOPE_REQUEST",
+    "state_flags": {
+      "NO_CANDIDATES": "NO_TRANSACTION_MATCH",
+      "AMBIGUOUS": "MULTIPLE_TRANSACTIONS_MATCH",
+      "TOO_MANY_CANDIDATES": "MULTIPLE_TRANSACTIONS_MATCH"
     }
   }
 }
