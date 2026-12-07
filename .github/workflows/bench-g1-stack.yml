@@ -136,9 +136,12 @@ jobs:
           if [ "$MODE" = journeys ] && [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
             # A976: only the cases the journeys manifest names, into the same run directory, for the browser checks to read. Nothing is scored.
             python3 -I -c 'import json,sys; print("\n".join(c["case_id"] for j in json.load(open(sys.argv[1], encoding="utf-8"))["journeys"] for c in j["cases"]))' benchmark/journeys/j1-j8.v1.json > benchmark/out/journeys-cases.txt
+            # A1001: FE's synthetic webhook bodies, copied where the runner container reads them.
+            cp ui/journeys/webhook-payloads.synthetic.json benchmark/out/journey-webhooks.synthetic.json
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             $compose exec -T bench-runner python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/journeys-cases.txt \
+              --webhook-payloads /bench-out/journey-webhooks.synthetic.json \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
