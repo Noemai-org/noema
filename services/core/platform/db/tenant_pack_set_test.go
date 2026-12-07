@@ -130,3 +130,43 @@ func TestBindingsAreInsertOnlyAndTenantScoped(t *testing.T) {
 		t.Fatalf("%d rows, want 1", n)
 	}
 }
+
+// REQ-TRU-016, REQ-SEC-004 (A1011; C2's read of 0054, findings 2 and 7): who may bind a pack to a tenant, and so choose the rules that govern it, is asserted for every role the database knows, not
+// for the two that happen to be tried. bind_tenant_pack is executable by its owner (the migrating role) and nobody else; tenant_pack_set_of_login is executable by Trust's login group and nobody
+// else; PUBLIC holds neither. A GRANT EXECUTE to any other role, group or PUBLIC in a later migration fails this test.
+func TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet(t *testing.T) {
+	w := newCfWorld(t)
+	roles := append(append([]string{}, groupRolesForProvisioning...), "evidence_verify")
+	for _, fn := range []struct {
+		sig     string
+		allowed map[string]bool
+	}{
+		{"public.bind_tenant_pack(text, text, text)", map[string]bool{}},
+		{"public.tenant_pack_set_of_login()", map[string]bool{"trust_rw": true}},
+	} {
+		for _, role := range roles {
+			var can bool
+			if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege($1, $2::regprocedure, 'EXECUTE')`, role, fn.sig).Scan(&can); err != nil {
+				t.Fatalf("%s for %s: %v", fn.sig, role, err)
+			}
+			if can != fn.allowed[role] {
+				t.Errorf("%s: EXECUTE for %s is %v, want %v", fn.sig, role, can, fn.allowed[role])
+			}
+		}
+		var public bool
+		if err := w.admin.QueryRow(ctx(t), `SELECT has_function_privilege('public', $1::regprocedure, 'EXECUTE')`, fn.sig).Scan(&public); err != nil || public {
+			t.Errorf("%s is executable by PUBLIC (%v, %v)", fn.sig, public, err)
+		}
+	}
+	// No role but the owner holds any privilege on the table either: Trust's group, Execution's and the verify and read roles included (the loop of the test above covers six; this adds the rest).
+	for _, role := range roles {
+		var any bool
+		if err := w.admin.QueryRow(ctx(t), `SELECT has_table_privilege($1, 'public.tenant_pack_set', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')`, role).Scan(&any); err != nil || any {
+			t.Errorf("%s holds a privilege on tenant_pack_set (%v, %v)", role, any, err)
+		}
+	}
+	var public bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT has_table_privilege('public', 'public.tenant_pack_set', 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')`).Scan(&public); err != nil || public {
+		t.Errorf("PUBLIC holds a privilege on tenant_pack_set (%v, %v)", public, err)
+	}
+}

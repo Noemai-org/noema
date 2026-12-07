@@ -38,3 +38,20 @@
 - Exact next step: the composition reads bindings with `SELECT ... FROM tenant_pack_set_of_login()` as Trust's login; it never selects from the table.
 - Files to read first: `migrations/0054_tenant_pack_set.sql`, `platform/db/migrator_nonsuper_test.go`.
 - Do not touch: the guard `TestEveryTenantTable...` beyond the `registryTables` entry.
+
+# Session 2026-12-07 18:35 WAT · TRU-19 (A1011: negative grant tests)
+
+## Session summary
+- What changed (PR noema#1188): one test-only push, `TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet` in `platform/db/tenant_pack_set_test.go`. For `bind_tenant_pack` (owner only) and `tenant_pack_set_of_login` (`trust_rw` only) it asks `has_function_privilege` for `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_append`, `record_read`, `record_verify`, `record_emitter`, `evidence_verify` and PUBLIC; it asks `has_table_privilege` for the same list on the table.
+- Why: A1011 and C2's findings 2 and 7: only two roles were tried, so a GRANT to `outcome_rw`, `orchestrator_rw` or `evidence_rw` would have passed every test.
+- Risks, and how they are contained: test only, no migration touched. The test passes on the unchanged 0054 (nothing to fix), so no red was possible; instead five hand mutants (a GRANT of `bind_tenant_pack` to `outcome_rw`, of the reader to `record_verify` and to PUBLIC, of SELECT on the table to `evidence_verify` and to PUBLIC) each fail it, and the migration was restored after each.
+- Tests added (REQ-TRU-016, REQ-SEC-004): the one above.
+- Regression cases added: the same.
+- Debt entries: the binding-change debt entry is filed in the `docs` register in its own pull request (A1011: "a changed binding is a new row with a later epoch, never an update; it comes after G1"). The migration is unchanged and A1011 adds none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1188 merges after #1184, keeping both registry entries (`migrations/README.md`, `tenant_isolation_test.go`); the branch is far behind `main` and merges cleanly against it.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
