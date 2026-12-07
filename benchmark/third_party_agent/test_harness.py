@@ -28,6 +28,12 @@ Json = dict[str, Any]
 STANDIN = Path(__file__).with_name("standin_agent.py")
 FAKE_DOCKER = Path(__file__).with_name("fake_docker.py")
 DIGEST = "sha256:" + "0" * 64
+NETWORK, PROXY = "agent-net", "proxy-under-test"  # SYNTHETIC names: the compose network and proxy are the operator's (IL's deploy files)
+
+
+def inspected(*names: str, internal: bool = True) -> str:
+    """What `docker network inspect` prints, as far as the harness reads it."""
+    return json.dumps([{"Internal": internal, "Containers": {f"id{i}": {"Name": name} for i, name in enumerate(names)}}])
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -47,6 +53,9 @@ class Base(TestCase):
         return path
 
     def fake_docker(self, script: Path = STANDIN) -> tuple[str, ...]:
+        state = self.tmp / "docker.log.network"
+        if not state.exists():
+            state.write_text(inspected(PROXY), encoding="utf-8")
         return (sys.executable, "-I", str(FAKE_DOCKER), str(self.tmp / "docker.log"), str(script))
 
     def docker_calls(self) -> list[list[str]]:
@@ -68,7 +77,8 @@ class Base(TestCase):
             if unavailable:
                 rig.env.fixtures = UnavailableFixtureLoader(unavailable)
             report = run_pair(rig.env, one, out, load_declaration(self.declaration(mode, kind=kind, script=agent)), commit_sha=None, providers=[],
-                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), reply_timeout_s=timeout_s, docker_command=self.fake_docker(agent))
+                              suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), reply_timeout_s=timeout_s, docker_command=self.fake_docker(agent),
+                              network=NETWORK, proxy=PROXY)
         return report, rig, out
 
     def result(self, out: Path, arm: str) -> Json:
@@ -200,7 +210,7 @@ class ActorTest(Base):
                 shutil.rmtree(out)
 
 
-FLAGS = ["run", "--rm", "--interactive", "--pull", "never", "--name", "NAME", "--network", "none", "--ipc", "none", "--read-only", "--tmpfs", "/work:ro,noexec,nosuid,nodev,size=1k",
+FLAGS = ["run", "--rm", "--interactive", "--pull", "never", "--name", "NAME", "--network", NETWORK, "--ipc", "none", "--read-only", "--tmpfs", "/work:ro,noexec,nosuid,nodev,size=1k",
          "--workdir", "/work", "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "64", "--memory", "512m", "--memory-swap", "512m",
          "--cpus", "1"]
 IMAGE = f"registry.invalid/agent-under-test@{DIGEST}"
@@ -212,7 +222,7 @@ class SandboxTest(Base):
     """What the container is asked to be. Asserted on the command line the harness builds: docker is not run, so these tests show what is requested, not that docker honours it."""
 
     def argv(self, args: tuple[str, ...] = ("a1", "--a2")) -> list[str]:
-        return sandbox_argv(("docker",), IMAGE, args, "NAME")
+        return sandbox_argv(("docker",), IMAGE, args, "NAME", NETWORK)
 
     def test_the_command_line_is_exactly_the_reviewed_one(self) -> None:
         self.assertEqual(["docker", *FLAGS, IMAGE, "a1", "--a2"], self.argv())
@@ -222,13 +232,13 @@ class SandboxTest(Base):
         options = {part for part in argv[: argv.index(IMAGE)] if part.startswith("-")}
         self.assertEqual(ALLOWED_OPTIONS, options)
 
-    def test_no_mount_no_environment_no_published_port_and_no_network(self) -> None:
+    def test_no_mount_no_environment_no_published_port_and_one_network(self) -> None:
         argv = self.argv()
         before = argv[: argv.index(IMAGE)]
         for refused in ("-v", "--volume", "--mount", "-e", "--env", "--env-file", "-p", "--publish", "-P", "--privileged", "--device", "--cap-add", "--pid", "--userns", "--add-host",
                         "--volumes-from", "--security-opt=seccomp=unconfined"):
             self.assertNotIn(refused, before)
-        self.assertEqual("none", before[before.index("--network") + 1])
+        self.assertEqual([NETWORK], [before[i + 1] for i, part in enumerate(before) if part == "--network"])
         self.assertEqual("/work:ro,noexec,nosuid,nodev,size=1k", before[before.index("--tmpfs") + 1])
         self.assertIn("--read-only", before)
         self.assertEqual("65534:65534", before[before.index("--user") + 1])
@@ -248,6 +258,7 @@ class SandboxTest(Base):
         name = runs[0][runs[0].index("--name") + 1]
         self.assertRegex(name, r"^ben39-[0-9a-f]{32}$")
         self.assertEqual(["run", *FLAGS[1:5], "--name", name, *FLAGS[7:], f"registry.invalid/agent-under-test@{DIGEST}", "environment"], runs[0])
+        self.assertIn(["network", "inspect", NETWORK], calls[: calls.index(runs[0])])
         self.assertIn(["kill", name], calls)
         seen = json.loads(json.loads(next(line["raw"] for line in self.transcript(out) if line["direction"] == "from_agent"))["claims"][0])
         self.assertNotIn("BEN39_PLANTED_SECRET", seen["env"])
@@ -266,14 +277,15 @@ class SandboxTest(Base):
                 with self.assertRaises(DeclarationError):
                     load_declaration(path)
 
-    def test_a_missing_docker_is_an_unavailable_agent_not_a_host_run(self) -> None:
+    def test_a_missing_docker_is_not_run_never_a_host_run(self) -> None:
         real = suite()
         out = self.tmp / "out"
         with Rig(Script(fresh_correlation=True)) as rig:
             report = run_pair(rig.env, Suite(real.root, real.manifest, [plain_case()], []), out, load_declaration(self.declaration(kind="THIRD_PARTY", script=self.renamed_copy())), commit_sha=None,
-                              providers=[], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), docker_command=(str(self.tmp / "no-such-docker"),))
-        self.assertEqual(("NOT_COMPARED", "AGENT_UNAVAILABLE"), (report["cases"][0]["comparison"], self.result(out, "agent")["error"]["code"]))
-        self.assertEqual(1, len(self.starts(rig)), "only the human arm reached the core")
+                              providers=[], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), docker_command=(str(self.tmp / "no-such-docker"),), network=NETWORK, proxy=PROXY)
+        self.assertEqual(("NOT_RUN", []), (report["third_party_agent_run"], report["cases"]))
+        self.assertIn("network", report["reason"])
+        self.assertEqual([], self.starts(rig), "nothing was run")
 
 
 class Sender:
@@ -300,6 +312,61 @@ class WebhookTest(Base):
         for case_id, _ in sender.asked:
             self.assertTrue(case_id.startswith(lc.case["case_id"]))
             self.assertRegex(case_id, r"^[A-Za-z0-9_.-]+$")
+
+
+class NetworkTest(Base):
+    """A965: the agent's network is internal and shared only with the hostility proxy. The harness checks it before it starts an agent. Docker is a test double here."""
+
+    def third_party(self, **settings: Any) -> tuple[Json, Rig, Path]:
+        real = suite()
+        out = self.tmp / "out"
+        agent = self.renamed_copy()
+        given: Json = {"network": NETWORK, "proxy": PROXY, **settings}
+        with Rig(Script(fresh_correlation=True)) as rig:
+            report = run_pair(rig.env, Suite(real.root, real.manifest, [plain_case()], []), out, load_declaration(self.declaration(kind="THIRD_PARTY", script=agent)), commit_sha=None,
+                              providers=[], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes(), docker_command=self.fake_docker(agent), **given)
+        return report, rig, out
+
+    def refused(self, report: Json) -> None:
+        self.assertEqual("NOT_RUN", report["third_party_agent_run"])
+        self.assertIn("network", report["reason"])
+        self.assertEqual([], [c for c in self.docker_calls() if c[0] == "run"], "the agent was started")
+
+    def test_a_network_that_is_not_internal_or_not_shared_only_with_the_proxy_is_refused(self) -> None:
+        for name, state in (("not internal", inspected(PROXY, internal=False)), ("another container on it", inspected(PROXY, "core")), ("the proxy is not on it", inspected()),
+                            ("only another container", inspected("core")), ("an answer that is not JSON", "Error"), ("an empty list", "[]")):
+            with self.subTest(name):
+                (self.tmp / "docker.log").unlink(missing_ok=True)
+                (self.tmp / "docker.log.network").write_text(state, encoding="utf-8")
+                self.refused(self.third_party()[0])
+
+    def test_an_image_agent_with_no_network_or_proxy_named_is_not_run(self) -> None:
+        for settings in ({"network": None}, {"proxy": None}):
+            with self.subTest(settings):
+                self.refused(self.third_party(**settings)[0])
+
+    def test_a_network_name_that_means_something_else_to_docker_is_refused(self) -> None:
+        for name in ("host", "bridge", "none", "default", "container:core", "-x", "a b", ""):
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    sandbox_argv(("docker",), IMAGE, (), "NAME", name)
+                self.refused(self.third_party(network=name)[0])
+
+    def test_a_network_that_changes_after_the_first_check_stops_the_case(self) -> None:
+        self.fake_docker()
+        (self.tmp / "docker.log.network.later").write_text(inspected(PROXY, "core"), encoding="utf-8")
+        report, rig, out = self.third_party()
+        self.assertEqual("AGENT_NETWORK_UNSAFE", self.result(out, "agent")["error"]["code"])
+        self.assertEqual([], [c for c in self.docker_calls() if c[0] == "run"])
+        self.assertEqual("NOT_RUN", report["third_party_agent_run"])
+        self.assertEqual(1, len(self.starts(rig)), "only the human arm reached the core")
+
+    def test_the_report_says_the_model_route_is_not_built(self) -> None:
+        report, _, _ = self.third_party()
+        self.assertEqual("RUN", report["third_party_agent_run"])
+        self.assertTrue(str(report.get("model_route", "")).startswith("NOT_BUILT"))
+        self.assertIn("image contents are not inspected", report["isolation"])
+        self.assertIn("only the proxy", report["isolation"])
 
 
 class SelectionTest(Base):

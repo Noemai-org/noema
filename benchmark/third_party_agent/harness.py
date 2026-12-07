@@ -281,7 +281,7 @@ class AgentApi(ArmApi):
             assert declaration.command is not None
             return AgentProcess(declaration.command, self.timeout_s)
         name = f"ben39-{uuid.uuid4().hex}"
-        return AgentProcess(tuple(sandbox_argv(self.docker_command, declaration.image, declaration.args, name)), self.timeout_s, (*self.docker_command, "kill", name))
+        return AgentProcess(tuple(sandbox_argv(self.docker_command, declaration.image, declaration.args, name, "none")), self.timeout_s, (*self.docker_command, "kill", name))
 
     def close(self) -> None:
         if self._agent is not None:
@@ -304,7 +304,7 @@ class AgentApi(ArmApi):
         return found
 
 
-def sandbox_argv(docker_command: tuple[str, ...], image: str, args: tuple[str, ...], name: str) -> list[str]:
+def sandbox_argv(docker_command: tuple[str, ...], image: str, args: tuple[str, ...], name: str, network: str) -> list[str]:
     """The whole container the agent runs in, as a command line. Nothing is mounted, no environment value is passed, there is no network (the agent's only channel is the
     standard streams of `docker run --interactive`), the root is read-only and the one working directory is an empty read-only tmpfs. What follows the image is the container's
     own command line and never an option of docker. A test fails if an option is added to this list."""
@@ -350,7 +350,7 @@ def write_report(out: Path, cases: list[Json], declaration: Declaration | None, 
 
 
 def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, commit_sha: str | None, providers: list[str], suite_manifest_bytes: bytes,
-             only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",)) -> Json:
+             only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",), network: str | None = None, proxy: str | None = None) -> Json:
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
     agent_api = AgentApi(env.api, env.run_id, declaration, docker_command, transcript, reply_timeout_s)
