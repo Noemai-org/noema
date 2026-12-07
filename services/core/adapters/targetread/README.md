@@ -24,6 +24,6 @@ SYNTHETIC. The read path that replaces the stand-in for target data (REQ-ENV-009
 
 **Differences from the stand-in.**
 - A source that cannot answer fails the request here (UNAVAILABLE); the stand-in answers `unavailable: true`. Whether both give the same verdict is not tested.
-- A transaction the ledger never posted (`NOT_POSTED`) cannot be a Fineract posting, so it is not a candidate and its reads are NOT_FOUND. Open: see the conflict block on noema#1273.
+- A transaction the ledger never posted (`NOT_POSTED`) cannot be a Fineract posting, so it is not a candidate and its reads are NOT_FOUND. A Fineract hold does not stand in for it: it refuses a note and shows as a real hold (noema#1393). Such cases run on the mock targets only (A1018); `python -m benchmark.fixtures.vellum <suite dir>` writes the manifest that marks them "not on Fineract".
 
 Tests: `cd services/core && go test ./adapters/targetread/`.

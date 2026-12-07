@@ -53,3 +53,8 @@ State: started 5 Dec 2026. Merges after G1. `standin` is unchanged and nothing n
 - Files to read first: `services/core/adapters/targetread/README.md`, `benchmark/fixtures/vellum.py`.
 - Do not touch: `synthetic/mock_*` (V).
 
+## 2026-12-07 · IL · A1018, never-posted transactions
+- Probe on the live stack (noema#1393, run 47893376363): `holdAmount` refuses `note` (400); a hold placed without it keeps its external id and `reasonForBlock`, is flagged `amountHold` and changes the on-hold amount.
+- So the hold option fails A1018's condition. `vellum.manifest(suite)` marks those cases "not on Fineract": 7 of 327 in the dev suite (generator 1.4.0, seed 20261020).
+- The mark is not in `benchmark-suite-manifest.v1`: that schema is closed and has no field for a target.
+- Closes the `NOT_POSTED` question above. Still open: the mocks' load route (V).

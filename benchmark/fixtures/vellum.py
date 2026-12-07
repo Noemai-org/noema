@@ -7,6 +7,8 @@ I/O, no clock. It returns data for a loader; nothing here talks to a service.
 - A source the fixture marks UNAVAILABLE is listed in `needs_fault`: the run must make it unavailable, a seed cannot.
 - A transaction the ledger never posted cannot exist as a Fineract posting: it is listed in `not_representable` and no row is invented for it."""
 import json
+import sys
+from pathlib import Path
 from typing import Any
 
 from benchmark.fixtures import standin
@@ -18,6 +20,23 @@ SWITCH_WORDS = {"ACCEPTED": "SETTLED", "REJECTED": "FAILED", "TIMED_OUT": "TIMED
 
 def _note(**members: Any) -> str:
     return json.dumps({"v": "tx-note.v1", "synthetic": True, **members}, separators=(",", ":"), ensure_ascii=False)
+
+
+def manifest(suite: Path) -> Json:
+    """The Vellum manifest of a generated suite (A1018): the cases marked "not on Fineract", which run on the mock targets only. A Fineract hold cannot stand in for a transaction that was never
+    posted: it refuses a note and shows as a real hold (noema#1393). Reads the suite manifest, the cases and their fixtures, never the oracle."""
+    def load(path: Path) -> Json:
+        doc: Json = json.loads(path.read_text(encoding="utf-8"))
+        return doc
+
+    entries = load(suite / "manifest.json")["cases"]
+    marked = []
+    for entry in entries:
+        fixture = load(suite / load(suite / "cases" / f"{entry['case_id']}.json")["known_facts_fixture"])
+        never = [tx["ref"] for tx in fixture["transactions"] if tx["ledger"] == "NOT_POSTED"]
+        if never:
+            marked.append({"case_id": entry["case_id"], "mark": "not on Fineract", "reason": "NOT_POSTED", "transaction_refs": never})
+    return {"label": "SYNTHETIC", "suite_cases": len(entries), "not_on_fineract": marked}
 
 
 def derive(fixture: Json) -> Json:
@@ -60,3 +79,7 @@ def derive(fixture: Json) -> Json:
         else:
             seed["destination"][key] = {name: destination[name] for name in ("credit_state", "settlement_state", "effective_at")}
     return seed
+
+
+if __name__ == "__main__":
+    print(json.dumps(manifest(Path(sys.argv[1])), indent=2))
