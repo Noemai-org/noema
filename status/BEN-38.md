@@ -43,3 +43,9 @@
 - Finding: on the live ledger a dispute hold does not stop a reversal, so the fence is reported missing. Since A996 the kit also needs the target's clock advanced, which the mock cannot do, so the result is tier C. Not changed in the mock: whether a hold must block a reversal is a rule to be ruled.
 - Limit: the in-flight probe waits 0.5 s for the dispatch to reach the target; a read that came earlier would fail the probe, not pass it.
 - Next: read the benchmark job.
+
+# Session 2026-12-07 · BEN-38 (A1017; V)
+
+- What changed: the live adapter advances the mock's clock; with the hold now refusing every writer the self-test expects tier A.
+- Limit: tier A is a result on a SYNTHETIC mock whose keys never expire; it says nothing about a real target.
+- Next: read the benchmark job.

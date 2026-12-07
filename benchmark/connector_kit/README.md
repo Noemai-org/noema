@@ -4,7 +4,7 @@
 `reference.ReferenceTarget` is an in-memory test double with one switch per defect. It is not the Vellum reference build and qualifies nothing.
 Cross-account key probe (A885, from IL's `cross_account_reuse`): a key used on one account must not cause or hide an effect on another. A failure is reported as `NO_PAYLOAD_BINDING` (A939, tier C).
 
-`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. The mock's clock cannot be advanced, so key retention and authoritative absence stay unmeasured, and a dispute hold there does not stop a reversal: the result is tier C. Without `go`, `psql` and the PostgreSQL server binaries it is skipped on a developer machine and fails in CI.
+`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. It advances the mock's SYNTHETIC clock and uses its dispute hold (A1017); every probe holds and the result is tier A. With the midway failure set to a partial commit it is tier C. Without `go`, `psql` and the PostgreSQL server binaries it is skipped on a developer machine and fails in CI.
 
 No signing and no signature check. Run: `python -m unittest benchmark.connector_kit.test_kit benchmark.connector_kit.test_live`. SYNTHETIC.
 
