@@ -23,11 +23,11 @@ func Bench(addr, dsn string) (net.Listener, error) {
 	if err != nil || u.Hostname() == "" {
 		return nil, errors.New("the database address has no host to place the truth listener beside") // the parse error would quote the DSN, which holds a password
 	}
-	return via(u.Hostname(), port)
+	return Via(u.Hostname(), port)
 }
 
-// via opens a TCP listener on the local IPv4 address in the same subnet as host.
-func via(host, port string) (net.Listener, error) {
+// Via opens a TCP listener on the local IPv4 address in the same subnet as host.
+func Via(host, port string) (net.Listener, error) {
 	ips, err := net.LookupIP(host)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", host, err)

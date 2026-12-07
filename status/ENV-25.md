@@ -49,3 +49,15 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 ## Pre-work for the next agent
 - Exact next step: the kit run (BEN-38) against a running mock_record with each fault armed; IL splits the read and write tokens in `mock-record.yml` (A933).
 - Do not touch: `services/`, `deploy/` (IL).
+
+# Session 2026-12-07 (A958, A959, A951) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248: the Fineract adapter directory alone is exempt from the target-name guard; any token but the route's own is 401; apply serves one configured tenant (`MOCK_RECORD_TENANT_ID`, required); the truth listener needs a listen setting (`MOCK_RECORD_BENCH_BIND_VIA` and `_PORT`, or an address); the mypy error is fixed; the credential-volume tests follow A933's two volumes. Red-check noema#1343 (07f69e44).
+- Why: A958, A959, A951.
+- Tests added: adapter exemption with negatives, another tenant refused with nothing written, listen settings and tenant required.
+- Conflicts raised: none. `mock-record.yml` does not set `MOCK_RECORD_TENANT_ID`, so the service does not start in Compose until IL adds it (noema#1210).
+
+## Pre-work for the next agent
+- Exact next step: IL sets `MOCK_RECORD_TENANT_ID`; then read the vellum job on noema#1248.
+- Do not touch: `services/`, `deploy/` (IL).

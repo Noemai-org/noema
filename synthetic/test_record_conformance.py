@@ -46,6 +46,7 @@ class Conformance(unittest.TestCase):
             f.write_text(v)
             env[f"MOCK_RECORD_{k}"] = str(f)
         cls.port, cls.bench_port = port(), port()
+        env["MOCK_RECORD_TENANT_ID"] = "ten_synthetic01"
         env["MOCK_RECORD_ADDR"], env["MOCK_RECORD_BENCH_ADDR"] = f"127.0.0.1:{cls.port}", f":{cls.bench_port}"  # no host: bound beside the database, as in Compose
         cls.log = open(t / "service.log", "w+b")  # noqa: SIM115 - read back if the service does not start
         cls.proc = subprocess.Popen([str(exe)], env=env, stdout=cls.log, stderr=subprocess.STDOUT)

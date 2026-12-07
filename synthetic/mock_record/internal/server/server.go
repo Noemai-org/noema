@@ -5,7 +5,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"io"
 	"math"
@@ -40,10 +39,11 @@ var (
 )
 
 type handler struct {
-	f     *Faults
-	st    *store.Store
-	read  []byte
-	write []byte
+	tenant string
+	f      *Faults
+	st     *store.Store
+	read   []byte
+	write  []byte
 }
 
 // New returns the handler. The credentials are the bearer secrets of the read routes and of apply; they must differ.
@@ -51,7 +51,10 @@ func New(st *store.Store, readCredential, writeCredential, tenantID string, f *F
 	if readCredential == "" || writeCredential == "" || readCredential == writeCredential {
 		panic("mock_record: the read and write credentials must be set and different")
 	}
-	return &handler{f: f, st: st, read: []byte(readCredential), write: []byte(writeCredential)}
+	if !tenantRe.MatchString(tenantID) {
+		panic("mock_record: the tenant must be set")
+	}
+	return &handler{tenant: tenantID, f: f, st: st, read: []byte(readCredential), write: []byte(writeCredential)}
 }
 
 func reply(w http.ResponseWriter, code int, body any) {
@@ -65,21 +68,8 @@ func fail(w http.ResponseWriter, code int, msg string) {
 	reply(w, code, map[string]string{"error": msg})
 }
 
-// authorize returns 0 when the request carries the wanted credential, else the status to answer: 401 for none or an unknown one,
-// 403 for the other route's credential.
-func (h *handler) authorize(r *http.Request, want, other []byte) int {
-	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || tok == "" {
-		return http.StatusUnauthorized
-	}
-	if subtle.ConstantTimeCompare([]byte(tok), want) == 1 {
-		return 0
-	}
-	if subtle.ConstantTimeCompare([]byte(tok), other) == 1 {
-		return http.StatusForbidden
-	}
-	return http.StatusUnauthorized
-}
+// authorized reports whether the request carries the wanted credential. Every other token, the other route's among them, is answered 401 alike (A958).
+func (h *handler) authorized(r *http.Request, want []byte) bool { return bearer(r, want) }
 
 func envelope(op string, extra map[string]any) map[string]any {
 	m := map[string]any{"schema_version": schemaVersion, "operation": op, "kind": "response"}
@@ -98,22 +88,22 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && p == "/healthz":
 		reply(w, 200, map[string]string{"status": "ok"})
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/records/"):
-		if !h.gate(w, r, h.read, h.write) {
+		if !h.gate(w, r, h.read) {
 			return
 		}
 		h.readState(w, r, strings.TrimPrefix(p, "/v1/records/"))
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/effects/"):
-		if !h.gate(w, r, h.read, h.write) {
+		if !h.gate(w, r, h.read) {
 			return
 		}
 		h.findEffect(w, r, strings.TrimPrefix(p, "/v1/effects/"))
 	case r.Method == http.MethodGet && p == "/v1/describe":
-		if !h.gate(w, r, h.read, h.write) {
+		if !h.gate(w, r, h.read) {
 			return
 		}
 		reply(w, 200, describe())
 	case r.Method == http.MethodPost && p == "/v1/apply":
-		if !h.gate(w, r, h.write, h.read) {
+		if !h.gate(w, r, h.write) {
 			return
 		}
 		h.apply(w, r)
@@ -123,9 +113,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // gate checks the credential, then the fault target_db_unavailable (the target cannot reach its database).
-func (h *handler) gate(w http.ResponseWriter, r *http.Request, want, other []byte) bool {
-	if c := h.authorize(r, want, other); c != 0 {
-		fail(w, c, "credential")
+func (h *handler) gate(w http.ResponseWriter, r *http.Request, want []byte) bool {
+	if !h.authorized(r, want) {
+		fail(w, 401, "credential")
 		return false
 	}
 	if _, down := h.f.has(kindTargetDBUnavailable); down {
@@ -260,6 +250,10 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	req, ok := decodeApply(body)
 	if !ok {
 		fail(w, 400, "not an apply request of action-connector.v1")
+		return
+	}
+	if req.TenantID != h.tenant { // refused before the store or any fault (A958)
+		fail(w, 403, "tenant")
 		return
 	}
 	if _, lie := h.f.has(kindLyingAck); lie { // APPLIED, and nothing is written

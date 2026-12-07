@@ -17,11 +17,11 @@ The Vellum Communications record service: subscriber and bundle records, and one
 | `GET /healthz` | none | liveness |
 | `GET /truth/v1/state` (truth listener) | bench | every record and effect, for the benchmark |
 
-The read credential cannot apply and the write credential cannot read (`403`).
+The read credential cannot apply and the write credential cannot read: any token but the route's own is answered `401`. An `apply` for a tenant other than `MOCK_RECORD_TENANT_ID` is answered `403` and writes nothing.
 
 ## The two listeners
 
-The runtime listener (`MOCK_RECORD_ADDR`, `:8108`) has no truth route. The truth listener (`MOCK_RECORD_BENCH_ADDR`, `:8109`) must be reachable on `bench_net` only: when the address names no host, it is bound to the one local address that shares a subnet with the service's own database, which is on `bench_net` only. If that cannot be decided, the service does not start. An address that names a host is used as it is.
+The runtime listener (`MOCK_RECORD_ADDR`, `:8108`) has no truth route. The truth listener (port 8109) must be reachable on `bench_net` only: Compose binds it beside `vellum-anchor` (`MOCK_RECORD_BENCH_BIND_VIA`). With an address setting instead, when the address names no host, it is bound to the one local address that shares a subnet with the service's own database, which is on `bench_net` only. If that cannot be decided, the service does not start. An address that names a host is used as it is.
 
 ## The one command
 
@@ -60,7 +60,9 @@ The target produces seven kinds; the six the hostility proxy produces (`commit_t
 
 ## Settings
 
-`MOCK_RECORD_READ_CREDENTIAL_FILE`, `MOCK_RECORD_WRITE_CREDENTIAL_FILE`, `MOCK_RECORD_BENCH_CREDENTIAL_FILE`, `MOCK_RECORD_DSN_FILE` (all files), `MOCK_RECORD_ADDR`, `MOCK_RECORD_BENCH_ADDR`. Compose: `deploy/compose/services/mock-record.yml` (profile `vellum`).
+`MOCK_RECORD_READ_CREDENTIAL_FILE`, `MOCK_RECORD_WRITE_CREDENTIAL_FILE`, `MOCK_RECORD_BENCH_CREDENTIAL_FILE`, `MOCK_RECORD_DSN_FILE` (all files), `MOCK_RECORD_ADDR` and the settings below. Compose: `deploy/compose/services/mock-record.yml` (profile `vellum`).
+
+`MOCK_RECORD_TENANT_ID` is required. The truth listener needs exactly one of `MOCK_RECORD_BENCH_BIND_VIA` (a host on bench_net only; port `MOCK_RECORD_BENCH_PORT`, 8109), `MOCK_RECORD_BENCH_ADDR` or `MOCK_RECORD_BENCH_LISTEN`; without one the service does not start (A959).
 
 ## Tests
 

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "synthetic" / "mock_record"
 COMPOSE = ROOT / "deploy" / "compose" / "services" / "mock-record.yml"
 BENCH_VOLUME = "mock_record_bench_credential"
-RUNTIME_VOLUME = "mock_record_runtime_credential"
+RUNTIME_VOLUMES = ("mock_record_read_credential", "mock_record_write_credential")  # A933: two volumes
 MAIN_COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
 # SR's finding on noema#1193: the check is inverted. Only the target itself, the one-shot step that writes the credential and the oracle's truth client may mount the bench volume.
 MAY_MOUNT_BENCH = frozenset({"mock-record", "mock-record-credentials", "bench-runner"})
@@ -54,8 +54,8 @@ def credential_step_offenders(config: dict[str, Any], init_sh: str) -> list[str]
 
 
 def target_name_offenders(files: dict[str, str]) -> list[str]:
-    """The core files that name a target."""
-    return naming(TARGET_NAMES, files)
+    """The core files that name a target; exactly the Fineract adapter's directory may (A958)."""
+    return naming(TARGET_NAMES, {n: text for n, text in files.items() if not n.startswith("services/core/adapters/fineract/")})
 
 
 def naming(pattern: re.Pattern[str], files: dict[str, str]) -> list[str]:
@@ -116,8 +116,9 @@ class Credentials(unittest.TestCase):
         """REQ-ENV-013 (Security): file-mounted and separate; A861: its own read and write credentials."""
         text = read(COMPOSE)
         self.assertTrue(text, "deploy/compose/services/mock-record.yml is missing")
-        for volume in (RUNTIME_VOLUME, BENCH_VOLUME, "mock_record_db_credentials"):
+        for volume in ("mock_record_read_credential", "mock_record_write_credential", BENCH_VOLUME, "mock_record_db_credentials"):
             self.assertIn(volume, text)
+        self.assertNotIn("mock_record_runtime_credential", text, "A933: the read and write tokens are two volumes")
 
     def test_no_service_but_the_target_and_the_oracle_mounts_the_bench_credential(self) -> None:
         """A862, INV-22, SR's finding: inverted, so a helper added later is caught without being listed."""
@@ -157,7 +158,8 @@ class Guards(unittest.TestCase):
         self.assertEqual([], naming(DB_SECRETS, core_files()))
 
     def test_the_benchmark_reads_truth_only_through_the_bench_credential(self) -> None:
-        self.assertNotIn(RUNTIME_VOLUME, read(ROOT / "benchmark" / "oracle_client" / "truth.py"))
+        for volume in RUNTIME_VOLUMES:
+            self.assertNotIn(volume, read(ROOT / "benchmark" / "oracle_client" / "truth.py"))
 
 
 class GuardsBite(unittest.TestCase):
