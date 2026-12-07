@@ -312,6 +312,49 @@ func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
 	}
 }
 
+// A1012 (C2's read of the red tests, P2 4; A917, A363): the planner is asked for the capabilities the decision stored, in the order it stored them, and not for the grant's alone. The decision
+// stored `[other, grant's]` and the grant names the second step; the request carries both in that order, and the step the source returns is the grant's own, at index 1.
+func TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAtStepOne(t *testing.T) {
+	w := plsWorldOf(t)
+	reg, err := decPack(t).Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var other string
+	for _, id := range reg.IDs() {
+		if reg.Registered(id) && id != w.capID {
+			other = id
+			break
+		}
+	}
+	if other == "" {
+		t.Skip("the pack registers one allowed capability only")
+	}
+	params := w.graphs.g.Steps[0].Params
+	w.graphs.g = trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{
+		{NodeID: "step_a", CapabilityID: other, TargetRef: "synthetic.kind:txn_synth1", Params: params},
+		{NodeID: "step_b", CapabilityID: w.capID, TargetRef: "synthetic.kind:txn_synth1", Params: params}}}
+	built, err := planner.New(reg, "1.0.0", plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: other, Params: params}, {NodeID: "step_b", CapabilityID: w.capID, Params: params}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.grant.PlanHash, err = built.Hash(); err != nil {
+		t.Fatal(err)
+	}
+	w.grant.PlanStep = 1
+	w.inputs.in.Capabilities = []string{other, w.capID}
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if step.Step != 1 || step.CapabilityID != w.capID {
+		t.Errorf("step %d of %q; want the grant's own, step 1 of %q", step.Step, step.CapabilityID, w.capID)
+	}
+	if got := w.graphs.req.Capabilities; !reflect.DeepEqual(got, []string{other, w.capID}) {
+		t.Errorf("the planner was asked for %v; want [%s %s], the stored list in its order", got, other, w.capID)
+	}
+}
+
 // A917: a missing input refuses. A decision with no stored capabilities, a stored capability that is empty, or one that is not the grant's capability gives no plan and the graph is not read.
 func TestMissingStoredPlanInputsRefuseTheStepWithoutReadingTheGraph(t *testing.T) {
 	cases := map[string]func(w *plsWorld){

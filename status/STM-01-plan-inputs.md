@@ -35,3 +35,20 @@
 ## Addendum 2026-12-07 15:20 WAT (second CI fix, noema#1331)
 - CI at `62effc48` failed two more tests the first fix exposed: `TestOnlyTrustWritesThePlanInputsAndOnlyForItsOwnTenant` (the trigger ran before the row-security check and refused another tenant's row as a missing decision, 23000, not 42501) and `TestEveryPathThatTouchesTheDecisionTablesHasBeenReviewed` (the new trigger function was not on the reviewed list).
 - Fix: the trigger first refuses a row whose tenant is not `decision_login_tenant()` with `insufficient_privilege`; the trigger function is added to `reviewedPaths` with its reason (SECURITY INVOKER, search_path pinned, tenant check first). No assertion is edited; `gofmt` realigned the map.
+
+# Session 2026-12-07 18:10 WAT · STM-01 (A1009, A1012 on the A917 slice)
+
+## Session summary
+- What changed (PR links): noema#1331. A1009: migration 0058 (unmerged, edited in place) stores the SLA phase in the row: `sla_phase`, NOT NULL, one of trust/clocks' four phases. The escalation's disposition is an ESCALATE decision (the queue port is asked for that decision, `orchestrator/escalation.go`), so the row now exists for an ALLOW and for an ESCALATE decision; an ESCALATE row holds the phase and no plan (empty capabilities, policy params and facts), an ALLOW row still needs a capability, and any other outcome is refused. A1012: a test that the planner is asked for all the stored capabilities in their stored order, with `[other, grant's]` and the grant at step 1.
+- Why: A918 looks the escalation's queue up from the SLA phase recorded at the decision; the decision-record has no member for it.
+- Risks, and how they are contained: the table now holds rows for a second outcome; the plan source refuses any decision whose outcome is not ALLOW (unchanged), and the trigger refuses an ESCALATE row with a plan. Open point for the Architect: A917 spoke of "one row per ALLOW decision"; this reads A1009 as extending it to the ESCALATE disposition, since an ALLOW decision is never the one an escalation is opened for.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-006, REQ-TRU-010, REQ-STM-001: `TestTheRowHoldsTheDecisionsSLAPhaseAndOnlyOneOfTheFour`, `TestAnEscalateDecisionsRowHoldsItsPhaseAndNoPlan`; REQ-STM-001: `TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAtStepOne`.
+- Regression cases added: six hand mutants of the migration killed (no phase check, an ESCALATE row with a plan or with facts, any outcome, an ALLOW with no capability, a fifth phase); two of the planner request (the grant's capability only, the list reversed).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the pins reader (noema#1395) and the queue port (noema#1386) read `sla_phase`.
+- Open questions (owner): the ESCALATE row (Architect).
+- Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`.
+- Do not touch: merged migrations.
