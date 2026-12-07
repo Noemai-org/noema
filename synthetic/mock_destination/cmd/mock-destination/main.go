@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	bind "github.com/Noemai-org/noema/synthetic/mock_destination/internal/listen"
 	"github.com/Noemai-org/noema/synthetic/mock_destination/internal/server"
 	"github.com/Noemai-org/noema/synthetic/mock_destination/internal/store"
 )
@@ -75,9 +76,12 @@ func main() {
 	if err := st.Seed(ctx); err != nil {
 		fatal("seed", err)
 	}
-	bs := listen(env("MOCK_DESTINATION_BENCH_ADDR", ":8106"), server.NewBench(st, bench))
+	truth, err := bind.Bench(os.Getenv) // bench_net only (A959): no default, the service does not start without a setting
+	if err != nil {
+		fatal("bench listener", err)
+	}
 	go func() {
-		if err := bs.ListenAndServe(); err != nil {
+		if err := listen("", server.NewBench(st, bench)).Serve(truth); err != nil {
 			fatal("bench listener", err)
 		}
 	}()

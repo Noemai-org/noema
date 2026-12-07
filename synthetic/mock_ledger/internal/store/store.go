@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -56,6 +58,9 @@ type ApplyRequest struct {
 	IdempotencyKey  string
 	ExpectedVersion string
 	SlotKey         string
+	Partial         bool   // set by the server for the fault apply_partial; never read from a request
+	Rollback        bool   // fault crash_midway (A994): stop after the first write and roll everything back
+	Wait            func() // a hold (A994): the apply is in flight and waits here before it touches the database
 }
 
 // ApplyResult is the apply result; the members used depend on Result.
@@ -67,11 +72,20 @@ type ApplyResult struct {
 	CurrentVersion string // set for VERSION_CONFLICT
 }
 
+// partialResult is no result of the contract: the server answers it as a failure.
+const partialResult = "PARTIAL"
+
+// Failed reports an apply that stopped midway (fault apply_partial).
+func (r ApplyResult) Failed() bool { return r.Result == partialResult }
+
+// Commands lists the command names, sorted.
+func Commands() []string { return slices.Sorted(maps.Keys(commands)) }
+
 // FindResult is the find_effect result.
 type FindResult struct {
-	Result string
-	Effect *Effect
-	AsOf   string
+	Result  string
+	Effect  *Effect
+	AsOf    string
 	Subject string // the record the found effect changed
 }
 
@@ -86,6 +100,8 @@ type Store struct {
 	inFlight map[string]int // idempotency keys with an apply that has started and not ended: find_effect may not call them absent (INV-37)
 
 	hookBetweenReads func() // nil outside tests: widens the window between the two reads of ReadState
+
+	Faults Faults // armed by the benchmark on the bench listener only (A960)
 }
 
 // Open connects with dsn.
@@ -293,6 +309,13 @@ func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return FindResult{}, err
 	}
+	var partial bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM partial_applies WHERE idempotency_key = $1)`, key).Scan(&partial); err != nil {
+		return FindResult{}, err
+	}
+	if partial { // A991: part of it is there and no effect says how much, so the answer is unknown, never absent
+		return FindResult{Result: "NOT_YET_KNOWN"}, nil
+	}
 	asOf, err := clockAt(ctx, tx)
 	if err != nil {
 		return FindResult{}, err
@@ -318,6 +341,9 @@ func isUnique(err error) bool {
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
 	s.enter(r.IdempotencyKey)
 	defer s.leave(r.IdempotencyKey)
+	if r.Wait != nil {
+		r.Wait()
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return ApplyResult{}, err
@@ -381,6 +407,18 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	nb, _ := json.Marshal(outcome.Facts)
 	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
 		return ApplyResult{}, err
+	}
+	if r.Rollback { // the deferred rollback undoes the write above: nothing persists
+		return ApplyResult{Result: partialResult}, nil
+	}
+	if r.Partial { // fault apply_partial: a true partial commit. The first part (the subject's record) is kept; new records and the effect are never written.
+		if _, err := tx.Exec(ctx, `INSERT INTO partial_applies (idempotency_key) VALUES ($1) ON CONFLICT DO NOTHING`, r.IdempotencyKey); err != nil {
+			return ApplyResult{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return ApplyResult{}, err
+		}
+		return ApplyResult{Result: partialResult}, nil
 	}
 	for _, extra := range outcome.NewRecords {
 		eb, _ := json.Marshal(extra.Facts)
