@@ -11,7 +11,7 @@ import (
 )
 
 // compose_planinputs.go is the pins reader of the plan source (STM-01; A868, A917, A916; REQ-STM-001, REQ-EXE-001, REQ-DATA-001; INV-03, INV-12, INV-17): the decision's pins, the admitted intent
-// it names, and the inputs Trust stored with it (migration 0058), read in one statement as the tenant's own Execution login. The database binds the tenant to the login (decision_login_tenant),
+// it names, and the inputs Trust stored with it (migration 0058), with the intent's resolved subject reference (A1008) and the decision's SLA phase (A1009), read in one statement as the tenant's own Execution login. The database binds the tenant to the login (decision_login_tenant),
 // and the statement names the tenant as well. It holds no number and no default: what the database does not hold is left empty, and the plan source refuses an empty pin. A decision that is
 // not found, and a stored document that is not the shape of 0058, are errors, never a planInputs.
 
@@ -21,7 +21,7 @@ var ErrPlanInputs = errors.New("cmd/core: the pins of the decision cannot be rea
 // planInputsSQL reads the decision, the admitted intent whose hash it names (the intent's version, node and epoch are the stored row's), and the stored plan inputs. The intent and the inputs are
 // outer joins: a decision without them is read with empty members, which the plan source refuses.
 const planInputsSQL = `SELECT d.outcome, d.json ->> 'policy_version', d.json ->> 'pack_version', d.json ->> 'correlation_id', a.intent_id, a.intent_hash, a.version, a.intent_node,
-	a.logical_resolution_epoch, p.capabilities, p.policy_params, p.facts
+	a.logical_resolution_epoch, a.subject_ref, p.capabilities, p.policy_params, p.facts, p.sla_phase
 	FROM decision_record d
 	LEFT JOIN admitted_intent a ON a.tenant_id = d.tenant_id AND a.intent_id = d.json ->> 'intent_id' AND a.intent_hash = d.json ->> 'intent_hash'
 	LEFT JOIN decision_plan_inputs p ON p.tenant_id = d.tenant_id AND p.decision_id = d.decision_id
@@ -46,14 +46,16 @@ func (s storePlanInputs) Inputs(ctx context.Context, tenantID, decisionID string
 	var (
 		in                                                     planInputs
 		policyVersion, packVersion, corr, intentID, hash, node *string
+		subjectRef, slaPhase                                   *string
 		version, epoch                                         *int32
 		caps, params, facts                                    []byte
 	)
-	if err := pool.QueryRow(ctx, planInputsSQL, tenantID, decisionID).Scan(&in.Outcome, &policyVersion, &packVersion, &corr, &intentID, &hash, &version, &node, &epoch, &caps, &params, &facts); err != nil {
+	if err := pool.QueryRow(ctx, planInputsSQL, tenantID, decisionID).Scan(&in.Outcome, &policyVersion, &packVersion, &corr, &intentID, &hash, &version, &node, &epoch, &subjectRef, &caps, &params, &facts, &slaPhase); err != nil {
 		return planInputs{}, ErrPlanInputs
 	}
 	in.PolicyVersion, in.PackVersion, in.CorrelationID = deref(policyVersion), deref(packVersion), deref(corr)
 	in.IntentID, in.IntentHash, in.IntentNode = deref(intentID), deref(hash), deref(node)
+	in.SubjectRef, in.SLAPhase = deref(subjectRef), deref(slaPhase)
 	if version != nil {
 		in.IntentVersion = int(*version)
 	}
