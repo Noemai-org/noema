@@ -97,7 +97,8 @@ func (in Input) notYetKnown() Decision {
 // Decide gives the verdict for one find_effect read. With no settle time there is no verdict (ErrNoSettleTime), and nothing is decided inside the settle window (the error says when it ends). A failed read
 // is UNKNOWN with the cause it was classified with, an answer that is none of the three and a predicate that could not be evaluated are UNKNOWN. A FOUND or ABSENT_AUTHORITATIVE answer is believed only when its
 // own instant is usable (readIsUsable) and not from before the end of the settle window: a read from before it could not have seen the settled write, so it is treated as NOT_YET_KNOWN. NOT_YET_KNOWN is never
-// absence: it waits, as PENDING_EXTERNAL, until the watch deadline, and is UNKNOWN from then on, or at once when the watch has no usable deadline (INV-28).
+// absence: it waits, as PENDING_EXTERNAL, until the watch deadline, and is UNKNOWN from then on, or at once when the watch has no usable deadline (INV-28). An ABSENT_AUTHORITATIVE answer is believed as an
+// absence only when it was read strictly after the in-flight horizon (InFlightUntil); at or before it, it is NOT_YET_KNOWN too, and with no horizon at all there is no verdict (ErrNoInFlightHorizon).
 func Decide(in Input) (Decision, error) {
 	if in.SettleUntil.IsZero() {
 		return Decision{}, ErrNoSettleTime
@@ -108,11 +109,18 @@ func Decide(in Input) (Decision, error) {
 	if in.ReadErr != nil {
 		return Decision{Verdict: verifier.Unknown, Reason: readFailure(in.ReadErr)}, nil
 	}
+	if in.Finding.Kind == AbsentAuthoritative && in.InFlightUntil.IsZero() {
+		return Decision{}, ErrNoInFlightHorizon
+	}
 	if in.Finding.Kind == Found || in.Finding.Kind == AbsentAuthoritative {
 		if reason, ok := in.readIsUsable(); !ok {
 			return Decision{Verdict: verifier.Unknown, Reason: reason}, nil
 		}
 		if in.Finding.AsOf.Before(in.SettleUntil) {
+			return in.notYetKnown(), nil
+		}
+		// An absence is proven only by a read strictly after the in-flight horizon: at it or before it the original write may still be in flight (A945, A1013; INV-37). Equal counts as a trip.
+		if in.Finding.Kind == AbsentAuthoritative && !in.Finding.AsOf.After(in.InFlightUntil) {
 			return in.notYetKnown(), nil
 		}
 	}
