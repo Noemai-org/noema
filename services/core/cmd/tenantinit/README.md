@@ -44,3 +44,7 @@ When the exit code is not 0, nothing on stdout and one fixed sentence on stderr 
 **What it does not do.** It creates no tenant row (`create-tenants.sh` does, A353, A489) and never reads, changes or removes one: a kill switch and a time zone an operator has set are untouched. It creates no login and no `tenant_login` mapping (`provision-tenants.sh`), applies no migration (`cmd/migrate`, EXE-08, C2), registers no key of another identity, retires or revokes no key. It adds no Record event.
 
 **Tests.** `go test ./cmd/tenantinit/...` from `services/core/`, against a real PostgreSQL (`internal/testpg`). Every key and password in them is SYNTHETIC.
+
+## `--identity` (A810)
+
+Optional, one of a closed allowlist: `admin`, `evidence`, `execution`, `outcome`, `edge`, `workflows`, `explainer` (the identities `core-evidence`, `core-execution`, `core-outcome`, `core-edge`, `core-workflows`, `core-explainer` and `admin`). Absent, the command registers the `core-trust` keys, as before. The key directory then holds `<identity>.ed25519.<n>.key` files, for example `core-explainer.ed25519.1.key`. Any other value, an empty one or a second occurrence is a usage refusal that repeats no value.

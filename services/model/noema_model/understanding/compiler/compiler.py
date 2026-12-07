@@ -19,6 +19,7 @@ from typing import Any, Protocol
 from noema_model.harness import Harness
 from noema_model.understanding.compiler.assemble import Identifiers, assemble
 from noema_model.understanding.compiler.lexicon import Lexicon, Normaliser
+from noema_model.understanding.compiler.failovers import note
 from noema_model.understanding.compiler.service import InputInvalid, ProviderUnavailable, ScreenNotRun
 from noema_model.understanding.pipeline import (
     CandidateSource,
@@ -105,6 +106,7 @@ class PipelineCompiler:
             candidate_set_version=_CANDIDATE_SET_VERSION,
         )
         result = await run_pipeline(inp, config, self._harness, self._source, Normaliser(self._lexicon, now).normalise, _no_pre_gate_errors)
+        note(result.calls)  # A790: the failovers of this turn, for the route's answer; data for the core's log and nothing the answer depends on
         if self._diagnostics is not None and result.proposal is not None:
             self._diagnostics(inp.correlation_id, _choices(result.proposal))
         if result.outcome is Outcome.REJECTED_AT_GATE:
@@ -121,8 +123,14 @@ class PipelineCompiler:
 
 
 def _choices(proposal: Proposal) -> tuple[SlotChoice, ...]:
-    """The closed-vocabulary choices of a turn, in slot order. No threshold is applied to a choice (`asserted` applies the pack's threshold to a yes/no answer only), so none is named."""
-    return tuple(SlotChoice(slot, chosen, dict(proposal.probabilities.get(slot, {})), None) for slot, chosen in sorted(proposal.reference_slots.items()))
+    """The closed-vocabulary choices of a turn, in slot order, then one line per gate (A772, A602). A choice names no threshold: none is applied to a pick. A gate line is filed under `<slot>_gate`: the answer
+    the model selected (`yes` or `no`; None when its reply carried none), the probability of yes, and the pack's threshold for that gate, so a log shows what the gate compared and why a slot was absent."""
+    picks = tuple(SlotChoice(slot, chosen, dict(proposal.probabilities.get(slot, {})), None) for slot, chosen in sorted(proposal.reference_slots.items()))
+    gates = tuple(
+        SlotChoice(f"{slot}_gate", None if g.answered_yes is None else ("yes" if g.answered_yes else "no"), {} if g.yes_bp is None else {"yes": g.yes_bp / 10000}, Fraction(g.threshold_bp, 10000))
+        for slot, g in sorted(proposal.gates.items())
+    )
+    return picks + gates
 
 
 def _instant(value: Any) -> datetime:

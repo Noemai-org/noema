@@ -39,6 +39,20 @@ for tenant in ${NOEMA_TENANTS:-}; do
     seen="$(printf '%s\n%s\n' "$seen" "$pw")"
   done
 done
+
+# A799 (bench only): with NOEMA_POLICY_PUBLISHER set, each tenant also gets the policy publisher's OWN login, policy_publisher__<tenant>, with its own secret file
+# $secrets/policy_publisher_logins/<tenant>, checked like the emitter secrets: present, non-empty, different from every other secret. The helper holds this login and no other; the core's
+# Trust login (trust_rw__<tenant>) is not in its mount. The login is a member of trust_rw, which the publication path needs (the policy tables, RLS and the Record append check that group), so it is NOT narrower
+# in privilege than the Trust login, only separate in credential and holder; a login with fewer rights needs a migration (DEBT-63).
+if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    f="$secrets/policy_publisher_logins/${tenant}"
+    [ -f "$f" ] && [ -s "$f" ] || { echo "init: the policy publisher login for ${tenant} has no secret file of its own ($f)" >&2; exit 1; }
+    pw="$(cat "$f")"
+    if printf '%s\n' "$seen" | grep -Fxq -- "$pw"; then echo "init: the secret of the policy publisher login for ${tenant} equals another secret ($f)" >&2; exit 1; fi
+    seen="$(printf '%s\n%s\n' "$seen" "$pw")"
+  done
+fi
 psql -v ON_ERROR_STOP=1 -v core_pw="$core_pw" -v temporal_pw="$temporal_pw" -v migrator_pw="$migrator_pw" -v verify_pw="$verify_pw" -v evidence_verify_pw="$evidence_verify_pw" \
   --username "$POSTGRES_USER" --dbname postgres <<'SQL'
 -- The migration role owns the database and, from migration W4 on, the signed tables. It cannot log in; its one login can.
@@ -135,3 +149,14 @@ CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASS
 SQL
   done
 done
+
+# The policy publisher's login per tenant (A799, bench only; see the check above): policy_publisher__<tenant>, a member of trust_rw, with its own password. The mapping row is added after migration by
+# provision-tenants.sh (power trust).
+if [ -n "${NOEMA_POLICY_PUBLISHER:-}" ]; then
+  for tenant in ${NOEMA_TENANTS:-}; do
+    publisher_pw="$(cat "$secrets/policy_publisher_logins/${tenant}")"
+    psql -v ON_ERROR_STOP=1 -v role="policy_publisher__${tenant}" -v pw="$publisher_pw" --username "$POSTGRES_USER" --dbname postgres <<'SQL'
+CREATE ROLE :"role" LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw' IN ROLE trust_rw;
+SQL
+  done
+fi

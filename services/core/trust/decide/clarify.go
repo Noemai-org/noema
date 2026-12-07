@@ -14,6 +14,8 @@ type Mode string
 const (
 	ModeOptions   Mode = "OPTIONS"
 	ModeAttribute Mode = "ATTRIBUTE"
+	// ModeSlot asks the customer for the value of one slot when there is nothing to choose from (A563, A582): no candidate set, no options, no "none of these".
+	ModeSlot Mode = "SLOT"
 )
 
 // Limits are the numbers the clarification builder obeys. They come from pack and platform configuration, never from code.
@@ -58,6 +60,7 @@ type Clarification struct {
 // Errors from BuildClarification. The caller turns each into an ESCALATE (handoff) or a different question.
 var (
 	ErrNoCandidates      = errors.New("decide: there are no candidates to ask about")
+	ErrSlotQuestion      = errors.New("decide: a SLOT question names its template and offers nothing")
 	ErrNothingToAsk      = errors.New("decide: a single candidate needs no question")
 	ErrTooManyCandidates = errors.New("decide: more candidates than a question may list")
 	ErrCannotDistinguish = errors.New("decide: the labels cannot tell the options apart")
@@ -77,6 +80,14 @@ var (
 // sealNone returns q with the none-of-these ID set to id, and refuses a clarification it cannot carry: an empty id (a question is never emitted without one, also when it lists no
 // options) or an id equal to one of the options (the answer to the option and the answer to none would be the same word).
 func sealNone(q Clarification, id string) (Clarification, error) {
+	if q.Mode == ModeSlot {
+		// A SLOT question (A563, A582, A593) asks for the value of one slot: nothing to choose from, so no options, no attribute and no "none of these"; the question is a pack template.
+		if q.QuestionKey == "" || len(q.Options) != 0 || q.Attribute != "" {
+			return Clarification{}, ErrSlotQuestion
+		}
+		q.AllowNone, q.NoneOptionID = false, ""
+		return q, nil
+	}
 	if id == "" {
 		return Clarification{}, ErrNoNoneOption
 	}

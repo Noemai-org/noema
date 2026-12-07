@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .enums_v1 import EnumsV1TransactionClassification
@@ -71,6 +71,7 @@ class TrustLimitsV2(ContractModel):
     allowed_under_freeze: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*\\Z')]], Field(min_length=1, max_length=32)] | None = Field(default=None)
     phase_routes: Annotated[list[TrustLimitsV2PhaseRoutesItem], Field(min_length=1, max_length=4)] | None = Field(default=None)
     anchor_entities: Annotated[list[TrustLimitsV2AnchorEntitiesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allowed_under_freeze', 'anchor_entities', 'escalation_reasons', 'phase_routes'])
 
 
 TrustLimitsV2AnchorEntitiesItem.model_rebuild()

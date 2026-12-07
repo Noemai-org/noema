@@ -7,6 +7,7 @@
     {"name": "core-outcome", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table; read as the own adapter identity of REQ-VER-001 (PERD 29), which names none"},
     {"name": "core-record", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "core-evidence", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
+    {"name": "core-explainer", "section": "A787", "scope": "RUNTIME", "note": "A787 (interim, DEC-2026-11-29-architect-rulings-a784-a793): the explainer's own Record identity, provisioned like core-evidence (A536 two-holder design, MAX_ACTIVE 2); it appends EXPLANATION_RENDERED and EXPLANATION_BLOCKED and renders nothing before it has recorded"},
     {"name": "core-workflows", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "model-service", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "benchmark-runner", "section": "PERD 41.1", "scope": "BENCHMARK_ONLY", "note": "identities table; holds the oracle credential; the core never appends to the Record as this identity, so the core refuses it while the contract lists it"},

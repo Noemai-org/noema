@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CandidateSetId, CommonV1ClarificationId, CommonV1PositiveInt, CommonV1SlotName, CommonV1Timestamp
@@ -42,6 +42,7 @@ class ClarificationV1(ContractModel):
     mode: ClarificationV1Mode | None = Field(default=None)
     attribute: CommonV1SlotName | None = Field(default=None)
     question_text: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=320)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['allow_none', 'attribute', 'candidate_set_id', 'candidate_set_version', 'mode', 'none_option_id', 'options', 'question_text'])
 
 
 ClarificationV1OptionsItem.model_rebuild()

@@ -71,6 +71,14 @@ type spySaver struct {
 	saved []intentstore.Admitted
 	actor []string
 	err   error
+	// resuming counts the saves that came through SaveResuming (A816).
+	resuming int
+}
+
+func (s *spySaver) SaveResuming(_ context.Context, a string, x intentstore.Admitted) (intentstore.Ref, error) {
+	s.c.order = append(s.c.order, "save_resuming")
+	s.saved, s.actor, s.resuming = append(s.saved, x), append(s.actor, a), s.resuming+1
+	return intentstore.Ref{EventID: "recev_01J9X3", Seq: 7, Hash: "sha256:" + strings.Repeat("a", 64)}, s.err
 }
 
 func (s *spySaver) Save(_ context.Context, a string, x intentstore.Admitted) (intentstore.Ref, error) {
@@ -237,7 +245,8 @@ func TestWhenTheOverrideCannotBeRecordedNothingIsSaved(t *testing.T) {
 }
 
 func TestEveryWayTheModelServiceCanFailIsClassifiedAndNothingIsRecordedOrSaved(t *testing.T) {
-	for _, f := range []understanding.Failure{understanding.FailureProviderUnavailable, understanding.FailureInputInvalid, understanding.FailureUnavailable, understanding.FailureMalformed} {
+	// UND-08 (REQ-INT-002): PROVIDER_UNAVAILABLE is no longer one of these: it is REJECTED_AT_GATE and recorded (provider_outage_test.go).
+	for _, f := range []understanding.Failure{understanding.FailureInputInvalid, understanding.FailureUnavailable, understanding.FailureMalformed} {
 		w := newWorld(t, nil)
 		w.comp.err = &understanding.CompileError{Failure: f}
 		_, err := w.in.Interpret(context.Background(), input())

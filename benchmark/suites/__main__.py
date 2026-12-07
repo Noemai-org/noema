@@ -17,7 +17,7 @@ from typing import Any
 from benchmark.contracts import pretty_bytes
 from benchmark.suites.archive import archive_previous
 from benchmark.suites.capture import CaptureFailed, mock_case_log, supplies_log, with_log_argument
-from benchmark.suites.select import SelectionError, load_families, load_suites, select, selection_digest
+from benchmark.suites.select import SelectionError, load_events, load_families, load_suites, select, selection_digest
 from benchmark.suites.subset import subset_suite
 
 Json = dict[str, Any]
@@ -46,7 +46,7 @@ def _select(args: argparse.Namespace) -> tuple[Json, list[str], Json]:
     if args.name not in suites:
         raise SelectionError(f"no suite named {args.name} (known: {', '.join(sorted(suites))})")
     families = load_families(Path(args.suite))
-    return manifest, select(manifest, suites[args.name], args.name, families), suites[args.name]
+    return manifest, select(manifest, suites[args.name], args.name, families, load_events(Path(args.suite))), suites[args.name]
 
 
 def _run(args: argparse.Namespace, passthrough: list[str]) -> int:
