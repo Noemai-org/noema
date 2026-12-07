@@ -38,7 +38,12 @@ func newDpiWorld(t *testing.T) *dpiWorld {
 }
 
 func dpiInsert(tenant, decision, caps, params, facts string) string {
-	return fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts) VALUES ('%s', '%s', '%s'::jsonb, '%s'::jsonb, '%s'::jsonb)`, tenant, decision, caps, params, facts)
+	return dpiInsertPhase(tenant, decision, caps, params, facts, "RUNNING")
+}
+
+// dpiInsertPhase stores a row with the SLA phase the decision recorded (A1009): one of trust/clocks' four phases.
+func dpiInsertPhase(tenant, decision, caps, params, facts, phase string) string {
+	return fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ('%s', '%s', '%s'::jsonb, '%s'::jsonb, '%s'::jsonb, '%s')`, tenant, decision, caps, params, facts, phase)
 }
 
 const (
@@ -110,6 +115,80 @@ func TestThePlanInputsMustBelongToOneAllowDecisionAndHaveTheShapeThePlannerTakes
 	wantCode(t, tryAs(t, w.trustA, dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, dpiFacts)), violation, "a second row for the same decision")
 	if n := countRows(t, w.admin, "decision_plan_inputs"); n != 1 {
 		t.Fatalf("%d rows, want the one stored", n)
+	}
+}
+
+// A1009 (A918, A660; REQ-TRU-006, REQ-TRU-010): the row holds the SLA phase trust/clocks computed at the decision, one of its four phases; Execution's login reads it, and a phase that is absent,
+// empty, of another case or not one of the four is refused. The queue of an escalation is looked up from it.
+func TestTheRowHoldsTheDecisionsSLAPhaseAndOnlyOneOfTheFour(t *testing.T) {
+	w := newDpiWorld(t)
+	for i, phase := range []string{"NOT_STARTED", "RUNNING", "AT_RISK", "BREACHED"} {
+		id := fmt.Sprintf("dec_phase_%d", i)
+		if _, err := w.admin.Exec(ctx(t), decisionRow(id, "ten_a", "ALLOW")); err != nil {
+			t.Fatal(err)
+		}
+		if err := tryCommit(t, w.trustA, dpiInsertPhase("ten_a", id, dpiCaps, dpiParams, dpiFacts, phase)); err != nil {
+			t.Fatalf("phase %s: %v", phase, err)
+		}
+		var got string
+		if err := w.executionA.QueryRow(ctx(t), `SELECT sla_phase FROM decision_plan_inputs WHERE decision_id = $1`, id).Scan(&got); err != nil || got != phase {
+			t.Fatalf("Execution reads %q, %v; want %q", got, err, phase)
+		}
+	}
+	for name, stmt := range map[string]string{
+		"no phase":            fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts) VALUES ('ten_a', 'dec_allow', '%s'::jsonb, '{}'::jsonb, '{}'::jsonb)`, dpiCaps),
+		"a null phase":        fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ('ten_a', 'dec_allow', '%s'::jsonb, '{}'::jsonb, '{}'::jsonb, NULL)`, dpiCaps),
+		"an empty phase":      dpiInsertPhase("ten_a", "dec_allow", dpiCaps, `{}`, `{}`, ""),
+		"a lower-case phase":  dpiInsertPhase("ten_a", "dec_allow", dpiCaps, `{}`, `{}`, "running"),
+		"a padded phase":      dpiInsertPhase("ten_a", "dec_allow", dpiCaps, `{}`, `{}`, " RUNNING"),
+		"a phase of no clock": dpiInsertPhase("ten_a", "dec_allow", dpiCaps, `{}`, `{}`, "LATE"),
+	} {
+		if err := tryAs(t, w.trustA, stmt); err == nil {
+			t.Errorf("%s: stored", name)
+		} else {
+			wantRefused(t, err)
+		}
+	}
+	if n := countRows(t, w.admin, "decision_plan_inputs"); n != 4 {
+		t.Fatalf("%d rows, want the four stored", n)
+	}
+}
+
+// A1009: an escalation's disposition is an ESCALATE decision, and the queue port is asked for that decision's phase. Its row holds the phase and no plan: no capabilities, no policy params and no
+// facts. A row of an ESCALATE decision with a plan, and a row of any other outcome, are refused; a row of an ALLOW decision still needs its capabilities.
+func TestAnEscalateDecisionsRowHoldsItsPhaseAndNoPlan(t *testing.T) {
+	w := newDpiWorld(t)
+	for _, q := range []string{decisionRow("dec_esc", "ten_a", "ESCALATE"), decisionRow("dec_esc2", "ten_a", "ESCALATE"), decisionRow("dec_reject", "ten_a", "REJECT"), decisionRow("dec_esc_other", "ten_b", "ESCALATE")} {
+		if _, err := w.admin.Exec(ctx(t), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tryCommit(t, w.trustA, dpiInsertPhase("ten_a", "dec_esc", `[]`, `{}`, `{}`, "AT_RISK")); err != nil {
+		t.Fatalf("the row of an ESCALATE decision: %v", err)
+	}
+	var got string
+	if err := w.executionA.QueryRow(ctx(t), `SELECT sla_phase FROM decision_plan_inputs WHERE decision_id = 'dec_esc'`).Scan(&got); err != nil || got != "AT_RISK" {
+		t.Fatalf("Execution reads %q, %v; want AT_RISK", got, err)
+	}
+	for name, stmt := range map[string]string{
+		"an ESCALATE decision with a capability":  dpiInsertPhase("ten_a", "dec_esc2", dpiCaps, `{}`, `{}`, "AT_RISK"),
+		"an ESCALATE decision with policy params": dpiInsertPhase("ten_a", "dec_esc2", `[]`, dpiParams, `{}`, "AT_RISK"),
+		"an ESCALATE decision with facts":         dpiInsertPhase("ten_a", "dec_esc2", `[]`, `{}`, dpiFacts, "AT_RISK"),
+		"a REJECT decision":                       dpiInsertPhase("ten_a", "dec_reject", `[]`, `{}`, `{}`, "AT_RISK"),
+		"a CONFIRM decision":                      dpiInsertPhase("ten_a", "dec_confirm", `[]`, `{}`, `{}`, "AT_RISK"),
+		"an ALLOW decision with no capability":    dpiInsertPhase("ten_a", "dec_allow", `[]`, `{}`, `{}`, "AT_RISK"),
+		"another tenant's ESCALATE decision":      dpiInsertPhase("ten_a", "dec_esc_other", `[]`, `{}`, `{}`, "AT_RISK"),
+		"a decision that does not exist":          dpiInsertPhase("ten_a", "dec_missing", `[]`, `{}`, `{}`, "AT_RISK"),
+	} {
+		if err := tryAs(t, w.trustA, stmt); err == nil {
+			t.Errorf("%s: stored", name)
+		} else {
+			wantRefused(t, err)
+		}
+	}
+	// another tenant's login sees nothing of it
+	if n := countRows(t, w.executionB, "decision_plan_inputs"); n != 0 {
+		t.Fatalf("another tenant's Execution login sees %d rows", n)
 	}
 }
 
