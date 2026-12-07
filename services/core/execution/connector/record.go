@@ -17,6 +17,12 @@ func FromRecord(r *contracts.ConnectorQualificationRecordV1, wantConnector, want
 	if r == nil {
 		return nil, fmt.Errorf("%w: nil", ErrRecord)
 	}
+	if wantConnector == "" || wantCommand == "" {
+		return nil, fmt.Errorf("%w: no wanted connector or command", ErrRecord)
+	}
+	if r.ConnectorId != wantConnector || r.Command != wantCommand {
+		return nil, fmt.Errorf("%w: record is for another connector or command", ErrRecord)
+	}
 	exp, err := time.Parse(time.RFC3339, string(r.ValidUntil))
 	if err != nil {
 		return nil, fmt.Errorf("%w: valid_until", ErrRecord)
