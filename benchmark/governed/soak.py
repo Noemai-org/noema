@@ -1,7 +1,7 @@
 """BEN-36: the soak of seeded, model-free governed writes. `writes` draws the batch from the seed alone; `soak` waits for /readyz 200, sends each write to a driver and judges what the driver observed with the
 five trip rules and the write's own effect bounds. SYNTHETIC.
 
-A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. No driver exists yet: no governed write has a connector or a model-free entry point, so the
+A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. No driver exists yet: the core composes no governed write path and no route takes a typed intent (noema#1367 lists each missing piece), so the
 command reports every write as not completed. A write that could not be driven or read is never a pass, and no bound is stated unless every write completed with no failure."""
 import argparse
 import sys

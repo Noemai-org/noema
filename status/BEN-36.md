@@ -13,6 +13,6 @@ State: suite and driver built; the soak has not run (no driver for governed writ
 
 ## Pre-work for the next agent
 - Exact next step: a driver (a model-free way to submit a governed write, a connector, and the trips input read from the Record and the target), then the dry run, then the release run on frozen code (A860).
-- Open questions (owner): which model-free entry point submits a governed write (Architect)?
+- Open questions (owner): which model-free entry point submits a governed write (Architect)? How does the core evaluate `gwsyn` when A964 keeps it out of every tenant's pack set (Architect)? The full list of missing pieces is in noema#1367.
 - Files to read first: `benchmark/governed/soak.py`, `trips.py`.
 - Do not touch: the distribution of `writes` once a release seed is chosen.
