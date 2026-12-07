@@ -57,7 +57,7 @@ class JourneysMode(unittest.TestCase):
         self.assertTrue((ROOT / "ui" / "playwright.journeys.config.mjs").is_file())
 
     def test_the_record_access_file_is_scanned_only_in_a_full_run(self) -> None:
-        self.assertIn('[ "$MODE" != full ] || set -- "$@" benchmark/out/record-accessed.txt', self.text)
+        self.assertIn('[ "$MODE" = journeys ] || [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt', self.text)
 
     def result(self, **env: str) -> subprocess.CompletedProcess[str]:
         step = self.step("- name: Result (")

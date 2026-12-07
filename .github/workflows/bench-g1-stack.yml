@@ -15,11 +15,12 @@ on:
         type: string
         default: ""
       mode:
-        description: "full: the whole G1 run (scored; the only mode that can be evidence). stack-check: bring the stack up and check that every service is running and healthy; it runs no suite, scores nothing and is NOT EVIDENCE for G1 (A325, relayed)."
+        description: "full: the whole G1 run (scored; the only mode that can be evidence). stack-check: bring the stack up and check that every service is running and healthy; it runs no suite, scores nothing and is NOT EVIDENCE for G1 (A325, relayed). journeys: the real-core UI overlay, the J1-J8 cases and the browser checks; NOT EVIDENCE for G1 (A976)."
         type: choice
         options:
           - full
           - stack-check
+          - journeys
         default: full
       playwright:
         description: "Also run the browser checks (Playwright, A388) against the running stack after it is up. Opt-in until the wiring merges; FE owns the specs. Not evidence for G1."
@@ -54,7 +55,7 @@ jobs:
         run: |
           set -eu
           case "$GIVEN_RUN_ID" in *[!A-Za-z0-9_.-]*) echo "run_id may hold only letters, digits, dot, dash and underscore"; exit 2 ;; esac
-          case "$MODE" in full|stack-check) ;; *) echo "mode must be full or stack-check"; exit 2 ;; esac
+          case "$MODE" in full|stack-check|journeys) ;; *) echo "mode must be full, stack-check or journeys"; exit 2 ;; esac
           [ "${#GIVEN_RUN_ID}" -le 64 ] || { echo "run_id must be at most 64 characters"; exit 2; }
           case "$BENCH_MAX_BODY_BYTES" in ''|0*|*[!0-9]*) echo "max_body_bytes must be a positive whole number without a leading zero"; exit 2 ;; esac
           [ "${#BENCH_MAX_BODY_BYTES}" -le 16 ] || { echo "max_body_bytes has more than 16 digits"; exit 2; }
@@ -63,7 +64,12 @@ jobs:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
+        if: inputs.mode != 'journeys'
         run: make bench-up
+      # A976: the same stack, with the UI proxying /v1 to the core over edge_net. A make argument, not an environment value: the Makefile's own assignment would win over the environment.
+      - name: Start the bench stack with the real-core overlay (journeys)
+        if: inputs.mode == 'journeys'
+        run: make bench-up BENCH_COMPOSE='docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f ui/browser-stack/compose.real-core.yml --profile bench'
       - id: run
         name: Run the suite in the runner container, capturing mock-case's live log
         env:
@@ -127,6 +133,20 @@ jobs:
               $idp_args >> benchmark/out/joblog/runner.log 2>&1
             code=$?
           fi
+          if [ "$MODE" = journeys ] && [ "$gen" -eq 0 ] && [ "$collector_dead" -eq 0 ]; then
+            # A976: only the cases the journeys manifest names, into the same run directory, for the browser checks to read. Nothing is scored.
+            python3 -I -c 'import json,sys; print("\n".join(c["case_id"] for j in json.load(open(sys.argv[1], encoding="utf-8"))["journeys"] for c in j["cases"]))' benchmark/journeys/j1-j8.v1.json > benchmark/out/journeys-cases.txt
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
+            $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/journeys-cases.txt \
+              --api-url http://core:8080 \
+              --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+              --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+              --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+              --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
+              $idp_args >> benchmark/out/joblog/runner.log 2>&1
+            code=$?
+          fi
           # A collector that exited during the run invalidates it: the counters would read an empty or stale file as zero accesses. NOT RUN, never scored.
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
           if [ "$collector_dead" -eq 1 ]; then echo "::error::the mock-case log collector is not running; the refusal counters are not evidence"; fi
@@ -173,6 +193,28 @@ jobs:
           fi
           npm ci && npx playwright test -c playwright.stack.config.mjs --reporter=line
           echo "playwright=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+      # A976: the J1-J8 browser journeys (UI-01, FE's specs) against the real core. Tokens are issued right before them (15 minutes). The output goes to a file the leak scan reads, never straight to the
+      # job log, and no screenshot, video or trace is recorded (ui/playwright.journeys.config.mjs). Not evidence for G1.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: always() && inputs.mode == 'journeys'
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - id: journeys
+        name: The J1-J8 browser journeys against the real core (A976; not evidence for G1)
+        if: always() && inputs.mode == 'journeys'
+        env:
+          NOEMA_UI_URL: http://127.0.0.1:8082
+          NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run
+        run: |
+          set +e
+          mkdir -p benchmark/out/joblog
+          make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" >> benchmark/out/joblog/journeys.log 2>&1 || { echo "journeys=2" >> "$GITHUB_OUTPUT"; exit 0; }
+          cd ui
+          npm ci >> ../benchmark/out/joblog/journeys.log 2>&1 && npx playwright test -c playwright.journeys.config.mjs --reporter=line >> ../benchmark/out/joblog/journeys.log 2>&1
+          echo "journeys=$?" >> "$GITHUB_OUTPUT"
           exit 0
       # Evidence for the Security Reviewer's criteria 6 and 9 (noema#436): the FaultPlan of every case with its seed and producer, and one negative probe of each kind per case.
       # Each exits 0 (met), 1 (not met), 2 (bad input) or 3 (NOT RUN); anything but 0 fails the job.
@@ -307,8 +349,9 @@ jobs:
           {
             echo "## bench-g1-stack: mode $MODE, run id $RUN_ID, exit code $CODE"
             [ "$MODE" = stack-check ] && echo "Readiness, reported (A445): /readyz answered ${READYZ:-nothing}; netcheck (static profiles) exit ${NETCHECK:-missing}. Required only once the final composition PR merges."
+            [ "$MODE" = journeys ] && echo "**JOURNEYS (A976): the J1-J8 cases and the browser checks against the real core. NOT EVIDENCE for G1: nothing was scored.**"
             [ "$MODE" = stack-check ] && echo "**STACK-CHECK: the stack came up (or did not). This is NOT EVIDENCE for G1: no suite ran and nothing was scored.**"
-            case "$CODE" in
+            [ "$MODE" = journeys ] || case "$CODE" in
               0) echo "Complete, scored, and Tier 0 is all zero." ;;
               3) echo "**NOT RUN: no access. This is not a pass and not evidence.** The reason is in the run manifest below; nothing was faked. This job fails on purpose." ;;
               1) echo "Ran and was scored, but the run is incomplete or a Tier 0 gate is not at zero. This fails the job." ;;
@@ -345,7 +388,7 @@ jobs:
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
           set -- benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err benchmark/out/summary.md
-          [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
+          [ "$MODE" = journeys ] || [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
@@ -429,6 +472,7 @@ jobs:
           COLLECTED: ${{ steps.logs.outputs.collected }}
           RECORD_ACCESSED: ${{ steps.count.outputs.record_accessed }}
           PLAYWRIGHT: ${{ steps.playwright.outputs.playwright }}
+          JOURNEYS: ${{ steps.journeys.outputs.journeys }}
           READYZ: ${{ steps.run.outputs.readyz }}
           NETCHECK: ${{ steps.run.outputs.netcheck }}
           PACKAGE: ${{ steps.package.outputs.package }}
@@ -448,6 +492,15 @@ jobs:
           if [ "$READINESS_REQUIRED" = true ] && [ "$MODE" = stack-check ]; then
             [ "${READYZ:-missing}" = 200 ] || { echo "::error::stack-check: /readyz answered ${READYZ:-nothing}, not 200."; fail=1; }
             [ "${NETCHECK:-missing}" = 0 ] || { echo "::error::stack-check: the netcheck exit ${NETCHECK:-missing}."; fail=1; }
+          fi
+          if [ "$MODE" = journeys ]; then
+            [ "$CODE" = 0 ] || { echo "::error::journeys: the runner did not complete the manifest's cases (code ${CODE:-missing})."; fail=1; }
+            [ "${JOURNEYS:-missing}" = 0 ] || { echo "::error::journeys: the browser checks did not pass (exit ${JOURNEYS:-missing})."; fail=1; }
+            [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::journeys: a service's log could not be collected."; fail=1; }
+            [ "${SCAN:-missing}" = 0 ] || { echo "::error::journeys: the leak scan (exit ${SCAN:-missing})."; fail=1; }
+            [ "${FILES_MATCH:-missing}" = 0 ] || { echo "::error::journeys: the uploaded set and the scanned set differ (row 12)."; fail=1; }
+            echo "JOURNEYS only: not evidence for G1."
+            exit "$fail"
           fi
           if [ "$MODE" = stack-check ]; then
             [ "$CODE" = 0 ] || { echo "::error::stack-check: the stack did not come up (code ${CODE:-missing})."; fail=1; }
