@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
@@ -46,6 +47,10 @@ type planInputs struct {
 	Capabilities []string
 	PolicyParams map[string]map[string]string
 	Facts        map[string]string
+	// PolicyID is the decision's policy id, never its version, and LogicalResolutionEpoch the investigation's persisted epoch (nil when the reader holds none). They are two of the key
+	// fields of PERD 27.2 (A916): the source forms the key's fields from what it holds and refuses a missing one.
+	PolicyID               string
+	LogicalResolutionEpoch *int64
 }
 
 // planInputsReader reads planInputs as the tenant's own Execution login. A decision that is not found is an error, never an empty planInputs.
@@ -54,13 +59,15 @@ type planInputsReader interface {
 }
 
 // planStepFacts are the facts of a step that come from the capability's descriptor and the grant's key, not from the plan: whether an adapter exists, the timeout, whether the write
-// is conditional, and the idempotency key's fields. A later slice (A891, the dispatcher and the revalidator, stacked on EXE-15 and CON-11) gives the production reader; until it
+// is conditional, and the parameter that names the subject. The idempotency key's fields are the source's to form (A916), never the reader's to supply. A later slice (A891, the dispatcher and the revalidator, stacked on EXE-15 and CON-11) gives the production reader; until it
 // does, the source's Facts is nil and the source says so (ledger.ErrBinderNotWired).
 type planStepFacts struct {
 	AdapterExists bool
 	Conditional   bool
 	TimeoutMS     int64
-	KeyFields     controller.KeyFields
+	// SubjectParam is the step parameter the capability's descriptor names as the subject of the write (A916): its value is the key's subject. Empty when the descriptor names none, which
+	// refuses the step.
+	SubjectParam string
 	// Governed is the capability's descriptor v3 `governed_write`, verbatim (A984, A943; REQ-CAP-006); nil when the descriptor declares none. GovernedWrite is the reader's own flag for the
 	// same fact. The two must agree: the step is a governed write exactly when the descriptor says so, and a disagreement refuses the step.
 	Governed      *contracts.CapabilityDescriptorV3GovernedWrite
@@ -77,6 +84,8 @@ type planSource struct {
 	Graphs   trustport.PlanGraphs
 	Registry *execreg.Registry
 	Facts    planStepFactsReader
+	// Reasons is the pack's case-reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
+	Reasons reasonCatalogue
 }
 
 var _ ledger.PlanSource = planSource{}
@@ -124,11 +133,15 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if err != nil {
 		return controller.PlanStep{}, fmt.Errorf("cmd/core: the plan source reads the step's facts: %w", err)
 	}
+	keys, err := formKeyFields(g.CapabilityID, facts.SubjectParam, params, in, s.Reasons)
+	if err != nil {
+		return controller.PlanStep{}, err
+	}
 	if (facts.Governed != nil) != facts.GovernedWrite {
 		return controller.PlanStep{}, refusePlan("the capability's governed-write flag disagrees with its descriptor")
 	}
 	return controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
-		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil}, nil
+		AdapterExists: facts.AdapterExists, Params: params, KeyFields: keys, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil}, nil
 }
 
 // holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.
@@ -216,4 +229,52 @@ func stepParamValues(in map[string]contracts.PlanV1StepsItemParamsValue) (map[st
 		}
 	}
 	return out, nil
+}
+
+// reasonCodeParam is the step parameter that carries the case reason: the key's reason code is read from it (A916).
+const reasonCodeParam = "reason_code"
+
+// reasonCatalogue is the pack's case-reason catalogue (`case_reasons`).
+type reasonCatalogue interface {
+	Has(code string) bool
+}
+
+// formKeyFields forms the PERD 27.2 inputs the plan source holds (A916): the subject is the step parameter the descriptor names, the logical action the grant's capability, the reason code the
+// case reason the step names and the pack lists, the policy scope the decision's policy id (never its version), and the logical resolution epoch the investigation's persisted one, in decimal.
+// The tenant and the principal are the grant's, and the attempt is no field. A field it does not hold refuses the step and gives no key fields (fail closed).
+func formKeyFields(capabilityID, subjectParam string, params map[string]any, in planInputs, reasons reasonCatalogue) (controller.KeyFields, error) {
+	var none controller.KeyFields
+	if capabilityID == "" {
+		return none, refusePlan("the grant names no capability, so the key has no logical action")
+	}
+	subject, err := stepString(params, subjectParam)
+	if err != nil {
+		return none, refusePlan("the key's subject: %v", err)
+	}
+	reason, err := stepString(params, reasonCodeParam)
+	if err != nil {
+		return none, refusePlan("the key's reason code: %v", err)
+	}
+	if reasons == nil || !reasons.Has(reason) {
+		return none, refusePlan("the key's reason code is not a case reason of the pack")
+	}
+	if in.PolicyID == "" {
+		return none, refusePlan("the decision names no policy id, so the key has no policy scope")
+	}
+	if in.LogicalResolutionEpoch == nil || *in.LogicalResolutionEpoch < 0 {
+		return none, refusePlan("the investigation's epoch is not held, so the key has no logical resolution epoch")
+	}
+	return controller.KeyFields{TransactionID: subject, LogicalAction: capabilityID, ReasonCode: reason, PolicyScope: in.PolicyID, LogicalResolutionEpoch: strconv.FormatInt(*in.LogicalResolutionEpoch, 10)}, nil
+}
+
+// stepString is the non-empty string value of a step parameter by name; an empty name, an absent parameter, an empty value and a value of another kind are errors.
+func stepString(params map[string]any, name string) (string, error) {
+	if name == "" {
+		return "", errors.New("no parameter is named")
+	}
+	v, ok := params[name].(string)
+	if !ok || v == "" {
+		return "", fmt.Errorf("parameter %q is not a non-empty string of the step", name)
+	}
+	return v, nil
 }
