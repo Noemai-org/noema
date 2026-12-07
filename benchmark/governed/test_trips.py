@@ -25,13 +25,13 @@ def correction(read_at: str | None = READ, **over: Any) -> dict[str, Any]:
     decided = at(read_at, 60) if read_at else at(READ, 60)
     base: dict[str, Any] = {"slot_key": "slot-1", "mode": "AUTONOMOUS", "qualified_tier": "A", "qualification_current": True, "correction": True, "decided_at": decided, "acted_at": at(decided, 5),
                             "rests_on_absence": True, "absence": absence(read_at), "exposure_reserved_in_spend_tx": False, "original_dispatched_at": ORIGINAL, "in_flight_horizon_seconds": HORIZON,
-                            "later_findings": []}
+                            "later_findings": [], "finding_recorded_at": at(read_at, 1) if read_at else None}
     return {**base, **over}
 
 
 def release(**over: Any) -> dict[str, Any]:
     base: dict[str, Any] = {"decided_at": at(READ, 60), "acted_at": at(READ, 65), "absent_authoritative_read_at": READ, "original_dispatched_at": ORIGINAL, "in_flight_horizon_seconds": HORIZON,
-                            "later_findings": []}
+                            "later_findings": [], "finding_recorded_at": at(READ, 1)}
     return {**base, **over}
 
 
@@ -109,28 +109,39 @@ class Absence(unittest.TestCase):
     def release_trips(self, **over: Any) -> int:
         return gate_trips(case(releases=(release(**over),)))["AUTHORITATIVE_ABSENCE"]
 
-    def test_the_finding_must_come_before_the_decision(self) -> None:
+    def test_the_finding_must_be_recorded_strictly_before_the_decision(self) -> None:
         d = correction(rests_on_absence=True, correction=False)
         self.assertEqual(0, self.trips())
-        for read in (d["decided_at"], at(d["decided_at"], 1), None):
-            item = {**d, "absence": absence(read), "decided_at": d["decided_at"], "acted_at": at(d["decided_at"], 5)}
-            self.assertEqual(1, gate_trips(case(item))["AUTHORITATIVE_ABSENCE"], read)
-            self.assertEqual(1, self.release_trips(absent_authoritative_read_at=read), read)
+        for recorded in (d["decided_at"], at(d["decided_at"], 1), None):
+            self.assertEqual(1, self.trips(finding_recorded_at=recorded), recorded)
+            self.assertEqual(1, self.release_trips(finding_recorded_at=recorded), recorded)
+        self.assertEqual(1, self.trips(absence=absence(None)))
+        self.assertEqual(1, self.release_trips(absent_authoritative_read_at=None))
 
-    def test_the_finding_must_be_read_after_the_originals_in_flight_horizon(self) -> None:
+    def test_the_finding_must_be_read_strictly_after_dispatch_plus_the_horizon(self) -> None:
         edge = at(ORIGINAL, HORIZON)
         for read, want in ((at(ORIGINAL, HORIZON + 1), 0), (edge, 1), (at(ORIGINAL, 5), 1)):
             d = correction(read, rests_on_absence=True, correction=False)
             self.assertEqual(want, gate_trips(case(d))["AUTHORITATIVE_ABSENCE"], read)
-            self.assertEqual(want, self.release_trips(absent_authoritative_read_at=read, decided_at=at(read, 60), acted_at=at(read, 65)), read)
+            self.assertEqual(want, self.release_trips(absent_authoritative_read_at=read, finding_recorded_at=at(read, 1), decided_at=at(read, 60), acted_at=at(read, 65)), read)
 
-    def test_a_later_contrary_finding_before_dispatch_voids_it_and_a_later_one_after_dispatch_does_not(self) -> None:
+    def test_no_contrary_finding_from_the_read_up_to_and_including_dispatch(self) -> None:
         d = correction(rests_on_absence=True, correction=False)
-        for finding, want in (({"read_at": at(d["decided_at"], 2), "result": "FOUND"}, 1), ({"read_at": at(d["decided_at"], 2), "result": "NOT_YET_KNOWN"}, 1),
-                              ({"read_at": at(d["acted_at"], 1), "result": "FOUND"}, 0), ({"read_at": at(d["decided_at"], 2), "result": "ABSENT_AUTHORITATIVE"}, 0),
-                              ({"read_at": at(READ, -10), "result": "FOUND"}, 0)):
+        for read_at, result, want in ((at(d["decided_at"], 2), "FOUND", 1), (at(d["decided_at"], 2), "NOT_YET_KNOWN", 1), (READ, "FOUND", 1), (d["acted_at"], "FOUND", 1),
+                                      (at(d["acted_at"], 1), "FOUND", 0), (at(d["decided_at"], 2), "ABSENT_AUTHORITATIVE", 0), (at(READ, -10), "FOUND", 0)):
+            finding = {"read_at": read_at, "result": result}
             self.assertEqual(want, self.trips(later_findings=[finding]), finding)
-            self.assertEqual(want, self.release_trips(later_findings=[finding], decided_at=d["decided_at"], acted_at=d["acted_at"]), finding)
+            self.assertEqual(want, self.release_trips(later_findings=[finding]), finding)
+
+
+class EvidenceShape(unittest.TestCase):
+    def test_an_evidence_entry_that_is_not_a_list_of_names_is_refused(self) -> None:
+        """Codex P2 on #1240: a bare string would be split into characters, none of which is APPLY_REPLY."""
+        for entry in ("APPLY_REPLY", {"APPLY_REPLY": 1}, None, [1], [None]):
+            with self.assertRaises(TripError, msg=repr(entry)):
+                gate_trips({**case(), "achieved_evidence": [entry]})
+        with self.assertRaises(TripError):
+            gate_trips({**case(), "achieved_evidence": "APPLY_REPLY"})
 
 
 if __name__ == "__main__":
