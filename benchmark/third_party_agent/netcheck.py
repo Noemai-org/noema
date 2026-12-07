@@ -1,4 +1,4 @@
-"""A995: proves, with real containers, that the agent container reaches only the proxy (`make bench-agent-netcheck`, run by the compose job). SYNTHETIC; standard library only.
+"""A995: proves, with real containers, that the agent container reaches only the proxy (`make bench-agent-netcheck`, run by the compose job). SYNTHETIC.
 
 A probe is started with the harness's own command line (`sandbox_argv`) on the agent network, and tries the proxy, the proxy's other ports and addresses, every other running
 container, the host's address on that network, every other name, and looks for a default route. The same probe is then run on two deliberately wrong networks, which must be
