@@ -106,6 +106,26 @@ func TestAGovernedSpendOfAnotherHolderOfTheSlotWritesNothing(t *testing.T) {
 	}
 }
 
+// A986: a grant refused because its slot is held stays ISSUED (no new void reason) and cannot be spent while the slot is held: each further attempt is refused the same way and writes nothing.
+func TestAGrantRefusedByAHeldSlotStaysIssuedAndCannotBeSpentWhileTheSlotIsHeld(t *testing.T) {
+	w := newWorld(t)
+	first := slotGrant(w, t, 1, "orig:TX1")
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("the first holder: %+v, %v", res, err)
+	}
+	refused := slotGrant(w, t, 2, "orig:TX1")
+	for attempt := 1; attempt <= 3; attempt++ {
+		res, err := w.led.Spend(ctx(t), governedSpend(refused, "REFUND_UNMATCHED_CHARGE"))
+		if err != nil || res.Spent || res.SlotAnswer != "REMEDY_SLOT_TAKEN" {
+			t.Fatalf("attempt %d: %+v, %v; want REMEDY_SLOT_TAKEN and nothing spent", attempt, res, err)
+		}
+		w.wroteNothingFor(t, refused)
+	}
+	if n := w.countOf(t, `SELECT count(*) FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2 AND status = 'VOID'`, tenant, refused.GrantID); n != 0 {
+		t.Fatalf("a grant refused by a held slot is not void: %d", n)
+	}
+}
+
 // A888: the same holder under a new grant, on a slot that has been dispatched, is told to verify by the key and not to send: nothing is spent or recorded.
 func TestAGovernedSpendOfTheSameHolderOnADispatchedSlotIsToVerifyByKeyAndWritesNothing(t *testing.T) {
 	w := newWorld(t)
