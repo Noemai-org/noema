@@ -9,6 +9,10 @@ networks:
   agent_net:
     name: noema_agent_net
     internal: true
+    # internal: true removes the route out but leaves the host its own address on the bridge, so anything the host serves on every address stays reachable (BO, noema#1387, run 47838560639).
+    # An isolated gateway gives the host no address there (A1015). It needs Docker 28 or later; the real-container check of noema#1387 decides whether it holds.
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
 
 services:
   hostility-proxy:
