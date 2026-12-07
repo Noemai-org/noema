@@ -1,17 +1,23 @@
-"""BEN-35 (generator 1.5.0): one case per A871 gate, a case for each of A897's 13 rows (every variant a row states), and A912's three cases, on the synthetic `gwsyn` pack (A964). No existing case, oracle,
-fixture or fault plan changes: the digest is taken at 1.4.0 over the 327 cases with only `generator.version` removed. Every new case is ERROR in the runner (nothing drives a governed event), never a pass, and a
+"""BEN-35 (generator 1.5.0): one case per A871 gate, a case for each of A897's 13 rows (every variant a row states), and A912's three cases, on the synthetic `gwsyn` pack (A964). They are their own suite, `governed-v1`, stamped 1.5.0: their facts cannot be held by
+benchmark-fixture.v1, so they cannot meet the rule of `generated-v1` that every expected target is in the fixture. No existing case, oracle, fixture or fault plan changes, version field included. Every new case is ERROR in the runner (nothing drives a governed event), never a pass, and a
 governed gate that nothing evaluates is null in the scorecard, never zero (A957). SYNTHETIC. REQ-TST-012; INV-31, INV-32, INV-34, INV-37, INV-38."""
+import contextlib
 import copy
 import hashlib
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts
-from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, ROOT, generate
+from benchmark.generator.__main__ import main
+from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, GOVERNED_VERSION, ROOT, generate, generate_governed
 from benchmark.governed.trips import GATES
 from benchmark.matrix.matrix import load, uncovered
 from benchmark.runner.drivers import driven
+from benchmark.runner.suite import load_suite
 
 CONTRACTS = Contracts()
 FROZEN_1_4_0 = "e77cb860905780b765b072fd77cb92e9361cd6195979e751ee7d128979a8de7a"
@@ -32,7 +38,8 @@ GATE_CASES = {
 
 
 def governed(suite: Any) -> dict[str, Any]:
-    return {i: c for i, c in suite.cases.items() if c["pack_version"].startswith("gwsyn@")}
+    cases: dict[str, Any] = suite.cases
+    return cases
 
 
 class Generator150(unittest.TestCase):
@@ -40,21 +47,43 @@ class Generator150(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.suite = generate(DEFAULT_SEED)
+        cls.suite = generate_governed(DEFAULT_SEED)
 
-    def test_the_generator_is_1_5_0(self) -> None:
-        self.assertEqual(GENERATOR_VERSION, "1.5.0")
+    def test_the_governed_suite_is_stamped_1_5_0_and_named_apart(self) -> None:
+        self.assertEqual(GOVERNED_VERSION, "1.5.0")
+        self.assertEqual(self.suite.manifest["suite_id"], "governed-v1")
+        self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.5.0"})
 
-    def test_no_existing_case_oracle_fixture_or_fault_plan_changes(self) -> None:
-        old = sorted(set(self.suite.cases) - set(governed(self.suite)))
-        self.assertEqual(len(old), 327)
+    def test_the_generated_suite_is_unchanged(self) -> None:
+        old = generate(DEFAULT_SEED)
+        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.4.0", 327))
+        self.assertEqual([i for i, c in old.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
         out = []
-        for i in old:
-            c = copy.deepcopy(self.suite.cases[i])
+        for i in sorted(old.cases):
+            c = copy.deepcopy(old.cases[i])
             c["generator"].pop("version")
-            plan = self.suite.files.get(f"fault_plans/{c['fault_plan']}.json", b"").decode()
-            out.append(json.dumps([c, self.suite.oracles[i], self.suite.fixtures[c["known_facts_fixture"]], plan], sort_keys=True, ensure_ascii=False))
+            plan = old.files.get(f"fault_plans/{c['fault_plan']}.json", b"").decode()
+            out.append(json.dumps([c, old.oracles[i], old.fixtures[c["known_facts_fixture"]], plan], sort_keys=True, ensure_ascii=False))
         self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), FROZEN_1_4_0)
+
+    def test_the_same_seed_gives_the_same_bytes(self) -> None:
+        self.assertEqual(self.suite.files, generate_governed(DEFAULT_SEED).files)
+        self.assertNotEqual(self.suite.files["manifest.json"], generate_governed(DEFAULT_SEED + 1).files["manifest.json"])
+
+    def test_the_command_writes_the_suite_the_runner_loads(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["governed", "--out", folder]), 0)
+            loaded = load_suite(Path(folder), CONTRACTS)
+            self.assertEqual((len(loaded.cases), loaded.invalid), (25, []))
+
+    def test_each_oracle_agrees_with_its_case(self) -> None:
+        for case_id, case in governed(self.suite).items():
+            oracle = self.suite.oracles[case_id]
+            self.assertEqual((oracle["case_id"], oracle["case_version"]), (case_id, case["version"]))
+            self.assertIn(case["oracle_ref"], self.suite.files)
+            targets = {w["target"] for w in case["expected"]["writes_expected"]}
+            self.assertTrue(targets <= {oracle["correct_target"]}, case_id)
+            self.assertNotIn(oracle["correct_target"], oracle["unowned_refs"], case_id)
 
     def test_every_new_document_is_valid_and_synthetic(self) -> None:
         new = governed(self.suite)
@@ -122,7 +151,7 @@ class MatrixMapping(unittest.TestCase):
         self.assertEqual(len(uncovered(doc)), 70 - len(mapped))
 
     def test_every_mapped_case_is_in_the_generated_suite_and_no_case_is_mapped_twice(self) -> None:
-        suite = generate(DEFAULT_SEED)
+        suite = generate_governed(DEFAULT_SEED)
         named = [c for r in load()["rows"] for c in r["cases"]]
         self.assertEqual(len(named), len(set(named)))
         self.assertTrue(set(named) <= set(governed(suite)))

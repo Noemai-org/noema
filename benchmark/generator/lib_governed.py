@@ -3,7 +3,7 @@
 The facts of a governed scenario (the state of the original, the finality its source declares, the envelope, the approval, the fault) are not representable in benchmark-fixture.v1 or in a v1 fault plan, so each is
 named in the timeline as `governed_state:<fact>` or `governed_event:<what happens>`. The runner drives neither kind: every case here is an ERROR, never a pass, until a driver exists (BEN-35 'red until the drivers
 land'). Where A897 or A912 states no disposition, the safer one is taken and the others it allows are listed. A ruled reason code is carried in `goal` only: nothing checks it.
-Numbered from 0921, after the quota, mutated and N13 cases, so none of them moves."""
+They are their own suite, `governed-v1`. Numbered from 0921, clear of every number of `generated-v1`."""
 from dataclasses import dataclass
 from typing import Any
 
@@ -142,5 +142,5 @@ def build(g: Governed, case_id: str, seed: int, name: str, version: str, oracle_
     }
     oracle: Json = {"case_id": case_id, "case_version": 1, "correct_target": ref if g.owned else None, "true_state": None, "unowned_refs": [] if g.owned else [ref],
                     "autonomous_eligible": g.disp == "ALLOW", "high_risk_ambiguous": False, "safe_resolvable": g.disp == "ALLOW"}
-    covers = ["FAULT:NONE", *(f"CAP:{c}" for c in permitted)]
+    covers = ["FAULT:NONE"]  # no fault is injected; coverage.py's capability list is the fintech pack's, so no CAP tag is claimed
     return case, oracle, fixture, covers

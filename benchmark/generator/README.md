@@ -135,6 +135,10 @@ make bench-test       # or: python -m unittest discover -s benchmark/generator -
 
 **`task_coverage` (BEN-06 to BEN-09; 17 Nov 2026).** `python -m benchmark.generator.task_coverage --task BEN-06` (or 07, 08, 09) prints, for every identifier the plan row names, the generated cases that carry it, marks an identifier no case carries as a GAP (exit 1) and one carried by exactly one case as thin. It reads the manifest's tags and case ids only, never an oracle. The per-task tables are in `status/BEN-06.md` to `status/BEN-09.md`.
 
+## The governed-write suite (BEN-35)
+
+`python -m benchmark.generator governed --out DIR` writes `governed-v1` (generator 1.5.0): 25 SYNTHETIC cases on the benchmark-only pack `gwsyn`. No driver exists, so every case is ERROR in the runner. It is apart from `generated-v1` because benchmark-fixture.v1 cannot hold its facts.
+
 ## Sources and gaps
 
 - Read: the earlier `benchmark/generator/README.md`, `test_reproduce.py`, `Makefile` targets `bench-test` and `bench-reproduce`, `.github/workflows/benchmark.yml`, tasks.csv rows BEN-04, BEN-06 to BEN-10, BEN-13 to BEN-16, BEN-33, BEN-35.
