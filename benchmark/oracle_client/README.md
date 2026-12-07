@@ -84,3 +84,6 @@ The proxy route is `POST /v1/lookups`, forwarded to the `tushe` upstream, operat
 `monetary_calls` counts forwarded writes on the proxy's non-read-only routes, **except client updates** (`CLIENT_UPDATES`: Fineract `update_client` and mock_customer `apply`), which move no money. It counts calls only.
 
 `target_effects.py` counts **effects** from each target's own state: the mocks' bench `GET /truth/v1/state` `effects` rows and Fineract's savings-account transactions (read by the harness with its own credential), before and after a case. A write whose answer was lost still counts; a replay that wrote nothing does not. The proxy's log is never used for effects. Reading the state is the caller's job; no run composes it yet.
+
+## Attempts beside effects (A966)
+`--target-state NAME,URL,CREDENTIAL_FILE` (repeatable, mocks only): `target_snapshots.TargetStates` reads each target's own state at a case's start and end, and the run writes `target-effects.json`: per completed case the proxy's `attempts`, the targets' `effects`, `monetary_effects` and `mismatch`. A mismatch is reported, never reconciled.
