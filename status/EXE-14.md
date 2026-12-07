@@ -118,3 +118,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: the Record chain writes record-event.v4 and the slot's events (EFFECT_SLOT_RESERVED, EFFECT_SLOT_DISPATCHED) are appended in the spend transaction; the release call in the spend transaction of a new grant that follows an Outcome finding (A888, A921, A944) is not wired yet; APPLIED and UNKNOWN follow the receipt and the Outcome verdict.
 - Do not touch: the slot key (A851); migration 0049's rules without a ruling.
+
+
+# Session 2026-12-07 14:00 UTC · EXE-14 (slice 3, ruling A985: a finding moves an UNKNOWN slot)
+
+## Session summary
+- What changed (PR link: the stacked slice 3 PR, base `feat/EXE-14-s2-spend-slot`, #1364): migration 0059 (forward-only, 0049 untouched). `effect_slot_finding.effect_state`; `effect_slot.settle_finding_id`; `effect_slot_record_effect_finding` and `effect_slot_settle` (Outcome login only); `effect_slot_release` replaced (EFFECT_ABSENT_CONFIRMED only, read strictly after the last transition, no contrary EFFECT_CONFIRMED finding at or before it); the guard trigger refuses UNKNOWN to APPLIED without the settling finding.
+- Why: A985 (an UNKNOWN slot is moved only by a finding bound by `evidence_finding_ref`), A945 (strict absence), A921, A944.
+- Risks, and how they are contained: P0 path (execution, migrations); SR reads the schema. The finding binds to its slot by key and epoch, and the release by the decision's `evidence_finding_ref` (A921); the in-flight horizon of A945 is not a database column and is not enforced here (Outcome checks it before it records an absence). The Record events of these moves are not appended (A983, record-event.v4 after G1).
+- Tests added (REQ-EXE-009, INV-31, INV-37, AGENT-08): `platform/db/effect_slot_settle_test.go`, committed red first (ca0a75a7).
+- Regression cases added: the same.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: Outcome's reader calls `effect_slot_record_effect_finding` and `effect_slot_settle` (no caller exists yet); the Record chain appends the slot's events after G1 (A983).
+- Do not touch: the slot key (A851); 0049; the strict rule of A945.
