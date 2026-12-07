@@ -31,3 +31,10 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - Open questions (IL): which `fault-plan.v3` kinds the target produces.
 - Files to read first: `benchmark/connector_kit/kit.py` (noema#1207), `synthetic/mock_ledger/README.md`.
 - Do not touch: noema#1210's Compose, netcheck and CI files (IL's); `contracts/` (IL's, noema#1182).
+
+# Session 2026-12-07 · ENV-23 (A959, A960, A962, A961)
+
+- What changed: the bench listener of mock_ledger and mock_customer never defaults (A959; logic copied from mock_case). Five target-side faults on `POST /control/v1/faults` with list and reset, bench listener and credential only (A960). `GET /v1/principals/{principal_id}` moved here from noema#1199 (A962).
+- Choices the ruling left open: `apply_partial` keeps the subject's record change and writes no effect row; `outside_writer` writes when posted; `verification_flaps` flips `find_effect`.
+- Tests: written first (red `94e52468`, green `eaa04cb0`), NOT run: not locally (A961), and IL's mock-race job (noema#1344) has no database yet. `go vet` is clean.
+- Next: once noema#1344 has a database, the red check and the green run; then SR and Codex reads; then the kit self-test on noema#1207.

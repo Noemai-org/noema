@@ -31,3 +31,9 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_switch, mock
 - Open questions (IL): which `fault-plan.v3` kinds the target produces and which the proxy produces.
 - Files to read first: `synthetic/test_rail_conformance.py`.
 - Do not touch: noema#1210's Compose, netcheck and CI files (IL's).
+
+# Session 2026-12-07 · ENV-24 (A959, A961, A962)
+
+- What changed: the bench listener of mock_switch and mock_destination never defaults (A959). The principal route now lives on noema#1198 (A962); this branch has it through the merge. No new fault route here (A960).
+- Tests: written first (red `8aa82304`), NOT run: noema#1344's job has no database yet. The A927 tests of 2026-12-06 have not run either.
+- Next: red check and green run through noema#1344 once it has a database.
