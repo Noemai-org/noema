@@ -88,18 +88,31 @@ def test_the_study_configuration_is_data_and_keeps_the_decided_locales() -> None
     assert field.REQUIRED_LOCALES == STUDY.locales
 
 
+OTHERS = tuple(tag for tag in FIVE if tag != "pcm")
+
+
+def study_document(**change: object) -> dict[str, object]:
+    return {"version": 1, "other_locales": list(OTHERS), "pidgin_locale": "pcm", **change}
+
+
+def test_the_study_data_names_pidgin_apart_from_the_other_four(tmp_path: Path) -> None:
+    study = load_study_config(write(tmp_path / "study.json", study_document()), FIVE)
+    assert study.locales == FIVE and study.pidgin_locale == "pcm"  # the five, in the configured order
+
+
 @pytest.mark.parametrize("change", [
-    {"locales": [*FIVE, "fr"]},  # not a configured locale
-    {"locales": list(FIVE[:4])},  # fewer than the five of F5 and the noema#349 decision
-    {"locales": [*FIVE[:4], FIVE[0]]},  # a locale named twice
-    {"pidgin_locale": "fr"},  # not one of the study's own locales
+    {"other_locales": [*OTHERS, "fr"]},  # not a configured locale
+    {"other_locales": list(OTHERS[:3])},  # fewer than the five of F5 and the noema#349 decision
+    {"other_locales": [*OTHERS[:3], OTHERS[0]]},  # a locale named twice
+    {"pidgin_locale": "fr"},  # not a configured locale
+    {"pidgin_locale": "yo"},  # A963: equal to another study locale, so the Pidgin share floor would count Yoruba
+    {"pidgin_locale": "en-NG"},  # A963: the same, English
     {"version": 2},
     {"extra": 1},
 ])
 def test_a_study_configuration_that_is_wrong_or_weaker_is_refused(tmp_path: Path, change: dict[str, object]) -> None:
-    document = {"version": 1, "locales": list(FIVE), "pidgin_locale": "pcm", **change}
     with pytest.raises(ConfigError):
-        load_study_config(write(tmp_path / "study.json", document), FIVE)
+        load_study_config(write(tmp_path / "study.json", study_document(**change)), FIVE)
 
 
 def test_no_configured_locale_is_written_in_code() -> None:
