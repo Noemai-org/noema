@@ -1,17 +1,56 @@
-# evidence
+# services/core/evidence
 
-**What it does.** The read-only Evidence Layer: items, freshness, candidates API.
+Date: 2026-12-06 · Status: the Evidence Layer; built in many slices, most of it called from `cmd/core`
 
-**REQs.** REQ-CTX-001, REQ-CTX-002, REQ-CTX-003.
+## What this is for
 
-**Status.** EVD-01 slice 1 (the task card is docs#109, merged): `layer.AssignStatus`, the pure and total FactStatus function of REQ-CTX-002, with tests (a table of the PERD §21.1 rows it can decide, absence never KNOWN, whatever a source declares (PERD §21.1's AUTHORITATIVE_NEGATIVE exception is not built: evidence-item.v1 forbids it and evidence-source.v1 has no field to declare it), totality and determinism over 50,000 seeded generated reads, and a Go fuzz target). It returns KNOWN, STALE, UNAVAILABLE, UNKNOWN or UNAUTHORIZED; INFERRED, AMBIGUOUS and CONTRADICTORY need more than one item and a reconciliation rule (RES tasks). Slice 2a (noema#167) adds the `evidence_item` and `evidence_payload` tables (migration 0008, insert-only, bound to the login's tenant). Slice 2b adds `layer.Builder.Record`: it assigns the status, hashes the payload, stores payload and item and appends an `EVIDENCE_READ` event (hash only) in one transaction on the tenant's evidence login. Not built yet: the mapping from a real adapter error to a read class (slice 2c), refresh, snapshots and the candidates API (EVD-01 slice 2 onward, EVD-02 to EVD-06). The import rules and prohibitions are in `doc.go`.
+The Evidence Layer is the core's only way to read facts about the world. It reads authoritative sources through adapters, tags every fact with where it came from, whether it can be trusted right now (a status such as KNOWN, STALE or UNAVAILABLE) and when it was read, records each as an immutable item, and seals sets of items into snapshots that Trust later decides over. It never writes to an enterprise system and never decides. Trust, the orchestrator and the explanation code consume what it produces.
 
-**Decisions (the card's D1 to D5, reversible).** A value from a corroborating-only source, from a source with authority NONE, or read from the future is UNKNOWN; the rules run most restrictive first; the function lives in `layer`.
+## Tasks and requirements
 
-**Tests.** `go test ./evidence/...` from `services/core/`; fuzz with `go test -fuzz FuzzAssignStatus ./evidence/layer/`.
+- EVD-01 – Evidence items, immutable payloads, the FactStatus function – Done (tasks.csv)
+- EVD-02 – Effective freshness, one refresh per source – Ready
+- EVD-03 – Sealed context snapshots and evidence_set_hash – Done
+- EVD-04 – Principal-scoped candidates API – Backlog, blocked=true (code exists in `candidates_api/`, `recipientmatch/`)
+- EVD-05 – Read hostility – Backlog (tests exist in `readhostility/`)
+- EVD-06 – Event time, ingestion time, injection screen – Done
+- ENV-04 – Normalised adapter payloads (the reconciler, portread, readseal slices) – In review, blocked=true
+- PERD REQs: REQ-CTX-001 to REQ-CTX-008, REQ-RES-001. SoT: INV-11, INV-12, INV-17, INV-19, INV-23.
 
-**EVD-03 (sealed context snapshots, REQ-CTX-004, INV-17).** `snapshot/`: `SetHash` (the evidence_set_hash against the golden vectors), `Sealer.Seal` (sorts and hashes the set, refuses the empty set, appends `CONTEXT_SNAPSHOT_SEALED` and stores the row in the caller's transaction), and `Recompute` (the nightly check: every stored hash recomputed from the stored items, run as the read-only `evidence_verify` login; its output carries tenant, snapshot and digests only). The table, its guard trigger and the login's grants are migration 0020; see `snapshot/README.md`.
+## What is done
 
-**EVD-06 slice 2 (the advisory injection detector, REQ-CTX-007, ruling A292).** `injection/`: the loader of the pattern list in pack data (`packs/fintech/context/injection_patterns.v1.json`), `Detector` (field names and pattern ids, never text; a value is cut to the cap before any pattern runs), `Screener` and the `Recorder` port, and `RecordRecorder`, which appends `SECURITY_EVENT` of kind `INJECTION_DETECTED` as `core-evidence`. Advisory only; not yet called from the read path. See `injection/README.md`.
+Packages, each with its own README: [layer](layer/) (status function, item builder), [freshness](freshness/), [snapshot](snapshot/), [injection](injection/), [payloadread](payloadread/), [portread](portread/), [reconciler](reconciler/), [readseal](readseal/), [epochport](epochport/), [candidates_api](candidates_api/), [recipientmatch](recipientmatch/), [readhostility](readhostility/) (tests only; its `testdata/` is recorded fault exchanges, data only). `cmd/core` composes `injection`, `payloadread`, `reconciler` and `epochport`.
 
-**EVD-02 (effective freshness, REQ-CTX-003, INV-23).** `freshness/`: `Effective` (the strictest of the source's limit, the trust profile's limit and a per-source override, and which of them set it: `limit_set_by`), `Check` (the age from `read_at` on the injected clock; STALE only when OLDER than the limit, so exactly at the limit is fresh, PERD 21.1), and `Session` (one evaluation: a stale source is re-read at most once, a failed, still-stale or unrecordable refresh makes the source UNAVAILABLE and returns no item, and `EVIDENCE_REFRESHED` goes to a `Sink` before the refreshed item is used). `layer.effectiveLimit` delegates to `freshness.Effective`. Not built: the `Sink` that appends `EVIDENCE_REFRESHED` to the chain, and the call from Trust's read path (the next slice; see `status/EVD-02.md`). No freshness value is set here: the limits come from the pack.
+## What is not done
+
+- `readseal` has no importer in `cmd/core` (its collaborators are wired through `orchestrator/portadapters/trust/reconciler`).
+- `freshness.Session` is called by no other package; the `Sink` that appends `EVIDENCE_REFRESHED` is not built.
+- The `doc.go` of `layer` and `freshness` still say "empty boundary package" although code exists. This README does not edit them.
+
+## Blockers and constraints
+
+- `/services/core/evidence/` is a protected path (CODEOWNERS, both founders), Tier 1.
+- May not write to an enterprise system, decide, let an enterprise string become an instruction, or import trust, execution or outcome (`doc.go`). No industry terms (INV-14).
+
+## What it needs
+
+Pack data (evidence sources, mappings, patterns), per-tenant logins for the evidence role, and the open items listed in each child README.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `adapters` | read ports it calls | [../adapters](../adapters/) |
+| `record` | evidence events are appended through the chain | [../record](../record/README.md) |
+| `orchestrator/portadapters/trust` | main consumer | [../orchestrator/portadapters/trust](../orchestrator/portadapters/trust/) |
+| `trust` | decides over sealed snapshots | [../trust](../trust/) |
+| Packs | source descriptors, injection patterns, matcher data | [../../../packs](../../../packs/) |
+| CI | core workflow | [core.yml](../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./evidence/...`. Fuzz: `go test -fuzz FuzzAssignStatus ./evidence/layer/`. Database tests need PostgreSQL.
+
+## Sources and gaps
+
+Read: old README, `doc.go` files, tasks.csv, cmd/core grep. Not recorded: current CI state.

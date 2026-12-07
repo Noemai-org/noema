@@ -1,10 +1,28 @@
 # tools/lint
 
-Architecture lint (PLT-03; SoT §51, REQ-OPS-003). Changes under this path need both founders (CODEOWNERS).
+Date: 2026-12-06 · Status: built and in CI; the architecture lint (Go and Python rules) with canaries
+
+## What this is for
+
+This is the architecture lint. It reads the source tree (it does not run it) and fails when code crosses a boundary the [Source of Truth](https://github.com/Noemai-org/docs/blob/main/docs/NOEMA_SOURCE_OF_TRUTH.md) section 51 forbids: one power importing another's internals, a wall-clock call outside the clock package, a float for money, a provider SDK in the core, a benchmark-aware branch in the core, and so on. Every pull request that touches code is checked by the `arch-lint` workflow. Each rule has a canary tree that proves it can fail (see [canaries/README.md](canaries/README.md)).
+
+## Tasks and requirements
+
+- PLT-03 – tools/lint: forbidden terms, import boundaries, clock, money, mocks, benchmark branches, manifests, cross-service references – tasks.csv says Done
+- CON-05 – Money lint (no float, Decimal, NUMERIC, REAL or MONEY on money paths; no literal exponent multiplier) – tasks.csv says In review
+- PERD REQs in the plan rows: REQ-NFR-005, REQ-TST-004, REQ-TST-006, REQ-DATA-002, REQ-SEC-002 (PLT-03); REQ-DATA-002 (CON-05); REQ-OPS-003 (cited in this README's decisions)
+- SoT: section 51 (CI boundary rules), INV-14, AGENT-04. Money rules M1, M4, M5, M6 are from DEC-2026-10-16 money-and-value-lists (cited in `test_money_rules.py` and the rule table).
+- Later rules carry ruling or PR references in the table: A9 (voice), DEC-2026-10-20 (verifier independence), noema#553 and noema#628 (crash hook). tasks.csv has no row I could tie to those rules; they are recorded in the rule table only.
+- History: `status/PLT-03.md`, `status/CON-05.md`.
+
+## What is done
 
 Run: `make arch-lint` (or `python3 -I tools/lint/run.py`). Prove the rules can fail: `python3 -I tools/lint/run.py --canaries`.
 
-Go rules run in `golint/` with `go/parser` and `go/ast` (standard library, no module download). Python rules run in `pyrules.py` with `ast` and `tomllib`.
+- `run.py` is the harness. It runs the Go rules (`golint/`, see [golint/README.md](golint/README.md)) and the Python rules (`pyrules.py`, with `ast` and `tomllib`), and with `--canaries` checks every canary tree.
+- `test_money_rules.py` covers the edges of the money rules.
+- Go rules use `go/parser` and `go/ast` (standard library, no module download).
+- 28 rule ids are listed below; 31 canary trees exist in `canaries/` (one per rule, two variants, one clean control).
 
 | Rule id | Fails when |
 |---|---|
@@ -45,6 +63,47 @@ Go rules run in `golint/` with `go/parser` and `go/ast` (standard library, no mo
 - **Money rules are by name, not by type alone** (CON-05). A `Decimal` or `big.Rat` is legitimate for a rate or for the lexicon's spoken-amount conversion (M5), so the rules read the name of the value (`amount*`, `*minor`), as `money-float-field` does. A money value is never a decimal, a float or a literal-scaled number (M1, M4, M6).
 - **`threshold-literal`** allows only 0 and 1 in the three decision areas, so a threshold, TTL, margin or budget cannot be written inline (REQ-OPS-003).
 
-## Canaries
+## What is not done
 
-`canaries/<rule>/` (or `<rule>__<variant>/`) is a miniature tree laid out like the repository. The harness lints each one and requires that exactly that rule fires. A tree named `clean__*` is a positive control: allowed patterns that no rule may flag. `test_money_rules.py` covers the edges of the money rules (`python3 -I -m unittest discover -s tools/lint -p 'test_*.py'`). The real lint never scans `tools/lint/canaries`; the exclusion is by path in the walker, and no rule is weakened.
+No TODO in `run.py` or `pyrules.py` names an unbuilt rule, and tasks.csv says PLT-03 is Done. CON-05 is "In review" per tasks.csv; the money rules are in the code and tested by `test_money_rules.py`, but no file in the repo records the review as complete.
+
+## Blockers and constraints
+
+- `tools/lint/` is a protected path (`.github/CODEOWNERS`): both founders review. A change here is Tier 1 (AGENTS.md section 11).
+- No rule is weakened to pass a canary. The real lint skips `tools/lint/canaries` by path in the walker only.
+- INV-14 and AGENT-04 (no industry or country terms in core) are what `forbidden-term` enforces.
+- `threshold-literal` keeps thresholds in `platform/config` (REQ-OPS-003, AGENT-16).
+
+## What it needs
+
+Nothing outstanding. A new rule needs a canary tree and a row in the table above.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `golint/` | Go half of the lint | [golint/README.md](golint/README.md) |
+| `canaries/` | One failing tree per rule | [canaries/README.md](canaries/README.md) |
+| `services/core` | Linted (Go) | [services/core](../../services/core) |
+| `services/model` | Linted (Python) | [services/model](../../services/model) |
+| `benchmark/` | Mock-library rule applies | [benchmark](../../benchmark) |
+| `arch-lint.yml` | CI workflow that runs it | [arch-lint.yml](../../.github/workflows/arch-lint.yml) |
+| `Makefile` | `make arch-lint` | [Makefile](../../Makefile) |
+| CODEOWNERS | Protection of this path | [CODEOWNERS](../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+From `arch-lint.yml`:
+
+```
+(cd tools/lint/golint && go vet ./... && go test ./...)
+python3 -I tools/lint/run.py
+python3 -I tools/lint/run.py --canaries
+python3 -I -m unittest discover -s tools/lint -p 'test_*.py'
+```
+
+I did not run them for this README.
+
+## Sources and gaps
+
+Read: the old README, `run.py`, `.github/workflows/arch-lint.yml`, `Makefile`, tasks.csv rows PLT-03 and CON-05, `.github/CODEOWNERS`. The assignment said "about 140 canary subfolders"; on disk there are 31 canary trees holding 60 files. Gap: the SoT section 51 rule list was not re-read here.
