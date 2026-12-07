@@ -139,7 +139,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 	view.Action.Summary, view.Action.Target = pkt.Action.Summary, pkt.Action.Target
 	view.Value.Total = pkt.Value.Total
 	for _, d := range pkt.Value.Derivation {
-		view.Value.Derivation = append(view.Value.Derivation, contracts.ApprovalPacketViewV1ValueDerivationItem{Label: d.Label, Part: d.Part})
+		view.Value.Derivation = append(view.Value.Derivation, contracts.ApprovalPacketViewV1ValueDerivationItem{Label: d.Label, Op: contracts.ApprovalPacketViewV1ValueDerivationItemOp(d.Op), Part: d.Part})
 	}
 	if view.Eligibility.Reason.Label, err = label(labelReason, pkt.Eligibility.ReasonCode); err != nil {
 		return nil, err

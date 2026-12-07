@@ -70,6 +70,14 @@
                 "maxLength": 80,
                 "pattern": "^(?![\\s\\S]*[0-9]{5})[\\s\\S]*$"
               },
+              "op": {
+                "description": "The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`.",
+                "type": "string",
+                "enum": [
+                  "add",
+                  "subtract"
+                ]
+              },
               "part": {
                 "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
               },
@@ -79,6 +87,7 @@
             },
             "required": [
               "label",
+              "op",
               "part"
             ],
             "additionalProperties": false

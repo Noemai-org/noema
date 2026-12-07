@@ -68,12 +68,11 @@ class ApprovalPacketViewV1SafetySlotStatus(ContractModel):
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
 
 
-class ApprovalPacketViewV1ValueDerivationItem(ContractModel):
-    """ApprovalPacketViewV1ValueDerivationItem Source: approval-packet-view.v1.json#/properties/value/properties/derivation/items"""
+class ApprovalPacketViewV1ValueDerivationItemOp(StrEnum):
+    """The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`. Source: approval-packet-view.v1.json#/properties/value/properties/derivation/items/properties/op"""
 
-    model_config = ConfigDict(extra="forbid")
-    label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
-    part: MoneyV1Money
+    ADD = 'add'
+    SUBTRACT = 'subtract'
 
 
 class ApprovalPacketViewV1Action(ContractModel):
@@ -109,12 +108,13 @@ class ApprovalPacketViewV1SafetyDelegation(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation_id'])
 
 
-class ApprovalPacketViewV1Value(ContractModel):
-    """The amount and how it was derived, as in the packet (integer minor units, M1 to M4). Source: approval-packet-view.v1.json#/properties/value"""
+class ApprovalPacketViewV1ValueDerivationItem(ContractModel):
+    """ApprovalPacketViewV1ValueDerivationItem Source: approval-packet-view.v1.json#/properties/value/properties/derivation/items"""
 
     model_config = ConfigDict(extra="forbid")
-    total: MoneyV1Money
-    derivation: Annotated[list[ApprovalPacketViewV1ValueDerivationItem], Field(min_length=1, max_length=20)]
+    label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
+    op: ApprovalPacketViewV1ValueDerivationItemOp
+    part: MoneyV1Money
 
 
 class ApprovalPacketViewV1Safety(ContractModel):
@@ -126,6 +126,14 @@ class ApprovalPacketViewV1Safety(ContractModel):
     risk_signals: Annotated[list[ApprovalPacketViewV1SafetyRiskSignalsItem], Field(max_length=20)]
     delegation: ApprovalPacketViewV1SafetyDelegation | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation'])
+
+
+class ApprovalPacketViewV1Value(ContractModel):
+    """The amount and how it was derived, as in the packet (integer minor units, M1 to M4). Source: approval-packet-view.v1.json#/properties/value"""
+
+    model_config = ConfigDict(extra="forbid")
+    total: MoneyV1Money
+    derivation: Annotated[list[ApprovalPacketViewV1ValueDerivationItem], Field(min_length=1, max_length=20)]
 
 
 class ApprovalPacketViewV1(ContractModel):

@@ -301,7 +301,7 @@ func derive(parts []Part) (contracts.ApprovalPacketV1Value, error) {
 		if err := packText("value.derivation.label", p.Label); err != nil {
 			return zero, err
 		}
-		item := contracts.ApprovalPacketV1ValueDerivationItem{Label: p.Label, Part: p.Amount}
+		item := contracts.ApprovalPacketV1ValueDerivationItem{Label: p.Label, Op: contracts.ApprovalPacketV1ValueDerivationItemOp(p.Op), Part: p.Amount}
 		if p.EvidenceRef != "" {
 			if !reSnapshot.MatchString(p.EvidenceRef) {
 				return zero, fmt.Errorf("%w: value.derivation.evidence_ref", ErrInvalid)

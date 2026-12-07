@@ -110,3 +110,20 @@
 - Open questions (owner): none.
 - Files to read first: `services/core/cmd/core/approval_packet_route.go`.
 - Do not touch: `contracts/schemas/approval-packet-view.v1.json`.
+
+# Session 2026-12-07 13:30 WAT · CON-12 (A982: each part's sign)
+
+## Session summary
+- What changed (PR noema#1200; the view and route of #1225 were merged into this branch): `approval-packet.v1` and `approval-packet-view.v1` carry `value.derivation[].op` (`add` or `subtract`, required); `Build` writes the pack's declared operation into it; the route copies it into the view. The view and route of #1225 reach this stack through the merge of `feat/CON-12-approval-packet-table`. Both contracts are unmerged and edited in place; models regenerated; every fixture of both contracts gained an `op` on each part.
+- Why: A982 (add-or-subtract per part is accepted; each part's sign comes from the pack and the packet view shows it). REQ-TRU-015.
+- Risks, and how they are contained: a packet stored before this change has no `op` and is refused when read (fail closed). Nothing writes the packet table from a live decision yet, so none exists in a running stack.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-015, INV-25: `TestBuildStatesEachPartsSignFromThePack`, `TestTheViewShowsEachPartsSignAndAPacketWithoutOneIsNeverShown` (shown, and refused with no sign or an unknown one), fixtures `derivation_op_missing` (required) and `derivation_op_unknown` (enum) for both contracts. Red `7786ebda`. Two hand mutants (Build drops the sign; route drops the sign) killed.
+- Regression cases added: the above.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the writer of the packet from a live decision (CONFIRM slice) sets each part's `op` from the pack's declared operation; the pack has no derivation graph yet (open point for the Architect, in the PR body).
+- Open questions (owner): where the pack declares the operation per part (Architect).
+- Files to read first: `services/core/trust/approvalpacket/approvalpacket.go`, `services/core/cmd/core/approval_packet_route.go`.
+- Do not touch: `contracts/schemas/approval-packet*.v1.json` except by a contract change request once merged.

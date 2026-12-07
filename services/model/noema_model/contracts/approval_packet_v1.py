@@ -71,14 +71,11 @@ class ApprovalPacketV1SafetyDelegation(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation_id'])
 
 
-class ApprovalPacketV1ValueDerivationItem(ContractModel):
-    """ApprovalPacketV1ValueDerivationItem Source: approval-packet.v1.json#/properties/value/properties/derivation/items"""
+class ApprovalPacketV1ValueDerivationItemOp(StrEnum):
+    """The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`. Source: approval-packet.v1.json#/properties/value/properties/derivation/items/properties/op"""
 
-    model_config = ConfigDict(extra="forbid")
-    label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
-    part: MoneyV1Money
-    evidence_ref: CommonV1SnapshotId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['evidence_ref'])
+    ADD = 'add'
+    SUBTRACT = 'subtract'
 
 
 class ApprovalPacketV1Safety(ContractModel):
@@ -90,6 +87,17 @@ class ApprovalPacketV1Safety(ContractModel):
     risk_signals: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{1,40}\\Z')]], Field(max_length=20)]
     delegation: ApprovalPacketV1SafetyDelegation | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation'])
+
+
+class ApprovalPacketV1ValueDerivationItem(ContractModel):
+    """ApprovalPacketV1ValueDerivationItem Source: approval-packet.v1.json#/properties/value/properties/derivation/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
+    op: ApprovalPacketV1ValueDerivationItemOp
+    part: MoneyV1Money
+    evidence_ref: CommonV1SnapshotId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['evidence_ref'])
 
 
 class ApprovalPacketV1Value(ContractModel):
