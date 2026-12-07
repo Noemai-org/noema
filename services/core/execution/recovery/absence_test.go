@@ -229,11 +229,11 @@ func TestAReadInsideTheInFlightHorizonEscalates(t *testing.T) {
 		return f
 	}
 	for name, f := range map[string]recovery.Finding{
-		"one second after the dispatch":          at(time.Second, seconds(30)),
-		"at the end of the horizon":              at(30*time.Second, seconds(30)),
-		"no horizon declared":                    at(time.Hour, nil),
-		"a negative horizon":                     at(time.Hour, seconds(-1)),
-		"a horizon too large to have passed":     at(time.Hour*24*400, seconds(math.MaxInt64)),
+		"one second after the dispatch":      at(time.Second, seconds(30)),
+		"at the end of the horizon":          at(30*time.Second, seconds(30)),
+		"no horizon declared":                at(time.Hour, nil),
+		"a negative horizon":                 at(time.Hour, seconds(-1)),
+		"a horizon too large to have passed": at(time.Hour*24*400, seconds(math.MaxInt64)),
 	} {
 		al := &alerts{}
 		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(f)}).Handle(ctx(t), req())
