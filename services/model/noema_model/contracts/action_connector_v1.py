@@ -121,6 +121,7 @@ class ActionConnectorV1FindEffectRequest(ContractModel):
     operation: Literal['find_effect']
     kind: Literal['request']
     tenant_id: CommonV1TenantId
+    subject_ref: CommonV1ResourceRef
     idempotency_key: CommonV1IdempotencyKeyId
 
 
@@ -188,6 +189,7 @@ class ActionConnectorV1ApplyRequest(ContractModel):
     operation: Literal['apply']
     kind: Literal['request']
     tenant_id: CommonV1TenantId
+    subject_ref: CommonV1ResourceRef
     command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
     idempotency_key: CommonV1IdempotencyKeyId
     expected_version: Annotated[str, StringConstraints(min_length=1, max_length=256)]

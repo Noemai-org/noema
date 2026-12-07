@@ -1,0 +1,6 @@
+{
+  "new_code_marked_retryable.json": "const",
+  "unknown_code.json": "enum",
+  "tenant_scope_mismatch.json": "enum",
+  "digits_in_new_code_message.json": "pattern"
+}
