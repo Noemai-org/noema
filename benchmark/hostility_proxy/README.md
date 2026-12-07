@@ -1,9 +1,59 @@
 # benchmark/hostility_proxy
 
-**Implements:** REQ-ENV-005 (task ENV-09), REQ-ENV-004, REQ-ENV-006, REQ-ENV-002; PERD §34.4 (control plane), §37.1 (FaultPlan, `source: PROXY`), §65.1.
-**Owning track:** T4 item 7 (DEC-2026-10-20), session B. `bench` and `ci` profiles only. Fault plans are owned by the benchmark owner (DEC-2026-10-16 E2, point 4).
-**Status:** built. SYNTHETIC: every number it fabricates, every fixture and every injected string is labelled so in the files that define it.
+Date: 2026-12-06 · Status: built Go module (standard library only); runs in the bench, ci and test profiles only
 
+## What this is for
+The hostility proxy sits between the system under test and the hosted partner sandbox, and injects the faults the sandbox cannot produce itself: dropped or late responses, 5xx and 429 answers, malformed bodies, stale reads, schema drift, event-feed faults and impossible data. It also rewrites the sandbox's test account numbers so the environment still forces a real investigation. The benchmark runner controls it through a bench-only control API; the core reaches only its data side. It holds no decision, grant, Record or provider credential.
+
+## Tasks and requirements
+- ENV-09 – Hostility proxy – Done per tasks.csv (REQ-ENV-005, REQ-ENV-004, REQ-ENV-006).
+- ENV-06 – Apply FaultPlans through their named source – In progress, blocked = true per tasks.csv (REQ-ENV-004, REQ-ENV-005).
+- ENV-05 – Remaining adapters (the stand-in route table was added under it) – In progress, blocked = true per tasks.csv.
+- EVD-05 – Read hostility (the recorded read-fault families, A717) – Backlog per tasks.csv; the proxy's test `record_read_hostility_test.go` cites it.
+- REQ-ENV-002, DEC-2026-10-12 D4 (test numbers), PERD §34.4, §37.1, §65.1; INV-22; EC-T09, EC-E16.
+
+## What is done
+Per the old README, which the code and tests listed below support:
+- `cmd/hostility-proxy/main.go` (serves data plane `:8080` on `tushe_net` and control API `:8081` on `bench_net` only; health check; credential init), eight packages under `internal/` (see [internal](internal/README.md)), a route table (`config/routes.json`), a second table for the stand-in (`config/routes.standin.json`) and one impossible-state fixture (`config/fixtures/credited_before_debited.json`, synthetic).
+- About 20 fault effects, a per-route request log (`GET /control/v1/requests`), reproduction from plan and seed, and the test-number rewrite. The effect tables and design notes are kept below.
+- Dockerfile; Compose service `deploy/compose/services/hostility-proxy.yml`; make targets `env-proxy-test` and `env-proxy-build`.
+- `config/` and `config/fixtures/` are data folders (JSON route tables and fixtures); they have no README of their own and are described here.
+
+## What is not done
+- The route tables are SYNTHETIC samples that follow no real partner interface; replace them when the partner OpenAPI is frozen (REQ-ENV-001).
+- Live runs against the hosted sandbox belong to G0 (ENV-05, ENV-06 are not finished per tasks.csv).
+- Per-principal faults on the stand-in routes are not possible: that would need the proxy to hold the principal key, which breaks key separation. A decision for the Architect, not made (old README).
+- The network `tushe_egress` is not in the PERD §65.1 table; a docs note is needed (old README). The reference partner listener and the relay host's hostile proxy are the webhook relay's item.
+- The old README said the core's adapter for the stand-in did not exist yet; `services/core/adapters/synthetic_tushe` now exists but was not read, so the current wiring is not recorded.
+
+## Blockers and constraints
+- Refuses to start unless `HOSTILITY_PROXY_PROFILE` is bench, ci or test (PERD §65.1). Never in a product image.
+- Not an open relay: anything outside the route table is a 404. A fault never marks a response (`TestFaultedResponsesCarryNoMarker`).
+- Control API only for the bench credential, bound to one address on `bench_net`; secrets come from files named by `*_FILE` variables (AGENTS section 10).
+- No new dependency (AGENT-14): standard library only. `/benchmark/` is protected in `.github/CODEOWNERS`.
+- Fault plans are owned by the benchmark owner (DEC-2026-10-16 E2). Contracts: `fault-plan.v1.json`, `fault-plan.v2.json` (AGENT-15 applies to changes).
+
+## What it needs
+The partner OpenAPI frozen (to replace sample routes); a bench credential and number key from the compose init step; the runner to load plans.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/runner | Loads plans, reads the request log | [README](../runner/README.md) |
+| benchmark/oracle_client | Reads the monetary request log for `monetary_calls` | [README](../oracle_client/README.md) |
+| benchmark/generator | Builds PROXY-source fault plans | [README](../generator/README.md) |
+| synthetic/standin | Upstream of the second route table | [README](../../synthetic/standin/README.md) |
+| deploy/compose | Service definition | [hostility-proxy.yml](../../deploy/compose/services/hostility-proxy.yml) |
+| contracts | Fault-plan schemas | [contracts/schemas](../../contracts/schemas) |
+| CI | Builds and tests this module | [hostility-proxy.yml](../../.github/workflows/hostility-proxy.yml) |
+
+## How to run its tests
+`make env-proxy-test` (Makefile): `cd benchmark/hostility_proxy && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...`. Build: `make env-proxy-build`.
+
+## Sources and gaps
+Read: the old README (kept below), package docs of each internal package, `main.go` header, workflow header, Makefile targets, tasks.csv. Not recorded: a test count or recent CI result.
+
+## Details kept from the earlier README
 The hostility proxy sits between the system under test and the hosted Tushe sandbox (and the core's pull from the webhook relay). Tushe produces no transport fault, no stale read and no event-delivery fault, and refuses to fake impossible state; the proxy is the primary source for those families, and it rewrites Tushe's test account numbers so the environment still forces a real investigation (DEC-2026-10-12 D4). It is a separate Go module with its own Dockerfile, built on the standard library only. It holds no decision, grant, Record or provider credential and runs nowhere else than the bench, ci and test profiles: it refuses to start unless `HOSTILITY_PROXY_PROFILE` says so, and Compose lists it in no other profile.
 
 ## Two sides

@@ -18,7 +18,7 @@ PUBLISHERS = os.environ.get("TRUST_DSN_PUBLISHERS", "/run/policy_publisher_login
 PUBLISHER = "policy_publisher"
 # A506 (interim, from the code): the core loads four DSN directories, one file per tenant named by the tenant id. TRUST_DSN_JOBS is "<group>:<directory> ..."; without it there is one job, the
 # Trust login into TRUST_DSN_OUT. The first three groups use the shared tenant login password; `edge` is the per-login emitter secret of the core-edge login.
-GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "edge", "execution_rw", "outcome_rw", "evidence_rw", "admin", "policy_publisher")
+GROUPS = ("trust_rw", "orchestrator_rw", "record_read", "edge", "execution_rw", "outcome_rw", "evidence_rw", "admin", "policy_publisher", "explainer")
 WRITTEN: list[str] = []  # every file made by any job: a failure removes all of them, so no half-written set is left
 HOST, PORT, DATABASE = "postgres", "5432", "noema"
 TENANT = re.compile(r"^ten_[0-9A-Za-z]{2,32}$")  # the core's tenantFileRe, and provision-tenants.sh's rule
@@ -37,7 +37,7 @@ def fail(message: str) -> None:
 
 # The groups that are an emitter's own login (record_emitter__<tenant>__<emitter>, with its own per-login secret under TRUST_DSN_EMITTERS), not a power's shared tenant login.
 # `admin` (A775, A699) is the tenant's admin emitter login: only the ops listener may hold it, so its job is run by the ops-dsn-init step alone, into a volume only the ops service mounts.
-EMITTER_OF = {"edge": "core-edge", "admin": "admin"}
+EMITTER_OF = {"edge": "core-edge", "admin": "admin", "explainer": "core-explainer"}
 
 
 def login_of(group: str, tenant: str) -> str:
