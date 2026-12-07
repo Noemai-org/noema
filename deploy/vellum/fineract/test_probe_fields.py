@@ -11,12 +11,22 @@ import probe_fields  # noqa: E402
 class Fake:
     """Keeps a posting and gives back only the members named in `keeps`, where `shape` says."""
 
-    def __init__(self, keeps: set[str], refuses: set[str] = frozenset()) -> None:
-        self.keeps, self.refuses = keeps, refuses
+    def __init__(self, keeps: set[str], refuses: set[str] = frozenset(), hold_refuses_note: bool = True) -> None:
+        self.keeps, self.refuses, self.hold_refuses_note = keeps, refuses, hold_refuses_note
+        self.held = 0
         self.transactions: list[dict] = []
         self.posted: list[dict] = []
 
     def call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        if method == "POST" and path.endswith("?command=holdAmount"):
+            if self.hold_refuses_note and "note" in (body or {}):
+                return 400, {"errors": [{"parameterName": "note"}]}
+            row = {"id": 100 + len(self.transactions), "externalId": body["externalId"], "reversed": False, "reasonForBlock": body["reasonForBlock"], "transactionType": {"amountHold": True}}
+            if "note" in body:
+                row["note"] = body["note"]
+            self.transactions.append(row)
+            self.held += 1
+            return 200, {"resourceId": row["id"]}
         if method == "POST" and path.endswith("?command=undo"):
             wanted = int(path.split("/transactions/")[1].split("?")[0])
             next(t for t in self.transactions if t["id"] == wanted)["reversed"] = True
@@ -37,7 +47,7 @@ class Fake:
         if "/transactions/" in path:
             wanted = int(path.split("/transactions/")[1].split("?")[0])
             return 200, next(t for t in self.transactions if t["id"] == wanted)
-        return 200, {"transactions": self.transactions}
+        return 200, {"transactions": self.transactions, "savingsAmountOnHold": self.held}
 
 
 class Fields(unittest.TestCase):
@@ -66,6 +76,16 @@ class Fields(unittest.TestCase):
         undone = probe_fields.run(fake, fake, 7)["after_undo"]
         self.assertEqual((200, True, True), (undone["status"], undone["original_reversed"], undone["original_note_kept"]))
         self.assertEqual([{"reversed": False, "isReversal": True, "points_at_original": True, "has_note": False, "has_external_id": False}], undone["new_rows"])
+
+    def test_whether_a_hold_keeps_a_note_is_observed_both_ways(self) -> None:
+        # A1018: a never-posted transaction may be a hold only if the hold keeps the note; what else the hold shows is recorded too.
+        fake = Fake({"note"})
+        refused = probe_fields.run(fake, fake, 7, 9)["hold"]
+        self.assertEqual((400, ["note"], False), (refused["with_note"], refused["refused_members"], refused["note_kept"]))
+        self.assertEqual((200, True, "reasonForBlock", True, True), (refused["status"], refused["external_id_kept"], refused["reason_member"], refused["amount_hold_flag"], refused["on_hold_changed"]))
+        fake = Fake({"note"}, hold_refuses_note=False)
+        taken = probe_fields.run(fake, fake, 7, 9)["hold"]
+        self.assertEqual((200, 200, True), (taken["with_note"], taken["status"], taken["note_kept"]))
 
     def test_a_refused_posting_is_recorded_not_assumed(self) -> None:
         fake = Fake(set(), refuses={"note"})
