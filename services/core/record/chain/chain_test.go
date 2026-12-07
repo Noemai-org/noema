@@ -453,8 +453,11 @@ func TestTheCoreRefusesWhatTheContractListsButTheTableDoesNotMarkAsWrittenByTheC
 			refused = append(refused, e.Name)
 		}
 	}
-	if len(refused) == 0 {
-		t.Fatal("the table marks no emitter as refused by the core")
+	for _, e := range table.ContractOnly {
+		refused = append(refused, e.Name)
+	}
+	if len(refused) != 8 {
+		t.Fatalf("the table marks %d identities as refused by the core, want the one of another scope and the seven mocks", len(refused))
 	}
 	w := newWorld(t, "ten_aa")
 	w.append(t, event("ten_aa", 1))

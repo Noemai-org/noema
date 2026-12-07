@@ -1,4 +1,4 @@
-<!-- Copy of Noemai-org/docs AGENTS.md at docs commit 498688d51fafd0ab8e6f4681286c8bc5cf4633cf. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
+<!-- Copy of Noemai-org/docs AGENTS.md at docs commit c1ef52197cd08d8fb2a0ecc91665b75108374598. The docs original wins on any difference. Re-point every copy with: python3 tools/vendor/repoint_docs.py --docs <docs checkout> -->
 
 # Instructions for AI agents (and the humans working with them)
 
@@ -480,6 +480,7 @@ Entries:
 - 2026-11-26 · a test that names a `ses_` session reference can read as a secret to the scanner and fail the secret-scan job after the push (the Architect's instruction of 26 Nov 2026; the pull request is not named) · before pushing such a test in the `noema` repository, run the checksum-pinned gitleaks of its secret-scan job (`.github/workflows/safeguards.yml`, `tools/ci/install_tools.sh`, `tools/ci/gitleaks_range.py`) over the range from the pull request's base (normally `origin/main`) to `HEAD`, and push only when it reports nothing · approved by: pending EL review
 - 2026-11-29 · a `rapid` counterexample file (`testdata/rapid/**/*.fail`) was committed again (noema#1106), the third time after noema#592 and noema#600; the check in the 2026-11-15 line is a manual habit and it failed · IL adds a CI check that refuses any committed `testdata/rapid` file (A798); until it lands, run `git diff --name-only --cached | grep testdata/rapid` before every commit · approved by: pending EL review
 - 2026-12-05 · a new migration's table failed the tenant-isolation guard in CI on an early head of noema#1188 (TRU-19, head `49ee38e5`; the fix is in `status/TRU-19.md`) · before pushing a migration, run `cd services/core && go test -run TestEveryTenantTable ./platform/db` (in the `noema` repository); the same test then fails locally, not in CI (C1's lesson, relayed by the Architect, ruling A877's order of 5 Dec 2026) · approved by: pending EL review
+- 2026-12-06 · a stacked pull request (noema#1163) was merged into its base branch after the base's own pull request had already merged into `main`, so its contracts never reached `main` (the Architect's ruling A941) · before merging a stacked pull request, confirm that its base pull request is still open; if the base has merged, retarget the stacked pull request to `main` first (A941; AGENTS §11, stacked PRs) · approved by: pending EL review
 
 ## 16. Where things are
 
