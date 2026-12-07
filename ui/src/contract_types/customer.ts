@@ -9,6 +9,7 @@ import { parseInvestigationResponseV1 } from "./investigation_response_v1.js";
 import { parseMessageRequestV1 } from "./message_request_v1.js";
 import { parseOverlayCardV1 } from "./overlay_card_v1.js";
 import { parseSseEventV1 } from "./sse_event_v1.js";
+import { parseSseEventV2 } from "./sse_event_v2.js";
 
 /** The parser of each contract the UI reads, by contract name (the root object of the schema). */
 export const PARSERS: Record<string, (v: unknown) => unknown> = {
@@ -21,6 +22,7 @@ export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "message-request.v1": parseMessageRequestV1,
   "overlay-card.v1": parseOverlayCardV1,
   "sse-event.v1": parseSseEventV1,
+  "sse-event.v2": parseSseEventV2,
 };
 export * from "./clarification_view_v1.js";
 export * from "./confirmation_answer_v1.js";
@@ -31,3 +33,4 @@ export * from "./investigation_response_v1.js";
 export * from "./message_request_v1.js";
 export * from "./overlay_card_v1.js";
 export * from "./sse_event_v1.js";
+export * from "./sse_event_v2.js";

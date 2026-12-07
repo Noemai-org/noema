@@ -15,6 +15,7 @@ import { parseOverlayCardV1 } from "./overlay_card_v1.js";
 import { parseReconstructionV3 } from "./reconstruction_v3.js";
 import { parseRecordEventV3 } from "./record_event_v3.js";
 import { parseSseEventV1 } from "./sse_event_v1.js";
+import { parseSseEventV2 } from "./sse_event_v2.js";
 
 /** The parser of each contract the UI reads, by contract name (the root object of the schema). */
 export const PARSERS: Record<string, (v: unknown) => unknown> = {
@@ -33,6 +34,7 @@ export const PARSERS: Record<string, (v: unknown) => unknown> = {
   "reconstruction.v3": parseReconstructionV3,
   "record-event.v3": parseRecordEventV3,
   "sse-event.v1": parseSseEventV1,
+  "sse-event.v2": parseSseEventV2,
 };
 export * from "./clarification_view_v1.js";
 export * from "./clarification_v1.js";
@@ -49,3 +51,4 @@ export * from "./overlay_card_v1.js";
 export * from "./reconstruction_v3.js";
 export * from "./record_event_v3.js";
 export * from "./sse_event_v1.js";
+export * from "./sse_event_v2.js";
