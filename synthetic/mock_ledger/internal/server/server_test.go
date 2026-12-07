@@ -201,7 +201,9 @@ func TestANullParameterValueIsAValidRequest(t *testing.T) {
 
 func recordPath() string { return "/v1/records/" + probeRef + "?tenant_id=" + tenant }
 
-func effectPath(ref string) string { return "/v1/effects/" + key + "?tenant_id=" + tenant + "&subject_ref=" + ref }
+func effectPath(ref string) string {
+	return "/v1/effects/" + key + "?tenant_id=" + tenant + "&subject_ref=" + ref
+}
 
 // A886: subject_ref is required on apply, and parameters that name a different subject are refused and change nothing.
 func TestAnApplyNeedsTheSubjectItsParametersName(t *testing.T) {
@@ -226,9 +228,9 @@ func TestAReadForAnotherTenantOrSubjectIsRefused(t *testing.T) {
 		t.Fatalf("apply: %d", c)
 	}
 	for path, want := range map[string]int{
-		"/v1/records/" + probeRef: 400,
-		strings.Replace(recordPath(), tenant, "ten_other01", 1): 403,
-		"/v1/effects/" + key + "?tenant_id=" + tenant:           400,
+		"/v1/records/" + probeRef:                                       400,
+		strings.Replace(recordPath(), tenant, "ten_other01", 1):         403,
+		"/v1/effects/" + key + "?tenant_id=" + tenant:                   400,
 		strings.Replace(effectPath(probeRef), tenant, "ten_other01", 1): 403,
 		effectPath(probeRef + "9"):                                      409,
 	} {

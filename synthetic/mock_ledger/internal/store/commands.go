@@ -5,9 +5,9 @@ import "fmt"
 // The ledger's commands and its synthetic records. Every record, name and amount is invented (SYNTHETIC). The three commands
 // are the governed writes of SoT 34.1 item 9; there is no command to release a hold, move money or adjust a balance (BD-08).
 var commands = map[string]command{
-	"fin.cap.reverse_failed_debit":   reverseFailedDebit,
+	"fin.cap.reverse_failed_debit":    reverseFailedDebit,
 	"fin.cap.refund_unmatched_charge": refundUnmatchedCharge,
-	"fin.cap.place_dispute_hold":     placeDisputeHold,
+	"fin.cap.place_dispute_hold":      placeDisputeHold,
 }
 
 func seedRecords() map[string]map[string]any {

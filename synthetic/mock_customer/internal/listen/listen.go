@@ -2,13 +2,30 @@
 package listen
 
 import (
+	"errors"
 	"fmt"
 	"net"
 )
 
-// Bench opens the truth and control listener from the settings read through getenv.
+// defaultPort is the truth port when MOCK_CUSTOMER_BENCH_PORT is not set (A959).
+const defaultPort = "8100"
+
+// Bench opens the truth and control listener from the settings read through getenv. It never defaults to an address: exactly one of
+// MOCK_CUSTOMER_BENCH_LISTEN, MOCK_CUSTOMER_BENCH_ADDR (an address) and MOCK_CUSTOMER_BENCH_BIND_VIA (a host on bench_net only; the listener
+// binds the local address that shares its subnet, on MOCK_CUSTOMER_BENCH_PORT) must be set, or the service does not start.
 func Bench(getenv func(string) string) (net.Listener, error) {
-	return net.Listen("tcp", ":0") // red: no setting is read yet
+	addr, lis, via := getenv("MOCK_CUSTOMER_BENCH_ADDR"), getenv("MOCK_CUSTOMER_BENCH_LISTEN"), getenv("MOCK_CUSTOMER_BENCH_BIND_VIA")
+	if (addr != "" && lis != "") || (addr+lis == "") == (via == "") {
+		return nil, errors.New("set exactly one of MOCK_CUSTOMER_BENCH_LISTEN, MOCK_CUSTOMER_BENCH_ADDR and MOCK_CUSTOMER_BENCH_BIND_VIA")
+	}
+	if via == "" {
+		return net.Listen("tcp", addr+lis)
+	}
+	port := getenv("MOCK_CUSTOMER_BENCH_PORT")
+	if port == "" {
+		port = defaultPort
+	}
+	return Via(via, port)
 }
 
 // Via opens a TCP listener on the local IPv4 address in the same subnet as host.
