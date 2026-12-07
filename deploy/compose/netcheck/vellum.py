@@ -42,7 +42,7 @@ def load(compose_dir: Path) -> dict[str, Any]:
 def problems(config: dict[str, Any]) -> list[str]:
     services: dict[str, Any] = config["services"]
     bad: list[str] = []
-    for name in ("mock-ledger", "mock-customer", "mock-record"):  # each serves one tenant and stops at start without it
+    for name in ("mock-ledger", "mock-customer", "mock-switch", "mock-destination", "mock-record"):  # each serves one tenant and stops at start without it
         key = name.replace("-", "_").upper() + "_TENANT_ID"
         if name in services and key not in (services[name].get("environment") or {}):
             bad.append(f"vellum: {name} needs {key}")
