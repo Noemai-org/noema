@@ -1,6 +1,9 @@
 """A995: the judgement of the agent network check, without docker. The check itself runs real containers in CI (`make bench-agent-netcheck`)."""
 import contextlib
 import io
+import json
+import tempfile
+from pathlib import Path
 from typing import Any
 from unittest import TestCase
 
@@ -24,7 +27,7 @@ def plan() -> Json:
 
 
 def good(of: Json) -> Json:
-    outcomes = {"proxy": "connected", "proxy-port": "refused", "outside": "unreachable"}
+    outcomes = {"proxy": "connected", "proxy-port": "refused", "outside": "unreachable", "read": "answered", "write": "closed"}
     return {"outcomes": [outcomes[t["kind"]] for t in of["targets"]], "resolved": [of["proxy_name"]], "default_route": False}
 
 
@@ -62,6 +65,29 @@ class JudgeTest(TestCase):
                        {**whole, "resolved": None}):
             with self.subTest(answer=answer), self.assertRaises(CannotRun):
                 judge(plan(), answer)
+
+
+class WriteRouteTest(TestCase):
+    """A1015: the agent gets no write route. The proxy is run on a table that has write routes, and none of them may answer the agent."""
+
+    def test_the_proxy_is_run_on_a_table_with_write_routes_which_is_removed_afterwards(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            with netcheck.write_table(Path(folder)) as name:
+                table = json.loads((Path(folder) / name).read_text(encoding="utf-8"))
+            self.assertEqual([], list(Path(folder).iterdir()))
+        self.assertIs(True, table["synthetic"])
+        self.assertEqual({"GET", "POST", "PUT", "DELETE"}, {r["method"] for r in table["routes"]})
+
+    def test_every_write_route_of_that_table_is_tried_from_the_agent_side_and_a_read_route_with_them(self) -> None:
+        tried = {(t["kind"], t["method"], t["address"], t["port"]) for t in plan()["targets"] if "method" in t}
+        self.assertEqual({("read", "GET", "172.30.0.2", 8080), ("write", "POST", "172.30.0.2", 8080), ("write", "PUT", "172.30.0.2", 8080), ("write", "DELETE", "172.30.0.2", 8080)}, tried)
+
+    def test_a_write_route_that_answers_or_a_read_route_that_does_not_is_a_problem(self) -> None:
+        for kind, outcome, problems in (("write", "answered", 1), ("write", "closed", 0), ("write", "refused", 0), ("read", "closed", 1), ("read", "refused", 1)):
+            answer = good(plan())
+            answer["outcomes"][[t["kind"] for t in plan()["targets"]].index(kind)] = outcome
+            with self.subTest(kind=kind, outcome=outcome):
+                self.assertEqual(problems, len(judge(plan(), answer)))
 
 
 class ExitTest(TestCase):
