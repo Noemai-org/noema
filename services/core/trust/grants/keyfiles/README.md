@@ -1,17 +1,55 @@
-# trust/grants/keyfiles
+# services/core/trust/grants/keyfiles
 
-**What it does.** Loads the Decision Grant HMAC key ring from the secrets directory the deploy step mounts (SEC-09). Before this, nothing in the core built a `grants.Keys` from files.
+Date: 2026-12-06 · Status: built: loads the grant key ring from mounted files
 
-**REQs.** REQ-SEC-005 (rotation with two active keys), INV-03, INV-29. Updated 18 Nov 2026.
+## What this is for
 
-**How it works.**
-- One key is one file, `grant.hmac.<version>.key` (version 1 to 999999, no leading zero), holding the 32-byte secret as 64 lower-case hex characters and an optional final newline. The key's identifier, which a grant's signature names, is `grant.hmac.<version>`.
-- `Load(dir, Options{MaxActive})` reads every `*.key` file of the directory (any other file is ignored; a `*.key` file that is not exactly a grant key file is an error). Each file is opened without following a link and without blocking on a special file, and must be a regular file owned by the process's user with mode 0400, the same convention as `execution/signing.LoadRing`.
-- `Ring` puts the highest version first (it signs; either verifies) and refuses no key, more keys than `MaxActive`, `MaxActive` below one, and whatever `grants.NewKeys` refuses (a repeated ID, a short secret, two keys with one secret). `MaxActive` has no default: the rotation overlap is a decision.
-- A retired key is simply absent from the directory, so a grant signed under it is refused.
-- An error names the file and never its content; a `Parsed` prints as `key material redacted` through every `fmt` verb.
-- On a system where the owner and mode of a file cannot be checked (not unix), `Load` returns `ErrUnsupported` and loads nothing.
+The Decision Grant signing keys are files that the deploy step mounts. This package reads them into a key ring: the highest version signs, either of at most two verifies, and a retired key is simply absent. It refuses anything that is not a regular file owned by the process user with mode 0400. The core's start-up code and the key rotation drill use it.
 
-**Tests.** `go test ./trust/grants/keyfiles/...` from `services/core/`. `keyfiles_test.go` runs everywhere; `read_unix_test.go` opens real files (mode, link, pipe, directory, size, count) and runs on unix, which is where CI runs. Every key is SYNTHETIC (AGENT-25).
+## Tasks and requirements
 
-**Not here yet.** Wiring into `cmd/core` (the composition root is EL's): which environment setting names the directory, and the Compose mount. The `KEY_ROTATED` Record event needs the Record writer (see `trust/grants/doc.go`).
+- SEC-09 – Key management drill: HMAC key rotation with two active keys – tasks.csv says In progress (blocked: true)
+- PERD REQ: REQ-SEC-005 (rotation with two active keys), REQ-SEC-001. SoT: INV-03, INV-29.
+
+## What is done
+
+- `Load(dir, Options{MaxActive})` in `keyfiles.go`; unix file checks in `read_unix.go`; `ErrUnsupported` elsewhere (`read_other.go`).
+- An error names the file and never its content; a parsed key prints as redacted.
+- Tests: `keyfiles_test.go`, `read_unix_test.go`; every key is synthetic.
+- Importers: `cmd/core`, `cmd/grantdrill`, `cmd/migrate`, `cmd/ops`, `cmd/policypublish`.
+
+## What is not done
+
+- The earlier README said wiring into `cmd/core` was not done; `cmd/core` imports this package now. How the setting names the directory is not re-checked here (not recorded).
+- tasks.csv says SEC-09 is In progress with blocked true.
+
+## Blockers and constraints
+
+- `MaxActive` has no default: the rotation overlap is a decision (AGENT-16).
+- Keys and secrets are Tier 1 paths; `/services/core/trust/` is in CODEOWNERS. No secret value appears in the repository (AGENTS.md section 10).
+
+## What it needs
+
+- The Compose mount of the key directory (a protected `deploy/` path) and the environment setting.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| trust/grants | consumes the ring | [services/core/trust/grants/README.md](../README.md) |
+| cmd/core | loads keys at start | [services/core/cmd/core](../../../cmd/core) |
+| cmd/grantdrill | rotation drill | [services/core/cmd/grantdrill/README.md](../../../cmd/grantdrill/README.md) |
+| execution/signing | same mounting convention for receipts | [services/core/execution/signing/README.md](../../../execution/signing/README.md) |
+| deploy/compose | mounts secrets | [deploy/compose](../../../../../deploy/compose) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+From `services/core/`: `go test ./trust/grants/keyfiles/...` (the command in the earlier README). `read_unix_test.go` runs on unix only.
+
+## Sources and gaps
+
+- Read: earlier README, `keyfiles.go`, importers, tasks.csv.
+- Not recorded: whether the deploy mount is present.
