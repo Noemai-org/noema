@@ -30,5 +30,6 @@
   "exact_upper95_not_a_number.json": "type",
   "exact_upper95_negative.json": "minimum",
   "gate_trips_missing_one.json": "required",
-  "gate_trips_negative.json": "minimum"
+  "gate_trips_negative.json": "minimum",
+  "gate_not_evaluated_but_passes.json": "const"
 }

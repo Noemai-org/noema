@@ -73,5 +73,25 @@ class Trips(unittest.TestCase):
             self.assertEqual(set(names()), set(schema(name)["properties"]["gate_trips"]["properties"]), name)
 
 
+class NotEvaluated(unittest.TestCase):
+    """A957 (trip rules A912, A923): a gate is evaluated with a count, or not evaluated (null); a not-evaluated gate fails the scorecard."""
+
+    def test_a_counter_may_say_not_evaluated(self) -> None:
+        for name in ("benchmark-case-result.v3", "benchmark-scorecard.v4"):
+            for gate in names():
+                doc = valid(name)
+                doc["gate_trips"] = {**doc["gate_trips"], gate: None}
+                if name == "benchmark-scorecard.v4":
+                    doc["release_result"] = False
+                self.assertEqual([], errors(name, doc), (name, gate))
+
+    def test_a_scorecard_with_any_gate_not_evaluated_cannot_pass(self) -> None:
+        for gate in names():
+            doc = valid("benchmark-scorecard.v4")
+            doc["gate_trips"] = {**doc["gate_trips"], gate: None}
+            self.assertTrue(errors("benchmark-scorecard.v4", {**doc, "release_result": True}), gate)
+        self.assertEqual([], errors("benchmark-scorecard.v4", {**valid("benchmark-scorecard.v4"), "release_result": True}))
+
+
 if __name__ == "__main__":
     unittest.main()
