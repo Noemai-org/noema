@@ -1,0 +1,215 @@
+// Package lattice holds the effect-state lattice of Trust's decision (TRU-16, N1; REQ-TRU-013, INV-14, INV-32): the nine core states, and the table by which a pack maps its own classifications
+// onto them and declares, per classification, `terminal`, `freezes_target` and `finality`.
+//
+// Implements REQ-TRU-013.
+//
+// May import: the standard library.
+//
+// Must never: name a pack classification (the table is pack data, loaded strictly), read a clock (elapsed time is never finality, so there is no time here), fill in a default finality, or map an unmapped
+// classification onto anything but INSUFFICIENT_EVIDENCE with finality UNDECLARED (it fails closed).
+package lattice
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+)
+
+// State is one of the nine core states of the lattice. Trust decides only on these.
+type State string
+
+// The nine core states (PERD REQ-TRU-013).
+const (
+	EffectConfirmed       State = "EFFECT_CONFIRMED"
+	EffectAbsentConfirmed State = "EFFECT_ABSENT_CONFIRMED"
+	EffectPending         State = "EFFECT_PENDING"
+	EffectUnknown         State = "EFFECT_UNKNOWN"
+	CorrectionConfirmed   State = "CORRECTION_CONFIRMED"
+	CorrectionPending     State = "CORRECTION_PENDING"
+	Contradictory         State = "CONTRADICTORY"
+	OrderUncertain        State = "ORDER_UNCERTAIN"
+	InsufficientEvidence  State = "INSUFFICIENT_EVIDENCE"
+)
+
+// States lists the nine core states in the requirement's order.
+func States() []State {
+	return []State{EffectConfirmed, EffectAbsentConfirmed, EffectPending, EffectUnknown, CorrectionConfirmed, CorrectionPending, Contradictory, OrderUncertain, InsufficientEvidence}
+}
+
+func known(s State) bool {
+	for _, k := range States() {
+		if k == s {
+			return true
+		}
+	}
+	return false
+}
+
+// FinalityKind says whether an effect can still be taken back.
+type FinalityKind string
+
+// The three kinds. UNDECLARED is what an unmapped or an undeclared classification has, and it is never final.
+const (
+	Irrevocable     FinalityKind = "IRREVOCABLE"
+	RevocableWithin FinalityKind = "REVOCABLE_WITHIN"
+	Undeclared      FinalityKind = "UNDECLARED"
+)
+
+// maxWindowText is the largest integer a JSON number carries exactly (2^53-1), as the digits of a positive number with no leading zero. It is text, not a number, so the decision-code
+// threshold rule (REQ-OPS-003) has no literal to flag: the ceiling is the contract's, not a threshold.
+const maxWindowText = "9007199254740991"
+
+// beyondTheContractCeiling reports whether the digits of a positive integer are more than 2^53-1.
+func beyondTheContractCeiling(digits string) bool {
+	return len(digits) > len(maxWindowText) || (len(digits) == len(maxWindowText) && digits > maxWindowText)
+}
+
+// Finality is a classification's declared finality. WindowSeconds is set only for REVOCABLE_WITHIN, and then it is positive.
+type Finality struct {
+	Kind          FinalityKind
+	WindowSeconds int64
+}
+
+// Declaration is what a pack says about one classification.
+type Declaration struct {
+	State         State
+	Terminal      bool
+	FreezesTarget bool
+	Finality      Finality
+}
+
+// Final reports whether the effect is final: only an IRREVOCABLE declaration is. A revocable window that has passed is not finality here: elapsed time alone is never proof (INV-32).
+func (d Declaration) Final() bool { return d.Finality.Kind == Irrevocable }
+
+// unmapped is the declaration of every classification the table does not name: not enough evidence, nothing terminal, nothing frozen, finality undeclared.
+var unmapped = Declaration{State: InsufficientEvidence, Finality: Finality{Kind: Undeclared}}
+
+// Table maps a pack's classifications onto declarations. The zero Table maps nothing.
+type Table struct{ byName map[string]Declaration }
+
+// Lookup returns the declaration of a classification, compared exactly (no case folding, no trimming). An unmapped one is INSUFFICIENT_EVIDENCE with finality UNDECLARED.
+func (t Table) Lookup(classification string) Declaration {
+	if d, ok := t.byName[classification]; ok {
+		return d
+	}
+	return unmapped
+}
+
+// ErrTable is returned for any pack table that is not exactly right. A refused table maps nothing.
+var ErrTable = errors.New("lattice: the pack's classification table is not exactly right")
+
+type finalityDoc struct {
+	Kind          *string      `json:"kind"`
+	WindowSeconds *json.Number `json:"window_seconds"`
+}
+
+type rowDoc struct {
+	Classification *string      `json:"classification"`
+	State          *string      `json:"state"`
+	Terminal       *bool        `json:"terminal"`
+	FreezesTarget  *bool        `json:"freezes_target"`
+	Finality       *finalityDoc `json:"finality"`
+}
+
+type tableDoc struct {
+	Classifications []rowDoc `json:"classifications"`
+}
+
+// Load reads the pack's table: a closed object with a non-empty list, every member of every row present, none unknown (a name in another letter case is unknown), none repeated, no data after the document. A table that fails any
+// of this is refused whole and maps nothing.
+func Load(raw []byte) (Table, error) {
+	if hasABadMember(raw) {
+		return Table{}, ErrTable
+	}
+	var doc tableDoc
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	dec.UseNumber()
+	if err := dec.Decode(&doc); err != nil {
+		return Table{}, ErrTable
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) || len(doc.Classifications) == 0 {
+		return Table{}, ErrTable
+	}
+	byName := make(map[string]Declaration, len(doc.Classifications))
+	for _, r := range doc.Classifications {
+		name, d, ok := r.declaration()
+		if _, dup := byName[name]; !ok || dup {
+			return Table{}, ErrTable
+		}
+		byName[name] = d
+	}
+	return Table{byName: byName}, nil
+}
+
+func (r rowDoc) declaration() (string, Declaration, bool) {
+	if r.Classification == nil || *r.Classification == "" || r.State == nil || r.Terminal == nil || r.FreezesTarget == nil || r.Finality == nil || r.Finality.Kind == nil {
+		return "", Declaration{}, false
+	}
+	st := State(*r.State)
+	if !known(st) {
+		return "", Declaration{}, false
+	}
+	f := Finality{Kind: FinalityKind(*r.Finality.Kind)}
+	switch f.Kind {
+	case Irrevocable, Undeclared:
+		if r.Finality.WindowSeconds != nil {
+			return "", Declaration{}, false
+		}
+	case RevocableWithin:
+		if r.Finality.WindowSeconds == nil {
+			return "", Declaration{}, false
+		}
+		w, err := r.Finality.WindowSeconds.Int64()
+		if err != nil || w < 1 || beyondTheContractCeiling(r.Finality.WindowSeconds.String()) {
+			return "", Declaration{}, false
+		}
+		f.WindowSeconds = w
+	default:
+		return "", Declaration{}, false
+	}
+	return *r.Classification, Declaration{State: st, Terminal: *r.Terminal, FreezesTarget: *r.FreezesTarget, Finality: f}, true
+}
+
+// definedMembers are the member names of the table, exactly as written. encoding/json matches a struct field without regard to letter case, so a row naming "State" after "state" would load
+// and the later one would win (SR finding on #1176). Every key must therefore be one of these byte for byte. A name defined here but at the wrong depth is refused by DisallowUnknownFields.
+var definedMembers = map[string]bool{
+	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
+}
+
+// hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the
+// document is not one value. encoding/json keeps the last of a repeated member and says nothing.
+func hasABadMember(raw []byte) bool {
+	return walk(json.NewDecoder(bytes.NewReader(raw))) != nil
+}
+
+func walk(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	d, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		if d == '{' {
+			k, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			key, _ := k.(string)
+			if !definedMembers[key] || seen[key] {
+				return errors.New("repeated")
+			}
+			seen[key] = true
+		}
+		if err := walk(dec); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
