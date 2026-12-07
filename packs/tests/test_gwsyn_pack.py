@@ -15,7 +15,8 @@ HOME = ROOT / "packs" / "benchmark"
 PACK = HOME / "gwsyn_v1.json"
 ARCHETYPES = {"COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE"}
 # Words of an industry, a country or the synthetic enterprise. Matched as whole words of every identifier and sentence (`_`, `.` and `-` split words). `financial` is a member
-# name of capability-descriptor.v3 and is allowed only as that member.
+# name of capability-descriptor.v3 and is allowed only as that member; RISK_CLASS is the core's own closed risk-class name and is allowed only as that exact value.
+RISK_CLASS = "R2_non_monetary_write"
 FORBIDDEN = {
     "vellum", "fineract", "bank", "banking", "fintech", "fin", "payment", "payments", "money", "monetary", "debit", "credit", "recredit", "refund", "charge", "ledger", "loan",
     "wallet", "transfer", "transaction", "beneficiary", "switch", "settlement", "currency", "telecom", "tel", "bundle", "airtime", "subscriber", "sim", "insurance", "insurer",
@@ -41,7 +42,7 @@ def words(value):
     elif isinstance(value, list):
         for v in value:
             yield from words(v)
-    elif isinstance(value, str):
+    elif isinstance(value, str) and value != RISK_CLASS:
         yield from (w for w in re.split(r"[^a-z0-9]+", value.lower()) if w)
 
 
