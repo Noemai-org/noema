@@ -1240,6 +1240,9 @@ def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
         for code, text in sorted(labels[family].items()):
             if text.strip().lower() == code.lower() or re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text):
                 out.append(("packet_labels", f"{family}: the label for {code} reads as a code, not plain language"))
+    for member, text in sorted(labels["next_step"].items()):
+        if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
+            out.append(("packet_labels", f"next_step: the text {member} reads as a code, not plain language"))
     return out
 
 
