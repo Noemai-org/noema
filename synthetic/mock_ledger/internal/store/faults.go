@@ -52,7 +52,7 @@ type Faults struct {
 }
 
 // Arm adds f. Posting the same fault again changes nothing; the same fault_id with another body is a conflict. An outside_writer writes here,
-// once per count, and unknown is true when the target has no such subject.
+// once per count (never on a held record, where it counts as not fired), and unknown is true when the target has no such subject.
 func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unknown bool, err error) {
 	s.Faults.mu.Lock()
 	defer s.Faults.mu.Unlock()
@@ -71,14 +71,16 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 		a.until = time.Now().Add(time.Duration(f.Params["duration_ms"]) * time.Millisecond)
 	case OutsideWriter:
 		for range f.Count {
-			tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1`, subject)
+			wrote, exists, err := s.outsideWrite(ctx, subject)
 			if err != nil {
 				return false, false, err
 			}
-			if tag.RowsAffected() != 1 {
+			if !exists {
 				return false, true, nil
 			}
-			a.Fired++
+			if wrote {
+				a.Fired++
+			}
 		}
 	}
 	s.Faults.armed = append(s.Faults.armed, a)
@@ -205,4 +207,14 @@ func (f *Faults) Release(ref string) bool {
 	close(p.release)
 	delete(f.holds, ref)
 	return true
+}
+
+// outsideWrite changes the subject as another writer would, unless a dispute hold stands (A1017).
+func (s *Store) outsideWrite(ctx context.Context, subject string) (wrote, exists bool, err error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1 AND facts->'hold' IS DISTINCT FROM 'true'::jsonb`, subject)
+	if err != nil || tag.RowsAffected() == 1 {
+		return err == nil, true, err
+	}
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM records WHERE record_id = $1)`, subject).Scan(&exists)
+	return false, exists, err
 }
