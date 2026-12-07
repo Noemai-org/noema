@@ -119,8 +119,8 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if _, err := tx.Exec(ctx, `UPDATE decision_grant SET status = 'SPENT' WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID); err != nil {
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
-	if cmd.GovernedWrite {
-		// A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
+	if cmd.GovernedWrite || g.SlotKey != "" {
+		// A1005: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says. A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
 		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
 		answer, err := reserveSlot(ctx, tx, cmd)
 		if err != nil {
@@ -145,20 +145,28 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 // slotReserved is the answer of effect_slot_reserve that permits a dispatch (INV-37); every other answer (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED) forbids it.
 const slotReserved = "RESERVED"
 
+// slotEpochStale is the answer of a spend whose grant names another epoch than the one the slot reserved (A1005): nothing is written, and the grant stays ISSUED (A986).
+const slotEpochStale = "SLOT_EPOCH_STALE"
+
 // reserveSlot reserves the grant's slot in the spend transaction (migration 0049) and, when the slot is the grant's, marks it DISPATCHED for the holding grant: the spend is the last step
 // before the write, so a concurrent retry of the same holder, or a later one, is told to verify by the key instead of sending (A888, Codex P1 on noema#1181). The holder's logical key is the
-// key's logical action. The database refuses a grant with no slot key, another slot's key, an unspent grant and a spend made inside a savepoint (A944).
+// write's idempotency key (A1005, A916): the capability is an attribute of the slot, never part of its key (INV-31). The database refuses a grant with no slot key, another slot's key, an unspent grant and a spend made inside a savepoint (A944).
 func reserveSlot(ctx context.Context, tx pgx.Tx, cmd controller.SpendCommand) (string, error) {
 	g := cmd.Grant
 	var epoch int
 	var state, result string
 	var taken bool
 	if err := tx.QueryRow(ctx, `SELECT slot_epoch, state, taken, result FROM effect_slot_reserve($1, $2, $3, $4, $5)`,
-		g.SlotKey, g.CapabilityID, cmd.LogicalAction, g.GrantID, g.DecisionID).Scan(&epoch, &state, &taken, &result); err != nil {
+		g.SlotKey, g.CapabilityID, cmd.IdempotencyKey, g.GrantID, g.DecisionID).Scan(&epoch, &state, &taken, &result); err != nil {
 		return "", err
 	}
 	if result != slotReserved {
 		return result, nil
+	}
+	if int64(epoch) != g.SlotEpoch {
+		// A1005, INV-37: the epoch signed in the grant is the epoch this spend reserves. A grant for another epoch (a stale one, for a slot released since, or one with none) reserves nothing:
+		// the result is returned with nothing spent, which rolls the reservation back with the spend and leaves the grant ISSUED.
+		return slotEpochStale, nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT effect_slot_advance($1, $2, 'DISPATCHED', $3)`, g.SlotKey, epoch, g.GrantID); err != nil {
 		return "", err

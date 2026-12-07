@@ -50,7 +50,7 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 ## What is not done
 
 - The scan of a persistent target's real surfaces for SEC-07 is "the next slice" (`.github/workflows/sec07-nightly.yml` header, `status/SEC-07.md`); the nightly run only does the probe on synthetic surfaces.
-- `test_check_pr_conflict.py` is not run by any workflow (no reference in `.github/workflows/`). The CONFLICT canary does run through `run_canaries.py`. `test_g1_record_access.py`, `test_reduce_compile_recordings_workflow.py` and `test_regression_link_workflow.py` also have no direct reference by file name; the last is run as part of `python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow` in `safeguards.yml`.
+- `test_check_pr_conflict.py` runs in `safeguards.yml` (A973). `test_g1_record_access.py`, `test_reduce_compile_recordings_workflow.py` and `test_regression_link_workflow.py` also have no direct reference by file name; the last is run as part of `python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow` in `safeguards.yml`.
 - **Not enforced yet: oracle and fixture secrets only in `bench`.** No oracle or fixture credential has been issued, so `.env.example` lists none and the check lets no job read one. When it is issued, add the name to `.env.example` and the bench-only rule (a job-aware check, allowed only in a job with `environment: bench`) in the same pull request. A version was built in commit `803e027` of noema#29 and is in its history.
 - Leak-scanner gaps stay open: dot- or slash-split numbers, encoded forms, secrets without a secret word in the name.
 
@@ -65,7 +65,6 @@ Data-only folder: `sec07/` holds `registry.synthetic.json` (a synthetic scope re
 
 ## What it needs
 
-- Founder and Security Reviewer edit to add `test_check_pr_conflict.py` to `safeguards.yml` (stated in the old README: the workflow "needs a Founder and SR edit").
 - The credential decision (OQ-09, PLT-05) before the bench-only secret rule can be built.
 - A persistent target with real surfaces for the SEC-07 real-surface scan.
 
