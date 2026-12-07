@@ -2,7 +2,7 @@
 //
 // The benchmark runner holds no operator credential, so it cannot engage a brake. It asks this process, `POST /v1/bench/brake` with {"request_id", "run_id", "case_id"}, and this process makes ONE
 // call to the ops listener over mutual TLS with the 24-hour synthetic operator client certificate it holds (A837): `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body, the path built only from its own
-// settings. It answers `engaged` and nothing else counts. Its request list (docs/brake-route.md section 4, A845) is closed, engage-only and has one entry:
+// settings. It answers `engaged` and nothing else counts. Its request list (services/core/cmd/ops/SCOPED_BRAKE.md of EXE-12; A845) is closed, engage-only and has one entry:
 //
 //   - one request: the configured request ID (`engage-bench-principal`); any other ID is refused before anything is sent, and the helper never builds a body, a path, a scope or a reason from a request;
 //   - one engage per run ID, spent before it starts; later requests of the run are answered from that outcome and send nothing; the map is capped by a required setting and never evicts;
@@ -58,6 +58,7 @@ const (
 	maxRunsCeiling  = 1000000
 	maxReply        = 4096
 	scopeKind       = "principal"
+	engagedScope    = "PRINCIPAL" // the scope the listener's answer names (A948)
 )
 
 var (
@@ -162,10 +163,10 @@ func tlsEngager(s settings) (Engager, error) {
 		defer resp.Body.Close()
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxReply))
 		var got struct {
-			Brake string `json:"brake"`
-			Scope string `json:"scope"`
+			KillSwitch bool   `json:"kill_switch"`
+			Scope      string `json:"scope"`
 		}
-		return resp.StatusCode == http.StatusOK && json.Unmarshal(raw, &got) == nil && got.Brake == "engaged" && got.Scope == scopeKind
+		return resp.StatusCode == http.StatusOK && json.Unmarshal(raw, &got) == nil && got.KillSwitch && got.Scope == engagedScope
 	}, nil
 }
 

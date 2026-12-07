@@ -525,3 +525,6 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 # Session 2026-12-05 WAT (third) · ENV-04 · IL (noema#1160, A866)
 - The helper calls `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` with no body and no reason; success is 200 `{"brake":"engaged","scope":"principal"}`. Red commit first; `main` merged. The 24 hour certificate is noema#1146's (merge it first). `TestSettingsAreRequiredAndValidated` fails on this Windows host (a Unix absolute path rule); CI is the proof.
+
+## 2026-12-07 · brake answer (A948)
+- The helper counts the brake as engaged only on 200 `{"kill_switch":true,"scope":"PRINCIPAL"}` (noema#1157, `services/core/cmd/ops/SCOPED_BRAKE.md` and `scoped_brake_requests.json`). This replaces the body recorded above. Red `08c763b1`; tests run as a Linux binary (the local antivirus intercepts localhost TLS).
