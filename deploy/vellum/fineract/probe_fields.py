@@ -47,7 +47,36 @@ def undo(admin: Any, reader: Any, savings_id: int, external: str) -> dict:
                           "has_note": bool(t.get("note")), "has_external_id": bool(t.get("externalId"))} for t in after if t.get("id") not in known]}
 
 
-def run(admin: Any, reader: Any, savings_id: int) -> dict:
+def hold(admin: Any, reader: Any, savings_id: int) -> dict:
+    """A1018: places a hold that carries a note and, if the note is refused, one without; records what the list and the account then show. Nothing is released (A878)."""
+    def account() -> dict:
+        return reader.call("GET", f"/v1/savingsaccounts/{savings_id}?associations=transactions")[1]
+
+    held_before = account().get("savingsAmountOnHold")
+    mark = uuid.uuid4().hex[:12]
+    note, reason = f"syn-{mark}-note", f"syn-{mark}-reason"
+    external = f"vellum-probe-hold-{mark}"
+    body = {"transactionDate": "01 December 2026", "dateFormat": "dd MMMM yyyy", "locale": "en", "transactionAmount": "1", "externalId": external, "reasonForBlock": reason}
+    path = f"/v1/savingsaccounts/{savings_id}/transactions?command=holdAmount"
+    with_note, answer = admin.call("POST", path, {**body, "note": note})
+    found: dict = {"with_note": with_note, "refused_members": [e.get("parameterName") for e in answer.get("errors") or []], "status": with_note, "note_kept": False}
+    if with_note != 200:
+        external = f"{external}-plain"
+        found["status"], _ = admin.call("POST", path, {**body, "externalId": external})
+    if found["status"] != 200:
+        return found
+    after = account()
+    row = next((t for t in after.get("transactions") or [] if t.get("externalId") == external), None)
+    found["external_id_kept"] = row is not None
+    if row is not None:
+        found["note_kept"] = find(row, note) is not None
+        found["reason_member"] = find(row, reason)
+        found["amount_hold_flag"] = (row.get("transactionType") or {}).get("amountHold")
+    found["on_hold_changed"] = after.get("savingsAmountOnHold") != held_before
+    return found
+
+
+def run(admin: Any, reader: Any, savings_id: int, hold_savings_id: int | None = None) -> dict:
     postings: dict[str, dict] = {}
     externals: dict[str, str] = {}
     for command in ("deposit", "withdrawal"):
@@ -73,13 +102,15 @@ def run(admin: Any, reader: Any, savings_id: int) -> dict:
         found["date"] = listed.get("date")
         found["submitted_on"] = listed.get("submittedOnDate")
         found["carriers"] = {name: {"in_list": find(listed, value), "alone": find(alone, value) if alone_status == 200 else None} for name, value in values.items()}
-    return {"label": "SYNTHETIC", "note_length": NOTE_LENGTH, "postings": postings, "after_undo": undo(admin, reader, savings_id, externals["withdrawal"])}
+    return {"label": "SYNTHETIC", "note_length": NOTE_LENGTH, "postings": postings, "after_undo": undo(admin, reader, savings_id, externals["withdrawal"]),
+            "hold": hold(admin, reader, hold_savings_id or savings_id)}
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
     ap.add_argument("--savings-id", type=int, required=True)
+    ap.add_argument("--hold-savings-id", type=int, required=True, help="an account no later step uses: the hold stays on it")
     ap.add_argument("--secrets-dir", required=True)
     ap.add_argument("--insecure-local-tls", action="store_true")
     ap.add_argument("--out", required=True)
@@ -88,7 +119,7 @@ def main() -> int:
     verify = not a.insecure_local_tls
     admin = FineractClient(a.base, "vellum_bank", "mifos", os.environ["FINERACT_PROBE_PASSWORD"], verify_tls=verify)
     reader = FineractClient(a.base, "vellum_bank", "adapter-read", key_file.read_text(encoding="utf-8").strip(), verify_tls=verify)
-    Path(a.out).write_text(json.dumps(run(admin, reader, a.savings_id), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    Path(a.out).write_text(json.dumps(run(admin, reader, a.savings_id, a.hold_savings_id), indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return 0
 
 
