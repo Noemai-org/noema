@@ -156,7 +156,7 @@ func (h Handler) evaluate(ctx context.Context, r Request) (d Decision, cause str
 
 // absence returns the reference of the authoritative absence that stands for r's write, or "" when there is none. Everything else is
 // none (INV-07, AGENT-07): another answer, a failed read, a panic, silence until the deadline, an answer after it, and an answer that
-// is not later than the latest dispatch.
+// is not strictly later than the latest dispatch plus the declared in-flight horizon (A923, A945).
 func (h Handler) absence(ctx context.Context, r Request) (ref string) {
 	if h.Findings == nil {
 		return ""
@@ -167,10 +167,19 @@ func (h Handler) absence(ctx context.Context, r Request) (ref string) {
 		}
 	}()
 	f, err := h.Findings.Latest(ctx, r)
-	if err != nil || ctx.Err() != nil || f.Answer != AbsentAuthoritative || f.LastDispatchAt.IsZero() || !f.AsOf.After(f.LastDispatchAt) {
+	if err != nil || ctx.Err() != nil || f.Answer != AbsentAuthoritative || f.LastDispatchAt.IsZero() || !pastHorizon(f) {
 		return ""
 	}
 	return f.Ref
+}
+
+// maxHorizonSeconds is the contract's maximum for in_flight_horizon_seconds (action-connector.v1): one year.
+const maxHorizonSeconds = 31536000
+
+// pastHorizon is whether the read is strictly after the dispatch plus a declared, in-range horizon.
+func pastHorizon(f Finding) bool {
+	h := f.InFlightHorizonSeconds
+	return h != nil && *h >= 0 && *h <= maxHorizonSeconds && f.AsOf.After(f.LastDispatchAt.Add(time.Duration(*h)*time.Second))
 }
 
 func (h Handler) escalateWithAlert(ctx context.Context, r Request, cause string) (Result, error) {

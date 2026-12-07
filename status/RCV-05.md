@@ -20,3 +20,13 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 built, stacked on noem
 
 ## Messages
 - 2026-12-05 accepted: the task from the launching agent (stack on noema#1186); used to scope this slice.
+
+# Session 2026-12-07 · RCV-05 (A945, A977, A951)
+
+## Session summary
+- What changed: `Finding` carries `InFlightHorizonSeconds` (from the qualification record's `absence_conditions.in_flight_horizon_seconds`); an absence counts only when read strictly after the latest dispatch plus that horizon. Not declared, negative or above 31536000 is no proof. `ABSENCE_NOT_PROVEN` stays internal.
+- Tests: not run locally (A961). Red commit `3b21a8aa` on noema#1339 (RED CHECK ONLY).
+- Risks: whoever implements the `Findings` port must fill the horizon, or every retry escalates (fail closed).
+
+## Pre-work for the next agent
+- Exact next step: read CI; post the red run's link on noema#1226 and close noema#1339; then SR reads again.
