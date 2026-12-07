@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
@@ -31,6 +32,11 @@ const (
 type Switcher interface {
 	Set(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
 	Clear(ctx context.Context, tenantID, correlationID string, c controlplane.Caller) error
+}
+
+// Braker engages one scope of the scoped emergency brake (A866). *controlplane.Switch implements it. Engage only: nothing here clears a scope.
+type Braker interface {
+	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 }
 
 // FreezeResolver clears a reversal freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
@@ -72,6 +78,8 @@ type Config struct {
 	MaxCertValidity time.Duration
 	// Freezes resolves a reversal freeze (A799, A802). Required.
 	Freezes FreezeResolver
+	// Brakes engages the capability and principal scopes (A866). Required once the route is built.
+	Brakes Braker
 }
 
 var (

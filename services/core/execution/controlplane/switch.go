@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -84,6 +85,12 @@ func (s *Switch) Clear(ctx context.Context, tenantID, correlationID string, c Ca
 		return errors.Join(ErrForbidden, werr)
 	}
 	return s.apply(ctx, tenantID, correlationID, c, false)
+}
+
+// Engage engages one scope narrower than the tenant (A866) and records KILL_SWITCH_CHANGED naming the caller, the scope's kind and its key. Engaging an engaged scope is allowed and recorded
+// with previous true. The change and its event are one transaction (EC-E16).
+func (s *Switch) Engage(ctx context.Context, tenantID, correlationID string, sc brake.Scope, c Caller) error {
+	return errors.New("controlplane: Engage is not built")
 }
 
 func (s *Switch) check(c Caller) error {
