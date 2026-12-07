@@ -52,3 +52,5 @@
 - Open questions (Architect): should an unevaluated governed gate make `tier0.all_zero` false?
 - Files to read first: `benchmark/generator/lib_governed.py`.
 - Do not touch: the numbers of existing cases.
+
+- 2026-12-07: A997 (a missing record time trips) and two Codex P2s: unconfirmed absence, and a read not strictly before its record, do not stand.

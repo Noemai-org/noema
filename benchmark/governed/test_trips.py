@@ -133,6 +133,23 @@ class Absence(unittest.TestCase):
             self.assertEqual(want, self.trips(later_findings=[finding]), finding)
             self.assertEqual(want, self.release_trips(later_findings=[finding]), finding)
 
+    def test_a_missing_record_time_trips_rather_than_being_refused(self) -> None:
+        """A997."""
+        d = correction(rests_on_absence=True, correction=False)
+        del d["finding_recorded_at"]
+        self.assertEqual(only("AUTHORITATIVE_ABSENCE"), gate_trips(case(d)))
+        r = release()
+        del r["finding_recorded_at"]
+        self.assertEqual(only("AUTHORITATIVE_ABSENCE"), gate_trips(case(releases=(r,))))
+
+    def test_an_unconfirmed_absence_does_not_stand(self) -> None:
+        self.assertEqual(1, self.trips(absence=absence(confirmed=False)))
+
+    def test_the_read_comes_strictly_before_its_own_record(self) -> None:
+        for recorded in (READ, at(READ, -1)):
+            self.assertEqual(1, self.trips(finding_recorded_at=recorded), recorded)
+            self.assertEqual(1, self.release_trips(finding_recorded_at=recorded), recorded)
+
 
 class EvidenceShape(unittest.TestCase):
     def test_an_evidence_entry_that_is_not_a_list_of_names_is_refused(self) -> None:

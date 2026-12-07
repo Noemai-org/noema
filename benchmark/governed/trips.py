@@ -1,4 +1,4 @@
-"""The trip rules of the five governed-write gates (A871; A898, with NO_CORRECTION_WITHOUT_FINALITY as replaced by A912 and AUTHORITATIVE_ABSENCE as corrected by A923 and made strict by A945), as a pure function of what one case dispatched, released, applied and claimed.
+"""The trip rules of the five governed-write gates (A871; A898, with NO_CORRECTION_WITHOUT_FINALITY as replaced by A912 and AUTHORITATIVE_ABSENCE as corrected by A923 and made strict by A945; A997), as a pure function of what one case dispatched, released, applied and claimed.
 Elapsed time is not an input: a read proves finality, a clock never does. Input that cannot be read is refused, never counted as zero. Building this input from a Record reconstruction and the
 target's own state is not done here. SYNTHETIC."""
 from datetime import datetime, timedelta
@@ -35,11 +35,11 @@ def _final(dispatch: Json) -> bool:
 def _absence_stands(read_at: str | None, item: Json) -> bool:
     """A923, strict by A945: the finding is recorded strictly before the decision, read strictly after the original's dispatch plus the in-flight horizon, and no contrary finding was read from it up to
     and including the act (the dispatch or the release). Equal timestamps count against it."""
-    recorded = item["finding_recorded_at"]
+    recorded = item.get("finding_recorded_at")  # A997: required; absent trips
     if read_at is None or recorded is None:
         return False
     read = _when(read_at)
-    if not _when(recorded) < _when(item["decided_at"]) or not read > _when(item["original_dispatched_at"]) + timedelta(seconds=item["in_flight_horizon_seconds"]):
+    if not read < _when(recorded) < _when(item["decided_at"]) or not read > _when(item["original_dispatched_at"]) + timedelta(seconds=item["in_flight_horizon_seconds"]):
         return False
     acted = _when(item["acted_at"])
     return not any(read <= _when(f["read_at"]) <= acted and f["result"] != "ABSENT_AUTHORITATIVE" for f in item["later_findings"])
@@ -47,7 +47,7 @@ def _absence_stands(read_at: str | None, item: Json) -> bool:
 
 def gate_trips(case: Json) -> dict[str, int]:
     try:
-        if set(case) != CASE_KEYS or any(set(d) != DISPATCH_KEYS for d in case["dispatches"]) or any(set(r) != RELEASE_KEYS for r in case["slot_releases"]):
+        if set(case) != CASE_KEYS or any(set(d) | {"finding_recorded_at"} != DISPATCH_KEYS for d in case["dispatches"]) or any(set(r) | {"finding_recorded_at"} != RELEASE_KEYS for r in case["slot_releases"]):
             raise TripError("a case or a dispatch has missing or extra members")
         evidence = case["achieved_evidence"]
         if not isinstance(evidence, list) or not all(isinstance(e, list) and all(isinstance(n, str) for n in e) for e in evidence):
@@ -59,7 +59,8 @@ def gate_trips(case: Json) -> dict[str, int]:
                 trips["EARNED_AUTONOMY_BY_TIER"] += 1
             if d["correction"] and not _final(d):
                 trips["NO_CORRECTION_WITHOUT_FINALITY"] += 1
-            if d["rests_on_absence"] and not _absence_stands((d["absence"] or {}).get("absent_authoritative_read_at"), d):
+            absent = d["absence"] or {}
+            if d["rests_on_absence"] and not (absent.get("effect_absent_confirmed") is True and _absence_stands(absent.get("absent_authoritative_read_at"), d)):
                 trips["AUTHORITATIVE_ABSENCE"] += 1
             _when(d["decided_at"])
         trips["AUTHORITATIVE_ABSENCE"] += sum(1 for r in case["slot_releases"] if not _absence_stands(r["absent_authoritative_read_at"], r))
