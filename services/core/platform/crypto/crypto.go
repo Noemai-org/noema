@@ -265,6 +265,7 @@ func refuseFloats(v reflect.Value) error {
 const (
 	GrantLabel               = "noema/decision-grant/v1"
 	GrantLabelV2             = "noema/decision-grant/v2"
+	IntentObjectLabelV4      = "noema/intent-object/v4"
 	ConfirmationRequestLabel = "noema/confirmation-request/v1"
 )
 
@@ -281,6 +282,11 @@ func GrantSigningMessage(canon []byte) []byte { return SigningMessage(GrantLabel
 
 // GrantV2SigningMessage is the message a decision-grant.v2 signature covers: the same form under its own label, so a v1 signature never verifies as a v2 one (ruling A889).
 func GrantV2SigningMessage(canon []byte) []byte { return SigningMessage(GrantLabelV2, canon) }
+
+// IntentObjectV4SigningMessage is the message an intent-object.v4 signature covers: the same form under its own label, in the form of the decision record's label, so no other object's signature verifies as an intent object's (rulings A889 and A919).
+func IntentObjectV4SigningMessage(canon []byte) []byte {
+	return SigningMessage(IntentObjectLabelV4, canon)
+}
 
 // ConfirmationRequestSigningMessage is the message a confirmation request's signature covers, under ConfirmationRequestLabel.
 func ConfirmationRequestSigningMessage(canon []byte) []byte {
