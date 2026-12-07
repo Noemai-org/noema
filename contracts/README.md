@@ -469,6 +469,15 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Defaults awaiting the Architect (AGENT-02).** `accepted_input` is a closed list with `TEXT` only (the answer to a SLOT question is ordinary untrusted text, A591, A786); the ID is named `clarification_id` because the answer is sent against it. The slot type is read from `intent-slot.v2`; it moves to `intent-slot.v3` when noema#1215 merges, if that file changes the list.
 - **Migration note.** Nothing is migrated; no producer exists yet. Tests: `tools/contracts/test_clarification_view.py`; fixtures under `contracts/fixtures/{valid,invalid}/clarification-view`.
 
+## sse-event.v2 (CON-07, A998; AGENT-15)
+
+`schemas/sse-event.v2.json` sits beside `sse-event.v1.json`, which is not edited (`tools/contracts/test_sse_event_v2.py` pins its bytes). It is the stream's event payload with one added shape of the `clarification` event, so the stream can carry `clarification-view.v1`, the customer-safe projection of a clarification that asks for one slot's value.
+
+- **What it carries.** The five shapes of v1 by reference (`$ref` into `sse-event.v1.json`): `progress`, `clarification` with a `card`, `confirmation`, `answer`, `error`. Plus `ClarificationView`: `event` (`clarification`), `schema_version`, `at` and `view`, where `view` is a `clarification-view.v1` object by reference (its five members are not copied here). `additionalProperties` is false, and a test refuses each of twenty members by name beside the view and inside it.
+- **Reading.** The kind stays `clarification`; PERD §39.2's five kinds are unchanged and no event name is added. A `clarification` payload carries exactly one of `card` (a question with options) and `view` (a slot question); the two shapes share no member, so no payload matches both. A reading is the smallest default (AGENT-02), named in the PR as a point for the Architect: if A998 meant the view to replace the card in a clarification event, v1's card shape would need to leave v2.
+- **What it never carries.** Confidence, `question_key`, every other internal key, a candidate set, a tenant, a decision, a correlation and an expiry (PERD §40.1).
+- **Migration note.** Additive: every valid v1 event is a valid v2 event; v1 refuses a `view`. Nothing is migrated: no producer emits the view event (EL's emitter, stacked on #1069, merges after G1). Tests: `tools/contracts/test_sse_event_v2.py`; fixtures under `contracts/fixtures/{valid,invalid}/sse-event.v2`.
+
 ## Sources and gaps
 
 - Read: the earlier `contracts/README.md`, `status/CON-10.md`, `Makefile` targets `contracts-validate`, `codegen` and `codegen-check`, `.github/workflows/contracts.yml`, `.github/CODEOWNERS`, tasks.csv rows CON-01 to CON-12.
