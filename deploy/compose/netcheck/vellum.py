@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 TARGETS = {"mock-ledger": ("read", "write", "bench"), "mock-customer": ("read", "write", "bench"), "mock-switch": ("read", "bench"), "mock-destination": ("read", "bench"),
-           "mock-record": ("runtime", "bench")}
+           "mock-record": ("read", "write", "bench")}
 ONESHOTS = {name: ("mock-record-credentials" if name == "mock-record" else "vellum-credentials") for name in TARGETS}
 FILES = ("services/vellum-bank.yml", "services/mock-record.yml")
 SECRET_NAME = re.compile(r"(TOKEN|PASSWORD|CREDENTIAL|SECRET|DSN)(?!.*_FILE$)")
@@ -46,6 +46,18 @@ def problems(config: dict[str, Any]) -> list[str]:
         key = name.replace("-", "_").upper() + "_TENANT_ID"
         if name in services and key not in (services[name].get("environment") or {}):
             bad.append(f"vellum: {name} needs {key}")
+    anchor = services.get("vellum-anchor")
+    if anchor is None:
+        bad.append("vellum: vellum-anchor is missing")
+    elif _networks(anchor) != {"bench_net"}:
+        bad.append("vellum: vellum-anchor must be on bench_net and nothing else")
+    for name in TARGETS:  # A934: the truth listener binds through the anchor and never names an address
+        env = (services.get(name) or {}).get("environment") or {}
+        key = name.replace("-", "_").upper()
+        if env.get(key + "_BENCH_BIND_VIA") != "vellum-anchor":
+            bad.append(f"vellum: {name} must set {key}_BENCH_BIND_VIA to vellum-anchor")
+        if key + "_BENCH_ADDR" in env:
+            bad.append(f"vellum: {name} sets {key}_BENCH_ADDR, which binds on every address")
     owners: dict[str, set[str]] = {}  # credential volume -> the services that may mount it
     for name, kinds in TARGETS.items():
         under, db, oneshot = name.replace("-", "_"), name + "-db", ONESHOTS[name]
@@ -71,6 +83,8 @@ def problems(config: dict[str, Any]) -> list[str]:
                     bad.append(f"vellum: {service} takes a secret in the environment ({key}); only a file is allowed")
     for service, s in services.items():
         for m in _mounts(s):
+            if str(m.get("source")) in {name.replace("-", "_") + "_runtime_credential" for name in TARGETS}:
+                bad.append(f"vellum: {service} mounts {m['source']}: a read token and a write token are two volumes (A933)")
             allowed = owners.get(str(m.get("source")))
             if allowed is None:
                 continue

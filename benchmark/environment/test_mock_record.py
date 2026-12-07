@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "synthetic" / "mock_record"
 COMPOSE = ROOT / "deploy" / "compose" / "services" / "mock-record.yml"
 BENCH_VOLUME = "mock_record_bench_credential"
-RUNTIME_VOLUME = "mock_record_runtime_credential"
+RUNTIME_VOLUMES = ("mock_record_read_credential", "mock_record_write_credential")  # A933: two volumes
 MAIN_COMPOSE = ROOT / "deploy" / "compose" / "docker-compose.yml"
 # SR's finding on noema#1193: the check is inverted. Only the target itself, the one-shot step that writes the credential and the oracle's truth client may mount the bench volume.
 MAY_MOUNT_BENCH = frozenset({"mock-record", "mock-record-credentials", "bench-runner"})
@@ -51,6 +51,11 @@ def credential_step_offenders(config: dict[str, Any], init_sh: str) -> list[str]
     if not modes or any(int(m, 8) & 0o177 for m in modes):
         bad.append(f"the step's file modes are {modes}, not 0600 or tighter")
     return bad
+
+
+def target_name_offenders(files: dict[str, str]) -> list[str]:
+    """The core files that name a target; exactly the Fineract adapter's directory may (A958)."""
+    return naming(TARGET_NAMES, {n: text for n, text in files.items() if not n.startswith("services/core/adapters/fineract/")})
 
 
 def naming(pattern: re.Pattern[str], files: dict[str, str]) -> list[str]:
@@ -111,8 +116,9 @@ class Credentials(unittest.TestCase):
         """REQ-ENV-013 (Security): file-mounted and separate; A861: its own read and write credentials."""
         text = read(COMPOSE)
         self.assertTrue(text, "deploy/compose/services/mock-record.yml is missing")
-        for volume in (RUNTIME_VOLUME, BENCH_VOLUME, "mock_record_db_credentials"):
+        for volume in ("mock_record_read_credential", "mock_record_write_credential", BENCH_VOLUME, "mock_record_db_credentials"):
             self.assertIn(volume, text)
+        self.assertNotIn("mock_record_runtime_credential", text, "A933: the read and write tokens are two volumes")
 
     def test_no_service_but_the_target_and_the_oracle_mounts_the_bench_credential(self) -> None:
         """A862, INV-22, SR's finding: inverted, so a helper added later is caught without being listed."""
@@ -146,13 +152,14 @@ class Guards(unittest.TestCase):
         """SR's finding: no `vellum` or `fineract` in services, contracts or migrations."""
         files = core_files()
         self.assertGreater(len(files), 100, "the scan found too few files to mean anything")
-        self.assertEqual([], naming(TARGET_NAMES, files))
+        self.assertEqual([], target_name_offenders(files))
 
     def test_no_core_file_names_the_targets_database_credential(self) -> None:
         self.assertEqual([], naming(DB_SECRETS, core_files()))
 
     def test_the_benchmark_reads_truth_only_through_the_bench_credential(self) -> None:
-        self.assertNotIn(RUNTIME_VOLUME, read(ROOT / "benchmark" / "oracle_client" / "truth.py"))
+        for volume in RUNTIME_VOLUMES:
+            self.assertNotIn(volume, read(ROOT / "benchmark" / "oracle_client" / "truth.py"))
 
 
 class GuardsBite(unittest.TestCase):
@@ -167,6 +174,13 @@ class GuardsBite(unittest.TestCase):
         files = {"services/a.go": "// Vellum", "contracts/b.json": "FINERACT", "services/a_test.go": "vellum", "services/test_x.py": "fineract", "services/c.go": "record"}
         self.assertEqual(["contracts/b.json", "services/a.go"], naming(TARGET_NAMES, files))
 
+    def test_only_the_fineract_adapter_directory_may_name_a_target(self) -> None:
+        """A958: exactly `services/core/adapters/fineract/` is exempt from the target-name guard."""
+        self.assertEqual([], target_name_offenders({"services/core/adapters/fineract/client.go": "Fineract", "services/core/adapters/fineract/sub/a.go": "fineract"}))
+        others = ["services/adapters/fineract/a.go", "services/core/adapters/fineract.go", "services/core/adapters/fineract2/a.go", "services/core/adapters/other/a.go",
+                  "services/core/x/services/core/adapters/fineract/a.go", "contracts/core/adapters/fineract/a.json"]
+        self.assertEqual(sorted(others), target_name_offenders({p: "Fineract" for p in others}))
+
     def test_only_a_targets_own_migration_directory_is_outside_core_by_exact_path(self) -> None:
         """A861, A933: the target names are allowed in `synthetic/<target>/internal/store/migrations/*.sql` (or `synthetic/<target>/migrations/*.sql`) and nowhere else."""
         for path in ("synthetic/mock_ledger/internal/store/migrations/0001_init.sql", "synthetic/mock_ledger/migrations/0001_init.sql"):
@@ -177,7 +191,7 @@ class GuardsBite(unittest.TestCase):
             self.assertTrue(is_core_migration(path), path)
 
     def test_a_wider_mode_a_network_and_an_enterprise_mount_are_named(self) -> None:
-        step = {"network_mode": "none", "entrypoint": ["/bin/sh", "/init.sh", "token", "/creds/mock_record/bench/token"], "volumes": [{"source": BENCH_VOLUME}]}
+        step: dict[str, Any] = {"network_mode": "none", "entrypoint": ["/bin/sh", "/init.sh", "token", "/creds/mock_record/bench/token"], "volumes": [{"source": BENCH_VOLUME}]}
         good = {"services": {"mock-record-credentials": step, "mock-record": {"networks": {"tushe_net": None}, "volumes": [{"source": BENCH_VOLUME}]}}}
         self.assertEqual([], enterprise_mount_offenders(good))
         self.assertEqual([], credential_step_offenders(good, "keep() { chmod 0400 \"$1\"; }"))

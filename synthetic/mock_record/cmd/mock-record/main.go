@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -42,7 +43,12 @@ func main() {
 		fatal("seed", err)
 	}
 	faults := server.NewFaults(st)
-	truth, err := listen.Bench(cfg.BenchAddr, cfg.DSN)
+	var truth net.Listener
+	if cfg.BenchBindVia != "" { // as mock_case: beside a host that is on bench_net only (A934, A959)
+		truth, err = listen.Via(cfg.BenchBindVia, cfg.BenchPort)
+	} else {
+		truth, err = listen.Bench(cfg.BenchAddr, cfg.DSN)
+	}
 	if err != nil {
 		fatal("truth listener", err)
 	}
@@ -52,7 +58,7 @@ func main() {
 		}
 	}()
 	slog.Info("mock_record (SYNTHETIC) listening", "address", cfg.Addr, "truth_address", truth.Addr().String())
-	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write, faults)).ListenAndServe(); err != nil {
+	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write, cfg.TenantID, faults)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }

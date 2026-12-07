@@ -37,7 +37,7 @@ func newServer(t *testing.T) (*httptest.Server, *httptest.Server) {
 		t.Fatal(err)
 	}
 	f := NewFaults(st)
-	a, b := httptest.NewServer(New(st, readCred, writeCred, f)), httptest.NewServer(NewTruth(st, benchCred, f))
+	a, b := httptest.NewServer(New(st, readCred, writeCred, "ten_synthetic01", f)), httptest.NewServer(NewTruth(st, benchCred, f))
 	t.Cleanup(a.Close)
 	t.Cleanup(b.Close)
 	return a, b
@@ -71,13 +71,13 @@ func applyBody() string {
 func TestTheTwoRuntimeCredentialsOpenDifferentRoutes(t *testing.T) {
 	ts, _ := newServer(t)
 	for _, path := range []string{"/v1/records/" + ref, "/v1/effects/" + key, "/v1/describe"} {
-		for cred, want := range map[string]int{"": 401, "wrong": 401, benchCred: 401, writeCred: 403, readCred: 200} {
+		for cred, want := range map[string]int{"": 401, "wrong": 401, benchCred: 401, writeCred: 401, readCred: 200} {
 			if c, _, _ := do(t, ts, "GET", path, cred, ""); c != want {
 				t.Fatalf("%s with %q: %d, want %d", path, cred, c, want)
 			}
 		}
 	}
-	for cred, want := range map[string]int{"": 401, "wrong": 401, benchCred: 401, readCred: 403} {
+	for cred, want := range map[string]int{"": 401, "wrong": 401, benchCred: 401, readCred: 401} {
 		if c, _, _ := do(t, ts, "POST", "/v1/apply", cred, applyBody()); c != want {
 			t.Fatalf("apply with %q: %d, want %d", cred, c, want)
 		}
@@ -202,5 +202,17 @@ func TestNothingElseHasARoute(t *testing.T) {
 		if c, b, _ := do(t, ts, p[0], p[1], writeCred, ""); c != 404 || b["error"] == nil {
 			t.Fatalf("%v: %d %v", p, c, b)
 		}
+	}
+}
+
+// A958: apply for any tenant but the configured one is refused before the store.
+func TestApplyForAnotherTenantIsRefusedAndWritesNothing(t *testing.T) {
+	ts, bench := newServer(t)
+	other := strings.Replace(applyBody(), "ten_synthetic01", "ten_synthetic02", 1)
+	if c, _, _ := do(t, ts, "POST", "/v1/apply", writeCred, other); c != 403 {
+		t.Fatalf("another tenant: %d", c)
+	}
+	if _, truth, _ := do(t, bench, "GET", "/truth/v1/state", benchCred, ""); len(truth["effects"].([]any)) != 0 {
+		t.Fatalf("it wrote: %v", truth)
 	}
 }
