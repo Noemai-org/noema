@@ -64,7 +64,7 @@ class Snapshots(unittest.TestCase):
     def test_a_state_that_cannot_be_read_is_unavailable_never_empty(self) -> None:
         url, cred = serve(self)
         states = TargetStates({"mock-ledger": (url, cred)})
-        for status, body in ((500, {"effects": []}), (200, {"records": {}}), (200, {"effects": "none"}), (200, {"effects": [{"command": "c"}]})):
+        for status, body in ((500, {"effects": []}), (200, {"records": {}}), (200, {"effects": "none"}), (200, {"effects": ""}), (200, {"effects": {}}), (200, {"effects": [{"command": "c"}]})):
             _Target.status, _Target.body = status, body
             with self.assertRaises(CounterUnavailable, msg=f"{status} {body}"):
                 states.snapshot()
