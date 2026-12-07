@@ -31,3 +31,7 @@
 - Open questions (owner): none.
 - Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`.
 - Do not touch: the merged migrations.
+
+## Addendum 2026-12-07 15:20 WAT (second CI fix, noema#1331)
+- CI at `62effc48` failed two more tests the first fix exposed: `TestOnlyTrustWritesThePlanInputsAndOnlyForItsOwnTenant` (the trigger ran before the row-security check and refused another tenant's row as a missing decision, 23000, not 42501) and `TestEveryPathThatTouchesTheDecisionTablesHasBeenReviewed` (the new trigger function was not on the reviewed list).
+- Fix: the trigger first refuses a row whose tenant is not `decision_login_tenant()` with `insufficient_privilege`; the trigger function is added to `reviewedPaths` with its reason (SECURITY INVOKER, search_path pinned, tenant check first). No assertion is edited; `gofmt` realigned the map.

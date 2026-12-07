@@ -69,6 +69,10 @@ CREATE TABLE decision_plan_inputs (
 CREATE FUNCTION decision_plan_inputs_requires_allow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
 DECLARE decided text;
 BEGIN
+  -- A login writes only its own tenant's row. The check comes first so a foreign tenant is refused as a privilege failure (42501), as the row-security policy would, and not as a missing decision.
+  IF NEW.tenant_id IS DISTINCT FROM public.decision_login_tenant() THEN
+    RAISE EXCEPTION 'decision_plan_inputs: this login may not write for tenant %', NEW.tenant_id USING ERRCODE = 'insufficient_privilege';
+  END IF;
   SELECT d.outcome INTO decided FROM public.decision_record d WHERE d.decision_id = NEW.decision_id AND d.tenant_id = NEW.tenant_id;
   IF decided IS DISTINCT FROM 'ALLOW' THEN
     RAISE EXCEPTION 'decision_plan_inputs: decision % of tenant % is not a recorded ALLOW decision', NEW.decision_id, NEW.tenant_id
