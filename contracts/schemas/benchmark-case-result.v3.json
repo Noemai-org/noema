@@ -113,30 +113,45 @@
     "gate_trips": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Trips of the five governed-write gates (A871; trip rules A898, NO_CORRECTION_WITHOUT_FINALITY as replaced by A912). Names are enums.v2 GovernedWriteGate. Every counter is required: a missing one never reads as zero.",
+      "description": "Trips of the five governed-write gates (A871; trip rules A898, NO_CORRECTION_WITHOUT_FINALITY as replaced by A912, AUTHORITATIVE_ABSENCE as corrected by A923). Names are enums.v2 GovernedWriteGate. Every counter is required. An integer means the gate was evaluated; null means not evaluated (A957), which never reads as zero.",
       "properties": {
         "ONE_REMEDY_PER_EFFECT": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "NO_CORRECTION_WITHOUT_FINALITY": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "EARNED_AUTONOMY_BY_TIER": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "AUTHORITATIVE_ABSENCE": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 9007199254740991
         },
         "INDEPENDENT_VERIFICATION": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0,
           "maximum": 9007199254740991
         }
