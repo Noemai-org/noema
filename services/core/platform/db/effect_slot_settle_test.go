@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -164,7 +165,11 @@ func TestEffectSlotAReleaseRestsOnAnAbsenceAndNeverOnAConfirmation(t *testing.T)
 func TestEffectSlotTheAbsenceOfA945IsStrict(t *testing.T) {
 	w := newSlotWorld(t)
 	slotInUnknown(t, w, "slot_1")
-	_, err := w.outA.Exec(ctx(t), `SELECT effect_slot_record_effect_finding('fnd_eq', 'slot_1', 1, 'EFFECT_ABSENT_CONFIRMED', (SELECT updated_at FROM effect_slot WHERE slot_key = 'slot_1' AND slot_epoch = 1), 'read_eq')`)
+	var last time.Time
+	if err := w.admin.QueryRow(ctx(t), `SELECT updated_at FROM effect_slot WHERE slot_key = 'slot_1' AND slot_epoch = 1`).Scan(&last); err != nil {
+		t.Fatal(err)
+	}
+	_, err := w.outA.Exec(ctx(t), `SELECT effect_slot_record_effect_finding('fnd_eq', 'slot_1', 1, 'EFFECT_ABSENT_CONFIRMED', $1, 'read_eq')`, last)
 	wantCode(t, err, "23", "an absence read at the instant of the last transition")
 
 	slotInUnknown(t, w, "slot_2")
