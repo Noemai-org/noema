@@ -28,5 +28,24 @@ type Parts struct {
 
 // Adapter builds the tenant's Evidence adapter. A missing part, a timeout that is not positive or a source the pack does not give is an error, and nothing is built.
 func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
-	return nil, errors.New("standinsource: the adapter is not built")
+	if s == nil || s.Client == nil || s.TenantID == "" {
+		return nil, errors.New("standinsource: there is no stand-in source")
+	}
+	if len(p.Pack) == 0 || p.Roles.TransactionSlot == "" || p.Roles.ResourceKind == "" || p.Intents == nil || p.Reconciler == nil || p.Sealer == nil || p.Tx == nil || p.Rec == nil || p.Clock == nil || p.ReadTimeout <= 0 || p.SealTimeout <= 0 {
+		return nil, errors.New("standinsource: a part of the adapter is missing")
+	}
+	sources, err := SourcesFor(p.Pack, p.Roles)
+	if err != nil {
+		return nil, err
+	}
+	a := &readseal.Adapter{
+		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
+		Intents: p.Intents,
+		Transactions: &portread.Reader{
+			Ledger: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
+			ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
+		},
+		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,
+	}
+	return a, nil
 }

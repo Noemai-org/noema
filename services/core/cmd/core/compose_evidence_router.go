@@ -19,5 +19,9 @@ type tenantEvidence map[string]orchestrator.Evidence
 var _ orchestrator.Evidence = tenantEvidence(nil)
 
 func (t tenantEvidence) Read(ctx context.Context, s orchestrator.Session, intentRef string) (orchestrator.EvidenceRef, error) {
-	return orchestrator.EvidenceRef{}, errors.New("cmd/core: the Evidence router is not built")
+	e, ok := t[s.TenantID]
+	if !ok || e == nil {
+		return orchestrator.EvidenceRef{}, ErrNoEvidenceForTenant
+	}
+	return e.Read(ctx, s, intentRef)
 }
