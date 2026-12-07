@@ -1,0 +1,93 @@
+"""The Fineract pin (ENV-22; A861, OD-P-161; AGENT-14; INV-14). Vellum Bank runs unmodified Apache Fineract built from an official Apache release source: its version, the SHA-512 of the source
+tarball, the fingerprint of the key that signed it, the licence read in the pinned source, and every base image by digest, in one small file (pin.json). No third-party image, no `latest`.
+Usage: python3 -I deploy/vellum/fineract/test_pin.py"""
+import hashlib
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import verify_pin as vp  # noqa: E402
+
+PIN = json.loads((HERE / "pin.json").read_text(encoding="utf-8"))
+
+
+class PinFile(unittest.TestCase):
+    def test_it_names_one_official_apache_release(self) -> None:
+        self.assertEqual(PIN["project"], "Apache Fineract")
+        self.assertRegex(PIN["version"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        for key in ("source_url", "sha512_url", "signature_url", "keys_url"):
+            self.assertTrue(PIN[key].startswith("https://downloads.apache.org/fineract/"), key)
+        self.assertIn(PIN["version"], PIN["source_url"])
+        self.assertNotIn("latest", json.dumps(PIN).lower().replace("unlatest", ""))
+
+    def test_the_source_digest_and_the_signer_are_full_length_values(self) -> None:
+        self.assertRegex(PIN["source_sha512"], r"^[0-9a-f]{128}$")
+        self.assertRegex(PIN["signer_fingerprint"], r"^[0-9A-F]{40}$")
+        self.assertRegex(PIN["signer_signing_fingerprint"], r"^[0-9A-F]{40}$")
+
+    def test_the_licence_was_read_in_the_pinned_source_and_is_recorded(self) -> None:
+        lic = PIN["license"]
+        self.assertEqual(lic["spdx"], "Apache-2.0")
+        self.assertRegex(lic["license_file_sha256"], r"^[0-9a-f]{64}$")
+        self.assertRegex(lic["notice_file_sha256"], r"^[0-9a-f]{64}$")
+        self.assertIn("read_on", lic)
+        self.assertEqual(lic["unmodified"], True)
+
+    def test_every_image_is_pinned_by_digest_and_none_is_a_fineract_image_from_anyone_else(self) -> None:
+        for name, ref in PIN["images"].items():
+            self.assertRegex(ref, r"^[a-z0-9./_-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$", name)
+            self.assertTrue(ref.startswith(("postgres:", "eclipse-temurin:")), name)
+        self.assertNotIn("fineract", json.dumps(PIN["images"]).lower())
+
+    def test_the_build_is_from_source_unmodified_and_the_runtime_is_the_pinned_jre(self) -> None:
+        self.assertEqual(PIN["build"], {"from": "source", "patches": [], "command": "./gradlew --no-daemon -x test -x cucumber :fineract-provider:bootJar"})
+
+
+class Files(unittest.TestCase):
+    def test_no_vellum_compose_or_docker_file_uses_latest_or_an_undigested_image(self) -> None:
+        root = HERE.parent
+        for p in list(root.rglob("*.yml")) + list(root.rglob("Dockerfile")):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                code = line.split("#", 1)[0]
+                m = re.search(r"^\s*(?:image:|FROM)\s+(\S+)", code)
+                if m and not m.group(1).startswith("${"):
+                    self.assertIn("@sha256:", m.group(1), f"{p.name}: {code.strip()}")
+                    self.assertNotIn(":latest", m.group(1), f"{p.name}: {code.strip()}")
+
+
+class Verify(unittest.TestCase):
+    def test_a_matching_tarball_passes_and_one_changed_byte_fails(self) -> None:
+        data = b"synthetic source tarball"
+        pin = {"source_sha512": hashlib.sha512(data).hexdigest()}
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "src.tar.gz"
+            p.write_bytes(data)
+            self.assertEqual(vp.check_digest(p, pin), [])
+            p.write_bytes(data + b"x")
+            self.assertEqual(len(vp.check_digest(p, pin)), 1)
+
+    def test_the_published_sha512_file_must_agree_with_the_pin(self) -> None:
+        pin = {"source_sha512": "ab" * 64}
+        self.assertEqual(vp.parse_sha512_file("src.tar.gz: " + "AB" * 32 + " " + "AB" * 32 + "\n"), "ab" * 64)
+        self.assertEqual(vp.parse_sha512_file(("ab" * 64) + "  src.tar.gz\n"), "ab" * 64)
+        self.assertEqual(vp.check_published(("ab" * 64) + "  src.tar.gz\n", pin), [])
+        self.assertEqual(len(vp.check_published(("cd" * 64) + "  src.tar.gz\n", pin)), 1)
+        self.assertEqual(len(vp.check_published("garbage", pin)), 1)
+
+    def test_the_signature_must_come_from_the_pinned_signer(self) -> None:
+        pin = {"signer_fingerprint": "A" * 40, "signer_signing_fingerprint": "B" * 40}
+        good = "[GNUPG:] GOODSIG X name\n[GNUPG:] VALIDSIG " + "B" * 40 + " 2026-10-26 1 0 4 0 22 8 00 " + "A" * 40 + "\n"
+        self.assertEqual(vp.check_signature(good, pin), [])
+        other = good.replace("A" * 40, "C" * 40).replace("B" * 40, "D" * 40)
+        self.assertEqual(len(vp.check_signature(other, pin)), 1)
+        self.assertEqual(len(vp.check_signature("[GNUPG:] BADSIG X name\n", pin)), 1)
+        self.assertEqual(len(vp.check_signature("", pin)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

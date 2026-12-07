@@ -151,12 +151,14 @@ def check_record_event_types(schemas: dict) -> list[str]:
     return problems
 
 
-# Registry section 11 (A870, A871, A879): first cell (start) -> enums.v2 definition. The registry is the normative home; enums.v2 and record-event.v4 are compared with it.
+# Registry section 11 (A870, A871, A879) and the two delegation rows (A889): first cell (start) -> enums.v2 definition. The registry is the normative home; enums.v2 and record-event.v4 are compared with it.
 GOVERNED_ROWS = {
     "Effect state": "EffectState",
     "Finality": "Finality",
     "Slot state": "SlotState",
     "Gate names added by CON-10 part 2": "GovernedWriteGate",
+    "Delegation · `actor_kind`": "ActorKind",
+    "Delegation · `assurance`": "Assurance",
 }
 GOVERNED_EVENT_ROW = "Record event types (governed writes)"
 

@@ -1,5 +1,78 @@
 # contracts
 
+Date: 2026-12-06 · Status: the canonical contract set (JSON Schema, fixtures, vectors), built and in use; part 1 of the next contract version (CON-10) in progress
+
+## What this is for
+
+This folder holds the shared agreements between the parts of Noema: the JSON Schema files that say what every request, event, record and pack file must look like, plus the valid and invalid example documents and the cross-language test vectors that prove them. The core service (Go), the model service (Python), the benchmark, the packs and the UI all read the same files, and their types are generated from them, never written by hand. Changing a file here changes a promise other folders rely on, so every change follows AGENT-15: a version bump, a migration note and regenerated types.
+
+## Tasks and requirements
+
+- CON-01 – Draft JSON Schemas for every PERD §39 and SoT §43 object, each with positive and negative fixtures – tasks.csv says Done
+- CON-02 – Diff the contract value lists against DEC-2026-10-06 (OQ-13) – tasks.csv says Done
+- CON-03 – Codegen to Go and Pydantic – tasks.csv says Done
+- CON-04 – Cross-language golden vectors – tasks.csv says In progress
+- CON-05 – Money lint in tools/lint – tasks.csv says In review
+- CON-06 – Distinct enum types per field, with negative contract tests – tasks.csv says Done
+- CON-07 – Public API response and SSE payload contracts – tasks.csv says In progress (blocked: true)
+- CON-08 – ParseIntentRef next to the generated type – tasks.csv says In progress
+- CON-10 – Contracts, part 1 (enums.v2, record-event.v4 and others) – tasks.csv says In progress; `status/CON-10.md` records the first and second slices on 2026-12-04 and 2026-12-05
+- CON-09, CON-11 and CON-12 (contract changes for delegation, connectors and the approval packet) – tasks.csv says Unassessed
+- Requirements cited: REQ-API-001, REQ-API-002 (CON-01), REQ-TST-003 (codegen), AGENT-15. The per-change requirement IDs are in the dated sections below.
+
+## What is done
+
+- `schemas/` holds the schema files (107 entries in the folder, counting the README; the row for each is in [INVENTORY.md](INVENTORY.md)), with a valid and an invalid fixture per schema under `fixtures/`.
+- Shared fixtures that Go and Python must both reproduce: `fixtures/golden_vectors.json`, `digit_run_vectors.json`, `candidate_ranking_vectors.json`, `recipient_match_vectors.json`, `comparator_vectors.json` and `decision_record_signing_vector.json` (described in [fixtures/README.md](fixtures/README.md)).
+- The predicate grammar and its shared corpus are in `predicates/` ([README](predicates/README.md)).
+- `state-registry.md` and `perd-32-2-event-types.md` are vendored copies of documents in the `docs` repository; `python3 tools/vendor/repoint_docs.py` re-points them.
+- Go and Pydantic types are generated from these schemas and committed (`make codegen`, checked by `make codegen-check`; see [tools/codegen](../tools/codegen/README.md)).
+- Each contract change since October 2026 has a dated section below with its migration note.
+
+## What is not done
+
+- CON-10 part 1 is not finished: `status/CON-10.md` lists `pack.v2`, `money.v2`, `intent-slot.v3` and further versions as later slices.
+- CON-04 (golden vectors), CON-07 (public API responses, blocked), CON-08 (the intent reference parser) and CON-05 (money lint, In review) are not Done in tasks.csv.
+- CON-09, CON-11 and CON-12 are Unassessed.
+
+## Blockers and constraints
+
+- Changes need both Founders (CODEOWNERS). `/contracts/` is a protected path and a Tier 1 path for review (AGENTS.md section 11): SR READY, green CI and a Founder approval.
+- AGENT-15: a contract change is a version bump, a migration note and regenerated models. Existing versions are not edited unless a dated section below says why.
+- Contract files are named `<name>.v<major>.json`. No endpoint, field or event exists that a file here does not define (AGENTS.md section 7).
+- Core code and contracts carry no industry or country terms and no hard-coded pack identifier (INV-14, AGENT-04). Generated types are never hand-edited.
+- Money is an integer in minor units, never a float (see [schemas/README.md](schemas/README.md)).
+
+## What it needs
+
+- Founder approval for each contract change, and the Architect's ruling where a section below cites one.
+- For the next CON-10 slices: the `docs` state registry and event-type extract updated first, then a vendored re-point (REQ-OPS-005), as `status/CON-10.md` says.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| schemas | the schema files and the pack coverage table | [contracts/schemas/README.md](schemas/README.md) |
+| INVENTORY | one row per schema | [contracts/INVENTORY.md](INVENTORY.md) |
+| fixtures | valid, invalid and shared vector files | [contracts/fixtures/README.md](fixtures/README.md) |
+| predicates | predicate grammar and corpus | [contracts/predicates/README.md](predicates/README.md) |
+| state registry | vendored copy of the states list | [contracts/state-registry.md](state-registry.md) |
+| event types | vendored extract of PERD section 32.2 | [contracts/perd-32-2-event-types.md](perd-32-2-event-types.md) |
+| contract tests | one test file per contract change | [tools/contracts](../tools/contracts) |
+| codegen | writes the Go, Pydantic and TypeScript types | [tools/codegen/README.md](../tools/codegen/README.md) |
+| core generated types | Go types, committed | [services/core/internal/contracts](../services/core/internal/contracts) |
+| model service generated types | Pydantic models, committed | [services/model/noema_model/contracts](../services/model/noema_model/contracts) |
+| packs | pack files validated against `pack.v1` | [packs/README.md](../packs/README.md) |
+| Contracts CI | runs `make contracts-validate` | [.github/workflows/contracts.yml](../.github/workflows/contracts.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../docs/architecture.md) |
+
+## How to run its tests
+
+From the repository root: `make contracts-validate` (what `contracts.yml` runs; it builds `.venv-contracts`, validates every schema and fixture, and runs the unit tests of `tools/contracts`, `packs/tests` and `tools/packcheck`). `make codegen-check` fails when the committed generated types differ from the schemas. A single file: `python3 -m unittest tools.contracts.test_confirmation_answer`.
+
+## Reference (kept from the earlier README)
+
 Canonical, versioned contracts (JSON Schema 2020-12, `<name>.v<major>.json`). Owner series: CON-01.
 
 - `schemas/`: the schemas (CON-01: C-1 to C-6, the candidates read contract and the reconstruction response contract).
@@ -386,7 +459,12 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** `enums.v2` and `record-event.v4` are additive: every v1 list is a v2 list; every valid v3 event is a valid v4 event with the major bumped, and a v4 event is not a v3 event. `reconstruction.v3` still points at `record-event.v3`; a `reconstruction.v4` over `record-event.v4` is REC-16's.
 - **Not in this slice.** `benchmark-case.v3` and the judge's gate list (the five gate names with their trip logic need result fields no contract defines yet), `money.v2`, `intent-slot.v3`, `decision-record.v3`, `fault-plan.v3` and part 2: they follow against the Steward's [OPEN] defaults (OD-P-162 to OD-P-168).
 
-## Governed-write gates in the benchmark contracts (A871, A898, A912)
+## Governed-write gates in the benchmark contracts (A871, A898, A912, A923, A957)
 
 - **Migration note (AGENT-15).** `benchmark-case.v3` (v1 plus the five gates: the lineage the runner and the scorer read, not the v2 draft), `benchmark-case-result.v3` and `benchmark-scorecard.v4` sit beside the previous versions, which are not edited (a test pins them). The case may name the five `enums.v2` gates; the result and scorecard require `gate_trips` with all five counters, so a missing counter never reads as zero. No producer writes the new versions yet: the runner, the judge and the scorecard stay on the previous ones until BEN-35 moves them. `benchmark-arm-case.v1` is not changed: it is the only view an arm is shown, and a gate name there would leak the expectation.
 
+## Sources and gaps
+
+- Read: the earlier `contracts/README.md`, `status/CON-10.md`, `Makefile` targets `contracts-validate`, `codegen` and `codegen-check`, `.github/workflows/contracts.yml`, `.github/CODEOWNERS`, tasks.csv rows CON-01 to CON-12.
+- Two tests read this README: `tools/contracts/test_confirmation_answer.py` (the README names `confirmation-answer.v1` and has a "Migration note" after it) and `tools/contracts/test_benchmark_case_v2.py` (it names `benchmark-fixture.v2`). Both still pass.
+- Not recorded: a count of how many schema files there are apart from the README and the inventory (the 107 above is the folder listing of `schemas/`).

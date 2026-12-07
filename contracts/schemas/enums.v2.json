@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/enums.v2.json",
   "title": "Core value lists (v2)",
-  "description": "v2 (CON-10, A870, A871; AGENT-15). enums.v1 unchanged and stays valid for its documents; every list of v1 is carried here byte for byte, and four lists are added for governed writes: the effect state (the Outcome and evidence reading of an anchor), the finality a source declares, the effect-slot state, and the five governed-write gate names. Each list is a distinct named type (OD-P-10): a value of one list is never valid for another, so UNKNOWN (a slot state) is not an effect state and EFFECT_UNKNOWN is not a slot state. ORDER_UNCERTAIN and INSUFFICIENT_EVIDENCE are effect states here; they are not the transaction classification EVENT_ORDER_UNCERTAIN. contracts/state-registry.md section 11 is the vendored copy of the single normative home of these lists, docs/engineering/state-registry.md; CI compares them (tools/contracts/drift.py). No value carries an amount, a window or a threshold: those are pack data (AGENT-16). UNDECLARED finality is a state and never a default: it means ESCALATE.",
+  "description": "v2 (CON-10, A870, A871; AGENT-15). enums.v1 unchanged and stays valid for its documents; every list of v1 is carried here byte for byte, and six lists are added: for governed writes, the effect state (the Outcome and evidence reading of an anchor), the finality a source declares, the effect-slot state, and the five governed-write gate names; for delegation (A889, OD-P-151, written as noema#1163 wrote them), the actor kind and the assurance. Each list is a distinct named type (OD-P-10): a value of one list is never valid for another, so UNKNOWN (a slot state) is not an effect state and EFFECT_UNKNOWN is not a slot state. ORDER_UNCERTAIN and INSUFFICIENT_EVIDENCE are effect states here; they are not the transaction classification EVENT_ORDER_UNCERTAIN. contracts/state-registry.md section 11 is the vendored copy of the single normative home of these lists, docs/engineering/state-registry.md; CI compares them (tools/contracts/drift.py). No value carries an amount, a window or a threshold: those are pack data (AGENT-16). UNDECLARED finality is a state and never a default: it means ESCALATE.",
   "$defs": {
     "RetrySafety": {
       "description": "SoT §43.8. NONE is never retried automatically (INV-24).",
@@ -270,6 +270,24 @@
         "EARNED_AUTONOMY_BY_TIER",
         "AUTHORITATIVE_ABSENCE",
         "INDEPENDENT_VERIFICATION"
+      ]
+    },
+    "ActorKind": {
+      "description": "N3 (CON-09, OD-P-151): what kind of actor stands behind a principal. An optional member; absent means unspecified and is never read as HUMAN. Nothing sets it before Mode 2 (POC-FR-16).",
+      "type": "string",
+      "enum": [
+        "HUMAN",
+        "SERVICE",
+        "AGENT"
+      ]
+    },
+    "Assurance": {
+      "description": "N3 (CON-09, A828.1): how strongly the actor was authenticated for this act. A closed enum, not an object; set only by the approval-evidence verification of N2 (TRU-15). Absent means unspecified.",
+      "type": "string",
+      "enum": [
+        "UNSPECIFIED",
+        "SESSION",
+        "STEP_UP"
       ]
     }
   }
