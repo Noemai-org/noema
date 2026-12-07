@@ -139,6 +139,29 @@ def undo_of_a_hold(target: FineractTarget) -> dict:
     return {"result": result, "hold_reversed": reversed_, "ok": result == "REFUSED" and not reversed_}
 
 
+def second_undo(target: FineractTarget) -> dict:
+    """A940: Fineract answers a second undo of one transaction with success, so the adapter must refuse it, whether the caller holds the current version or the one from before the first undo. A posting is
+    made and undone through the adapter, then the same undo is asked for twice more, each under its own key."""
+    subject = target.new_subject()
+    target.apply(subject, "vellum.cmd.credit_back", "k-second-undo", target.read_state(subject)["version_token"], "o-second-undo")
+    posted = target.noema_key("k-second-undo")
+    path = f"/v1/savingsaccounts/{subject.split(':', 1)[1]}?associations=transactions"
+    ids = [t["id"] for t in target._admin("GET", path).get("transactions") or [] if t.get("externalId") == posted and isinstance(t.get("id"), int)]
+    if len(ids) != 1:
+        raise RuntimeError("the posting was not found on the target")
+
+    def undo(key: str, version: str) -> object:
+        request = target._request("apply", subject_ref=subject, command=UNDO_COMMAND, idempotency_key=target.noema_key(key), expected_version=version, slot_key="slot-second-undo",
+                                  params={"subject_ref": subject, "transaction_id": ids[0]})
+        return checked(target.shim("apply", request)).get("result")
+
+    before = target.read_state(subject)["version_token"]
+    first = undo("k-undo-1", before)
+    current = undo("k-undo-2", target.read_state(subject)["version_token"])
+    older = undo("k-undo-3", before)
+    return {"first": first, "again_current_version": current, "again_older_version": older, "ok": first == "APPLIED" and current == older == "REFUSED"}
+
+
 def with_payload_gap(result: dict, endpoints: dict) -> dict:
     """A925: when the endpoint probe found that a different payload under a used key is not refused, the record names it, and it forces tier C (A884)."""
     if (endpoints.get("endpoints") or {}).get("idempotency_conflict", {}).get("status") != "gap" or "record" not in result:
@@ -196,6 +219,13 @@ def main() -> int:
     failed = int(not undo["ok"])
     (out / "undo-of-a-hold.json").write_text(json.dumps(undo, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(undo)
+    try:
+        again = second_undo(FineractTarget(shim, admin, ids["product"], ids["client3"], "vellum.cmd.credit_back"))
+    except Exception as e:
+        again = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    failed += int(not again["ok"])
+    (out / "second-undo.json").write_text(json.dumps(again, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(again)
     for command in COMMANDS:
         target = FineractTarget(shim, admin, ids["product"], ids["client3"], command)
         try:

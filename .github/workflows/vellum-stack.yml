@@ -61,7 +61,7 @@ jobs:
       # BEN-38: the connector (noema#1209) and the kit (noema#1207) are not merged, so each is checked out at a pinned commit, read only. Move the pins to main when both merge.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: c1d440432196f52b6eabd82c84bddc4546e97abb
+          ref: 27da6e0909d40244b2976e625afa70bcb3f11b1f
           path: ext/adapter
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -85,7 +85,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r ext/kit/benchmark/requirements.lock
           "$RUNNER_TEMP/venv/bin/python" -I deploy/vellum/fineract/qualify.py --base https://127.0.0.1:8443/fineract-provider/api --ids out/ids.json --shim "$RUNNER_TEMP/qualshim"             --kit-root ext/kit --secrets-dir "$RUNNER_TEMP/vellum-roles" --ca deploy/vellum/secrets/tls/ca.crt --endpoints out/endpoints.json --out-dir out
-          cat out/qualification-*.json out/cross-account-*.json out/undo-of-a-hold.json >> "$GITHUB_STEP_SUMMARY"
+          cat out/qualification-*.json out/cross-account-*.json out/undo-of-a-hold.json out/second-undo.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
