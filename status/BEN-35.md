@@ -41,9 +41,9 @@
 # Session 2026-12-07 · BEN-35 generator 1.5.0
 
 ## Session summary
-- What changed: 25 governed-write cases on `gwsyn` (`benchmark/generator/lib_governed.py`), 19 matrix rows mapped, runner and scorer read `benchmark-case.v3`, scorecard v4 with null governed gates.
+- What changed: 25 governed-write cases on `gwsyn` as their own suite `governed-v1` (`benchmark/generator/lib_governed.py`); `generated-v1` is byte-identical, 19 matrix rows mapped, runner and scorer read `benchmark-case.v3`, scorecard v4 with null governed gates.
 - Why: BEN-35; A871, A897, A912, A957, A964.
-- Risks, and how they are contained: every new case is ERROR in the runner, so none can pass; the 327 earlier cases are pinned by digest.
+- Risks, and how they are contained: every new case is ERROR in the runner, so none can pass; the 327 earlier cases are pinned by digest. A first head put the cases inside `generated-v1`; CI showed an existing fixture assertion could then pass only by weakening it, so they were moved out (red 27e69ec7).
 - Tests added (REQ-TST-012; INV-31, INV-32): `test_governed_cases.py`, `test_governed_gates.py`. Red df954339.
 - Regression cases added: none. Debt: none. Conflicts: none.
 
