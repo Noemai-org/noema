@@ -40,6 +40,18 @@ jobs:
         with:
           go-version-file: synthetic/${{ matrix.mock }}/go.mod
           cache-dependency-path: synthetic/${{ matrix.mock }}/go.sum
+      # The tests use a real PostgreSQL: the pinned image of the mock-case job, with the connection limit the modules' own scripts/test.sh sets. Trust authentication is for this throwaway,
+      # job-local server only; it holds synthetic data.
+      - if: steps.present.outputs.yes == 'true'
+        name: Start PostgreSQL
+        run: |
+          docker run -d --name mockpg -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:5432:5432 postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24 -c max_connections=300
+          for i in $(seq 60); do docker exec mockpg pg_isready -h 127.0.0.1 -U postgres > /dev/null 2>&1 && exit 0; sleep 1; done
+          docker logs mockpg; exit 1
       - if: steps.present.outputs.yes == 'true'
         working-directory: synthetic/${{ matrix.mock }}
-        run: go test -race -count=1 ./...
+        env:
+          MOCK: ${{ matrix.mock }}
+        run: |
+          export "$(echo "$MOCK" | tr a-z A-Z)_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres?sslmode=disable"
+          go test -race -count=1 ./...
