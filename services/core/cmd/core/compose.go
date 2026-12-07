@@ -72,6 +72,8 @@ type Components struct {
 	UnderstandingUnbuilt []string
 	// EvidenceUnbuilt names the Evidence adapter settings that are missing when some are given (A1000): /readyz names each after "evidence" as "evidence: NAME missing" (fixed text).
 	EvidenceUnbuilt []string
+	// EvidenceSettings are the slot, resource kind and source roles of the Evidence adapter, kept for its composition (A1000); nil unless all five are given.
+	EvidenceSettings *evidenceAdapterSettings
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
@@ -175,6 +177,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "interpreter" {
 			for _, n := range c.UnderstandingUnbuilt {
 				names = append(names, "interpreter: "+n+" missing")
+			}
+		}
+		if p.name == "evidence" {
+			for _, n := range c.EvidenceUnbuilt {
+				names = append(names, "evidence: "+n+" missing")
 			}
 		}
 		if p.name == "trust" {
@@ -302,6 +309,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		c.Understanding, c.Ports.Interpreter = und, und.Interpreter
 	} else {
 		c.UnderstandingUnbuilt = gap
+	}
+	// A1000: the Evidence adapter's slot, resource kind and source roles. Some but not all is a named gap; a present one of a wrong shape stops the process.
+	if es, gap, err := buildEvidenceAdapterSettings(env.Getenv); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	} else {
+		c.EvidenceSettings, c.EvidenceUnbuilt = es, gap
 	}
 	// A612: a pack whose trust limits are not exactly trust-limits.v3 starts nothing; there is no default.
 	if err := checkPackLimits(env); err != nil {

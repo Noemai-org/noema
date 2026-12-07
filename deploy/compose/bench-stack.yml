@@ -111,6 +111,13 @@ services:
       NOEMA_EXPLAINER_DSN_DIR: /run/explainer-dsn
       NOEMA_EXPLAINER_KEY_FILE: /run/explainer-keys/core-explainer.ed25519.1.key
       NOEMA_EXPLAINER_KEY_MAX_ACTIVE: "2"
+      # A1000: the Evidence adapter's slot, resource kind and source roles. Required together, no default in code (AGENT-16), opaque to the core (INV-14). The bench profile's values name what the
+      # fintech pack (NOEMA_PACK_MANIFEST) declares: the intent slot that holds the transaction, the kind its reference must have, and the three evidence sources the transaction is read from.
+      NOEMA_EVIDENCE_TRANSACTION_SLOT: "subject_resource"
+      NOEMA_EVIDENCE_RESOURCE_KIND: "fin.transaction"
+      NOEMA_EVIDENCE_SOURCE_LEDGER: "fin.src.core_ledger"
+      NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
+      NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).
       NOEMA_EVIDENCE_RECORD_TIMEOUT_MS: "5000"
       # The bench settings with no default in code (A356, interim, relayed; docs/decisions/DEC-2026-11-19-architect-rulings-a341-a357.md): the Architect's values, for the bench profile only. They collect
