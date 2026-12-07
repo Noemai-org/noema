@@ -55,6 +55,10 @@ class JourneysMode(unittest.TestCase):
         self.assertIn("NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run", step)
         self.assertRegex(step, r"npx playwright test -c playwright\.journeys\.config\.mjs [^\n]*>> \.\./benchmark/out/joblog/journeys\.log 2>&1")
         self.assertTrue((ROOT / "ui" / "playwright.journeys.config.mjs").is_file())
+        # The specs import the UI's build output (ui/package.json test:stack builds first): run 47832102240 found no test without it.
+        self.assertRegex(step, r"npm ci [^
+]*&& npm run build [^
+]*&& npx playwright test")
 
     def test_the_record_access_file_is_scanned_only_in_a_full_run(self) -> None:
         self.assertIn('[ "$MODE" = journeys ] || [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt', self.text)
