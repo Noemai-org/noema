@@ -136,6 +136,29 @@ class Translation(unittest.TestCase):
             self.assertEqual(sent[0]["params"], {"subject_ref": sent[0]["subject_ref"], "transaction_id": 77})
             self.assertEqual((got["result"], got["ok"]), (answer, ok), answer)
 
+    def test_a_second_undo_of_one_posting_is_refused_with_either_version(self) -> None:
+        """A940: Fineract answers a second undo with success, so the adapter must refuse it. The probe goes through the adapter."""
+        for again, ok in (("REFUSED", True), ("APPLIED", False), ("VERSION_CONFLICT", False)):
+            t, shim, admin = target()
+            admin.transactions = [{"id": 88, "externalId": t.noema_key("k-second-undo"), "reversed": False, "transactionType": {"deposit": True}}]
+            sent: list[dict] = []
+
+            def answering(op: str, request: dict | None = None, again: str = again) -> dict:
+                if op == "apply" and (request or {}).get("command") == qualify.UNDO_COMMAND:
+                    sent.append(request or {})
+                    admin.transactions[0]["reversed"] = True
+                    return {"result": "APPLIED" if len(sent) == 1 else again}
+                if op == "read_state":
+                    return {"version_token": f"v{len(sent)}", "state": {}, "corrections": []}
+                return shim(op, request)
+
+            t.shim = answering
+            got = qualify.second_undo(t)
+            self.assertEqual([r["params"]["transaction_id"] for r in sent], [88, 88, 88])
+            self.assertEqual([r["expected_version"] for r in sent], ["v0", "v1", "v0"])
+            self.assertEqual(len({r["idempotency_key"] for r in sent}), 3)
+            self.assertEqual((got["first"], got["again_current_version"], got["again_older_version"], got["ok"]), ("APPLIED", again, again, ok), again)
+
     def test_a_key_reused_with_another_payload_is_a_missing_guarantee_and_forces_tier_c(self) -> None:
         """A925: the probe's finding goes on the qualification record."""
         record = {"observations": {}, "record": {"tier": "B", "missing_guarantees": ["NO_PER_ORIGINAL_RULE"]}}
