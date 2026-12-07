@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "locales": ["en-NG", "pcm", "yo", "ha", "ig"],
+  "other_locales": ["en-NG", "yo", "ha", "ig"],
   "pidgin_locale": "pcm"
 }

@@ -18,3 +18,10 @@ State: in review.
 - Open questions (owner): `.github/workflows/model.yml` runs only on `services/model/` changes, so a change to `packs/fintech/bench/` alone does not run the test that loads the manifest (needs a `.github` change; owner of CI). Any Founder instruction that names `services/model/bench/manifest.proposed.json` now needs the new path (Founder).
 - Files to read first: `providers/speech/locales.py`, `voice/study_config.py`, `tests/test_voice_locales_config.py`.
 - Do not touch: any floor in `voice/field.py` or `voice/study.py`.
+
+# Session 2026-12-07 · VOI-19 (A963)
+
+- What changed: `study_config.json` names `pidgin_locale` apart from `other_locales` (the four). The loader refuses a Pidgin locale equal to one of them; no locale tag is a code literal. `STUDY.locales` is still the five, in the configured order.
+- Tests: not run locally (A961). Red commit `c7267135` on noema#1348 (RED CHECK ONLY).
+- Limit: swapping the two values in one edit loads; the test that pins `pcm` catches it.
+- Next: read CI; post the red run's link on noema#1239 and close noema#1348; SR reads again (the head moved with code).
