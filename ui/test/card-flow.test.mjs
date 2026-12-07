@@ -37,3 +37,14 @@ test("A783: other, malformed or invented SLOT events never render a card or inte
   const html = render(event);
   assert.doesNotMatch(html, /fin\.clarify|None of these|Which transfer/u);
 });
+
+test("A998: the SSE v2 customer-safe clarification view renders its question without internal fields", async () => {
+  const event = JSON.parse(await readFile(new URL("../../contracts/fixtures/valid/sse-event.v2/clarification_view.json", import.meta.url), "utf8"));
+  const html = render(event, { onText: () => {} });
+  assert.ok(html.includes(event.view.question));
+  assert.match(html, /<input/u);
+  assert.doesNotMatch(html, /confidence|question_key|clr_01HZZZ2A|None of these/u);
+  assert.deepEqual(scanVisibleText(html.replace(/<[^>]*>/gu, " ")), []);
+  const unsafe = { ...event, view: { ...event.view, confidence: 9000 } };
+  assert.doesNotMatch(render(unsafe, { onText: () => {} }), /<input|9000/u);
+});

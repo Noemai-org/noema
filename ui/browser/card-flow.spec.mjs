@@ -15,6 +15,10 @@ const script = (await build({ stdin: { contents: `
   import { submitClarification, submitConfirmation, submitTextClarification } from './src/card-submit.ts';
   import { readEventStream } from './src/sse-reader.ts';
   const root = createRoot(document.getElementById('app'));
+  window.presentV2 = async () => {
+    const event = await (await fetch('/event/view')).json();
+    root.render(createElement(CardFlow, { event, onText: (clarificationId, text, requestId) => submitTextClarification({ baseUrl: location.origin, sessionToken: 'synthetic-session', conversationRef: 'inv_SyntheticA', clarificationId, text, requestId }) }));
+  };
   window.presentSlot = async () => {
     const card = await (await fetch('/slot')).json();
     root.render(createElement(SlotCard, { card, onAnswer: (clarificationId, text, requestId) => submitTextClarification({ baseUrl: location.origin, sessionToken: 'synthetic-session', conversationRef: 'inv_SyntheticA', clarificationId, text, requestId }) }));
@@ -52,10 +56,12 @@ test.beforeAll(async () => {
   if (!address) throw new Error("Local test interface unavailable");
   const clarification = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/clarification.json", "utf8"));
   const confirmation = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/confirmation.json", "utf8"));
+  const viewEvent = await readFile("../contracts/fixtures/valid/sse-event.v2/clarification_view.json");
   const slot = await readFile("../contracts/fixtures/valid/clarification-view/slot_text.json");
   const unavailable = await readFile("../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json");
   server = createServer(async (req, res) => {
     if (req.url === "/") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><div id="app"></div><script src="/bundle.js"></script>');
+    if (req.url === "/event/view") return res.writeHead(200, { "content-type": "application/json" }).end(viewEvent);
     if (req.url === "/slot") return res.writeHead(200, { "content-type": "application/json" }).end(slot);
     if (req.url === "/bundle.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(script);
     if (req.url === "/event/clarification" || req.url === "/event/confirmation") {
@@ -144,5 +150,18 @@ test("A792: an invalid SLOT answer stays editable and is never sent", async ({ p
   await page.getByLabel("Your answer").fill("Yesterday afternoon");
   await page.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].body.text).toBe("Yesterday afternoon");
+});
+
+
+test("A998: the unmounted v2 event routes its safe question to the text submitter", async ({ page }) => {
+  await page.goto(origin); await page.evaluate(() => window.presentV2());
+  await expect(page.getByText("On which day, or at what time, did this happen?")).toBeVisible();
+  await page.getByLabel("Your answer").fill("Yesterday afternoon");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[0].body).toEqual(requests[1].body);
+  expect(requests[0].body.clarification_id).toBe("clr_01HZZZ2A");
   expect(requests[0].body.text).toBe("Yesterday afternoon");
 });
