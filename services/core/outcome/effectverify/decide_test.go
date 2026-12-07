@@ -23,6 +23,7 @@ import (
 var (
 	t0       = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 	settled  = t0.Add(-time.Minute)
+	inFlight = settled.Add(-time.Hour) // the dispatch time plus the connector's in-flight horizon: long over for every read of these tests unless one says otherwise
 	deadline = t0.Add(time.Hour)
 	yes, no  = true, false
 )
@@ -31,7 +32,7 @@ func in(f effectverify.Finding) effectverify.Input {
 	if f.AsOf.IsZero() {
 		f.AsOf = t0 // a read carries its instant; a test that wants none removes it after (SR on noema#1186)
 	}
-	return effectverify.Input{Finding: f, Now: t0, SettleUntil: settled, WatchDeadline: deadline}
+	return effectverify.Input{Finding: f, Now: t0, SettleUntil: settled, InFlightUntil: inFlight, WatchDeadline: deadline}
 }
 
 func TestFindEffectDecidesTheVerdict(t *testing.T) {
@@ -89,7 +90,7 @@ func TestOnlyAFoundEffectWithATruePredicateIsAchieved(t *testing.T) {
 		for _, p := range preds {
 			for _, e := range errs {
 				for _, now := range nows {
-					i := effectverify.Input{Finding: effectverify.Finding{Kind: k, AsOf: t0, Matches: p}, ReadErr: e, Now: now, SettleUntil: settled, WatchDeadline: deadline}
+					i := effectverify.Input{Finding: effectverify.Finding{Kind: k, AsOf: t0, Matches: p}, ReadErr: e, Now: now, SettleUntil: settled, InFlightUntil: inFlight, WatchDeadline: deadline}
 					got, err := effectverify.Decide(i)
 					if err != nil {
 						t.Fatalf("%+v: %v", i, err)
@@ -241,6 +242,71 @@ func TestAClassifiedReadFailureKeepsItsCause(t *testing.T) {
 		got, err := effectverify.Decide(i)
 		if err != nil || got.Verdict != verifier.Unknown || got.Reason != c.reason || got.AbsenceProven {
 			t.Errorf("%s: got %+v err %v, want UNKNOWN/%s", c.name, got, err, c.reason)
+		}
+	}
+}
+
+// A945 and A1013 (INV-37; REQ-VER-006; fault late_original_success): an absence is proven only by a read strictly after the dispatch time plus the connector's in-flight horizon (`absence_conditions.
+// in_flight_horizon_seconds`, from its qualification record, computed by the caller as InFlightUntil). A read at the horizon, or before it, could miss an original that is still in flight: it is not an absence.
+// It waits as NOT_YET_KNOWN (PENDING_EXTERNAL until the watch deadline, UNKNOWN after it). Equal timestamps count as a trip (A945).
+func TestAnAbsenceIsProvenOnlyByAReadStrictlyAfterTheInFlightHorizon(t *testing.T) {
+	cases := []struct {
+		name          string
+		horizon       time.Time
+		now           time.Time
+		verdict       verifier.Verdict
+		reason        verifier.Reason
+		absenceProven bool
+	}{
+		{"a read before the horizon", t0.Add(time.Nanosecond), t0, verifier.PendingExternal, verifier.ReasonPendingCondition, false},
+		{"a read at the horizon (equal counts as a trip)", t0, t0, verifier.PendingExternal, verifier.ReasonPendingCondition, false},
+		{"a read one nanosecond after the horizon", t0.Add(-time.Nanosecond), t0, verifier.NotAchieved, verifier.ReasonVerifiedAbsent, true},
+		{"a read before the horizon, at the watch deadline", t0.Add(time.Nanosecond), deadline, verifier.Unknown, verifier.ReasonIncompleteRead, false},
+	}
+	for _, c := range cases {
+		i := in(effectverify.Finding{Kind: effectverify.AbsentAuthoritative, AsOf: t0})
+		i.InFlightUntil, i.Now = c.horizon, c.now
+		got, err := effectverify.Decide(i)
+		if err != nil || got.Verdict != c.verdict || got.Reason != c.reason || got.AbsenceProven != c.absenceProven {
+			t.Errorf("%s: got %+v err %v, want %s/%s and absence proven %v", c.name, got, err, c.verdict, c.reason, c.absenceProven)
+		}
+	}
+}
+
+// The horizon bounds an absence and nothing else: a FOUND effect read before it still counts (the effect is there whatever is in flight), and NOT_YET_KNOWN is unchanged.
+func TestTheInFlightHorizonBoundsAnAbsenceOnly(t *testing.T) {
+	later := t0.Add(time.Hour)
+	for _, c := range []struct {
+		f       effectverify.Finding
+		verdict verifier.Verdict
+		reason  verifier.Reason
+	}{
+		{effectverify.Finding{Kind: effectverify.Found, Matches: &yes}, verifier.Achieved, verifier.ReasonPredicateTrue},
+		{effectverify.Finding{Kind: effectverify.Found, Matches: &no}, verifier.NotAchieved, verifier.ReasonPredicateFalse},
+		{effectverify.Finding{Kind: effectverify.NotYetKnown}, verifier.PendingExternal, verifier.ReasonPendingCondition},
+	} {
+		i := in(c.f)
+		i.InFlightUntil = later
+		got, err := effectverify.Decide(i)
+		if err != nil || got.Verdict != c.verdict || got.Reason != c.reason || got.AbsenceProven {
+			t.Errorf("%s with the horizon in the future: got %+v err %v, want %s/%s", c.f.Kind, got, err, c.verdict, c.reason)
+		}
+	}
+}
+
+// Fail closed (A945, INV-37): an absence with no in-flight horizon gives no verdict at all, as a missing settle time does. Only an absence needs the horizon.
+func TestAnAbsenceWithNoInFlightHorizonGivesNoVerdict(t *testing.T) {
+	i := in(effectverify.Finding{Kind: effectverify.AbsentAuthoritative})
+	i.InFlightUntil = time.Time{}
+	got, err := effectverify.Decide(i)
+	if !errors.Is(err, effectverify.ErrNoInFlightHorizon) || got != (effectverify.Decision{}) {
+		t.Errorf("an absence with no in-flight horizon: got %+v err %v, want ErrNoInFlightHorizon and an empty decision", got, err)
+	}
+	for _, f := range []effectverify.Finding{{Kind: effectverify.Found, Matches: &yes}, {Kind: effectverify.NotYetKnown}} {
+		j := in(f)
+		j.InFlightUntil = time.Time{}
+		if _, err := effectverify.Decide(j); err != nil {
+			t.Errorf("%s with no in-flight horizon: got error %v, want a verdict (only an absence needs the horizon)", f.Kind, err)
 		}
 	}
 }

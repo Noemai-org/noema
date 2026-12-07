@@ -30,3 +30,16 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 red head pushed; green
 - Exact next step: slice 2 reads the settle time from the pack's settle window and the dispatch time and passes it; a zero settle time returns `ErrNoSettleTime`, which the caller treats as a fault, never as a default.
 - Do not touch: `verifier` (not changed here).
 
+
+# Session 2026-12-07 · OUT-06 · A1013: the A945 horizon before an absence (Core Engineer 2)
+
+## Session summary
+- What changed (PR links): noema#1186. `effectverify.Input` gains `InFlightUntil` (the dispatch time plus the connector's `absence_conditions.in_flight_horizon_seconds`, computed by the caller as `SettleUntil` is) and `Decide` proves an absence only by a read strictly after it; at or before it the read is NOT_YET_KNOWN (PENDING_EXTERNAL until the watch deadline, UNKNOWN after). An absence with no horizon is `ErrNoInFlightHorizon`, no verdict (fail closed). FOUND and NOT_YET_KNOWN are unchanged.
+- Why: A1013 (A945 sharpens A923): "The A945 horizon is checked by Outcome before it records an absence. C2 adds a test in #1186." The code did not check it: `Decide` compared the read only with the pack's settle window, and the package had no horizon input. So the horizon check had to be built, with its tests first (red head, then green).
+- Tests added (A945, A1013; INV-37; REQ-VER-006): `TestAnAbsenceIsProvenOnlyByAReadStrictlyAfterTheInFlightHorizon`, `TestTheInFlightHorizonBoundsAnAbsenceOnly`, `TestAnAbsenceWithNoInFlightHorizonGivesNoVerdict`. The red head carries the field and the error as stubs so the tests compile and fail on behaviour.
+- Regression cases added: the three above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 2 computes `InFlightUntil` from the dispatch time and the connector's qualification record (`connector-qualification-record.absence_conditions.in_flight_horizon_seconds`, on noema#1182) and passes it. A zero value for an absence is a fault, never a default.
+- Open questions: the contrary-finding condition of A945 (no contrary finding between the absence and dispatch, inclusive) is a rule of the finding store and of the slot release (0059), not of `Decide`; not built here.
+- Do not touch: `verifier`; any limit.

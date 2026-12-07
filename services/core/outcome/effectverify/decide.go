@@ -26,10 +26,13 @@ type Finding struct {
 
 // Input is everything the decision reads. There is deliberately no receipt, acknowledgement or write response here (REQ-VER-006): the write's answer is never evidence.
 type Input struct {
-	Finding       Finding
-	ReadErr       error
-	Now           time.Time
-	SettleUntil   time.Time
+	Finding     Finding
+	ReadErr     error
+	Now         time.Time
+	SettleUntil time.Time
+	// InFlightUntil is the dispatch time plus the connector's in-flight horizon (`absence_conditions.in_flight_horizon_seconds` of its qualification record, or its describe answer), computed by the caller as
+	// SettleUntil is (A945, A1013; INV-37). An absence is proven only by a read strictly after it. Zero means the caller supplied none, and an absence is then no verdict (ErrNoInFlightHorizon).
+	InFlightUntil time.Time
 	WatchDeadline time.Time
 	// MaxAge is the pack's freshness limit for a read, from pack data and never a code default (AGENT-16). Zero declares no limit.
 	MaxAge time.Duration
@@ -38,6 +41,10 @@ type Input struct {
 // ErrNoSettleTime is returned when the input carries no settle time. Without it there is no way to know that the write could have settled, so nothing is decided, whatever the finding says (fail closed;
 // INV-04). The caller takes the settle time from the pack's settle window and the write's dispatch time and never defaults it.
 var ErrNoSettleTime = errors.New("effectverify: the input has no settle time, so there is no verdict")
+
+// ErrNoInFlightHorizon is returned when an ABSENT_AUTHORITATIVE answer comes with no in-flight horizon. Without it there is no way to know that the original write was no longer in flight when the absence was read,
+// so no absence is proven and nothing is decided (fail closed; A945, A1013; INV-37). The caller takes the horizon from the connector's qualification record and never defaults it.
+var ErrNoInFlightHorizon = errors.New("effectverify: an absence came with no in-flight horizon, so there is no verdict")
 
 // Decision is the verdict, its reason, and whether absence was proven. Only a proven absence can lead, with a new Trust decision, to a retry or to the release of a slot (INV-37); the
 // verdict alone never releases anything.
