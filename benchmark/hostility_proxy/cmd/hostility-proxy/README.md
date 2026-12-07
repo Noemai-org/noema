@@ -3,7 +3,7 @@
 Date: 2026-12-06 · Status: built; the proxy's `main` package
 
 ## What this is for
-The program that starts the hostility proxy. It has three modes: serve (data plane and control API), `-healthcheck` (exit 0 if the data listener accepts connections, for container health checks) and `init-credentials -file PATH ...` (create each credential file with a random value if it is missing; a Compose init step). It is not a Noema deployable and holds no decision, grant, Record or provider credential.
+The program that starts the hostility proxy. It has three modes: serve (data plane and control API), `-healthcheck` (exit 0 if the data listener accepts connections, for container health checks) and `init-credentials -file PATH ...` (create each credential file with a random value if it is missing; a Compose init step). It is not a Noema deployable and holds no decision, grant or Record credential. It holds no provider credential of Noema's; when the model route of BEN-39 is configured (`deploy/compose/bench-agent.yml`, A965) it holds the third-party agent's model key, from a file mount, on a listener bound to the agent network only. No provider is configured today.
 
 ## Tasks and requirements
 - ENV-09 – Hostility proxy – Done per tasks.csv (REQ-ENV-005).
