@@ -25,6 +25,7 @@
 
 ## Session summary
 - What changed (PR links): noema#1293. A947: the labels schema says the maximum label is the approval packet view's (80; next-step texts 300) and a test pins both numbers (and compares them with `approval-packet-view.v1` once that schema is on the branch); the risk-signal names and wording are marked INTERIM in the schema and in `packs/README.md` (the wording is not changed); tests `TheLengthsAreTheViews` and `TheRiskSignalWordingIsInterim`. Red head `00d98e65` failed where intended.
+- Codex's P2 on this pull request (a next-step text that reads as a code passed packcheck) was real: `check_packet_labels` now holds `next_step.on_approve` and `on_decline` to the same plain-language rule; red test `test_a_next_step_text_that_reads_as_a_code_fails` first (red head `0962e3bc`). The message names the member, never the text.
 - Manifest kind `packet_labels` with a pinned hash: NOT in this pull request, on purpose. The core's pack loader (`services/core/platform/packload/packload.go`) refuses an unknown manifest kind, so pinning the file means a change to existing non-test code of a package `go list -deps ./services/core/cmd/core` lists, which waits for G1 (A915, A938). It is a separate stacked pull request (A936) so this one is not held.
 - Why: the order of 6 Dec 2026 item 5 (A947).
 - Risks, and how they are contained: data and tests only; no consumer.
