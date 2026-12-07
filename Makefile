@@ -41,10 +41,10 @@ bench-smoke:
 	python3 -I benchmark/smoke.py
 	$(MAKE) bench-agent-netcheck
 
-# BEN-39 (A995): real containers show that the agent container reaches only the proxy, and that two wrong networks are reported. Fails when it cannot run. Standard library only.
+# BEN-39 (A995): real containers show that the agent container reaches only the proxy, and that two wrong networks are reported. Fails when it cannot run. In the benchmark venv: it uses the harness.
 .PHONY: bench-agent-netcheck
-bench-agent-netcheck:
-	PYTHONPATH=. python3 -m benchmark.third_party_agent.netcheck
+bench-agent-netcheck: bench-venv
+	$(BENCH_PY) -m benchmark.third_party_agent.netcheck
 
 contracts-validate:
 	python3 -m venv .venv-contracts
