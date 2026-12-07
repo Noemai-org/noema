@@ -240,6 +240,21 @@ class ProxyLogWiring(unittest.TestCase):
     def test_with_the_proxy_log_monetary_calls_is_no_longer_a_gap(self) -> None:
         self.assertNotIn("monetary_calls", self.reason("--proxy-url", "http://127.0.0.1:9"))
 
+    def test_the_manifest_validates_with_the_proxy_source_line_even_for_a_long_proxy_address(self) -> None:
+        """Regression (noema#1307): the A932 wording pushed counter_sources/monetary_calls past the run manifest's 300 characters. The line stays within it whatever the address, and keeps its label."""
+        import tempfile
+        from pathlib import Path
+
+        from benchmark.oracle_client.proxy_log import ProxyRouteLog
+        url = "http://" + "hostility-proxy-control." * 8 + "bench.invalid:8089"
+        self.assertNotIn("monetary_calls", self.reason("--proxy-url", url))
+        with tempfile.TemporaryDirectory() as tmp:
+            cred = Path(tmp) / "cred"
+            cred.write_text("bench-credential" + chr(10))
+            line = ProxyRouteLog(url, cred).describe()
+        self.assertLessEqual(len(line), 300)
+        self.assertIn("attempts, not effects", line)
+
 
 class PerServiceCredentials(unittest.TestCase):
     """G1 stack (bench-runner): mock-case, the stand-in and the hostility proxy each generate their own bench credential, so one `--bench-credential-file` cannot serve all three.
