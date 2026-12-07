@@ -29,3 +29,10 @@
 
 - A939: a failed cross-account probe is `NO_PAYLOAD_BINDING` (this replaces the `NO_DEDUP_WINDOW` mapping above). #1182 (dfe54486) merged in: it lists that value and `NO_AUTHORITATIVE_ABSENCE`, so both are now schema-checked.
 - Not done: no probe of a different payload under a used key on the same account (A925's own case).
+
+# Session 2026-12-07 · BEN-38 (the live self-test; V)
+
+- What changed: `benchmark/connector_kit/live.py` and `test_live.py`; the kit drives the running `mock_ledger` (A926, A937, A994). Stacked on noema#1207, with noema#1198 merged in.
+- Finding: on the live ledger a dispute hold does not stop a reversal, so the kit gives tier B (`UNFENCED_OTHER_WRITERS`). Not changed in the mock: whether a hold must block a reversal is a rule to be ruled.
+- Limit: the in-flight probe waits 0.5 s for the dispatch to reach the target; a read that came earlier would fail the probe, not pass it.
+- Next: read the benchmark job.

@@ -1,7 +1,6 @@
 """BEN-38 self-test against a running Vellum target (A926, A937, A994; INV-34, INV-37, INV-38): the kit drives the live `mock_ledger` through its own HTTP surfaces. The kit is shown both ways on a real
 target: what the build holds, and what it loses when the midway failure commits a part. Builds the mock and starts a throwaway PostgreSQL. SYNTHETIC."""
 import os
-import shutil
 import unittest
 from datetime import datetime, timezone
 
