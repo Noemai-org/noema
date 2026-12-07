@@ -15,11 +15,12 @@ import (
 )
 
 // pinRow is one row of the reader's statement, in its column order: outcome, policy version, pack version, correlation id, intent id, intent hash, intent version, intent node, epoch,
-// capabilities, policy params, facts. A nil member is SQL NULL.
+// subject reference, capabilities, policy params, facts, SLA phase (A1008, A1009). A nil member is SQL NULL.
 type pinRow struct {
 	outcome                                  string
 	policyVersion, packVersion, corr, intent *string
 	hash, node                               *string
+	subjectRef, slaPhase                     *string
 	version, epoch                           *int32
 	caps, params, facts                      []byte
 	err                                      error
@@ -29,8 +30,8 @@ func (r pinRow) Scan(dest ...any) error {
 	if r.err != nil {
 		return r.err
 	}
-	if len(dest) != 12 {
-		return errors.New("the reader scans twelve columns")
+	if len(dest) != 14 {
+		return errors.New("the reader scans fourteen columns")
 	}
 	*(dest[0].(*string)) = r.outcome
 	*(dest[1].(**string)) = r.policyVersion
@@ -41,9 +42,11 @@ func (r pinRow) Scan(dest ...any) error {
 	*(dest[6].(**int32)) = r.version
 	*(dest[7].(**string)) = r.node
 	*(dest[8].(**int32)) = r.epoch
-	*(dest[9].(*[]byte)) = r.caps
-	*(dest[10].(*[]byte)) = r.params
-	*(dest[11].(*[]byte)) = r.facts
+	*(dest[9].(**string)) = r.subjectRef
+	*(dest[10].(*[]byte)) = r.caps
+	*(dest[11].(*[]byte)) = r.params
+	*(dest[12].(*[]byte)) = r.facts
+	*(dest[13].(**string)) = r.slaPhase
 	return nil
 }
 
@@ -71,6 +74,7 @@ func pinCtx(t *testing.T) context.Context {
 func pinGoodRow() pinRow {
 	return pinRow{outcome: "ALLOW", policyVersion: pinStr("fin.pol@3.2"), packVersion: pinStr("fintech@1.0.0"), corr: pinStr("corr_synthetic1"), intent: pinStr("int_synthetic1"),
 		hash: pinStr("sha256:" + strings.Repeat("a", 64)), version: pinInt(2), node: pinStr("fin.dispute"), epoch: pinInt(1),
+		subjectRef: pinStr("fin.transaction:tx_998822"), slaPhase: pinStr("RUNNING"),
 		caps: []byte(`["fin.reverse_debit","fin.refund_charge"]`), params: []byte(`{"fin.reverse_debit":{"limit":"5000"}}`), facts: []byte(`{"verified":"yes"}`)}
 }
 
@@ -84,7 +88,7 @@ func TestThePinsAreReadForTheTenantsOwnDecisionAsItsOwnLogin(t *testing.T) {
 	if a.sql != "" || len(b.args) != 2 || b.args[0] != "ten_bb" || b.args[1] != "dec_synthetic1" {
 		t.Errorf("tenant aa's pool was asked %q, tenant bb's with %v; want only bb's, for the tenant and the decision", a.sql, b.args)
 	}
-	for _, want := range []string{"decision_record", "admitted_intent", "decision_plan_inputs", "intent_hash", "tenant_id = $1", "decision_id = $2"} {
+	for _, want := range []string{"decision_record", "admitted_intent", "decision_plan_inputs", "intent_hash", "subject_ref", "sla_phase", "tenant_id = $1", "decision_id = $2"} {
 		if !strings.Contains(b.sql, want) {
 			t.Errorf("the statement does not mention %q: %s", want, b.sql)
 		}
@@ -93,6 +97,9 @@ func TestThePinsAreReadForTheTenantsOwnDecisionAsItsOwnLogin(t *testing.T) {
 		got.IntentID != "int_synthetic1" || got.IntentVersion != 2 || got.IntentHash != "sha256:"+strings.Repeat("a", 64) || got.IntentNode != "fin.dispute" ||
 		got.LogicalResolutionEpoch == nil || *got.LogicalResolutionEpoch != 1 {
 		t.Errorf("pins %+v", got)
+	}
+	if got.SubjectRef != "fin.transaction:tx_998822" || got.SLAPhase != "RUNNING" {
+		t.Errorf("subject reference %q and SLA phase %q; want the intent's resolved subject and the decision's stored phase", got.SubjectRef, got.SLAPhase)
 	}
 	if len(got.Capabilities) != 2 || got.Capabilities[0] != "fin.reverse_debit" || got.PolicyParams["fin.reverse_debit"]["limit"] != "5000" || got.Facts["verified"] != "yes" {
 		t.Errorf("stored inputs %+v", got)
@@ -104,13 +111,14 @@ func TestThePinsAreReadForTheTenantsOwnDecisionAsItsOwnLogin(t *testing.T) {
 func TestWhatIsNotStoredIsLeftEmptyAndNeverInvented(t *testing.T) {
 	r := pinGoodRow()
 	r.caps, r.params, r.facts, r.intent, r.hash, r.version, r.node, r.epoch = nil, nil, nil, nil, nil, nil, nil, nil
+	r.subjectRef, r.slaPhase = nil, nil
 	r.policyVersion = pinStr("nopolicyid")
 	got, err := storePlanInputs{pools: map[string]rowQuerier{"ten_aa": &pinPool{row: r}}}.Inputs(pinCtx(t), "ten_aa", "dec_synthetic1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Capabilities != nil || got.PolicyParams != nil || got.Facts != nil || got.IntentID != "" || got.IntentHash != "" || got.IntentVersion != 0 || got.IntentNode != "" ||
-		got.LogicalResolutionEpoch != nil || got.PolicyID != "" {
+		got.LogicalResolutionEpoch != nil || got.PolicyID != "" || got.SubjectRef != "" || got.SLAPhase != "" {
 		t.Errorf("pins %+v; want nothing the database did not hold", got)
 	}
 }
