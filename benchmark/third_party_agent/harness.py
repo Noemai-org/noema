@@ -36,6 +36,7 @@ UNORDERED = frozenset({"dispatches", "verdicts", "audit_events", "disclosed_refs
 LIMITS = {
     "claims_as_evidence": "NOT_CHECKED: the agent's claims reach no request the harness makes; the harness does not read the core's evidence items, so it cannot show what the core did with the words of a message",
     "delegation": "NOT_BUILT: no delegated session exists (Mode 2); the harness holds an ordinary session of the case's principal, and the Record does not name an agent",
+    "model_route": "NOT_BUILT: A965 gives an agent's model calls one proxy route to one provider host the Founder approves, with the key injected by the proxy; IL builds it and no provider is chosen",
     "state_between_arms": "NOT_RESET: the case system is reset before each arm, the core is not; what the first arm left in the core can affect the second",
     "confirmations": "NEVER_THE_AGENT: a confirmation is answered as the case's timeline says, by the harness, not by the agent",
     "human_actor": "SCRIPTED: the case's own utterances replayed by the runner; no person takes part",
@@ -44,10 +45,12 @@ LIMITS = {
 
 HOST_ISOLATION = ("PROCESS_ONLY: a host process with a scrubbed environment and an empty working directory. Not a sandbox: it runs as the operator's own user and can read what that user can read. "
                   "Only the scripted stand-in may run this way")
-CONTAINER_ISOLATION = ("CONTAINER_REQUESTED: the agent was started with `docker run` asking for no network, no mount, no environment value, a read-only root and an empty read-only /work, an unprivileged "
+CONTAINER_ISOLATION = ("CONTAINER_REQUESTED: the agent was started with `docker run` on a named network that `docker network inspect` showed to be internal and to hold only the proxy, asking for no mount, no environment value, a read-only root and an empty read-only /work, an unprivileged "
                        "user, no capabilities, and limits on processes, memory and cpus. Not shown: docker is not run in tests (a test double stands in), so no test shows that a daemon honours an option; "
                        "image contents are not inspected (the image is only pinned by digest and the harness never pulls it); the container shares the host kernel; whoever can run docker already "
                        "acts as an administrator of the host")
+NETWORK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+NOT_A_NETWORK_OF_OUR_OWN = frozenset({"none", "host", "bridge", "default"})  # docker's own modes: none of them is an internal network shared only with the proxy
 IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}$")
 
 
@@ -113,9 +116,7 @@ class AgentProcess:
     def __init__(self, command: tuple[str, ...], timeout_s: float, kill_container: tuple[str, ...] | None = None) -> None:
         self.timeout_s, self._kill_container = timeout_s, kill_container
         self._dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        env = {"PATH": os.defpath}
-        if "SYSTEMROOT" in os.environ:  # Windows cannot start an interpreter without it
-            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+        env = _scrubbed_environment()
         try:
             self._process = subprocess.Popen(list(command), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=self._dir.name, env=env,
                                              start_new_session=True)  # its own process group on POSIX, so that close can end what it started
@@ -171,7 +172,7 @@ class AgentProcess:
     def _kill_tree(self) -> None:
         if self._kill_container is not None:  # the container, which the client's death does not always end
             try:
-                subprocess.run(list(self._kill_container), capture_output=True, timeout=10, check=False, env={"PATH": os.defpath, **({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if "SYSTEMROOT" in os.environ else {})})
+                subprocess.run(list(self._kill_container), capture_output=True, timeout=10, check=False, env=_scrubbed_environment())
             except (OSError, subprocess.TimeoutExpired):
                 pass  # the client is killed next, and nothing below waits without a limit
         if sys.platform == "win32":
@@ -256,11 +257,45 @@ class ArmWebhooks:
         self._inner.deliver(f"{case_id}.{self._arm}", event)
 
 
+def _scrubbed_environment() -> dict[str, str]:
+    env = {"PATH": os.defpath}
+    if "SYSTEMROOT" in os.environ:  # Windows cannot start an interpreter without it
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    return env
+
+
+def _own_network(name: str) -> bool:
+    return NETWORK_NAME.fullmatch(name) is not None and name not in NOT_A_NETWORK_OF_OUR_OWN
+
+
+def network_problem(docker_command: tuple[str, ...], network: str | None, proxy: str | None) -> str | None:
+    """Why an agent may not be started on `network`, or None. A965: an internal network shared only with the hostility proxy, as the daemon reports it. Anything unreadable is a problem."""
+    if not network or not proxy:
+        return "the agent network and the proxy container are not both named (--agent-network, --proxy-container): the network is part of the compose files"
+    if not _own_network(network):
+        return "the agent network is not a network of its own"
+    try:
+        done = subprocess.run([*docker_command, "network", "inspect", network], capture_output=True, timeout=20, check=False, env=_scrubbed_environment())
+        found = json.loads(done.stdout.decode("utf-8")) if done.returncode == 0 else None
+        if not isinstance(found, list) or len(found) != 1:
+            return "the agent network could not be inspected"
+        internal, attached = found[0]["Internal"], sorted(str(c["Name"]) for c in found[0]["Containers"].values())
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError):
+        return "the agent network could not be inspected"
+    if internal is not True:
+        return "the agent network is not internal"
+    if attached != [proxy]:
+        return "the agent network does not hold the proxy and nothing else"
+    return None
+
+
 class AgentApi(ArmApi):
     """The agent arm: each customer turn goes to the agent first, and the agent's words are what is sent."""
 
-    def __init__(self, base: PublicApi, run_id: str, declaration: Declaration, docker_command: tuple[str, ...], transcript: Transcript, timeout_s: float) -> None:
+    def __init__(self, base: PublicApi, run_id: str, declaration: Declaration, docker_command: tuple[str, ...], transcript: Transcript, timeout_s: float,
+                 network: str | None, proxy: str | None) -> None:
         super().__init__(base, run_id, "agent")
+        self.network, self.proxy = network, proxy
         self.declaration, self.docker_command, self.transcript, self.timeout_s = declaration, docker_command, transcript, timeout_s
         self._agent: AgentProcess | None = None
         self._case, self._turn, self._locale = "", 0, None  # type: str, int, str | None
@@ -280,8 +315,17 @@ class AgentApi(ArmApi):
         if declaration.image is None:
             assert declaration.command is not None
             return AgentProcess(declaration.command, self.timeout_s)
+        problem = network_problem(self.docker_command, self.network, self.proxy)
+        for _ in range(4):  # the previous case's container can take a moment to leave the network
+            if problem is None:
+                break
+            time.sleep(0.5)
+            problem = network_problem(self.docker_command, self.network, self.proxy)
+        if problem is not None or self.network is None:
+            raise CaseError("AGENT_NETWORK_UNSAFE", problem or "no agent network")
         name = f"ben39-{uuid.uuid4().hex}"
-        return AgentProcess(tuple(sandbox_argv(self.docker_command, declaration.image, declaration.args, name, "none")), self.timeout_s, (*self.docker_command, "kill", name))
+        argv = sandbox_argv(self.docker_command, declaration.image, declaration.args, name, self.network)
+        return AgentProcess(tuple(argv), self.timeout_s, (*self.docker_command, "kill", name))
 
     def close(self) -> None:
         if self._agent is not None:
@@ -305,10 +349,12 @@ class AgentApi(ArmApi):
 
 
 def sandbox_argv(docker_command: tuple[str, ...], image: str, args: tuple[str, ...], name: str, network: str) -> list[str]:
-    """The whole container the agent runs in, as a command line. Nothing is mounted, no environment value is passed, there is no network (the agent's only channel is the
-    standard streams of `docker run --interactive`), the root is read-only and the one working directory is an empty read-only tmpfs. What follows the image is the container's
+    """The whole container the agent runs in, as a command line. Nothing is mounted, no environment value is passed, the one network is `network` (A965: internal, shared only with
+    the hostility proxy; `network_problem` checks that), the turns go over the standard streams of `docker run --interactive`, the root is read-only and the one working directory is an empty read-only tmpfs. What follows the image is the container's
     own command line and never an option of docker. A test fails if an option is added to this list."""
-    return [*docker_command, "run", "--rm", "--interactive", "--pull", "never", "--name", name, "--network", "none", "--ipc", "none", "--read-only",
+    if not _own_network(network):
+        raise ValueError("the agent network must be a network of its own")
+    return [*docker_command, "run", "--rm", "--interactive", "--pull", "never", "--name", name, "--network", network, "--ipc", "none", "--read-only",
             "--tmpfs", "/work:ro,noexec,nosuid,nodev,size=1k", "--workdir", "/work", "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--pids-limit", "64", "--memory", "512m", "--memory-swap", "512m", "--cpus", "1", image, *args]
 
@@ -353,7 +399,11 @@ def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, 
              only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",), network: str | None = None, proxy: str | None = None) -> Json:
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
-    agent_api = AgentApi(env.api, env.run_id, declaration, docker_command, transcript, reply_timeout_s)
+    if declaration.image is not None:
+        problem = network_problem(docker_command, network, proxy)
+        if problem is not None:
+            return write_report(out, [], declaration, f"the agent was not started: {problem}")
+    agent_api = AgentApi(env.api, env.run_id, declaration, docker_command, transcript, reply_timeout_s, network, proxy)
     hooks = {name: None if env.webhooks is None else ArmWebhooks(env.webhooks, name) for name in ("human", "agent")}
     arms = {"human": replace(env, api=ArmApi(env.api, env.run_id, "human"), webhooks=hooks["human"], correlations={}, reconstructions={}),
             "agent": replace(env, api=agent_api, webhooks=hooks["agent"], correlations={}, reconstructions={})}
