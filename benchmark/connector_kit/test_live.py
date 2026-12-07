@@ -1,0 +1,52 @@
+"""BEN-38 self-test against a running Vellum target (A926, A937, A994; INV-34, INV-37, INV-38): the kit drives the live `mock_ledger` through its own HTTP surfaces. The kit is shown both ways on a real
+target: what the build holds, and what it loses when the midway failure commits a part. Builds the mock and starts a throwaway PostgreSQL. SYNTHETIC."""
+import os
+import shutil
+import unittest
+from datetime import datetime, timezone
+
+from benchmark.connector_kit.kit import qualify
+from benchmark.connector_kit.live import LedgerProcess, missing_tools
+from benchmark.contracts import Contracts
+
+NOW = datetime(2026, 12, 7, 12, 0, 0, tzinfo=timezone.utc)
+COMMAND = "fin.cap.reverse_failed_debit"
+
+
+def run(ledger: LedgerProcess, midway: str) -> dict[str, object]:
+    return qualify(ledger.target(midway), connector_id="vellum_ledger", command=COMMAND, retry_horizon_seconds=3600, valid_days=30, now=NOW)
+
+
+class LiveLedger(unittest.TestCase):
+    ledger: LedgerProcess
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        missing = missing_tools()
+        if missing and not os.environ.get("GITHUB_ACTIONS"):
+            raise unittest.SkipTest(f"not run: no {', '.join(missing)} here")
+        if missing:
+            raise RuntimeError(f"the live self-test must run in CI; missing: {', '.join(missing)}")
+        cls.ledger = LedgerProcess()
+        cls.addClassCleanup(cls.ledger.stop)
+        cls.ledger.start()
+
+    def test_the_reference_ledger_holds_everything_but_a_fence_on_a_held_record(self) -> None:
+        """A dispute hold on `mock_ledger` does not stop a reversal, so the kit reports the fence as missing: tier B."""
+        result = run(self.ledger, "crash_midway")
+        observations, body = result["observations"], result["record"]
+        assert isinstance(observations, dict) and isinstance(body, dict)
+        self.assertEqual({"fenced_writers": "broken"}, {k: v for k, v in observations.items() if v != "held"})
+        self.assertEqual(("B", ["UNFENCED_OTHER_WRITERS"]), (body["tier"], body["missing_guarantees"]))
+        signed = {**body, "sig": {"key_id": "test-key", "algorithm": "HMAC-SHA256", "value": "0" * 64}}
+        self.assertEqual([], [e for e in Contracts().errors("connector-qualification-record.v1", signed) if not e.startswith("sig")])
+
+    def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
+        body = run(self.ledger, "apply_partial")["record"]
+        assert isinstance(body, dict)
+        self.assertIn("NO_ATOMIC_APPLY", body["missing_guarantees"])
+        self.assertEqual("C", body["tier"])
+
+
+if __name__ == "__main__":
+    unittest.main()
