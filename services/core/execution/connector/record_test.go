@@ -78,4 +78,10 @@ func TestAValidRecordForAnotherConnectorOrCommandIsRefused(t *testing.T) { // A9
 	if _, err := connector.FromRecord(r, "", ""); err == nil {
 		t.Error("an empty wanted connector and command was accepted")
 	}
+	if _, err := connector.FromRecord(r, "x.conn", ""); err == nil {
+		t.Error("an empty wanted command was accepted")
+	}
+	if _, err := connector.FromRecord(r, "", "x.cmd"); err == nil {
+		t.Error("an empty wanted connector was accepted")
+	}
 }
