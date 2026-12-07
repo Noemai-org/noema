@@ -30,6 +30,7 @@ type Descriptor struct {
 	ConnectorRef string
 	Operation    string
 	Params       []string
+	ParamMap     map[string]string
 	Reads        []Read
 }
 

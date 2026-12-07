@@ -11,11 +11,11 @@ import (
 // EXE-16 (N4; REQ-EXE-011; INV-14, INV-17, INV-03; SYNTHETIC): binding and revalidation come from the pack's descriptors. The identifiers below are made up for the test; the package knows none.
 
 var descs = []binding.Descriptor{
-	{CapabilityID: "x.cap.alpha", Operation: "op_alpha", Params: []string{"p1", "p2"}, Reads: []binding.Read{
+	{CapabilityID: "x.cap.alpha", Operation: "op_alpha", ParamMap: map[string]string{"p1": "q1", "p2": "q2"}, Reads: []binding.Read{
 		{Fact: "state", Comparison: binding.InSet},
 		{Fact: "version", Comparison: binding.EqualsGrant},
 	}},
-	{CapabilityID: "x.cap.beta", Operation: "op_beta", Params: nil},
+	{CapabilityID: "x.cap.beta", Operation: "op_beta", ParamMap: nil},
 }
 
 func table(t *testing.T) *binding.Table {
@@ -27,9 +27,9 @@ func table(t *testing.T) *binding.Table {
 	return tb
 }
 
-func TestACapabilityResolvesToItsDeclaredOperationWithItsParametersUnchanged(t *testing.T) { // REQ-EXE-011
+func TestACapabilityResolvesToItsDeclaredOperationWithItsParametersUnderTheirTargetNames(t *testing.T) { // REQ-EXE-011, A999: the param_map target names are what the connector receives
 	op, err := table(t).Resolve("x.cap.alpha", map[string]any{"p1": "a", "p2": int64(2)})
-	if err != nil || op.Name != "op_alpha" || !reflect.DeepEqual(op.Params, map[string]any{"p1": "a", "p2": int64(2)}) {
+	if err != nil || op.Name != "op_alpha" || !reflect.DeepEqual(op.Params, map[string]any{"q1": "a", "q2": int64(2)}) {
 		t.Fatalf("%+v %v", op, err)
 	}
 }

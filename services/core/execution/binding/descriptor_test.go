@@ -20,7 +20,7 @@ func TestADescriptorIsReadFromTheV3AdapterBinding(t *testing.T) {
 		contracts.CapabilityDescriptorV3RevalidationReadsItem{Name: "state", Comparison: contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonINSET},
 		contracts.CapabilityDescriptorV3RevalidationReadsItem{Name: "version", Comparison: contracts.CapabilityDescriptorV3RevalidationReadsItemComparisonEQUALSGRANT},
 	))
-	want := binding.Descriptor{CapabilityID: "x.cap.alpha", ConnectorRef: "x.conn", Operation: "op_alpha", Params: []string{"p1", "p2"},
+	want := binding.Descriptor{CapabilityID: "x.cap.alpha", ConnectorRef: "x.conn", Operation: "op_alpha", ParamMap: map[string]string{"p1": "q1", "p2": "q2"},
 		Reads: []binding.Read{{Fact: "state", Comparison: binding.InSet}, {Fact: "version", Comparison: binding.EqualsGrant}}}
 	if err != nil || !reflect.DeepEqual(d, want) {
 		t.Fatalf("%+v %v", d, err)
