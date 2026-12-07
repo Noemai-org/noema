@@ -30,13 +30,13 @@ class LiveLedger(unittest.TestCase):
         cls.addClassCleanup(cls.ledger.stop)
         cls.ledger.start()
 
-    def test_the_reference_ledger_gets_what_was_measured_and_no_more(self) -> None:
-        """A996: its clock cannot be advanced, so retention and absence are not measured. A dispute hold there does not stop a reversal."""
+    def test_every_probe_holds_on_the_reference_ledger(self) -> None:
+        """A996, A1017: retention and absence are measured on the target's advanced clock, and a dispute hold refuses the connector."""
         result = run(self.ledger, "crash_midway")
         observations, body = result["observations"], result["record"]
         assert isinstance(observations, dict) and isinstance(body, dict)
-        self.assertEqual({"dedup_retention": "unsupported", "fenced_writers": "broken", "authoritative_absence": "unsupported"}, {k: v for k, v in observations.items() if v != "held"})
-        self.assertEqual(("C", ["DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "UNFENCED_OTHER_WRITERS", "NO_AUTHORITATIVE_ABSENCE"]), (body["tier"], body["missing_guarantees"]))
+        self.assertEqual({}, {k: v for k, v in observations.items() if v != "held"})
+        self.assertEqual(("A", [], 3601), (body["tier"], body["missing_guarantees"], body["absence_conditions"]["dedup_window_seconds"]))
         signed = {**body, "sig": {"key_id": "test-key", "algorithm": "HMAC-SHA256", "value": "0" * 64}}
         self.assertEqual([], [e for e in Contracts().errors("connector-qualification-record.v1", signed) if not e.startswith("sig")])
 
