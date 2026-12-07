@@ -1,27 +1,80 @@
 # benchmark
 
-Owner task: ENV-09 (hostility proxy and benchmark harness). Status: empty, not built.
+Date: 2026-12-06 · Status: built generated layer (generator, runner, scorer, suites and tools); live results and the held-out layer are not in this repository
 
-This folder will hold the benchmark services that run on `bench_net` only (PERD §65.1). It never mounts anything from `benchmark-heldout` (INV-22, REQ-AGT-004). Held-out material is unreachable from this repository.
+## What this is for
+The benchmark measures Noema, and later competing arms, on fully specified cases with a hidden answer key (the oracle). This folder is the public, "generated" layer: a seeded case generator, a runner that drives the public API, a scorer, named suites, hostile test services (a proxy and an evil model provider), and the tools that check publication rules and model qualification. The held-out set lives in a separate private repository and is unreachable from here (INV-22, REQ-AGT-004). It runs on the bench network only (PERD §65.1). Engineers and the founders (as benchmark owners) rely on it.
 
-## Session C's folders (T4 of DEC-2026-10-20)
+## Tasks and requirements
+- BEN-01 (case schema), BEN-02, BEN-03 (runner), BEN-04 (fixtures), BEN-06 to BEN-10, BEN-13 to BEN-15, BEN-30, BEN-31 – Done per tasks.csv. BEN-05, BEN-12, BEN-16, BEN-18, BEN-20, BEN-21, BEN-23, BEN-29, TST-02 – In progress. BEN-11, BEN-19, BEN-22, BEN-24 to BEN-28 – Backlog, blocked = true. BEN-33, BEN-35 to BEN-39 – Unassessed (all per tasks.csv).
+- ENV-09 – Hostility proxy – Done; SEC-06 – Evil provider – In progress, blocked = true; UND-13 – Model-drift canary – In progress, blocked = true (per tasks.csv).
+- REQ-BEN-001 to REQ-BEN-010, REQ-ENV-002, REQ-ENV-004 to REQ-ENV-006, REQ-TST-004, REQ-TST-005, REQ-NFR-001; SoT §38 (benchmark), §38.3 (gates), §38.5 (comparison fairness); PERD §48 to §50; INV-21, INV-22.
 
-Generated layer only. `make bench-test` runs every test and `mypy --strict`; `make bench` is the generated layer end to end (exit 3 is "not run: no access"); `make bench-live` runs the oracle client and every translated fault plan against a real mock-case and PostgreSQL. The hostility proxy and the partner listener belong to session B.
+## What is done
+Each child folder has its own README. Folders:
 
-| Folder | What | Task |
+| Folder | What | Link |
 |---|---|---|
-| `generator/` | `noema-casegen`: the seeded case generator, mutations and the coverage report | BEN-10 |
-| `scoring/` | The tiered scorecard and report, a pure function of recorded results | BEN-12 |
-| `oracle_client/` | The runner's one reader of ground truth (mock-case's truth endpoint, bench credential) | BEN-03 |
-| `runner/` | Drives a suite through the public API, applies fault plans, writes results and a run manifest | BEN-03 |
-| `suites/` | One command per named suite (`us`, `chaos`, `evil`, `full`): select, run, score, record the run ID (`make bench-us` and the others) | BEN-29 |
-| `publication/` | The public benchmark format and publication rules, with a check that every external number traces to a run (BEN-31) | BEN-31 |
-| `fixtures/` | The fixture-loader client and the data contract of the Noema-side stand-in for the Tushe-held US-01 and US-06 data (G1 option B; evidence labelled stand-in) | BEN-05 |
-| `replay/` | The replay diff: two runs, same cases, are the Trust decisions and verdicts identical (compares two recorded runs; runs nothing) | BEN-05 |
-| `impact/` | The Operations Model for the IMPACT layer: every parameter ASSUMED until the Founder supplies a sourced value, ranges, the M0 manual baseline (suite definition v1) | BEN-16 |
-| `hallucination/` | The corpus of 200 seeded bad explanations and 50 good controls for the claim validator (B5) | BEN-14 |
-| `qualification/` | Model and speech version qualification records, made from a scorecard with pass^k, and the lookup that refuses an unqualified ID (the model service's configuration check is C2's) | UND-13 |
-| `nightly/` | Files one regression issue per failing case, de-duplicated by case ID | TST-02 |
-| `bakeoff/` | The decision-model bake-off: case set, metrics, runner, comparison | BEN-21 |
-| `evil_provider/` | The adversarial provider, in the bench profile only | SEC-06 |
-| `arms/` | The comparison-arm folders (no arm is built here) | BEN-20 |
+| generator | `noema-casegen`: seeded cases, oracles, fixtures, fault plans, manifest | [README](generator/README.md) |
+| runner | Drives a suite through the public API and writes results | [README](runner/README.md) |
+| oracle_client | The one reader of ground truth | [README](oracle_client/README.md) |
+| scoring | Tiered scorecard, diagnostics, report | [README](scoring/README.md) |
+| suites | One command per named suite, G1 pair, smoke | [README](suites/README.md) |
+| replay | Replay diff of two runs | [README](replay/README.md) |
+| fixtures | Loader and data contract for the stand-in data | [README](fixtures/README.md) |
+| journeys | The J1 to J8 manifest for the front end | [README](journeys/README.md) |
+| hallucination | 250-item corpus for the claim validator | [README](hallucination/README.md) |
+| impact | The modelled Operations Model (all parameters assumed) | [README](impact/README.md) |
+| publication | Publication rules and checker | [README](publication/README.md) |
+| qualification | Model qualification records and lookup | [README](qualification/README.md) |
+| nightly | Files an issue per failing case | [README](nightly/README.md) |
+| bakeoff | Decision-model bake-off and live-run tooling | [README](bakeoff/README.md) |
+| decisions | Frozen measurement records | [README](decisions/README.md) |
+| compile_acceptance | Live compile run, recordings, labelled probe | [README](compile_acceptance/README.md) |
+| model_cost | Bench-only cost files for the model service | [README](model_cost/README.md) |
+| provider_modes | One harness config per evil-provider mode | [README](provider_modes/README.md) |
+| evil_provider | Hostile model provider (bench only) | [README](evil_provider/README.md) |
+| hostility_proxy | Fault-injecting Go proxy | [README](hostility_proxy/README.md) |
+| environment | Decoy credentials and honeypot tools | [README](environment/README.md) |
+| x5 | Dry-run harness for the accidental-trigger check | [README](x5/README.md) |
+| isolation | Runtime-cannot-reach-oracle check | [README](isolation/README.md) |
+| policies | Bench-only policy documents | [README](policies/README.md) |
+| arms | Comparison arms (placeholders) | [README](arms/README.md) |
+| cases, fault_plans, reports, partner_listener | Empty placeholders | [cases](cases/README.md), [fault_plans](fault_plans/README.md), [reports](reports/README.md), [partner_listener](partner_listener/README.md) |
+
+Top-level files: `contracts.py` (strict validation against `/contracts` and canonical hashing), `smoke.py` (the zero-case determinism check, PLT-04), `testing.py` (shared test support), `environment-capabilities-v1.md` (the request list for the shared environment), `pyproject.toml` with `requirements.lock` and `requirements-dev.lock` (hash-pinned).
+
+Data-only folders, with no README of their own: `g2/` holds `g2-families.v1.json` (generated by `benchmark/generator/g2_families.py`, names the generated cases for the fifteen G2 stories; no expectation or oracle); `bakeoff/evidence/` holds one cancelled live run's files; `compile_acceptance/boundary-a604/fixture/` holds scripted recordings; `hostility_proxy/config/` and `config/fixtures/` hold route tables and one impossible-state fixture. Generated output goes to `benchmark/out/` (git-ignored; not committed).
+
+## What is not done
+- No live result is recorded in this repository for Noema or any arm. Arms A, B, D and A0 are not built (no comparison arm before G3).
+- The held-out set, its custody and the release run are outside this repository (BEN-11, BEN-19, BEN-26, BEN-28 are Backlog per tasks.csv).
+- The IMPACT computation, the operating-point decision and the publication of any number are not done.
+
+## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
+- Never reads or infers the held-out set or oracle (INV-22, REQ-AGT-004); every command refuses an argument naming it. Synthetic data only (AGENT-25).
+- No threshold, TTL or provider default is set here (AGENT-16). A new dependency needs an [OPEN] entry (AGENT-14).
+- `/benchmark/` and `/benchmark/qualification/records/` are protected paths in `.github/CODEOWNERS`; `.github/` and `tools/ci/` are Tier 1 paths.
+- Contract changes follow AGENT-15.
+
+## What it needs
+A running core, fixture loader and oracle counters for live runs; the founders as benchmark owners (held-out set, floors, publication); Tushe's frozen interface for the rerun of the first gate.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| contracts | Case, oracle, result, scorecard and fault-plan schemas | [contracts](../contracts) |
+| services/model | Model service it drives and qualifies | [README](../services/model/README.md) |
+| synthetic | Mock-case, stand-in, tool facade it runs against | [synthetic](../synthetic) |
+| packs | Pack data the scorer and generator read | [packs](../packs) |
+| deploy/compose | Bench stack, tokens, reset | [deploy/compose](../deploy/compose/README.md) |
+| Benchmark CI | Unit, property, CLI tests, mypy, reproducibility | [benchmark.yml](../.github/workflows/benchmark.yml) |
+| Other workflows | Live, nightly, suites, G1 stack, proxy | [bench-suites.yml](../.github/workflows/bench-suites.yml), [bench-nightly.yml](../.github/workflows/bench-nightly.yml), [bench-g1-stack.yml](../.github/workflows/bench-g1-stack.yml), [hostility-proxy.yml](../.github/workflows/hostility-proxy.yml) |
+
+## How to run its tests
+From the Makefile: `make bench-test` (every unit and property test and `mypy --strict`), `make bench-reproduce` (generate twice and compare), `make env-proxy-test` (the proxy, Go), `make bench-live` (the oracle client against a real mock-case; needs Go and PostgreSQL), `make bench` (the generated layer end to end; exit 3 is "not run: no access"), `make bench-smoke` (zero-case determinism).
+
+## Sources and gaps
+Read: the old README (its "empty, not built" status was stale and is replaced), the Makefile benchmark targets, `.github/CODEOWNERS`, each child README, tasks.csv. Not recorded: the current case count of the generated suite (the generator README says 327 at version 1.4.0; not re-run); which benchmark workflows have run successfully.

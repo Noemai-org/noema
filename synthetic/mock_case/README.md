@@ -1,12 +1,85 @@
 # synthetic/mock_case
 
+Date: 2026-12-06 · Status: built Go service (`mock-case`), CI-tested against a real PostgreSQL; ENV-08 and ENV-17 Done per tasks.csv
+
+## What this is for
+
+mock-case is the fake case system of the POC test environment. Tushe has no case domain, so the core's case adapter reads and writes cases here instead (DEC-2026-10-12 D1). It has two doors: a case API for the core (runtime credential) and a truth and control API for the benchmark runner (bench credential, on the bench-only network). Everything it returns and every clock it keeps is labelled SYNTHETIC.
+
+## Tasks and requirements
+
+- ENV-08 – Build mock-case per REQ-ENV-008, with its fault hooks and truth endpoint, plus the core's case adapter – Done (tasks.csv says Done, blocked false)
+- ENV-17 – mock-case atomic conditional complaint create, unique on case and epoch (A185) – Done
+- ENV-14 – G0-N (the AT-14 record `synthetic/at_runs/AT-14.json` and the TEN-03, TEN-04 results) – In progress, blocked true
+- ENV-05 – Remaining adapters (the webhook sender, A682) – In progress, blocked true
+- EXE-09 – EXE-05 complaint follow-up: restore the `log_complaint_reference` mapping with the condition – In progress, blocked true (the conditional complaint create is its target side)
+- PERD REQs: REQ-ENV-008, REQ-ENV-004, REQ-ENV-002, REQ-ENV-006, REQ-TST-003, REQ-TST-004; SoT: AGENT-25, AGENT-09, INV-12; decisions: DEC-2026-10-12 D1, DEC-2026-10-16 E5, DEC-2026-10-20 D7; rulings A185, A682, R4 (tenant credentials)
+
+## What is done
+
+- The case API, the truth and control API, the FaultPlan engine, the simulated clock, the linearizability checker and the per-tenant credential scope are built (packages under `internal/`; see each README).
+- Four forward-only migrations (`internal/store/migrations/0001` to `0004`): base schema, intent and epoch with ROUTED, create-if-absent, conditional complaint.
+- Recorded AT-14 run (`../at_runs/AT-14.json`) with a drift guard in `internal/api/at14_test.go`.
+- Webhook delivery to the relay (`internal/webhook`, `internal/api/webhookapi.go`).
+- `Dockerfile`, Compose service `deploy/compose/services/mock-case.yml`, CI workflow `mock-case.yml`, `make env-mock-case-test` and `env-mock-case-build`.
+
+## What is not done
+
+- Prohibited operations (close, resolve, downgrade priority, change an SLA or clock, edit or delete evidence, money) are absent by design and stay absent.
+- No snapshot or restore (PERD §34.4).
+- How Tushe's own create behaves is an open item for the founders; the create-if-absent guarantee holds for mock-case only.
+- Epoch cannot advance against mock-case, because nothing closes a case; a benchmark that needs epoch 1 creates the case with `epoch: 1`.
+- Not in the `dev` Compose profile (see reference detail).
+
+## Blockers and constraints
+
+- INV-14 and AGENT-04 apply to core code, not here; the pack-shape test `packs/tests/test_mock_case_shape.py` pins the fields mock-case must supply.
+- mock-case imports nothing from `services/` and holds no decision, grant, Record or provider credential (README, REQ-ENV-008).
+- The two tokens must differ, are read from files, and the bench listener binds one bench-only address or the service does not start (REQ-ENV-002; matrix step 6).
+- Migrations are forward-only and never edited after merge (AGENTS.md section 7); new schema means a new numbered file.
+- A fault never marks the response; faults are visible only on the bench side.
+
+## What it needs
+
+- A PostgreSQL server for tests (`MOCK_CASE_TEST_DATABASE_URL`, or server binaries for `scripts/test.sh` to start).
+- FaultPlans from `contracts/schemas/fault-plan.v1.json`, owned by the benchmark owner.
+- Founders' decision on Tushe's create semantics (not mock-case's).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| synthetic/ index | parent index | [synthetic](..) |
+| internal/api | HTTP handlers for both listeners | [synthetic/mock_case/internal/api](internal/api) |
+| internal/store | PostgreSQL layer and migrations | [synthetic/mock_case/internal/store](internal/store) |
+| internal/faultplan | FaultPlan loader and engine | [synthetic/mock_case/internal/faultplan](internal/faultplan) |
+| scripts/ | test runner script | [synthetic/mock_case/scripts](scripts) |
+| services/core/adapters/synthetic_tushe | the core's case client (caller) | [services/core/adapters/synthetic_tushe](../../services/core/adapters/synthetic_tushe) |
+| contracts fault-plan schema | plan format it loads | [contracts/schemas/fault-plan.v1.json](../../contracts/schemas/fault-plan.v1.json) |
+| packs/tests/test_mock_case_shape.py | pins the pack's reading of the case shape | [packs/tests/test_mock_case_shape.py](../../packs/tests/test_mock_case_shape.py) |
+| synthetic/at_runs | AT-14 recorded run | [synthetic/at_runs](../at_runs) |
+| deploy/compose/services/mock-case.yml | Compose service | [deploy/compose/services/mock-case.yml](../../deploy/compose/services/mock-case.yml) |
+| netcheck | matrix step 6 proves the two-listener separation | [deploy/compose/netcheck](../../deploy/compose/netcheck) |
+| mock-case workflow | CI | [.github/workflows/mock-case.yml](../../.github/workflows/mock-case.yml) |
+
+## How to run its tests
+
+From the repository root: `make env-mock-case-test` (runs `synthetic/mock_case/scripts/test.sh -race ./...`, then `gofmt` and `go vet`). The workflow also runs `go test -count=1 -run '^TestTEN0[34]' -v ./internal/api/` and checks the `TEN_RESULT` lines. Build: `make env-mock-case-build`.
+
+## Sources and gaps
+
+- Read: the old README (kept below), `Makefile`, `.github/workflows/mock-case.yml`, `scripts/test.sh`, package doc comments, `docs/architecture.md`, `status/ENV-14.md`.
+- Gap: tasks.csv says ENV-08 is Done while its row title also covers the core's case adapter, which lives in `services/core`; the status of that half is that task's, not this folder's. I did not run any test.
+
+## Reference detail (kept from earlier sessions)
+
 **Implements:** REQ-ENV-008 (task ENV-08), REQ-ENV-004, REQ-ENV-002, REQ-ENV-006; serves the case, complaint and evidence rows of PERD §34.4. D7 (DEC-2026-10-20): the linearizability check.
 **Built by:** the test-environment session (REQ-ENV-008: not the builder of `services/core`). **Fault plans:** owned by the benchmark owner.
 **Status:** built. SYNTHETIC: every response carries `X-Mock-Case-Synthetic: true`, every clock is labelled `SYNTHETIC`, and every queue and priority below is a synthetic value.
 
 mock-case emulates the bank's case system, because Tushe has no case domain (DEC-2026-10-12 D1). It is a test-environment component, not a Noema deployable (DEC-2026-10-16 E5). It is a separate Go module with its own Dockerfile and build context, its own PostgreSQL database and its own credentials. It imports nothing from `services/`, and holds no decision, grant, Record or provider credential.
 
-## What it offers, and what it cannot
+### What it offers, and what it cannot
 
 | §34.4 row | Route | Notes |
 |---|---|---|
@@ -19,7 +92,7 @@ mock-case emulates the bank's case system, because Tushe has no case domain (DEC
 
 **Absent by construction.** There is no operation to close or resolve a case, downgrade priority, change an SLA or clock, edit or delete evidence, or move money, and no dispute. They have no route (the answer is a JSON `404`, for any method), no handler, and no entry in the API description (`internal/api/openapi.json`). The database refuses them too (`internal/store/migrations/0001_init.sql`): `status` is `OPEN` or `ROUTED` and can only move from OPEN to ROUTED (never back, never closed); a case row may change only its queue and its version (+1); evidence, complaints and the command log refuse UPDATE, DELETE and TRUNCATE, for the owner as well. Tests: `TestForbiddenOperationsHaveNoRouteAndChangeNothing`, `TestCaseApiDescriptionOffersNothingProhibited`, `TestDatabaseRefusesWhatTheServiceDoesNotOffer`.
 
-## Create if absent
+### Create if absent
 
 `create_escalation_case` stays `CONDITIONAL_WRITE` in the capability descriptor (nothing in the SoT or the descriptor changes). This is how mock-case honours the condition, so the core can rely on it when the dispatch outcome is unknown (PERD §27.1 E7, REQ-EXE-004).
 
@@ -31,7 +104,7 @@ mock-case emulates the bank's case system, because Tushe has no case domain (DEC
 
 Tests: `internal/api/precondition_test.go` (header required, duplicate, conflicting, concurrent under load, read-back), `internal/store/store_test.go` (`TestCreateCaseIfAbsentRefusesASecondCaseForTheSubject`, `TestTheDatabaseRefusesASecondOpenCaseForTheSubject`, `TestConcurrentCreatesForOneSubjectYieldOneCase`), and the linearizability workload, whose model includes a rival key per subject.
 
-## Two listeners, two credentials
+### Two listeners, two credentials
 
 | Listener | Network (PERD §65.1) | Opens for | API |
 |---|---|---|---|
@@ -42,7 +115,7 @@ The bench listener is bound to the one local address that shares a subnet with `
 
 The truth endpoint: `GET /truth/v1/state` (all cases, complaints, attachments), `/truth/v1/commands` (the command log: every command and every injected fault, with scenario, seed and fault-plan ID), `/truth/v1/digest` (a state hash and a fault-trace hash, to compare two replays in one call). Control: `PUT|GET|DELETE /control/v1/fault-plan`, `GET /control/v1/clock`, `POST /control/v1/clock/advance`, `POST /control/v1/reset`. There is no snapshot or restore (PERD §34.4).
 
-## Webhook delivery to the relay (A682)
+### Webhook delivery to the relay (A682)
 
 With `MOCK_CASE_WEBHOOK_TARGET_URL` (the relay's `POST /webhooks`) and `MOCK_CASE_WEBHOOK_SIGNING_SECRET_FILE` (mock-case's own SYNTHETIC signing secret, never Tushe's, and different from every credential mock-case holds) both set, the bench control API delivers webhooks through the relay path:
 
@@ -53,7 +126,7 @@ With `MOCK_CASE_WEBHOOK_TARGET_URL` (the relay's `POST /webhooks`) and `MOCK_CAS
 
 Without the two settings both routes answer `404 WEBHOOK_NOT_CONFIGURED` and send nothing. **Scheme:** Standard Webhooks v1 (headers `webhook-id`, `webhook-timestamp`, `webhook-signature`; HMAC-SHA-256 over `<id>.<timestamp>.<body>`; `v1,<base64>`), the one Tushe's response of 7 Oct 2026 (4.7) names, checked against the documented worked example and an independent verifier in the tests. The signing timestamp is the wall clock, because the relay checks five minutes against its own clock; it is not the SYNTHETIC clock. mock-case invents no event shape: the payload is whatever object the caller gives. The relay must hold the same secret (`WEBHOOK_RELAY_SIGNING_SECRET_FILE`). Not logged in the command log (that log needs the database; see status/ENV-05.md).
 
-## Reconciliation with the pack
+### Reconciliation with the pack
 
 The pack's `case` entity (`packs/fintech_v1.json`; SoT §15.3 success predicate `case.status in ['OPEN','ROUTED']` and `case.created_by_intent == intent_id`) reads three things the first mock-case did not supply. **mock-case was the incomplete side, so mock-case changed and the pack did not.** The SoT predicate is normative; the PERD §34.4 `fin.case` shape is `[REC]` and says exact field names are fixed at Phase A.
 
@@ -65,7 +138,7 @@ The pack's `case` entity (`packs/fintech_v1.json`; SoT §15.3 success predicate 
 
 Still true: nothing closes or resolves a case. The pack's status enum keeps `CLOSED`, which mock-case never emits, so the epoch can never advance against mock-case (PERD §29: it increments when the prior case is verified CLOSED). A benchmark that needs epoch 1 must create the case with `epoch: 1`. The pack's `id` and `subject` are the adapter's renames of `case_id` and `transaction_ref`. `packs/tests/test_mock_case_shape.py` pins all of this. SYNTHETIC.
 
-## Fault plans
+### Fault plans
 
 mock-case applies a FaultPlan loaded through `PUT /control/v1/fault-plan`. The format is `contracts/schemas/fault-plan.v1.json` (PERD §37.1, JSON); `internal/faultplan` loads it and `TestContractFixtures*` runs every valid and invalid fixture of the schema through the loader, so the two cannot drift apart.
 
@@ -96,7 +169,7 @@ A fault never marks the response: no header or field tells the caller a fault wa
 - `clock.start` starts a simulated clock (all stored times follow it, in UTC); `clock.advances[]` are applied when the runner calls `POST /control/v1/clock/advance {"step": "<at_step>"}`; `{"by": "PT31S"}` advances directly. Without a `clock` block the wall clock is used.
 - `seed` makes identifiers and references a pure function of (seed, kind, counter, clock): the same plan, seed and simulated clock give identical IDs, state and fault trace (`TestReplayFromTheSameSeedIsIdentical`, via `/truth/v1/digest`).
 
-## Tests
+### Tests
 
 `scripts/test.sh` runs everything against a real PostgreSQL: it uses `MOCK_CASE_TEST_DATABASE_URL` if set (CI points it at a service container), otherwise it starts and removes a throwaway server (it uses `runuser` when run as root). A missing variable fails a test; nothing is skipped. `make env-mock-case-test` runs it with `-race` and the format and vet checks.
 
@@ -111,17 +184,17 @@ A fault never marks the response: no header or field tells the caller a fault wa
 
 The checker (`internal/lincheck`) is a Wing and Gong search with memoisation, over the standard library only. An operation whose response was never seen (a drop, a timeout, a 5xx) is *pending*: it may have taken effect at any time after it was invoked, or never. A budget overrun is a failure, not a pass.
 
-## Run
+### Run
 
-`make env-mock-case-build` builds `noema-mock-case:dev`. Compose: `deploy/compose/services/mock-case.yml` (included by the main file). It is in the `ci`, `bench`, `demo` and `netcheck` profiles, not yet in `dev`, because the core's case adapter does not exist; add `dev` then. A one-shot `mock-case-credentials` step writes random credentials into named volumes (nothing is generated into the repository): the case adapter will mount only `mock_case_runtime_credential`, the benchmark runner only `mock_case_bench_credential`.
+`make env-mock-case-build` builds `noema-mock-case:dev`. Compose: `deploy/compose/services/mock-case.yml` (included by the main file). It is in the `ci`, `bench`, `demo` and `netcheck` profiles and not in `dev` (`deploy/compose/services/mock-case.yml`). The core's case adapter now exists (`services/core/adapters/synthetic_tushe`); whether `dev` should add mock-case is not recorded. A one-shot `mock-case-credentials` step writes random credentials into named volumes (nothing is generated into the repository): the case adapter will mount only `mock_case_runtime_credential`, the benchmark runner only `mock_case_bench_credential`.
 
 Configuration is in `internal/config` (`MOCK_CASE_*`); secrets are `*_FILE` paths only. Default queues (`PAYMENTS_OPERATIONS`, `DISPUTES`, `FRAUD_REVIEW`, `SETTLEMENT_OPS`) mirror the pack's routing allowlist and priorities (`NORMAL`, `HIGH`) are placeholders: both are SYNTHETIC configuration, not a definition of any bank's system.
 
-## Not done here
+### Not done here
 
-The core's case client (`services/core/adapters/synthetic_tushe/`) is session A's. The fault-plan schema, the hostility proxy and the webhook relay are separate items of this session's list.
+The core's case client lives in `services/core/adapters/synthetic_tushe/`. The fault-plan schema, the hostility proxy and the webhook relay are separate items.
 
-## Per-tenant runtime credentials (Architect ruling R4, 8 Nov 2026; RESIST X6)
+### Per-tenant runtime credentials (Architect ruling R4, 8 Nov 2026; RESIST X6)
 
 By default there is one runtime credential for every tenant, and `tenant_id` is only a request parameter. For cross-tenant tests, set `MOCK_CASE_TENANT_TOKEN_FILES` to a comma-separated list `tenant=path` (for example `ten_a=/run/secrets/ten_a,ten_b=/run/secrets/ten_b`; paths, never values). Then:
 

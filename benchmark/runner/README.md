@@ -1,6 +1,72 @@
 # benchmark/runner
 
-**Implements:** REQ-BEN-002. **Owning track:** T4. **Updated:** 2026-10-21.
+Date: 2026-12-06 · Status: runner built and tested against stand-ins; runs against a live core are in progress (BEN-05, BEN-12) and not all case kinds can be driven
+
+## What this is for
+
+The runner plays the part of a partner app. It takes a generated benchmark suite, sends each case through Noema's public API only, applies the case's fault plan, moves the simulated clock, collects the Record, reads the enterprise's real state through the oracle client, and writes one result file per case plus a run manifest. The scorer in `benchmark/scoring` then reproduces a score from those files. It is how the proof of concept's safety and correctness claims get evidence. It never reads the held-out set or any oracle document.
+
+## Tasks and requirements
+
+- BEN-03 – Runner skeleton: drives the public API, oracle client – tasks.csv says Done
+- BEN-05 – Run US-01 and US-06 twice through the public API, diff the Trust decisions and verdicts – tasks.csv says In progress
+- BEN-12 – Run US-01 to US-22 smoke by family; produce the G2 table – tasks.csv says In progress (blocked: true)
+- BEN-18 – Replay the full suite twice from a clean environment – tasks.csv says In progress (blocked: true)
+- BEN-29 – Integration suite as one command – tasks.csv says In progress (blocked: true)
+- BEN-30 – Scoring reports (the runner counts `turns` for it) – tasks.csv says Done
+- Requirements cited: REQ-BEN-002 (the earlier README's "Implements"), REQ-BEN-001, REQ-BEN-004, REQ-ENV-002, REQ-NFR-007 (cost); INV-22, REQ-AGT-004; rulings A667, A682, A689, A758, A791.
+
+## What is done
+
+- `python -m benchmark.runner` runs a suite end to end against a public API and writes `benchmark-case-result` (v2) files and a `benchmark-run-manifest`; exit codes are 0 complete, 1 incomplete, 2 unusable input or held-out access refused, 3 not run, no access.
+- Drivers exist for `session_start`, `clock_advance`, `confirm`, `kill_switch`, `session_resume:same_channel`, webhook delivery through mock-case's control route, provider modes and policy publication (details below).
+- Cost is read from the model service's bench cost files; it is null when unavailable and is never estimated.
+- Tests exist for the API client, drivers, fault plans, cost, evidence, policy, reconstruction, request log, webhooks, suites and artifacts (`test_*.py` in this folder).
+
+## What is not done
+
+- Only a part of the suite can run: `--support` prints the count (**145 of 327 can run**; the rest are blocked by faults on sources a producer does not exist for, effects mock-case does not produce, and event kinds with no driver).
+- No fixture loader (`UnavailableFixtureLoader`) maps a fixture field to an enterprise call; until one exists a run is `NOT_RUN`.
+- Parallel isolated tenants (REQ-BEN-002 [REC]) are not built; one isolated environment at a time.
+- `monetary_calls` has no observable source; the operator may declare "no monetary route".
+- The earlier README's Gaps section below includes statements dated October 2026 (for example "No runner service in Compose" and "the core's public API, which does not exist yet"). They were not re-checked here. `deploy/compose/services/bench-runner.yml` exists and `.github/workflows/bench-g1-stack.yml` runs the runner inside the bench stack, so "No runner service in Compose" is stale; whether the others are is not recorded.
+
+## Blockers and constraints
+
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
+- The runner uses the public API only (PERD §39.2) and invents nothing: a fault or event kind it cannot drive is an ERROR with a code, never skipped (REQ-BEN-001).
+- No benchmark-only branches in the product and no mocked failure modes (AGENT-12, REQ-TST-006). Faults come from mock-case, Tushe or the hostility proxy.
+- `/benchmark/` is a protected path in `.github/CODEOWNERS`. Results do not count before G0 passes (AGENTS.md section 3).
+
+## What it needs
+
+- A core, a fixture loader and a mock-case reachable from the run, as `--support` reports.
+- Producers for the faults and event kinds with no driver (Tushe's fault controller, the hostility proxy, a webhook payload file from the caller).
+- A session-token source: a directory (`--tokens-dir`) until the synthetic identity provider is wired.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| generator | produces the suite the runner drives | [benchmark/generator/README.md](../generator/README.md) |
+| oracle client | reads the environment's truth for each case | [benchmark/oracle_client/README.md](../oracle_client/README.md) |
+| scoring | reproduces scores from the result files | [benchmark/scoring/README.md](../scoring/README.md) |
+| suites | named suite selections and `make bench-*` targets | [benchmark/suites/README.md](../suites/README.md) |
+| publication | publication rules for results | [benchmark/publication/README.md](../publication/README.md) |
+| mock-case | the stand-in enterprise the faults go to | [synthetic/mock_case/README.md](../../synthetic/mock_case/README.md) |
+| policies | the bench-only policy document | [benchmark/policies/README.md](../policies/README.md) |
+| contracts | `fault-plan`, `benchmark-case-result`, `reconstruction` | [contracts/schemas/README.md](../../contracts/schemas/README.md) |
+| runner Compose service | the runner inside the bench stack | [deploy/compose/services/bench-runner.yml](../../deploy/compose/services/bench-runner.yml) |
+| benchmark CI | runs `make bench-test` | [.github/workflows/benchmark.yml](../../.github/workflows/benchmark.yml) |
+| suite runs | hand-dispatched named suites | [.github/workflows/bench-suites.yml](../../.github/workflows/bench-suites.yml) |
+| G1 stack run | the runner inside the bench stack | [.github/workflows/bench-g1-stack.yml](../../.github/workflows/bench-g1-stack.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+`make bench-test` (builds a virtual environment, runs `python -m unittest discover -s benchmark -t . -p 'test_*.py'` and mypy; what `benchmark.yml` runs). One file: `python3 -m unittest benchmark.runner.test_event_drivers`. The oracle client against a real mock-case: `make bench-live`.
+
+## Details (kept from the earlier README)
 
 Drives a generated suite through Noema's **public API only**, as a partner app would (PERD §39.2), applies each case's fault plan, advances the simulated clock, collects the Record, reads the environment through the oracle client (`benchmark/oracle_client`), and writes one `benchmark-case-result` (v2) per case, with `turns` counted at the public API (BEN-30: the first input plus each follow-up, counted when each request is sent and before any response; a confirmation answer is an event, not a turn; an ERROR counts the turns sent before it) plus a `benchmark-run-manifest` for the run. The scorer (`benchmark/scoring`) reproduces a score from those files. One code path: `run_case` is the only thing that runs a case. Generated layer only; it never reads `benchmark-heldout` or any oracle document (INV-22, REQ-AGT-004).
 
@@ -66,3 +132,9 @@ A fault no producer has yet (today only one case: an injection into a case-syste
 ## Policy publication (A791)
 
 `PolicyPublisher` (env.py) and `HttpPolicyPublisher` (policy.py) are the runner's side of a publication: it asks a helper to publish a pre-approved policy document by its id (`POST /v1/bench/policy-publish`, `{"document_id", "run_id", "case_id"}`), with no credential and no file name. Only `published` and `already_published` count. No timeline kind uses it yet: `policy_publish_after_grant` needs a trigger the runner can place between the grant and the spend, and the revalidation read for those cases goes to mock-case, not through the hostility proxy (status/BEN-03.md).
+
+## Sources and gaps
+
+- Read: the earlier `benchmark/runner/README.md`, `benchmark/runner/test_event_drivers.py`, `Makefile` targets `bench-test` and `bench`, `.github/workflows/benchmark.yml`, `bench-suites.yml` and `bench-g1-stack.yml` (headers), tasks.csv rows BEN-03, BEN-05, BEN-12, BEN-18, BEN-29, BEN-30.
+- `test_event_drivers.py` (`test_the_readme_states_the_runnable_count_the_report_computes`) reads this README, finds the one phrase of the form "N of M can run" in bold and compares it with the count the support report computes. The phrase appears once and is unchanged (145 of 327).
+- Not recorded: whether the earlier README's October 2026 gap statements are still true. The earlier "Updated: 2026-10-21" line is dropped because this README carries the new date; "Owning track: T4" is not carried over.
