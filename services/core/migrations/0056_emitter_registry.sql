@@ -109,3 +109,8 @@ BEGIN
   END IF;
   INSERT INTO public.tenant_login (login_role, power, tenant_id, emitter) VALUES (p_login, 'record_emitter', p_tenant, p_emitter);
 END $$;
+
+-- A952: the privileges of this definer function, which binds any login to any tenant, are stated here and not only inherited from 0046 through CREATE OR REPLACE. The migrator may execute
+-- it; PUBLIC and no runtime role may.
+REVOKE ALL ON FUNCTION public.provision_emitter_login(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.provision_emitter_login(text, text, text) TO noema_migrator;

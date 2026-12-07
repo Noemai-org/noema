@@ -42,3 +42,14 @@ No message sent to or accepted from another session about this task, other than 
 - Open questions (EL): a registry with no `tenant_id`. The mock question is closed by A928.
 - Files to read first: `services/core/migrations/0056_emitter_registry.sql`.
 - Do not touch: migrations already merged.
+
+# Session 2026-12-07 · REC-17 (A952, A920, A951)
+
+## Session summary
+- What changed: the seven `mock-*` rows are out of `actors.json` `emitters` (A928, OD-P-73). `record-event.v3` still lists the names, so they are in a new `contract_only` list: the contract set includes them, the core and the database refuse them, and the contract is not changed. 0056 states the privileges of `provision_emitter_login` (revoked from PUBLIC, granted to `noema_migrator`). New tests: the grants, a tenant login cannot execute it, and 0056 applied and used by a non-superuser migration login.
+- Tests: not run locally (A961: CI is the runner). `go vet` clean. Red commit `684edb3e` on noema#1332 (RED CHECK ONLY).
+- Risks: `contract_only` is a new key of `actors.json`; removing the names from the contract itself is a contract change nobody has asked for.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read CI on the green head; post the red run's link on noema#1236 and close noema#1332; then SR and EL read. Merge only after G1.
