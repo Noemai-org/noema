@@ -143,4 +143,3 @@ func dateLayouts(pattern string) (dated, bool) {
 	}
 	return dated{sameYear: without, otherYear: with}, true
 }
-

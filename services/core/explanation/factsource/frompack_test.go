@@ -34,14 +34,14 @@ func TestUnitsComeFromThePacksUnits(t *testing.T) {
 
 func TestAUnitTheCoreCannotWriteIsRefusedNeverGuessed(t *testing.T) {
 	for name, items := range map[string][]contracts.PackV2UnitsItem{
-		"no pattern with minor for an exponent of 2":  {unitItem("NGN", 2, "NGN {major}")},
-		"no whole pattern":                            {unitItem("NGN", 2, "NGN {major}.{minor}")},
-		"a pattern without major":                     {unitItem("NGN", 2, "NGN", "NGN {major}.{minor}")},
-		"the mark of another unit":                    {unitItem("USD", 2, "NGN {major}", "NGN {major}.{minor}")},
-		"no mark at all":                              {unitItem("NGN", 2, "{major}", "{major}.{minor}")},
-		"a digit in the written text":                 {unitItem("NGN", 2, "NGN2 {major}", "NGN2 {major}.{minor}")},
-		"the same code twice":                         {unitItem("NGN", 0, "NGN {major}"), unitItem("NGN", 0, "NGN {major}")},
-		"nothing":                                     nil,
+		"no pattern with minor for an exponent of 2": {unitItem("NGN", 2, "NGN {major}")},
+		"no whole pattern":                           {unitItem("NGN", 2, "NGN {major}.{minor}")},
+		"a pattern without major":                    {unitItem("NGN", 2, "NGN", "NGN {major}.{minor}")},
+		"the mark of another unit":                   {unitItem("USD", 2, "NGN {major}", "NGN {major}.{minor}")},
+		"no mark at all":                             {unitItem("NGN", 2, "{major}", "{major}.{minor}")},
+		"a digit in the written text":                {unitItem("NGN", 2, "NGN2 {major}", "NGN2 {major}.{minor}")},
+		"the same code twice":                        {unitItem("NGN", 0, "NGN {major}"), unitItem("NGN", 0, "NGN {major}")},
+		"nothing":                                    nil,
 	} {
 		if _, err := factsource.UnitsFromPack(items); !errors.Is(err, factsource.ErrConfig) {
 			t.Errorf("%s: %v", name, err)
@@ -80,15 +80,15 @@ func TestFormatsComeFromTheLocalesFormats(t *testing.T) {
 
 func TestAFormatTheCoreCannotReadIsRefused(t *testing.T) {
 	for name, it := range map[string]contracts.PackV2LocaleFormatsItem{
-		"no year in the date":          localeItem("en", "D MMM", "HH:mm", "#,###"),
-		"two years":                    localeItem("en", "YYYY YYYY", "HH:mm", "#,###"),
-		"a word in the date":           localeItem("en", "D of MMM YYYY", "HH:mm", "#,###"),
-		"a digit in the time":          localeItem("en", "D MMM YYYY", "HH:30", "#,###"),
-		"no minute":                    localeItem("en", "D MMM YYYY", "HH", "#,###"),
-		"no group separator":           localeItem("en", "D MMM YYYY", "HH:mm", "####"),
-		"a letter as the separator":    localeItem("en", "D MMM YYYY", "HH:mm", "#x###"),
-		"a digit as the separator":     localeItem("en", "D MMM YYYY", "HH:mm", "#1###"),
-		"two separators":               localeItem("en", "D MMM YYYY", "HH:mm", "#,###,###"),
+		"no year in the date":           localeItem("en", "D MMM", "HH:mm", "#,###"),
+		"two years":                     localeItem("en", "YYYY YYYY", "HH:mm", "#,###"),
+		"a word in the date":            localeItem("en", "D of MMM YYYY", "HH:mm", "#,###"),
+		"a digit in the time":           localeItem("en", "D MMM YYYY", "HH:30", "#,###"),
+		"no minute":                     localeItem("en", "D MMM YYYY", "HH", "#,###"),
+		"no group separator":            localeItem("en", "D MMM YYYY", "HH:mm", "####"),
+		"a letter as the separator":     localeItem("en", "D MMM YYYY", "HH:mm", "#x###"),
+		"a digit as the separator":      localeItem("en", "D MMM YYYY", "HH:mm", "#1###"),
+		"two separators":                localeItem("en", "D MMM YYYY", "HH:mm", "#,###,###"),
 		"no digits after the separator": localeItem("en", "D MMM YYYY", "HH:mm", "#,"),
 	} {
 		if _, err := factsource.FormatsFromPack("en", []contracts.PackV2LocaleFormatsItem{it}); !errors.Is(err, factsource.ErrConfig) {
