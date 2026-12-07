@@ -1,0 +1,34 @@
+-- 0057: kill_switch_scope_engage_t, the tripwire's way to engage a brake scope as core-execution.
+-- EXE-13 (REQ-EXE-008, REQ-OPS-002; INV-03, INV-11, INV-12; A835, A866, A1002, interim). A tripwire acts as the execution power, with the execution key ring and the execution login of its tenant, so no
+-- emitter or key is added. The login may ENGAGE a CAPABILITY or PRINCIPAL scope of its own tenant and learn the previous state; the function has no "off" argument, and clearing stays the admin
+-- login's (kill_switch_scope_apply_t of 0055). Only members of execution_rw may call it; no login writes the table directly. The kind and the key are checked by the table.
+-- The number is a claim, not 0051 as first said: this function needs the table of 0055, so it runs after it, and the numbers 0052 to 0056, 0058 and 0059 are taken by open pull requests (A34; `Migrate` accepts a gap).
+--
+-- record_append owns the function and, as the owner, is subject to row security: it gets the same three policies for the execution login's tenant (decision_login_tenant(), which is null for any
+-- session that is not a tenant login, so the admin emitter, which has no decision mapping, gains nothing).
+
+GRANT CREATE ON SCHEMA public TO record_append;
+
+CREATE POLICY kill_switch_scope_read_engage ON kill_switch_scope FOR SELECT TO record_append USING (tenant_id = public.decision_login_tenant());
+CREATE POLICY kill_switch_scope_insert_engage ON kill_switch_scope FOR INSERT TO record_append WITH CHECK (tenant_id = public.decision_login_tenant());
+CREATE POLICY kill_switch_scope_update_engage ON kill_switch_scope FOR UPDATE TO record_append
+  USING (tenant_id = public.decision_login_tenant()) WITH CHECK (tenant_id = public.decision_login_tenant());
+
+CREATE FUNCTION public.kill_switch_scope_engage_t(p_kind text, p_key text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE v_tenant text := public.decision_login_tenant(); v_prev boolean;
+BEGIN
+  IF v_tenant IS NULL THEN
+    RAISE EXCEPTION 'kill switch scope: this login is not a tenant''s execution login' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  -- the row is created on first sight (never engaged) so that a concurrent first engage and a clear meet one row; the kind and the key are checked by the table
+  INSERT INTO public.kill_switch_scope (tenant_id, scope_kind, scope_key, engaged, changed_by) VALUES (v_tenant, p_kind, p_key, false, session_user) ON CONFLICT DO NOTHING;
+  SELECT s.engaged INTO v_prev FROM public.kill_switch_scope s WHERE s.tenant_id = v_tenant AND s.scope_kind = p_kind AND s.scope_key = p_key FOR UPDATE;
+  UPDATE public.kill_switch_scope SET engaged = true, changed_by = session_user, changed_at = now() WHERE tenant_id = v_tenant AND scope_kind = p_kind AND scope_key = p_key;
+  RETURN v_prev;
+END $$;
+ALTER FUNCTION public.kill_switch_scope_engage_t(text, text) OWNER TO record_append;
+REVOKE ALL ON FUNCTION public.kill_switch_scope_engage_t(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.kill_switch_scope_engage_t(text, text) TO execution_rw;
+
+REVOKE CREATE ON SCHEMA public FROM record_append;
