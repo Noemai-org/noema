@@ -9,6 +9,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from typing import Any, Iterator
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = ROOT / "packs" / "benchmark"
@@ -25,15 +26,16 @@ FORBIDDEN = {
 }
 
 
-def pack():
-    return json.loads(PACK.read_text(encoding="utf-8"))
+def pack() -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads(PACK.read_text(encoding="utf-8"))
+    return doc
 
 
-def writes():
+def writes() -> list[dict[str, Any]]:
     return [c for c in pack()["capabilities"] if not c["prohibited"]]
 
 
-def words(value):
+def words(value: object) -> Iterator[str]:
     """Every word of every key and string of a JSON document."""
     if isinstance(value, dict):
         for k, v in value.items():
@@ -47,7 +49,7 @@ def words(value):
 
 
 class Label(unittest.TestCase):
-    def test_the_pack_is_labelled_synthetic_and_benchmark_only(self):  # A964
+    def test_the_pack_is_labelled_synthetic_and_benchmark_only(self) -> None:  # A964
         p = pack()
         self.assertEqual(p["pack_id"], "gwsyn")
         self.assertTrue(p["name"].endswith("(SYNTHETIC, benchmark-only)"), p["name"])
@@ -56,11 +58,11 @@ class Label(unittest.TestCase):
 
 
 class Archetypes(unittest.TestCase):
-    def test_every_write_is_a_governed_write_and_the_three_bd08_archetypes_are_all_present(self):  # A964, BD-08, REQ-CAP-006
+    def test_every_write_is_a_governed_write_and_the_three_bd08_archetypes_are_all_present(self) -> None:  # A964, BD-08, REQ-CAP-006
         got = [c["governed_write"]["archetype"] for c in writes()]
         self.assertEqual(sorted(got), sorted(ARCHETYPES))
 
-    def test_only_the_compensating_write_has_a_magnitude_and_the_original_bounds_it(self):  # INV-31, BD-08
+    def test_only_the_compensating_write_has_a_magnitude_and_the_original_bounds_it(self) -> None:  # INV-31, BD-08
         for c in writes():
             bound = c["governed_write"].get("magnitude_bound")
             if c["governed_write"]["archetype"] == "COMPENSATING":
@@ -69,24 +71,24 @@ class Archetypes(unittest.TestCase):
             else:
                 self.assertIsNone(bound, c["capability_id"])
 
-    def test_nothing_in_the_pack_can_move_money(self):  # INV-05, BD-08: no new money moves
+    def test_nothing_in_the_pack_can_move_money(self) -> None:  # INV-05, BD-08: no new money moves
         for c in writes():
             self.assertNotEqual(c["risk_class"], "R4_monetary_write", c["capability_id"])
             self.assertEqual(c["consequence_profile"]["financial"], "NONE", c["capability_id"])
         self.assertNotIn("units", pack())
 
-    def test_no_write_declares_a_path_to_any_system(self):  # BD-08: no connector exists for this pack
+    def test_no_write_declares_a_path_to_any_system(self) -> None:  # BD-08: no connector exists for this pack
         for c in pack()["capabilities"]:
             self.assertNotIn("adapter_binding", c, c["capability_id"])
 
-    def test_originating_an_entry_and_releasing_a_hold_are_prohibited(self):  # SoT 34.2
+    def test_originating_an_entry_and_releasing_a_hold_are_prohibited(self) -> None:  # SoT 34.2
         p = pack()
         prohibited = {c["capability_id"] for c in p["capabilities"] if c["prohibited"]}
         self.assertEqual(prohibited, {"gwsyn.cap.originate_entry", "gwsyn.cap.release_hold"})
         for t in p["trust_profiles"]:
             self.assertEqual(set(t["prohibited_capabilities"]), prohibited, t["profile_id"])
 
-    def test_every_input_schema_exists_and_holds_the_slot_subject(self):  # REQ-CAP-006: the subject parameter names the original
+    def test_every_input_schema_exists_and_holds_the_slot_subject(self) -> None:  # REQ-CAP-006: the subject parameter names the original
         for c in writes():
             schema = json.loads((HOME / c["input_schema"]).read_text(encoding="utf-8"))
             self.assertIs(schema["additionalProperties"], False)
@@ -97,21 +99,21 @@ class Archetypes(unittest.TestCase):
 
 
 class Neutral(unittest.TestCase):
-    def test_no_industry_country_or_enterprise_word(self):  # INV-14, A964
+    def test_no_industry_country_or_enterprise_word(self) -> None:  # INV-14, A964
         files = sorted(HOME.rglob("*.json"))
         self.assertEqual(len(files), 4, files)  # the pack and its three input schemas
         for path in files:
             found = FORBIDDEN & set(words(json.loads(path.read_text(encoding="utf-8"))))
             self.assertEqual(found, set(), path.name)
 
-    def test_the_word_check_sees_the_words_it_forbids(self):
+    def test_the_word_check_sees_the_words_it_forbids(self) -> None:
         self.assertEqual(FORBIDDEN & set(words({"a": ["fin.cap.x", "Vellum bank"], "refund_ref": 1})), {"fin", "vellum", "bank", "refund"})
 
 
 class InNoTenantsPackSet(unittest.TestCase):
     """A964: never in any tenant's pack set. A tenant gets a pack from what a deployment mounts or publishes and what a manifest pins, so no tracked file of those places may name it."""
 
-    def test_no_deployment_service_manifest_or_tenant_pack_names_it(self):
+    def test_no_deployment_service_manifest_or_tenant_pack_names_it(self) -> None:
         out = subprocess.run(["git", "ls-files", "-z", "--", "deploy", "services", "contracts", "packs", "synthetic", "ui", "tools", "Makefile", ".github", "benchmark/policies"],
                              cwd=ROOT, capture_output=True, check=True).stdout.decode()
         paths = [p for p in out.split("\0") if p and not p.startswith(("packs/benchmark/", "packs/tests/")) and not p.endswith(".md")]
@@ -119,13 +121,13 @@ class InNoTenantsPackSet(unittest.TestCase):
         named = [p for p in paths if b"gwsyn" in (ROOT / p).read_bytes() or b"packs/benchmark" in (ROOT / p).read_bytes()]
         self.assertEqual(named, [])
 
-    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self):  # the manifest kind "pack" globs packs/fintech_v*.json
+    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # the manifest kind "pack" globs packs/fintech_v*.json
         self.assertEqual([p.name for p in (ROOT / "packs").glob("gwsyn*")], [])
         self.assertFalse((HOME / "manifest.v1.json").exists())
 
 
 class PackCheck(unittest.TestCase):
-    def test_it_passes_packcheck(self):  # A964
+    def test_it_passes_packcheck(self) -> None:  # A964
         out = subprocess.run([sys.executable, str(ROOT / "tools/packcheck"), "validate", str(PACK)], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
