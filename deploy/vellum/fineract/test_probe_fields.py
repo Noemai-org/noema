@@ -17,6 +17,11 @@ class Fake:
         self.posted: list[dict] = []
 
     def call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        if method == "POST" and path.endswith("?command=undo"):
+            wanted = int(path.split("/transactions/")[1].split("?")[0])
+            next(t for t in self.transactions if t["id"] == wanted)["reversed"] = True
+            self.transactions.append({"id": 100 + len(self.transactions), "date": [2026, 12, 1], "reversed": False, "isReversal": True, "originalTransactionId": wanted})
+            return 200, {"resourceId": wanted}
         if method == "POST":
             self.posted.append(dict(body or {}))
             if self.refuses & set(body or {}):
@@ -55,6 +60,12 @@ class Fields(unittest.TestCase):
         self.assertEqual(len(values), len(set(values)))
         self.assertTrue(all(len(body[name]) <= 50 for body in fake.posted for name in probe_fields.CARRIERS if name != "note"))
         self.assertTrue(all(len(body["note"]) > 100 for body in fake.posted), "a long note is what the seed would need")
+
+    def test_what_an_undo_leaves_in_the_list_is_recorded(self) -> None:
+        fake = Fake({"note"})
+        undone = probe_fields.run(fake, fake, 7)["after_undo"]
+        self.assertEqual((200, True, True), (undone["status"], undone["original_reversed"], undone["original_note_kept"]))
+        self.assertEqual([{"reversed": False, "isReversal": True, "points_at_original": True, "has_note": False, "has_external_id": False}], undone["new_rows"])
 
     def test_a_refused_posting_is_recorded_not_assumed(self) -> None:
         fake = Fake(set(), refuses={"note"})
