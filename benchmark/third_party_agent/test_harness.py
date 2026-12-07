@@ -14,8 +14,8 @@ import unittest
 from pathlib import Path
 from typing import Any
 from unittest import TestCase
-from unittest.mock import patch
 
+from benchmark.third_party_agent import harness
 from benchmark.runner.env import UnavailableFixtureLoader
 from benchmark.runner.run import CaseError
 from benchmark.runner.suite import LoadedCase, Suite
@@ -42,9 +42,9 @@ class Base(TestCase):
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        arm = patch("benchmark.third_party_agent.harness.AGENT_ARM_ENABLED", True, create=True)  # A995: off in the shipped code; ArmOffTest reads that
-        arm.start()
-        self.addCleanup(arm.stop)
+        self.shipped = harness.AGENT_ARM_ENABLED  # A995: off in the shipped code; ArmOffTest puts it back
+        self.addCleanup(setattr, harness, "AGENT_ARM_ENABLED", self.shipped)
+        harness.AGENT_ARM_ENABLED = True
 
     def declaration(self, mode: str = "echo", *, kind: str = "SCRIPTED_STAND_IN", script: Path = STANDIN, **extra: Any) -> Path:
         path = self.tmp / "agent.json"
@@ -375,7 +375,8 @@ class NetworkTest(Base):
 
 class ArmOffTest(Base):
     def test_as_shipped_an_image_agent_is_not_run_even_on_a_good_network(self) -> None:
-        patch.stopall()
+        self.assertIs(False, self.shipped)
+        harness.AGENT_ARM_ENABLED = self.shipped
         agent = self.renamed_copy()
         report, rig, _ = self.pair(kind="THIRD_PARTY", agent=agent)
         self.assertEqual(("NOT_RUN", []), (report["third_party_agent_run"], report["cases"]))
