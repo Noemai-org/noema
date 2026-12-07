@@ -41,7 +41,7 @@ func TestARangeKeepsExactlyItsEventsAndSetsTheHeadToTheLast(t *testing.T) { // R
 
 func TestARangeOutsideTheBundleOrEmptyOrInvertedIsRefused(t *testing.T) { // REQ-AUD-004
 	b := chainOf(5, plain)
-	for name, r := range map[string][2]int64{"inverted": {4, 2}, "zero start": {0, 3}, "past the head": {3, 9}, "wholly past": {7, 9}} {
+	for name, r := range map[string][2]int64{"inverted": {4, 2}, "zero start": {0, 3}, "past the head": {3, 9}, "one past the head": {3, 6}, "wholly past": {7, 9}} {
 		if _, err := disclosure.SelectRange(b, r[0], r[1]); !errors.Is(err, disclosure.ErrRange) {
 			t.Errorf("%s: %v", name, err)
 		}
