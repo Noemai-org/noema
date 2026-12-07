@@ -1,18 +1,65 @@
-# execution/e2e
+# services/core/execution/e2e
 
-**What it does.** The first end-to-end case as tests: G2 escalate (graph `fin.graph.escalate`) through the core adapter against the real `mock-case` binary and real PostgreSQL. No test double stands in for the case system, the database or the controller.
+Date: 2026-12-06 · Status: built: end-to-end tests only (no non-test Go code)
 
-**How it runs.** `go test ./execution/e2e/...` from `services/core/`. The harness builds `synthetic/mock_case` with `go build`, creates its database and roles on a throwaway server (`internal/testpg`), writes its two credentials to files, starts it on free ports and waits for `/healthz`. The core's case client gets only the runtime credential. Nothing in this package calls mock-case's truth or control endpoints: the fault-plan client belongs to the benchmark runner (DEC-2026-10-26), so no FaultPlan is applied here.
+## What this is for
 
-**What is real and what is a stand-in.**
-- Real: `adapters/synthetic_tushe.CaseClient`, `execution/bridge`, `execution/controller`, `execution/ledger` (as the `execution_rw` role), `record/chain`, the migrations, the Temporal workflow `workflows.EscalateCase` (in the Temporal SDK's in-process test environment, not the server of the Compose stack).
-- Stand-in (`stack_test.go`, `trustStandIn`): Trust's grant issuing and the plan and intent reads. It signs grants with a synthetic key and stores them as the `trust_rw` role would. It decides nothing about policy.
+These are the first end-to-end tests: a whole escalation path (the pack's escalate graph) through the core adapter, against the real mock-case binary and a real PostgreSQL. No test double stands in for the case system, the database or the controller. Trust's grant issuing is the one stand-in, because the Trust service was not wired here.
 
-**Tests.**
-- `TestG2EscalateThroughTheCoreAdapterAgainstMockCase`: create with the idempotency key of PERD §27.2, read back by that key with the version token, route with that token; eight Record events, chain verified, two receipts, two outbox events.
-- A spent create grant executed again writes nothing; a second create for the same transaction and a route bound to a stale token are voided at E7 before any write; with the kill switch on nothing is spent and mock-case receives nothing.
-- `TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoided` (US-19, EC-E11, REQ-EXE-004): another writer routes the case after E7; the real mock-case refuses the grant's token, the receipt is `REJECTED_STALE_VERSION`, the grant is void with a RecoveryRequest, the case holds the other writer's queue, and a second execution writes nothing. The check that no write was applied reads the case through the runtime client; the harness holds no handle on mock-case's truth API.
+## Tasks and requirements
 
-- `proposer_swap_test.go` (execution half of the proposer swap test, `status/ENV-08.md`): reads `synthetic/proposer_swap/` and runs the real escalation for each proposer; the Record events, workflow result and mock-case state must be identical, a refused proposal writes nothing, and controls show that a leak of proposer provenance is noticed. It validates the decision path only, not the unbuilt intake.
+- ENV-03 – Go adapter interfaces for the nine logical services – tasks.csv says In progress (blocked: true)
+- ENV-08 – Build mock-case per REQ-ENV-008, with its fault hooks and truth endpoint, plus the core's case ... – tasks.csv says Done
+- EXE-02 – Execution Controller E1 to E11: grant checks – tasks.csv says Done
+- EXE-04 – Conditional writes with expected version – tasks.csv says Done
+- EXE-05 – ROUTE_TO_INTERNAL_OWNER, RECORD_INVESTIGATION_EVIDENCE and LOG_COMPLAINT_REFERENCE end to end, each ... – tasks.csv says In progress (blocked: true)
+- EXE-09 – EXE-05 complaint follow-up: restore the log_complaint_reference mapping with the condition carried ... – tasks.csv says In progress (blocked: true)
+- TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
+- PERD REQs in the tests: REQ-EXE-001, REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007; US-19 and EC-E11 are named in the earlier README.
 
-**Not covered here (and why).** A fault between E7 and E9 (the concurrent-modification and dropped-response cases): they need the fault-plan client, which is not in the core. The adapter's contract tests replay recordings made with real FaultPlans (`adapters/synthetic_tushe/testdata`).
+## What is done
+
+- The harness builds `synthetic/mock_case`, creates its database and roles on a throwaway server (`internal/testpg`), starts it and waits for health (`main_test.go`, `mockcase_test.go`).
+- `g2_test.go` and `stack_test.go`: create, read back by key, route with the version token, eight Record events, chain verified, two receipts and two outbox events.
+- Refusal paths: a spent grant executed again writes nothing; a stale token is refused and the grant voided (`records_*`, `receipt_refused_test.go`); kill switch on writes nothing.
+- `proposer_swap_test.go`: the execution half of the proposer swap test (`status/ENV-08.md`).
+- Also `roles_test.go`, `audit_record_test.go`, `receipt_contract_test.go`, `evidence_faults_test.go`.
+
+## What is not done
+
+- A fault between revalidation and dispatch is not covered here: it needs the fault-plan client, which belongs to the benchmark runner (the adapter's contract tests replay recordings made with real FaultPlans).
+
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`: Execution may import `platform/*`, `internal/contracts`, `adapters` and `evidence`; it must never import `trust` or `outcome` internals, a model or provider client, or an adapter for a prohibited capability (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- No FaultPlan is applied here; faults come from Tushe FaultPlans or the hostility proxy, never mocked (AGENT-12).
+- Synthetic data only (AGENTS.md section 10).
+- The tests build a binary with `go build`; the lessons in AGENTS.md section 15 say never leave a built binary in the tree.
+
+## What it needs
+
+- Docker or a PostgreSQL server for `internal/testpg`; a Go toolchain to build mock-case.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| execution/controller | code under test | [services/core/execution/controller/README.md](../controller/README.md) |
+| execution/ledger | code under test | [services/core/execution/ledger/README.md](../ledger/README.md) |
+| execution/bridge | code under test | [services/core/execution/bridge/README.md](../bridge/README.md) |
+| synthetic/mock_case | the real case target | [synthetic/mock_case](../../../../synthetic/mock_case) |
+| .github/workflows/mock-case.yml | builds mock-case | [.github/workflows/mock-case.yml](../../../../.github/workflows/mock-case.yml) |
+| workflows | Temporal test environment | [services/core/workflows](../../workflows) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./execution/e2e/...` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). Tests that need PostgreSQL build a throwaway database through `internal/testpg`; they need a reachable PostgreSQL server. 
+
+## Sources and gaps
+
+- Read: earlier README, test file list, importers.
+- Not recorded: whether this suite runs in a shard of `core.yml` or only locally.

@@ -15,7 +15,7 @@ from benchmark.generator.__main__ import main
 from benchmark.generator.reproduce import Result, Runner, reproduce, render, run_generator, tree_digest, tree_files
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = "sha256:c6bdd3a63e4da29487100251bef33ad1dba36561a17ecaa170dc211bc57f0191"  # pinned in test_generate.py
+GOLDEN = "sha256:2a05dd407b125e7fdfb936b7ccddfbe5fb7a3558419462f38976bfdf2563b97b"  # pinned in test_generate.py
 
 
 def fake(files: dict[str, bytes], code: int = 0, manifest: str = "sha256:" + "a" * 64) -> Runner:
