@@ -254,6 +254,9 @@ func IsCustomerVisibleTextPath(path string) bool {
 // only; `\z` is the end of the string, not a place before a final newline. The same pattern is in the model service's redactor and in the UI scan; the vector file is what keeps the three together.
 var moneyShape = regexp.MustCompile(`\A[A-Z]{3} [0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]{2})?\z`)
 
+// moneyPrefixLen is the length of the part of a money string before the amount: three capital letters and one space, as moneyShape says. It names no currency (N18, INV-14).
+const moneyPrefixLen = 4
+
 // maxMoneyIntegerDigits is the most digits the integer part of a money string may hold (A279, A270). A longer amount is refused, like any other long run.
 const maxMoneyIntegerDigits = 9
 
@@ -263,7 +266,7 @@ func isMoney(s string) bool {
 	if !moneyShape.MatchString(s) {
 		return false
 	}
-	integer, _, _ := strings.Cut(s[len("NGN "):], ".")
+	integer, _, _ := strings.Cut(s[moneyPrefixLen:], ".")
 	return countDigits(integer) <= maxMoneyIntegerDigits
 }
 
