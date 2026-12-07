@@ -379,7 +379,7 @@ class RunSuite(unittest.TestCase):
         """A966: one entry per completed case, in its own file; the case result's contract is unchanged."""
         with Rig() as rig, tempfile.TemporaryDirectory() as out:
             report = {"attempts": 1, "effects": [], "monetary_effects": 0, "mismatch": True}
-            rig.oracle.target_report = lambda baseline, attempts: report  # type: ignore[method-assign]
+            rig.oracle.target_report = lambda baseline, monetary_calls: report  # type: ignore[method-assign]
             run_suite(rig.env, self._small(1), Path(out), commit_sha="0" * 40, providers=["evil-provider"], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
             written = json.loads((Path(out) / "target-effects.json").read_text())
         self.assertEqual({plain_case().case["case_id"]: report}, written)
