@@ -17,7 +17,7 @@ Recovery after an uncertain or failed write. Built by RCV-01 (slice 1, 2026-11-0
 
 **Implements:** REQ-VER-008 (the retry half). SoT IDs: INV-37, INV-07, AGENT-07, AGENT-08. Rulings A887, A888.
 
-- The `Findings` port gives the latest `find_effect` answer on record for the write of a request, with the instant of the read and of the latest dispatch, and the connector's `absence_conditions.in_flight_horizon_seconds` from its qualification record. The read must be strictly after the dispatch plus that horizon; a horizon that is not declared, or outside the contract's range, is no proof (A923, A945). `ABSENCE_NOT_PROVEN` stays internal (A977).
+- The `Findings` port gives the latest `find_effect` answer on record for the write of a request, with the instant of the read and of the latest dispatch, and the connector's `absence_conditions.in_flight_horizon_seconds` from its qualification record. The read must be strictly after the dispatch plus that horizon; a horizon that is not declared or is negative, or that the read has not passed, is no proof (A923, A945). The contract's range is checked where the record is read, not here. `ABSENCE_NOT_PROVEN` stays internal (A977).
 - `RETRY_AUTHORISED` needs the same `ABSENT_AUTHORITATIVE` finding, later than the latest dispatch, before Trust is asked and again after its `ALLOW`.
 - `FOUND`, `NOT_YET_KNOWN`, an unknown or missing answer, a failed read, a timeout, silence, a panic, a late answer or no port give `ESCALATE` with no decision ID and an ops alert `ABSENCE_NOT_PROVEN`.
 - Trust is asked about every request whatever the finding says (REQ-RCV-001).

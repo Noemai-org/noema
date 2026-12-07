@@ -7,6 +7,7 @@ package recovery_test
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -183,7 +184,7 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 			r.f.LastDispatchAt = dispatched
 		}
 		if rapid.IntRange(0, 4).Draw(t, "declared") > 0 {
-			r.f.InFlightHorizonSeconds = seconds(rapid.SampledFrom([]int64{-1, 0, 1, 3, 31536001}).Draw(t, "horizon"))
+			r.f.InFlightHorizonSeconds = seconds(rapid.SampledFrom([]int64{-1, 0, 1, 3, math.MaxInt64}).Draw(t, "horizon"))
 		}
 		if rapid.IntRange(0, 4).Draw(t, "dated") > 0 {
 			r.f.AsOf = dispatched.Add(time.Duration(rapid.IntRange(-2, 4).Draw(t, "offset")) * time.Second)
@@ -198,7 +199,7 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 	})
 	usable := func(r read) bool {
 		return r.err == nil && !r.panic && r.f.Answer == "ABSENT_AUTHORITATIVE" && r.f.Ref != "" && !r.f.LastDispatchAt.IsZero() &&
-			r.f.InFlightHorizonSeconds != nil && *r.f.InFlightHorizonSeconds >= 0 && *r.f.InFlightHorizonSeconds <= 31536000 &&
+			r.f.InFlightHorizonSeconds != nil && *r.f.InFlightHorizonSeconds >= 0 && *r.f.InFlightHorizonSeconds < math.MaxInt64 &&
 			r.f.AsOf.After(r.f.LastDispatchAt.Add(time.Duration(*r.f.InFlightHorizonSeconds)*time.Second))
 	}
 	rapid.Check(t, func(rt *rapid.T) {
@@ -232,7 +233,7 @@ func TestAReadInsideTheInFlightHorizonEscalates(t *testing.T) {
 		"at the end of the horizon":              at(30*time.Second, seconds(30)),
 		"no horizon declared":                    at(time.Hour, nil),
 		"a negative horizon":                     at(time.Hour, seconds(-1)),
-		"a horizon above the contract's maximum": at(time.Hour*24*400, seconds(31536001)),
+		"a horizon too large to have passed":     at(time.Hour*24*400, seconds(math.MaxInt64)),
 	} {
 		al := &alerts{}
 		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(f)}).Handle(ctx(t), req())

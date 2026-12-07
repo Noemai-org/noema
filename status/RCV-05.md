@@ -24,7 +24,7 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 built, stacked on noem
 # Session 2026-12-07 · RCV-05 (A945, A977, A951)
 
 ## Session summary
-- What changed: `Finding` carries `InFlightHorizonSeconds` (from the qualification record's `absence_conditions.in_flight_horizon_seconds`); an absence counts only when read strictly after the latest dispatch plus that horizon. Not declared, negative or above 31536000 is no proof. `ABSENCE_NOT_PROVEN` stays internal.
+- What changed: `Finding` carries `InFlightHorizonSeconds` (from the qualification record's `absence_conditions.in_flight_horizon_seconds`); an absence counts only when read strictly after the latest dispatch plus that horizon. Not declared or negative is no proof; the contract's maximum is not repeated in decision code (arch-lint: no numeric threshold there). `ABSENCE_NOT_PROVEN` stays internal.
 - Tests: not run locally (A961). Red commit `3b21a8aa` on noema#1339 (RED CHECK ONLY).
 - Risks: whoever implements the `Findings` port must fill the horizon, or every retry escalates (fail closed).
 

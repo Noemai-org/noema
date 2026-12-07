@@ -173,13 +173,16 @@ func (h Handler) absence(ctx context.Context, r Request) (ref string) {
 	return f.Ref
 }
 
-// maxHorizonSeconds is the contract's maximum for in_flight_horizon_seconds (action-connector.v1): one year.
-const maxHorizonSeconds = 31536000
-
-// pastHorizon is whether the read is strictly after the dispatch plus a declared, in-range horizon.
+// pastHorizon is whether the read is strictly after the dispatch plus a declared horizon. It compares whole seconds and the remainder, so no
+// horizon can overflow: one the read has not passed, however large, is no proof. The contract's range is checked where the record is read.
 func pastHorizon(f Finding) bool {
 	h := f.InFlightHorizonSeconds
-	return h != nil && *h >= 0 && *h <= maxHorizonSeconds && f.AsOf.After(f.LastDispatchAt.Add(time.Duration(*h)*time.Second))
+	if h == nil || *h < 0 {
+		return false
+	}
+	elapsed := f.AsOf.Sub(f.LastDispatchAt)
+	whole, rest := int64(elapsed/time.Second), elapsed%time.Second
+	return whole > *h || (whole == *h && rest > 0)
 }
 
 func (h Handler) escalateWithAlert(ctx context.Context, r Request, cause string) (Result, error) {
