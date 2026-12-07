@@ -3,6 +3,7 @@ package binding
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -29,12 +30,11 @@ type Descriptor struct {
 	CapabilityID string
 	ConnectorRef string
 	Operation    string
-	Params       []string
-	ParamMap     map[string]string
+	ParamMap     map[string]string // the capability's parameter name to the name the connector receives (adapter_binding.param_map)
 	Reads        []Read
 }
 
-// Operation is the resolved call: the connector operation and the parameters, passed through unchanged.
+// Operation is the resolved call: the connector operation and the parameters under the names the connector receives (the param_map targets).
 type Operation struct {
 	Name   string
 	Params map[string]any
@@ -79,12 +79,15 @@ func (t *Table) Resolve(capabilityID string, params map[string]any) (Operation, 
 	if !ok {
 		return Operation{}, ErrUnmapped
 	}
-	for k := range params {
-		if !slices.Contains(d.Params, k) {
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		target, ok := d.ParamMap[k]
+		if !ok {
 			return Operation{}, fmt.Errorf("%w: %q", ErrUnknownParam, k)
 		}
+		out[target] = v
 	}
-	return Operation{Name: d.Operation, Params: params}, nil
+	return Operation{Name: d.Operation, Params: out}, nil
 }
 
 // FromDescriptor reads a binding descriptor from a capability-descriptor.v3 (A869): the connector reference and command of its adapter_binding, its parameter names, and its revalidation reads.
@@ -93,10 +96,9 @@ func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
 		return Descriptor{}, ErrUnmapped
 	}
 	out := Descriptor{CapabilityID: string(d.CapabilityId), ConnectorRef: d.AdapterBinding.ConnectorRef, Operation: d.AdapterBinding.Command}
-	for k := range d.AdapterBinding.ParamMap {
-		out.Params = append(out.Params, k)
+	if len(d.AdapterBinding.ParamMap) > 0 {
+		out.ParamMap = maps.Clone(d.AdapterBinding.ParamMap)
 	}
-	slices.Sort(out.Params)
 	if d.RevalidationReads != nil {
 		for _, r := range *d.RevalidationReads {
 			switch r.Comparison {
