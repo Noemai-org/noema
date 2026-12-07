@@ -1,31 +1,60 @@
 # services/core/explanation
 
-**What it does.** The deterministic side of REQ-EXP-002 (rulings A8, A18): loads the pack's explanation templates as data, renders the fallback text for a locale, outcome and classification, and runs the PERD 31.2 claim validator on any rendered text (the fallback's or, later, a model's). No model, no network, no clock.
+Date: 2026-12-06 · Status: template-only explanation renderer, claim validator and Record-backed recorder are built; the real facts source is not composed into `cmd/core`
 
-**REQs.** REQ-EXP-002; INV-13, AGENT-17, AGENT-05 (nothing in trust, execution or outcome imports this package).
+## What this is for
 
-**Rules.** A missing locale, key or empty text fails closed (`ErrNoTemplate`); there is no silent fallback to another locale here (that is a register decision, REQ-EXP-003). `Validate` returns every problem: each sentence needs a claim bound to a fact of the input or to the rendered template (and a template claim must quote that template's own text); every figure, time or masked identifier must appear in the facts, and every word must come from the facts, the pack's reviewed templates for the locale, or ordinary function words (so an invented name is caught whatever its case); forbidden-claim patterns (pack data, passed in) must not match; no digit run longer than 4.
+After the core has acted or refused, the customer needs a plain-language explanation that says only what is verified. This package loads the pack's explanation templates as data, renders the text for a locale, outcome and classification, runs the claim validator (PERD section 31.2) over it, and records `EXPLANATION_RENDERED` or `EXPLANATION_BLOCKED` before returning any text. It uses no model, no network and no clock. The orchestrator calls it through the explainer port; nothing in Trust, Execution or Outcome may import it (INV-13, AGENT-05).
 
-**Slice 4 (ruling A155).** Pack templates may hold `{fact:<kind>}` slots (a fact kind of `explanation-facts.v2`, e.g. `{fact:payment.amount}`, `{fact:account}`). `Fallback` fills each slot with the `value_masked` of the one KNOWN fact of that kind; zero, two or more, an INFERRED fact, an empty value or a value with a brace is `ErrSlot` (the explanation is blocked, nothing is guessed). `LoadTemplates` refuses any brace outside a well-formed slot. `Validate` recomputes the filled template from the facts it is given and requires a template-bound claim's span to be inside it, and it blocks any brace in the text. The pack's own templates carry no slot yet: that pack edit needs one Founder approval (A155) and is not in this slice.
+## Tasks and requirements
 
-**The Explainer.** `NewExplainer(Config{Templates, Forbidden, Facts, Recorder, Timeout})` and `Explain(ctx, Subject, decisionID)`: reads the facts through a `FactsSource` (the orchestrator builds the real one, A155; the tests use a fake), renders and validates, then appends `EXPLANATION_RENDERED` or `EXPLANATION_BLOCKED` through a `Recorder` and only then returns the text (EC-E16). A blocked event carries rule codes (`NO_TEMPLATE`, `SLOT_UNRESOLVED`, `UNCOVERED_SENTENCE`, `UNSUPPORTED_NAME`, `UNSUPPORTED_FIGURE`, `UNFILLED_PLACEHOLDER`, `FORBIDDEN_CLAIM`, `UNMASKED_DIGITS`, `BAD_CLAIM`, `AMBIGUOUS_FACTS`) and never text. A facts source that fails is an error and records nothing. `Subject` has the fields of `orchestrator.Session`, so the composition root converts one into the other; this package does not import the orchestrator. Refused at construction: no templates, facts source, recorder or timeout, and a template locale without a usable forbidden-claim list.
+- EXP-01 – Template-only explanations for the slice – In progress, blocked=true (tasks.csv)
+- EXP-04 – Register and language (templates in more locales) – In progress, blocked=true
+- EXP-05 – tasks.csv says "Operator evidence packet attached to every escalation" (Backlog); the code and `status/EXP-05.md` use EXP-05 for the explainer's payment facts. See section 10.
+- EXP-02, EXP-03 – claim validator contract, model renderer – Backlog, blocked=true
+- PERD REQs: REQ-EXP-002 (primary), REQ-EXP-001, REQ-EXP-003, REQ-AUD-002. SoT: INV-12, INV-13, AGENT-05, AGENT-17. Rulings A8, A18, A155, A209.
 
-**The Record-backed `Recorder`** is `recorder/` (slice 5; see its README): it appends `EXPLANATION_RENDERED` or `EXPLANATION_BLOCKED` as `core-edge` in the shape the reconstruction reads.
+## What is done
 
-**The row reader** is `factsource/rowreader/` (EXP-01, A710, A675): `Reader` reads one decision's stored rows (decision, sealed classification, the intent's subject, and the grants, receipts and verdicts of its investigation) as the tenant's own Trust login, in one read-only transaction with the tenant in every WHERE; `Source` implements `FactsSource` over it. A case reference needs an ACKNOWLEDGED receipt with its acknowledgement and an ACHIEVED verdict; the payment facts and the locale come from seams the composition fills; the case team and clock, the actions, the advice and the next steps are unknowns or empty until their rows exist (see `status/EXP-01.md`). **Which row explains (A727, deterministic).** A verdict row of the decision's own grant wins when it exists, and its outcome definition is the outcome (the latest verdict of a receipt, as `outcome_verdict` is append-only; two verdicts of one instant that differ refuse the whole read). With no verdict, the Decision Record alone explains only a no-write outcome: an ALLOW record with no grant of its own, and only when the pack's no-write outcome is configured (`Config.NoWriteOutcome`); the classification is the sealed snapshot's, as before. A decision with a grant of its own and no verdict is `ErrNoVerdict`: a write is never explained from the record alone. Any other record outcome is `ErrNoVerdict`, and a record outcome that is not one of the seven is `ErrMismatch`. The explainer does not re-check signatures (INV-29). Tests: `go test ./explanation/factsource/rowreader/` (the `TestDB` cases need PostgreSQL with pgsodium and run in CI).
+- `LoadTemplates` / `Fallback`: pack templates may hold `{fact:<kind>}` slots filled with the `value_masked` of the one KNOWN fact of that kind; zero, two or more, an INFERRED fact, an empty value or a brace is `ErrSlot` (blocked, nothing guessed). A missing locale, key or empty text is `ErrNoTemplate`; there is no silent locale fallback. `packs/fintech/templates/en-NG.json` carries slots today (35 lines contain `{fact:`; the old README said none).
+- `Validate` returns every problem: each sentence needs a claim bound to a KNOWN fact or to the rendered template; every figure, time or masked identifier and every word must come from the facts, the pack's templates or function words; forbidden-claim patterns (`LoadForbidden`, from `packs/fintech/templates/en-NG.forbidden.json`) must not match; no digit run over the masking limit (read via `platform/masking`).
+- `NewExplainer(Config)` and `Explain(ctx, Subject, decisionID)`: facts from a `FactsSource`, render, validate, append the event, then return text (EC-E16). Blocked events carry rule codes only (`NO_TEMPLATE`, `SLOT_UNRESOLVED`, `UNCOVERED_SENTENCE`, ...), never text. A template-bound render must carry the version of the loaded locale file (A18).
+- `factsource.PaymentSource` (EXP-05; A556 under A665; A711) builds the payment amount, account and time facts from the candidate item of `candidates-response.v2`, through the one masking core. There is no recipient kind: no name leaves the candidates read (A676).
+- Fact kinds, money patterns, digit grouping, suffix words and time layouts are caller data (EXP-07; N7, N8): `factsource` has no default for any of them, and a missing or lossy member makes no fact (`factsource/formats.go`). `factsource/frompack.go` fills them from `pack.v2`.
+- Subpackages: [answer](answer/), [factsource](factsource/), [factsource/rowreader](factsource/rowreader/), [recorder](recorder/). The slot inventory is [facts-inventory.md](facts-inventory.md).
+- Tests across the folder include `forbidden_test.go`, `slots_test.go`, `unicode_test.go`, `realpack_slots_test.go` and `recorder_callers_test.go` (fails if any other code calls the Record recorder).
 
-**Not here.** The composition of the real `FactsSource` (EL); the adapter to the orchestrator's port (EL's compose.go); the model renderer and the HTTP route (model service, REQ-EXP-001); other locales (EXP-04); a forbidden-pattern list as pack data (not yet in the pack: `Validate` takes the patterns as an argument and the PR notes this).
+## What is not done
 
-**Tests.** `go test ./explanation` from `services/core/`.
+- No non-test code builds `explanation.NewExplainer`; `cmd/core` has the explainer as a seam only (`compose_surfaces.go`). The real `FactsSource` composition and the adapter to the orchestrator port are EL's.
+- Other locales (EXP-04), and the model renderer and its HTTP route (REQ-EXP-001, EXP-03).
+- The validator does not prove semantics: a claim bound to a KNOWN fact only needs that fact to exist. `Validate` is over 60 lines (justified in the old README: four checks share one pass).
 
-**Forbidden-claim lists.** `LoadForbidden(dir, locale)` reads `<dir>/<locale>.forbidden.json` (pack data, Architect decision A3) and returns the patterns to pass to `Validate`. It fails closed on a missing file, an empty list, a blank, repeated or non-compiling pattern.
+## Blockers and constraints
 
-**What the validator does not prove (EL's review of noema#224).** A claim bound to a fact needs only that the fact exist and be KNOWN: the binding is not semantic, so any in-vocabulary sentence could sit under any KNOWN fact. Check 2 reads digits and letters in every script (`\p{Nd}`, `\p{L}`, `\p{M}`), so a number in fullwidth or Arabic-Indic digits or a name in another script is checked like its ASCII form. `Fallback` trusts the `outcome_id` and `classification` it is given: a future caller must take them from the Outcome verdict, never from model output. `ErrNoTemplate` is a bare sentinel whose message carries internal keys: never show it to a customer. `Validate` is about 100 lines (over the 60-line review trigger) because the four checks share one pass over the same rendered text; splitting it would copy that pass four times.
+- Nothing in `trust`, `execution` or `outcome` may import it; explanation output is never an input to decision, grant or verdict code (SoT section 51). Not in CODEOWNERS' protected list.
+- `ErrNoTemplate` carries internal keys: never show it to a customer. `Fallback` must be given the outcome and classification from the Outcome verdict, never from model output.
 
-**Check 4 (digit runs).** The longest unmasked run is the pack's `masking-limits.v1` value (4), read through `platform/masking` and attached with `Templates.WithMaskingLimits`. Templates without it block every text (`check 4: the masking limit is not loaded`); the validator has no number of its own.
+## What it needs
 
-**Template version (A18).** A template-bound render must carry the version of the locale file that was loaded (`Fallback` sets it; `Validate` refuses any other string, including an empty one). The version is the provenance the caller stores with the explanation, so a stale or invented one is a problem, not a cosmetic difference. A render bound only to facts carries no template version and is not checked for one.
+EL composition of the facts source; Founder approval for pack template edits (A155); locale templates (EXP-04).
 
-**The payment source (EXP-05; A556 under A665; A711).** `factsource.PaymentSource` builds the three payment kinds (`payment.amount`, `account`, `payment.time`) from the candidate item of `candidates-response.v2` (a consumer-side `CandidateReader`), through the one masking core; the case kinds are unknowns. There is no recipient kind: no name leaves the candidates read (A676), so nothing here reads, masks or emits one. See `factsource/candidate.go` and `status/EXP-05.md`.
+## Works with
 
-**Kinds and formats are caller data (EXP-07; N7, N8).** `factsource.Config` holds the fact kinds, each unit's money patterns, the digit grouping, the suffix words and the time layouts; `factsource` has no default for any of them, and a missing or lossy member makes no fact (`factsource/formats.go`). The three payment kinds named below are the fintech inventory's names, which the caller now supplies. No contract defines the pack members that fill these yet (`status/EXP-07.md`).
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `explanation/recorder` | appends the events | [recorder](recorder/README.md) |
+| `explanation/factsource`, `rowreader` | facts for the slots | [factsource](factsource/README.md) |
+| `explanation/answer` | builds the customer answer | [answer](answer/README.md) |
+| Orchestrator explainer port | caller | [../orchestrator/portadapters/explainer](../orchestrator/portadapters/explainer/README.md) |
+| Pack templates | text and forbidden lists | [../../../packs/fintech/templates](../../../packs/fintech/templates/README.md) |
+| `record/payloadguard` | one digit-run definition | [../record/payloadguard](../record/payloadguard/README.md) |
+| CI | core workflow | [core.yml](../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./explanation/...`. The recorder tests need PostgreSQL with pgsodium.
+
+## Sources and gaps
+
+Read: old README, `facts-inventory.md` header, grep of importers and `NewExplainer`, tasks.csv, `status/EXP-05.md`, template README. Old statements corrected: forbidden patterns now exist as pack data; templates carry slots. Contradiction: tasks.csv EXP-05 versus the code's use of EXP-05.
