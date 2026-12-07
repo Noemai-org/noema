@@ -60,6 +60,19 @@ Optional `NOEMA_UI_E2E_MANIFEST` overrides the committed BEN-23 manifest path. T
 
 ## Known backend/runner gates
 
-The runner supports `session_resume:same_channel` as well as `session_start`, `clock_advance`, `confirm` and `kill_switch`; J8 has a runner driver. #1029 and #1024 are merged: the runner has a sender through mock-case's bench control route, and the bench profile supplies the relay and shared SYNTHETIC signing secret. For J5 and J6 the caller must configure the relay and supply a SYNTHETIC `--webhook-payloads` file and bench credential as documented in `benchmark/runner/README.md`; an absent sender, missing kind or refused delivery is an error, not a pass. No Tushe payload schema is assumed. J3–J6 also depend on production write/Record paths; verify those paths at the current main head before interpreting the journeys as acceptance. J6 is intentionally thin (one case) until after G1. These tests do not fake any of those capabilities.
+The runner supports `session_resume:same_channel` as well as `session_start`, `clock_advance`, `confirm` and `kill_switch`; J8 has a runner driver. #1029 and #1024 are merged: the runner has a sender through mock-case's bench control route, and the bench profile supplies the relay and shared SYNTHETIC signing secret. For J5 and J6 the caller must configure the relay and pass the committed SYNTHETIC `--webhook-payloads` file and bench credential as documented in `benchmark/runner/README.md`; an absent sender, missing kind or refused delivery is an error, not a pass. No Tushe payload schema is assumed. J3–J6 also depend on production write/Record paths; verify those paths at the current main head before interpreting the journeys as acceptance. J6 is intentionally thin (one case) until after G1. These tests do not fake any of those capabilities.
 
 This suite is customer-surface evidence, not a substitute for the benchmark's Record/oracle assertions or G1 evidence. No Android/WebView acceptance is claimed.
+
+
+## A990 synthetic webhook payloads
+
+`ui/journeys/webhook-payloads.synthetic.json` contains the two opaque SYNTHETIC relay test bodies already used by `benchmark/runner/test_webhooks.py`. They are not a claim about a provider's event schema, settlement or reversal. The runner requires the webhook payload flag and a bench credential to actually deliver them; acceptance by the relay is not an outcome verdict. Copy the file into the bench output mount before starting the runner, then pass the mounted path:
+
+```sh
+cp ui/journeys/webhook-payloads.synthetic.json benchmark/out/journey-webhooks.synthetic.json
+# Add to the existing benchmark.runner invocation inside bench-runner:
+# --webhook-payloads /bench-out/journey-webhooks.synthetic.json
+```
+
+No real customer or credential data is in the file. A missing sender, refused delivery or unimplemented backend event behavior is a failure, not a passing journey.
