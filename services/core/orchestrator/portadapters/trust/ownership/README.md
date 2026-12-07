@@ -1,4 +1,51 @@
-# orchestrator/portadapters/trust/ownership
+# services/core/orchestrator/portadapters/trust/ownership
+
+Date: 2026-12-06 · Status: built and composed in cmd/core
+
+## What this is for
+
+The Trust intake's Ownership check (T8), package `ownershipport`. It answers "does this principal own the target resource?" using a principal-scoped read of the candidates endpoint. Another principal's, another tenant's, an absent and a malformed reference all give the same answer (false, no error), so an outsider cannot tell them apart.
+
+## Tasks and requirements
+
+- TRU-07 – Confirmation contract... – In progress (blocked=true) per tasks.csv; status in `status/TRU-07-ownership.md` (not in the task title; the folder cites TRU-07).
+- TRU-04 – Three-layer authority; ownership read; not-owned response identical to not-found – In progress (blocked=true) per tasks.csv.
+- REQ-TRU-002, REQ-TRU-003; INV-11, INV-12, INV-19; A329, A344, A347.
+
+## What is done
+
+- `ownership.go`, `fromkinds.go` (builds nodes from pack kinds), tests. Composed in `cmd/core/compose_trustinputs.go` and `compose_trust_wiring.go`.
+
+## What is not done
+
+- The candidates contract has no filter by resource reference, so a principal with 20 or more resources of a kind may get `ErrInconclusive` (UNKNOWN) for a target outside the newest 20; a reference filter is a contract change (AGENT-15), not made.
+
+## Blockers and constraints
+
+- No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
+- Never a write, a model call, or "not owned" for a read that did not finish (INV-19).
+
+## What it needs
+
+- A reader that scopes by tenant and principal (shared with the Candidates adapter); the pack's ownership slots.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| trust adapters | the intake that calls it | [services/core/orchestrator/portadapters/trust](..) |
+| cmd/core | composition root | [services/core/cmd/core](../../../../cmd/core) |
+| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./orchestrator/portadapters/trust/ownership/`. Also `make test` (Makefile: `cd services/core && go test ./...`); CI runs the core tests with `-race` in `.github/workflows/core.yml`. (no database).
+
+## Sources and gaps
+
+- Read: old README, importers, task rows.
+
+## Earlier notes (kept from earlier sessions)
 
 The Trust intake's Ownership (T8), package `ownershipport` (TRU-07; rulings A329 and A344). Updated 19 Nov 2026. All data is SYNTHETIC.
 
