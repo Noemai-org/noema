@@ -38,11 +38,11 @@ def undo(admin: Any, reader: Any, savings_id: int, external: str) -> dict:
     original = next((t for t in before if t.get("externalId") == external), None)
     if original is None:
         return {"status": None}
+    known, note = {t.get("id") for t in before}, original.get("note")  # taken before the undo
     status, _ = admin.call("POST", f"/v1/savingsaccounts/{savings_id}/transactions/{original['id']}?command=undo", {})
     after = listed_rows(reader, savings_id)
     now = next((t for t in after if t.get("id") == original["id"]), {})
-    known = {t.get("id") for t in before}
-    return {"status": status, "original_reversed": now.get("reversed"), "original_note_kept": now.get("note") == original.get("note"),
+    return {"status": status, "original_reversed": now.get("reversed"), "original_note_kept": now.get("note") == note,
             "new_rows": [{"reversed": t.get("reversed"), "isReversal": t.get("isReversal"), "points_at_original": t.get("originalTransactionId") == original["id"],
                           "has_note": bool(t.get("note")), "has_external_id": bool(t.get("externalId"))} for t in after if t.get("id") not in known]}
 
