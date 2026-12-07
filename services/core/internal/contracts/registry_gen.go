@@ -361,6 +361,8 @@ var Types = map[string]func() any{
 	"record-event.v3#RecordEventType":                              func() any { return new(RecordEventV3RecordEventType) },
 	"record-event.v3#SecurityKind":                                 func() any { return new(RecordEventV3SecurityKind) },
 	"record-event.v4":                                              func() any { return new(RecordEventV4) },
+	"record-event.v4#EffectSlotDispatchedPayload":                  func() any { return new(RecordEventV4EffectSlotDispatchedPayload) },
+	"record-event.v4#EffectSlotReservedPayload":                    func() any { return new(RecordEventV4EffectSlotReservedPayload) },
 	"record-event.v4#Emitter":                                      func() any { return new(RecordEventV4Emitter) },
 	"record-event.v4#GrantVoidReason":                              func() any { return new(RecordEventV4GrantVoidReason) },
 	"record-event.v4#Principal":                                    func() any { return new(RecordEventV4Principal) },

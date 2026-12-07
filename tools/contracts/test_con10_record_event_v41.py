@@ -16,7 +16,7 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 V4 = SCHEMAS["record-event.v4.json"]
 NEW_DEFS = ["EffectSlotDispatchedPayload", "EffectSlotReservedPayload"]
-# The canonical JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces. Computed from the file of main before 4.1 (noema#1203).
+# The JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces, ASCII escapes (json.dumps defaults). Computed from the file of main before 4.1 (noema#1203).
 V4_0_DIGEST = "08c76378f168e46b6d65247a335bdb435deca373f7b4554151eaef9b095f3bcd"
 MEMBERS = {"slot_key", "slot_epoch", "grant_id", "capability_id"}
 GREEN_HASH = "sha256:bf335252619a5bde2634f91d988cca5d2ea8296fac9ea1f11937ea624777794c"
@@ -38,7 +38,7 @@ class TheFourPointZeroContentIsUntouched(unittest.TestCase):
     def test_everything_but_the_description_and_the_two_payload_definitions(self):  # AGENT-15
         rest = {key: value for key, value in V4.items() if key != "description"}
         rest["$defs"] = {name: definition for name, definition in V4["$defs"].items() if name not in NEW_DEFS}
-        self.assertEqual(hashlib.sha256(canonical(rest).encode()).hexdigest(), V4_0_DIGEST)
+        self.assertEqual(hashlib.sha256(json.dumps(rest, sort_keys=True, separators=(",", ":")).encode()).hexdigest(), V4_0_DIGEST)
 
     def test_the_description_names_the_minor_and_the_two_events(self):
         description = V4["description"]
