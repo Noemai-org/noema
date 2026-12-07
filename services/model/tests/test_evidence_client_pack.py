@@ -120,6 +120,9 @@ def test_the_table_is_read_strictly_from_the_pack_data() -> None:
     lambda d: d["attributes"].append({"key": "x1", "value_type": "STRING", "unknown": 1}),
     lambda d: d["features"].append("Bad"),
     lambda d: d["features"].append("party_match"),
+    lambda d: d["attributes"].append({"key": "x1\n", "value_type": "STRING"}),                       # a pattern means the whole string: no line break after the key
+    lambda d: d["features"].append("score\n"),
+    lambda d: d["attributes"].append({"key": "x1", "value_type": "STRING", "filter": "EQUALS", "values": ["A\n"]}),
     lambda d: d.pop("features"),
     lambda d: d.update(attributes=[]),
     lambda d: d.update(attributes=[{"key": f"a{i}", "value_type": "BOOLEAN"} for i in range(17)]),
@@ -325,3 +328,28 @@ def test_the_pack_driven_code_holds_no_attribute_currency_or_industry_word() -> 
         code = re.sub(r"#.*", "", code)
         for word in BANNED:
             assert word.lower() not in code.lower(), f"{name} names {word!r}"
+
+
+# --- a pattern means the whole string; the version is the contract's own (Codex P2s on noema#1215) -----------------------------------------------
+
+def test_the_v3_version_the_client_holds_is_the_contracts_exact_version() -> None:
+    assert client_module.SCHEMA_VERSION_V3 == RESP_SCHEMA["properties"]["schema_version"]["const"]
+
+
+@pytest.mark.parametrize("version", ["3.1", "3.10", "3.00", "3", "3.0\n", "4.0"])
+def test_a_response_at_any_version_but_the_contracts_own_is_refused(version: str) -> None:
+    doc = json.loads(_doc("empty_no_match.json"))
+    doc["schema_version"] = version
+    with pytest.raises(CandidateResponseInvalid):
+        parse_response_v3(json.dumps(doc).encode(), tenant_id=doc["tenant_id"], correlation_id=doc["correlation_id"], attributes=A)
+
+
+@pytest.mark.parametrize("unit", ["NGN\n", "\nNGN", "tel.unit.data_mb\n"])
+def test_a_unit_with_a_line_break_is_refused_in_a_response_and_in_a_request(unit: str) -> None:
+    doc = json.loads(_doc("one_candidate_with_scores.json"))
+    doc["candidates"][0]["attributes"][0]["unit"] = unit
+    with pytest.raises(CandidateResponseInvalid):
+        parse_response_v3(json.dumps(doc).encode(), tenant_id=T, correlation_id=C, attributes=A)
+    with pytest.raises(CandidateRequestInvalid):
+        build_request_v2(query({"amount": Range(1, 2, unit)}), A)
+

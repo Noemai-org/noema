@@ -53,6 +53,7 @@ SURFACE_MAX = 64  # maxLength of counterparty_surface in the request contract; a
 DIRECTIONS = frozenset({"OUTGOING", "INCOMING"})  # the contract's enum; a test compares it with the schema
 MAX_MINOR = 9007199254740991  # MinorAmount maximum (money.v1.json)
 SCHEMA_VERSION_V2 = "2.0"  # candidates-request.v2.json's own version, not a setting
+SCHEMA_VERSION_V3 = "3.0"  # candidates-response.v3.json's own version (its `const`), not a setting; a test compares it with the schema
 TEXT_FILTER_MAX = 64  # maxLength of a TEXT filter in the v2 request contract; a test compares it with the schema
 MAX_FILTERS = 16  # maxProperties of `filters` in the v2 request contract; a test compares it with the schema
 STRING_MAX = 64  # maxLength of a masked string in the v3 response contract; a test compares it with the schema
@@ -69,7 +70,6 @@ _TIMESTAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}
 _LAST4 = re.compile(r"^[0-9]{4}$")
 _LONG_DIGITS = re.compile(r"[0-9]{5}")
 _UNIT = re.compile(r"^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$")
-_VERSION_V3 = re.compile(r"^3\.[0-9]+$")
 _SHARE_MAX = 1_000_000_000
 
 _CANDIDATE_KEYS = frozenset({
@@ -105,9 +105,9 @@ def _surface(text: str) -> str:
 
 def build_request(query: CandidateQuery) -> dict[str, Any]:
     correlation_id = query.correlation_id
-    if not _PRINCIPAL.match(query.principal_ref) or not _TENANT.match(query.tenant_id) or not _CORRELATION.match(correlation_id):
+    if not _PRINCIPAL.fullmatch(query.principal_ref) or not _TENANT.fullmatch(query.tenant_id) or not _CORRELATION.fullmatch(correlation_id):
         raise CandidateRequestInvalid("identity fields do not match the contract")
-    if query.resource_kind is None or not _KIND.match(query.resource_kind):
+    if query.resource_kind is None or not _KIND.fullmatch(query.resource_kind):
         raise CandidateRequestInvalid("a resource kind of the form vertical.kind is required")
     if query.time_window is None:
         raise CandidateRequestInvalid("the contract requires a time window")
@@ -117,7 +117,7 @@ def build_request(query: CandidateQuery) -> dict[str, Any]:
     filters: dict[str, Any] = {"time_window": {"from": _stamp(start), "to": _stamp(end)}}
     if query.amount_range is not None and query.currency is not None:
         low, high = query.amount_range
-        if not (_minor(low) and _minor(high) and low <= high and _CURRENCY.match(query.currency)):
+        if not (_minor(low) and _minor(high) and low <= high and _CURRENCY.fullmatch(query.currency)):
             raise CandidateRequestInvalid("the amount range does not match the contract")
         filters["amount_range"] = {"min_minor": low, "max_minor": high, "currency": query.currency}
     if query.counterparty_surface is not None:  # None means the customer named nobody; "" is not the same thing
@@ -133,7 +133,7 @@ def build_request(query: CandidateQuery) -> dict[str, Any]:
 
 
 def _instant(value: Any) -> datetime:
-    if not isinstance(value, str) or not _TIMESTAMP.match(value):
+    if not isinstance(value, str) or not _TIMESTAMP.fullmatch(value):
         raise CandidateResponseInvalid("a timestamp is not RFC 3339 UTC")
     return datetime.fromisoformat(value).astimezone(UTC)
 
@@ -144,12 +144,12 @@ def _candidate(raw: Any) -> Candidate:
     display = raw["counterparty_display"]
     alias = raw.get("beneficiary_alias_match")
     checks = (
-        isinstance(raw["candidate_id"], str) and _CANDIDATE_ID.match(raw["candidate_id"]),
-        isinstance(raw["resource_ref"], str) and _RESOURCE_REF.match(raw["resource_ref"]),
+        isinstance(raw["candidate_id"], str) and _CANDIDATE_ID.fullmatch(raw["candidate_id"]),
+        isinstance(raw["resource_ref"], str) and _RESOURCE_REF.fullmatch(raw["resource_ref"]),
         _minor(raw["amount_minor"]),
-        isinstance(raw["currency"], str) and _CURRENCY.match(raw["currency"]),
+        isinstance(raw["currency"], str) and _CURRENCY.fullmatch(raw["currency"]),
         isinstance(display, str) and 1 <= len(display) <= SURFACE_MAX and "\n" not in display and not _LONG_DIGITS.search(display),
-        isinstance(raw["account_last4"], str) and _LAST4.match(raw["account_last4"]),
+        isinstance(raw["account_last4"], str) and _LAST4.fullmatch(raw["account_last4"]),
         raw["direction"] in DIRECTIONS,
         alias is None or isinstance(alias, bool),
     )
@@ -173,7 +173,7 @@ def parse_response(body: bytes, *, tenant_id: str, correlation_id: str) -> tuple
         raise CandidateResponseInvalid("the answer is not JSON") from exc
     if not isinstance(data, dict) or set(data) != {"schema_version", "tenant_id", "correlation_id", "candidates"}:
         raise CandidateResponseInvalid("the answer has missing or unknown fields")
-    if not isinstance(data["schema_version"], str) or not _VERSION.match(data["schema_version"]):
+    if not isinstance(data["schema_version"], str) or not _VERSION.fullmatch(data["schema_version"]):
         raise CandidateResponseInvalid("bad schema version")
     if data["tenant_id"] != tenant_id or data["correlation_id"] != correlation_id:
         raise CandidateResponseInvalid("the answer is not for this request")
@@ -196,9 +196,9 @@ def parse_response(body: bytes, *, tenant_id: str, correlation_id: str) -> tuple
 
 
 def _identity(query: AttributeQuery) -> None:
-    if not _PRINCIPAL.match(query.principal_ref) or not _TENANT.match(query.tenant_id) or not _CORRELATION.match(query.correlation_id):
+    if not _PRINCIPAL.fullmatch(query.principal_ref) or not _TENANT.fullmatch(query.tenant_id) or not _CORRELATION.fullmatch(query.correlation_id):
         raise CandidateRequestInvalid("identity fields do not match the contract")
-    if query.resource_kind is None or not _KIND.match(query.resource_kind):
+    if query.resource_kind is None or not _KIND.fullmatch(query.resource_kind):
         raise CandidateRequestInvalid("a resource kind of the form vertical.kind is required")
 
 
@@ -217,7 +217,7 @@ def _filter_body(key: str, spec: AttributeSpec, value: Any) -> dict[str, Any]:
             raise CandidateRequestInvalid(f"the range of {key} does not match the contract")
         body: dict[str, Any] = {"kind": "RANGE", "min": value.low, "max": value.high}
         if value.unit is not None:
-            if not _UNIT.match(value.unit):
+            if not _UNIT.fullmatch(value.unit):
                 raise CandidateRequestInvalid(f"the unit of {key} does not match the contract")
             body["unit"] = value.unit
         return body
@@ -279,7 +279,7 @@ def _attribute(raw: Any, attributes: CandidateAttributes) -> tuple[str, Attribut
             raise CandidateResponseInvalid("an integer value is out of range")
     elif not isinstance(value, bool):
         raise CandidateResponseInvalid("a boolean value is not a boolean")
-    if unit is not None and (spec.value_type != "INTEGER" or not isinstance(unit, str) or not _UNIT.match(unit)):
+    if unit is not None and (spec.value_type != "INTEGER" or not isinstance(unit, str) or not _UNIT.fullmatch(unit)):
         raise CandidateResponseInvalid("a unit is allowed on an integer only, and must match the contract")
     return spec.key, AttributeValue(value, unit)
 
@@ -301,7 +301,7 @@ def _scores(raw: Any, attributes: CandidateAttributes) -> dict[str, tuple[int, i
 def _pack_candidate(raw: Any, attributes: CandidateAttributes) -> PackCandidate:
     if not isinstance(raw, dict) or not {"candidate_id", "resource_ref", "occurred_at", "attributes"} <= set(raw) <= {"candidate_id", "resource_ref", "occurred_at", "attributes", "feature_scores"}:
         raise CandidateResponseInvalid("a candidate has missing or unknown fields")
-    if not (isinstance(raw["candidate_id"], str) and _CANDIDATE_ID.match(raw["candidate_id"]) and isinstance(raw["resource_ref"], str) and _RESOURCE_REF.match(raw["resource_ref"])):
+    if not (isinstance(raw["candidate_id"], str) and _CANDIDATE_ID.fullmatch(raw["candidate_id"]) and isinstance(raw["resource_ref"], str) and _RESOURCE_REF.fullmatch(raw["resource_ref"])):
         raise CandidateResponseInvalid("a candidate field does not match the contract")
     rows = raw["attributes"]
     if not isinstance(rows, list) or len(rows) > MAX_ATTRIBUTES:
@@ -323,7 +323,7 @@ def parse_response_v3(body: bytes, *, tenant_id: str, correlation_id: str, attri
         raise CandidateResponseInvalid("the answer is not JSON") from exc
     if not isinstance(data, dict) or set(data) != {"schema_version", "tenant_id", "correlation_id", "candidates"}:
         raise CandidateResponseInvalid("the answer has missing or unknown fields")
-    if not isinstance(data["schema_version"], str) or not _VERSION_V3.match(data["schema_version"]):
+    if data["schema_version"] != SCHEMA_VERSION_V3:
         raise CandidateResponseInvalid("bad schema version")
     if data["tenant_id"] != tenant_id or data["correlation_id"] != correlation_id:
         raise CandidateResponseInvalid("the answer is not for this request")

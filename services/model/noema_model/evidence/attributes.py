@@ -57,7 +57,7 @@ class CandidateAttributes:
                 raise ConfigError(f"candidates.attributes[{index}]: the key {spec.key} is declared twice")
             specs[spec.key] = spec
         for fid in feature_ids:
-            if not isinstance(fid, str) or not KEY.match(fid):
+            if not isinstance(fid, str) or not KEY.fullmatch(fid):
                 raise ConfigError("candidates.features: a feature id is a lower-case key")
         if len(set(feature_ids)) != len(feature_ids):
             raise ConfigError("candidates.features: a feature id is declared twice")
@@ -68,7 +68,7 @@ def _spec(raw: Any, where: str) -> AttributeSpec:
     src = require_mapping(raw, where)
     reject_unknown(src, frozenset({"key", "value_type", "filter", "values"}), where)
     key, value_type = require_str(src, "key", where), require_str(src, "value_type", where)
-    if not KEY.match(key):
+    if not KEY.fullmatch(key):
         raise ConfigError(f"{where}.key: a lower-case key")
     if value_type not in VALUE_TYPES:
         raise ConfigError(f"{where}.value_type: one of {sorted(VALUE_TYPES)}")
@@ -79,7 +79,7 @@ def _spec(raw: Any, where: str) -> AttributeSpec:
         raise ConfigError(f"{where}.filter: a {kind} filter is for a {_FILTER_TYPE[kind]} attribute")
     raw_values = src.get("values")
     if kind == "EQUALS":
-        if not isinstance(raw_values, list) or not raw_values or not all(isinstance(v, str) and TOKEN.match(v) for v in raw_values) or len(set(raw_values)) != len(raw_values):
+        if not isinstance(raw_values, list) or not raw_values or not all(isinstance(v, str) and TOKEN.fullmatch(v) for v in raw_values) or len(set(raw_values)) != len(raw_values):
             raise ConfigError(f"{where}.values: an EQUALS filter needs the pack's value set, upper-case tokens without repeats")
         return AttributeSpec(key, value_type, kind, frozenset(raw_values))
     if raw_values is not None:
