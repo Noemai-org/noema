@@ -7,6 +7,7 @@
     {"method": "GET", "path": "/vellum/ledger/v1/describe", "strip_prefix": "/vellum/ledger", "upstream": "vellum_ledger", "target": "mock-ledger", "operation": "describe"},
     {"method": "GET", "path": "/vellum/customer/v1/records/{subject_ref}", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/customer/v1/effects/{key}", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "find_effect"},
+    {"method": "GET", "path": "/vellum/customer/v1/principals/{principal_id}", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "read_principal", "attrs": {"principal_id": "path:principal_id"}},
     {"method": "GET", "path": "/vellum/customer/v1/describe", "strip_prefix": "/vellum/customer", "upstream": "vellum_customer", "target": "mock-customer", "operation": "describe"},
     {"method": "GET", "path": "/vellum/record/v1/records/{subject_ref}", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "read_state", "attrs": {"subject_ref": "path:subject_ref"}},
     {"method": "GET", "path": "/vellum/record/v1/effects/{key}", "strip_prefix": "/vellum/record", "upstream": "vellum_record", "target": "mock-record", "operation": "find_effect"},
