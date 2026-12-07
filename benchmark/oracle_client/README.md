@@ -79,3 +79,8 @@ A `DeclaredAbsent` counter is a claim, not an observation: the run manifest reco
 
 The proxy route is `POST /v1/lookups`, forwarded to the `tushe` upstream, operation `post_lookup`. It is classified read-only because it is named and routed as a lookup. That is a judgement about the route, not proof that the upstream cannot write: whoever reviews it checks the route against the Tushe specification (`POST /v1/lookups`) and the stand-in. The stand-in's two read routes (`get_principal`, `get_destination_status`, `routes.standin.json`, noema#207) are `GET` reads and are classified read-only too. A route added to any `hostility_proxy/config/routes*.json` table is never silently read-only: the drift test fails until someone classifies it here (`Classification`).
 
+## Vellum targets: calls and effects (A903, A932)
+
+`monetary_calls` counts forwarded writes on the proxy's non-read-only routes, **except client updates** (`CLIENT_UPDATES`: Fineract `update_client` and mock_customer `apply`), which move no money. It counts calls only.
+
+`target_effects.py` counts **effects** from each target's own state: the mocks' bench `GET /truth/v1/state` `effects` rows and Fineract's savings-account transactions (read by the harness with its own credential), before and after a case. A write whose answer was lost still counts; a replay that wrote nothing does not. The proxy's log is never used for effects. Reading the state is the caller's job; no run composes it yet.
