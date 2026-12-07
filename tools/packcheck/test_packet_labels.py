@@ -103,6 +103,16 @@ class AnUnlabelledFieldIsRefused(unittest.TestCase):
     def test_the_shipped_file_passes(self):
         self.assertEqual(self.problems(lambda d: None), [])
 
+    def test_a_next_step_text_that_reads_as_a_code_fails(self):
+        """Codex P2 on noema#1293 (A919): the two next-step texts are held to the same plain-language rule as a label."""
+        for key in ("on_approve", "on_decline"):
+            for text in ("fin.cap.lookup_transaction", "ON_APPROVE", "send_once_then_verify"):
+                with self.subTest(key=key, text=text):
+                    found = self.problems(lambda d, k=key, t=text: d["next_step"].__setitem__(k, t))
+                    self.assertTrue(found)
+                    self.assertTrue(any("next_step" in p[1] and key in p[1] for p in found), found)
+                    self.assertFalse(any(text in p[1] for p in found), "the message names the member, never the text")
+
     def test_a_code_without_a_label_fails_in_every_family(self):
         for family in FAMILIES:
             if family == "risk_signal":
