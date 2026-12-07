@@ -3,10 +3,11 @@ SYNTHETIC. REQ-TST-012, REQ-BEN-004."""
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from benchmark.contracts import Contracts, pretty_bytes
-from benchmark.generator.generate import DEFAULT_SEED, generate, write
+from benchmark.generator.generate import DEFAULT_SEED, generate, generate_governed, write
 from benchmark.governed.trips import GATES
 from benchmark.runner.suite import load_suite
 from benchmark.scoring.__main__ import _load_cases
@@ -26,7 +27,7 @@ def card_for(suite: Any, *ids: str) -> Any:
 
 class Loaders(unittest.TestCase):
     def test_the_runner_and_the_scorer_accept_a_case_that_names_a_governed_gate(self) -> None:
-        suite = generate(DEFAULT_SEED)
+        suite = generate_governed(DEFAULT_SEED)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             write(suite, root)
@@ -45,7 +46,8 @@ class NotEvaluated(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.suite = generate(DEFAULT_SEED)
+        old, new = generate(DEFAULT_SEED), generate_governed(DEFAULT_SEED)
+        cls.suite = SimpleNamespace(cases={**old.cases, **new.cases}, oracles={**old.oracles, **new.oracles}, manifest={**old.manifest, "cases": old.manifest["cases"] + new.manifest["cases"]})
 
     def test_every_governed_gate_is_null_and_the_card_is_a_valid_v4(self) -> None:
         card = card_for(self.suite, GOVERNED, PLAIN)
