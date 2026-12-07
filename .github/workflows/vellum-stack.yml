@@ -58,6 +58,10 @@ jobs:
           python3 -I deploy/vellum/fineract/probe_keys.py --base "$base" --savings-id "$sid" --other-savings-id "$other" --client-id "$cid" --secrets-dir "$roles" --insecure-local-tls --out out/keys.json
           cat out/keys.json >> "$GITHUB_STEP_SUMMARY"
           cat out/keys.json
+          # ENV-26 (A989): which member of a posting Fineract gives back to the read role.
+          python3 -I deploy/vellum/fineract/probe_fields.py --base "$base" --savings-id "$other" --secrets-dir "$roles" --insecure-local-tls --out out/fields.json
+          cat out/fields.json >> "$GITHUB_STEP_SUMMARY"
+          cat out/fields.json
       # BEN-38: the connector (noema#1209) and the kit (noema#1207) are not merged, so each is checked out at a pinned commit, read only. Move the pins to main when both merge.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
