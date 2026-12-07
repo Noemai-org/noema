@@ -91,6 +91,7 @@ func TestEveryVellumTargetIsReachedThroughItsPrefixWhichIsNotForwarded(t *testin
 	forwarded("GET", "/vellum/fineract", "/v1/savingsaccounts/12?associations=transactions", "fineract")
 	forwarded("GET", "/vellum/fineract", "/v1/savingsaccounts/12/transactions/external-id/idk_v1_ab", "fineract")
 	forwarded("GET", "/vellum/fineract", "/v1/clients/5", "fineract")
+	forwarded("GET", "/vellum/customer", "/v1/principals/prn_0001?tenant_id=ten_aa", "mock-customer") // A927, A975: the identity read of ENV-26
 
 	for _, c := range []struct{ method, path string }{
 		{"GET", "/vellum/ledger/truth/v1/state"}, {"GET", "/vellum/switch/truth/v1/state"}, {"POST", "/vellum/switch/control/v1/events"}, {"POST", "/vellum/destination/control/v1/clock"},
