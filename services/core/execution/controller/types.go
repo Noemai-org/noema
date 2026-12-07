@@ -25,6 +25,9 @@ type Grant struct {
 	SingleUse       bool            `json:"single_use"`
 	TenantID        string          `json:"tenant_id,omitempty"`
 	CorrelationID   string          `json:"correlation_id,omitempty"`
+	// SlotKey and SlotEpoch are the effect slot of a governed write (decision-grant.v2, A890, A943). They exist only on a grant of schema major 2; Execution reads no other v2 member yet.
+	SlotKey   string `json:"slot_key,omitempty"`
+	SlotEpoch int64  `json:"slot_epoch,omitempty"`
 }
 
 // TargetVersion is an expected version token of a target (INV-27).
@@ -167,6 +170,9 @@ type Outcome struct {
 	// BudgetSpent: the database refused the spend because the key's dispatch budget is used up (ruling A153). Nothing was written, the grant is not spent
 	// and nothing was dispatched; the caller escalates, and no new dispatch of the key is authorised (REQ-RCV-003).
 	BudgetSpent bool
+	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY or ALREADY_CORRECTED. Nothing was written, the grant is not spent
+	// and nothing was dispatched (INV-37). It is an internal typed result, not a contract error code.
+	SlotHeld string
 }
 
 // Point is a step boundary of the protocol. A crash can be injected at every one (D7).
