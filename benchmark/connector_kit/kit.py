@@ -135,11 +135,12 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
     missing: list[str] = []
     if not held("atomic", _atomic) or not declared["atomic"]:
         missing.append("NO_ATOMIC_APPLY")
-    dedup_held, cross_held = held("dedup", _dedup), held("cross_account_key", _cross_account)
-    if not dedup_held or not cross_held or window <= 0:  # the contract has no value for a key crossing accounts: the nearest is NO_DEDUP_WINDOW, which forces tier C (A884)
+    if not held("dedup", _dedup) or window <= 0:
         missing.append("NO_DEDUP_WINDOW")
     elif window <= retry_horizon_seconds:
         missing.append("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON")
+    if not held("cross_account_key", _cross_account):  # A939; forces tier C
+        missing.append("NO_PAYLOAD_BINDING")
     if not held("read_your_writes", _read_your_writes) and lag_bound is None:
         missing.append("NO_READ_YOUR_WRITES_OR_LAG_BOUND")
     if not held("per_original", _per_original) or declared["per_original_rule"] == "NONE":

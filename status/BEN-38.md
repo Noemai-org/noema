@@ -24,3 +24,8 @@
 - What changed: `kit.py` `_cross_account` probe (observation `cross_account_key`), ported from IL's `cross_account_reuse` in deploy/vellum/fineract/qualify.py (f2616266). A key used on one account and presented on another must be refused (not "duplicate") with no effect there, or applied with exactly one effect; the first account keeps exactly one. The reference double refuses by default; 5 defect switches (`cross_account_duplicate`, `_acked_applied`, `_effect_on_first`, `_refused_but_written`, `_refused_but_first_hit`).
 - Mapping: connector-qualification-record.v1 has no value for a key crossing accounts. It maps to `NO_DEDUP_WINDOW` (the key's scope is part of the dedup guarantee), which forces tier C. A new value needs a contract change (Architect/IL).
 - Verified: tests, 6 hand mutants on the rule all killed, mypy --strict, lint, gitleaks. Not done: no run against a real target; the Fineract adapter keeps IL's own check.
+
+# Session 2026-12-07 · BEN-38 · A939
+
+- A939: a failed cross-account probe is `NO_PAYLOAD_BINDING` (this replaces the `NO_DEDUP_WINDOW` mapping above). #1182 (dfe54486) merged in: it lists that value and `NO_AUTHORITATIVE_ABSENCE`, so both are now schema-checked.
+- Not done: no probe of a different payload under a used key on the same account (A925's own case).
