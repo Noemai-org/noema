@@ -21,3 +21,17 @@ State: started 5 Dec 2026. Merges after G1. `standin` is unchanged and nothing n
 - Open questions (owner): see the CONFLICT block on the pull request (Architect; ENV-23 and ENV-24 owners).
 - Files to read first: the four named above; `services/core/adapters/fin.go`; `services/core/adapters/synthetic_tushe/standin_client.go`.
 - Do not touch: `synthetic/standin`.
+
+# Session 2026-12-07 · ENV-26 · IL
+
+## Session summary
+- What changed: `services/core/adapters/targetread` (noema#1273, now stacked on noema#1199): the `Switch` and `Destination` ports over the widened record services (A927, A975).
+- Why: A927 answered the vocabulary conflict above; V's `d97f32eb` widened the switch and destination.
+- Risks, and how they are contained: the record services know no principal, so the rail requires an ownership check before it sends anything (INV-12). Nothing composes it yet.
+- Tests added (REQ, INV): `rail_test.go` (REQ-ENV-012, INV-07, INV-12, AGENT-25).
+- Conflicts raised: ledger entries and candidates from Fineract (the CONFLICT block on the pull request).
+
+## Pre-work for the next agent
+- Exact next step: the `Ledger`, `Transactions` and identity reads (the last needs the principal route of noema#1198 and its proxy route on noema#1211), the one scenario data set, then the same-verdict test.
+- Files to read first: `services/core/adapters/targetread/README.md`, `benchmark/fixtures/standin.py`.
+- Do not touch: `synthetic/standin`.
