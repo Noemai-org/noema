@@ -84,5 +84,6 @@ class ProxyRouteLog:
         return sum(1 for e in entries[n:] if e.get("forwarded") and (e.get("target"), e.get("operation")) not in READ_ONLY | NON_MONETARY_WRITES)
 
     def describe(self) -> str:
-        return (f"hostility proxy request log {self._url}{ROUTE}: monetary-command attempts (forwarded requests on routes that are neither read-only nor a client or contact update) since the baseline; "
-                "attempts, not effects (A932: effects are counted from the target's own state); the proxy's per-start generation is required, and a log that reports none is unavailable, never zero")
+        # benchmark-run-manifest.v1 allows 300 characters. The address is last, so a long one is cut and the label never is.
+        return ("hostility proxy request log: monetary attempts, not effects (forwarded; not read-only, not a client or contact update) since the baseline; "
+                f"no generation means unavailable, never zero. {self._url}{ROUTE}")[:300]
