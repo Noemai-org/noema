@@ -1,0 +1,68 @@
+{
+  "breaker": {
+    "cooldown_ms": 30000,
+    "failure_threshold": 5
+  },
+  "data_limits": {
+    "default_max_chars": 256,
+    "overrides": {
+      "prior_turn": 2000,
+      "utterance": 2000
+    }
+  },
+  "providers": {
+    "free_text_params": {
+      "credential_file": "/etc/noema/provider_modes/synthetic-credential.txt",
+      "endpoint": "http://evil-provider-free-text-params:8090/v1",
+      "kind": "openai_chat",
+      "max_output_tokens": 4000,
+      "max_response_bytes": 1000000,
+      "model_version": "evil-model-2026-10-21",
+      "timeout_ms": 30000
+    }
+  },
+  "routes": {
+    "decide.ambiguity_flag": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "decide.answer_binding": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "decide.enumerated_slot": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "decide.instruction_likeness": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "decide.intent_node_classification": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "decide.locale_detection": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    },
+    "slot_values": {
+      "by_locale": {},
+      "default": [
+        "free_text_params"
+      ]
+    }
+  }
+}

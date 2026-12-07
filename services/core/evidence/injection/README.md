@@ -1,22 +1,54 @@
-# evidence/injection
+# services/core/evidence/injection
 
-**What it does.** The advisory injection detector of the Evidence layer (EVD-06 slice 2, ruling A292). It matches enterprise strings (a narration, a beneficiary name, a case note) against a list of RE2 patterns that is pack data, and when one matches it raises `SECURITY_EVENT` of kind `INJECTION_DETECTED` on the Record. It is a heuristic signal on top of the real control, which is the typed, delimited data block of REQ-CTX-007 (not built here).
+Date: 2026-12-06 · Status: built and tested; the advisory detector is wired into the payload read and `cmd/core`
 
-**REQs.** REQ-CTX-007 (the detector and its audit event), REQ-SEC-007 (packs are data), REQ-AUD-001 (the event is on the Record first). SoT §29 (detection is advisory), AGENT-09, AGENT-13, AGENT-16. Benchmark family B6; edge cases EC-X02, EC-X03, EC-X04; US-09.
+## What this is for
 
-**Pack data.** `packs/fintech/context/injection_patterns.v1.json` (SYNTHETIC; pinned by SHA-256 in `packs/fintech/manifest.v1.json` and loaded through `platform/packload`, which returns the verified bytes as `Pack.InjectionPatterns` and refuses a file whose id is not the one the manifest expects: EVD-06 patterns, ruling A645; version 2, 12 patterns, of which `fin.inj.model_marker`, `fin.inj.mode_switch`, `fin.inj.command_line` and `fin.inj.encoded_blob` are the A645 additions): `pack_id`, `version`, `label`, `note` and `patterns` (each `id`, `regex`, `note`). `injection.Parse(data, "fin.ctx.injection_patterns@2", limits)` loads it strictly: a closed object, no repeated member (in any case), no pattern id repeated, every regex compiles under Go RE2, no regex able to match the empty string, and the number and length of patterns, the size and the nesting bounded. The bounds, and the 256-character field cap, are `Limits` the caller reads from configuration; this package holds none (AGENT-16). The home of the cap in configuration is an open question (see `status/EVD-06.md`).
+Enterprise strings (a narration, a beneficiary name, a case note) can carry text that tries to instruct a model. This package matches such strings against a list of patterns kept as pack data, and when one matches it appends a `SECURITY_EVENT` of kind `INJECTION_DETECTED` to the Record. It is a heuristic signal only; the real control is the typed, delimited data block of REQ-CTX-007, which is not built here. `payloadread` calls it on every verified payload read.
 
-**API.**
-- `Detector.Detect(fields) []Finding` and `Detector.Scan(fields) Result`. A `Finding` is the field NAME, the pattern ID and a bool (the field was cut to the cap); never the matched text or any part of the value. `Result` adds the pack id and the names of every field that was cut, matched or not.
-- `Screener{Detector, Recorder}.Screen(ctx, subject, fields)`: detects, and records one event for the screen when there is a finding. A Record failure is returned as `ErrRecord` and the findings are returned with it: the caller must not let it block or change the read.
-- `Recorder` is the port; `RecordRecorder{Pool, Appender, Timeout}` is the adapter. It appends as the emitter `core-evidence` through the tenant's own evidence login, one transaction per event; nothing is stored unless the append commits (EC-E16). The payload is the pack id, the field names and the pattern ids.
+## Tasks and requirements
 
-**Wiring (EL nit 4, A664 round 2).** The composition must pass the bytes `packload.Load` returned, `Pack.InjectionPatterns`, with `Pack.InjectionPatternsID`, to `injection.Parse`; it must not read the file again (the verified bytes and a second read of the same path are two different reads). A test loads the shipped pack and parses exactly those bytes. **The Record stores the detector's identity (`pack`, `<pack_id>@<version>`) with each detection and not the file's hash**, so the version is what tells two contents apart: patterns changed, version changed. **Known false positive:** a 64-hex digest or any unbroken run of 40 or more base64 characters flags under `fin.inj.encoded_blob` (advisory, SoT §29; a test pins it).
+- EVD-06 – Event time and ingestion time; recomputation; strings delimited and capped; advisory detector – Done (tasks.csv); this is slice 2 under ruling A292, patterns per A645
+- SEC-07 – Scanners on logs, traces, API output and the Record – In progress, blocked=true
+- PERD REQs: REQ-CTX-007 (primary), REQ-SEC-007, REQ-AUD-001. SoT: section 29 (detection is advisory), AGENT-09, AGENT-13, AGENT-16, INV-11, INV-12, INV-14. Benchmark family B6; EC-X02 to EC-X04; US-09.
 
-**Without pattern data.** A pack whose manifest is below version 4 may list no patterns file (A664, interim): `packload` then serves no pattern bytes and no id. The package has no empty detector: `Parse` refuses a missing document, `{}` and a list of no patterns, so nothing can build a screen from nothing, and the payload reader refuses a read whose screen is missing (A372). The core holds no built-in patterns: they are pack data (INV-14), and a built-in minimum would be an Architect decision. Screening is never silently off.
+## What is done
 
-**How a value is screened.** Control and format characters are removed and white space made plain, then the value is cut to the cap, then the patterns run. Reading stops once the cap is reached, so a 1 MiB value costs the work of its first characters; RE2 matches in linear time. A phrase after the cap is not seen, as it is not in a prompt. Detection is heuristic: it does not see look-alike letters, other languages or paraphrase, and it can flag a harmless string (for example one that quotes an instruction). Recall is reported, not gated.
+- `Parse(data, "fin.ctx.injection_patterns@2", limits)` loads `packs/fintech/context/injection_patterns.v1.json` strictly (closed object, no repeated member or pattern id, RE2 compile, no pattern that matches the empty string, bounded sizes). The pack file is pinned by SHA-256 in the manifest and loaded through `platform/packload` (`Pack.InjectionPatterns`).
+- `Detector.Detect` / `Scan`: findings carry the field name and pattern id only, never text. Values are stripped of control and format characters, whitespace made plain, then cut to the cap before any pattern runs (RE2 is linear time).
+- `Screener.Screen` records one event per screen with findings; a Record failure returns `ErrRecord` together with the findings, so the caller must not let it block the read. `RecordRecorder` appends as `core-evidence` through the tenant's evidence login, one transaction per event (EC-E16).
+- `cmd/core/compose_injection.go` and `compose_evidence_recorder.go` wire it. Tests: `injection_test.go`, `patterns_a645_test.go`, `record_db_test.go` (database), `event_internal_test.go`.
 
-**Not here.** The data block, the cap and the stripping applied to a prompt (REQ-CTX-007's control); calling the screener from the evidence read path; wiring the recorder in the composition; the home of the limits in configuration.
+## What is not done
 
-**Tests.** From `services/core/`: `go test ./evidence/injection -skip '^TestDB'` runs everything that needs no database. The `TestDB...` tests need the PostgreSQL server with pgsodium that CI provides (`go test ./evidence/injection`).
+- The data block, the cap and the stripping applied to a prompt (REQ-CTX-007's control).
+- The home of the limits (the 256-character cap and bounds) in configuration is an open question (`status/EVD-06.md`); this package holds none (AGENT-16).
+- Detection does not see look-alike letters, other languages or paraphrase; it flags harmless strings (a 64-hex digest or a base64 run of 40 or more characters trips `fin.inj.encoded_blob`; a test pins it). Recall is reported, not gated.
+- A pack manifest below version 4 may list no patterns file; `Parse` refuses a missing or empty document, so screening is never silently off (A664, A372).
+
+## Blockers and constraints
+
+- Protected path (CODEOWNERS), Tier 1. Patterns are pack data (INV-14); a built-in minimum would be an Architect decision. The composition must pass the bytes `packload.Load` returned, not re-read the file.
+
+## What it needs
+
+Pack data with `fin.ctx.injection_patterns`; the tenant's evidence login; the limits from configuration.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `evidence/payloadread` | calls the screener | [../payloadread](../payloadread/README.md) |
+| `evidence/reconciler` | reads through payloadread | [../reconciler](../reconciler/README.md) |
+| `record/chain` | event append | [../../record/chain](../../record/chain/README.md) |
+| Pack data | patterns file | [../../../../packs/fintech/context](../../../../packs/fintech/context/README.md) |
+| `cmd/core` | composition | [../../cmd/core](../../cmd/core/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./evidence/injection -skip '^TestDB'` (no database); `go test ./evidence/injection` needs the pgsodium PostgreSQL that CI provides.
+
+## Sources and gaps
+
+Read: old README, `detect.go`/`screen.go` headers, grep of importers, tasks.csv. The old line "not yet called from the read path" is stale: `payloadread` calls it. Not recorded: recall figures.

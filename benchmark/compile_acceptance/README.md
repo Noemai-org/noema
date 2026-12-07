@@ -1,5 +1,56 @@
 # benchmark/compile_acceptance
 
+Date: 2026-12-06 · Status: built; recording, replay-reading and probe tooling, with live runs started only by a hand-dispatched workflow
+
+## What this is for
+This runs the Intent Compiler's five golden examples (G-A to G-E) once each through the model service's compile route with the real provider adapter, and records every provider call so a recorded-replay provider can serve them later without a network. It also records five inputs of the first-gate (G1) set, and runs a labelled probe of the `requested_remedy` gate. It is not the bake-off and not a G1 result. Synthetic inputs only. The model-service team and the benchmark owner rely on its recordings.
+
+## Tasks and requirements
+- UND-16 – The live compile acceptance run (A198) – In review, blocked = true per tasks.csv (REQ-INT-001, REQ-INT-002).
+- UND-15 – Recorded-replay Understanding provider under `providers/` – Backlog, blocked = true per tasks.csv (the replay loader here is its input).
+- UND-17 – The core writes `source.raw_ref` (A219) – Done per tasks.csv (status/UND-17-compile-evidence-log.md cites this folder).
+- UND-05 – Intent Compiler on the fintech pack – In progress, blocked = true per tasks.csv (the workflow cites it).
+- UND-18 (the requested-remedy gate): code and README cite it; no UND-18 row in tasks.csv; `status/UND-18-remedy-gate.md` exists.
+- Rulings A198, A261, A320, A359, A361, A372, A439, A460, A604, A612, A649, A772; REQ-BEN-002; INV-22, INV-29, REQ-SEC-003.
+
+## What is done
+- `golden.py` (the five examples and their checks), `recording.py` (the recorder), `runner.py`, `build.py` (live and dry transports), `replay.py` (loader, labels, lookup), `fixtures.py` (reduction to committed fixtures), `record_only.py` (the five G1 inputs), `probe.py`, `probe_set.py` and `remedy_labelled.py` with `remedy_labelled.v1.json` (28 labelled phrasings), `synthetic_boundary.py` (boundary recordings), `evidence.py`, `leakscan.allow`, `__main__.py`, and tests for each.
+- `boundary-a604/` (see its own README) holds scripted boundary recordings of the gate.
+- Reduced recordings of one live run (workflow run 44521380842, 19 Nov 2026) are committed at `services/model/tests/fixtures/replay/compile-gh44521380842/` per the details below.
+
+## What is not done
+- The compile cannot be replayed end to end from the committed fixtures: no slot-mention call has an answer (details below). End-to-end replay fixtures were to come from the next passing run; a later passing run is not recorded here.
+- `build.py` repeats two small pieces of the model service's compiler wiring until that wiring is importable (debt in `status/UND-16.md`).
+- The labelled probe's pass condition ("false assertions ... 0 of 14") is a gate for a later run; a result is not recorded in this folder.
+
+## Blockers and constraints
+- Live runs are started only by `.github/workflows/bench-live-compile.yml` under the `bench-live` environment, which needs a founder's approval; a run costs real money and a hard stop of 1 to 5 whole dollars applies.
+- Only the model service's provider adapter reads `OPENAI_API_KEY` (INV-29); never a key, host or header in a recording.
+- Reads no oracle and no held-out case (INV-22). Exit 3 is "not run", never a pass.
+- `/benchmark/` is protected in `.github/CODEOWNERS`.
+
+## What it needs
+A founder to dispatch live runs; the model service on the Python path (`PYTHONPATH=services/model:.`); the G1 canonical-inputs fixture written by the core's Go test.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| boundary-a604 | Scripted boundary recordings of the remedy gate | [README](boundary-a604/README.md) |
+| services/model | The compile service and provider adapter it calls | [README](../../services/model/README.md) |
+| benchmark/bakeoff | Budget guard and frozen rate card it reuses | [README](../bakeoff/README.md) |
+| benchmark/replay | The five G1 inputs and canonical-inputs fixture | [README](../replay/README.md) |
+| Live workflow | Starts live runs | [bench-live-compile.yml](../../.github/workflows/bench-live-compile.yml) |
+| Reduce workflow | Reduces recordings | [reduce-compile-recordings.yml](../../.github/workflows/reduce-compile-recordings.yml) |
+| CI | Unit tests | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`python -m unittest discover -s benchmark -t . -p 'test_*.py'` (the benchmark job; also `make bench-test`) and `cd services/model && pytest tests/test_compile_acceptance_build.py tests/test_compile_acceptance_pool.py` (the model job), per the old README.
+
+## Sources and gaps
+Read: the old README (kept below), folder listing, tasks.csv, workflow header. Not recorded: whether the live run for the in-review UND-16 has passed; the status of UND-18 in the plan.
+
+## Details kept from the earlier README
+
 The compile acceptance run (UND-16; noema#546; ruling A198). It runs the five golden examples G-A to G-E of the Intent Compiler (PERD, golden examples) once each through the model service's compile service, with the real provider adapter, and records every provider call for the replay provider (UND-15, A261). Synthetic inputs only; not the bake-off; not a G1 result. It reads no oracle and no held-out case (INV-22).
 
 **Implements:** REQ-INT-001, REQ-INT-002, REQ-BEN-002 (the recordings). **Never:** a key in a file, a log line or an argument (INV-29: only the model service's provider adapter reads `OPENAI_API_KEY`); a host or a header in a recording; a provider call that would pass the stop.
@@ -48,6 +99,10 @@ After the five goldens the run takes the five G1 inputs of `benchmark/replay/g1_
 `record_only.py` reads the two files (`--record-only-inputs`, default the path above; the fixture sits beside it as `g1_canonical_inputs.json`) and **refuses to start (exit 2, nothing built or written)** unless each is a regular file of at most 1 MiB, strict JSON, of exactly the closed shape of its writer (a key beyond it, an expectation or a grader reference included, is a refusal even with a matching digest), the inputs file's own `inputs_sha256` equals the digest recomputed by the exporter's rule, every `canonical_locale` is en-NG, and the fixture's pin equals that digest (code `PIN`), its cases are the file's cases in order, and each canonical input has exactly the ten members of canonical-input.v2 (no hint) and the case's text and principal (code `FIXTURE`). The refusal carries one fixed code and never a piece of a file. `--skip-record-only` runs the goldens only (tests; the workflow does not pass it). **Until BO's world rows are on `main` and the fixture is committed, the default run refuses**; a test of the benchmark job loads the real pair the day both exist.
 
 **Regenerating the fixture:** `cd services/core && go test ./orchestrator/portadapters/interpreter/ -run TestWriteG1Fixture -args -g1-inputs ../../benchmark/replay/g1_inputs.json -g1-fixture ../../benchmark/replay/g1_canonical_inputs.json` (the paths are given on the command line: the core holds no benchmark-aware string, REQ-TST-006).
+
+## The labelled probe (A772, interim; amends A605)
+
+`--probe` (the workflow's `suite: probe`) runs BO's 28 labelled phrasings (`remedy_labelled.v1.json`: SYNTHETIC, a development set, neither the goldens nor the held-out set) once each, in place of the goldens, through the same compile service, recorder and budget guard, and scores the gate's decision for each from the compiler's own A602 line (`slot=requested_remedy_gate`: the answer the model selected, the probability of yes, the pack's threshold). The gate asserted a phrasing when the model answered yes and the probability of yes is at least the threshold. The report (`probe.json`, `probe.md`, the console) names **false assertions** (a phrasing that is not an explicit ask, asserted), **false negatives** (an explicit ask not asserted) and the same two for the **borderline** items, **apart**, as ids and counts: never a phrasing. Run 9 is allowed only if the first line reads `false assertions on the non-explicit phrasings: 0 of 14`, borderline ones counted. Exit 0 only for a clean probe, 1 for a false assertion, an error or the stop, 3 for no provider call. The proposal is not looked at, and the probe decides nothing and sets no threshold.
 
 ## Replay: the loader, the labels, the lookup (UND-15; A261)
 

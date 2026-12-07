@@ -1,10 +1,32 @@
-# noema_model/harness
+# services/model/noema_model/harness
 
-**What it does.** The only road to a model (D2). Two interfaces beside each other: `generate` (one structured answer, for slot values and, later, explanations) and `decide(task, state, questions)` (D9: choice, score and yes/no questions for the six eligible understanding tasks). Every call renders a versioned template, masks and delimits customer and enterprise text, forces the output schema, tries the configured providers in order behind a circuit breaker, and returns a validated value with a full `CallRecord`.
+Date: 2026-12-06 · Status: built; the only road to a model
 
-**REQs.** REQ-INT-002, REQ-CTX-007, REQ-NFR-007, REQ-OBS-002, REQ-BEN-005; INV-01, INV-02, INV-29; AGENT-09, AGENT-13, AGENT-28.
+## What this is for
 
-## What it guarantees
+Every model call in the service goes through this package. It renders a versioned prompt template, masks and delimits customer and enterprise text, forces the output schema, tries the configured providers in order behind a circuit breaker and returns a validated value plus a full call record, or a typed rejection. It never repairs a bad reply and never guesses. It is built from a mounted configuration at start-up.
+
+## Tasks and requirements
+
+Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `current_status` can lag the code.
+
+- UND-03 – Provider adapters for GPT, Gemini and Claude – tasks.csv says In progress, blocked: true
+- UND-13 – Model-drift canary – tasks.csv says In progress, blocked: true
+- UND-15 – Recorded-replay Understanding provider under providers/ – tasks.csv says Backlog, blocked: true
+- UND-12 – Async-safety check of the provider transport – tasks.csv says Done, blocked: false
+- BEN-03 – Runner skeleton – tasks.csv says Done, blocked: false
+
+- PERD REQs: REQ-INT-002, REQ-CTX-007, REQ-NFR-007, REQ-OBS-002, REQ-BEN-005, REQ-INT-006.
+- SoT IDs cited by the code: INV-01, INV-02, INV-21, INV-29; AGENT-09, AGENT-13, AGENT-28; BD-16.
+
+## What is done
+
+- `core.py` (`generate`, `decide`), `config.py`, `assemble.py` (builds the harness from `NOEMA_MODEL_HARNESS_CONFIG` and the masking limits file), `breaker.py`, `accounting.py`, `fields.py`, `templates.py`, `rawjson.py`, `strict_schema.py`, `decide_types.py`, `errors.py`, `canary_asker.py`.
+- Tests: `tests/test_harness_call.py`, `test_harness_config.py`, `test_harness_config_openai.py`, `test_harness_decide.py`, `test_harness_fields.py`, `test_harness_masking_source.py`, `test_strict_schema.py`, `test_freeze_record.py`, `test_bakeoff_live.py`.
+
+### Detail kept from the earlier README
+
+#### What it guarantees
 
 | Rule | Where | Test |
 |---|---|---|
@@ -20,7 +42,7 @@
 | Cost comes only from a dated rate card, rounded up; with no rate or no token counts it says so. Every attempt carries its tokens, its price (the rate card used, with its date) and its cost; the call carries the totals. `CallRecord.to_dict()` is the JSON-safe form the Record and the benchmark runner read | `accounting.attempt_cost`, `cost_of`, `CallRecord.to_dict` | `test_harness_call.py`, `test_pipeline.py` |
 | An output type must forbid extras, be strict and list every property as required | `core._schema_for` | `test_harness_call.py` |
 
-## Configuration
+#### Configuration
 
 `load_harness_config(dict)` reads JSON-shaped data and refuses anything missing or unknown. Nothing has a default. **The longest unmasked digit run is not in this file** (A154 as corrected, A162): it is the pack's `masking-limits.v1` value (4), the one the core reads, given to `Harness(..., masking=MaskingLimits)` (a required keyword, no default). The old top-level `masking` member of the frozen configurations (`{"account_run_min_digits": 8}`) is accepted and **ignored** until the re-freeze removes it (noema#538); a follow-up makes the loader refuse it. Shape:
 
@@ -45,7 +67,7 @@
 
 The numbers above are placeholders to show the shape, not product settings. `kind` is `openai_chat`, `anthropic_messages` (needs `api_version`) or `gemini_generate`. A route key is `slot_values` (or another generate route) or `decide.<task>` for each of the six tasks. To point a provider at a test endpoint, change its `endpoint`; nothing in this package knows any endpoint exists.
 
-## Decision models (D9): the two implementations of `decide()`
+#### Decision models (D9): the two implementations of `decide()`
 
 `decide()` has exactly two implementations behind one interface: the **LLM-backed** one (any `openai_chat`, `anthropic_messages` or `gemini_generate` provider, answering in a forced schema) and the **OpenAI Decisions** one (`kind: openai_decisions`, a `DecisionProvider`). Both appear in a route (`decide.<task>`), in the order configured, so the LLM is the baseline and the fallback. The adapter is written from OpenAI's own reference (read 22 Oct 2026; `tests/fixtures/providers/README.md`): `POST /v1/decisions`, bearer token, `predicate`, `choice` and `score` questions, a per-question `refusal`.
 
@@ -67,18 +89,58 @@ The numbers above are placeholders to show the shape, not product settings. `kin
 
 **Tests.** `pytest` from `services/model/`.
 
-## Cost files (bench runs only)
+#### Cost files (bench runs only)
 
 Every model call emits one `MODEL_CALL_RECORDED` event whose `record` field is `CallRecord.to_dict()` as JSON. During a bench run, `platform.telemetry.cost_files_from_environment(telemetry, environ)` wraps the telemetry when `BENCH_OUT` is set (the Makefile's `BENCH_OUT`, default `benchmark/out`) and writes each record to `$BENCH_OUT/cost/<correlation_id>-<NNN>.json`, created exclusively so no file is overwritten. The name is exact: a correlation id with a character outside `[A-Za-z0-9_-]`, an empty one, or one over 246 characters is refused (`CostFileRefused`), never rewritten or cut, so two ids never share a name; NNN runs 001 to 999 and the 1000th call for one id is refused. The benchmark reader applies the same rules. With `BENCH_OUT` unset or empty the telemetry is returned unchanged and nothing is written. A write that fails raises, so a run with missing cost cannot look complete. The file is accounting for the benchmark, never proof of an outcome (AGENT-21).
 
 `noema_model/main.py` calls it through `build_telemetry(os.environ)` and keeps the result on `app.state.telemetry`; `make model-bench-up` is the only thing that sets `BENCH_OUT` for the container. `main.py` now builds the `Harness` (see Assembly); no request endpoint calls it yet, so a running service writes a cost file only once one does.
 
-## Assembly
+#### Assembly
 
 `assemble_harness(environ, clock, telemetry, transport=None)` builds the `Harness` from the JSON file named by `NOEMA_MODEL_HARNESS_CONFIG` (the shape `load_harness_config` reads) and the pack's masking limits named by `NOEMA_MODEL_MASKING_LIMITS_FILE` (required: a missing, unreadable or wrong document leaves no harness and a reason that never carries the document), and returns an `Assembly(harness, reason)`. It holds no provider, version, route or rate of its own. On any fault it returns no harness and a reason that names the fault, never a value or a credential, and emits `HARNESS_CONFIG_REJECTED`. It lives here because only `harness/` may import providers (the `harness-only-providers` lint).
 
-## Provider configuration keys added for the model selection
+#### Provider configuration keys added for the model selection
 
 - `credential_env`: the name of an environment variable holding the key, instead of `credential_file`; exactly one of the two. `build_providers(config, transport, environ)` reads it from `environ`; the key is never in the configuration, a log or an error (INV-29).
 - `reported_model_version`: optional; the identifier the API returns when it differs from the ID sent (`model_version`). When set, a reply must report exactly it; when not, `model_version`.
 - `reasoning_effort`: required for kind `openai_responses` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), refused for every other kind.
+
+#### Plain `http://` for the evil provider (A812; BEN-03)
+
+`load_harness_config(raw, profile=...)` accepts an `http://` provider endpoint only when `NOEMA_PROFILE` is `bench` or `test` (`HTTP_ENDPOINT_PROFILES` in `providers/llm/profile.py`); it is refused in `demo`, `dev`, `ci`, with no profile and with any other value, and the scheme is matched in lower case exactly. Such a provider takes a `credential_file`, never `credential_env`, and `build_providers` refuses a credential that is not `SYNTHETIC-` plus 1 to 64 of `A-Z0-9_-`, so a real key can never be sent in clear text; the refusal names the file and never quotes the value. The live transport (`UrllibTransport(allow_http=...)`) sends plain http only when the assembly gives it that flag, from the same profile check. The service has no code path that knows the provider is evil (REQ-TST-006): the rule is about the scheme, the profile and the credential. `https://` is unchanged everywhere. `benchmark/model_cost/model_app.py` needs no change: `create_app` assembles the harness from `NOEMA_MODEL_HARNESS_CONFIG`. IL sets `NOEMA_MODEL_HARNESS_CONFIG` and `NOEMA_PROFILE` in the bench compose and mounts a SYNTHETIC credential file (`SYNTHETIC-EVIL-PROVIDER-KEY`, for example).
+
+## What is not done
+
+- Microsoft-Decision-1 and Jev adapters are not built (earlier README: only if the bake-off needs a second option).
+- tasks.csv says UND-03 (provider adapters with failover) is In progress, blocked, and UND-15 is Backlog, blocked: no live provider and no provider-profile decision are recorded.
+- No run against a live provider is recorded.
+
+## Blockers and constraints
+
+- Only the harness imports `providers/` (rule `harness-only-providers`, with a canary). Nothing here has a default (AGENT-16): thresholds, timeouts, rates and routes come from configuration.
+- A model version must be pinned and the reply must report that exact version (AGENT-28, REQ-INT-006).
+- A reply is data: strict schema, no repair (INV-02). No model in Trust, Execution or the Outcome verdict (INV-01).
+
+## What it needs
+
+The harness configuration file (founder decisions: providers, pins, routes, rates), the pack's `masking-limits.v1`, credentials as mounted files.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Providers | the adapters it calls | [services/model/noema_model/providers/README.md](../providers/README.md) |
+| Pipeline | calls `decide` and `generate` | [services/model/noema_model/understanding/pipeline/README.md](../understanding/pipeline/README.md) |
+| Qualification | uses the pin rule and the canary asker | [services/model/noema_model/qualification/README.md](../qualification/README.md) |
+| Platform | clock, masking, telemetry | [services/model/noema_model/platform/README.md](../platform/README.md) |
+| benchmark/decisions | the model-selection freeze record | [benchmark/decisions](../../../../benchmark/decisions) |
+| Import rules | the lint rules that bind this package | [tools/lint/pyrules.py](../../../../tools/lint/pyrules.py) |
+| CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../.github/workflows/model.yml) |
+
+## How to run its tests
+
+From `services/model/`: `python -m pytest` and `python -m mypy` (the `model` job in `.github/workflows/model.yml` runs both with the hash-locked `requirements-dev.lock`; `make test` and `make lint` at the repository root run them in a `.venv`).
+
+## Sources and gaps
+
+Read: the old README (kept below), module docstrings, `assemble.py` list, tasks.csv. The old text is long; its Configuration example uses placeholder numbers.

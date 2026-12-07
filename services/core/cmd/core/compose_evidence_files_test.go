@@ -20,12 +20,11 @@ import (
 func evRulingReal(t *testing.T) envMap {
 	t.Helper()
 	dir, _ := dsnDir(t, map[string]string{"ten_aa": synthDSN("evidence_aa")})
-	key := filepath.Join(t.TempDir(), "core-evidence.key")
-	if err := os.WriteFile(key, []byte("SYNTHETIC placeholder, not a key\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
+	keys := t.TempDir()
+	writeKey(t, keys, "core-evidence.ed25519.1.key", aSeed, 0o400) // a SYNTHETIC key: the recorder loads the ring (A754)
+	key := filepath.Join(keys, "core-evidence.ed25519.1.key")
 	e := evRuling()
-	e[EnvEvidenceDSNDir], e[EnvEvidenceKeyFile] = dir, key
+	e[EnvEvidenceDSNDir], e[EnvEvidenceKeyFile], e[EnvEvidenceRecordTimeout] = dir, key, "5000"
 	return e
 }
 
@@ -205,7 +204,8 @@ func TestTheInjectionRecorderGapIsNamedOnlyForABuiltScreenWithNoRecorder(t *test
 }
 
 // The composition: the production screen has no Recorder yet, so the wiring is told the gap on the three adapters.
-func TestTheCompositionNamesTheInjectionRecorderGap(t *testing.T) {
+// A754: with the evidence login configured the composition builds the injection Recorder, so the recorder gap is no longer named on the adapters that read the screen.
+func TestTheCompositionNoLongerNamesTheInjectionRecorderGapOnceTheRecorderIsBuilt(t *testing.T) {
 	e := evScreenEnv(t, evRulingReal(t))
 	var calls twCalls
 	d := twDeps(&loaded{})
@@ -222,8 +222,8 @@ func TestTheCompositionNamesTheInjectionRecorderGap(t *testing.T) {
 	}
 	defer closer()
 	for _, a := range []string{"Evidence", "Policies", "Clocks"} {
-		if !slices.Contains(wired.Reasons[a], needInjectionRecorder) {
-			t.Errorf("%s reasons %v; want the injection recorder gap", a, wired.Reasons[a])
+		if slices.Contains(wired.Reasons[a], needInjectionRecorder) {
+			t.Errorf("%s reasons %v; the injection recorder is built and its gap must not be named", a, wired.Reasons[a])
 		}
 	}
 }

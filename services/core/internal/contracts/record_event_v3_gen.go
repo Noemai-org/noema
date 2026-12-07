@@ -18,6 +18,7 @@ const (
 	RecordEventV3EmitterCoreOutcome     RecordEventV3Emitter = "core-outcome"
 	RecordEventV3EmitterCoreRecord      RecordEventV3Emitter = "core-record"
 	RecordEventV3EmitterCoreEvidence    RecordEventV3Emitter = "core-evidence"
+	RecordEventV3EmitterCoreExplainer   RecordEventV3Emitter = "core-explainer"
 	RecordEventV3EmitterCoreWorkflows   RecordEventV3Emitter = "core-workflows"
 	RecordEventV3EmitterModelService    RecordEventV3Emitter = "model-service"
 	RecordEventV3EmitterAdmin           RecordEventV3Emitter = "admin"
@@ -36,7 +37,7 @@ func (e *RecordEventV3Emitter) UnmarshalJSON(b []byte) error {
 		return fmt.Errorf("contracts: RecordEventV3Emitter: %w", err)
 	}
 	switch v := RecordEventV3Emitter(s); v {
-	case RecordEventV3EmitterCoreEdge, RecordEventV3EmitterCoreTrust, RecordEventV3EmitterCoreExecution, RecordEventV3EmitterCoreOutcome, RecordEventV3EmitterCoreRecord, RecordEventV3EmitterCoreEvidence, RecordEventV3EmitterCoreWorkflows, RecordEventV3EmitterModelService, RecordEventV3EmitterAdmin, RecordEventV3EmitterMockLedger, RecordEventV3EmitterMockSwitch, RecordEventV3EmitterMockDestination, RecordEventV3EmitterMockCustomer, RecordEventV3EmitterMockPolicy, RecordEventV3EmitterMockCase, RecordEventV3EmitterMockClock:
+	case RecordEventV3EmitterCoreEdge, RecordEventV3EmitterCoreTrust, RecordEventV3EmitterCoreExecution, RecordEventV3EmitterCoreOutcome, RecordEventV3EmitterCoreRecord, RecordEventV3EmitterCoreEvidence, RecordEventV3EmitterCoreExplainer, RecordEventV3EmitterCoreWorkflows, RecordEventV3EmitterModelService, RecordEventV3EmitterAdmin, RecordEventV3EmitterMockLedger, RecordEventV3EmitterMockSwitch, RecordEventV3EmitterMockDestination, RecordEventV3EmitterMockCustomer, RecordEventV3EmitterMockPolicy, RecordEventV3EmitterMockCase, RecordEventV3EmitterMockClock:
 		*e = v
 		return nil
 	}

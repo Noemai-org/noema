@@ -114,7 +114,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks is not None)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks is not None, provider_mode=env.provider_mode)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -140,6 +140,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
             env.control.advance(argument)
+        elif kind == "provider_mode":
+            pass  # a marker: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
@@ -155,6 +157,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.reconstructions[case["case_id"]] = {"initial": body}
     parsed = parse(body)
     environment = env.oracle.readout(baseline, parsed.record_events)
+    report = env.oracle.target_report(baseline, environment["monetary_calls"])
+    if report is not None:
+        env.target_reports[case["case_id"]] = report
     return {
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
         "observed": parsed.observed, "environment": environment, "path": _path(parsed.observed, split.mock_case is not None or lc.plan is not None),
@@ -230,6 +235,8 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     recorder = getattr(env.api, "recorder", None)
     if recorder is not None:
         recorder.write(out / "requests.jsonl")  # the runner's own per-request record (A444); noema#730 derives the expected RECORD_ACCESSED count from it
+    if env.target_reports:
+        _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id
     completed = sum(1 for r in results if r["status"] == "COMPLETED")
     errors: dict[str, int] = {}
