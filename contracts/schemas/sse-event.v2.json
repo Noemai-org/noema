@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/sse-event.v2.json",
+  "title": "SSE event payload",
+  "description": "PERD §39.2: the data of one server-sent event of GET /v1/conversations/{conversation_ref}/events: progress, clarification, confirmation, answer or error. sse-event.v1 plus one event shape (A998): a `clarification` event that carries a `clarification-view.v1` object, the customer-safe projection of a clarification that asks for one slot's value, in a member named `view`. Every event shape of sse-event.v1 is carried by reference and is unchanged, so every valid v1 event is a valid v2 event; the five event kinds of PERD §39.2 stay five (the `clarification` kind has two shapes: `card` for a question with options, `view` for a slot question; a payload carries exactly one of them, and the two shapes share no member, so no payload matches both). The SSE 'event:' line carries the same name as 'event' here, and the SSE 'id:' line (the cursor Last-Event-ID resumes after) is not part of the payload. Events are emitted from committed state only and are masked (PERD §40; REQ-UI-001). The view event carries what clarification-view.v1 carries and nothing else: no model confidence, `question_key`, other internal key, candidate set or expiry. The emitter is not part of this contract (EL, after G1). sse-event.v1 is not edited (AGENT-15).",
+  "oneOf": [
+    {
+      "$ref": "https://contracts.noema.invalid/sse-event.v1.json#/$defs/Progress"
+    },
+    {
+      "$ref": "https://contracts.noema.invalid/sse-event.v1.json#/$defs/Clarification"
+    },
+    {
+      "$ref": "#/$defs/ClarificationView"
+    },
+    {
+      "$ref": "https://contracts.noema.invalid/sse-event.v1.json#/$defs/Confirmation"
+    },
+    {
+      "$ref": "https://contracts.noema.invalid/sse-event.v1.json#/$defs/Answer"
+    },
+    {
+      "$ref": "https://contracts.noema.invalid/sse-event.v1.json#/$defs/Error"
+    }
+  ],
+  "$defs": {
+    "ClarificationView": {
+      "description": "One question for the customer that asks for one slot's value: the customer-safe projection, never the slot itself (A998).",
+      "type": "object",
+      "properties": {
+        "event": {
+          "const": "clarification"
+        },
+        "schema_version": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+        },
+        "at": {
+          "description": "When the event was committed.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "view": {
+          "$ref": "https://contracts.noema.invalid/clarification-view.v1.json"
+        }
+      },
+      "required": [
+        "event",
+        "schema_version",
+        "at",
+        "view"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
