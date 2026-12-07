@@ -331,3 +331,47 @@ func TestAFailingStoreIsUnavailableAndAnUnwiredRouteServesNothing(t *testing.T) 
 		t.Errorf("no label source: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A982, REQ-TRU-015, INV-25: the view shows each part's sign, as the pack declared it and the packet stored it, so the approver can read the total from its parts. A stored packet whose
+// part has no sign, or one that is neither add nor subtract, is never shown (fail closed).
+func TestTheViewShowsEachPartsSignAndAPacketWithoutOneIsNeverShown(t *testing.T) {
+	signs := func(d map[string]any) {
+		parts := d["value"].(map[string]any)["derivation"].([]any)
+		parts[0].(map[string]any)["op"] = "add"
+		parts[1].(map[string]any)["op"] = "subtract"
+	}
+	h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, signs)}, apvLabelSet())
+	rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var view struct {
+		Value struct {
+			Derivation []map[string]any `json:"derivation"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if len(view.Value.Derivation) != 2 || view.Value.Derivation[0]["op"] != "add" || view.Value.Derivation[1]["op"] != "subtract" {
+		t.Errorf("the view's derivation %v", view.Value.Derivation)
+	}
+	for name, edit := range map[string]func(d map[string]any){
+		"a part with no sign": func(d map[string]any) {
+			signs(d)
+			delete(d["value"].(map[string]any)["derivation"].([]any)[1].(map[string]any), "op")
+		},
+		"a part with an unknown sign": func(d map[string]any) {
+			signs(d)
+			d["value"].(map[string]any)["derivation"].([]any)[1].(map[string]any)["op"] = "multiply"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, iss := apvSetup(t, &apvPackets{found: true, row: apvStored(t, edit)}, apvLabelSet())
+			rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
+			if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

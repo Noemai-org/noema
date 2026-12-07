@@ -14,5 +14,7 @@
   "delegation_id_malformed.json": "pattern",
   "missing_next_step.json": "required",
   "expires_at_without_zone.json": "pattern",
-  "policy_version_free_text.json": "pattern"
+  "policy_version_free_text.json": "pattern",
+  "derivation_op_missing.json": "required",
+  "derivation_op_unknown.json": "enum"
 }

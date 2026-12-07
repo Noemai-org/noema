@@ -351,3 +351,33 @@ func TestBuildGivesTheSharedDigitRunVerdictOnPackText(t *testing.T) {
 		t.Fatalf("only %d vectors checked", checked)
 	}
 }
+
+// A982, REQ-TRU-015, INV-25: the packet states each part's sign. Build takes it from the pack's declared operation (A892) and writes it into the derivation, so the figure the approver
+// is shown and the figure the grant binds can be read part by part. Read through JSON so the test states the contract's member, not a Go field.
+func TestBuildStatesEachPartsSignFromThePack(t *testing.T) {
+	p, err := approvalpacket.Build(good())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Value struct {
+			Derivation []map[string]any `json:"derivation"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"add", "subtract"}
+	if len(doc.Value.Derivation) != len(want) {
+		t.Fatalf("derivation %s", raw)
+	}
+	for i, w := range want {
+		if got := doc.Value.Derivation[i]["op"]; got != w {
+			t.Errorf("part %d: op %v, want %q", i, got, w)
+		}
+	}
+}
