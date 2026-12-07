@@ -62,12 +62,17 @@ class JourneysMode(unittest.TestCase):
         step = self.step("- id: journeys\n")
         self.assertIn("if: always() && inputs.mode == 'journeys'", step)
         self.assertLess(step.index("make bench-journey-tokens"), step.index("npx playwright test -c playwright.journeys.config.mjs"))
+        # The specs import the UI's build output (run 47832102240 found no test without it).
+        self.assertLess(step.index("npm run build"), step.index("npx playwright test"))
         self.assertIn("NOEMA_UI_URL: http://127.0.0.1:8082", step)
         self.assertIn("NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run", step)
-        self.assertRegex(step, r"npx playwright test -c playwright\.journeys\.config\.mjs [^\n]*>> \.\./benchmark/out/joblog/journeys\.log 2>&1")
+        # Run 47838530147: raw output trips the leak scan, and can carry whatever a page prints. It stays in the runner's temp directory; only the summary is uploaded.
+        self.assertIn('raw="$RUNNER_TEMP/journeys-raw"', step)
+        for command, kept in (("npm ci", "npm.log"), ("npm run build", "build.log"), ("npx playwright test -c playwright.journeys.config.mjs --reporter=json", "browser.log")):
+            self.assertIn(f'{command} > "$raw/{kept}" 2>&1', step)
+        self.assertIn('PLAYWRIGHT_JSON_OUTPUT_NAME="$raw/report.json"', step)
+        self.assertIn('python3 -I ../benchmark/runner/journeys_summary.py "$raw/report.json" >> ../benchmark/out/joblog/journeys.log 2>&1', step)
         self.assertTrue((ROOT / "ui" / "playwright.journeys.config.mjs").is_file())
-        # The specs import the UI's build output (ui/package.json test:stack builds first): run 47832102240 found no test without it.
-        self.assertRegex(step, r"npm ci .*&& npm run build .*&& npx playwright test")
 
     def test_the_record_access_file_is_scanned_only_in_a_full_run(self) -> None:
         self.assertIn('[ "$MODE" = journeys ] || [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt', self.text)
