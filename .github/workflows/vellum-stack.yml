@@ -22,7 +22,7 @@ jobs:
       - name: Offline tests (pin, probe, seed)
         run: |
           set -eu
-          for t in test_pin test_probe test_probe_keys test_qualify test_seed; do python3 -I deploy/vellum/fineract/$t.py; done
+          for t in test_pin test_probe test_probe_keys test_probe_fields test_qualify test_seed; do python3 -I deploy/vellum/fineract/$t.py; done
       - name: Build and start the vellum profile
         run: |
           set -eu
