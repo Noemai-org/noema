@@ -120,20 +120,23 @@ class Conformance(unittest.TestCase):
             self.assertEqual(refused.exception.code, status)
 
     def test_the_fault_control_route_is_on_the_bench_listener_only_and_refuses_the_proxy_kinds(self):
-        """A926, A937: seven target kinds are armed on the bench listener with the bench credential; the six proxy kinds are refused."""
-        plan = {"faults": [{"kind": "lying_ack", "params": {}}]}
-        self.assertEqual("lying_ack", self.call("PUT", "/truth/v1/faults", BENCH, plan, on=self.bench_port)["faults"][0]["kind"])
+        """A926, A937, A960 (IL's specification on noema#1198): faults are posted on the bench listener with the bench credential; the six proxy kinds are refused."""
+        def fault(kind):
+            return {"fault_id": f"fp-{kind}-0", "kind": kind, "match": {"ref": "tel.bundle:BND-3004", "operation": "apply"}, "params": {}, "count": 1}
+
+        self.assertEqual({"fault_id": "fp-lying_ack-0"}, self.call("POST", "/control/v1/faults", BENCH, fault("lying_ack"), on=self.bench_port))
         try:
             for cred, on, status in ((READ, self.bench_port, 401), (WRITE, self.bench_port, 401), (BENCH, self.port, 404)):
                 with self.assertRaises(urllib.error.HTTPError) as refused:
-                    self.call("PUT", "/truth/v1/faults", cred, plan, on=on)
+                    self.call("POST", "/control/v1/faults", cred, fault("lying_ack"), on=on)
                 self.assertEqual(refused.exception.code, status)
             for kind in ("commit_then_drop", "refuse_before_commit", "duplicate_command", "late_original_success", "stale_read", "reorder_events"):
                 with self.assertRaises(urllib.error.HTTPError) as refused:
-                    self.call("PUT", "/truth/v1/faults", BENCH, {"faults": [{"kind": kind, "params": {}}]}, on=self.bench_port)
+                    self.call("POST", "/control/v1/faults", BENCH, fault(kind), on=self.bench_port)
                 self.assertEqual(refused.exception.code, 422, kind)
+            self.assertEqual([0], [f["fired"] for f in self.call("GET", "/truth/v1/faults", BENCH, on=self.bench_port)["faults"]])
         finally:
-            self.call("DELETE", "/truth/v1/faults", BENCH, on=self.bench_port)
+            self.call("POST", "/control/v1/reset", BENCH, {}, on=self.bench_port)
         self.assertEqual([], self.call("GET", "/truth/v1/faults", BENCH, on=self.bench_port)["faults"])
 
 

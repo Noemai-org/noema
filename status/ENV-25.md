@@ -61,3 +61,10 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 ## Pre-work for the next agent
 - Exact next step: IL sets `MOCK_RECORD_TENANT_ID`; then read the vellum job on noema#1248.
 - Do not touch: `services/`, `deploy/` (IL).
+
+# Session 2026-12-07 (A960) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248: the fault control route is now the one IL specified on noema#1198 (`POST /control/v1/faults`, `GET /truth/v1/faults` with fire counts, `POST /control/v1/reset`, faults matched by `match.ref`); `apply_partial` is a true partial commit and the call fails (A960). Red-checks noema#1356 (a73b750e) and noema#1357 (370c082).
+- Why: A960, A951.
+- Open questions (IL): `status_lag` and `contradictory_settlement` are listed for the rail only in the #1198 table; this target keeps them (A937). The five route kinds on this target are still NOWHERE in `benchmark/environment/target_faults.py` (noema#1212).

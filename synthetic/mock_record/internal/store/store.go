@@ -53,7 +53,7 @@ type ApplyRequest struct {
 	IdempotencyKey  string
 	ExpectedVersion string
 	SlotKey         string
-	Partial         bool // fault apply_partial: the effect is written and the record is left as it was
+	Partial         bool // fault apply_partial: the record's change is committed and the effect is not written (A960)
 }
 
 // ApplyResult is the apply result; the members used depend on Result.
@@ -320,10 +320,14 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	if !r.Partial {
-		if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
+		return ApplyResult{}, err
+	}
+	if r.Partial {
+		if err := tx.Commit(ctx); err != nil {
 			return ApplyResult{}, err
 		}
+		return ApplyResult{Result: "PARTIAL"}, nil
 	}
 	var n int64
 	if err := tx.QueryRow(ctx, `SELECT nextval('effect_ref_seq')`).Scan(&n); err != nil {
@@ -401,4 +405,14 @@ func (s *Store) Truth(ctx context.Context) (Truth, error) {
 func (s *Store) OutsideWrite(ctx context.Context, subject string) (bool, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || '{"outside_edit": true}'::jsonb, version = version + 1 WHERE record_id = $1`, subject)
 	return tag.RowsAffected() == 1, err
+}
+
+// SubjectOf is the record an effect of the key was applied to, or "" when the key has none.
+func (s *Store) SubjectOf(ctx context.Context, key string) (string, error) {
+	var subject string
+	err := s.pool.QueryRow(ctx, `SELECT subject FROM effects WHERE idempotency_key = $1`, key).Scan(&subject)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return subject, err
 }

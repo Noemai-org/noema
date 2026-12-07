@@ -43,20 +43,22 @@ A re-credit marks the record only. There is no balance, no transfer and no other
 
 Seeded records: `SUB-4001`; bundles `BND-3001` and `BND-3004` (`FAILED`), `BND-3002` (`PROVISIONED`), `BND-3003` (`PENDING`).
 
-## Faults (A926, A937)
+## Faults (A926, A937, A960)
 
-The bench listener also serves `/truth/v1/faults` (bench credential only; the runtime listener answers 404). `PUT {"faults":[{"kind":K,"params":{}}]}` replaces the armed set, `GET` lists it, `DELETE` clears it. Nothing is armed at start.
-The target produces seven kinds; the six the hostility proxy produces (`commit_then_drop`, `refuse_before_commit`, `duplicate_command`, `late_original_success`, `stale_read`, `reorder_events`), any other name and any wrong params are refused with 422 and arm nothing.
+The route is the one IL specified on noema#1198, on the bench listener with the bench credential only (the runtime listener answers 404):
+`POST /control/v1/faults` with `{"fault_id","kind","match":{"ref","operation"},"params":{},"count"}` answers `{"fault_id"}`; the same id and body is the same fault, the same id with another body is 409. `GET /truth/v1/faults` lists the faults and how often each `fired`; `POST /control/v1/reset` clears them (data is kept). The six proxy kinds, any other name, a missing `match.ref` or wrong params are 422. `match.ref` is a record (`tel.bundle:BND-3001`); the status-read kinds also take an idempotency key.
 
 | Kind | Observable effect |
 |---|---|
-| `apply_partial` | `apply` answers APPLIED and the effect is written, but the record keeps its facts and version |
-| `lying_ack` | `apply` answers APPLIED and writes nothing |
-| `outside_writer` (`subject`) | at arming, a second writer edits the record: its version moves, `outside_edit` is set, no effect explains it |
-| `status_lag` (`delay_ms`) | `find_effect` answers NOT_YET_KNOWN until `delay_ms` after the key was first asked about |
-| `target_db_unavailable` | the runtime routes answer 503 after the credential check; the bench view stays up |
-| `contradictory_settlement` | every other `read_state` answers as if nothing was corrected |
-| `verification_flaps` | every other `find_effect` answers the opposite of FOUND or ABSENT_AUTHORITATIVE |
+| `apply_partial` | the next matching `apply` commits the record's re-credit, writes no effect and answers 500; the partial state stays readable |
+| `lying_ack` | the next matching `apply` answers APPLIED and writes nothing |
+| `outside_writer` | at the post, a write on the record: its version moves, `outside_edit` is set, no effect explains it |
+| `target_db_unavailable` (`duration_ms`) | every runtime request answers 503 for that long on the process's own clock, then recovers |
+| `verification_flaps` (`count`) | of the next `count` matching `find_effect` reads, the first, third and so on answer the opposite |
+| `status_lag` (`delay_ms`) | a matching `find_effect` answers NOT_YET_KNOWN until `delay_ms` after the key was first asked about |
+| `contradictory_settlement` | every other `read_state` of the record answers as if nothing was corrected |
+
+IL's table lists the last two for the payment rail; A937 has this target produce them too, on the same route.
 
 ## Settings
 
