@@ -35,3 +35,21 @@ State: started 5 Dec 2026. Merges after G1. `standin` is unchanged and nothing n
 - Exact next step: the `Ledger`, `Transactions` and identity reads (the last needs the principal route of noema#1198 and its proxy route on noema#1211), the one scenario data set, then the same-verdict test.
 - Files to read first: `services/core/adapters/targetread/README.md`, `benchmark/fixtures/standin.py`.
 - Do not touch: `synthetic/standin`.
+
+# Session 2026-12-07 15:00 WAT · ENV-26
+
+## Session summary
+- What changed: noema#1273: the rail reads the core's `<kind>:<id>` reference (it refused every real one); `NewAccounts` (candidates, ledger, ownership); `benchmark/fixtures/vellum.py` (the seed of one fixture, from the stand-in payload); the parity test. noema#1377: the field probe, extended to record what an undo leaves.
+- Why: A989, A913.
+- Risks, and how they are contained: nothing composes the adapter, so no run changes. Unknown stays unknown.
+- Tests added: INV-07, INV-12, INV-14, AGENT-25, REQ-ENV-009, REQ-ENV-012.
+- Regression cases added: the reference form (`ref_test.go`).
+- Debt entries: none.
+- Conflicts raised: `NOT_POSTED` against A913's "Fineract for accounts and transactions" (on noema#1273).
+
+## Pre-work for the next agent
+- Exact next step: a loader that runs `vellum.derive` output against Fineract and the mocks, once the mocks accept a case's records (V); then the same-verdict test on the composed core (EL).
+- Open questions (owner): the `NOT_POSTED` representation (Architect); the mocks' load route (V).
+- Files to read first: `services/core/adapters/targetread/README.md`, `benchmark/fixtures/vellum.py`.
+- Do not touch: `synthetic/mock_*` (V).
+

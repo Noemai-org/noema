@@ -4,12 +4,26 @@ SYNTHETIC. The read path that replaces the stand-in for target data (REQ-ENV-009
 
 | Port | State |
 |---|---|
-| `Switch` | built: `SETTLED` is ACCEPTED, `FAILED` is REJECTED, `TIMED_OUT` and `PENDING` keep their names; the final flag is the source's |
-| `Destination` | built: credit and settlement are two facts; the observed time is the source's `as_of` |
-| `Ledger`, `Transactions`, identity | **not built** |
+| `Switch`, `Destination` (`NewRail`) | built over the record services: `SETTLED` is ACCEPTED, `FAILED` is REJECTED, `TIMED_OUT` and `PENDING` keep their names; credit and settlement are two facts; the observed time is the source's `as_of` |
+| `Transactions`, `Ledger`, ownership (`NewAccounts`) | built over the identity service (`/v1/principals/{id}`) and Apache Fineract's savings account with its transactions |
+| composition | **nothing composes it yet** (EL) |
 
-**Scope (INV-12).** The record services know one tenant and no principal. `NewRail` requires an `Owner`, asked before anything is sent; a transfer the principal does not own reads as NOT_FOUND. The `Owner` comes from the ledger side, which is not built, so the rail cannot be composed alone.
+**References.** The core passes `<kind>:<id>`. The prefix is configuration (INV-14); the record services and Fineract's `externalId` hold the id.
 
-**One difference from the stand-in.** The stand-in answers `unavailable: true`. A record service that cannot answer fails the request, so this adapter returns a `ReadError` of UNAVAILABLE. Both are unknown, never empty; whether they give the same verdict is not yet tested.
+**Scope (INV-12).** The accounts of the session's principal are the identity service's answer, and no other account is read. An account that does not say it is the one asked for is MALFORMED. `Accounts.Owns` is the rail's `Owner`. Which Fineract savings id holds which account reference is configuration, written by the seed.
+
+**The posting note (A989).** Fineract keeps a day and names no counterparty, so the seed writes both in `note`, in one form, field order included:
+
+```json
+{"v":"tx-note.v1","synthetic":true,"at":"2026-10-01T07:10:00+01:00","counterparty":"ben_0001","reversed_at":"2026-10-01T07:11:00+01:00"}
+```
+
+`reversed_at` is present only for a reversal. An opening balance is `{"v":"tx-note.v1","synthetic":true,"opening":true}`. Anything else is unknown: the candidate page is not complete, and the ledger read is unavailable. **A reversal made after the seed has no time in the note, so its ledger reads as unavailable**; verifying a correction through this path is not solved.
+
+**Same facts as the stand-in.** `parity_test.go` reads `testdata/parity.json` (written by `benchmark/fixtures`, from one fixture) and holds the two read paths to the same candidates and ledger entries. It is not a verdict test, and it does not cover the rail.
+
+**Differences from the stand-in.**
+- A source that cannot answer fails the request here (UNAVAILABLE); the stand-in answers `unavailable: true`. Whether both give the same verdict is not tested.
+- A transaction the ledger never posted (`NOT_POSTED`) cannot be a Fineract posting, so it is not a candidate and its reads are NOT_FOUND. Open: see the conflict block on noema#1273.
 
 Tests: `cd services/core && go test ./adapters/targetread/`.
