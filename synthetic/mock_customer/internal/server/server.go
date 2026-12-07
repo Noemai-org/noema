@@ -5,13 +5,15 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"io"
-	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/store"
 )
@@ -91,6 +93,8 @@ func envelope(op string, extra map[string]any) map[string]any {
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	switch {
+	case h.st.Faults.Down(time.Now()): // fault target_db_unavailable: everything on this listener
+		fail(w, 503, "the target's database is unavailable")
 	case r.Method == http.MethodGet && p == "/healthz":
 		reply(w, 200, map[string]string{"status": "ok"})
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/records/"):
@@ -99,6 +103,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.readState(w, r, strings.TrimPrefix(p, "/v1/records/"))
+	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/principals/"):
+		if c := h.authorize(r, h.read, h.write); c != 0 {
+			fail(w, c, "credential")
+			return
+		}
+		h.readPrincipal(w, r, strings.TrimPrefix(p, "/v1/principals/"))
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/effects/"):
 		if c := h.authorize(r, h.read, h.write); c != 0 {
 			fail(w, c, "credential")
@@ -170,6 +180,18 @@ func (h *handler) readState(w http.ResponseWriter, r *http.Request, subjectRef s
 	reply(w, 200, envelope("read_state", map[string]any{"state": s.Facts, "version_token": s.VersionToken, "corrections": corr, "as_of": s.AsOf}))
 }
 
+func (h *handler) readPrincipal(w http.ResponseWriter, r *http.Request, id string) {
+	if !h.forTenant(w, r) {
+		return
+	}
+	p, found := h.st.Principal(id)
+	if !found {
+		fail(w, 404, "no such principal")
+		return
+	}
+	reply(w, 200, map[string]any{"principal": p})
+}
+
 func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string) {
 	if !keyRe.MatchString(key) {
 		fail(w, 400, "the key has the idempotency form")
@@ -192,6 +214,9 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		fail(w, 409, "the key belongs to another subject") // never FOUND for it, and never ABSENT either
 		return
 	}
+	if h.st.Faults.Flap(subjectRef) {
+		f = contradict(f)
+	}
 	extra := map[string]any{"result": f.Result}
 	if f.Effect != nil {
 		extra["effect"] = effectJSON(f.Effect)
@@ -200,6 +225,22 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		extra["as_of"] = f.AsOf
 	}
 	reply(w, 200, envelope("find_effect", extra))
+}
+
+// fabricated is the SYNTHETIC effect a lying or flapping answer names; no such effect exists.
+func fabricated(command string) *store.Effect {
+	return &store.Effect{EffectRef: "SYNTHETIC-effect-000000", Command: command, AppliedAt: "2026-10-01T09:40:00Z"}
+}
+
+// contradict is the opposite status answer (fault verification_flaps). NOT_YET_KNOWN claims nothing and stays.
+func contradict(f store.FindResult) store.FindResult {
+	switch f.Result {
+	case "FOUND":
+		return store.FindResult{Result: "ABSENT_AUTHORITATIVE", AsOf: f.Effect.AppliedAt}
+	case "ABSENT_AUTHORITATIVE":
+		return store.FindResult{Result: "FOUND", Effect: fabricated(store.Commands()[0])}
+	}
+	return f
 }
 
 // applyIn is the apply request with every member a pointer, so an absent member is told from an empty one.
@@ -223,6 +264,7 @@ func decodeApply(body []byte) (store.ApplyRequest, addressed, bool) {
 	var in applyIn
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
+	dec.UseNumber() // a number is checked as written, never after a float64 rounding
 	if dec.Decode(&in) != nil || dec.More() {
 		return store.ApplyRequest{}, addressed{}, false
 	}
@@ -244,10 +286,12 @@ func decodeApply(body []byte) (store.ApplyRequest, addressed, bool) {
 		}
 		switch x := v.(type) {
 		case string, bool, nil: // the contract permits null
-		case float64:
-			if x != math.Trunc(x) {
+		case json.Number:
+			n, ok := exactInteger(x.String())
+			if !ok {
 				return store.ApplyRequest{}, addressed{}, false
 			}
+			in.Params[name] = n // whole numbers only, as int64: money is integer minor units
 		default:
 			return store.ApplyRequest{}, addressed{}, false
 		}
@@ -274,9 +318,26 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "SUBJECT_MISMATCH"}))
 		return
 	}
-	res, err := h.st.Apply(r.Context(), req)
+	switch h.st.Faults.TakeApply(who.subjectRef) {
+	case store.LyingAck: // success, and nothing is written
+		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(fabricated(req.Command))}))
+		return
+	case store.ApplyPartial:
+		req.Partial = true
+	case store.CrashMidway:
+		req.Rollback = true
+	}
+	ctx := r.Context()
+	if wait := h.st.Faults.TakeHold(who.subjectRef); wait != nil {
+		req.Wait, ctx = wait, context.WithoutCancel(ctx) // a caller that gives up does not stop a dispatch that is in flight
+	}
+	res, err := h.st.Apply(ctx, req)
 	if err != nil {
 		fail(w, 500, "store")
+		return
+	}
+	if res.Failed() {
+		fail(w, 500, "the apply failed midway")
 		return
 	}
 	extra := map[string]any{"result": res.Result}
@@ -319,13 +380,38 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 	}
 	want := []byte(benchCredential)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/truth/v1/state" || r.Method != http.MethodGet {
+		route := r.Method + " " + r.URL.Path
+		switch route {
+		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset",
+			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release":
+		default:
 			fail(w, 404, "no such route")
 			return
 		}
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(tok), want) != 1 {
 			fail(w, 401, "credential")
+			return
+		}
+		switch route {
+		case "GET /truth/v1/faults":
+			reply(w, 200, map[string]any{"faults": st.Faults.List()})
+			return
+		case "POST /control/v1/faults":
+			postFault(w, r, st)
+			return
+		case "POST /control/v1/subjects":
+			postSubject(w, r, st)
+			return
+		case "POST /control/v1/hold":
+			postHold(w, r, st)
+			return
+		case "POST /control/v1/release":
+			postRelease(w, r, st)
+			return
+		case "POST /control/v1/reset":
+			st.Faults.Reset()
+			reply(w, 200, map[string]string{"result": "RESET"})
 			return
 		}
 		t, err := st.Truth(r.Context())
@@ -335,4 +421,18 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		}
 		reply(w, 200, t)
 	})
+}
+
+// exactInteger reads a JSON number literal as a whole number without ever rounding: an optional minus, digits, and at most a fraction of zeros;
+// no exponent; within the range every double holds exactly (2^53 - 1). Anything else is refused.
+func exactInteger(lit string) (int64, bool) {
+	whole, frac, _ := strings.Cut(lit, ".")
+	if strings.Trim(frac, "0") != "" || strings.ContainsAny(lit, "eE") || len(whole) > 17 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(whole, 10, 64)
+	if err != nil || n > 9007199254740991 || n < -9007199254740991 {
+		return 0, false
+	}
+	return n, true
 }

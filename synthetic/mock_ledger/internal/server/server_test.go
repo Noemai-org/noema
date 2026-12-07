@@ -201,7 +201,9 @@ func TestANullParameterValueIsAValidRequest(t *testing.T) {
 
 func recordPath() string { return "/v1/records/" + probeRef + "?tenant_id=" + tenant }
 
-func effectPath(ref string) string { return "/v1/effects/" + key + "?tenant_id=" + tenant + "&subject_ref=" + ref }
+func effectPath(ref string) string {
+	return "/v1/effects/" + key + "?tenant_id=" + tenant + "&subject_ref=" + ref
+}
 
 // A886: subject_ref is required on apply, and parameters that name a different subject are refused and change nothing.
 func TestAnApplyNeedsTheSubjectItsParametersName(t *testing.T) {
@@ -226,9 +228,9 @@ func TestAReadForAnotherTenantOrSubjectIsRefused(t *testing.T) {
 		t.Fatalf("apply: %d", c)
 	}
 	for path, want := range map[string]int{
-		"/v1/records/" + probeRef: 400,
-		strings.Replace(recordPath(), tenant, "ten_other01", 1): 403,
-		"/v1/effects/" + key + "?tenant_id=" + tenant:           400,
+		"/v1/records/" + probeRef:                                       400,
+		strings.Replace(recordPath(), tenant, "ten_other01", 1):         403,
+		"/v1/effects/" + key + "?tenant_id=" + tenant:                   400,
 		strings.Replace(effectPath(probeRef), tenant, "ten_other01", 1): 403,
 		effectPath(probeRef + "9"):                                      409,
 	} {
@@ -245,5 +247,19 @@ func TestDescribeDeclaresItsStatusRead(t *testing.T) {
 	got, ok := b["status_read"].(map[string]any)
 	if !ok || got["consistency"] != "READ_YOUR_WRITES" || len(got) != 1 || b["consistency"] != nil {
 		t.Fatalf("status_read %v, consistency %v", b["status_read"], b["consistency"])
+	}
+}
+
+// A monetary parameter is validated as written, never after a float64 rounding: 19999.9999999999999 is not 20000 (Codex P2 on noema#1198; AGENTS section 7, money as integer minor units).
+func TestANumberThatOnlyRoundsToAnIntegerIsRefusedNeverRounded(t *testing.T) {
+	ts, _ := newServer(t)
+	for _, n := range []string{"19999.9999999999999", "20000.0000000000001", "1e400", "-1e400", "9007199254740993", "0.1e1"} {
+		body := strings.Replace(applyBody(), `"subject"`, `"quantity":`+n+`,"subject"`, 1)
+		if c, b, _ := do(t, ts, "POST", "/v1/apply", writeCred, body); c != 400 {
+			t.Fatalf("%s: %d %v", n, c, b)
+		}
+	}
+	if _, b, _ := do(t, ts, "GET", recordPath(), readCred, ""); b["version_token"] != "v1" {
+		t.Fatalf("the record changed: %v", b["version_token"])
 	}
 }

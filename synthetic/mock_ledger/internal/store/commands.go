@@ -5,9 +5,9 @@ import "fmt"
 // The ledger's commands and its synthetic records. Every record, name and amount is invented (SYNTHETIC). The three commands
 // are the governed writes of SoT 34.1 item 9; there is no command to release a hold, move money or adjust a balance (BD-08).
 var commands = map[string]command{
-	"fin.cap.reverse_failed_debit":   reverseFailedDebit,
+	"fin.cap.reverse_failed_debit":    reverseFailedDebit,
 	"fin.cap.refund_unmatched_charge": refundUnmatchedCharge,
-	"fin.cap.place_dispute_hold":     placeDisputeHold,
+	"fin.cap.place_dispute_hold":      placeDisputeHold,
 }
 
 func seedRecords() map[string]map[string]any {
@@ -37,6 +37,9 @@ func amount(params map[string]any) (int64, bool) {
 }
 
 func reverseFailedDebit(facts, params map[string]any) outcome {
+	if facts["hold"] == true {
+		return refuse("SUBJECT_HELD") // A1017: a dispute hold stops every writer
+	}
 	if facts["kind"] != "DEBIT" {
 		return refuse("SUBJECT_NOT_ELIGIBLE")
 	}
@@ -65,6 +68,9 @@ func reverseFailedDebit(facts, params map[string]any) outcome {
 }
 
 func refundUnmatchedCharge(facts, params map[string]any) outcome {
+	if facts["hold"] == true {
+		return refuse("SUBJECT_HELD")
+	}
 	if facts["kind"] != "CHARGE" {
 		return refuse("SUBJECT_NOT_ELIGIBLE")
 	}
@@ -91,7 +97,7 @@ func refundUnmatchedCharge(facts, params map[string]any) outcome {
 	return outcome{Facts: f, NewRecords: []newRecord{{ID: id, Facts: map[string]any{"kind": "REFUND", "original": params["subject"], "amount_minor": amt, "currency": facts["currency"], "label": "SYNTHETIC refund entry"}}}}
 }
 
-// placeDisputeHold moves no money; nothing here can release it.
+// placeDisputeHold moves no money; nothing here can release it. While it stands, no command and no outside writer changes the record (A1017).
 func placeDisputeHold(facts, params map[string]any) outcome {
 	if facts["hold"] == true {
 		return refuse("ALREADY_CORRECTED")

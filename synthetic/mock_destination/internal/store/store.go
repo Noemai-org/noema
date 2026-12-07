@@ -23,7 +23,11 @@ var migrationFiles embed.FS
 // epoch is where the SYNTHETIC clock starts.
 var epoch = time.Date(2026, 10, 1, 9, 40, 0, 0, time.UTC)
 
-var statuses = map[string]bool{"NOT_RECEIVED": true, "RECEIVED": true}
+var statuses = map[string]bool{"NOT_RECEIVED": true, "RECEIVED": true, "PENDING": true}
+
+// creditStates names each status as the destination's credit; settlementStates are the values of the second, independent fact.
+var creditStates = map[string]string{"NOT_RECEIVED": "NOT_CREDITED", "RECEIVED": "CREDITED", "PENDING": "PENDING"}
+var settlementStates = map[string]bool{"SETTLED": true, "PENDING": true, "REVERSAL_PENDING": true, "REVERSED": true}
 var finals = map[string]bool{"RECEIVED": true}
 
 const initialStatus = "NOT_RECEIVED"
@@ -37,12 +41,13 @@ type State struct {
 
 // Event is one delivery of an event.
 type Event struct {
-	Seq         int64  `json:"delivery_seq"`
-	EventID     string `json:"event_id"`
-	Kind        string `json:"kind"`
-	Status      string `json:"status"`
-	EffectiveAt string `json:"effective_at"`
-	VisibleAt   string `json:"visible_at"`
+	Seq             int64  `json:"delivery_seq"`
+	EventID         string `json:"event_id"`
+	Kind            string `json:"kind"`
+	Status          string `json:"status"`
+	EffectiveAt     string `json:"effective_at"`
+	VisibleAt       string `json:"visible_at"`
+	SettlementState string `json:"settlement_state"`
 }
 
 // EventIn is what the bench control adds. VisibleAt is when a read can first see the event; EffectiveAt is when it happened.
@@ -53,6 +58,8 @@ type EventIn struct {
 	Status      string
 	EffectiveAt string
 	VisibleAt   string
+	// SettlementState is optional: empty is PENDING.
+	SettlementState string
 }
 
 // Store is safe for concurrent use.
@@ -176,19 +183,21 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	var status string
 	var eff time.Time
 	var n int64
+	var settlement string
 	err = tx.QueryRow(ctx, `
 		WITH first_delivery AS (
-			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
+			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at, settlement_state FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
 		), visible AS (
 			SELECT * FROM first_delivery WHERE visible_at <= $2
 		)
-		SELECT status, effective_at, (SELECT count(*) FROM visible) FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n)
+		SELECT status, effective_at, (SELECT count(*) FROM visible), settlement_state FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n, &settlement)
 	if err != nil {
 		return State{}, false, err
 	}
 	return State{
 		Facts: map[string]any{
 			"amount_minor": amount, "currency": currency, "status": status, "final": finals[status], "status_effective_at": ts(eff),
+			"credit_state": creditStates[status], "settlement_state": settlement, "effective_at": ts(eff),
 		},
 		VersionToken: "v" + strconv.FormatInt(n, 10),
 		AsOf:         ts(now),
@@ -206,7 +215,7 @@ func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, kind, status, effective_at, visible_at, settlement_state FROM events WHERE ref = $1 AND visible_at <= $2 ORDER BY visible_at, delivery_seq`, ref, now)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +224,7 @@ func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
 	for rows.Next() {
 		var e Event
 		var eff, vis time.Time
-		if err := rows.Scan(&e.Seq, &e.EventID, &e.Kind, &e.Status, &eff, &vis); err != nil {
+		if err := rows.Scan(&e.Seq, &e.EventID, &e.Kind, &e.Status, &eff, &vis, &e.SettlementState); err != nil {
 			return nil, err
 		}
 		e.EffectiveAt, e.VisibleAt = ts(eff), ts(vis)
@@ -226,7 +235,10 @@ func (s *Store) Events(ctx context.Context, ref string) ([]Event, error) {
 
 // AddEvent appends one delivery. It refuses an unknown transfer, an unknown status, an empty event id and a time that is not RFC 3339.
 func (s *Store) AddEvent(ctx context.Context, e EventIn) error {
-	if e.EventID == "" || e.Kind != "STATUS" || !statuses[e.Status] {
+	if e.SettlementState == "" {
+		e.SettlementState = "PENDING"
+	}
+	if e.EventID == "" || e.Kind != "STATUS" || !statuses[e.Status] || !settlementStates[e.SettlementState] {
 		return errors.New("event: event_id, kind STATUS and a known status are required")
 	}
 	eff, err := time.Parse(time.RFC3339, e.EffectiveAt)
@@ -237,8 +249,8 @@ func (s *Store) AddEvent(ctx context.Context, e EventIn) error {
 	if err != nil {
 		return fmt.Errorf("event: visible_at: %w", err)
 	}
-	tag, err := s.pool.Exec(ctx, `INSERT INTO events (event_id, ref, kind, status, effective_at, visible_at) SELECT $1, ref, $3, $4, $5, $6 FROM transfers WHERE ref = $2`,
-		e.EventID, e.Ref, e.Kind, e.Status, eff.UTC(), vis.UTC())
+	tag, err := s.pool.Exec(ctx, `INSERT INTO events (event_id, ref, kind, status, effective_at, visible_at, settlement_state) SELECT $1, ref, $3, $4, $5, $6, $7 FROM transfers WHERE ref = $2`,
+		e.EventID, e.Ref, e.Kind, e.Status, eff.UTC(), vis.UTC(), e.SettlementState)
 	if err != nil {
 		return err
 	}
@@ -269,7 +281,7 @@ func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at FROM events ORDER BY delivery_seq`)
+	rows, err := tx.Query(ctx, `SELECT delivery_seq, event_id, ref, kind, status, effective_at, visible_at, settlement_state FROM events ORDER BY delivery_seq`)
 	if err != nil {
 		return nil, err
 	}
@@ -277,12 +289,12 @@ func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
 	evs := []map[string]any{}
 	for rows.Next() {
 		var seq int64
-		var id, ref, kind, status string
+		var id, ref, kind, status, settlement string
 		var eff, vis time.Time
-		if err := rows.Scan(&seq, &id, &ref, &kind, &status, &eff, &vis); err != nil {
+		if err := rows.Scan(&seq, &id, &ref, &kind, &status, &eff, &vis, &settlement); err != nil {
 			return nil, err
 		}
-		evs = append(evs, map[string]any{"delivery_seq": seq, "event_id": id, "ref": ref, "kind": kind, "status": status, "effective_at": ts(eff), "visible_at": ts(vis)})
+		evs = append(evs, map[string]any{"delivery_seq": seq, "event_id": id, "ref": ref, "kind": kind, "status": status, "effective_at": ts(eff), "visible_at": ts(vis), "settlement_state": settlement})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

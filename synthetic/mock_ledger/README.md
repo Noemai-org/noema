@@ -22,3 +22,30 @@ Tests: `make env-mock-ledger-test` (real PostgreSQL, throwaway server via `scrip
 `MOCK_LEDGER_TENANT_ID` (required, no default): the one tenant this reference build serves; an apply for any other tenant is refused with 403 before the store is touched. `find_effect` answers `NOT_YET_KNOWN` while an apply with that key is in flight, and every read is one REPEATABLE READ snapshot.
 
 At CON-11 `c333822c` (A886): an apply carries `subject_ref` and is refused `SUBJECT_MISMATCH` when its parameters name another record. The two reads are HTTP GETs, so the request members travel as query parameters: `tenant_id` on both, `subject_ref` on `find_effect` (409 when the key belongs to another subject).
+
+## Bench listener (A959)
+
+It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER_BENCH_ADDR` (an address), or `MOCK_LEDGER_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_LEDGER_BENCH_PORT`, default 8097). The logic is copied from `synthetic/mock_case/internal/listen`.
+
+## Target-side faults (A960; bench listener and bench credential only)
+
+`POST /control/v1/faults` with `{"fault_id":"fp-<kind>-<index>","kind":"…","match":{"ref":"<subject ref>","operation":"apply"},"params":{},"count":1}`. `GET /truth/v1/faults` lists them with how often each fired. `POST /control/v1/reset` clears them (a write already made stays). Re-posting the same fault is the same fault; the same `fault_id` with another body is 409; an unknown kind, a missing `match.ref`, a wrong parameter or an unknown subject is 422.
+
+| Kind | What it does here |
+|---|---|
+| `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. `read_state` shows the change, and `find_effect` for that key says `NOT_YET_KNOWN`, never absent (A991). The key is stored, so a reset does not change this. |
+| `crash_midway` | The next matching apply stops after its first write and rolls back; the answer is 500 and nothing persists (A994). |
+| `lying_ack` | The next matching apply answers `APPLIED` and writes nothing. |
+| `outside_writer` | Writes at the moment it is posted (`count` times): the subject gains `outside_edit` and a new version. A held record is not written, and the fault counts as not fired. |
+| `target_db_unavailable` | Every request on the runtime listener is 503 for `params.duration_ms` of this process's clock. The bench listener stays up. |
+| `verification_flaps` | Over the next `params.count` `find_effect` reads of the subject, the first, third and so on answer the opposite (`NOT_YET_KNOWN` stays). |
+
+## Controls for the qualification harness (A994; bench listener and bench credential only)
+
+- `POST /control/v1/subjects` makes a fresh subject, a copy of one seed record, and answers `subject_ref` and `version_token`.
+- `POST /control/v1/hold` with `{"ref":"<subject ref>","duration_ms":n}` (1 to 8000) keeps the next apply on that ref in flight, before it touches the database, until `POST /control/v1/release` with `{"ref":…}` or the duration ends. Meanwhile `find_effect` for its key says `NOT_YET_KNOWN`. The apply goes on even if its caller gives up. A reset releases every hold.
+
+## Dispute hold and clock (A1017)
+
+- A record under a dispute hold (`fin.cap.place_dispute_hold`) refuses every writer: the money commands answer `REFUSED` `SUBJECT_HELD`, and `outside_writer` does not write it. A repeat of a key applied before the hold still answers `DUPLICATE`. Nothing releases the hold.
+- `POST /control/v1/clock` with `{"advance_seconds":n}` (0 to 31536000; bench listener and bench credential only) moves the SYNTHETIC clock forward and answers `now`. Keys never expire, and the in-flight hold and `target_db_unavailable` run on real time, not on this clock.

@@ -19,6 +19,7 @@ import (
 const (
 	readCred  = "SYNTHETIC-read-credential"
 	benchCred = "SYNTHETIC-bench-credential"
+	tenant    = "ten_synthetic01"
 	start     = "2026-10-01T09:40:00Z"
 )
 
@@ -36,7 +37,7 @@ func servers(t *testing.T) (run, bench *httptest.Server) {
 	if err := st.Seed(ctx); err != nil {
 		t.Fatal(err)
 	}
-	run, bench = httptest.NewServer(New(st, readCred)), httptest.NewServer(NewBench(st, benchCred))
+	run, bench = httptest.NewServer(New(st, readCred, tenant)), httptest.NewServer(NewBench(st, benchCred))
 	t.Cleanup(run.Close)
 	t.Cleanup(bench.Close)
 	return
@@ -61,7 +62,7 @@ func call(t *testing.T, method, url, cred, body string) (int, http.Header, map[s
 
 func TestTheRuntimeReadsATransferAndEveryResponseIsLabelledSynthetic(t *testing.T) {
 	run, _ := servers(t)
-	code, h, out := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
+	code, h, out := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001?tenant_id="+tenant, readCred, "")
 	if code != 200 || h.Get("X-Mock-Switch-Synthetic") != "true" || out["operation"] != "read_state" || out["kind"] != "response" {
 		t.Fatalf("%d %v %v", code, h, out)
 	}
@@ -72,7 +73,7 @@ func TestTheRuntimeReadsATransferAndEveryResponseIsLabelledSynthetic(t *testing.
 	if arr, ok := out["corrections"].([]any); !ok || len(arr) != 0 {
 		t.Fatalf("the rail holds no Noema corrections: %v", out["corrections"])
 	}
-	if code, _, _ := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-9999", readCred, ""); code != 404 {
+	if code, _, _ := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-9999?tenant_id="+tenant, readCred, ""); code != 404 {
 		t.Fatalf("unknown transfer: %d", code)
 	}
 }
@@ -122,14 +123,14 @@ func TestTheControlDrivesALateSettlementThatTheRuntimeThenReads(t *testing.T) {
 	if code, _, _ := call(t, "POST", bench.URL+"/control/v1/events", benchCred, ev); code != 200 {
 		t.Fatalf("add event: %d", code)
 	}
-	_, _, before := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
+	_, _, before := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001?tenant_id="+tenant, readCred, "")
 	if f, _ := before["state"].(map[string]any); f["status"] != "PENDING" {
 		t.Fatalf("%v", before)
 	}
 	if code, _, out := call(t, "POST", bench.URL+"/control/v1/clock", benchCred, `{"advance_seconds":3000}`); code != 200 || out["now"] != "2026-10-01T10:30:00Z" {
 		t.Fatalf("advance: %d %v", code, out)
 	}
-	_, _, after := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001", readCred, "")
+	_, _, after := call(t, "GET", run.URL+"/v1/records/mock-switch.transfer:TX-3001?tenant_id="+tenant, readCred, "")
 	if f, _ := after["state"].(map[string]any); f["status"] != "SETTLED" || f["final"] != true {
 		t.Fatalf("%v", after)
 	}
@@ -152,5 +153,54 @@ func TestTheBenchViewShowsEverything(t *testing.T) {
 	code, h, out := call(t, "GET", bench.URL+"/truth/v1/state", benchCred, "")
 	if code != 200 || h.Get("X-Mock-Switch-Synthetic") != "true" || out["clock"] != start {
 		t.Fatalf("%d %v", code, out)
+	}
+}
+
+// A930: read_state names its tenant; the rail serves one configured tenant and gives another nothing (REQ-SEC-004).
+func TestAReadNeedsTheTenantTheServiceServes(t *testing.T) {
+	run, _ := servers(t)
+	base := run.URL + "/v1/records/mock-switch.transfer:TX-3001"
+	for path, want := range map[string]int{
+		base:                            400,
+		base + "?tenant_id=nonsense":    400,
+		base + "?tenant_id=ten_other01": 403,
+		base + "?tenant_id=" + tenant:   200,
+	} {
+		if code, _, out := call(t, "GET", path, readCred, ""); code != want || (want != 200 && out["state"] != nil) {
+			t.Fatalf("%s: %d %v, want %d", path, code, out, want)
+		}
+	}
+}
+
+type countingBody struct {
+	io.Reader
+	left *int
+}
+
+func (b countingBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	*b.left -= n
+	return n, err
+}
+
+func (countingBody) Close() error { return nil }
+
+// An answer that leaves the request body unread can reset the connection before the client reads it (seen on Windows, noema#1199): the handler reads it first.
+func TestAnAnswerNeverLeavesTheRequestBodyUnread(t *testing.T) {
+	st, err := store.Open(context.Background(), testpg.New(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	h := New(st, readCred, tenant)
+	for _, path := range []string{"/v1/apply", "/v1/nothing", "/v1/records/mock-switch.transfer:TX-3001"} {
+		left := 2000
+		req := httptest.NewRequest("POST", path, nil)
+		req.Body = countingBody{strings.NewReader(strings.Repeat("x", left)), &left}
+		req.Header.Set("Authorization", "Bearer "+readCred)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if left != 0 {
+			t.Fatalf("%s: %d bytes of the request body were left unread", path, left)
+		}
 	}
 }
