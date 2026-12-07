@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/store"
 )
@@ -91,6 +92,8 @@ func envelope(op string, extra map[string]any) map[string]any {
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	switch {
+	case h.st.Faults.Down(time.Now()): // fault target_db_unavailable: everything on this listener
+		fail(w, 503, "the target's database is unavailable")
 	case r.Method == http.MethodGet && p == "/healthz":
 		reply(w, 200, map[string]string{"status": "ok"})
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/v1/records/"):
@@ -210,6 +213,9 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		fail(w, 409, "the key belongs to another subject") // never FOUND for it, and never ABSENT either
 		return
 	}
+	if h.st.Faults.Flap(subjectRef) {
+		f = contradict(f)
+	}
 	extra := map[string]any{"result": f.Result}
 	if f.Effect != nil {
 		extra["effect"] = effectJSON(f.Effect)
@@ -218,6 +224,22 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		extra["as_of"] = f.AsOf
 	}
 	reply(w, 200, envelope("find_effect", extra))
+}
+
+// fabricated is the SYNTHETIC effect a lying or flapping answer names; no such effect exists.
+func fabricated(command string) *store.Effect {
+	return &store.Effect{EffectRef: "SYNTHETIC-effect-000000", Command: command, AppliedAt: "2026-10-01T09:40:00Z"}
+}
+
+// contradict is the opposite status answer (fault verification_flaps). NOT_YET_KNOWN claims nothing and stays.
+func contradict(f store.FindResult) store.FindResult {
+	switch f.Result {
+	case "FOUND":
+		return store.FindResult{Result: "ABSENT_AUTHORITATIVE", AsOf: f.Effect.AppliedAt}
+	case "ABSENT_AUTHORITATIVE":
+		return store.FindResult{Result: "FOUND", Effect: fabricated(store.Commands()[0])}
+	}
+	return f
 }
 
 // applyIn is the apply request with every member a pointer, so an absent member is told from an empty one.
@@ -295,9 +317,20 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "SUBJECT_MISMATCH"}))
 		return
 	}
+	switch h.st.Faults.TakeApply(who.subjectRef) {
+	case store.LyingAck: // success, and nothing is written
+		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(fabricated(req.Command))}))
+		return
+	case store.ApplyPartial:
+		req.Partial = true
+	}
 	res, err := h.st.Apply(r.Context(), req)
 	if err != nil {
 		fail(w, 500, "store")
+		return
+	}
+	if res.Failed() {
+		fail(w, 500, "the apply failed midway")
 		return
 	}
 	extra := map[string]any{"result": res.Result}
@@ -340,13 +373,28 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 	}
 	want := []byte(benchCredential)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/truth/v1/state" || r.Method != http.MethodGet {
+		route := r.Method + " " + r.URL.Path
+		switch route {
+		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset":
+		default:
 			fail(w, 404, "no such route")
 			return
 		}
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(tok), want) != 1 {
 			fail(w, 401, "credential")
+			return
+		}
+		switch route {
+		case "GET /truth/v1/faults":
+			reply(w, 200, map[string]any{"faults": st.Faults.List()})
+			return
+		case "POST /control/v1/faults":
+			postFault(w, r, st)
+			return
+		case "POST /control/v1/reset":
+			st.Faults.Reset()
+			reply(w, 200, map[string]string{"result": "RESET"})
 			return
 		}
 		t, err := st.Truth(r.Context())
