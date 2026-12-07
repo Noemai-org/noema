@@ -35,7 +35,7 @@ Read in the pinned source (Apache Fineract 1.16.1). A live probe has not confirm
 
 - **No lookup by key alone.** Fineract finds a transaction only under an account, so `find_effect` reads the account its `subject_ref` names (A886). It works after a restart.
 - **A 200 proves nothing.** `APPLIED` is answered only after the subject's own record shows the effect; otherwise `TRANSPORT_UNKNOWN`. A key reused on another account is answered 200 and writes nothing.
-- **A second undo is answered 200** by Fineract; the adapter answers `REFUSED ALREADY_REVERSED`.
+- **A second undo is answered 200** by Fineract; the adapter answers `REFUSED ALREADY_REVERSED`. It reads the target before any undo, so this holds whatever version the caller holds (A940). Two undos in flight at once can both read the posting as unreversed: Fineract has no conditional write, and this does not close that.
 - **An undo of a hold is answered 200** and releases it (run 47583361788, bench administrator), so the adapter refuses an undo aimed at a hold transaction (A925).
 - **A different payload under a used key is not refused** (200, nothing written; run 47583361788). The qualification record names it as `NO_PAYLOAD_BINDING`.
 - **Undo and client update carry no key**, so they are never found by key.

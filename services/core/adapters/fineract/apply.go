@@ -148,14 +148,13 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 			return refused("SUBJECT_MISMATCH")
 		case !target.Type.Deposit && !target.Type.Withdrawal:
 			return refused("PROHIBITED_CAPABILITY") // undoing a hold releases it (A878); only a posting is ever undone
+		case target.Reversed:
+			return refused("ALREADY_REVERSED") // Fineract answers a second undo with success (A940), so this holds before the version compare
 		}
 	}
 	// Fineract has no conditional write: this compare narrows the window between revalidation and write and does not close it (describe: writers are not fenced).
 	if before.version != req.ExpectedVersion {
 		return encode(contracts.ActionConnectorV1ApplyResponseOption3{SchemaVersion: schema, Operation: "apply", Kind: "response", Result: "VERSION_CONFLICT", CurrentVersion: before.version})
-	}
-	if p.op == Undo && target.Reversed {
-		return refused("ALREADY_REVERSED") // Fineract answers a second undo with success
 	}
 	method, path, body := http.MethodPost, "", map[string]string{}
 	switch p.op {
