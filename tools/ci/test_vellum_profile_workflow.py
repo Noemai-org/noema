@@ -37,6 +37,14 @@ class VellumProfileWorkflow(unittest.TestCase):
         self.assertIn("/v1/describe", t)  # read without a credential must not answer
         self.assertIn("_tushe_net", t)
 
+    def test_it_proves_that_no_truth_port_answers_on_the_enterprise_network(self) -> None:
+        """A934: the truth listeners bind on bench_net only. A connection from tushe_net to any truth port must fail."""
+        t = text()
+        for target in ("mock-ledger:8097", "mock-customer:8100", "mock-switch:8103", "mock-destination:8106", "mock-record:8109"):
+            self.assertIn(target, t)
+        self.assertIn("nc -z", t)
+        self.assertIn("truth port", t)
+
     def test_it_runs_the_kits_own_tests_without_calling_that_a_qualification(self) -> None:
         t = text()
         self.assertIn("benchmark.connector_kit.test_kit", t)

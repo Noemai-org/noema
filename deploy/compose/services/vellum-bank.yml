@@ -1,7 +1,7 @@
 # The Vellum Bank reference build in the `vellum` profile (ENV-23, ENV-24; A861; REQ-ENV-009, REQ-ENV-012). Included by ../docker-compose.yml. SYNTHETIC; a test environment, not a Noema deployable (DEC-2026-10-16 E5).
 # Nothing here is in `dev`, `ci`, `bench` or `demo`: start it with `--profile vellum`. Each target has its own database and its own file-mounted credentials, made by `vellum-credentials` into named volumes.
 # Networks: the target is on tushe_net (the enterprise side) and bench_net; its database on bench_net only. No published port. netcheck/vellum.py holds these.
-# Gap: the services bind their bench (truth) listener on every address, not only on bench_net as mock-case does, so on tushe_net the truth routes are protected by the bench credential alone. No health check: the images have none.
+# Truth listeners (A934): each target binds its bench (truth) listener through `vellum-anchor`, an address that exists on bench_net only. The services must read `*_BENCH_BIND_VIA` and `*_BENCH_PORT` (as mock-case does); one that ignores them would bind on every address, and the vellum-profile run refuses that.
 networks:
   tushe_net:
     internal: true
@@ -27,6 +27,17 @@ volumes:
   mock_destination_db_credentials: {}
   mock_destination_db_data: {}
 services:
+  # A listener on bench_net only: each target binds its truth listener to the address it shares with this one (as hostility-proxy-anchor and mock-case do).
+  vellum-anchor:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [vellum]
+    networks: [bench_net]
+    command: ["python", "-m", "http.server", "9000", "--bind", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
   vellum-credentials:
     image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
     profiles: [vellum]
@@ -76,6 +87,7 @@ services:
     networks: [tushe_net, bench_net]
     depends_on:
       mock-ledger-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -86,7 +98,8 @@ services:
       MOCK_LEDGER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
       MOCK_LEDGER_DSN_FILE: /run/creds/db/dsn
       MOCK_LEDGER_ADDR: ":8096"
-      MOCK_LEDGER_BENCH_ADDR: ":8097"
+      MOCK_LEDGER_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_LEDGER_BENCH_PORT: "8097"
     volumes:
       - mock_ledger_read_credential:/run/creds/read:ro
       - mock_ledger_write_credential:/run/creds/write:ro
@@ -118,6 +131,7 @@ services:
     networks: [tushe_net, bench_net]
     depends_on:
       mock-customer-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -128,7 +142,8 @@ services:
       MOCK_CUSTOMER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
       MOCK_CUSTOMER_DSN_FILE: /run/creds/db/dsn
       MOCK_CUSTOMER_ADDR: ":8099"
-      MOCK_CUSTOMER_BENCH_ADDR: ":8100"
+      MOCK_CUSTOMER_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_CUSTOMER_BENCH_PORT: "8100"
     volumes:
       - mock_customer_read_credential:/run/creds/read:ro
       - mock_customer_write_credential:/run/creds/write:ro
@@ -160,6 +175,7 @@ services:
     networks: [tushe_net, bench_net]
     depends_on:
       mock-switch-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -168,7 +184,8 @@ services:
       MOCK_SWITCH_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
       MOCK_SWITCH_DSN_FILE: /run/creds/db/dsn
       MOCK_SWITCH_ADDR: ":8102"
-      MOCK_SWITCH_BENCH_ADDR: ":8103"
+      MOCK_SWITCH_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_SWITCH_BENCH_PORT: "8103"
     volumes:
       - mock_switch_read_credential:/run/creds/read:ro
       - mock_switch_bench_credential:/run/creds/bench:ro
@@ -199,6 +216,7 @@ services:
     networks: [tushe_net, bench_net]
     depends_on:
       mock-destination-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -207,7 +225,8 @@ services:
       MOCK_DESTINATION_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
       MOCK_DESTINATION_DSN_FILE: /run/creds/db/dsn
       MOCK_DESTINATION_ADDR: ":8105"
-      MOCK_DESTINATION_BENCH_ADDR: ":8106"
+      MOCK_DESTINATION_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_DESTINATION_BENCH_PORT: "8106"
     volumes:
       - mock_destination_read_credential:/run/creds/read:ro
       - mock_destination_bench_credential:/run/creds/bench:ro

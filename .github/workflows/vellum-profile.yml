@@ -97,6 +97,18 @@ jobs:
             echo "$target: read without a credential refused" >> out/reach.txt
           done
           cat out/reach.txt
+      - name: No truth port answers on the enterprise network (A934)
+        run: |
+          set -euo pipefail
+          image=$(sed -n 's/^ *image: \(postgres:[^ ]*\)$/\1/p' deploy/compose/services/vellum-bank.yml | head -1)
+          ports="mock-ledger:8097 mock-customer:8100 mock-switch:8103 mock-destination:8106"
+          if grep -qx mock-record out/services.txt; then ports="$ports mock-record:8109"; fi
+          for target in $ports; do
+            host=${target%:*}; port=${target#*:}
+            if docker run --rm --network "${COMPOSE_PROJECT_NAME}_tushe_net" "$image" nc -z -w 3 "$host" "$port"; then echo "the truth port $target answers on tushe_net"; exit 1; fi
+            echo "$target: truth port refused on tushe_net" >> out/reach.txt
+          done
+          cat out/reach.txt
       - name: Qualification kit, its own tests (not a qualification of these targets)
         if: always()
         run: |
