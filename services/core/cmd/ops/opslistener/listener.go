@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
@@ -106,7 +107,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
-		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
@@ -146,6 +147,7 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:set", l.serve(true))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:clear", l.serve(false))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
 	return mux
 }
 
@@ -229,6 +231,49 @@ func (l *Listener) serve(on bool) http.HandlerFunc {
 		default:
 			reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 		}
+	}
+}
+
+// engageSuffix is the one action of the scoped brake route. Nothing clears a scope here (A866).
+const engageSuffix = ":engage"
+
+// engageScope engages a capability or a principal scope (A866, A948). The scope is in the path; the request has no body and no reason code, and the answers are a closed set that names nothing.
+func (l *Listener) engageScope(w http.ResponseWriter, r *http.Request) {
+	caller, ok := l.callerOf(r)
+	if !ok {
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	tenantID, kind, keyAction := r.PathValue("tenant"), r.PathValue("kind"), r.PathValue("keyaction")
+	key, hasAction := strings.CutSuffix(keyAction, engageSuffix)
+	var scope brake.Scope
+	var perr error
+	switch kind {
+	case "capability":
+		scope, perr = brake.Parse(string(brake.Capability), key)
+	case "principal":
+		scope, perr = brake.Parse(string(brake.Principal), key)
+	default:
+		perr = brake.ErrScope
+	}
+	if !tenantRe.MatchString(tenantID) || !hasAction || perr != nil || hasBody(r) {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	corr, err := l.cfg.CorrelationIDs()
+	if err != nil || corr == "" {
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+		return
+	}
+	switch err := l.cfg.Brakes.Engage(r.Context(), tenantID, corr, scope, caller); {
+	case err == nil:
+		reply(w, http.StatusOK, `{"kill_switch":true,"scope":"`+string(scope.Kind)+`"}`)
+	case errors.Is(err, controlplane.ErrForbidden):
+		reply(w, http.StatusForbidden, `{"error":"forbidden"}`)
+	case errors.Is(err, controlplane.ErrCaller):
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+	default:
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
 }
 
