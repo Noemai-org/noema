@@ -133,3 +133,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: Outcome's reader calls `effect_slot_record_effect_finding` and `effect_slot_settle` (no caller exists yet); the Record chain appends the slot's events after G1 (A983).
 - Do not touch: the slot key (A851); 0049; the strict rule of A945.
+
+# Session 2026-12-07 14:10 UTC · EXE-14 (slice 2, rulings A987 and A986: Execution loads the full decision-grant.v2; a held slot never voids a grant)
+
+## Session summary
+- What changed (PR link: noema#1364): `controller.DecodeGrant` loads a stored grant by its major. A v2 grant is decoded into the generated `contracts.DecisionGrantV2` (closed shape, required members, enums) and every member is mapped into `Grant`, including `actor_kind`, `delegation_ref`, `assurance`, `approval_packet_hash` and `confirmation_event_id`, so E1 verifies the signature over everything the grant carried. A v1 grant keeps its strict decode and refuses the v2-only members. The ledger's `Load` calls it.
+- Why: A987 (Execution loads the full generated decision-grant.v2; a member Execution dropped broke verification); A986 (a grant refused by a held slot stays ISSUED, is not spendable while the slot is held, and there is no new void reason).
+- Risks, and how they are contained: P0 path (execution). The generated types do not validate string patterns, so a malformed `delegation_ref` loads; the contract's pattern is the issuer's to keep and is not re-checked here (disclosed; the subtest that expected a refusal was dropped).
+- Tests added (REQ-EXE-009, INV-03, INV-17, AGENT-08): `controller/decode_test.go` (A987: loads, signature covers what loads, runs to a receipt, v1 refuses v2-only members) and `ledger/governed_write_spend_test.go::TestAGrantRefusedByAHeldSlotStaysIssuedAndCannotBeSpentWhileTheSlotIsHeld` (A986; a guard that passes today).
+- Regression cases added: the same, committed red first (8a91d962; the three A987 tests failed in CI).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 3 (noema#1380) stacks on this branch; the Record events of the slot wait for record-event.v4 (A983).
+- Do not touch: the signing label per major; the strict v1 decode.

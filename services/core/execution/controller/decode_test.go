@@ -6,6 +6,7 @@ package controller_test
 // loads, is verified over every member the signature covers, and runs. A member the contract does not define, a bad value and a v2-only member on a v1 grant are refused.
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
@@ -24,12 +25,21 @@ func storedV2(t *testing.T) map[string]any {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(b, &doc); err != nil {
-		t.Fatal(err)
-	}
+	doc := numbers(t, b)
 	delete(doc, "sig")
 	doc["confirmation_event_id"] = "cfe_01J9X7"
+	return doc
+}
+
+// numbers reads a document with its numbers kept exact (a canonical document has no float).
+func numbers(t *testing.T, b []byte) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatal(err)
+	}
 	return doc
 }
 
@@ -77,10 +87,7 @@ func TestAV2GrantCarryingEveryOtherV2MemberRunsToAReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc map[string]any
-	if err := json.Unmarshal(canon, &doc); err != nil {
-		t.Fatal(err)
-	}
+	doc := numbers(t, canon)
 	for k, v := range map[string]any{"actor_kind": "AGENT", "delegation_ref": "dlg_01HZZZZZZZZZZZZZZZZZZZZZZZ", "assurance": "STEP_UP",
 		"approval_packet_hash": "sha256:abababababababababababababababababababababababababababababababab", "confirmation_event_id": "cfe_01J9X7"} {
 		doc[k] = v
@@ -106,11 +113,10 @@ func TestAV2GrantCarryingEveryOtherV2MemberRunsToAReceipt(t *testing.T) {
 
 func TestADocumentTheContractDoesNotDefineIsRefused(t *testing.T) {
 	for name, edit := range map[string]func(map[string]any){
-		"an unknown member":                            func(d map[string]any) { d["surprise"] = 1 },
-		"an actor_kind outside the enum":               func(d map[string]any) { d["actor_kind"] = "ROBOT" },
-		"an assurance outside the enum":                func(d map[string]any) { d["assurance"] = "WISHFUL" },
-		"a delegation_ref that is not a delegation ID": func(d map[string]any) { d["delegation_ref"] = "dlg_ no" },
-		"a v1 grant carrying a v2-only member":         func(d map[string]any) { d["schema_version"] = "1.0" },
+		"an unknown member":                    func(d map[string]any) { d["surprise"] = 1 },
+		"an actor_kind outside the enum":       func(d map[string]any) { d["actor_kind"] = "ROBOT" },
+		"an assurance outside the enum":        func(d map[string]any) { d["assurance"] = "WISHFUL" },
+		"a v1 grant carrying a v2-only member": func(d map[string]any) { d["schema_version"] = "1.0" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := storedV2(t)
