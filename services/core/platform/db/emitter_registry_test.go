@@ -241,7 +241,7 @@ func actorsEmitters(t *testing.T) []actorsEmitter {
 func TestTheSeededRegistryAgreesWithTheCoresClosedSets(t *testing.T) {
 	var runtime []string
 	for _, e := range actorsEmitters(t) {
-		if e.Scope == "RUNTIME" && !droppedMock(e.Name) { // actors.json is the core's own set and still lists the mock names (A928 changes the database, not the contract)
+		if e.Scope == "RUNTIME" {
 			runtime = append(runtime, e.Name)
 		}
 	}
