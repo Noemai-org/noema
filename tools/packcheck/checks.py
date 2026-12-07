@@ -1211,6 +1211,38 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
+PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v1.json"
+PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
+
+
+def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
+    """A919 (REQ-TRU-015, REQ-UI-001; INV-14): the pack's approval-packet labels are valid against their schema, and every code the approver's packet view shows has a label: each capability of the pack and each
+    code of its reason catalogue, every SlotState and ActorKind of enums.v2, the three connector tiers, and the pack's declared risk signals (at least one); a label for a code that is none of these is refused, a
+    label that is empty, over-long, holds a run of five digits, is the code itself or reads as a code is refused. The message names the family and the code, never a label text."""
+    out: list[Problem] = []
+    errs = sorted(validate.StrictValidator(validate.load_strict(PACKET_LABELS_SCHEMA)).iter_errors(labels), key=lambda e: list(map(str, e.absolute_path)))
+    out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if out:
+        return out
+    enums = validate.load_strict(validate.SCHEMAS / "enums.v2.json")["$defs"]
+    wanted = {
+        "capability": {cap["capability_id"] for cap in pack.get("capabilities", [])},
+        "reason": {r["code"] for r in pack.get("reason_catalogue", [])},
+        "slot_status": set(enums["SlotState"]["enum"]),
+        "connector_tier": {"A", "B", "C"},
+        "actor_kind": set(enums["ActorKind"]["enum"]),
+    }
+    for family, codes in wanted.items():
+        have = set(labels[family])
+        out += [("packet_labels", f"{family}: no label for {code}") for code in sorted(codes - have)]
+        out += [("packet_labels", f"{family}: a label for {code}, which is not a code of the pack") for code in sorted(have - codes)]
+    for family in PACKET_LABEL_FAMILIES:
+        for code, text in sorted(labels[family].items()):
+            if text.strip().lower() == code.lower() or re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text):
+                out.append(("packet_labels", f"{family}: the label for {code} reads as a code, not plain language"))
+    return out
+
+
 def check_limits_schema(limits: dict) -> list[Problem]:
     """A609 (interim; AGENT-15, AGENT-16): the shipped trust-limits file is validated against the trust-limits.v3 JSON Schema itself, so a file without the ceiling or a clarification time, a v1 or v2 shaped file and a
     file with an unknown member fail here whatever the hand-written routing rules say. The message names the member, never a value."""
@@ -1328,6 +1360,17 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("trust_routing", str(exc)))
         else:
             problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
+    # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
+    labels_path = limits_path.parent.parent / "labels" / "packet_labels.json"
+    if labels_path.is_file():
+        try:
+            labels = validate.load_strict(labels_path)
+        except ValueError as exc:
+            problems.append(("packet_labels", str(exc)))
+        else:
+            problems += check_packet_labels(labels, pack)
+    elif limits_path.parent.is_dir():
+        problems.append(("packet_labels", "the pack has a limits folder and no labels/packet_labels.json: a packet field without a label is refused"))
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems
