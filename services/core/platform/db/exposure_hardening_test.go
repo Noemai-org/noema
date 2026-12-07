@@ -170,8 +170,7 @@ func (w *cfWorld) holdExposureLock(t *testing.T, tenant, currency string) (unloc
 // waitBlockedOnTheLock waits until a statement that calls fn is waiting for an advisory lock. A function that does not take the lock never gets there, and the test fails after the wait.
 func (w *cfWorld) waitBlockedOnTheLock(t *testing.T, fn string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
+	for attempt := 0; attempt < 600; attempt++ { // 15 seconds at 25 ms
 		var n int
 		if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND wait_event = 'advisory'
 			AND query LIKE '%' || $1 || '%'`, fn+"(").Scan(&n); err != nil {
