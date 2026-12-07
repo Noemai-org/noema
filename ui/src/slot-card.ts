@@ -1,8 +1,7 @@
 import { createElement as h, useRef, useState, type ChangeEvent } from "react";
-import { parseClarificationV1, type ClarificationV1 } from "./contract_types/clarification_v1.js";
+import { parseClarificationViewV1, type ClarificationViewV1 } from "./contract_types/customer.js";
 import { parseMessageRequestV1 } from "./contract_types/customer.js";
 import { ContractError } from "./contract_types/_runtime.js";
-import { isCanonicalInstant } from "./card-expiry.js";
 import { scanVisibleText } from "./privacy.js";
 
 type Result = void | "accepted" | "expired" | "unavailable";
@@ -11,8 +10,8 @@ type Props = { card: unknown; onAnswer?: (id: string, text: string, requestId: s
 // Unmounted until core provides a customer-safe event projection.
 export function SlotCard({ card: input, onAnswer }: Props) {
   try {
-    const card = parseClarificationV1(input);
-    if (card.mode !== "SLOT" || !card.question_text || !isCanonicalInstant(card.expires_at) || scanVisibleText(card.question_text).length) return h("p", { role: "status" }, "This card is unavailable.");
+    const card = parseClarificationViewV1(input);
+    if (card.accepted_input !== "TEXT" || scanVisibleText(card.question).length) return h("p", { role: "status" }, "This card is unavailable.");
     return h(SlotView, { card, onAnswer, key: card.clarification_id });
   } catch (error) {
     if (!(error instanceof ContractError)) throw error;
@@ -20,7 +19,7 @@ export function SlotCard({ card: input, onAnswer }: Props) {
   }
 }
 
-function SlotView({ card, onAnswer }: { card: ClarificationV1; onAnswer?: Props["onAnswer"] }) {
+function SlotView({ card, onAnswer }: { card: ClarificationViewV1; onAnswer?: Props["onAnswer"] }) {
   const [text, setText] = useState("");
   const [locked, setLocked] = useState(false);
   const [retry, setRetry] = useState(false);
@@ -54,7 +53,7 @@ function SlotView({ card, onAnswer }: { card: ClarificationV1; onAnswer?: Props[
     void submit();
   };
   return h("section", { "aria-label": "Clarification" },
-    h("p", null, card.question_text),
+    h("p", null, card.question),
     h("label", null, "Your answer", h("input", { value: text, disabled: locked || !onAnswer, onChange: (event: ChangeEvent<HTMLInputElement>) => setText(event.target.value) })),
     h("button", { type: "button", disabled: locked || !onAnswer, onClick: choose }, "Send"),
     invalid ? h("p", { role: "status" }, "Please check your answer.") : null,

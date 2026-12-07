@@ -52,7 +52,7 @@ test.beforeAll(async () => {
   if (!address) throw new Error("Local test interface unavailable");
   const clarification = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/clarification.json", "utf8"));
   const confirmation = JSON.parse(await readFile("../contracts/fixtures/valid/sse-event/confirmation.json", "utf8"));
-  const slot = await readFile("../contracts/fixtures/valid/clarification/slot_with_question_text.json");
+  const slot = await readFile("../contracts/fixtures/valid/clarification-view/slot_text.json");
   const unavailable = await readFile("../contracts/fixtures/valid/errors.v3/dependency_unavailable_retryable.json");
   server = createServer(async (req, res) => {
     if (req.url === "/") return res.writeHead(200, { "content-type": "text/html" }).end('<!doctype html><div id="app"></div><script src="/bundle.js"></script>');
@@ -119,7 +119,7 @@ test("A792: SLOT submits core ID and text, retrying the same request after a rea
   await page.getByRole("button", { name: "Try again" }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[0].body).toEqual(requests[1].body);
-  expect(requests[0].body.clarification_id).toBe("clr_8Slot1");
+  expect(requests[0].body.clarification_id).toBe("clr_01HZZZ2A");
   expect(requests[0].body.text).toBe("Yesterday afternoon");
   expect(requests[0].path).toBe("/v1/conversations/inv_SyntheticA/messages");
 });
