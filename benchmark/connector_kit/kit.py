@@ -150,6 +150,11 @@ def _stamp(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime(STAMP)
 
 
+def tier_of(missing: list[str]) -> str:
+    """A884."""
+    return "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
+
+
 def effective_tier(record: Json | None, now: datetime) -> str:
     """The tier a stored record still gives at `now` (A884). The signature is verified by whoever loads it, not here."""
     if record is None or _stamp(now) >= record["valid_until"]:
@@ -199,7 +204,7 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("NO_INDEPENDENT_VERIFICATION")
     if not held("authoritative_absence", _absence):
         missing.append("NO_AUTHORITATIVE_ABSENCE")
-    tier = "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
+    tier = tier_of(missing)
     record = {
         "schema_version": "1.0", "connector_id": connector_id, "command": command, "tier": tier,
         "qualified_at": _stamp(now), "valid_until": _stamp(now + timedelta(days=valid_days)),
