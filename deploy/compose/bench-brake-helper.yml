@@ -1,0 +1,61 @@
+# Optional bench overlay (A829, A837, A845; BEN-33, ENV-04): the bench-only brake helper. SYNTHETIC. It needs the ops listener overlay (bench-ops.yml): the helper is a client of it.
+# NOT in the default bench stack. `make bench-up` adds it only when NOEMA_BENCH_BRAKE_PRINCIPAL is set (the one principal the N13 case names; no default) together with NOEMA_BENCH_OPS, and only once
+# noema#1157 (EXE-12) serves `POST /v1/ops/tenants/{tenant}/brakes/principal/{principal}:engage` (services/core/cmd/ops/SCOPED_BRAKE.md of that PR; A866: no body, no reason). The helper's list is closed and has one entry: engage the
+# principal scope of that principal. No clear, no kill switch, no other scope.
+#
+# Who holds what: the helper holds the 24-hour synthetic operator client certificate (operator-client.crt and .key, A831, signed by the operator CA) and the operator CA's certificate, read-only, and
+# nothing else: no Compose secret, no published port, a read-only root, every capability dropped. The benchmark runner holds NO operator credential: it asks the helper. No other service mounts the
+# operator client certificate (netcheck). The certificate reaches every ops route, clear included; the helper does not (DEBT-64, recorded in status/ENV-04.md).
+services:
+  brake-helper:
+    # Its own bench-only image (the `bench-brake` stage of services/core/Dockerfile): the core's image never holds the helper.
+    image: noema-brake-helper:dev
+    build:
+      context: ../../services/core
+      target: bench-brake
+    profiles: [bench]
+    # edge_net so the benchmark runner can ask it, data_net so it reaches the ops listener; never bench_net (the oracle's network).
+    networks: [edge_net, data_net]
+    user: "65532:65532"
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    depends_on:
+      ops:
+        condition: service_started
+    environment:
+      NOEMA_BRAKE_HELPER_LISTEN_ADDR: "0.0.0.0:8445"
+      NOEMA_BRAKE_HELPER_UPSTREAM_URL: "https://ops:8443"
+      NOEMA_BRAKE_HELPER_UPSTREAM_CA_FILE: /run/brake/operator-ca.crt
+      NOEMA_BRAKE_HELPER_CLIENT_CERT_FILE: /run/brake/operator-client.crt
+      NOEMA_BRAKE_HELPER_CLIENT_KEY_FILE: /run/brake/operator-client.key
+      NOEMA_BRAKE_HELPER_TENANT: "${STANDIN_TENANT_ID:-ten_alpha}"
+      NOEMA_BRAKE_HELPER_PRINCIPAL: "${NOEMA_BENCH_BRAKE_PRINCIPAL:?set NOEMA_BENCH_BRAKE_PRINCIPAL to the usr_ ID the N13 case names}"
+      NOEMA_BRAKE_HELPER_REQUEST_ID: engage-bench-principal
+      # Operating limits, PROPOSED and not yet ruled (AGENT-16): the call bound repeats the ops listener's switch bound (A782), the header and read bounds the ops listener's and the publisher's (A782, A804),
+      # the body bound is about four times the longest request, the run cap is the publisher's (A813, Architect).
+      NOEMA_BRAKE_HELPER_CALL_TIMEOUT_MS: "5000"
+      NOEMA_BRAKE_HELPER_HEADER_TIMEOUT_MS: "5000"
+      NOEMA_BRAKE_HELPER_READ_TIMEOUT_MS: "5000"
+      NOEMA_BRAKE_HELPER_MAX_BODY_BYTES: "512"
+      NOEMA_BRAKE_HELPER_MAX_RUNS: "256"
+    volumes:
+      - type: bind
+        source: ./secrets/tls/operator-ca.crt
+        target: /run/brake/operator-ca.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/tls/operator-client.crt
+        target: /run/brake/operator-client.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./secrets/tls/operator-client.key
+        target: /run/brake/operator-client.key
+        read_only: true
+        bind:
+          create_host_path: false
