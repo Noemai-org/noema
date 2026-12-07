@@ -1,0 +1,33 @@
+# The third-party agent's network and the proxy's model route (BEN-39, A965). SYNTHETIC. An overlay, added with -f; no profile or target includes it.
+#
+# agent_net is internal and the hostility proxy is its only service: the harness refuses to start an agent on it while anything else is attached. The agent
+# reaches the proxy's data routes there (the same tool routes as the human arm) and, once a provider is configured, the model route on port 8090.
+#
+# The model route does not exist until NOEMA_AGENT_MODEL_UPSTREAM, _PATH, _KEY_PATH and _KEY_HEADER are set. The Founder names the provider; none is named
+# here. NOEMA_AGENT_MODEL_KEY_PATH is a host file the proxy's user can read; it is mounted read-only into the proxy and into nothing else.
+networks:
+  agent_net:
+    name: noema_agent_net
+    internal: true
+
+services:
+  hostility-proxy:
+    networks:
+      agent_net:
+        aliases: [agent-model]
+    environment:
+      HOSTILITY_PROXY_MODEL_UPSTREAM: "${NOEMA_AGENT_MODEL_UPSTREAM:-}"
+      HOSTILITY_PROXY_MODEL_PATH: "${NOEMA_AGENT_MODEL_PATH:-}"
+      HOSTILITY_PROXY_MODEL_KEY_HEADER: "${NOEMA_AGENT_MODEL_KEY_HEADER:-}"
+      HOSTILITY_PROXY_MODEL_KEY_PREFIX: "${NOEMA_AGENT_MODEL_KEY_PREFIX:-}"
+      HOSTILITY_PROXY_MODEL_KEY_FILE: "${NOEMA_AGENT_MODEL_KEY_PATH:+/run/secrets/agent_model_key}"
+      # The listener binds to the proxy's own address on agent_net, found through its alias there, never to every interface.
+      HOSTILITY_PROXY_MODEL_BIND_VIA: agent-model
+      HOSTILITY_PROXY_MODEL_PORT: "8090"
+    volumes:
+      - type: bind
+        source: ${NOEMA_AGENT_MODEL_KEY_PATH:-/dev/null}
+        target: /run/secrets/agent_model_key
+        read_only: true
+        bind:
+          create_host_path: false

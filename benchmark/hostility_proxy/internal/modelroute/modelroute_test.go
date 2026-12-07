@@ -41,6 +41,10 @@ func TestWithNothingSetThereIsNoModelRoute(t *testing.T) {
 	if err != nil || r != nil {
 		t.Fatalf("%v %v: the route must not exist until it is configured", r, err)
 	}
+	// The overlay always sets where the listener would be; that alone names no provider.
+	if r, err = load(map[string]string{"HOSTILITY_PROXY_MODEL_BIND_VIA": "agent-model", "HOSTILITY_PROXY_MODEL_PORT": "8090"}, key); err != nil || r != nil {
+		t.Fatalf("%v %v: a listener address alone must not make a route", r, err)
+	}
 }
 
 func TestAHalfOrUnsafeConfigurationStopsTheProxy(t *testing.T) {
