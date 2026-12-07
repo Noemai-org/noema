@@ -1,28 +1,49 @@
-# platform/egress
+# services/core/platform/egress
 
-Date: 2026-11-03. Task: SEC-05 (SR+AG). Requirements: REQ-SEC-009, REQ-API-006 (the signed event it protects). Threat: TM-25. Status: built; used by `outcome/callbacks` (OUT-05, C1), not yet wired. It lives in `platform/` because it is a network-safety capability, not decision code (the `threshold-literal` rule governs `trust`, `execution` and `outcome`).
+Date: 2026-12-06 · Status: built library with tests; no production caller yet
 
-The callback safety guard. It decides which URLs a signed `outcome.updated` callback may go to, and it is the only thing the delivery code uses to open a connection. Standard library only.
+## What this is for
 
-## Use (for OUT-05)
+A signed outcome callback sends a message to a partner's web address. This guard decides which addresses are safe to call, and it is meant to be the only thing the delivery code uses to open a connection, so a callback can never be turned against the internal network. It enforces HTTPS on port 443, public DNS answers only (checked at registration and again at every delivery), no redirects, no environment proxy, and checks the remote address again in the dialer. Standard library only.
 
-```go
-g, err := egress.NewGuard(nil, egress.Options{LookupTimeout: cfg.EgressLookup, DialTimeout: cfg.EgressDial}) // nil: the system resolver; both timeouts come from configuration and have no default
-err := g.Register(ctx, "https://cb.partner.example/hook") // admin API: PUT /v1/admin/tenants/{id}/callback
-client := g.Client(15 * time.Second)              // the only client that delivers; never follows a redirect
-addr, err := g.Resolve(ctx, url)                  // before every delivery: registered, re-resolved, all answers public
-```
+## Tasks and requirements
 
-A refusal is `egress.ErrEgressDenied` (`errors.Is`). The caller records `CALLBACK_FAILED{reason: EGRESS_DENIED}` and raises an ops alert; it never retries over another path. A redirect comes back as a 3xx response and is a failed delivery.
+- SEC-05 – Egress control and callback safety – Done (tasks.csv)
+- OUT-05 – outcome.updated callbacks – Backlog, blocked=true (the future caller)
+- SEC-11 – Network policy check across the six networks – Done
+- PERD: REQ-SEC-009, REQ-API-006. Threat TM-25.
 
-## What it enforces
+## What is done
 
-HTTPS on port 443; no credentials, fragment, control character or non-ASCII; a DNS name of at least two labels with an alphabetic top-level label, so no IP literal or numeric spelling (`2130706433`, `0x7f.1`, `127.1`) gets through; at registration every DNS answer public; at every delivery the host registered and re-resolved with every answer public; the connection made to the address that was checked, and the remote address checked again in the dialer; IPv4-mapped, NAT64, 6to4, Teredo, unique-local, link-local, documentation, CGNAT, loopback, multicast and unspecified addresses all refused; **plaintext is structurally impossible** (the plain dial function always refuses, only the TLS dial connects, and a request that is not https, port 443, callback-shaped and registered is refused before the transport); no environment proxy; TLS 1.2 or later with verification; a new connection per delivery.
+`egress.go`: `NewGuard`, `Register`, `Resolve`, `Client`, `IsPublic`, `ParseCallbackURL`, `ErrEgressDenied`. Tests (`egress_test.go`, `export_test.go`) use no network (resolver and dialer injected). The old README records a mutation check of twenty deliberate weakenings, each caught; I did not repeat it.
 
-## Tests
+## What is not done
 
-`go test ./platform/egress/` (add `-race`). No test uses the network: the resolver and the dial function are injected. The suite was checked by mutation: twenty deliberate weakenings (and two more that turned out to be equivalent: a redundant second layer, and a lazy handshake) of the code (a dropped range, a skipped check, a followed redirect, an environment proxy, dialling the name, accepting `http`, ...) are each caught by a test.
+- No production importer: `outcome/callbacks` holds only `doc.go`, and `grep` finds `egress` imported only by its own test.
+- The network half of REQ-SEC-009 (an egress proxy) is the Compose policy (`deploy/compose/netcheck`, SEC-11).
+- HMAC signing and the 5-minute replay window of REQ-API-006 belong to OUT-05.
 
-## Not covered
+## Blockers and constraints
 
-An egress **proxy** at the network layer (REQ-SEC-009 also asks for one): this package is the in-process half; the network half is the Compose policy (`deploy/compose/netcheck`, SEC-11). A real delivery over TLS to a public host is not tested here (CI has no public host); OUT-05's delivery test against the reference listener (`benchmark/partner_listener`) covers it. HMAC signing and the 5-minute replay window are REQ-API-006 and belong to OUT-05.
+Lives in `platform/` because it is network safety, not decision code. A refusal is `ErrEgressDenied`; the caller records `CALLBACK_FAILED{reason: EGRESS_DENIED}`, never retries over another path. Plaintext must stay structurally impossible.
+
+## What it needs
+
+OUT-05 to be built and to call it; timeouts from configuration (no defaults).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `outcome/callbacks` | intended caller (empty today) | [callbacks](../../outcome/callbacks/) |
+| `benchmark/partner_listener` | reference listener for OUT-05's delivery test | [benchmark](../../../../benchmark/) |
+| `deploy/compose/netcheck` | network-layer half | [netcheck](../../../../deploy/compose/netcheck/) |
+| CI | `core` workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test -race ./platform/egress/`.
+
+## Sources and gaps
+
+Read: `egress.go` signatures, old README, import grep, tasks.csv. Not run: tests.

@@ -128,6 +128,9 @@ jobs:
       - name: No committed rapid counterexample file (A798)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_no_rapid_files.py
+      - name: A CONFLICT DETECTED block carries every field (AGT-01, REQ-AGT-003; A973)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_pr_conflict.py
       - name: Rapid-file check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_no_rapid_files.py
