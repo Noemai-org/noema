@@ -47,6 +47,17 @@ class JourneysMode(unittest.TestCase):
         self.assertTrue(want)
         self.assertIn("--only-file /bench-out/journeys-cases.txt", self.text)
 
+    def test_the_journeys_cases_get_the_frontends_synthetic_webhook_bodies(self) -> None:
+        # A1001: the committed file is copied where the runner container can read it, and only the journeys run is given it.
+        copy = "cp ui/journeys/webhook-payloads.synthetic.json benchmark/out/journey-webhooks.synthetic.json"
+        option = "--webhook-payloads /bench-out/journey-webhooks.synthetic.json"
+        self.assertEqual((1, 1), (self.text.count(copy), self.text.count(option)))
+        self.assertLess(self.text.index(copy), self.text.index(option))
+        journeys_run = self.text.index("--only-file /bench-out/journeys-cases.txt")
+        self.assertLess(journeys_run, self.text.index(option))
+        self.assertLess(self.text.index(option), self.text.index("runner.log 2>&1", journeys_run))
+        self.assertTrue((ROOT / "ui" / "journeys" / "webhook-payloads.synthetic.json").is_file())
+
     def test_the_browser_run_uses_the_journeys_config_after_fresh_tokens_and_keeps_its_output_for_the_scan(self) -> None:
         step = self.step("- id: journeys\n")
         self.assertIn("if: always() && inputs.mode == 'journeys'", step)
