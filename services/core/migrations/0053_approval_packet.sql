@@ -6,6 +6,10 @@
 -- written by Trust); the database does not canonicalise, it recomputes the SHA-256 of the stored text and refuses any row whose `packet_hash` differs, so the approver is never shown a packet that
 -- differs from the one hashed (INV-25). The packet's own bound values must be the request's: its tenant, request id, capability, policy version, intent, parameters, plan and evidence-set hashes
 -- (the packet's `hashes.evidence_set_hash` and `eligibility.evidence_set_hash` both), and its `expires_at` may not be later than the request's, so no packet shows a longer deadline than the real one.
+-- Compared with the request: tenant, request id, correlation id, capability, policy version, the four hashes and the eligibility copy of the evidence-set hash, and the deadline. Deliberately not
+-- compared, because the request holds no such value and Trust alone assembles it: decision_id, the summary, target, reason, parts, risk signals, delegation and the two next-step texts; the amount is
+-- bound to the grant's parameters in trust/approvalpacket.Build (A892), never here, since the database cannot recompute the parameters hash. A member that is absent, null or of another type reads
+-- as NULL, which is distinct from the request's value, so it is refused.
 -- One packet per request (the key). The row is never updated, deleted or truncated, by any role. Trust alone reads and writes it (trust_rw), bound to its login's tenant by row security and by the tenant
 -- guard of 0028, as for the three tables of 0032. The only foreign key is to tenant; the request is checked by a trigger that reads it under row security, so a packet never reveals that another
 -- tenant's request exists.
@@ -42,6 +46,7 @@ BEGIN
   END IF;
   IF doc ->> 'tenant_id' IS DISTINCT FROM NEW.tenant_id
      OR doc ->> 'confirmation_request_id' IS DISTINCT FROM NEW.confirmation_request_id
+     OR doc ->> 'correlation_id' IS DISTINCT FROM req.correlation_id
      OR doc #>> '{action,capability_id}' IS DISTINCT FROM req.capability_id
      OR doc #>> '{policy,policy_version}' IS DISTINCT FROM req.policy_version
      OR doc #>> '{hashes,intent_hash}' IS DISTINCT FROM req.intent_hash
@@ -70,3 +75,33 @@ ALTER TABLE approval_packet ENABLE ROW LEVEL SECURITY;
 CREATE POLICY approval_packet_read ON approval_packet FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
 CREATE POLICY approval_packet_write ON approval_packet FOR INSERT TO trust_rw WITH CHECK (tenant_id = decision_login_tenant());
 ALTER TABLE approval_packet FORCE ROW LEVEL SECURITY;
+
+-- The approver's ACCEPT is the answer to one stored packet (A1012, SR finding P2 4; REQ-TRU-015, INV-25): an ACCEPT of a request that has no stored packet is refused (class 23), and the answer
+-- records the hash of the packet that was stored, which the database fills from the one stored packet (a caller that names another hash is refused), so the Record can say which packet the approver
+-- saw. A DECLINE needs no packet and names none: refusing is always possible. The trigger name sorts before confirmation_answer_requires_request, so a packet is checked before the request's expiry.
+-- The packet is read under the inserting role (Trust) and row security, with the schema-qualified, pinned search_path of the rules above. A replay of an answer (the same request, which the unique key
+-- ends) finds its packet still there, since a packet is never deleted.
+ALTER TABLE confirmation_answer ADD COLUMN packet_hash text CHECK (packet_hash IS NULL OR packet_hash ~ '^sha256:[0-9a-f]{64}$');
+-- NOT VALID: an answer already recorded before this column existed has no hash, and the check binds new rows only
+ALTER TABLE confirmation_answer ADD CONSTRAINT confirmation_answer_accept_names_packet CHECK (response <> 'ACCEPT' OR packet_hash IS NOT NULL) NOT VALID;
+
+CREATE FUNCTION confirmation_answer_requires_packet() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE stored text;
+BEGIN
+  IF NEW.response IS DISTINCT FROM 'ACCEPT' THEN
+    IF NEW.packet_hash IS NOT NULL THEN
+      RAISE EXCEPTION 'confirmation_answer: only an ACCEPT answers a packet' USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
+  SELECT p.packet_hash INTO stored FROM public.approval_packet p WHERE p.tenant_id = NEW.tenant_id AND p.confirmation_request_id = NEW.confirmation_request_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'confirmation_answer: the request has no stored packet to accept' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  IF NEW.packet_hash IS NOT NULL AND NEW.packet_hash IS DISTINCT FROM stored THEN
+    RAISE EXCEPTION 'confirmation_answer: the answer names a packet other than the stored one' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  NEW.packet_hash := stored;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER confirmation_answer_requires_packet BEFORE INSERT ON confirmation_answer FOR EACH ROW EXECUTE FUNCTION confirmation_answer_requires_packet();

@@ -1,0 +1,16 @@
+# Session 2026-12-07 19:10 WAT · CON-12 follow-up for 0053 (A1012: the answer is bound to the stored packet)
+
+## Session summary
+- What changed (PR noema#<this PR>, stacked on noema#1200): migration 0053 (unmerged, edited in place): the trigger compares `correlation_id`; `confirmation_answer.packet_hash` (nullable, the contract's hash form) and the trigger `confirmation_answer_requires_packet`: an ACCEPT of a request with no stored packet is refused (class 23), an answer that names another hash is refused, a DECLINE that names one is refused, and the database fills `packet_hash` from the one stored packet. A NOT VALID CHECK (`response <> 'ACCEPT' OR packet_hash IS NOT NULL`) is the second guard for new rows. `platform/db/approval_packet_binding_test.go`, `cmd/core/approval_packet_store_test.go`; `internal/testpg/packet.go` (a shared helper that stores the packet of a request); the `answer` helper of `platform/db` and the answering tests of `trustpg2` store the packet first.
+- Why: A1012 (SR findings P2 1 to 5 on #1200); REQ-TRU-015, REQ-AUD-001, INV-25: an approval is the answer to the packet the approver was shown, and the Record must be able to name that packet.
+- Risks, and how they are contained: (1) Nothing writes the packet table from a live decision yet (CON-12 later slice), so until the writer lands an ACCEPT through `trustpg2.Requests.Answer` is refused; no running stack answers a request today. (2) An ACCEPT of a request that has no packet and is also expired or superseded now gets the generic class 23 refusal, not 23E01 or 23S01 (the packet trigger sorts first); `mapErr` turns it into `ErrRequestConflict`. A DECLINE is unchanged. (3) Existing answers recorded before the column have none; the CHECK is NOT VALID for that reason.
+- Tests added (REQ-TRU-015, REQ-AUD-001, INV-25): `TestAnAcceptOfARequestWithNoStoredPacketIsRefused`, `TestADeclineOfARequestWithNoStoredPacketIsRecorded`, `TestAnAcceptRecordsTheHashOfTheStoredPacket`, `TestAnAnswerThatNamesAnotherPacketHashIsRefused`, `TestTheAnswersPacketHashIsOfTheContractsFormAndNeverEdited`, `TestAPacketMissingNullOrMistypedInAComparedMemberIsRefused` (40 cases), `TestAPacketsRecordedAtIsTheDatabasesClock`, `TestAPacketOfAnotherCorrelationIsRefused`, `TestAPacketForAnotherTenantsRequestAndForNoRequestRefuseAlike`, `TestTheBuiltPacketIsTheOneTheDatabaseAcceptsAndAnAcceptRecordsItsHash`.
+- Regression cases added: the above. The red (`31f23737`) failed on the unchanged 0053 for the answer, hash and correlation tests; the P2 1, P2 2 and foreign-or-missing cases pass on it and pin it.
+- Debt entries: none.
+- Conflicts raised: none. To confirm with the Architect: (a) the amount cannot be compared by the database (the parameters hash is a hash), so it stays bound in `Build` (A892); (b) the packet writer from a live decision must land before an ACCEPT can pass through the production path.
+
+## Pre-work for the next agent
+- Exact next step: the writer that stores the packet when a CONFIRM decision opens a request (so an ACCEPT can pass in a running stack), in the same transaction as the request.
+- Open questions (owner): none new.
+- Files to read first: `services/core/migrations/0053_approval_packet.sql`, `services/core/internal/testpg/packet.go`.
+- Do not touch: the 0032 triggers.

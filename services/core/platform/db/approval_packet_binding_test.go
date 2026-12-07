@@ -30,7 +30,7 @@ func apStore(t *testing.T, w *cfWorld, id string) (hash string) {
 func TestAnAcceptOfARequestWithNoStoredPacketIsRefused(t *testing.T) {
 	w := newCfWorld(t)
 	apOpen(t, w, "cfr_a1")
-	wantState(t, w.answer(w.trustA, "ten_a", "cfe_a1", "cfr_a1", "prn_2", "ACCEPT"), "23")
+	wantState(t, w.answerNoPacket(w.trustA, "ten_a", "cfe_a1", "cfr_a1", "prn_2", "ACCEPT"), "23")
 	if n := countRows(t, w.admin, "confirmation_answer"); n != 0 {
 		t.Fatalf("%d answers after the refusal", n)
 	}
