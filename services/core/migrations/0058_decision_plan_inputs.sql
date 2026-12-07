@@ -5,8 +5,9 @@
 -- the one capability a continuation step decides (trust/intake PlanRequest.Capabilities). `policy_params` are the parameters of the winning PERMIT rule of each listed capability (capability ID to name to value)
 -- and `facts` are the values a continuation learned from verified results (name to value); both are the planner's only sources for a graph `policy_param` and `fact` (A363). Execution reads the row
 -- and recomputes the plan from it (A868); a decision with no row is refused by the plan source, never planned from a guess. Trust's login writes the row in the same transaction as the decision; Execution's
--- login only reads it. The row is never updated, deleted or truncated, by any role. The key is the decision (tenant and decision ID), and the foreign key names the decision's tenant and the
--- ALLOW outcome, so no row exists for another tenant's decision or for a decision that is not an ALLOW.
+-- login only reads it. The row is never updated, deleted or truncated, by any role. The key is the decision (tenant and decision ID), and a trigger (the rule of decision_grant_requires_allow, 0012, and
+-- confirmation_spend_requires_allow, 0028) refuses a row for another tenant's decision or for a decision that is not an ALLOW. It is a trigger, not a foreign key: a foreign key to decision_record
+-- would make TRUNCATE decision_record fail before its no-truncate trigger runs, with a different error code from the one 0012's test pins.
 
 CREATE FUNCTION decision_plan_inputs_shape_ok(capabilities jsonb, policy_params jsonb, facts jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $$
@@ -48,18 +49,39 @@ BEGIN
   RETURN true;
 END $$;
 
+-- The CHECK below is evaluated by the inserting role, so Trust keeps EXECUTE and no other role, PUBLIC included, holds it (TestNoNonTriggerFunctionInPublicIsExecutableByPublic, the rule of 0015).
+REVOKE ALL ON FUNCTION decision_plan_inputs_shape_ok(jsonb, jsonb, jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION decision_plan_inputs_shape_ok(jsonb, jsonb, jsonb) TO trust_rw;
+
 CREATE TABLE decision_plan_inputs (
   tenant_id        text NOT NULL REFERENCES tenant (tenant_id),
   decision_id      text NOT NULL,
-  decision_outcome text GENERATED ALWAYS AS ('ALLOW') STORED,  -- only an ALLOW decision has plan inputs: the composite foreign key below names it
   capabilities     jsonb NOT NULL,
   policy_params    jsonb NOT NULL,
   facts            jsonb NOT NULL,
   recorded_at      timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT decision_plan_inputs_pkey PRIMARY KEY (tenant_id, decision_id),
-  CONSTRAINT decision_plan_inputs_decision_fkey FOREIGN KEY (tenant_id, decision_id, decision_outcome) REFERENCES decision_record (tenant_id, decision_id, outcome),
   CONSTRAINT decision_plan_inputs_shape CHECK (decision_plan_inputs_shape_ok(capabilities, policy_params, facts))
 );
+
+-- Only an ALLOW decision of the row's own tenant has plan inputs. The trigger runs as the inserting role, which is Trust and holds SELECT on decision_record, so row security applies to its read.
+-- Its search_path is pinned to the catalog with pg_temp LAST and the table is schema-qualified, so a login holding TEMPORARY cannot shadow decision_record with a temporary table holding an ALLOW row.
+CREATE FUNCTION decision_plan_inputs_requires_allow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
+DECLARE decided text;
+BEGIN
+  -- A login writes only its own tenant's row. The check comes first so a foreign tenant is refused as a privilege failure (42501), as the row-security policy would, and not as a missing decision.
+  IF NEW.tenant_id IS DISTINCT FROM public.decision_login_tenant() THEN
+    RAISE EXCEPTION 'decision_plan_inputs: this login may not write for tenant %', NEW.tenant_id USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  SELECT d.outcome INTO decided FROM public.decision_record d WHERE d.decision_id = NEW.decision_id AND d.tenant_id = NEW.tenant_id;
+  IF decided IS DISTINCT FROM 'ALLOW' THEN
+    RAISE EXCEPTION 'decision_plan_inputs: decision % of tenant % is not a recorded ALLOW decision', NEW.decision_id, NEW.tenant_id
+      USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION decision_plan_inputs_requires_allow() FROM PUBLIC;
+CREATE TRIGGER decision_plan_inputs_requires_allow BEFORE INSERT ON decision_plan_inputs FOR EACH ROW EXECUTE FUNCTION decision_plan_inputs_requires_allow();
 
 CREATE TRIGGER decision_plan_inputs_immutable BEFORE UPDATE OR DELETE ON decision_plan_inputs FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 CREATE TRIGGER decision_plan_inputs_no_truncate BEFORE TRUNCATE ON decision_plan_inputs FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
