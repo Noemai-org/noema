@@ -37,6 +37,12 @@
 - `kit.Target` gained `advance_clock`, and `release_in_flight` now means the held dispatch lands: every adapter must implement both (IL's Fineract target included).
 - Open (Architect): finality, the other-writer list and the in-flight horizon still come from `describe`; A996 says a description is never trusted, and no probe here measures them.
 
+# Session 2026-12-07 · BEN-38 · A1016
+
+- A property counts only if measured. Finality, the other-writer list and the in-flight horizon are unmeasured: listed as missing in every record, so the kit currently emits only tier C. This closes the "Open (Architect)" note above.
+- connector-qualification-record.v1 cannot carry an attestation (no member, `additionalProperties: false`), so none is accepted. The contract was not edited.
+- Open: a contract member for an attestation, or probes for the three properties (IL / Architect). Without one, "Done when" cannot show a tier A or B record.
+
 # Session 2026-12-07 · BEN-38 (the live self-test; V)
 
 - What changed: `benchmark/connector_kit/live.py` and `test_live.py`; the kit drives the running `mock_ledger` (A926, A937, A994). Stacked on noema#1207, with noema#1198 merged in.
@@ -46,6 +52,6 @@
 
 # Session 2026-12-07 · BEN-38 (A1017; V)
 
-- What changed: the live adapter advances the mock's clock; with the hold now refusing every writer the self-test expects tier A.
-- Limit: tier A is a result on a SYNTHETIC mock whose keys never expire; it says nothing about a real target.
+- What changed: the live adapter advances the mock's clock; with the hold now refusing every writer, every probe holds. Since A1016 (noema#1207) the record is tier C for the three unmeasured properties.
+- Limit: this is a result on a SYNTHETIC mock whose keys never expire; it says nothing about a real target.
 - Next: read the benchmark job.

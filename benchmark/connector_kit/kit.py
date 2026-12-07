@@ -2,6 +2,9 @@
 guarantees are missing and the tier that follows. A lag bound or a retention the kit did not MEASURE is missing (A996): the target's clock is advanced and the target is asked again. It emits an UNSIGNED connector-qualification-record.v1 body: signing needs a key this code never holds. A probe the harness cannot run is a missing
 guarantee.
 
+A1016: a property counts only if it was measured. A person's attestation could place a connector at B at most, but connector-qualification-record.v1 has no member to record one, so the kit takes none (the stricter
+reading). No probe measures finality, the list of other writers or the in-flight horizon, so every record lists `UNMEASURED` and is tier C.
+
 Tier rule (A884): A has nothing missing; B misses only `B_ALLOWS`; anything else is C, and so is an expired or missing record. SYNTHETIC."""
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -12,6 +15,9 @@ from benchmark.contracts import sha256_of
 Json = dict[str, Any]
 B_ALLOWS = frozenset({"NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"})
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
+# property no probe measures -> the missing guarantee it stands for (A1016)
+UNMEASURED = {"finality": "FINALITY_UNKNOWN", "other_writers": "UNFENCED_OTHER_WRITERS", "in_flight_horizon": "NO_AUTHORITATIVE_ABSENCE"}
+LONGEST_HORIZON = 31536000  # the record needs a number: the longest it allows, never the declared one
 
 
 class Unsupported(Exception):
@@ -150,6 +156,11 @@ def _stamp(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime(STAMP)
 
 
+def tier_of(missing: list[str]) -> str:
+    """A884."""
+    return "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
+
+
 def effective_tier(record: Json | None, now: datetime) -> str:
     """The tier a stored record still gives at `now` (A884). The signature is verified by whoever loads it, not here."""
     if record is None or _stamp(now) >= record["valid_until"]:
@@ -191,19 +202,18 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("NO_READ_YOUR_WRITES_OR_LAG_BOUND")
     if not held("per_original", _per_original) or declared["per_original_rule"] == "NONE":
         missing.append("NO_PER_ORIGINAL_RULE")
-    if not held("fenced_writers", _fenced):
-        missing.append("UNFENCED_OTHER_WRITERS")
-    if not described["finality"] or any(f["finality"] == "UNKNOWN" for f in described["finality"]):
-        missing.append("FINALITY_UNKNOWN")
+    held("fenced_writers", _fenced)  # recorded; it covers only the writers the connector named
     if not held("independent_verification", _independent):
         missing.append("NO_INDEPENDENT_VERIFICATION")
-    if not held("authoritative_absence", _absence):
-        missing.append("NO_AUTHORITATIVE_ABSENCE")
-    tier = "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
+    held("authoritative_absence", _absence)  # recorded; it asks only as long as the connector said
+    for unmeasured, guarantee in UNMEASURED.items():
+        observations[unmeasured] = "unmeasured"
+        missing.append(guarantee)
+    tier = tier_of(missing)
     record = {
         "schema_version": "1.0", "connector_id": connector_id, "command": command, "tier": tier,
         "qualified_at": _stamp(now), "valid_until": _stamp(now + timedelta(days=valid_days)),
-        "absence_conditions": {"in_flight_horizon_seconds": described["in_flight_horizon_seconds"], "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": retry_horizon_seconds + 1 if retained else 0,  # what was measured, a lower bound
+        "absence_conditions": {"in_flight_horizon_seconds": LONGEST_HORIZON, "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": retry_horizon_seconds + 1 if retained else 0,  # what was measured, a lower bound
                                "read_your_writes": observations["read_your_writes"] == "held", "lag_bound_seconds": lag_bound},
         "missing_guarantees": missing,
         "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations}),
