@@ -71,8 +71,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -170,9 +171,40 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "const": 429
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "const": "UNAVAILABLE"
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). (A924) On every operation, a 408, a 429 or a 5xx can only mean unavailable or not yet known, and no mapping can change that: read_state UNAVAILABLE, find_effect NOT_YET_KNOWN or UNAVAILABLE, apply TRANSPORT_UNKNOWN. A timeout, a reset, silence or an unparseable reply is the same, and a status the map does not list is too."
         },
         "response_fields": {
           "type": "array",
@@ -219,8 +251,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -319,9 +352,43 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "const": 429
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "enum": [
+                        "NOT_YET_KNOWN",
+                        "UNAVAILABLE"
+                      ]
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). (A924) On every operation, a 408, a 429 or a 5xx can only mean unavailable or not yet known, and no mapping can change that: read_state UNAVAILABLE, find_effect NOT_YET_KNOWN or UNAVAILABLE, apply TRANSPORT_UNKNOWN. A timeout, a reset, silence or an unparseable reply is the same, and a status the map does not list is too."
         },
         "response_fields": {
           "type": "array",
@@ -369,8 +436,9 @@
         },
         "path_template": {
           "type": "string",
-          "pattern": "^/[A-Za-z0-9_./{}-]{0,200}$",
-          "description": "A path only: no scheme, host, query, user information or fragment. The endpoint is deployment configuration, never the mapping."
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
         },
         "headers": {
           "type": "array",
@@ -470,9 +538,40 @@
             "required": [
               "status",
               "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "const": 429
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "const": "TRANSPORT_UNKNOWN"
+                    }
+                  }
+                }
+              }
             ]
           },
-          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). No mapping changes how a failed apply is classified (A887, A924): a timeout, a reset, a 408, a 429, a 5xx, silence or an unparseable reply is always TRANSPORT_UNKNOWN, which becomes OUTCOME_UNKNOWN (AGENT-07), so those can be mapped to nothing else, and a status the map does not list is TRANSPORT_UNKNOWN too."
         },
         "response_fields": {
           "type": "array",

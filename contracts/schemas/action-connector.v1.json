@@ -177,6 +177,10 @@
         "tenant_id": {
           "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
         },
+        "subject_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef",
+          "description": "The grant's opaque subject (A886). The adapter refuses an apply whose parameters map to a different subject, and after a restart it may not answer NOT_YET_KNOWN by default."
+        },
         "idempotency_key": {
           "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
         }
@@ -186,6 +190,7 @@
         "operation",
         "kind",
         "tenant_id",
+        "subject_ref",
         "idempotency_key"
       ]
     },
@@ -290,6 +295,10 @@
         "tenant_id": {
           "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
         },
+        "subject_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef",
+          "description": "The grant's opaque subject (A886). The adapter refuses an apply whose parameters map to a different subject, and after a restart it may not answer NOT_YET_KNOWN by default."
+        },
         "command": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_.]{1,63}$",
@@ -330,6 +339,7 @@
         "operation",
         "kind",
         "tenant_id",
+        "subject_ref",
         "command",
         "idempotency_key",
         "expected_version",
