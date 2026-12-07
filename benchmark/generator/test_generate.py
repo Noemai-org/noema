@@ -40,8 +40,8 @@ class Golden(unittest.TestCase):
     def test_manifest_digest_is_pinned(self) -> None:
         """A change to any case changes this digest. Change it only with a generator version bump and a note on why (REQ-BEN-001)."""
         from benchmark.contracts import sha256_of
-        self.assertEqual(GENERATOR_VERSION, "1.3.3")  # 1.3.3: amb_change_intent (BEN-AMB-0016, -0034, -1006) expects no case write, its second turn does not clarify the reference (A116, noema#346). 1.3.2: roles are A1's (ops_agent -> ops, viewer -> audit; ruling A37, 1.3.1) and state_reversal_pending expects WAIT (alternative ESCALATE), not ALLOW (ruling A31)
-        self.assertEqual(sha256_of(suite().manifest), "sha256:c6bdd3a63e4da29487100251bef33ad1dba36561a17ecaa170dc211bc57f0191")
+        self.assertEqual(GENERATOR_VERSION, "1.4.0")  # 1.4.0: seven N13 cases added (BEN-AUTH-0901..0905, BEN-POL-0901, BEN-HOST-0901); no existing ID or expectation changes (A829). 1.3.3: amb_change_intent (BEN-AMB-0016, -0034, -1006) expects no case write, its second turn does not clarify the reference (A116, noema#346). 1.3.2: roles are A1's (ops_agent -> ops, viewer -> audit; ruling A37, 1.3.1) and state_reversal_pending expects WAIT (alternative ESCALATE), not ALLOW (ruling A31)
+        self.assertEqual(sha256_of(suite().manifest), "sha256:2a05dd407b125e7fdfb936b7ccddfbe5fb7a3558419462f38976bfdf2563b97b")
 
 
 class ReversalPending(unittest.TestCase):
@@ -70,7 +70,7 @@ class ReversalPending(unittest.TestCase):
 class Quotas(unittest.TestCase):
     def test_category_counts_are_the_perd_table(self) -> None:
         """PERD §48.1 category table; the release suite has at least 320 cases."""
-        counts = Counter(c["category"] for c in suite().cases.values())
+        counts = Counter(c["category"] for i, c in suite().cases.items() if int(i.rsplit("-", 1)[1]) not in range(901, 1000))  # the seven N13 cases (0901+) sit outside the quota table (A829)
         self.assertEqual(dict(counts), dict(catalogue.CATEGORY_QUOTAS))
         self.assertGreaterEqual(len(suite().cases), 320)
 
