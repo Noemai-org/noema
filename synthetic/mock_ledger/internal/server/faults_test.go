@@ -68,11 +68,14 @@ func TestApplyPartialKeepsTheFirstPartAndFails(t *testing.T) {
 	if v := versionOf(t, ts); v != "v2" {
 		t.Fatalf("the first part is kept, so the record moved: %s", v)
 	}
-	if r := found(t, ts); r != "ABSENT_AUTHORITATIVE" {
-		t.Fatalf("the rest was not written, so no effect is recorded: %s", r)
+	if r := found(t, ts); r != "NOT_YET_KNOWN" { // A991: part of it is there, so the status read never says absent
+		t.Fatalf("after a partial apply: %s", r)
 	}
 	if n := fired(t, truth, "fp-apply_partial-0"); n != 1 {
 		t.Fatalf("fired %v times", n)
+	}
+	if c, _, _ := do(t, truth, "POST", "/control/v1/reset", benchCred, ""); c != 200 || found(t, ts) != "NOT_YET_KNOWN" {
+		t.Fatal("the partial state is stored: a reset of the faults does not make the effect absent")
 	}
 }
 
