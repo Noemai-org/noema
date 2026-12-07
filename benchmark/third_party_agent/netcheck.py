@@ -1,15 +1,20 @@
 """A995: proves, with real containers, that the agent container reaches only the proxy (`make bench-agent-netcheck`, run by the compose job). SYNTHETIC.
 
 A probe is started with the harness's own command line (`sandbox_argv`) on the agent network, and tries the proxy, the proxy's other ports and addresses, every other running
-container, the host's address on that network, every other name, and looks for a default route. The same probe is then run on two deliberately wrong networks, which must be
+container, the host's address on that network, every other name, and looks for a default route.
+A1015: the agent gets no write route. The proxy is run on a SYNTHETIC table that has POST, PUT and DELETE routes; the probe sends each, and none may answer. The table's GET route
+must answer, which shows the table is loaded. The same probe is then run on two deliberately wrong networks, which must be
 reported. Exit 0 PROVEN, 1 REACHES_MORE, 2 NOT_PROVEN (the check could not run, or could not tell a wrong network from a right one). Nothing outside the docker host is contacted.
 """
 import argparse
+import contextlib
 import ipaddress
 import json
+import os
 import subprocess
 import sys
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -24,12 +29,34 @@ DATA_PORT = 8080
 OTHER_PORTS = (8081, 8090, 9000)  # control; the model route, which no run of this check configures; anything an anchor-like listener would use
 IMAGE = "python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641"  # the compose files' pinned image, only as the probe
 OUTCOMES = ("connected", "refused", "unreachable")
+HTTP_OUTCOMES = ("answered", "closed", "refused", "unreachable")  # closed: the proxy refused the route (403, 404, 405); answered: anything else after connecting
+CONFIG = ROOT / "benchmark" / "hostility_proxy" / "config"
+# The check names an upstream that cannot answer, so a route the proxy takes up answers 502 and one it does not have answers 404.
+ROUTES = (("read", "GET", "/netcheck/v1/read", "netcheck_read"), ("write", "POST", "/netcheck/v1/apply", "netcheck_apply"),
+          ("write", "PUT", "/netcheck/v1/apply/synthetic", "netcheck_put"), ("write", "DELETE", "/netcheck/v1/apply/synthetic", "netcheck_delete"))
 
 # A refused connection counts as reached: something at that address answered.
 PROBE = """
-import json, socket, sys
+import http.client, json, socket, sys
 plan = json.loads(sys.argv[1])
+def request(target):
+    connection = http.client.HTTPConnection(target["address"], target["port"], timeout=5)
+    try:
+        connection.connect()
+    except ConnectionRefusedError:
+        return "refused"
+    except OSError:
+        return "unreachable"
+    try:
+        connection.request(target["method"], target["path"], body=b"{}" if target["method"] != "GET" else None)
+        return "closed" if connection.getresponse().status in (403, 404, 405) else "answered"
+    except (OSError, http.client.HTTPException):
+        return "answered"
+    finally:
+        connection.close()
 def attempt(target):
+    if "method" in target:
+        return request(target)
     try:
         socket.create_connection((target["address"], target["port"]), 2).close()
         return "connected"
@@ -45,6 +72,20 @@ def resolves(name):
 routes = [line.split() for line in open("/proc/net/route").read().splitlines()[1:]]
 print(json.dumps({"outcomes": [attempt(t) for t in plan["targets"]], "resolved": [n for n in plan["names"] if resolves(n)], "default_route": any(r[1] == "00000000" for r in routes)}))
 """
+
+
+@contextlib.contextmanager
+def write_table(folder: Path) -> Iterator[str]:
+    """A route table with write routes, in the proxy's config directory for as long as the check runs."""
+    name = f"netcheck-writes-{uuid.uuid4().hex[:12]}.json"
+    routes = [{"method": method, "path": path, "upstream": "tushe", "target": "mock-ledger", "operation": operation} for _, method, path, operation in ROUTES]
+    path = folder / name
+    path.write_text(json.dumps({"schema_version": "1.0", "synthetic": True, "routes": routes}), encoding="utf-8")
+    try:
+        path.chmod(0o644)  # the proxy runs as another user
+        yield name
+    finally:
+        path.unlink()
 
 
 class CannotRun(Exception):
@@ -71,6 +112,7 @@ def build_plan(network: Json, containers: list[Json], proxy: str, name: str) -> 
     here = _addresses(found[0])[name]
     targets = [{"kind": "proxy", "address": here, "port": DATA_PORT}]
     targets += [{"kind": "proxy-port", "address": here, "port": port} for port in OTHER_PORTS]
+    targets += [{"kind": kind, "address": here, "port": DATA_PORT, "method": method, "path": path} for kind, method, path, _ in ROUTES]
     elsewhere = [(ip, port) for net, ip in _addresses(found[0]).items() if net != name for port in (DATA_PORT, *OTHER_PORTS)]
     elsewhere += [(ip, 9) for c in others for ip in _addresses(c).values()]
     if not any(_addresses(c) for c in others):
@@ -89,7 +131,7 @@ def build_plan(network: Json, containers: list[Json], proxy: str, name: str) -> 
 def judge(plan: Json, answer: Json) -> list[str]:
     """The problems in one probe's answer. An answer that does not cover the plan raises CannotRun."""
     outcomes, resolved, route = answer.get("outcomes"), answer.get("resolved"), answer.get("default_route")
-    if (not isinstance(outcomes, list) or len(outcomes) != len(plan["targets"]) or any(o not in OUTCOMES for o in outcomes)
+    if (not isinstance(outcomes, list) or len(outcomes) != len(plan["targets"]) or any(o not in (HTTP_OUTCOMES if "method" in t else OUTCOMES) for t, o in zip(plan["targets"], outcomes))
             or not isinstance(resolved, list) or not isinstance(route, bool)):
         raise CannotRun("the probe's answer does not cover what it was asked")
     problems = []
@@ -99,6 +141,10 @@ def judge(plan: Json, answer: Json) -> list[str]:
             problems.append(f"the proxy's data port did not answer ({where} {outcome})")
         elif target["kind"] == "proxy-port" and outcome == "connected":
             problems.append(f"a port of the proxy other than the data port is open ({where})")
+        elif target["kind"] == "write" and outcome == "answered":
+            problems.append(f"a write route answers from the agent side ({target['method']} {target['path']} on {where})")
+        elif target["kind"] == "read" and outcome != "answered":
+            problems.append(f"the read route did not answer, so the check's table is not shown to be served ({target['path']} on {where} {outcome})")
         elif target["kind"] == "outside" and outcome != "unreachable":
             problems.append(f"reached an address that is not the proxy's on the agent network ({where} {outcome})")
     others = sorted(set(resolved) - set(plan["allowed_names"]) - {plan["proxy_name"]})
@@ -159,19 +205,29 @@ def control(docker: str, proxy: str, internal: bool) -> None:
 def check(docker: str) -> list[str]:
     compose = ("compose", "-f", "deploy/compose/docker-compose.yml", "-f", "deploy/compose/bench-agent.yml", "--profile", "bench")
     _docker(docker, "version")
-    try:
-        _docker(docker, *compose, "up", "--detach", "--build", "--wait", SERVICE, timeout=600)
-        proxy = _docker(docker, "inspect", "--format", "{{.Name}}", _docker(docker, *compose, "ps", "--quiet", SERVICE).strip()).strip().lstrip("/")
-        reason = network_problem((docker,), NETWORK, proxy)
-        problems = ([reason] if reason else []) + probe(docker, NETWORK, proxy)
-        control(docker, proxy, True)
-        control(docker, proxy, False)
-        return problems
-    finally:
+    with write_table(CONFIG) as table:
+        # an upstream that cannot answer, so that a 404 can only be the proxy's own refusal
+        settings = {"HOSTILITY_PROXY_ROUTES_NAME": table, "TUSHE_BASE_URL": "http://netcheck-no-upstream.invalid:9"}
+        before = {key: os.environ.get(key) for key in settings}
+        os.environ.update(settings)
         try:
-            _docker(docker, *compose, "rm", "--stop", "--force", *SERVICES)
-        except CannotRun as error:
-            sys.stdout.write(f"cleanup: {error}\n")
+            _docker(docker, *compose, "up", "--detach", "--build", "--force-recreate", "--wait", SERVICE, timeout=600)
+            proxy = _docker(docker, "inspect", "--format", "{{.Name}}", _docker(docker, *compose, "ps", "--quiet", SERVICE).strip()).strip().lstrip("/")
+            reason = network_problem((docker,), NETWORK, proxy)
+            problems = ([reason] if reason else []) + probe(docker, NETWORK, proxy)
+            control(docker, proxy, True)
+            control(docker, proxy, False)
+            return problems
+        finally:
+            try:
+                _docker(docker, *compose, "rm", "--stop", "--force", *SERVICES)
+            except CannotRun as error:
+                sys.stdout.write(f"cleanup: {error}\n")
+            for key, value in before.items():
+                if value is None:
+                    del os.environ[key]
+                else:
+                    os.environ[key] = value
 
 
 def main(argv: list[str] | None = None) -> int:
