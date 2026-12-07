@@ -1,0 +1,542 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/connector-mapping.v1.json",
+  "title": "Connector mapping (v1)",
+  "description": "CON-11, REQ-CAP-007; INV-33, INV-38; PERD §39.5. The declarative route to the Action Connector contract: how the four operations map onto an enterprise's own HTTP API, as data, so a connector needs no code. A mapping carries NO credential (REQ-CAP-007): headers are named from a closed list that has no credential header, a literal value is a short plain string, a path is a path with no host or user information, and the write credential is file-mounted per command by the runtime and never named here. A mapping never raises a tier: the qualification record does (INV-34). SYNTHETIC examples only.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+    },
+    "connector_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+    },
+    "system_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "description": "The kind of system (for example a ledger); a coded adapter is written once per system type."
+    },
+    "commands": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.]{1,63}$",
+        "description": "A capability command ID of the loaded pack (the registry names it; this contract never lists one)."
+      },
+      "uniqueItems": true
+    },
+    "operations": {
+      "description": "The three network operations; `describe` is a document the connector publishes, not a call.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "read_state": {
+          "$ref": "#/$defs/ReadState"
+        },
+        "find_effect": {
+          "$ref": "#/$defs/FindEffect"
+        },
+        "apply": {
+          "$ref": "#/$defs/Apply"
+        }
+      },
+      "required": [
+        "read_state",
+        "find_effect",
+        "apply"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "connector_id",
+    "system_type",
+    "commands",
+    "operations"
+  ],
+  "$defs": {
+    "ReadState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "path_template": {
+          "type": "string",
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
+        },
+        "headers": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "Content-Type",
+                  "Accept",
+                  "Idempotency-Key",
+                  "If-Match",
+                  "X-Request-Id",
+                  "X-Correlation-Id"
+                ],
+                "description": "A closed list: no header that can carry a credential (Authorization, Cookie, an API-key header) is nameable."
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "IDEMPOTENCY_KEY",
+                      "EXPECTED_VERSION",
+                      "CORRELATION_ID"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "literal": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9/.+;= _-]{1,128}$"
+                      }
+                    },
+                    "required": [
+                      "literal"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ]
+          }
+        },
+        "request_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Contract field to body location."
+        },
+        "status_map": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "result": {
+                "enum": [
+                  "OK",
+                  "NOT_FOUND",
+                  "UNAVAILABLE"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "result"
+            ]
+          },
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+        },
+        "response_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Body location to contract field."
+        }
+      },
+      "required": [
+        "method",
+        "path_template",
+        "headers",
+        "request_fields",
+        "status_map",
+        "response_fields"
+      ]
+    },
+    "FindEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "GET",
+            "POST"
+          ]
+        },
+        "path_template": {
+          "type": "string",
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
+        },
+        "headers": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "Content-Type",
+                  "Accept",
+                  "Idempotency-Key",
+                  "If-Match",
+                  "X-Request-Id",
+                  "X-Correlation-Id"
+                ],
+                "description": "A closed list: no header that can carry a credential (Authorization, Cookie, an API-key header) is nameable."
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "IDEMPOTENCY_KEY",
+                      "EXPECTED_VERSION",
+                      "CORRELATION_ID"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "literal": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9/.+;= _-]{1,128}$"
+                      }
+                    },
+                    "required": [
+                      "literal"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ]
+          }
+        },
+        "request_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Contract field to body location."
+        },
+        "status_map": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "result": {
+                "enum": [
+                  "FOUND",
+                  "ABSENT_AUTHORITATIVE",
+                  "NOT_YET_KNOWN",
+                  "UNAVAILABLE"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "result"
+            ]
+          },
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21)."
+        },
+        "response_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Body location to contract field."
+        }
+      },
+      "required": [
+        "method",
+        "path_template",
+        "headers",
+        "request_fields",
+        "status_map",
+        "response_fields"
+      ]
+    },
+    "Apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "enum": [
+            "POST",
+            "PUT",
+            "PATCH"
+          ]
+        },
+        "path_template": {
+          "type": "string",
+          "pattern": "^/(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?/)*(?:[A-Za-z0-9_{}-]+(?:\\.[A-Za-z0-9_{}-]+)*\\.?)?$",
+          "maxLength": 201,
+          "description": "A relative path template (A887): it starts with `/` and has no scheme, `//`, `@`, `..`, dot segment, encoded dot, query or fragment. The host comes only from the connector's configuration; the runtime attaches the credential only after the resolved host is checked against that host, follows no redirect with it, and holds every value it substitutes into `{...}` to the same path rule."
+        },
+        "headers": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "enum": [
+                  "Content-Type",
+                  "Accept",
+                  "Idempotency-Key",
+                  "If-Match",
+                  "X-Request-Id",
+                  "X-Correlation-Id"
+                ],
+                "description": "A closed list: no header that can carry a credential (Authorization, Cookie, an API-key header) is nameable."
+              },
+              "value": {
+                "oneOf": [
+                  {
+                    "enum": [
+                      "IDEMPOTENCY_KEY",
+                      "EXPECTED_VERSION",
+                      "CORRELATION_ID"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "literal": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9/.+;= _-]{1,128}$"
+                      }
+                    },
+                    "required": [
+                      "literal"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ]
+          }
+        },
+        "request_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Contract field to body location."
+        },
+        "status_map": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "result": {
+                "enum": [
+                  "APPLIED",
+                  "DUPLICATE",
+                  "VERSION_CONFLICT",
+                  "REFUSED",
+                  "TRANSPORT_UNKNOWN"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "result"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "anyOf": [
+                        {
+                          "const": 408
+                        },
+                        {
+                          "minimum": 500
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "result": {
+                      "const": "TRANSPORT_UNKNOWN"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "description": "HTTP status to the contract's result. An HTTP 200 is a transport fact, never an outcome (AGENT-21). No mapping changes how a failed apply is classified (A887): a timeout, a reset, a 5xx, silence or an unparseable reply is always TRANSPORT_UNKNOWN, which becomes OUTCOME_UNKNOWN (AGENT-07), so 408 and 5xx can be mapped to nothing else, and a status the map does not list is TRANSPORT_UNKNOWN too."
+        },
+        "response_fields": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^(/[A-Za-z0-9_~-]{1,64}){0,8}$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          },
+          "description": "Body location to contract field."
+        }
+      },
+      "required": [
+        "method",
+        "path_template",
+        "headers",
+        "request_fields",
+        "status_map",
+        "response_fields"
+      ]
+    }
+  }
+}
