@@ -119,6 +119,17 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 	if _, err := tx.Exec(ctx, `UPDATE decision_grant SET status = 'SPENT' WHERE tenant_id = $1 AND grant_id = $2`, g.TenantID, g.GrantID); err != nil {
 		return controller.SpendResult{}, fixed("the grant could not be marked spent", err)
 	}
+	if cmd.GovernedWrite {
+		// A943, A888: the slot of a governed write is reserved in the transaction that spends the grant (the database checks that the grant_spend row above is this transaction's own).
+		// Any answer but RESERVED means the write must not be sent: the result is returned with nothing spent, which rolls the whole transaction back (spendWithRetry) and leaves the grant ISSUED.
+		answer, err := reserveSlot(ctx, tx, cmd)
+		if err != nil {
+			return controller.SpendResult{}, fixed("the effect slot could not be reserved", err)
+		}
+		if answer != slotReserved {
+			return controller.SpendResult{SlotAnswer: answer}, nil
+		}
+	}
 	if err := l.record(ctx, tx, g.TenantID, g.CorrelationID, g.GrantID, eventGrantSpent, "", "",
 		map[string]any{"grant_id": g.GrantID, "nonce": g.Nonce, "idempotency_key": cmd.IdempotencyKey, "attempt": attempt}); err != nil {
 		return controller.SpendResult{}, fixed("the Record event GRANT_SPENT could not be appended", err)
@@ -129,6 +140,30 @@ func (l *Ledger) spend(ctx context.Context, tx pgx.Tx, cmd controller.SpendComma
 		return controller.SpendResult{}, fixed("the Record event DISPATCH_ATTEMPTED could not be appended", err)
 	}
 	return controller.SpendResult{Spent: true, Attempt: attempt}, nil
+}
+
+// slotReserved is the answer of effect_slot_reserve that permits a dispatch (INV-37); every other answer (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED) forbids it.
+const slotReserved = "RESERVED"
+
+// reserveSlot reserves the grant's slot in the spend transaction (migration 0049) and, when the slot is the grant's, marks it DISPATCHED for the holding grant: the spend is the last step
+// before the write, so a concurrent retry of the same holder, or a later one, is told to verify by the key instead of sending (A888, Codex P1 on noema#1181). The holder's logical key is the
+// key's logical action. The database refuses a grant with no slot key, another slot's key, an unspent grant and a spend made inside a savepoint (A944).
+func reserveSlot(ctx context.Context, tx pgx.Tx, cmd controller.SpendCommand) (string, error) {
+	g := cmd.Grant
+	var epoch int
+	var state, result string
+	var taken bool
+	if err := tx.QueryRow(ctx, `SELECT slot_epoch, state, taken, result FROM effect_slot_reserve($1, $2, $3, $4, $5)`,
+		g.SlotKey, g.CapabilityID, cmd.LogicalAction, g.GrantID, g.DecisionID).Scan(&epoch, &state, &taken, &result); err != nil {
+		return "", err
+	}
+	if result != slotReserved {
+		return result, nil
+	}
+	if _, err := tx.Exec(ctx, `SELECT effect_slot_advance($1, $2, 'DISPATCHED', $3)`, g.SlotKey, epoch, g.GrantID); err != nil {
+		return "", err
+	}
+	return result, nil
 }
 
 // grantIsFinal reports that the grant has left ISSUED (spent, void or expired), read outside the failed transaction.

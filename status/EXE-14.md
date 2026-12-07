@@ -103,3 +103,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: slice 2 (spend wiring) reads `slot_key` and `slot_epoch` from decision-grant.v2.
 - Do not touch: the slot key (A851); 0049's release and reserve rules without a ruling.
+
+
+# Session 2026-12-07 11:15 UTC · EXE-14 (slice 2, ruling A943: a governed write needs a slot, reserved in the spend transaction)
+
+## Session summary
+- What changed (PR link: noema#1364, stacked on #1181 and on `feat/CON-09-n3-delegation-fields`, #1323): E1 verifies a grant under the signing label of its own major (v1 label for major 1, `noema/decision-grant/v2` for major 2, anything else is SIGNATURE_INVALID); `Grant` reads `slot_key` and `slot_epoch` (omitted when absent); E5 refuses a step that declares `governed_write` (new `PlanStep.GovernedWrite`) unless the grant is of major 2 with a slot key and an epoch of at least 1, and refuses slot members on a major-1 grant (BINDING_MISMATCH); E8 for a governed write calls `effect_slot_reserve` after the grant is spent in the same transaction and, on RESERVED, `effect_slot_advance` to DISPATCHED for the holding grant; any other answer rolls the whole spend back (the grant stays ISSUED) and reaches the controller as `Outcome.SlotHeld`.
+- Why: A943 (governed writes need a slot), A888, A944; SR's finding that Execution never refused a governed write without a slot.
+- Risks, and how they are contained: P0 path (execution). The refusal is only as strong as `PlanStep.GovernedWrite`, which a production `PlanSource` must fill from the descriptor (no such source exists yet). The slot's Record events are not appended (the Record chain writes schema 3.0 and the v3 types only). Ledger tests need pgsodium for the Record, so they run in CI only; the controller tests ran locally.
+- Tests added (REQ-EXE-009, INV-03, INV-17, INV-31, INV-37, AGENT-08): `controller/governed_write_slot_test.go` (five tests) and `ledger/governed_write_spend_test.go` (six tests, one a concurrent race of eight holders for one slot).
+- Regression cases added: the same, committed red first (aac92fb8).
+- Debt entries: none. Conflicts raised: none (the Record-chain version is a point for the Architect, not a conflict).
+
+## Pre-work for the next agent
+- Exact next step: the Record chain writes record-event.v4 and the slot's events (EFFECT_SLOT_RESERVED, EFFECT_SLOT_DISPATCHED) are appended in the spend transaction; the release call in the spend transaction of a new grant that follows an Outcome finding (A888, A921, A944) is not wired yet; APPLIED and UNKNOWN follow the receipt and the Outcome verdict.
+- Do not touch: the slot key (A851); migration 0049's rules without a ruling.

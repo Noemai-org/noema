@@ -22,6 +22,8 @@
 
 ## The dispatch budget (RCV-02 slice 2, ruling A153)
 
+For a governed write (EXE-14 slice 2, A943) `Spend` also reserves the grant's effect slot in the same transaction, after the grant is spent: `effect_slot_reserve(slot_key, capability, logical action, grant, decision)` (migration 0049) and, on RESERVED, `effect_slot_advance` to DISPATCHED for the holding grant. Any other answer (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED) rolls the whole spend back and is returned as `SpendResult.SlotAnswer`; the controller answers `Outcome.SlotHeld`, the grant stays ISSUED and nothing is dispatched. The slot's Record events wait on the Record chain moving to record-event.v4. Tests: `governed_write_spend_test.go`.
+
 The database refuses the third spend of a key: migration `0023` puts a guard on the insert into `grant_spend` that counts the key's `DISPATCH_ATTEMPTED` events in the Record (the key is the grant's tenant, correlation, capability and target; the ceiling is 2, ruling A3 and A62) and raises `NS002`. `Spend` rolls back as a whole, reports `SpendResult.BudgetSpent` and writes nothing; the controller answers `Outcome.BudgetSpent`, the grant stays ISSUED, and the database refuses it again each time. An earlier dispatch event whose key cannot be read counts against every key of its correlation, and a grant whose key cannot be read is refused. Tests: `budget_test.go`.
 
 ## The spend lock and the retry on a serialization failure (noema#714, Architect rulings A317 to A328 and A339, relayed, interim)
