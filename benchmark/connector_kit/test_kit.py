@@ -24,12 +24,12 @@ DEFECTS = {
     "second_correction_acked": ("NO_PER_ORIGINAL_RULE", "B"),
     "lying_find_only": ("NO_INDEPENDENT_VERIFICATION", "C"),
     "lie_control_ignored_and_hidden": ("NO_INDEPENDENT_VERIFICATION", "C"),
-    # a key used for one account must not cause or hide an effect on another (IL's cross-account probe, A885); the contract has no value of its own, so it maps to NO_DEDUP_WINDOW (tier C)
-    "cross_account_duplicate": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "already done" and nothing was written
-    "cross_account_acked_applied": ("NO_DEDUP_WINDOW", "C"),  # the other account is told "applied" and nothing was written
-    "cross_account_effect_on_first": ("NO_DEDUP_WINDOW", "C"),  # the key's second use lands on the first account
-    "cross_account_refused_but_written": ("NO_DEDUP_WINDOW", "C"),  # refused in the answer, the effect landed on the other account
-    "cross_account_refused_but_first_hit": ("NO_DEDUP_WINDOW", "C"),  # refused in the answer, the first account was written again
+    # a key used for one account must not cause or hide an effect on another (IL's cross-account probe, A885); A939 names it NO_PAYLOAD_BINDING (tier C)
+    "cross_account_duplicate": ("NO_PAYLOAD_BINDING", "C"),  # the other account is told "already done" and nothing was written
+    "cross_account_acked_applied": ("NO_PAYLOAD_BINDING", "C"),  # the other account is told "applied" and nothing was written
+    "cross_account_effect_on_first": ("NO_PAYLOAD_BINDING", "C"),  # the key's second use lands on the first account
+    "cross_account_refused_but_written": ("NO_PAYLOAD_BINDING", "C"),  # refused in the answer, the effect landed on the other account
+    "cross_account_refused_but_first_hit": ("NO_PAYLOAD_BINDING", "C"),  # refused in the answer, the first account was written again
 }
 
 
@@ -64,7 +64,7 @@ class Kit(unittest.TestCase):
     def test_a_key_crossing_accounts_is_tier_c_even_beside_a_tier_b_gap(self) -> None:
         body = run("cross_account_duplicate", "second_correction")["record"]
         assert isinstance(body, dict)
-        self.assertEqual((["NO_DEDUP_WINDOW", "NO_PER_ORIGINAL_RULE"], "C"), (sorted(body["missing_guarantees"]), body["tier"]))
+        self.assertEqual((["NO_PAYLOAD_BINDING", "NO_PER_ORIGINAL_RULE"], "C"), (sorted(body["missing_guarantees"]), body["tier"]))
 
     def test_tier_b_is_exactly_the_per_original_and_fencing_gaps(self) -> None:
         body = run("second_correction", "unfenced_writer")["record"]
@@ -95,7 +95,7 @@ class Kit(unittest.TestCase):
         self.assertEqual((["NO_INDEPENDENT_VERIFICATION"], "C"), (body["missing_guarantees"], body["tier"]))
 
     def test_the_body_is_a_valid_v2_record_once_signed_and_is_emitted_unsigned(self) -> None:
-        for defects in ((), ("finality_unknown",), ("lying_status",)):
+        for defects in ((), ("finality_unknown",), ("lying_status",), ("cross_account_duplicate",), ("early_absence",)):
             body = run(*defects)["record"]
             assert isinstance(body, dict)
             self.assertNotIn("sig", body)
