@@ -4,7 +4,7 @@
 kind) and the two next-step texts a plain-language label, from the pack and not from code. packcheck refuses a packet field without a label: a code of a
 closed vocabulary (the pack's capabilities and reason catalogue; the SlotState and ActorKind lists of enums.v2; the tiers A, B and C) with no label, a label for
 a code that is not one, an empty or over-long label, one with a run of five digits (AGENT-13) and one that reads as a code. A pack with a limits folder and no
-labels file is refused. All data SYNTHETIC. The file is not pinned by the manifest yet: no loader consumes it (the templates and lexicons are the precedent).
+labels file is refused. All data SYNTHETIC. The manifest pins the file as kind `packet_labels` (A947); the core reads no label.
 """
 import copy
 import json

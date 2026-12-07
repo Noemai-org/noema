@@ -37,3 +37,18 @@
 - Open questions (Architect): is the loader change held for G1 (A915 says yes)? The risk-signal wording stays interim.
 - Files to read first: `packs/schemas/packet_labels.v1.json`, `tools/packcheck/test_packet_labels.py`.
 - Do not touch: `packs/fintech/limits/*`.
+
+# Session 2026-12-06 06:30 WAT · PCK-08 (A947, the manifest kind)
+
+## Session summary
+- What changed (PR links): the stacked pull request on noema#1293 (base `feat/PCK-08-packet-labels`). The manifest kind `packet_labels`: the manifest schema (`packs/schemas/manifest.v1.json`: the enum, at most one, never required, no version gate), `tools/packcheck/checks.py` (`MANIFEST_KINDS`, `OPTIONAL_KINDS`: a second file beside the listed one is refused), the core loader (`services/core/platform/packload/packload.go`: the kind is allowed, at most one, nothing returned), the fin manifest (the file pinned with its SHA-256), tests in `packs/tests/test_manifest_schema.py`, `tools/packcheck/test_manifest.py` and `services/core/platform/packload/packload_labels_test.go`.
+- Why: the order of 6 Dec 2026 item 5 (A947). It is its own pull request because it modifies existing non-test code of a package `go list -deps ./services/core/cmd/core` lists (`packload.go`): it WAITS FOR G1 (A915, A938) and #1293 does not.
+- Risks, and how they are contained: a manifest that lists the kind is accepted by the core; one that does not still loads. No label is read by core code. The manifest `version` is not bumped (additive, as `priority_routing` was).
+- Tests added (REQ-TRU-015, REQ-OPS-003, INV-14, INV-21): the files above. Red head failed where intended in `packs/tests`, `packcheck` and the Go loader.
+- Regression cases added: the above. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: merge #1293, then this one after G1; FE reads the labels from the pack.
+- Open questions (Architect): none new.
+- Files to read first: `services/core/platform/packload/packload.go`, `packs/schemas/manifest.v1.json`.
+- Do not touch: `packs/fintech/limits/*`.

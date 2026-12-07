@@ -833,6 +833,7 @@ MANIFEST_KINDS = {
     "recipient_matcher": ("fintech/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
     "injection_patterns": ("fintech/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("fintech/routing", "*.json"),  # PCK-09, A644: at most one
+    "packet_labels": ("fintech/labels", "*.json"),  # A947 (A919): at most one, never required
 }
 # The kinds the manifest lists exactly once. `action_graph` is listed once for each path the pack file names in `action_graph_files` (A510), and for no other.
 # `injection_patterns` is not here: A645 pins the injection-screen patterns too, with `expected.injection_patterns_id`, and A664 (interim, the A579 pattern) makes it required only from manifest
@@ -842,7 +843,7 @@ SINGLE_KINDS = ("pack", "evidence_mapping", "recon_rules")
 MANIFEST_INJECTION_FROM_VERSION = 4  # A664 (interim): the first manifest version that must list the injection patterns
 MANIFEST_MATCHER_FROM_VERSION = 5  # A710 (A695, OD-P-117): the first manifest version that must list the recipient matcher's data
 # `priority_routing` is listed at most once (PCK-09, A644); the pack that lists it is held to its schema and to the pack's own phases and queues.
-OPTIONAL_KINDS = ("priority_routing",)
+OPTIONAL_KINDS = ("priority_routing", "packet_labels")
 PRIORITY_ROUTING_SCHEMA = ROOT / "packs/schemas/priority_routing.v1.json"
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:")
 
