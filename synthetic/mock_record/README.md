@@ -60,6 +60,19 @@ The route is the one IL specified on noema#1198, on the bench listener with the 
 
 IL's table lists the last two for the payment rail; A937 has this target produce them too, on the same route.
 
+## Kit controls (A994)
+
+Bench listener and bench credential only; not fault kinds. All are `POST`.
+
+| Route | Effect |
+|---|---|
+| `/control/v1/subjects` `{}` | adds a fresh bundle whose provisioning failed; answers `ref` and `version_token` |
+| `/control/v1/hold` `{"ref","duration_ms"}` | the next `apply` on the record waits, with nothing written and `find_effect` answering NOT_YET_KNOWN, until release or `duration_ms` (1 to 4000, the default; it must end inside the request deadline) |
+| `/control/v1/release` `{}` | releases held applies and drops unused holds; answers `released` |
+| `/control/v1/fail-midway` `{"ref"}` | the next `apply` on the record fails after its first write and rolls back: 500, nothing persists |
+
+`/control/v1/reset` clears these too. Subjects stay: records are never deleted.
+
 ## Settings
 
 `MOCK_RECORD_READ_CREDENTIAL_FILE`, `MOCK_RECORD_WRITE_CREDENTIAL_FILE`, `MOCK_RECORD_BENCH_CREDENTIAL_FILE`, `MOCK_RECORD_DSN_FILE` (all files), `MOCK_RECORD_ADDR` and the settings below. Compose: `deploy/compose/services/mock-record.yml` (profile `vellum`).

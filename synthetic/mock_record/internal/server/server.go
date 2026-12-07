@@ -268,6 +268,9 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	}
 	partial := h.f.takeApply(kindApplyPartial, subject)
 	req.Partial = partial != nil
+	if h.f != nil {
+		req.Held, req.FailMidway = h.f.kit.waitFor(subject), h.f.kit.takeMidway(subject)
+	}
 	res, err := h.st.Apply(r.Context(), req)
 	if partial != nil && (err != nil || res.Result != "PARTIAL") {
 		h.f.giveBack(partial)

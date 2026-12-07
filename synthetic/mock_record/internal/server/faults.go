@@ -78,6 +78,7 @@ type Faults struct {
 	st    *store.Store
 	mu    sync.Mutex
 	armed []*fault
+	kit   controls // A994, not fault kinds
 }
 
 func NewFaults(st *store.Store) *Faults { return &Faults{st: st} }
@@ -247,6 +248,7 @@ func (f *Faults) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.armed = nil
 		f.mu.Unlock()
+		f.kit.reset()
 		reply(w, 200, map[string]any{})
 	case "POST /control/v1/faults":
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
@@ -270,12 +272,16 @@ func (f *Faults) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.post(r.Context(), w, in)
 	default:
+		if r.Method == http.MethodPost && isKit(r.URL.Path) {
+			f.serveKit(w, r)
+			return
+		}
 		fail(w, 404, "no such route")
 	}
 }
 
 func isControl(path string) bool {
-	return path == "/truth/v1/faults" || path == "/control/v1/faults" || path == "/control/v1/reset"
+	return isKit(path) || path == "/truth/v1/faults" || path == "/control/v1/faults" || path == "/control/v1/reset"
 }
 
 func bearer(r *http.Request, want []byte) bool {
