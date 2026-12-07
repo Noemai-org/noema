@@ -237,7 +237,7 @@ func newPKI(t *testing.T) (p pki, serverTLS *tls.Config) {
 func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWhenTheListenerSaysSo(t *testing.T) {
 	p, srvTLS := newPKI(t)
 	var gotCN, gotPath, gotBody string
-	reply := `{"brake":"engaged","scope":"principal"}`
+	reply := `{"kill_switch":true,"scope":"PRINCIPAL"}`
 	code := 200
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotCN, gotPath = r.TLS.PeerCertificates[0].Subject.CommonName, r.URL.Path
@@ -273,10 +273,14 @@ func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWh
 		reply string
 	}{
 		"a refusal":                 {403, `{"error":"forbidden"}`},
-		"another scope kind":        {200, `{"brake":"engaged","scope":"capability"}`},
-		"clear, not engaged":        {200, `{"brake":"clear","scope":"principal"}`},
+		"another scope kind":        {200, `{"kill_switch":true,"scope":"CAPABILITY"}`},
+		"the tenant scope":          {200, `{"kill_switch":true,"scope":"TENANT"}`},
+		"clear, not engaged":        {200, `{"kill_switch":false,"scope":"PRINCIPAL"}`},
+		"no scope":                  {200, `{"kill_switch":true}`},
+		"the scope in lower case":   {200, `{"kill_switch":true,"scope":"principal"}`},
+		"the shape before A948":     {200, `{"brake":"engaged","scope":"principal"}`},
 		"not json":                  {200, `engaged`},
-		"engaged with a wrong code": {500, `{"brake":"engaged","scope":"principal"}`},
+		"engaged with a wrong code": {500, `{"kill_switch":true,"scope":"PRINCIPAL"}`},
 	} {
 		n++
 		code, reply = c.code, c.reply
@@ -289,7 +293,7 @@ func TestTheEngageCallIsMutualTLSWithTheOperatorCertificateAndMeansEngagedOnlyWh
 func TestTheCallFailsWithoutTheOperatorCertificateOrWithAnotherCA(t *testing.T) {
 	p, srvTLS := newPKI(t)
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"brake":"engaged","scope":"principal"}`))
+		_, _ = w.Write([]byte(`{"kill_switch":true,"scope":"PRINCIPAL"}`))
 	}))
 	ts.TLS = srvTLS
 	ts.StartTLS()
