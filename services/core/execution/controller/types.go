@@ -1,6 +1,10 @@
 package controller
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
 
 // Grant is the signed part of a Decision Grant that Execution reads (contracts/schemas/decision-grant.v1.json).
 // Its canonical JSON, without the signature, is what the HMAC covers (REQ-TRU-008). Only trust/grants builds one.
@@ -25,9 +29,16 @@ type Grant struct {
 	SingleUse       bool            `json:"single_use"`
 	TenantID        string          `json:"tenant_id,omitempty"`
 	CorrelationID   string          `json:"correlation_id,omitempty"`
-	// SlotKey and SlotEpoch are the effect slot of a governed write (decision-grant.v2, A890, A943). They exist only on a grant of schema major 2; Execution reads no other v2 member yet.
+	// SlotKey and SlotEpoch are the effect slot of a governed write (decision-grant.v2, A890, A943). They exist only on a grant of schema major 2.
 	SlotKey   string `json:"slot_key,omitempty"`
 	SlotEpoch int64  `json:"slot_epoch,omitempty"`
+	// The other optional members of decision-grant.v2 (A987), typed as the generated contract types: Execution reads and verifies them (the signature covers them) and acts on none yet.
+	// ConfirmationEventID is also a member of decision-grant.v1.
+	ConfirmationEventID *contracts.CommonV1ConfirmationEventId `json:"confirmation_event_id,omitempty"`
+	ActorKind           *contracts.EnumsV2ActorKind            `json:"actor_kind,omitempty"`
+	DelegationRef       *contracts.CommonV2DelegationId        `json:"delegation_ref,omitempty"`
+	Assurance           *contracts.EnumsV2Assurance            `json:"assurance,omitempty"`
+	ApprovalPacketHash  *contracts.CommonV1Hash                `json:"approval_packet_hash,omitempty"`
 }
 
 // TargetVersion is an expected version token of a target (INV-27).
