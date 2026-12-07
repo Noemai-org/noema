@@ -41,12 +41,14 @@ const (
 	OutsideWriter       = "outside_writer"
 	TargetDBUnavailable = "target_db_unavailable"
 	VerificationFlaps   = "verification_flaps"
+	CrashMidway         = "crash_midway"
 )
 
 // Faults is the set of armed faults. It is safe for concurrent use.
 type Faults struct {
 	mu    sync.Mutex
 	armed []*Armed
+	holds map[string]*pause // A994: by subject ref
 }
 
 // Arm adds f. Posting the same fault again changes nothing; the same fault_id with another body is a conflict. An outside_writer writes here,
@@ -61,7 +63,7 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 	}
 	a := &Armed{Fault: f}
 	switch f.Kind {
-	case ApplyPartial, LyingAck:
+	case ApplyPartial, LyingAck, CrashMidway:
 		a.left = f.Count
 	case VerificationFlaps:
 		a.left = int(f.Params["count"])
@@ -83,12 +85,12 @@ func (s *Store) Arm(ctx context.Context, f Fault, subject string) (conflict, unk
 	return false, false, nil
 }
 
-// TakeApply gives the kind that the next apply on ref suffers (apply_partial or lying_ack), or "".
+// TakeApply gives the kind that the next apply on ref suffers (apply_partial, lying_ack or crash_midway), or "".
 func (f *Faults) TakeApply(ref string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, a := range f.armed {
-		if (a.Kind == ApplyPartial || a.Kind == LyingAck) && a.Match.Ref == ref && a.left > 0 {
+		if (a.Kind == ApplyPartial || a.Kind == LyingAck || a.Kind == CrashMidway) && a.Match.Ref == ref && a.left > 0 {
 			a.left--
 			a.Fired++
 			return a.Kind
@@ -139,9 +141,68 @@ func (f *Faults) List() []Armed {
 	return slices.Clip(out)
 }
 
-// Reset clears every fault. A write already made stays.
+// Reset clears every fault and lets every held apply go on. A write already made stays.
 func (f *Faults) Reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.armed = nil
+	for _, p := range f.holds {
+		close(p.release)
+	}
+	f.holds = nil
+}
+
+// pause is one hold. Its channel is closed exactly once, by whoever removes it from the map.
+type pause struct {
+	release chan struct{}
+	d       time.Duration
+	taken   bool
+}
+
+// Hold keeps the next apply on ref in flight until Release or for d (A994). A new hold on the same ref replaces the old one, which lets go.
+func (f *Faults) Hold(ref string, d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if old := f.holds[ref]; old != nil {
+		close(old.release)
+	}
+	if f.holds == nil {
+		f.holds = map[string]*pause{}
+	}
+	f.holds[ref] = &pause{release: make(chan struct{}), d: d}
+}
+
+// TakeHold gives the wait of the next apply on ref, or nil when nothing holds it.
+func (f *Faults) TakeHold(ref string) func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.holds[ref]
+	if p == nil || p.taken {
+		return nil
+	}
+	p.taken = true
+	return func() {
+		select {
+		case <-p.release:
+		case <-time.After(p.d):
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.holds[ref] == p {
+				delete(f.holds, ref)
+			}
+		}
+	}
+}
+
+// Release ends the hold on ref; false when there is none.
+func (f *Faults) Release(ref string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.holds[ref]
+	if p == nil {
+		return false
+	}
+	close(p.release)
+	delete(f.holds, ref)
+	return true
 }

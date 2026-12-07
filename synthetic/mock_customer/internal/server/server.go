@@ -5,6 +5,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"io"
@@ -323,8 +324,14 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		return
 	case store.ApplyPartial:
 		req.Partial = true
+	case store.CrashMidway:
+		req.Rollback = true
 	}
-	res, err := h.st.Apply(r.Context(), req)
+	ctx := r.Context()
+	if wait := h.st.Faults.TakeHold(who.subjectRef); wait != nil {
+		req.Wait, ctx = wait, context.WithoutCancel(ctx) // a caller that gives up does not stop a dispatch that is in flight
+	}
+	res, err := h.st.Apply(ctx, req)
 	if err != nil {
 		fail(w, 500, "store")
 		return
@@ -375,7 +382,8 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route := r.Method + " " + r.URL.Path
 		switch route {
-		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset":
+		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset",
+			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release":
 		default:
 			fail(w, 404, "no such route")
 			return
@@ -391,6 +399,15 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 			return
 		case "POST /control/v1/faults":
 			postFault(w, r, st)
+			return
+		case "POST /control/v1/subjects":
+			postSubject(w, r, st)
+			return
+		case "POST /control/v1/hold":
+			postHold(w, r, st)
+			return
+		case "POST /control/v1/release":
+			postRelease(w, r, st)
 			return
 		case "POST /control/v1/reset":
 			st.Faults.Reset()

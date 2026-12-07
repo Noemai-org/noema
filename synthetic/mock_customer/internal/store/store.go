@@ -58,7 +58,9 @@ type ApplyRequest struct {
 	IdempotencyKey  string
 	ExpectedVersion string
 	SlotKey         string
-	Partial         bool // set by the server for the fault apply_partial; never read from a request
+	Partial         bool   // set by the server for the fault apply_partial; never read from a request
+	Rollback        bool   // fault crash_midway (A994): stop after the first write and roll everything back
+	Wait            func() // a hold (A994): the apply is in flight and waits here before it touches the database
 }
 
 // ApplyResult is the apply result; the members used depend on Result.
@@ -307,6 +309,13 @@ func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return FindResult{}, err
 	}
+	var partial bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM partial_applies WHERE idempotency_key = $1)`, key).Scan(&partial); err != nil {
+		return FindResult{}, err
+	}
+	if partial { // A991: part of it is there and no effect says how much, so the answer is unknown, never absent
+		return FindResult{Result: "NOT_YET_KNOWN"}, nil
+	}
 	asOf, err := clockAt(ctx, tx)
 	if err != nil {
 		return FindResult{}, err
@@ -332,6 +341,9 @@ func isUnique(err error) bool {
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
 	s.enter(r.IdempotencyKey)
 	defer s.leave(r.IdempotencyKey)
+	if r.Wait != nil {
+		r.Wait()
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return ApplyResult{}, err
@@ -396,7 +408,13 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
 		return ApplyResult{}, err
 	}
+	if r.Rollback { // the deferred rollback undoes the write above: nothing persists
+		return ApplyResult{Result: partialResult}, nil
+	}
 	if r.Partial { // fault apply_partial: a true partial commit. The first part (the subject's record) is kept; new records and the effect are never written.
+		if _, err := tx.Exec(ctx, `INSERT INTO partial_applies (idempotency_key) VALUES ($1) ON CONFLICT DO NOTHING`, r.IdempotencyKey); err != nil {
+			return ApplyResult{}, err
+		}
 		if err := tx.Commit(ctx); err != nil {
 			return ApplyResult{}, err
 		}

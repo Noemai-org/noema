@@ -38,3 +38,10 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - Choices the ruling left open: `apply_partial` keeps the subject's record change and writes no effect row; `outside_writer` writes when posted; `verification_flaps` flips `find_effect`.
 - Tests: written first (red `94e52468`, green `eaa04cb0`), NOT run: not locally (A961), and IL's mock-race job (noema#1344) has no database yet. `go vet` is clean.
 - Next: once noema#1344 has a database, the red check and the green run; then SR and Codex reads; then the kit self-test on noema#1207.
+
+# Session 2026-12-07 · ENV-23 (A991, A993, A994)
+
+- What changed: after `apply_partial`, `find_effect` says `NOT_YET_KNOWN` for that key (A991, stored in `partial_applies`). New bench controls: fresh subjects, hold and release, and the `crash_midway` fault (A994).
+- A993: `go test -race` passes in the four mocks at `2f7f2bb8` (actions run 47830376958). The race on noema#1345 was in the older test code that noema#1248's branch carries.
+- Tests: red `026607b4` on check PR noema#1385; green runs through a check branch with noema#1344's workflow.
+- Next: the kit self-test on noema#1207.
