@@ -28,13 +28,33 @@ def find(value: Any, wanted: str, path: str = "") -> str | None:
     return None
 
 
+def listed_rows(reader: Any, savings_id: int) -> list[dict]:
+    return reader.call("GET", f"/v1/savingsaccounts/{savings_id}?associations=transactions")[1].get("transactions") or []
+
+
+def undo(admin: Any, reader: Any, savings_id: int, external: str) -> dict:
+    """Undoes one probe posting and records what the list holds afterwards: the original, and every row that was not there before."""
+    before = listed_rows(reader, savings_id)
+    original = next((t for t in before if t.get("externalId") == external), None)
+    if original is None:
+        return {"status": None}
+    status, _ = admin.call("POST", f"/v1/savingsaccounts/{savings_id}/transactions/{original['id']}?command=undo", {})
+    after = listed_rows(reader, savings_id)
+    now = next((t for t in after if t.get("id") == original["id"]), {})
+    known = {t.get("id") for t in before}
+    return {"status": status, "original_reversed": now.get("reversed"), "original_note_kept": now.get("note") == original.get("note"),
+            "new_rows": [{"reversed": t.get("reversed"), "isReversal": t.get("isReversal"), "points_at_original": t.get("originalTransactionId") == original["id"],
+                          "has_note": bool(t.get("note")), "has_external_id": bool(t.get("externalId"))} for t in after if t.get("id") not in known]}
+
+
 def run(admin: Any, reader: Any, savings_id: int) -> dict:
     postings: dict[str, dict] = {}
+    externals: dict[str, str] = {}
     for command in ("deposit", "withdrawal"):
         mark = uuid.uuid4().hex[:12]
         values = {name: f"syn-{mark}-{name}" for name in CARRIERS}
         values["note"] = values["note"].ljust(NOTE_LENGTH, "x")
-        external = f"vellum-probe-fields-{mark}"
+        external = externals[command] = f"vellum-probe-fields-{mark}"
         status, answer = admin.call("POST", f"/v1/savingsaccounts/{savings_id}/transactions?command={command}",
                                     {"transactionDate": "01 December 2026", "dateFormat": "dd MMMM yyyy", "locale": "en", "transactionAmount": "1", "paymentTypeId": 1, "externalId": external, **values})
         found: dict = {"status": status, "carriers": {}}
@@ -53,7 +73,7 @@ def run(admin: Any, reader: Any, savings_id: int) -> dict:
         found["date"] = listed.get("date")
         found["submitted_on"] = listed.get("submittedOnDate")
         found["carriers"] = {name: {"in_list": find(listed, value), "alone": find(alone, value) if alone_status == 200 else None} for name, value in values.items()}
-    return {"label": "SYNTHETIC", "note_length": NOTE_LENGTH, "postings": postings}
+    return {"label": "SYNTHETIC", "note_length": NOTE_LENGTH, "postings": postings, "after_undo": undo(admin, reader, savings_id, externals["withdrawal"])}
 
 
 def main() -> int:
