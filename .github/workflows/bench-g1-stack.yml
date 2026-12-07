@@ -213,7 +213,7 @@ jobs:
           mkdir -p benchmark/out/joblog
           make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" >> benchmark/out/joblog/journeys.log 2>&1 || { echo "journeys=2" >> "$GITHUB_OUTPUT"; exit 0; }
           cd ui
-          npm ci >> ../benchmark/out/joblog/journeys.log 2>&1 && npx playwright test -c playwright.journeys.config.mjs --reporter=line >> ../benchmark/out/joblog/journeys.log 2>&1
+          npm ci >> ../benchmark/out/joblog/journeys.log 2>&1 && npm run build >> ../benchmark/out/joblog/journeys.log 2>&1 && npx playwright test -c playwright.journeys.config.mjs --reporter=line >> ../benchmark/out/joblog/journeys.log 2>&1
           echo "journeys=$?" >> "$GITHUB_OUTPUT"
           exit 0
       # Evidence for the Security Reviewer's criteria 6 and 9 (noema#436): the FaultPlan of every case with its seed and producer, and one negative probe of each kind per case.
