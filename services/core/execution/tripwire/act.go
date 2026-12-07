@@ -6,6 +6,7 @@ package tripwire
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 )
@@ -23,5 +24,16 @@ type Recorder interface {
 // Act engages the scope of every firing, in order, and records one incident for each that was engaged. An engage that fails is not recorded as an incident and does not stop the others from
 // being engaged; a record that fails does not undo an engage. Every failure is returned, joined.
 func Act(ctx context.Context, e Engager, r Recorder, firings []Firing) error {
-	return errors.New("tripwire: Act is not built")
+	var errs []error
+	for _, f := range firings {
+		previous, err := e.Engage(ctx, f.Scope)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("tripwire: rule %s: the scope could not be engaged: %w", f.RuleID, err))
+			continue
+		}
+		if err := r.Incident(ctx, f, previous); err != nil {
+			errs = append(errs, fmt.Errorf("tripwire: rule %s: the incident could not be recorded: %w", f.RuleID, err))
+		}
+	}
+	return errors.Join(errs...)
 }
