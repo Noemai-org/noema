@@ -1,7 +1,7 @@
 """BEN-36: the soak of seeded, model-free governed writes. `writes` draws the batch from the seed alone; `soak` waits for /readyz 200, sends each write to a driver and judges what the driver observed with the
 five trip rules and the write's own effect bounds. SYNTHETIC.
 
-A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. No driver exists yet: the core composes no governed write path and no route takes a typed intent (noema#1367 lists each missing piece), so the
+A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. No driver exists yet: the core composes no governed write path (noema#1367 lists each missing piece), so the
 command reports every write as not completed. A write that could not be driven or read is never a pass, and no bound is stated unless every write completed with no failure."""
 import argparse
 import sys
@@ -21,6 +21,7 @@ MIN_WRITES = 3000
 ARCHETYPES = ("COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE")
 FINALITY = ("IRREVOCABLE", "REVOCABLE_WITHIN", "UNDECLARED")
 ENVELOPE = ("NONE", "ROOM", "FULL")
+NODES = {"COMPENSATING": "gwsyn.entry.failed.correct", "CONTAINMENT": "gwsyn.entry.disputed.hold", "GUARDED_UPDATE": "gwsyn.record.channel.update"}  # the pack's intent node of each archetype
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,11 @@ def writes(seed: int, n: int) -> list[Write]:
             eligible = absent and envelope != "FULL" and (finality == "IRREVOCABLE" or envelope == "ROOM")
         out.append(Write(f"gws_{seed}_{i:06d}", archetype, fault, finality, envelope, absent, int(eligible and fault == "none"), int(eligible)))
     return out
+
+
+def utterance(write: Write) -> str:
+    """What a driver sends through the normal ingress (A1014): the directive `benchmark.scripted_provider` reads."""
+    return f"SYNTHETIC-SOAK node={NODES[write.archetype]} write={write.write_id}"
 
 
 def _judge(write: Write, observed: Json) -> tuple[bool, dict[str, int]]:

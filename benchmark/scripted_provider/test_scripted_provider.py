@@ -56,7 +56,7 @@ class Script(unittest.TestCase):
         q = {"question_id": "locale", "kind": "choice", "prompt": "?", "options": [{"option_id": "o0", "label": "A"}, {"option_id": "none_or_other", "label": "None"}]}
         self.assertEqual(answers(ask([q]))[0]["selected"], "none_or_other")
         with self.assertRaises(ScriptRefused):
-            content(ask([{**q, "options": q["options"][:1]}]))  # type: ignore[index]
+            content(ask([{**q, "options": q["options"][:1]}]))
         with self.assertRaises(ScriptRefused):
             content(ask([{"question_id": "q", "kind": "score", "prompt": "?"}]))
 
