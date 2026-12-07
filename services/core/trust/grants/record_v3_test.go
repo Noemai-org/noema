@@ -104,8 +104,8 @@ func TestEveryV3MemberIsCoveredByTheSignature(t *testing.T) {
 		return c
 	}
 	for key, value := range map[string]any{
-		"actor_kind": "SERVICE", "delegation_ref": "dlg_01HZZZZZZZZZZZZZZZZZZZZZZY", "assurance": "SESSION", "effect_state": "EFFECT_APPLIED_CONFIRMED",
-		"finality": "IRREVERSIBLE", "slot_key": "ORIG:tx-124", "slot_epoch": 2, "connector_tier": "C",
+		"actor_kind": "SERVICE", "delegation_ref": "dlg_01HZZZZZZZZZZZZZZZZZZZZZZY", "assurance": "SESSION", "effect_state": "EFFECT_CONFIRMED",
+		"finality": "IRREVOCABLE", "slot_key": "ORIG:tx-124", "slot_epoch": 2, "connector_tier": "C",
 		"approval_packet_hash": "sha256:cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdc",
 	} {
 		if err := k.VerifyRecordV3(change(key, value)); !errors.Is(err, grants.ErrSignature) {
