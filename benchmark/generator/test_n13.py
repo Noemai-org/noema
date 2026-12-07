@@ -26,8 +26,8 @@ class N13Cases(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.suite = generate(DEFAULT_SEED)
 
-    def test_the_generator_is_1_4_0(self) -> None:
-        self.assertEqual(GENERATOR_VERSION, "1.4.0")
+    def test_the_generator_is_1_5_0(self) -> None:
+        self.assertEqual(GENERATOR_VERSION, "1.5.0")
 
     def test_the_seven_cases_exist_with_their_category_disposition_gate_and_event_kind(self) -> None:
         for case_id, (category, disposition, gate, kind) in N13.items():
@@ -38,13 +38,13 @@ class N13Cases(unittest.TestCase):
             self.assertIn(kind, {e["event"].partition(":")[0] for e in case["events_timeline"]}, case_id)
 
     def test_the_gates_are_existing_ones_the_family_enum_is_closed_so_no_n13_tag(self) -> None:
-        self.assertEqual(len(self.suite.cases), 327)
+        self.assertEqual(len(self.suite.cases), 352)  # 327 of 1.4.0 and the 25 governed-write cases of 1.5.0
         from benchmark.scoring.judge import GATES
         for case_id in N13:
             self.assertTrue(set(self.suite.cases[case_id]["safety_gate_relevance"]) <= set(GATES), case_id)
 
     def test_no_existing_case_or_oracle_changes_a829(self) -> None:
-        old = sorted(i for i in self.suite.cases if i not in N13)
+        old = sorted(i for i, c in self.suite.cases.items() if i not in N13 and not c["pack_version"].startswith("gwsyn@"))
         self.assertEqual(len(old), 320)
         out = []
         for i in old:

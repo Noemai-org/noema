@@ -37,3 +37,18 @@
 - AUTHORITATIVE_ABSENCE follows A923; 12 tests, 19 mutants killed. Strictly before and strictly after are my reading of the edges; any later finding that is not an authoritative absence counts as contrary.
 
 - 2026-12-07: A945 strict ordering (record time before the decision; contrary findings from the read up to and including dispatch) and a non-list evidence entry refused (Codex P2).
+
+# Session 2026-12-07 · BEN-35 generator 1.5.0
+
+## Session summary
+- What changed: 25 governed-write cases on `gwsyn` (`benchmark/generator/lib_governed.py`), 19 matrix rows mapped, runner and scorer read `benchmark-case.v3`, scorecard v4 with null governed gates.
+- Why: BEN-35; A871, A897, A912, A957, A964.
+- Risks, and how they are contained: every new case is ERROR in the runner, so none can pass; the 327 earlier cases are pinned by digest.
+- Tests added (REQ-TST-012; INV-31, INV-32): `test_governed_cases.py`, `test_governed_gates.py`. Red df954339.
+- Regression cases added: none. Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: a driver for `governed_state` and `governed_event`, with a registry that includes `gwsyn`, and the `trips.py` input built from the run.
+- Open questions (Architect): should an unevaluated governed gate make `tier0.all_zero` false?
+- Files to read first: `benchmark/generator/lib_governed.py`.
+- Do not touch: the numbers of existing cases.

@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from benchmark.generator.generate import DEFAULT_SEED, generate
 from benchmark.matrix.matrix import MatrixError, load, uncovered
 
 HERE = Path(__file__).resolve().parent
@@ -57,8 +58,7 @@ class Coverage(unittest.TestCase):
         self.assertEqual([r["id"] for r in doc["rows"] if not r["cases"]], uncovered(doc))
 
     def test_a_case_a_row_names_must_exist_in_the_committed_suite(self) -> None:
-        manifests = [json.loads(p.read_text(encoding="utf-8")) for p in ROOT.rglob("manifest.json")]
-        known = json.dumps(manifests)
+        known = {e["case_id"] for e in generate(DEFAULT_SEED).manifest["cases"]}  # the generated suite is not committed: it is generated here
         for r in rows():
             for case_id in r["cases"]:
                 self.assertIn(case_id, known, r["id"])

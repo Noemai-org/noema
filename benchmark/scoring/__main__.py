@@ -52,7 +52,7 @@ def _load_cases(path: Path, contracts: Contracts) -> tuple[list[Json], list[str]
         except ValueError:
             invalid.append(name)
             continue
-        if contracts.errors("benchmark-case", document):
+        if contracts.errors("benchmark-case.v3", document):
             invalid.append(name)
         else:
             good.append(document)

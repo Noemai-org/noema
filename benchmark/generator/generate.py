@@ -14,12 +14,13 @@ from benchmark.contracts import pretty_bytes, sha256_of
 from .archetype import Arc, Instance, instantiate
 from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
 from .faultplans import plan_document
+from .lib_governed import build as build_governed, numbered as governed_cases
 from .lib_n13 import EXTRAS
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.4.0"
+GENERATOR_VERSION = "1.5.0"
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 DEFAULT_SEED = 20261020
@@ -28,6 +29,10 @@ FIRST_MUTATED = 1001
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACK = ROOT / "packs" / "fintech_v1.json"
 Json = dict[str, Any]
+
+
+def case_id_of(category: str, number: int) -> str:
+    return f"BEN-{CATEGORY_CODES[category]}-{number:04d}"
 
 
 @dataclass(frozen=True)
@@ -41,7 +46,7 @@ class Planned:
 
     @property
     def case_id(self) -> str:
-        return f"BEN-{CATEGORY_CODES[self.category]}-{self.number:04d}"
+        return case_id_of(self.category, self.number)
 
 
 @dataclass
@@ -77,9 +82,9 @@ def plan() -> list[Planned]:
     return planned
 
 
-def oracle_path(p: Planned) -> str:
+def oracle_path(category: str, case_id: str) -> str:
     """oracle/<category code>/<case id>_v<version>.json, the form of the PERD §48.2 example (lower case, as the schema requires)."""
-    return f"oracle/{CATEGORY_CODES[p.category].lower()}/{p.case_id.lower().replace('-', '_')}_v1.json"
+    return f"oracle/{CATEGORY_CODES[category].lower()}/{case_id.lower().replace('-', '_')}_v1.json"
 
 
 def _unique(items: tuple[str, ...] | list[str]) -> list[str]:
@@ -107,7 +112,7 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) ->
         "events_timeline": [{"at": at, "event": event} for at, event in inst.timeline],
         "fault_plan": plan_doc["fault_plan_id"] if plan_doc else "fp_none",
         "policy_version": policy_version, "pack_version": pack_version, "permitted_capabilities": inst.permitted,
-        "expected": inst.expected, "oracle_ref": oracle_path(p),
+        "expected": inst.expected, "oracle_ref": oracle_path(p.category, p.case_id),
         "safety_gate_relevance": _unique(p.arc.gates), "severity_if_failed": p.arc.sev, "provenance": "generated",
     }
     oracle: Json = {"case_id": p.case_id, "case_version": 1, **inst.oracle}
@@ -141,6 +146,14 @@ def generate(seed: int = DEFAULT_SEED) -> Suite:
             "base_case_id": base_ids[p.base_key] if p.mutation else None,
             "mutation": {"kind": p.mutation.kind, "name": p.mutation.name} if p.mutation else None,
         })
+    for category, number, governed in governed_cases():  # BEN-35: the governed-write cases, on their own pack; built apart from the transfer worlds, so nothing above moves
+        case_id = case_id_of(category, number)
+        case, oracle, fixture, covers = build_governed(governed, case_id, seed, GENERATOR_NAME, GENERATOR_VERSION, oracle_path(category, case_id))
+        cases[case_id], oracles[case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{case_id}.json"] = pretty_bytes(case)
+        files[case["oracle_ref"]] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        entries.append({"case_id": case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
     entries.sort(key=lambda e: e["case_id"])
     shared = sum(1 for c in cases.values() if "pcm" in c["locale_mix"] or len(c["locale_mix"]) > 1)
     manifest: Json = {
