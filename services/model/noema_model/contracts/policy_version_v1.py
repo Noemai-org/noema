@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1Hash, CommonV1PackId, CommonV1Timestamp
@@ -30,6 +30,7 @@ class PolicyVersionV1(ContractModel):
     published_by: Annotated[str, StringConstraints(min_length=1)] | None = Field(default=None)
     checksum: CommonV1Hash | None = Field(default=None)
     rules: Annotated[list[PolicyRuleV1], Field(min_length=1)]
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['checksum', 'published_at', 'published_by'])
 
 
 PolicyVersionV1.model_rebuild()

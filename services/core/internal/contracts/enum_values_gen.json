@@ -2,6 +2,9 @@
  "RecordEventV3Emitter": [
   "benchmark-runner"
  ],
+ "RecordEventV4Emitter": [
+  "benchmark-runner"
+ ],
  "ScorecardViewV1GateGate": [
   "ORACLE_ACCESS"
  ]

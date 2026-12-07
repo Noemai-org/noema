@@ -34,12 +34,13 @@ func (t *CandidatesRequestV1AmountRange) UnmarshalJSON(b []byte) error {
 
 // CandidatesRequestV1Filters is generated from candidates-request.v1.json#/properties/filters.
 type CandidatesRequestV1Filters struct {
-	AmountRange         *CandidatesRequestV1AmountRange      `json:"amount_range,omitempty"`
-	TimeWindow          CandidatesRequestV1FiltersTimeWindow `json:"time_window"`
-	CounterpartySurface *string                              `json:"counterparty_surface,omitempty"`
+	AmountRange         *CandidatesRequestV1AmountRange              `json:"amount_range,omitempty"`
+	TimeWindow          CandidatesRequestV1FiltersTimeWindow         `json:"time_window"`
+	CounterpartySurface *string                                      `json:"counterparty_surface,omitempty"`
+	ExpectedDirection   *CandidatesRequestV1FiltersExpectedDirection `json:"expected_direction,omitempty"`
 }
 
-var CandidatesRequestV1FiltersShape = objectShape{name: "CandidatesRequestV1Filters", props: map[string]bool{"amount_range": true, "time_window": true, "counterparty_surface": true}, required: []string{"time_window"}, nonNull: map[string]bool{"amount_range": true, "time_window": true, "counterparty_surface": true}, closed: true}
+var CandidatesRequestV1FiltersShape = objectShape{name: "CandidatesRequestV1Filters", props: map[string]bool{"amount_range": true, "time_window": true, "counterparty_surface": true, "expected_direction": true}, required: []string{"time_window"}, nonNull: map[string]bool{"amount_range": true, "time_window": true, "counterparty_surface": true, "expected_direction": true}, closed: true}
 
 func (t *CandidatesRequestV1Filters) UnmarshalJSON(b []byte) error {
 	raw, err := CandidatesRequestV1FiltersShape.check(b)
@@ -54,6 +55,28 @@ func (t *CandidatesRequestV1Filters) UnmarshalJSON(b []byte) error {
 	_ = raw
 	*t = CandidatesRequestV1Filters(a)
 	return nil
+}
+
+// CandidatesRequestV1FiltersExpectedDirection is generated from candidates-request.v1.json#/properties/filters/properties/expected_direction.
+// A778 D2 (additive, v1): the direction the intent expects of the transaction it asks about, from the intent node's pack data, never from the customer's words. Absent: the caller has no expectation, and the direction fe...
+type CandidatesRequestV1FiltersExpectedDirection string
+
+const (
+	CandidatesRequestV1FiltersExpectedDirectionOUTGOING CandidatesRequestV1FiltersExpectedDirection = "OUTGOING"
+	CandidatesRequestV1FiltersExpectedDirectionINCOMING CandidatesRequestV1FiltersExpectedDirection = "INCOMING"
+)
+
+func (e *CandidatesRequestV1FiltersExpectedDirection) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: CandidatesRequestV1FiltersExpectedDirection: %w", err)
+	}
+	switch v := CandidatesRequestV1FiltersExpectedDirection(s); v {
+	case CandidatesRequestV1FiltersExpectedDirectionOUTGOING, CandidatesRequestV1FiltersExpectedDirectionINCOMING:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: CandidatesRequestV1FiltersExpectedDirection: %q is not one of its values", s)
 }
 
 // CandidatesRequestV1FiltersTimeWindow is generated from candidates-request.v1.json#/properties/filters/properties/time_window.

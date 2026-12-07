@@ -1,12 +1,79 @@
 # synthetic/standin
 
+Date: 2026-12-06 · Status: built Go service (`standin`), CI-tested; ENV-05 is In progress per tasks.csv
+
+## What this is for
+
+The stand-in is a read-only store of the data Tushe holds for the US-01 and US-06 workflows (accounts, beneficiaries, transactions, ledger, switch and destination status). The core's Tushe-dependent adapters read it instead of Tushe until Tushe's interface is frozen (Option B for G1). Evidence from a run on it is labelled stand-in and says nothing about Tushe. The benchmark loads it once with the output of `derive(fixture)` from `benchmark/fixtures/standin.py`.
+
+## Tasks and requirements
+
+- ENV-05 – Remaining adapters (switch, settlement and destination, beneficiary, inbound events; the stand-in and its simulated clock are in `status/ENV-05.md`) – In progress, blocked true (tasks.csv)
+- ENV-26 – Vellum read path and standin retirement (A913, A914): standin stays as it is until G1 passes – Unassessed (tasks.csv)
+- PERD REQs: REQ-ENV-001, REQ-ENV-002, REQ-ENV-004, REQ-CTX-006; SoT: INV-12, BD-08, INV-21; decision DEC-2026-10-26 (benchmark-only control side); ruling A135 (tenant bound in the assertion)
+
+## What is done
+
+- Data side (principal, beneficiaries, transactions, ledger entries, switch status, destination status) and control side (load, inspect, clear, clock) on separate listeners with separate credentials.
+- Signed identity assertion `v2` (principal, tenant, audience, expiry); a pinned worked vector is tested.
+- Simulated clock (`STANDIN_CLOCK_START`).
+- Credential initialiser (`standin init-credentials`) and a health check; `Dockerfile`; Compose service `deploy/compose/services/standin.yml` (profiles `ci`, `bench`, `netcheck`); a netcheck probe; the hostility proxy route table `benchmark/hostility_proxy/config/routes.standin.json`.
+- The core reads it through `services/core/adapters/synthetic_tushe/standin_client.go`.
+- 34 test functions in `internal/standin`, plus `creds` and `listen` tests.
+
+## What is not done
+
+- No write route, by design (BD-08).
+- No event feed: `status/ENV-05.md` records a read-only event feed as proposed, not built.
+- State is in memory; a restart empties it and the loader loads again.
+- The old README lists a cross-language drift guard for the golden file as still to come; I did not establish whether it now exists.
+- One stand-in serves one tenant (`STANDIN_TENANT_ID`).
+
+## Blockers and constraints
+
+- INV-12: the principal comes only from the signed assertion, never a bare header. The two tokens and the principal key must all differ and come from files.
+- Field names are the PERD §34.4 [REC] shapes, our reading, not Tushe's.
+- Stays as it is until G1 passes (ENV-26 note in tasks.csv).
+- SYNTHETIC; benchmark-only on the control side.
+
+## What it needs
+
+- The fixture contract `benchmark/fixtures/standin.py`.
+- The core's assertion minting, which must match the documented contract.
+- Tushe's interface once frozen (then the adapter mapping changes, not this service).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| synthetic/ index | parent index | [synthetic](..) |
+| internal/standin | the store and handlers | [synthetic/standin/internal/standin](internal/standin) |
+| cmd/standin | entry point | [synthetic/standin/cmd/standin](cmd/standin) |
+| benchmark/fixtures/standin.py | data contract (`derive`) | [benchmark/fixtures/standin.py](../../benchmark/fixtures/standin.py) |
+| services/core/adapters/synthetic_tushe | the core's client (caller) | [services/core/adapters/synthetic_tushe](../../services/core/adapters/synthetic_tushe) |
+| benchmark/hostility_proxy | proxy route table for this service | [benchmark/hostility_proxy](../../benchmark/hostility_proxy) |
+| deploy/compose/services/standin.yml | Compose service | [deploy/compose/services/standin.yml](../../deploy/compose/services/standin.yml) |
+| deploy/compose/netcheck | identity probe and matrix rows | [deploy/compose/netcheck](../../deploy/compose/netcheck) |
+| standin workflow | CI | [.github/workflows/standin.yml](../../.github/workflows/standin.yml) |
+
+## How to run its tests
+
+In `synthetic/standin`: `go test -race ./...` (the old README's line). The workflow runs `gofmt`, `go vet ./...`, `go test -race -count=1 ./...` and `go build ./...` there. There is no Makefile target for it.
+
+## Sources and gaps
+
+- Read: old README (kept below), package doc comments, `.github/workflows/standin.yml`, `deploy/compose/services/standin.yml`, `status/ENV-05.md`, tasks.csv rows.
+- Gap: tasks.csv has no row titled for the stand-in itself; ENV-05 is the task `status/ENV-05.md` ties it to. No test was run.
+
+## Reference detail (kept from earlier sessions)
+
 **Implements:** REQ-ENV-001, REQ-ENV-002, REQ-ENV-004; Option B for G1 (Founder, 4 Nov 2026). **Owner:** Integration Lead role agent. **Updated:** 2026-11-04. SYNTHETIC (AGENT-25).
 
 The Noema-side stand-in for the Tushe-held US-01 and US-06 data. The core's Tushe-dependent adapters read it instead of Tushe until Tushe's interface is frozen; evidence from a run on it is labelled **stand-in** and says nothing about Tushe. The same scenarios rerun against live Tushe afterwards, and the adapter mapping, not this service, changes.
 
 It is a read-store. The data contract is `benchmark/fixtures/standin.py` (`derive(fixture)`, noema#161): the benchmark loads the output once, and this service serves it. The meaning of every fixture value lives there, not here. A test-environment component, not a Noema deployable; benchmark-only on the control side (DEC-2026-10-26).
 
-## Two sides, two credentials
+### Two sides, two credentials
 
 | Side | Credential | Does |
 |---|---|---|
@@ -15,7 +82,7 @@ It is a read-store. The data contract is `benchmark/fixtures/standin.py` (`deriv
 
 The two tokens and the principal key must all differ, are read from files (never the environment), and the key that loads never reads and the key that reads never loads. Neither listener defaults to every interface.
 
-## Read routes (PERD 34.4)
+### Read routes (PERD 34.4)
 
 All answers carry `data_source: "stand-in"`, `synthetic: true` and the header `X-Data-Source: stand-in`, errors included. There is no write route: any other method is 405 or 404 (BD-08).
 
@@ -30,7 +97,7 @@ All answers carry `data_source: "stand-in"`, `synthetic: true` and the header `X
 
 Never a global search. Identity is the principal bound by the caller's signed assertion (below), who must be a principal of the load (401 otherwise); a bare `X-Principal` header identifies no one. A transaction or account that belongs to someone else answers exactly as one that does not exist (404, the same body). Before anything is loaded every read is 503 `STANDIN_NOT_LOADED`, never an empty answer. `unavailable: true` is an unavailable answer, never an empty one.
 
-## Identity (INV-12): the contract the adapter implements
+### Identity (INV-12): the contract the adapter implements
 
 The adapter derives the principal from the authenticated session and sends, with the runtime token, one header:
 
@@ -40,9 +107,9 @@ MAC = HMAC-SHA-256 keyed with the principal key, over five lines (joined by "\n"
       noema-standin-principal-v2, standin, <principal>, <tenant>, <expiry>
 ```
 
-The service refuses (401) an assertion that is missing, malformed, signed with another key, bound to another audience (the audience is the literal `standin`), bound to a tenant other than the one this stand-in serves (`STANDIN_TENANT_ID`, ruling A135), in the old principal-only `v1` form, expired, valid for more than five minutes, or naming someone who is not a principal of the load. A caller holding only the runtime token cannot change the principal. Worked vector, to check an implementation: key `principal-principal-principal-principal-0003`, principal `usr_a`, expiry `1790847660` gives `v2.dXNyX2E.dGVuX2FscGhh.1790847660.36f86867759aea52907e4c76ed41bd1608534527a1f3ecbe5d7f8f57c8d9ed42` (tenant `ten_alpha`) (computed with Python `hmac`, pinned in `TestTheAssertionContractMatchesThePinnedVector`).
+The service refuses (401) an assertion that is missing, malformed, signed with another key, bound to another audience (the audience is the literal `standin`), bound to a tenant other than the one this stand-in serves (`STANDIN_TENANT_ID`, ruling A135), in the old principal-only `v1` form, expired, valid for more than five minutes, or naming someone who is not a principal of the load. A caller holding only the runtime token cannot change the principal. Worked vector, to check an implementation: key `principal-principal-principal-principal-0003`, principal `usr_aa`, expiry `1790847660` gives `v2.dXNyX2Fh.dGVuX2FscGhh.1790847660.371859af5bfc544d8070d42f0469249dbbf21d496cc20c744bcf01e948777db9` (tenant `ten_alpha`) (computed with Python `hmac`, pinned in `TestTheAssertionContractMatchesThePinnedVector`).
 
-## Limits (stated, not hidden)
+### Limits (stated, not hidden)
 
 - One stand-in serves one tenant (`STANDIN_TENANT_ID`, a deployment setting, not part of the load). Every read answers with `tenant_id`, and the adapter refuses an answer for another tenant. The assertion now binds the tenant, so principal ids no longer have to be unique across tenants.
 - The assertion proves that the holder of the principal key named the principal and tenant; it does not authenticate an end user by itself. The trusted adapter must mint it from the authenticated session (INV-12), and the key must be held only by that adapter. Tushe binds a principal differently; the adapter mapping absorbs that when the interface is frozen.
@@ -50,7 +117,7 @@ The service refuses (401) an assertion that is missing, malformed, signed with a
 - State is in memory: a restart empties it and the loader loads again. Evidence records the `digest`.
 - Slice 2: Compose wiring (`deploy/compose/services/standin.yml`, profiles `ci`, `bench` and `netcheck`, never `dev` or `demo`) and the connection-test matrix rows. The hostility proxy's routes to it are in `benchmark/hostility_proxy/config/routes.standin.json` (ENV-05, 6 Nov 2026; guarded against this table by a proxy test). Still to come: a cross-language drift guard for the golden file.
 
-## Running it
+### Running it
 
 | Variable | Meaning |
 |---|---|
@@ -61,7 +128,7 @@ The service refuses (401) an assertion that is missing, malformed, signed with a
 
 `standin init-credentials -file=P ...` creates each missing credential as random hex and never replaces one; Compose runs it as `standin-credentials` into three named volumes. `standin -healthcheck` exits 0 if the data listener accepts a connection.
 
-## The simulated clock (ENV-05, 7 Nov 2026)
+### The simulated clock (ENV-05, 7 Nov 2026)
 
 With `STANDIN_CLOCK_START` set, the identity check (expiry and the five-minute limit) reads a clock that starts there and moves only when the benchmark advances it, so a run is reproducible (REQ-ENV-004, INV-21) and a client on the simulated clock is not refused as expired:
 
@@ -72,6 +139,8 @@ With `STANDIN_CLOCK_START` set, the identity check (expiry and the five-minute l
 
 `StandinClient` takes its clock through `StandinOptions.Now`; give it the same simulated time as the service. The real clock stays the default, so nothing changes unless the variable is set.
 
-## Tests
+### Tests
 
 `go test -race ./...` in this directory (REQ-ENV-002: credential separation; REQ-CTX-006: never a global search; REQ-ENV-004: same load, same bytes; BD-08: no write). `internal/standin/testdata/derive-golden.json` is a real `derive` output; see `testdata/README.md`.
+
+`internal/standin/testdata/` is a data-only folder: `derive-golden.json` and its own short README (left as it was).

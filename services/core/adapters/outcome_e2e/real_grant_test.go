@@ -39,6 +39,12 @@ type realGrantWorld struct {
 
 func newRealGrantWorld(t *testing.T) *realGrantWorld {
 	t.Helper()
+	return newRealGrantWorldWith(t, decide.PolicyRuleVersion{RuleID: "r_permit", PolicyID: policyScope, Version: "1.0"})
+}
+
+// newRealGrantWorldWith is the world whose action decision records the given rules and the versions they came from (US-08: an AT_ADMISSION rule keeps its admission version).
+func newRealGrantWorldWith(t *testing.T, rules ...decide.PolicyRuleVersion) *realGrantWorld {
+	t.Helper()
 	s := newStack(t, startMockCase(t))
 	secret := make([]byte, 32)
 	for i := range secret {
@@ -66,7 +72,7 @@ func newRealGrantWorld(t *testing.T) *realGrantWorld {
 		LimitSetBy: decide.LimitByTrustProfile}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := bb.RecordPolicy([]decide.PolicyRuleVersion{{RuleID: "r_permit", PolicyID: policyScope, Version: "1.0"}}); err != nil {
+	if err := bb.RecordPolicy(rules); err != nil {
 		t.Fatal(err)
 	}
 	resolved, ok := decide.Admit(decide.IntentView{Version: 2}).Resolved()

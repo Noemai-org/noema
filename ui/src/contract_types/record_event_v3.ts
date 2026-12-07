@@ -19,6 +19,7 @@ const CHECK_0: Check = cAll([
   cIf(cAll([cProps({ actor: cConst("core-outcome") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-outcome") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-record") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-record") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-evidence") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-evidence") }), cRequired(["written_by"])])),
+  cIf(cAll([cProps({ actor: cConst("core-explainer") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-explainer") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("core-workflows") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("core-workflows") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("model-service") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("model-service") }), cRequired(["written_by"])])),
   cIf(cAll([cProps({ actor: cConst("benchmark-runner") }), cRequired(["actor"])]), cAll([cProps({ written_by: cConst("benchmark-runner") }), cRequired(["written_by"])])),
@@ -33,10 +34,10 @@ const CHECK_0: Check = cAll([
 ]);
 
 /** RecordEventV3Emitter, generated from record-event.v3.json#$defs/Emitter. The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b... */
-export type RecordEventV3Emitter = "core-edge" | "core-trust" | "core-execution" | "core-outcome" | "core-record" | "core-evidence" | "core-workflows" | "model-service" | "benchmark-runner" | "admin" | "mock-ledger" | "mock-switch" | "mock-destination" | "mock-customer" | "mock-policy" | "mock-case" | "mock-clock";
+export type RecordEventV3Emitter = "core-edge" | "core-trust" | "core-execution" | "core-outcome" | "core-record" | "core-evidence" | "core-explainer" | "core-workflows" | "model-service" | "benchmark-runner" | "admin" | "mock-ledger" | "mock-switch" | "mock-destination" | "mock-customer" | "mock-policy" | "mock-case" | "mock-clock";
 
 export function parseRecordEventV3Emitter(v: unknown, p: string = "$"): RecordEventV3Emitter {
-  return oneOfLit(v, p, ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-workflows", "model-service", "benchmark-runner", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"] as const);
+  return oneOfLit(v, p, ["core-edge", "core-trust", "core-execution", "core-outcome", "core-record", "core-evidence", "core-explainer", "core-workflows", "model-service", "benchmark-runner", "admin", "mock-ledger", "mock-switch", "mock-destination", "mock-customer", "mock-policy", "mock-case", "mock-clock"] as const);
 }
 
 /** RecordEventV3GrantVoidReason, generated from record-event.v3.json#$defs/GrantVoidReason. Why a grant was voided; carried by GRANT_VOIDED only. Nine distinct values, one per reason PERD §27.1 and REQ-EXE-003 name for a void grant; an unknown value is rejected. None of them is a Record event type. v1 listed... */

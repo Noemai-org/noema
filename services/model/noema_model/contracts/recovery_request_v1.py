@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1EvidenceId, CommonV1GrantId, CommonV1RecoveryRequestId, CommonV1SchemaVersion, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId
@@ -22,6 +22,7 @@ class RecoveryRequestV1(ContractModel):
     attempt_count: Annotated[int, Field(ge=0, le=9007199254740991)]
     created_at: CommonV1Timestamp
     grant_id: CommonV1GrantId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['grant_id', 'verdict_id'])
 
 
 RecoveryRequestV1.model_rebuild()

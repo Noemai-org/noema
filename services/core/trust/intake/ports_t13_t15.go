@@ -120,6 +120,15 @@ type RecordStep struct {
 	ParamsHash   string
 }
 
+// NewClarification is the caller's part of a clarification (clarification.v1), as the Recorder's Writer takes it (recorder.NewClarification).
+type NewClarification struct {
+	Slot                string
+	CandidateSetID      string // cns_..., for OPTIONS and ATTRIBUTE; empty for SLOT
+	CandidateSetVersion int64
+	ExpiresAt           int64 // Unix seconds, on the Writer's clock
+	Round               int
+}
+
 // RecordRequest is what T15 hands to the Recorder, in the intake's own types. Decision is the ALLOW candidate with the basis of the builder in Evaluated, which the
 // adapter passes to recorder.Request unchanged (TRU-13); BasisDigest is that builder's digest, for the adapter to compare.
 type RecordRequest struct {
@@ -152,6 +161,9 @@ type RecordRequest struct {
 	// requirement, the requester and the expiry. The Recorder mints the request ID and computes the binding hash itself (SoT 43.2a); a CONFIRM that names an already open
 	// request carries none, and so does every other decision.
 	ConfirmationRequest *NewConfirmationRequest
+	// Clarification is set only on a CLARIFY decision (A563, A786, A795; interim, relayed): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
+	// round. The Recorder's adapter requires it for a CLARIFY and refuses it on any other outcome; the Writer mints the clr_ ID. recordClarify builds it (A803) when the Service has ClarificationFacts.
+	Clarification *NewClarification
 	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
 	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
 	TurnID string
