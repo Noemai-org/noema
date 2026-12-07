@@ -82,8 +82,13 @@ class Driver(unittest.TestCase):
 
     def test_a_target_that_never_becomes_ready_gets_no_write(self) -> None:
         driven: list[Write] = []
+
+        def drive(w: Write) -> Json:
+            driven.append(w)
+            return observation(w)
+
         with self.assertRaises(ReadyTimeout):
-            soak(self.batch, lambda w: driven.append(w) or observation(w), status=lambda: 503, timeout_s=0, poll_s=0, seed=SEED)
+            soak(self.batch, drive, status=lambda: 503, timeout_s=0, poll_s=0, seed=SEED)
         self.assertEqual(driven, [])
 
     def test_a_clean_run_reports_0_failures_in_n_runs_with_the_bound_and_its_limit(self) -> None:
