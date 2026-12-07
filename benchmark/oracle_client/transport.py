@@ -2,10 +2,39 @@
 import json
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 Json = dict[str, Any]
+# A1001: the words of the routes this benchmark calls. A path segment that is not one of them is an identifier or something unknown, and is never recorded.
+_ROUTE_WORDS = frozenset(("v1 control truth admin bench conversations messages events confirmations investigations reconstructions tenants kill-switch reset fault-plan clock advance webhooks deliver replay "
+                          "standin state digest commands requests policy-publish cases seed healthz readyz").split())
+_refused: ContextVar["list[Json] | None"] = ContextVar("refused_calls", default=None)
+
+
+def redacted_path(path: str) -> str:
+    """The route of `path` with every segment that is not a route word replaced and the query and fragment dropped: no identifier, token, account number or query value survives."""
+    bare = path.split("?", 1)[0].split("#", 1)[0]
+    return "/".join(part if not part or part in _ROUTE_WORDS else "{redacted}" for part in bare.split("/"))
+
+
+@contextmanager
+def collect_refusals() -> Iterator[list[Json]]:
+    """Every refused (non-2xx) call made inside the block, as `method`, redacted `path` and `status` (A1001). Outside a block nothing is kept."""
+    found: list[Json] = []
+    token = _refused.set(found)
+    try:
+        yield found
+    finally:
+        _refused.reset(token)
+
+
+def note_refusal(method: str, path: str, status: int) -> None:
+    found = _refused.get()
+    if found is not None:
+        found.append({"method": method, "path": redacted_path(path), "status": status})
 
 
 class HttpError(Exception):
@@ -59,6 +88,7 @@ class JsonClient:
                 return (json.loads(raw) if raw else {}), dict(response.headers.items())
         except urllib.error.HTTPError as error:
             self.last_status = int(error.code)
+            note_refusal(method, path, self.last_status)
             raw = error.read()
             try:
                 envelope = json.loads(raw).get("error", {})

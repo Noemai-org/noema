@@ -56,7 +56,7 @@ class RefusedCallsArtifactTest(unittest.TestCase):
         with Rig() as rig:
             out = Path(rig.dir.name) / "out"
             real = rig.env.api.investigation
-            rig.env.api.investigation = lambda token, _id: real(token, "inv_9999")  # type: ignore[method-assign]
+            rig.env.api.investigation = lambda token, _id: real(token, "inv_9999")  # type: ignore[method-assign, assignment]
             self._run(rig, out)
             self.assertEqual([("GET", "/v1/investigations/{redacted}", 404)], [(x["method"], x["path"], x["status"]) for x in self._lines(out)])
             self.assertNotIn("inv_9999", (out / "refused-calls.jsonl").read_text(encoding="utf-8"))
