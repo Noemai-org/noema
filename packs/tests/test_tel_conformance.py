@@ -103,6 +103,21 @@ class Cases(unittest.TestCase):
                         self.assertEqual([e.message for e in inputs.iter_errors(request["params"])], [])
                         self.assertEqual(request["slot_key"], f"tel.bundle:{request['params']['subject']}")
 
+    def test_every_request_carries_the_subject_its_key_was_applied_to(self):  # A886: the grant's opaque subject
+        for case in self.cases:
+            with self.subTest(case["id"]):
+                subject_of_key = {}
+                for step in case["steps"]:
+                    request = step.get("request")
+                    if request is None:
+                        continue
+                    if request["operation"] == "apply":
+                        self.assertEqual(request.get("subject_ref"), f"tel.bundle:{request['params']['subject']}")
+                        subject_of_key[request["idempotency_key"]] = request["subject_ref"]
+                    else:
+                        self.assertIn(request["idempotency_key"], subject_of_key)
+                        self.assertEqual(request.get("subject_ref"), subject_of_key[request["idempotency_key"]])
+
     def test_no_case_ever_allows_a_second_effect(self):  # annex 9: zero duplicate effects
         for case in self.cases:
             with self.subTest(case["id"]):
