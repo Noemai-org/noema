@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -152,6 +153,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return Outcome{}, err
 	}
 
+	// N4 (EXE-11): what leaves this controller is the params the grant is bound to. E5 hashed the stored step, but the step was then handed to E7; the params are copied
+	// now, so no other component holds the map that is sent, and the copy is hashed again before anything is spent. A change after E5 voids the grant as a binding mismatch.
+	sent, ok := boundParams(g, step.Params)
+	if !ok {
+		return c.void(ctx, g, VoidBindingMismatch)
+	}
+	step.Params = sent
+
 	// The receipt ID is minted before anything is spent or sent. If the source fails, the presentation is refused here:
 	// the grant stays unspent and nothing is dispatched.
 	receiptID, err := c.IDs.ReceiptID()
@@ -249,6 +258,45 @@ func bound(g Grant, s PlanStep) bool {
 	}
 	h, err := crypto.HashOf(s.Params)
 	return err == nil && h == g.ParamsHash
+}
+
+// boundParams copies params and reports whether the copy still hashes to the grant's params_hash (EXE-11, N4; INV-03, INV-17). A value the copy cannot
+// represent, or a hash that cannot be computed, is a mismatch: it fails closed.
+func boundParams(g Grant, params map[string]any) (map[string]any, bool) {
+	var cp map[string]any // a nil map stays nil: it hashes as it did at E5
+	if params != nil {
+		var ok bool
+		if cp, ok = cloneValue(params).(map[string]any); !ok {
+			return nil, false
+		}
+	}
+	h, err := crypto.HashOf(cp)
+	if err != nil || h != g.ParamsHash {
+		return nil, false
+	}
+	return cp, true
+}
+
+// cloneValue deep-copies the JSON-shaped values a plan step's params hold. Any other type returns nil, which hashes differently from the grant's params.
+func cloneValue(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = cloneValue(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = cloneValue(e)
+		}
+		return out
+	case nil, string, bool, int, int32, int64, uint, uint32, uint64, json.Number:
+		return x
+	default:
+		return nil
+	}
 }
 
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {

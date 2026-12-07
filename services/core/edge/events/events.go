@@ -36,9 +36,11 @@ type Event struct {
 	Cursor        int64 // above 0 and increasing; the SSE id and what Last-Event-ID resumes after
 	Progress      *contracts.SseEventV1Progress
 	Clarification *contracts.SseEventV1Clarification
-	Confirmation  *contracts.SseEventV1Confirmation
-	Answer        *contracts.SseEventV1Answer
-	Error         *contracts.SseEventV1Error
+	// ClarificationView is the clarification of sse-event.v2 (A998): the view of clarification-view.v1 in place of a card. Exactly one of Clarification and ClarificationView may be set.
+	ClarificationView *contracts.SseEventV2ClarificationView
+	Confirmation      *contracts.SseEventV1Confirmation
+	Answer            *contracts.SseEventV1Answer
+	Error             *contracts.SseEventV1Error
 }
 
 // Batch is what the Feed returns: the committed events after a cursor, and whether the conversation is finished (no event will follow).
@@ -259,6 +261,12 @@ func (h *Handler) payload(e Event) (name string, raw []byte, err error) {
 		c := *e.Clarification // a copy: the Feed keeps its payload, which the route never writes to
 		c.Event, c.SchemaVersion = "clarification", SchemaVersion
 		name, v, back = "clarification", &c, new(contracts.SseEventV1Clarification)
+	}
+	if e.ClarificationView != nil {
+		set++
+		c := *e.ClarificationView // a copy: the Feed keeps its payload, which the route never writes to
+		c.Event, c.SchemaVersion = "clarification", SchemaVersion
+		name, v, back = "clarification", &c, new(contracts.SseEventV2ClarificationView)
 	}
 	if e.Confirmation != nil {
 		set++
