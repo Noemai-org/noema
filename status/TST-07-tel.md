@@ -17,3 +17,7 @@ State: In progress. Stacked on noema#1182 (`feat/CON-11-action-connector-contrac
 
 ## A931 (6 Dec 2026)
 - Ruling: the re-credit is a conformance capability, CI profile only (SoT 15.4); its limits stay synthetic placeholders; `mock_record` is the "synthetic reference target"; no Founder decision. This commit asks the data to say so and tests it (SOT-C-53).
+
+## Merge of #1182 at dfe54486 (7 Dec 2026)
+- A886: `subject_ref` is now required on `apply` and `find_effect`; the cases carry the bundle each key was applied to, and a test holds it.
+- A939 to A977 read: none names `tel` or this task. A943 keys Execution's slot rule on a declared `governed_write`, which this capability still cannot declare (`pack.v1` takes descriptor v2).

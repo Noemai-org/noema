@@ -39,6 +39,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1001",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e101",
             "expected_version": "v1",
@@ -66,6 +67,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1001",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e101",
             "expected_version": "v1",
@@ -109,6 +111,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1002",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e102",
             "expected_version": "v1",
@@ -136,6 +139,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1002",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e103",
             "expected_version": "v2",
@@ -175,6 +179,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1003",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e104",
             "expected_version": "v1",
@@ -203,6 +208,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1003",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e104"
           },
           "expect": {
@@ -239,6 +245,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1004",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e105",
             "expected_version": "v1",
@@ -263,6 +270,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1004",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e105"
           },
           "expect": {
@@ -299,6 +307,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1005",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106",
             "expected_version": "v1",
@@ -323,6 +332,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1005",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106"
           },
           "expect": {
@@ -339,6 +349,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1005",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e106",
             "expected_version": "v1",
@@ -382,6 +393,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1006",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107",
             "expected_version": "v1",
@@ -406,6 +418,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1006",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107"
           },
           "expect": {
@@ -422,6 +435,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1006",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e107"
           },
           "expect": {
@@ -458,6 +472,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1007",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e108",
             "expected_version": "v1",
@@ -482,6 +497,7 @@
             "operation": "find_effect",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1007",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e108"
           },
           "expect": {
@@ -518,6 +534,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1008",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e109",
             "expected_version": "v1",
@@ -561,6 +578,7 @@
             "operation": "apply",
             "kind": "request",
             "tenant_id": "ten_synthetic01",
+            "subject_ref": "tel.bundle:BDL-1009",
             "command": "tel.cap.recredit_bundle",
             "idempotency_key": "idk_v1_000000000000000000000000000000000000000000000000000000000007e10a",
             "expected_version": "v2",
