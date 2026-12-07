@@ -11,6 +11,7 @@ import (
 // Config is the service's settings, secrets already read.
 type Config struct {
 	Read, Write, Bench, DSN, Addr, BenchAddr string
+	TenantID, BenchBindVia, BenchPort        string
 }
 
 // Load reads the settings through getenv. The three credentials must be present and all different.

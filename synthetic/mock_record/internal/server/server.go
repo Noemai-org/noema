@@ -47,7 +47,7 @@ type handler struct {
 }
 
 // New returns the handler. The credentials are the bearer secrets of the read routes and of apply; they must differ.
-func New(st *store.Store, readCredential, writeCredential string, f *Faults) http.Handler {
+func New(st *store.Store, readCredential, writeCredential, tenantID string, f *Faults) http.Handler {
 	if readCredential == "" || writeCredential == "" || readCredential == writeCredential {
 		panic("mock_record: the read and write credentials must be set and different")
 	}

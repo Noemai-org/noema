@@ -53,6 +53,11 @@ def credential_step_offenders(config: dict[str, Any], init_sh: str) -> list[str]
     return bad
 
 
+def target_name_offenders(files: dict[str, str]) -> list[str]:
+    """The core files that name a target."""
+    return naming(TARGET_NAMES, files)
+
+
 def naming(pattern: re.Pattern[str], files: dict[str, str]) -> list[str]:
     """The non-test files whose text matches. Test files are named `*_test.go` or `test_*`."""
     return sorted(n for n, text in files.items() if not (n.endswith("_test.go") or n.rsplit("/", 1)[-1].startswith("test_")) and pattern.search(text))
@@ -146,7 +151,7 @@ class Guards(unittest.TestCase):
         """SR's finding: no `vellum` or `fineract` in services, contracts or migrations."""
         files = core_files()
         self.assertGreater(len(files), 100, "the scan found too few files to mean anything")
-        self.assertEqual([], naming(TARGET_NAMES, files))
+        self.assertEqual([], target_name_offenders(files))
 
     def test_no_core_file_names_the_targets_database_credential(self) -> None:
         self.assertEqual([], naming(DB_SECRETS, core_files()))
@@ -167,6 +172,13 @@ class GuardsBite(unittest.TestCase):
         files = {"services/a.go": "// Vellum", "contracts/b.json": "FINERACT", "services/a_test.go": "vellum", "services/test_x.py": "fineract", "services/c.go": "record"}
         self.assertEqual(["contracts/b.json", "services/a.go"], naming(TARGET_NAMES, files))
 
+    def test_only_the_fineract_adapter_directory_may_name_a_target(self) -> None:
+        """A958: exactly `services/core/adapters/fineract/` is exempt from the target-name guard."""
+        self.assertEqual([], target_name_offenders({"services/core/adapters/fineract/client.go": "Fineract", "services/core/adapters/fineract/sub/a.go": "fineract"}))
+        others = ["services/adapters/fineract/a.go", "services/core/adapters/fineract.go", "services/core/adapters/fineract2/a.go", "services/core/adapters/other/a.go",
+                  "services/core/x/services/core/adapters/fineract/a.go", "contracts/core/adapters/fineract/a.json"]
+        self.assertEqual(sorted(others), target_name_offenders({p: "Fineract" for p in others}))
+
     def test_only_a_targets_own_migration_directory_is_outside_core_by_exact_path(self) -> None:
         """A861, A933: the target names are allowed in `synthetic/<target>/internal/store/migrations/*.sql` (or `synthetic/<target>/migrations/*.sql`) and nowhere else."""
         for path in ("synthetic/mock_ledger/internal/store/migrations/0001_init.sql", "synthetic/mock_ledger/migrations/0001_init.sql"):
@@ -177,7 +189,7 @@ class GuardsBite(unittest.TestCase):
             self.assertTrue(is_core_migration(path), path)
 
     def test_a_wider_mode_a_network_and_an_enterprise_mount_are_named(self) -> None:
-        step = {"network_mode": "none", "entrypoint": ["/bin/sh", "/init.sh", "token", "/creds/mock_record/bench/token"], "volumes": [{"source": BENCH_VOLUME}]}
+        step: dict[str, Any] = {"network_mode": "none", "entrypoint": ["/bin/sh", "/init.sh", "token", "/creds/mock_record/bench/token"], "volumes": [{"source": BENCH_VOLUME}]}
         good = {"services": {"mock-record-credentials": step, "mock-record": {"networks": {"tushe_net": None}, "volumes": [{"source": BENCH_VOLUME}]}}}
         self.assertEqual([], enterprise_mount_offenders(good))
         self.assertEqual([], credential_step_offenders(good, "keep() { chmod 0400 \"$1\"; }"))

@@ -52,7 +52,7 @@ func main() {
 		}
 	}()
 	slog.Info("mock_record (SYNTHETIC) listening", "address", cfg.Addr, "truth_address", truth.Addr().String())
-	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write, faults)).ListenAndServe(); err != nil {
+	if err := serving(cfg.Addr, server.New(st, cfg.Read, cfg.Write, cfg.TenantID, faults)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }
