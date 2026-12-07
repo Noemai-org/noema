@@ -17,9 +17,11 @@ import (
 
 var dispatched = time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
 
+func seconds(n int64) *int64 { return &n }
+
 // absence is a recorded find_effect answer of ABSENT_AUTHORITATIVE read after the latest dispatch.
 func absence() recovery.Finding {
-	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched}
+	return recovery.Finding{Ref: "ref_synthetic_1", Answer: recovery.AbsentAuthoritative, AsOf: dispatched.Add(time.Minute), LastDispatchAt: dispatched, InFlightHorizonSeconds: seconds(30)}
 }
 
 type read struct {
@@ -180,6 +182,9 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 		if rapid.IntRange(0, 4).Draw(t, "dispatched") > 0 {
 			r.f.LastDispatchAt = dispatched
 		}
+		if rapid.IntRange(0, 4).Draw(t, "declared") > 0 {
+			r.f.InFlightHorizonSeconds = seconds(rapid.SampledFrom([]int64{-1, 0, 1, 3, 31536001}).Draw(t, "horizon"))
+		}
 		if rapid.IntRange(0, 4).Draw(t, "dated") > 0 {
 			r.f.AsOf = dispatched.Add(time.Duration(rapid.IntRange(-2, 4).Draw(t, "offset")) * time.Second)
 		}
@@ -192,7 +197,9 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 		return r
 	})
 	usable := func(r read) bool {
-		return r.err == nil && !r.panic && r.f.Answer == "ABSENT_AUTHORITATIVE" && r.f.Ref != "" && !r.f.LastDispatchAt.IsZero() && r.f.AsOf.After(r.f.LastDispatchAt)
+		return r.err == nil && !r.panic && r.f.Answer == "ABSENT_AUTHORITATIVE" && r.f.Ref != "" && !r.f.LastDispatchAt.IsZero() &&
+			r.f.InFlightHorizonSeconds != nil && *r.f.InFlightHorizonSeconds >= 0 && *r.f.InFlightHorizonSeconds <= 31536000 &&
+			r.f.AsOf.After(r.f.LastDispatchAt.Add(time.Duration(*r.f.InFlightHorizonSeconds)*time.Second))
 	}
 	rapid.Check(t, func(rt *rapid.T) {
 		a := genRead.Draw(rt, "before")
@@ -211,4 +218,28 @@ func TestPropertyARetryNeedsAnAuthoritativeAbsenceAndAnAllow(t *testing.T) {
 			rt.Fatalf("outcome %s, before %+v, after %+v: result = %+v, want retry = %v", out, a, b, res, want)
 		}
 	})
+}
+
+// A923, A945: the finding is read strictly after the dispatch plus the connector's in-flight horizon, or the original may still land.
+func TestAReadInsideTheInFlightHorizonEscalates(t *testing.T) {
+	at := func(offset time.Duration, horizon *int64) recovery.Finding {
+		f := absence()
+		f.AsOf, f.InFlightHorizonSeconds = dispatched.Add(offset), horizon
+		return f
+	}
+	for name, f := range map[string]recovery.Finding{
+		"one second after the dispatch":          at(time.Second, seconds(30)),
+		"at the end of the horizon":              at(30*time.Second, seconds(30)),
+		"no horizon declared":                    at(time.Hour, nil),
+		"a negative horizon":                     at(time.Hour, seconds(-1)),
+		"a horizon above the contract's maximum": at(time.Hour*24*400, seconds(31536001)),
+	} {
+		al := &alerts{}
+		res, err := (recovery.Handler{Trust: allow(), Alerts: al, Findings: always(f)}).Handle(ctx(t), req())
+		refused(t, name, res, err, al)
+	}
+	res, err := (recovery.Handler{Trust: allow(), Alerts: &alerts{}, Findings: always(at(31*time.Second, seconds(30)))}).Handle(ctx(t), req())
+	if err != nil || res.Action != recovery.RetryAuthorised {
+		t.Fatalf("a read after the horizon: %+v %v", res, err)
+	}
 }

@@ -67,6 +67,9 @@ type Finding struct {
 	Answer         string    // FOUND, ABSENT_AUTHORITATIVE or NOT_YET_KNOWN
 	AsOf           time.Time // the instant of the read
 	LastDispatchAt time.Time // the latest dispatch of that write on record
+	// InFlightHorizonSeconds is how long after a dispatch the effect may still appear: absence_conditions.in_flight_horizon_seconds of the
+	// connector's qualification record (A923, A945). nil is not declared, which is no proof.
+	InFlightHorizonSeconds *int64
 }
 
 // Findings reads, from the Record and for the request's tenant, the latest find_effect answer of the write the request is about. It
