@@ -116,14 +116,20 @@ func TestAReleaseIsCountedOnceAndAReleasedReservationTakesNoLateSuccess(t *testi
 	}
 }
 
-// A replay of the spend of a released reservation adds nothing: the reservation exists, so it is counted once and stays released (INV-21).
-func TestAReplayedSpendOfAReleasedReservationAddsNothing(t *testing.T) {
+// A1010, P2 1 (C2's read of 0052): a replay of the spend of a released reservation is refused. Counted once is right (INV-21), but answering success would tell the caller that room is held when
+// it is not: the released decision is out of the sum, so other remedies could fill the envelope and its remedy would then go past it. The meter and the entries are unchanged by the refusal.
+func TestAReplayedSpendOfAReleasedReservationIsRefused(t *testing.T) {
 	w := meterWithTwo(t)
 	if _, _, err := w.release("dec_1", "WATCH_CLOSED"); err != nil {
 		t.Fatal(err)
 	}
-	if used, _, err := w.reserveAs("ten_a", "NGN", 300, "dec_1"); err != nil || used != 500 {
-		t.Fatalf("replay: used %d, %v; want 500", used, err)
+	_, _, err := w.reserveAs("ten_a", "NGN", 300, "dec_1")
+	wantSQLState(t, err, "23X06")
+	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 500 {
+		t.Fatalf("after the refused replay: used %d, %v; want 500", used, err)
+	}
+	if n := countRows(t, w.admin, "exposure_entry"); n != 2 {
+		t.Fatalf("%d entries, want 2", n)
 	}
 }
 
@@ -146,8 +152,24 @@ func TestReleasesAreTheTenantsOwnAndNobodyEditsThem(t *testing.T) {
 	if _, _, err := w.lateSuccess("dec_2"); err != nil {
 		t.Fatal(err)
 	}
+	// C2's P2 5 (A1010): a reservation that has neither a release nor a late success, so a row for it is complete and could only be refused by the privilege (42501), never by a constraint.
+	if _, _, err := w.reserveAs("ten_a", "NGN", 100, "dec_3"); err != nil {
+		t.Fatal(err)
+	}
+	for tbl, row := range map[string]string{
+		"exposure_release":      `INSERT INTO exposure_release (tenant_id, decision_id, reason) VALUES ('ten_a', 'dec_3', 'WATCH_CLOSED')`,
+		"exposure_late_success": `INSERT INTO exposure_late_success (tenant_id, decision_id) VALUES ('ten_a', 'dec_3')`,
+	} {
+		_, err := w.trustA.Exec(c, row)
+		wantSQLState(t, err, "42501")
+		_, err = w.execA.Exec(c, row)
+		wantSQLState(t, err, "42501")
+		if n := countRows(t, w.admin, tbl+" WHERE decision_id = 'dec_3'"); n != 0 {
+			t.Fatalf("%s holds %d rows for dec_3 after the refusals", tbl, n)
+		}
+	}
 	for _, tbl := range []string{"exposure_release", "exposure_late_success"} {
-		for _, stmt := range []string{`UPDATE ` + tbl + ` SET tenant_id = tenant_id`, `DELETE FROM ` + tbl, `TRUNCATE ` + tbl, `INSERT INTO ` + tbl + ` (tenant_id, decision_id) VALUES ('ten_a', 'dec_x')`} {
+		for _, stmt := range []string{`UPDATE ` + tbl + ` SET tenant_id = tenant_id`, `DELETE FROM ` + tbl, `TRUNCATE ` + tbl} {
 			if _, err := w.admin.Exec(c, stmt); err == nil {
 				t.Errorf("%s was allowed", stmt)
 			}
