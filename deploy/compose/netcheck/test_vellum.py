@@ -65,6 +65,9 @@ class Bites(unittest.TestCase):
             "the ledger has no tenant": lambda c: svc(c, "mock-ledger")["environment"].pop("MOCK_LEDGER_TENANT_ID", None),
             # A958, run 47801092980: mock_record stops at start without its one tenant id too
             "the record has no tenant": lambda c: svc(c, "mock-record")["environment"].pop("MOCK_RECORD_TENANT_ID", None),
+            # V, noema#1199: the rail mocks serve one configured tenant too
+            "the switch has no tenant": lambda c: svc(c, "mock-switch")["environment"].pop("MOCK_SWITCH_TENANT_ID", None),
+            "the destination has no tenant": lambda c: svc(c, "mock-destination")["environment"].pop("MOCK_DESTINATION_TENANT_ID", None),
             # A934: the truth listener binds on the bench network only, through an address that exists on bench_net alone
             "a truth listener on every address": lambda c: svc(c, "mock-ledger")["environment"].update({"MOCK_LEDGER_BENCH_ADDR": ":8097"}),
             "a truth listener with no bench anchor": lambda c: svc(c, "mock-switch")["environment"].pop("MOCK_SWITCH_BENCH_BIND_VIA", None),
