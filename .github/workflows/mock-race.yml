@@ -1,0 +1,45 @@
+# The race detector over the Vellum mock services (A961). Each is its own Go module under synthetic/, so core's job does not reach it. CI is the runner for these tests.
+# A folder that is not on the branch is reported and skipped; a folder that is there but has no go.mod, or whose tests fail or race, fails the job.
+name: mock-race
+on:
+  pull_request:
+    paths:
+      - "synthetic/mock_ledger/**"
+      - "synthetic/mock_customer/**"
+      - "synthetic/mock_switch/**"
+      - "synthetic/mock_destination/**"
+      - "synthetic/mock_record/**"
+      - ".github/workflows/mock-race.yml"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  race:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mock: [mock_ledger, mock_customer, mock_switch, mock_destination, mock_record]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: present
+        run: |
+          if [ -d "synthetic/${{ matrix.mock }}" ]; then
+            test -f "synthetic/${{ matrix.mock }}/go.mod" || { echo "synthetic/${{ matrix.mock }} has no go.mod"; exit 1; }
+            echo yes=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::synthetic/${{ matrix.mock }} is not on this branch; nothing was tested"
+          fi
+      - if: steps.present.outputs.yes == 'true'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: synthetic/${{ matrix.mock }}/go.mod
+          cache-dependency-path: synthetic/${{ matrix.mock }}/go.sum
+      - if: steps.present.outputs.yes == 'true'
+        working-directory: synthetic/${{ matrix.mock }}
+        run: go test -race -count=1 ./...
