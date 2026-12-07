@@ -47,6 +47,7 @@ type Config struct {
 // Rail answers adapters.Switch and adapters.Destination.
 type Rail struct {
 	tenant, kind string
+	prefix       string // the pack's reference prefix, from data
 	switches     service
 	destinations service
 	owner        Owner
