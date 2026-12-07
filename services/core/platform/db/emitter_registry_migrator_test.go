@@ -46,8 +46,12 @@ func TestATenantLoginCannotExecuteProvisionEmitterLogin(t *testing.T) {
 	w := newTenantWorld(t)
 	target := "emit_priv_" + w.suffix
 	createEmitterRole(t, w, target, "record_emitter")
-	for _, group := range []string{"trust_rw", "execution_rw", "record_read"} {
-		pool := testpg.TenantLogin(t, w.admin, w.dsn, group, "ten_a")
+	logins := map[string]*pgxpool.Pool{
+		"trust_rw":     testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", "ten_a"),
+		"execution_rw": w.login(t, w.name("execution_rw", "ten_a")), // the world already holds these two
+		"record_read":  w.login(t, w.name("record_read", "ten_a")),
+	}
+	for group, pool := range logins {
 		_, err := pool.Exec(ctx(t), `SELECT provision_emitter_login($1, 'ten_a', 'core-edge')`, target)
 		wantCode(t, err, denied, "a "+group+" tenant login executing provision_emitter_login")
 	}
