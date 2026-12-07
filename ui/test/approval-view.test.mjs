@@ -20,3 +20,18 @@ test("A900: view money is validated before numeric lexical form is lost", () => 
   assert.ok(parseApprovalPacketViewText(raw));
   for (const token of ["2000000.0", "2e6", "2E6"]) assert.throws(() => parseApprovalPacketViewText(raw.replace('"amount_minor": 2000000', `"amount_minor": ${token}`)));
 });
+
+test("A919: backend-projected pack labels are displayed without their code keys", async () => {
+  const labels = JSON.parse(await readFile(new URL("../../packs/fintech/labels/packet_labels.json", import.meta.url), "utf8"));
+  const view = structuredClone(packet);
+  view.action.capability = { code: "fin.cap.lookup_transaction", label: labels.capability["fin.cap.lookup_transaction"] };
+  view.eligibility.reason = { code: "fin.reason.sla_breached", label: labels.reason["fin.reason.sla_breached"] };
+  view.safety.slot_status = { code: "RESERVED", label: labels.slot_status.RESERVED };
+  view.safety.connector_tier = { code: "B", label: labels.connector_tier.B };
+  view.safety.risk_signals = [{ code: "new_beneficiary", label: labels.risk_signal.new_beneficiary }];
+  view.safety.delegation = { actor_kind: { code: "HUMAN", label: labels.actor_kind.HUMAN } };
+  const html = render(JSON.stringify(view));
+  for (const part of [view.action.capability.label, view.eligibility.reason.label, view.safety.slot_status.label, view.safety.connector_tier.label, view.safety.risk_signals[0].label, view.safety.delegation.actor_kind.label]) assert.ok(html.includes(part));
+  for (const code of [view.action.capability.code, view.eligibility.reason.code, view.safety.slot_status.code, view.safety.risk_signals[0].code]) assert.ok(!html.includes(code));
+  assert.deepEqual(scanVisibleText(html.replace(/<[^>]*>/gu, " ")), []);
+});
