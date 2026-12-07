@@ -29,3 +29,10 @@
 
 - A939: a failed cross-account probe is `NO_PAYLOAD_BINDING` (this replaces the `NO_DEDUP_WINDOW` mapping above). #1182 (dfe54486) merged in: it lists that value and `NO_AUTHORITATIVE_ABSENCE`, so both are now schema-checked.
 - Not done: no probe of a different payload under a used key on the same account (A925's own case).
+
+# Session 2026-12-07 · BEN-38 · A996 and Codex's findings
+
+- A996: retention (the key honoured above the retry horizon) and the lag bound are measured by advancing the target's clock; unmeasured is missing. The record carries the measured window.
+- Codex: same-account other-payload probe; probe identifiers new per run; absence asked late in flight and after the dispatch lands; a version conflict that writes is unfenced; times are UTC. This replaces the "no same-account payload probe" note above.
+- `kit.Target` gained `advance_clock`, and `release_in_flight` now means the held dispatch lands: every adapter must implement both (IL's Fineract target included).
+- Open (Architect): finality, the other-writer list and the in-flight horizon still come from `describe`; A996 says a description is never trusted, and no probe here measures them.

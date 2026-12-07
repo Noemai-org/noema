@@ -33,6 +33,7 @@ DEFECTS = {
     # A996: a retention the kit did not measure is missing
     "keys_expire_early": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # declares a day, forgets after a second
     "keys_expire_at_horizon": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # lasts the horizon and not above it
+    "declares_short_keeps_long": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # a declaration can lower a result, never raise it
     # a different payload under a used key on the same account (A925, A939)
     "payload_unbound": ("NO_PAYLOAD_BINDING", "C"),
     "payload_acked_applied": ("NO_PAYLOAD_BINDING", "C"),
