@@ -1,6 +1,7 @@
 """ENV-26 (A913, A989): the stand-in payload and the Vellum seed come from one fixture. Everything here is SYNTHETIC."""
 import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,24 @@ class Seed(unittest.TestCase):
         self.assertEqual([{"transaction_ref": first["ref"], "reason": "NOT_POSTED"}], seed["not_representable"])
         self.assertEqual([{"source": "switch", "transaction_ref": first["ref"]}, {"source": "ledger", "transaction_ref": second["ref"]}], seed["needs_fault"])
         self.assertNotIn(first["ref"].split(":", 1)[1], seed["switch"])
+
+
+class Manifest(unittest.TestCase):
+    def test_a_case_whose_fixture_holds_a_never_posted_transaction_is_marked_not_on_fineract(self) -> None:
+        # A1018: a Fineract hold refuses a note and shows as a real hold, so such a case runs on the mock targets only.
+        with tempfile.TemporaryDirectory() as where:
+            suite = Path(where)
+            (suite / "cases").mkdir()
+            (suite / "fixtures").mkdir()
+            ledgers = {"BEN-SYN-0001": ["POSTED"], "BEN-SYN-0002": ["POSTED", "NOT_POSTED"]}
+            for case_id, states in ledgers.items():
+                fixture = {"transactions": [{"ref": f"fin.transaction:{case_id}-{n}", "ledger": state} for n, state in enumerate(states)]}
+                (suite / "fixtures" / f"{case_id}.json").write_text(json.dumps(fixture), encoding="utf-8")
+                (suite / "cases" / f"{case_id}.json").write_text(json.dumps({"case_id": case_id, "known_facts_fixture": f"fixtures/{case_id}.json"}), encoding="utf-8")
+            (suite / "manifest.json").write_text(json.dumps({"cases": [{"case_id": case_id} for case_id in ledgers]}), encoding="utf-8")
+            got = vellum.manifest(suite)
+        self.assertEqual(("SYNTHETIC", 2), (got["label"], got["suite_cases"]))
+        self.assertEqual([{"case_id": "BEN-SYN-0002", "mark": "not on Fineract", "reason": "NOT_POSTED", "transaction_refs": ["fin.transaction:BEN-SYN-0002-1"]}], got["not_on_fineract"])
 
 
 if __name__ == "__main__":
