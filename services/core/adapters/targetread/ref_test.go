@@ -6,7 +6,6 @@ import "testing"
 // is asked by the id alone, under its own subject kind.
 func TestTheCoresReferenceFormIsReadAndEchoed(t *testing.T) {
 	f, _, r := rail(t)
-	r.prefix = "x.tx:"
 	f.body = state(switchFacts("SETTLED", "true", "SYN-00"))
 	got, err := r.SwitchStatus(deadline(t), scope, "x.tx:TX3001")
 	if err != nil {

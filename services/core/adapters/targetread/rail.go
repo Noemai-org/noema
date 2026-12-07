@@ -38,6 +38,7 @@ type Owner interface {
 type Config struct {
 	Tenant      string
 	SubjectKind string // the deployment's subject kind for a transfer, from data (INV-14)
+	RefPrefix   string // the prefix of the core's transaction reference, "<kind>:", from data (INV-14)
 	Switch      Source
 	Destination Source
 	Owner       Owner
@@ -67,16 +68,17 @@ type service struct {
 var (
 	refRe  = regexp.MustCompile(`\A[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}\z`)
 	kindRe = regexp.MustCompile(`\A[a-z]+\.[a-z_]+\z`)
+	preRe  = regexp.MustCompile(`\A[a-z]+\.[a-z_]+:\z`)
 )
 
 const maxAnswer = 64 << 10
 
 // NewRail refuses a configuration that could read for anyone, from anywhere or without a label.
 func NewRail(cfg Config) (*Rail, error) {
-	if cfg.Tenant == "" || !kindRe.MatchString(cfg.SubjectKind) || cfg.Owner == nil {
-		return nil, errors.New("targetread: a tenant, a subject kind and an ownership check are required")
+	if cfg.Tenant == "" || !kindRe.MatchString(cfg.SubjectKind) || !preRe.MatchString(cfg.RefPrefix) || cfg.Owner == nil {
+		return nil, errors.New("targetread: a tenant, a subject kind, a reference prefix and an ownership check are required")
 	}
-	r := &Rail{tenant: cfg.Tenant, kind: cfg.SubjectKind, owner: cfg.Owner}
+	r := &Rail{tenant: cfg.Tenant, kind: cfg.SubjectKind, prefix: cfg.RefPrefix, owner: cfg.Owner}
 	for _, s := range []struct {
 		from Source
 		into *service
@@ -127,7 +129,8 @@ func (r *Rail) read(ctx context.Context, from service, scope adapters.Scope, ref
 	if scope.TenantID != r.tenant {
 		return answer{}, fail(adapters.ReadUnauthorized, "ADAPTER:TENANT", "")
 	}
-	if !refRe.MatchString(ref) {
+	id, prefixed := strings.CutPrefix(ref, r.prefix)
+	if !prefixed || !refRe.MatchString(id) {
 		return answer{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
 	}
 	owns, err := r.owner.Owns(ctx, scope, ref)
@@ -137,7 +140,7 @@ func (r *Rail) read(ctx context.Context, from service, scope adapters.Scope, ref
 	if !owns {
 		return answer{}, fail(adapters.ReadNotFound, "ADAPTER:NOT_IN_SCOPE", "")
 	}
-	target := from.BaseURL + "/v1/records/" + r.kind + ":" + ref + "?" + url.Values{"tenant_id": {r.tenant}}.Encode()
+	target := from.BaseURL + "/v1/records/" + r.kind + ":" + id + "?" + url.Values{"tenant_id": {r.tenant}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return answer{}, fail(adapters.ReadInvalid, "ADAPTER:INVALID_INPUT", "")
