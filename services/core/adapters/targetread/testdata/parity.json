@@ -330,7 +330,167 @@
   }
  },
  "target": {
-  "customer": {},
-  "accounts": []
+  "label": "SYNTHETIC",
+  "fixture_id": "fx_parity_0001",
+  "customer": {
+   "usr_synth001": {
+    "principal_id": "usr_synth001",
+    "display_name": "SYNTHETIC one",
+    "roles": [
+     "customer"
+    ],
+    "account_refs": [
+     "acc_usr_synth001"
+    ],
+    "beneficiaries": [
+     {
+      "beneficiary_id": "ben_0001",
+      "owner": "usr_synth001",
+      "name": "SYNTHETIC Beneficiary",
+      "aliases": [
+       "Ben"
+      ],
+      "account_last4": "1234"
+     }
+    ]
+   },
+   "usr_synth601": {
+    "principal_id": "usr_synth601",
+    "display_name": "SYNTHETIC two",
+    "roles": [
+     "customer"
+    ],
+    "account_refs": [
+     "acc_usr_synth601"
+    ],
+    "beneficiaries": []
+   }
+  },
+  "accounts": [
+   {
+    "account_ref": "acc_usr_synth001",
+    "principal_id": "usr_synth001",
+    "currency": "NGN",
+    "postings": [
+     {
+      "external_id": null,
+      "command": "deposit",
+      "amount_minor": 750050,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"opening\":true}",
+      "undo": false
+     },
+     {
+      "external_id": "TX1001",
+      "command": "withdrawal",
+      "amount_minor": 500050,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T07:10:00+01:00\",\"counterparty\":\"ben_0001\"}",
+      "undo": false
+     },
+     {
+      "external_id": "TX1002",
+      "command": "deposit",
+      "amount_minor": 7000,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T08:10:00+01:00\",\"counterparty\":\"\"}",
+      "undo": false
+     },
+     {
+      "external_id": "TX1003",
+      "command": "withdrawal",
+      "amount_minor": 250000,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T08:55:00+01:00\",\"counterparty\":\"ben_0001\",\"reversed_at\":\"2026-10-01T08:56:00+01:00\"}",
+      "undo": true
+     }
+    ]
+   },
+   {
+    "account_ref": "acc_usr_synth601",
+    "principal_id": "usr_synth601",
+    "currency": "NGN",
+    "postings": [
+     {
+      "external_id": null,
+      "command": "deposit",
+      "amount_minor": 100000,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"opening\":true}",
+      "undo": false
+     },
+     {
+      "external_id": "TX2001",
+      "command": "withdrawal",
+      "amount_minor": 100000,
+      "date": "2026-10-01",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T09:10:00+01:00\",\"counterparty\":\"\"}",
+      "undo": false
+     }
+    ]
+   }
+  ],
+  "switch": {
+   "TX1001": {
+    "status": "SETTLED",
+    "final": true,
+    "switch_ref": "sw_TX1001",
+    "raw_code": "SYN-00",
+    "raw_code_label": "SYNTHETIC",
+    "destination_ack": true,
+    "received_at": "2026-10-01T07:10:00+01:00"
+   },
+   "TX1002": {
+    "status": "SETTLED",
+    "final": true,
+    "switch_ref": "sw_TX1002",
+    "raw_code": "SYN-00",
+    "raw_code_label": "SYNTHETIC",
+    "destination_ack": true,
+    "received_at": "2026-10-01T08:10:00+01:00"
+   },
+   "TX1003": {
+    "status": "SETTLED",
+    "final": true,
+    "switch_ref": "sw_TX1003",
+    "raw_code": "SYN-00",
+    "raw_code_label": "SYNTHETIC",
+    "destination_ack": true,
+    "received_at": "2026-10-01T08:55:00+01:00"
+   },
+   "TX2001": {
+    "status": "SETTLED",
+    "final": true,
+    "switch_ref": "sw_TX2001",
+    "raw_code": "SYN-00",
+    "raw_code_label": "SYNTHETIC",
+    "destination_ack": true,
+    "received_at": "2026-10-01T09:10:00+01:00"
+   }
+  },
+  "destination": {
+   "TX1001": {
+    "credit_state": "CREDITED",
+    "settlement_state": "SETTLED",
+    "effective_at": "2026-10-01T07:10:00+01:00"
+   },
+   "TX1002": {
+    "credit_state": "CREDITED",
+    "settlement_state": "SETTLED",
+    "effective_at": "2026-10-01T08:10:00+01:00"
+   },
+   "TX1003": {
+    "credit_state": "CREDITED",
+    "settlement_state": "REVERSED",
+    "effective_at": "2026-10-01T08:55:00+01:00"
+   },
+   "TX2001": {
+    "credit_state": "CREDITED",
+    "settlement_state": "SETTLED",
+    "effective_at": "2026-10-01T09:10:00+01:00"
+   }
+  },
+  "needs_fault": [],
+  "not_representable": []
  }
 }

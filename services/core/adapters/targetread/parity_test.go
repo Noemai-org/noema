@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,28 @@ type parityDoc struct {
 	} `json:"target"`
 }
 
+// served is what synthetic/standin sends for a loaded candidate list: a counterparty that is null re-encodes as "", newest first, then by reference.
+func served(raw json.RawMessage) []map[string]any {
+	items := []map[string]any{}
+	_ = json.Unmarshal(raw, &items)
+	for _, item := range items {
+		if item["counterparty"] == nil {
+			item["counterparty"] = ""
+		}
+	}
+	at := func(i int) time.Time {
+		when, _ := time.Parse(time.RFC3339, items[i]["occurred_at"].(string))
+		return when
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		if !at(i).Equal(at(j)) {
+			return at(i).After(at(j))
+		}
+		return items[i]["transaction_ref"].(string) < items[j]["transaction_ref"].(string)
+	})
+	return items
+}
+
 func standinServer(t *testing.T, doc parityDoc) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,13 +74,14 @@ func standinServer(t *testing.T, doc parityDoc) *httptest.Server {
 		who, _ := base64.RawURLEncoding.DecodeString(parts[1])
 		out := map[string]any{"data_source": "stand-in", "synthetic": true, "tenant_id": "ten_aa"}
 		if r.URL.Path == "/standin/v1/transactions" {
-			out["items"], out["complete"] = doc.Standin.Candidates[string(who)], true
+			out["items"], out["complete"] = served(doc.Standin.Candidates[string(who)]), true
 		} else {
 			ref, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/standin/v1/transactions/"), "/")
 			for k, v := range doc.Standin.Ledger[ref] {
 				out[k] = v
 			}
 		}
+		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(out)
 	}))
 	t.Cleanup(srv.Close)

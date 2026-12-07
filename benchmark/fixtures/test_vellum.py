@@ -3,6 +3,7 @@ import copy
 import json
 import unittest
 from pathlib import Path
+from typing import Any
 
 from benchmark.fixtures import standin, vellum
 
@@ -10,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = ROOT / "services" / "core" / "adapters" / "targetread" / "testdata" / "parity.json"
 
 
-def golden() -> dict:
-    return json.loads(GOLDEN.read_text(encoding="utf-8"))
+def golden() -> dict[str, Any]:
+    doc: dict[str, Any] = json.loads(GOLDEN.read_text(encoding="utf-8"))
+    return doc
 
 
 class Seed(unittest.TestCase):
