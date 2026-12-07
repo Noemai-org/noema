@@ -30,7 +30,8 @@ class Summary(unittest.TestCase):
         self.assertNotIn("60000", got.stdout + got.stderr)
 
     def test_a_report_with_no_test_or_none_at_all_is_no_result(self) -> None:
-        for report in (None, "not json", {"suites": [], "errors": [{"message": "Cannot find module /home/runner/1234567"}]}, {"suites": []}, []):
+        none_of_these: tuple[object, ...] = (None, "not json", {"suites": [], "errors": [{"message": "Cannot find module /home/runner/1234567"}]}, {"suites": []}, [])
+        for report in none_of_these:
             got = summary(report)
             self.assertEqual(1, got.returncode, repr(report))
             self.assertIn("NO RESULT", got.stdout, repr(report))

@@ -216,8 +216,17 @@ jobs:
           mkdir -p benchmark/out/joblog
           make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" >> benchmark/out/joblog/journeys.log 2>&1 || { echo "journeys=2" >> "$GITHUB_OUTPUT"; exit 0; }
           cd ui
-          npm ci >> ../benchmark/out/joblog/journeys.log 2>&1 && npm run build >> ../benchmark/out/joblog/journeys.log 2>&1 && npx playwright test -c playwright.journeys.config.mjs --reporter=line >> ../benchmark/out/joblog/journeys.log 2>&1
-          echo "journeys=$?" >> "$GITHUB_OUTPUT"
+          # Install, build and browser output can carry whatever a tool or a page prints, so it stays in the runner's temp directory: never uploaded, never printed. Only the summary is.
+          raw="$RUNNER_TEMP/journeys-raw"
+          mkdir -p "$raw"
+          stage=install
+          npm ci > "$raw/npm.log" 2>&1 \
+            && stage=build && npm run build > "$raw/build.log" 2>&1 \
+            && stage=browser && PLAYWRIGHT_JSON_OUTPUT_NAME="$raw/report.json" npx playwright test -c playwright.journeys.config.mjs --reporter=json > "$raw/browser.log" 2>&1
+          code=$?
+          echo "journeys: last stage $stage, exit $code" >> ../benchmark/out/joblog/journeys.log
+          python3 -I ../benchmark/runner/journeys_summary.py "$raw/report.json" >> ../benchmark/out/joblog/journeys.log 2>&1 || [ "$code" -ne 0 ] || code=1
+          echo "journeys=$code" >> "$GITHUB_OUTPUT"
           exit 0
       # Evidence for the Security Reviewer's criteria 6 and 9 (noema#436): the FaultPlan of every case with its seed and producer, and one negative probe of each kind per case.
       # Each exits 0 (met), 1 (not met), 2 (bad input) or 3 (NOT RUN); anything but 0 fails the job.
