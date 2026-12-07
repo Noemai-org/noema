@@ -1,11 +1,54 @@
-# record/payloadguard
+# services/core/record/payloadguard
 
-The write-side guard of the Record (A184, A193, A194, A201) and the one definition of a run of digits.
+Date: 2026-12-06 · Status: built and tested; called on every Record append and by the display and explanation paths
 
-- **What it does.** `Check` refuses a payload whose strings hold a run of more than `Limit` (4) digits, with typed exemptions (A193). `Mask` keeps only the last `Limit` digits of every run of a string; `record/reconstruct` serves its facts through it and keeps no regexp of its own (A194).
-- **One definition, one set (A231, interim).** `separators` is the one set that joins digits: every kind of space (`\p{Z}`, the vertical tab, the four ASCII information separators U+001C to U+001F added by A308, the next-line character), every dash (`\p{Pd}`) and the minus sign, every bracket (`\p{Ps}`, `\p{Pe}`), the dot, slash, colon and underscore with their full-width forms and the middle dots, every format character and every combining mark. A comma is not in it (an amount like `20,000,000` is not one run). The guard refuses by `digitRun` and the display mask masks by the same `digitRun`: there is no second mode, so a number split by an underscore, a colon or a bracket is refused at append and masked on display. **The one exemption, narrowed (A231 as written, then Codex's P1 and the Security Reviewer on noema#600):** the transport class a receipt carries, **at its two exact top-level payload paths and for a finite vocabulary only**: `/transport_result` is one of the adapter's transport classes (`VERSION_CONFLICT_409_412` is the one with digits), and `/raw_status` is such a class, then at most two colon-separated raw-code parts (one to three digits, or an UPPER_SNAKE word with no digit), at most 9 digits in all. The same string at any other path, or a nested `raw_status`, is refused, so no identifier can travel as a "code". `TransportClasses()` is the guard's copy of the controller's `TransportClass` constants; a test reads the controller source and fails when they differ. `Mask` has no path, so it has no exemption: a class with digits is shown partly masked in a served fact. **Deviation from A231 as written (a whole-string UPPER_SNAKE shape anywhere), in the safer direction: for the Architect to confirm.**
-- **Money (A279, A270, interim) and the shared vectors (A259, interim).** A string is exempt from the digit-run refusal when the WHOLE string is an amount: `^[A-Z]{3} [0-9]{1,3}(,[0-9]{3})*(\.[0-9]{2})?$` (ASCII only, the end of the string and not before a final newline) with at most nine digits before the point (`isMoney`, in `exempt`, **only at a customer-visible text path** since A331, relayed, interim: see below). Ungrouped digits, ten or more integer digits, another prefix and any other number of decimals stay refused. `MaskText`, the mask of customer-visible text, has the money exemption (A308, interim): a stored `NGN 12,345.00` is served as it is, not `NGN 12,*45.00`; `Mask` has none (A331): every other field is masked like any run. `record/reconstruct` serves a claim's `text` fact through `MaskText` and every other fact, references included, through `Mask`. `explanation/factsource` still reads the amount fact (`payment.amount`, a structured value) through `MaskText`, so an explanation fact for an amount such as `NGN 1,234.50` stays shown (noema#586): that is not A331 as relayed and is open for the Architect (status/CON-digit-tightenings.md). This class is the source of truth for the digit run; `contracts/fixtures/digit_run_vectors.json` is the one fixture that ties it to the model service's redactor (`services/model/noema_model/platform/redaction`) and the UI scan (`ui/src/privacy.ts`). `vectors_test.go` loads it and asserts the verdict of every named vector. The regular expression is repeated in each language; the file is the tie.
-- **The limit** equals the one number of `masking-limits.v1` (`TestTheGuardsLimitIsTheMaskingLimitOfThePack`).
-- **REQs.** REQ-AUD-003, REQ-SEC-003; A154, A184, A193, A194, A201.
-- **Customer-visible text paths (A331, relayed, interim: "money in customer-visible text only").** `customerVisibleTextPaths` lists them: the text members of `customer-answer.v1` (`/found/*`, `/not_known/*/what`, `/not_known/*/why`, `/done/summary`, `/advice/do/*`, `/advice/do_not/*`, `/next/what`, `/next/when`) and of the cards of `overlay-card.v1` (`/question`, `/options/*/label`, `/action`, `/target`, `/evidence_summary`), and the Record's explanation claim text (`/claims/*/text`); `*` is one array index. Not on it: `case_ref_masked`, `option_id`, `policy_version`, `/resolved_target`, a fact value, a reference, a note. The same list is in the vector file (`path_rule`); `path_test.go` fails when the guard's list, the file's and the text members of the two contracts (read from the schema files) disagree. The paths the ruling's examples named (`/answer/text`, `/parts/*/text`) are not members of any contract and are refused. The overlay cards are not checked by the guard on any path today; their paths are listed because they are customer-visible text.
-- **Tests.** `go test ./record/payloadguard/ ./record/reconstruct/`. `path_test.go` (A331: the path vectors, the money vectors' path class, the list against the file and the contracts, `Mask` against `MaskText`). `vectors_test.go` reads `contracts/fixtures/digit_run_vectors.json` (three tests: the file is well formed, `Check` gives every vector's verdict, `MaskText` agrees on every vector, the money vectors included, A308; `Mask` agrees on all but the money vectors, which it masks, A331).
+## What this is for
+
+No Record payload string may hold a run of more than four digits (so an account number never reaches the log). `Check` refuses such a payload before anything is signed or written. `Mask` and `MaskText` keep only the last four digits of a run when a fact is shown, and are the one definition of "a run of digits" used by the reconstruction, the explanation fact source and the answer builder.
+
+## Tasks and requirements
+
+- REC-10 – Record append guard (digit run longer than 4 refused) – Backlog, blocked=true per tasks.csv; the code is present and called (see section 10)
+- REC-01 – Record append (calls the guard) – Done
+- Rulings cited in code: A154, A184, A193, A194, A201, A231, A259, A279, A308, A331 (rulings, not task IDs). DEBT-30 is a debt entry.
+- PERD REQs: REQ-AUD-003, REQ-SEC-003, REQ-UI-001. SoT: AGENT-13.
+
+## What is done
+
+- `Check` enforces `Limit` (4), with exemptions: typed IDs by shape, RFC 3339 timestamps, and the receipt's transport class at exactly two top-level paths (`/transport_result`, `/raw_status`, a finite vocabulary kept in step with the execution controller by a test).
+- Money exemption: a whole string `AAA 1,234.50` (three capitals, up to nine integer digits) is exempt only at the customer-visible text paths listed in `customerVisibleTextPaths` (A331). `MaskText` has the money exemption; `Mask` does not.
+- One separator set joins digits (spaces, dashes, brackets, dots, slashes, colons, underscores, format characters, combining marks; not the comma), so a split number is refused at append and masked on display by the same rule.
+- `contracts/fixtures/digit_run_vectors.json` ties the Go guard to the model service redactor and the UI scan; `vectors_test.go` and `path_test.go` assert it. A test pins `Limit` to the `masking-limits.v1` pack value.
+
+## What is not done
+
+- `explanation/factsource` still reads the amount fact through `MaskText`; the old README marks that as open for the Architect (`status/CON-digit-tightenings.md`).
+- The database does not enforce the guard (it is application-side only; `guard.go` says so).
+- The old README flags the exemption narrowing as a "deviation for the Architect to confirm"; no confirmation is recorded in the files read.
+
+## Blockers and constraints
+
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1. The limit is a safety value: do not change it (AGENT-16).
+- The Go, Python and TypeScript copies of the rule must agree through the shared vector file.
+
+## What it needs
+
+An Architect confirmation of the open exemption points; a decision on whether the database should enforce the guard too.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/chain` | calls `Check` on append | [../chain](../chain/README.md) |
+| `record/reconstruct` | serves facts through `Mask` and `MaskText` | [../reconstruct](../reconstruct/README.md) |
+| `explanation/factsource`, `explanation/answer` | use the masks | [../../explanation](../../explanation/README.md) |
+| Digit-run vectors | shared fixture | [../../../../contracts/fixtures/digit_run_vectors.json](../../../../contracts/fixtures/digit_run_vectors.json) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./record/payloadguard/ ./record/reconstruct/`.
+
+## Sources and gaps
+
+Read: old README, `guard.go` header, `status/REC-01-append-guard.md`, tasks.csv. tasks.csv says REC-10 is Backlog but the guard is in the code and called from `chain.go`: the plan record lags the code. Not recorded: the PR that merged it.

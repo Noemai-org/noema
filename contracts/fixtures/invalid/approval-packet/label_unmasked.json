@@ -17,6 +17,7 @@
     "derivation": [
       {
         "label": "From 0123456789",
+        "op": "add",
         "part": {
           "amount_minor": 2500000,
           "currency": "NGN"
@@ -25,6 +26,7 @@
       },
       {
         "label": "Amount the customer was charged",
+        "op": "subtract",
         "part": {
           "amount_minor": 500000,
           "currency": "NGN"

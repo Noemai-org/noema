@@ -1,9 +1,50 @@
-# record/admission
+# services/core/record/admission
 
-**What it does.** The Record-backed read behind the orchestrator's `Admissions` port (STM-01; A161, A169). `Reader.Lookup(ctx, tenantID, eventID)` finds one event in the tenant's chain through the tenant's own `record_read` pool (the database binds the tenant, DEBT-04), reads in one read-only REPEATABLE READ transaction, verifies the chain (`chain.VerifyRows`) before it trusts a row, and returns `Found`: the event type, the tenant, the principal (the actor after its kind), the correlation and the payload's `request_id`. It decides nothing: the orchestrator compares those facts with the session and the turn. Another tenant's event, and an ID that does not exist, are both `ErrNotFound`.
+Date: 2026-12-06 · Status: built and tested; used by `cmd/core` to answer "was this event really appended for this tenant?"
 
-**REQs.** REQ-AUD-001, REQ-SEC-004, REQ-STM-001. SoT: INV-12, INV-30.
+## What this is for
 
-**Not here.** The adapter from `Found` to `orchestrator.Admission` (it lands with the PR that follows noema#465, which defines that type); a keyed read (the chain is read whole per lookup, the same debt as the input gateway's index: a keyed Record read function is a migration, owner C2/EL).
+The orchestrator needs to confirm that a Record event it is told about exists in the tenant's chain and to learn a few facts about it. `Reader.Lookup(ctx, tenantID, eventID)` finds one event through the tenant's own `record_read` login, verifies the chain first, and returns `Found`: event type, tenant, principal, correlation and the payload's `request_id`. It decides nothing; the orchestrator compares those facts with the session and turn.
 
-**Tests.** `go test ./record/admission/` from `services/core/`. The tests that append signed Record events need the signing extension (the CI database has it).
+## Tasks and requirements
+
+- STM-01 – Investigation projection (A161, A169 are the rulings that name this reader) – Done (tasks.csv)
+- PERD REQs in code: REQ-AUD-001. SoT: INV-12 (identity comes only from the session), INV-30. DEBT-04 (database binds the tenant) is a debt entry.
+- REQ-SEC-004 and REQ-STM-001 are cited in the old README; the code cites only REQ-AUD-001.
+
+## What is done
+
+- `admission.go`: one read-only REPEATABLE READ transaction, `chain.VerifyRows` before any row is trusted, `ErrNotFound` for both an absent ID and another tenant's event.
+- `cmd/core` builds `orchestrator/portadapters/admissions.Port{Reader: &admission.Reader{DBs: records}}` (`cmd/core/compose.go`, `recorder.go`), so the adapter the old README called "not here" exists.
+- Tests in `admission_test.go` (signed events need the signing extension, which the CI database has).
+
+## What is not done
+
+- A keyed read: the whole chain is read on every lookup, the same debt as the input gateway's index. The old README says a keyed read function is a migration (owner C2/EL); no such migration is recorded.
+
+## Blockers and constraints
+
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1. INV-12, INV-30.
+- Imports limited to `platform/*`, `internal/contracts` and `record/chain`.
+
+## What it needs
+
+A per-tenant `record_read` pool (set by `NOEMA_RECORD_READ_DSN_DIR`, see `cmd/core/recordpools.go`).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/chain` | `ReadChain`, `VerifyRows` | [../chain](../chain/README.md) |
+| `record/reconstruct` | supplies the `TenantDBs` type | [../reconstruct](../reconstruct/README.md) |
+| Orchestrator admissions adapter | caller | [../../orchestrator/portadapters/admissions](../../orchestrator/portadapters/admissions/) |
+| `cmd/core` | composition root | [../../cmd/core](../../cmd/core/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./record/admission/`. Needs PostgreSQL.
+
+## Sources and gaps
+
+Read: old README, `admission.go`, `cmd/core/compose.go`, tasks.csv. Not recorded: whether the keyed-read migration is planned.

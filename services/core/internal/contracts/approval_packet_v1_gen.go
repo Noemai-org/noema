@@ -245,12 +245,13 @@ func (t ApprovalPacketV1Value) MarshalJSON() ([]byte, error) {
 
 // ApprovalPacketV1ValueDerivationItem is generated from approval-packet.v1.json#/properties/value/properties/derivation/items.
 type ApprovalPacketV1ValueDerivationItem struct {
-	Label       string              `json:"label"`
-	Part        MoneyV1Money        `json:"part"`
-	EvidenceRef *CommonV1SnapshotId `json:"evidence_ref,omitempty"`
+	Label       string                                `json:"label"`
+	Op          ApprovalPacketV1ValueDerivationItemOp `json:"op"`
+	Part        MoneyV1Money                          `json:"part"`
+	EvidenceRef *CommonV1SnapshotId                   `json:"evidence_ref,omitempty"`
 }
 
-var ApprovalPacketV1ValueDerivationItemShape = objectShape{name: "ApprovalPacketV1ValueDerivationItem", props: map[string]bool{"label": true, "part": true, "evidence_ref": true}, required: []string{"label", "part"}, nonNull: map[string]bool{"label": true, "part": true, "evidence_ref": true}, closed: true}
+var ApprovalPacketV1ValueDerivationItemShape = objectShape{name: "ApprovalPacketV1ValueDerivationItem", props: map[string]bool{"label": true, "op": true, "part": true, "evidence_ref": true}, required: []string{"label", "op", "part"}, nonNull: map[string]bool{"label": true, "op": true, "part": true, "evidence_ref": true}, closed: true}
 
 func (t *ApprovalPacketV1ValueDerivationItem) UnmarshalJSON(b []byte) error {
 	raw, err := ApprovalPacketV1ValueDerivationItemShape.check(b)
@@ -265,6 +266,28 @@ func (t *ApprovalPacketV1ValueDerivationItem) UnmarshalJSON(b []byte) error {
 	_ = raw
 	*t = ApprovalPacketV1ValueDerivationItem(a)
 	return nil
+}
+
+// ApprovalPacketV1ValueDerivationItemOp is generated from approval-packet.v1.json#/properties/value/properties/derivation/items/properties/op.
+// The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`.
+type ApprovalPacketV1ValueDerivationItemOp string
+
+const (
+	ApprovalPacketV1ValueDerivationItemOpAdd      ApprovalPacketV1ValueDerivationItemOp = "add"
+	ApprovalPacketV1ValueDerivationItemOpSubtract ApprovalPacketV1ValueDerivationItemOp = "subtract"
+)
+
+func (e *ApprovalPacketV1ValueDerivationItemOp) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ApprovalPacketV1ValueDerivationItemOp: %w", err)
+	}
+	switch v := ApprovalPacketV1ValueDerivationItemOp(s); v {
+	case ApprovalPacketV1ValueDerivationItemOpAdd, ApprovalPacketV1ValueDerivationItemOpSubtract:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ApprovalPacketV1ValueDerivationItemOp: %q is not one of its values", s)
 }
 
 // ApprovalPacketV1 is generated from approval-packet.v1.json.

@@ -1,0 +1,18 @@
+{
+  "unknown_field.json": "additionalProperties",
+  "policy_version_shown.json": "additionalProperties",
+  "binding_hash_shown.json": "additionalProperties",
+  "missing_packet_hash.json": "required",
+  "code_without_label.json": "required",
+  "label_empty.json": "minLength",
+  "label_unmasked.json": "pattern",
+  "target_unmasked.json": "pattern",
+  "connector_tier_unknown.json": "enum",
+  "actor_kind_unknown.json": "enum",
+  "derivation_empty.json": "minItems",
+  "total_not_integer.json": "type",
+  "expires_at_without_zone.json": "pattern",
+  "missing_next_step.json": "required",
+  "derivation_op_missing.json": "required",
+  "derivation_op_unknown.json": "enum"
+}

@@ -1,0 +1,95 @@
+package anchor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
+
+// Version names one stored object version.
+type Version struct{ Key, VersionID string }
+
+// Reader is the read-only verifier's view of the store.
+type Reader interface {
+	List(ctx context.Context, prefix string) ([]Version, error)
+	Get(ctx context.Context, key, versionID string) ([]byte, error)
+}
+
+// FindingKind is the kind of anchor finding.
+type FindingKind string
+
+// The findings. Each is a security event and stops release evidence (REQ-AUD-007).
+const (
+	FindingMismatch  FindingKind = "ANCHOR_MISMATCH"
+	FindingTruncated FindingKind = "ANCHOR_TRUNCATED"
+	FindingMalformed FindingKind = "ANCHOR_MALFORMED"
+)
+
+// Finding is one anchor the live chain does not match.
+type Finding struct {
+	Kind      FindingKind
+	TenantID  string
+	Seq       int64
+	Key       string
+	VersionID string
+}
+
+// Result is what the check found. Anchors counts every stored version that was read, including those that produced a finding.
+type Result struct {
+	Anchors  int
+	Findings []Finding
+}
+
+// Checker compares the live chain with every anchor of a tenant.
+type Checker struct{ Reader Reader }
+
+// Check compares rows (the tenant's whole chain, already verified from genesis) with every stored anchor version. A grown chain still matches an older
+// anchor. An unreadable store is an error, never a pass; a tenant with no anchor returns Anchors 0 and the caller decides what that means.
+func (c Checker) Check(ctx context.Context, tenantID string, rows []chain.Row) (Result, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		return Result{}, errors.New(errPrefix + "the context needs a deadline")
+	}
+	if c.Reader == nil {
+		return Result{}, errors.New(errPrefix + "the checker needs a reader")
+	}
+	if !chain.ValidTenantID(tenantID) {
+		return Result{}, errors.New(errPrefix + "the tenant ID is not valid")
+	}
+	versions, err := c.Reader.List(ctx, TenantPrefix(tenantID))
+	if err != nil {
+		return Result{}, fmt.Errorf("%slist the anchors: %w", errPrefix, err)
+	}
+	sort.SliceStable(versions, func(i, j int) bool { return versions[i].Key < versions[j].Key })
+	byHash := map[int64]string{}
+	for _, r := range rows {
+		byHash[r.Seq] = r.Hash
+	}
+	var res Result
+	for _, v := range versions {
+		body, err := c.Reader.Get(ctx, v.Key, v.VersionID)
+		if err != nil {
+			return Result{}, fmt.Errorf("%sread an anchor: %w", errPrefix, err)
+		}
+		res.Anchors++
+		finding := func(kind FindingKind, seq int64) {
+			res.Findings = append(res.Findings, Finding{Kind: kind, TenantID: tenantID, Seq: seq, Key: v.Key, VersionID: v.VersionID})
+		}
+		doc, err := ParseDocument(body)
+		if err != nil || doc.Key() != v.Key || !strings.HasPrefix(v.Key, TenantPrefix(tenantID)) {
+			finding(FindingMalformed, 0)
+			continue
+		}
+		have, ok := byHash[doc.Seq]
+		switch {
+		case !ok:
+			finding(FindingTruncated, doc.Seq)
+		case have != doc.HeadHash:
+			finding(FindingMismatch, doc.Seq)
+		}
+	}
+	return res, nil
+}

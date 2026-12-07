@@ -168,51 +168,38 @@ func ramp(distance, tolerance *big.Int) int64 {
 	return left.Quo(left, tolerance).Int64()
 }
 
-// AmountFeatureBP is 0 when the customer named no amount or another currency; otherwise it ramps from UnitBP at the exact amount down to 0 at the tolerance.
+// AmountFeatureBP is 0 when the customer named no amount or another currency; otherwise it ramps from UnitBP at the exact amount down to 0 at the tolerance. It is the quantity comparator with
+// the pack's tolerance.
 func (c Config) AmountFeatureBP(t Target, cand Candidate) int64 {
-	if !t.HasAmount || t.Currency == "" || t.Currency != cand.Currency {
-		return 0
+	var wanted *Quantity
+	if t.HasAmount {
+		wanted = &Quantity{Minor: t.AmountMinor, Currency: t.Currency}
 	}
-	wanted := big.NewInt(t.AmountMinor)
-	distance := new(big.Int).Sub(big.NewInt(cand.AmountMinor), wanted)
-	distance.Abs(distance)
-	// distance / (tol/UnitBP x wanted), scaled by UnitBP on both sides: no division is made before the last.
-	scaledDistance := new(big.Int).Mul(distance, big.NewInt(UnitBP))
-	scaledTolerance := new(big.Int).Mul(big.NewInt(c.AmountToleranceBP), wanted)
-	return ramp(scaledDistance, scaledTolerance)
+	return QuantityTolerance(wanted, Quantity{Minor: cand.AmountMinor, Currency: cand.Currency}, c.AmountToleranceBP)
 }
 
-// TemporalFeatureBP is UnitBP inside the customer's window (both ends included), ramping to 0 at the tolerance outside it, in whole microseconds; 0 when the customer named no window.
+// TemporalFeatureBP is UnitBP inside the customer's window (both ends included), ramping to 0 at the tolerance outside it, in whole microseconds; 0 when the customer named no window. It is the
+// time-window comparator with the pack's tolerance.
 func (c Config) TemporalFeatureBP(t Target, cand Candidate) int64 {
-	if !t.HasWindow {
-		return 0
+	var w *Window
+	if t.HasWindow {
+		w = &Window{From: t.From, To: t.To}
 	}
-	if !cand.OccurredAt.Before(t.From) && !cand.OccurredAt.After(t.To) {
-		return UnitBP
-	}
-	gap := t.From.Sub(cand.OccurredAt)
-	if cand.OccurredAt.After(t.To) {
-		gap = cand.OccurredAt.Sub(t.To)
-	}
-	micros := big.NewInt(int64(gap / time.Microsecond))
-	tolerance := new(big.Int).Mul(big.NewInt(c.TimeToleranceSeconds), big.NewInt(int64(time.Second/time.Microsecond)))
-	return ramp(micros, tolerance)
+	return TimeWindow(w, cand.OccurredAt, c.TimeToleranceSeconds)
 }
 
-// RelationshipFeatureBP is UnitBP for a candidate that matches a saved beneficiary alias, and 0 for anything else (including an unknown).
+// RelationshipFeatureBP is UnitBP for a candidate that matches a saved beneficiary alias, and 0 for anything else (including an unknown). It is the boolean comparator with nothing wanted.
 func RelationshipFeatureBP(cand Candidate) int64 {
-	if cand.AliasMatch {
-		return UnitBP
-	}
-	return 0
+	return BooleanMatch(nil, &cand.AliasMatch)
 }
 
-// TypeDirectionFeatureBP is UnitBP when the customer said a direction and the candidate has it.
+// TypeDirectionFeatureBP is UnitBP when the customer said a direction and the candidate has it. It is the enum comparator.
 func TypeDirectionFeatureBP(t Target, cand Candidate) int64 {
-	if t.ExpectedDirection != "" && t.ExpectedDirection == cand.Direction {
-		return UnitBP
+	var wanted *string
+	if t.ExpectedDirection != "" {
+		wanted = &t.ExpectedDirection
 	}
-	return 0
+	return EnumEquality(wanted, &cand.Direction)
 }
 
 // Rank scores every candidate and applies the auto-resolve rule: exactly one candidate with the top score; top minus second at or above MarginBP (the second is 0 for a single
