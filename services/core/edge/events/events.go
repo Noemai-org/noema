@@ -262,6 +262,12 @@ func (h *Handler) payload(e Event) (name string, raw []byte, err error) {
 		c.Event, c.SchemaVersion = "clarification", SchemaVersion
 		name, v, back = "clarification", &c, new(contracts.SseEventV1Clarification)
 	}
+	if e.ClarificationView != nil {
+		set++
+		c := *e.ClarificationView // a copy: the Feed keeps its payload, which the route never writes to
+		c.Event, c.SchemaVersion = "clarification", SchemaVersion
+		name, v, back = "clarification", &c, new(contracts.SseEventV2ClarificationView)
+	}
 	if e.Confirmation != nil {
 		set++
 		c := *e.Confirmation // a copy: the Feed keeps its payload, which the route never writes to
