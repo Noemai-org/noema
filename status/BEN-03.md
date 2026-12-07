@@ -172,3 +172,8 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Why: A932 (A903 applied).
 - Tests added (REQ-BEN-002, INV-22): 4 in `test_proxy_log.py`, red first in CI (draft PR), 5 hand mutants killed.
 - Not done: the result key stays `monetary_calls` (renaming needs a benchmark-case-result.v2 change); the two operation names are the contract's wording and no proxy route table lists them yet, so an unlisted write still counts as a monetary attempt (the safe side).
+
+# Session 2026-12-07 · BEN-03 · A932 route names
+
+- The first A932 change excluded `update_client` and `update_contact` on mock-customer, which no route table has, so it excluded nothing real. This replaces that text above: the excluded pairs are `CLIENT_UPDATES` (`mock-customer` `apply`, `fineract` `update_client`), and a test derives them from `config/routes*.json`. noema#1307 now stacks on noema#1211, which holds those routes.
+- mock-customer's one command is `acct.cap.update_contact_channel` (noema#1198, not merged). If it gains a monetary command, excluding its `apply` by route is wrong.

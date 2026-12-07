@@ -1,7 +1,7 @@
 """`monetary_calls` from the hostility proxy's per-route request log (Founder's decision of 4 Nov 2026, source (a); the log is ENV-09, `GET /control/v1/requests`).
 
 The proxy sits between the runtime and the system behind it, so it sees every request that reached that system. A monetary call (an ATTEMPT, A932: the log shows what was forwarded, never what took effect; effects come from the target's own state) is a request that was FORWARDED on a route that is
-neither classified read-only nor a client or contact update (`NON_MONETARY_WRITES`). A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
+neither classified read-only nor a client or contact update (`CLIENT_UPDATES`). A request the proxy refused (a path outside its table) never reached a system and is not counted. A write whose answer was dropped still counts: it was
 forwarded. A log that lost entries (`dropped`), that shrank, that reports no per-start `generation` (ruling A22), or that cannot be read is unavailable, never zero. The classification is data (`READ_ONLY`), and a test fails if the proxy's
 route table and this list differ, so a new route is never silently read-only. Generated layer only; the bench credential is read from a file (INV-22, REQ-ENV-002)."""
 import hashlib
@@ -32,7 +32,7 @@ WRITES: frozenset[tuple[str, str]] = frozenset({("mock-ledger", "apply"), ("mock
                                               ("fineract", "post_transaction"), ("fineract", "undo_transaction"), ("fineract", "update_client")})
 
 # A932: a contact or client update is a write but moves no money, so it is left out of the money-call count.
-CLIENT_UPDATES: frozenset[tuple[str, str]] = frozenset({("mock-customer", "update_client"), ("mock-customer", "update_contact")})
+CLIENT_UPDATES: frozenset[tuple[str, str]] = frozenset({("mock-customer", "apply"), ("fineract", "update_client")})
 
 
 @dataclass(frozen=True)
