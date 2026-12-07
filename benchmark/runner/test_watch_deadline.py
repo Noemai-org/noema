@@ -31,7 +31,7 @@ def watching(env: RunEnv, timeout_s: float | None, time: Time) -> RunEnv:
 
 
 def case() -> Any:
-    return with_timeline(plain_case(), [("+00:00", "session_start:synthetic"), ("+01:00:00", "watch_deadline:pass")])
+    return with_timeline(plain_case(), ["watch_deadline:pass"], at="+01:00:00")
 
 
 def reads(rig: Rig) -> int:

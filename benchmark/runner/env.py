@@ -146,6 +146,8 @@ class RunEnv:
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
+    watch_timeout_s: float | None = None  # how long to wait for the core's watch to close (A1001); none: a watch_deadline event makes the case an ERROR. No default is assumed
+    watch_poll_s: float = 5.0  # between two reads of the Record while waiting; each read is a RECORD_ACCESSED, so not the settle poll
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
     settle_timeout_s: float = 30.0
