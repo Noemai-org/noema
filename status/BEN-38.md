@@ -36,3 +36,9 @@
 - Codex: same-account other-payload probe; probe identifiers new per run; absence asked late in flight and after the dispatch lands; a version conflict that writes is unfenced; times are UTC. This replaces the "no same-account payload probe" note above.
 - `kit.Target` gained `advance_clock`, and `release_in_flight` now means the held dispatch lands: every adapter must implement both (IL's Fineract target included).
 - Open (Architect): finality, the other-writer list and the in-flight horizon still come from `describe`; A996 says a description is never trusted, and no probe here measures them.
+
+# Session 2026-12-07 · BEN-38 · A1016
+
+- A property counts only if measured. Finality, the other-writer list and the in-flight horizon are unmeasured: listed as missing in every record, so the kit currently emits only tier C. This closes the "Open (Architect)" note above.
+- connector-qualification-record.v1 cannot carry an attestation (no member, `additionalProperties: false`), so none is accepted. The contract was not edited.
+- Open: a contract member for an attestation, or probes for the three properties (IL / Architect). Without one, "Done when" cannot show a tier A or B record.
