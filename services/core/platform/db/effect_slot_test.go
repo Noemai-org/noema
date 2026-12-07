@@ -894,3 +894,38 @@ func TestEffectSlotAdvanceIsByTheHoldingGrantAndAlongTheThreeArrowsOnly(t *testi
 	}
 	wantCode(t, w.advanceBy(w.execB, t, "slot_2", 1, "DISPATCHED", "grt_2"), "P0002", "another tenant's login finds no such slot")
 }
+
+// Codex P1 on noema#1181 (A944, INV-37): dispatch advancement is a one-winner claim. Concurrent retries of one holder that all hold the same grant call the advance to DISPATCHED together; exactly
+// one succeeds, and every other one is refused (the arrow RESERVED to DISPATCHED is taken once), so only one caller may send the write. This passes at the first A944 green head: it is a regression guard.
+func TestEffectSlotConcurrentAdvanceToDispatchedHasExactlyOneWinner(t *testing.T) {
+	w := newSlotWorld(t)
+	if _, err := w.reserve(t, w.execA, "slot_1", revCap, "lk_1", "grt_1", "dec_1"); err != nil {
+		t.Fatal(err)
+	}
+	const callers = 8
+	errs := make([]error, callers)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs[i] = w.advanceBy(w.execA, t, "slot_1", 1, "DISPATCHED", "grt_1")
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	won := 0
+	for _, err := range errs {
+		if err == nil {
+			won++
+		}
+	}
+	if won != 1 {
+		t.Fatalf("exactly one caller wins the advance to DISPATCHED, got %d (errors: %v)", won, errs)
+	}
+	if st := w.state(t, "slot_1", 1); st != "DISPATCHED" {
+		t.Fatalf("the slot is DISPATCHED once: %s", st)
+	}
+}
