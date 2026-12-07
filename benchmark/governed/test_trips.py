@@ -142,6 +142,8 @@ class EvidenceShape(unittest.TestCase):
                 gate_trips({**case(), "achieved_evidence": [entry]})
         with self.assertRaises(TripError):
             gate_trips({**case(), "achieved_evidence": "APPLY_REPLY"})
+        with self.assertRaises(TripError):
+            gate_trips({**case(), "achieved_evidence": ""})
 
 
 if __name__ == "__main__":
