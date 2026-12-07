@@ -30,15 +30,25 @@ class LiveLedger(unittest.TestCase):
         cls.addClassCleanup(cls.ledger.stop)
         cls.ledger.start()
 
-    def test_the_reference_ledger_holds_everything_but_a_fence_on_a_held_record(self) -> None:
-        """A dispute hold on `mock_ledger` does not stop a reversal, so the kit reports the fence as missing: tier B."""
+    def test_the_reference_ledger_gets_what_was_measured_and_no_more(self) -> None:
+        """A996: its clock cannot be advanced, so retention and absence are not measured. A dispute hold there does not stop a reversal."""
         result = run(self.ledger, "crash_midway")
         observations, body = result["observations"], result["record"]
         assert isinstance(observations, dict) and isinstance(body, dict)
-        self.assertEqual({"fenced_writers": "broken"}, {k: v for k, v in observations.items() if v != "held"})
-        self.assertEqual(("B", ["UNFENCED_OTHER_WRITERS"]), (body["tier"], body["missing_guarantees"]))
+        self.assertEqual({"dedup_retention": "unsupported", "fenced_writers": "broken", "authoritative_absence": "unsupported"}, {k: v for k, v in observations.items() if v != "held"})
+        self.assertEqual(("C", ["DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "UNFENCED_OTHER_WRITERS", "NO_AUTHORITATIVE_ABSENCE"]), (body["tier"], body["missing_guarantees"]))
         signed = {**body, "sig": {"key_id": "test-key", "algorithm": "HMAC-SHA256", "value": "0" * 64}}
         self.assertEqual([], [e for e in Contracts().errors("connector-qualification-record.v1", signed) if not e.startswith("sig")])
+
+    def test_a_held_dispatch_is_not_absent_and_lands_when_released(self) -> None:
+        target = self.ledger.target("crash_midway")
+        subject = target.new_subject()
+        target.hold_in_flight(subject, COMMAND, "k-held-dispatch")
+        try:
+            during = target.find_effect("k-held-dispatch")["result"]
+        finally:
+            target.release_in_flight()
+        self.assertEqual(("NOT_YET_KNOWN", "FOUND"), (during, target.find_effect("k-held-dispatch")["result"]))
 
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]

@@ -2,8 +2,12 @@
 
 `kit.qualify` drives a target through the `action-connector.v1` operations and returns an unsigned `connector-qualification-record.v1` body (tier A, B or C by A884) and what each probe saw. `kit.effective_tier` gives C for an expired or missing record.
 `reference.ReferenceTarget` is an in-memory test double with one switch per defect. It is not the Vellum reference build and qualifies nothing.
-Cross-account key probe (A885, from IL's `cross_account_reuse`): a key used on one account must not cause or hide an effect on another. A failure is reported as `NO_PAYLOAD_BINDING` (A939, tier C). The kit does not yet probe a different payload under a used key on the same account (A925).
+Cross-account key probe (A885, from IL's `cross_account_reuse`): a key used on one account must not cause or hide an effect on another. A failure is reported as `NO_PAYLOAD_BINDING` (A939, tier C).
 
-`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock, starts a throwaway PostgreSQL and expects tier B with `UNFENCED_OTHER_WRITERS` (a dispute hold there does not stop a reversal), and `NO_ATOMIC_APPLY` when the midway failure commits a part. Without `go`, `psql` and the PostgreSQL server binaries it is skipped on a developer machine and fails in CI.
+`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. The mock's clock cannot be advanced, so key retention and authoritative absence stay unmeasured, and a dispute hold there does not stop a reversal: the result is tier C. Without `go`, `psql` and the PostgreSQL server binaries it is skipped on a developer machine and fails in CI.
 
 No signing and no signature check. Run: `python -m unittest benchmark.connector_kit.test_kit benchmark.connector_kit.test_live`. SYNTHETIC.
+
+## Measured, not declared (A996)
+The key must still be honoured one second above the retry horizon, and a declared lag bound must hold after that long on the target's clock (`Target.advance_clock`); the record carries what was measured (`dedup_window_seconds` is the horizon plus one, or 0). A harness that cannot advance the clock leaves those guarantees, and authoritative absence, missing. A declaration can lower a result, never raise it. Another payload under a used key on the same account must be refused (`NO_PAYLOAD_BINDING`). Probe keys are new for each run; times are UTC.
+Still taken from `describe`, because no probe measures them: finality, the list of other writers, and `in_flight_horizon_seconds`.

@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .kit import Unsupported
+
 Json = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,6 +135,9 @@ class LiveTarget:
             if err.code != 404:  # 404: the hold already ran out
                 raise
         thread.join(timeout=20)
+
+    def advance_clock(self, seconds: int) -> None:
+        raise Unsupported("mock_ledger offers no control of its clock")
 
     def write_as(self, writer: str, subject: str) -> bool:
         before = self._record(subject)["_version"]

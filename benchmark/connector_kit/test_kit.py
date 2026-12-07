@@ -1,7 +1,7 @@
 """BEN-38 (REQ-TST-012; INV-34, INV-37, INV-38): the qualification kit against a reference double of an Action Connector (action-connector.v1, CON-11). Every guarantee is shown both ways: held, and
 broken by one switched defect. SYNTHETIC; no network, no credential, no oracle."""
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from benchmark.connector_kit.kit import effective_tier, qualify
 from benchmark.connector_kit.reference import ReferenceTarget
@@ -30,6 +30,17 @@ DEFECTS = {
     "cross_account_effect_on_first": ("NO_PAYLOAD_BINDING", "C"),  # the key's second use lands on the first account
     "cross_account_refused_but_written": ("NO_PAYLOAD_BINDING", "C"),  # refused in the answer, the effect landed on the other account
     "cross_account_refused_but_first_hit": ("NO_PAYLOAD_BINDING", "C"),  # refused in the answer, the first account was written again
+    # A996: a retention the kit did not measure is missing
+    "keys_expire_early": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # declares a day, forgets after a second
+    "keys_expire_at_horizon": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # lasts the horizon and not above it
+    "declares_short_keeps_long": ("DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "C"),  # a declaration can lower a result, never raise it
+    # a different payload under a used key on the same account (A925, A939)
+    "payload_unbound": ("NO_PAYLOAD_BINDING", "C"),
+    "payload_acked_applied": ("NO_PAYLOAD_BINDING", "C"),
+    "payload_refused_but_written": ("NO_PAYLOAD_BINDING", "C"),
+    "conflict_but_written": ("UNFENCED_OTHER_WRITERS", "B"),  # answers VERSION_CONFLICT and writes
+    "absence_late_in_flight": ("NO_AUTHORITATIVE_ABSENCE", "C"),  # claims absence while still inside the in-flight horizon
+    "absence_after_release": ("NO_AUTHORITATIVE_ABSENCE", "C"),  # claims absence right after the dispatch landed, before the read caught up
 }
 
 
@@ -86,6 +97,41 @@ class Kit(unittest.TestCase):
         assert isinstance(body, dict)
         self.assertNotIn("NO_READ_YOUR_WRITES_OR_LAG_BOUND", body["missing_guarantees"])
         self.assertEqual(5, body["absence_conditions"]["lag_bound_seconds"])
+
+    def test_a_declared_lag_bound_the_read_does_not_meet_is_missing(self) -> None:
+        """A996: the bound is measured by advancing the target's clock, never taken from `describe`."""
+        for bound in (0, 5):
+            target = ReferenceTarget({"stale_status", "lag_bound_false"})
+            target.lag_bound = bound
+            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+            self.assertIn("NO_READ_YOUR_WRITES_OR_LAG_BOUND", body["missing_guarantees"], bound)
+            self.assertIsNone(body["absence_conditions"]["lag_bound_seconds"])
+
+    def test_the_record_carries_the_window_the_kit_measured_not_the_declared_one(self) -> None:
+        self.assertEqual(3601, run()["record"]["absence_conditions"]["dedup_window_seconds"])  # type: ignore[index]
+        self.assertEqual(0, run("keys_expire_early")["record"]["absence_conditions"]["dedup_window_seconds"])  # type: ignore[index]
+
+    def test_a_target_whose_clock_cannot_be_advanced_has_unmeasured_guarantees(self) -> None:
+        target = ReferenceTarget({"stale_status"})
+        target.lag_bound, target.can_advance = 5, False
+        result = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)
+        self.assertEqual(["DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "NO_AUTHORITATIVE_ABSENCE", "NO_READ_YOUR_WRITES_OR_LAG_BOUND"], sorted(result["record"]["missing_guarantees"]))
+        self.assertEqual("unsupported", result["observations"]["dedup_retention"])
+
+    def test_qualifying_the_same_target_again_gives_the_same_answer(self) -> None:
+        """Probe keys and originals belong to one run, so an earlier run's effects are not read as defects."""
+        target = ReferenceTarget(set())
+        for _ in range(2):
+            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+            self.assertEqual(("A", []), (body["tier"], body["missing_guarantees"]))
+
+    def test_times_are_compared_and_written_in_utc(self) -> None:
+        west = timezone(timedelta(hours=-5))
+        body = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW.astimezone(west))["record"]
+        self.assertEqual(("2026-12-05T12:00:00Z", "2027-01-04T12:00:00Z"), (body["qualified_at"], body["valid_until"]))
+        self.assertEqual("C", effective_tier(body, datetime(2027, 1, 4, 7, 30, tzinfo=west)))
+        with self.assertRaises(ValueError):
+            effective_tier(body, datetime(2027, 1, 1))
 
     def test_a_probe_the_harness_cannot_run_is_a_missing_guarantee_never_a_pass(self) -> None:
         target = ReferenceTarget(set())
