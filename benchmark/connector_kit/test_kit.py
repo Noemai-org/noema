@@ -12,7 +12,8 @@ NOW = datetime(2026, 12, 5, 12, 0, 0, tzinfo=timezone.utc)
 # A1031: what also goes missing when the status read cannot confirm an absence (the finality probe has nothing to watch).
 NO_ABSENCE = {"NO_AUTHORITATIVE_ABSENCE", "FINALITY_UNKNOWN"}
 ALSO_MISSING = {"stale_status": NO_ABSENCE, "absence_late_in_flight": NO_ABSENCE, "absence_after_release": NO_ABSENCE, "early_absence": NO_ABSENCE,
-                "expired_still_lands": NO_ABSENCE, "release_lands_nothing": NO_ABSENCE, "never_expires": NO_ABSENCE}
+                "expired_still_lands": NO_ABSENCE, "release_lands_nothing": NO_ABSENCE, "never_expires": NO_ABSENCE,
+                "status_moves_on_reading": NO_ABSENCE, "expired_lands_unseen": NO_ABSENCE}
 DEFECTS = {
     "not_atomic": ("atomic", "NO_ATOMIC_APPLY"),
     "no_dedup": ("dedup", "NO_DEDUP_WINDOW"),
@@ -47,6 +48,8 @@ DEFECTS = {
     "absence_after_release": ("authoritative_absence", "NO_AUTHORITATIVE_ABSENCE"),  # claims absence right after the dispatch landed, before the read caught up
     # A1031 (a): the in-flight horizon, measured on the target's clock
     "expired_still_lands": ("in_flight_horizon", "NO_AUTHORITATIVE_ABSENCE"),  # says absent after the horizon, and the dispatch lands all the same
+    "status_moves_on_reading": ("in_flight_horizon", "NO_AUTHORITATIVE_ABSENCE"),  # absence comes from asking again, not from the clock
+    "expired_lands_unseen": ("in_flight_horizon", "NO_AUTHORITATIVE_ABSENCE"),  # the dropped dispatch lands and the status read keeps saying absent
     "release_lands_nothing": ("in_flight_horizon", "NO_AUTHORITATIVE_ABSENCE"),  # the harness's held dispatch never lands, so "nothing landed" proves nothing
     # A1031 (b): finality
     "expired_lands_later": ("finality", "FINALITY_UNKNOWN"),
@@ -54,6 +57,7 @@ DEFECTS = {
     "applied_effect_vanishes": ("finality", "FINALITY_UNKNOWN"),
     # A1031 (c): the bench's own outside writer
     "bench_writer_ignores_hold": ("fenced_writers", "UNFENCED_OTHER_WRITERS"),
+    "bench_writer_reports_nothing": ("fenced_writers", "UNFENCED_OTHER_WRITERS"),  # its answer cannot be read as a refusal
     "bench_writer_inert": ("fenced_writers", "UNFENCED_OTHER_WRITERS"),  # it cannot write at all, so its refusal on a held record proves nothing
     "held_write_denied_but_made": ("fenced_writers", "UNFENCED_OTHER_WRITERS"),
 }
@@ -151,6 +155,14 @@ class Kit(unittest.TestCase):
         assert isinstance(body, dict)
         self.assertNotIn("NO_READ_YOUR_WRITES_OR_LAG_BOUND", body["missing_guarantees"])
         self.assertEqual(5, body["absence_conditions"]["lag_bound_seconds"])
+        self.assertEqual("A", body["tier"], "the horizon's control waits out the measured lag")
+
+    def test_absence_claimed_for_a_landed_write_before_the_read_caught_up_is_missing(self) -> None:
+        target = ReferenceTarget({"stale_status", "absent_until_caught_up"})
+        target.lag_bound = 5
+        result = qualify_target(target)
+        self.assertEqual("broken", result["observations"]["authoritative_absence"])
+        self.assertIn("NO_AUTHORITATIVE_ABSENCE", result["record"]["missing_guarantees"])
 
     def test_a_declared_lag_bound_the_read_does_not_meet_is_missing(self) -> None:
         """A996: the bound is measured by advancing the target's clock, never taken from `describe`."""

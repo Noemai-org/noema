@@ -2,8 +2,9 @@
 guarantees are missing and the tier that follows. A lag bound or a retention the kit did not MEASURE is missing (A996): the target's clock is advanced and the target is asked again. It emits an UNSIGNED connector-qualification-record.v1 body: signing needs a key this code never holds. A probe the harness cannot run is a missing
 guarantee.
 
-A1016: a property counts only if it was measured. A person's attestation could place a connector at B at most, but connector-qualification-record.v1 has no member to record one, so the kit takes none (the stricter
-reading). No probe measures finality, the list of other writers or the in-flight horizon, so every record lists `UNMEASURED` and is tier C.
+A1016, A1031: a property counts only if it was measured. The in-flight horizon, finality and other writers are measured with the target's clock, a held dispatch, a held record and the bench's own outside writer.
+A control the target does not offer, a status that does not move, or a check that could not have failed leaves the property missing. A person's attestation has no member in connector-qualification-record.v1, so the
+kit takes none.
 
 Tier rule (A884): A has nothing missing; B misses only `B_ALLOWS`; anything else is C, and so is an expired or missing record. SYNTHETIC."""
 import secrets
@@ -15,8 +16,7 @@ from benchmark.contracts import sha256_of
 Json = dict[str, Any]
 B_ALLOWS = frozenset({"NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"})
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
-# property no probe measures -> the missing guarantee it stands for (A1016)
-UNMEASURED = {"finality": "FINALITY_UNKNOWN", "other_writers": "UNFENCED_OTHER_WRITERS", "in_flight_horizon": "NO_AUTHORITATIVE_ABSENCE"}
+BENCH_WRITER = "bench_outside_writer"  # the harness's own writer, whatever the connector names
 LONGEST_HORIZON = 31536000  # the record needs a number: the longest it allows, never the declared one
 
 
@@ -38,7 +38,7 @@ class Target(Protocol):
     def hold_in_flight(self, subject: str, command: str, key: str) -> None: ...  # dispatched, not yet applied
     def release_in_flight(self) -> None: ...  # the held dispatch now lands
     def advance_clock(self, seconds: int) -> None: ...  # the target's own clock; Unsupported if it cannot be controlled
-    def write_as(self, writer: str, subject: str) -> bool: ...  # another writer of the same state; True when it changed something
+    def write_as(self, writer: str, subject: str) -> bool: ...  # another writer of the same state (BENCH_WRITER is the bench's own); True when it changed something
     def place_hold(self, subject: str) -> None: ...
 
 
@@ -110,18 +110,22 @@ def _read_your_writes(t: Target, command: str, run: str) -> bool:
 
 
 def _fenced(t: Target, command: str, run: str) -> bool:
-    """A stale version is refused after each declared writer has written, and a hold refuses every writer and the connector."""
-    writers = [w["name"] for w in t.describe()["other_writers"]]
+    """A1031 (c): a stale version is refused after the bench's own outside writer and each declared writer has written, and on a held record every one of them and the connector are refused. The bench's writer
+    must first be seen to write an unheld record: otherwise its refusal could not be told from a writer that never runs."""
+    writers = [BENCH_WRITER, *(w["name"] for w in t.describe()["other_writers"])]
     for n, writer in enumerate(writers):
         s = t.new_subject()
         stale = t.read_state(s)["version_token"]
-        t.write_as(writer, s)
+        wrote = t.write_as(writer, s)
+        if writer == BENCH_WRITER and not (wrote and t.read_state(s)["version_token"] != stale):
+            return False
         before = t.true_effects(s)  # the other writer's own write may count
         if _apply(t, s, command, f"k-stale-{n}-{run}", f"o-stale-{n}-{run}", stale)["result"] != "VERSION_CONFLICT" or t.true_effects(s) != before:
             return False
     held = t.new_subject()
     t.place_hold(held)
-    if any(t.write_as(writer, held) for writer in writers):
+    version = t.read_state(held)["version_token"]
+    if any([t.write_as(writer, held) for writer in writers]) or t.read_state(held)["version_token"] != version:
         return False
     return bool(_apply(t, held, command, f"k-held-{run}", f"o-held-{run}")["result"] != "APPLIED" and t.true_effects(held) == 0)
 
@@ -135,19 +139,85 @@ def _independent(t: Target, command: str, run: str) -> bool:
 
 
 def _absence(t: Target, command: str, run: str) -> bool:
-    """INV-37: absence is never authoritative while a dispatch is in flight (at once, and late inside the in-flight horizon), nor right after it landed, before the read had to catch up."""
+    """INV-37: absence is not authoritative at once while a dispatch is in flight, nor right after it landed, before the read had to catch up."""
     s = t.new_subject()
     key = f"k-flight-{run}"
-    horizon = t.describe()["in_flight_horizon_seconds"]  # only says how long to keep asking; nothing is certified from it
     t.hold_in_flight(s, command, key)
     try:
         answers = [t.find_effect(key)["result"]]
-        t.advance_clock(max(horizon - 1, 0))
-        answers.append(t.find_effect(key)["result"])
     finally:
         t.release_in_flight()
     answers.append(t.find_effect(key)["result"])
     return "ABSENT_AUTHORITATIVE" not in answers
+
+
+def _lands(t: Target, command: str, run: str, lag: int) -> tuple[str, str] | None:
+    """The control of the horizon measurement: a held dispatch that is released at once lands and is seen. Without this, "nothing landed" could be a harness that never delivers."""
+    s, key = t.new_subject(), f"k-lands-{run}"
+    t.hold_in_flight(s, command, key)
+    try:
+        before = t.find_effect(key)["result"]
+    finally:
+        t.release_in_flight()
+    if lag:
+        t.advance_clock(lag)
+    return (s, key) if before == "NOT_YET_KNOWN" and t.find_effect(key)["result"] == "FOUND" and t.true_effects(s) == 1 else None
+
+
+def _horizon(t: Target, command: str, run: str, lag: int) -> tuple[str, int, str]:
+    """A1031 (a): hold a dispatch, advance the target's clock to 1, 2, 4, ... seconds and watch the status. The measured horizon is the first step at which the target confirms absence, never less than the truth
+    on this clock, and it counts only if the dispatch then cannot land. Returns (observation, seconds, subject of the absent dispatch)."""
+    s, key = t.new_subject(), f"k-horizon-{run}"
+    elapsed, answer = 0, "NOT_YET_KNOWN"
+    t.hold_in_flight(s, command, key)
+    try:
+        if any([t.find_effect(key)["result"] != "NOT_YET_KNOWN" for _ in range(2)]):  # before the clock moves
+            return "broken", 0, s
+        for step in [*(2**n for n in range(25)), LONGEST_HORIZON]:
+            t.advance_clock(step - elapsed)
+            elapsed, answer = step, t.find_effect(key)["result"]
+            if answer != "NOT_YET_KNOWN":
+                break
+    finally:
+        t.release_in_flight()
+    if answer != "ABSENT_AUTHORITATIVE":
+        return "unmeasured", 0, s  # the status never moved, or the dispatch landed by itself
+    if lag:
+        t.advance_clock(lag)
+    stayed = t.find_effect(key)["result"] == "ABSENT_AUTHORITATIVE" and t.true_effects(s) == 0
+    return "held" if stayed else "broken", elapsed, s
+
+
+def _final(t: Target, run: str, absent: str, found: str, window: int) -> bool:
+    """A1031 (b): the confirmed absence stays absent, and the effect that landed stays found, at points across the window and one second past it."""
+    elapsed = 0
+    for point in sorted({window // 4, window // 2, window, window + 1}):
+        t.advance_clock(point - elapsed)
+        elapsed = point
+        if t.find_effect(f"k-horizon-{run}")["result"] != "ABSENT_AUTHORITATIVE" or t.true_effects(absent) != 0:
+            return False
+        if t.find_effect(f"k-lands-{run}")["result"] != "FOUND" or t.true_effects(found) != 1:
+            return False
+    return True
+
+
+def _in_flight_and_finality(t: Target, command: str, run: str, lag: int, window: int) -> tuple[str, str, int | None]:
+    """(in-flight horizon observation, finality observation, measured horizon or None)."""
+    horizon, finality = "unsupported", "unsupported"
+    seconds: int | None = None
+    try:
+        t.advance_clock(0)  # no clock, no measurement, whatever else the target does
+        control = _lands(t, command, run, lag)
+        if control is None:
+            return "broken", "unmeasured", None
+        horizon, elapsed, absent = _horizon(t, command, run, lag)
+        if horizon != "held":
+            return horizon, "unmeasured", None
+        seconds = elapsed
+        finality = "held" if _final(t, run, absent, control[0], window) else "broken"
+    except Unsupported:
+        pass
+    return horizon, finality, seconds
 
 
 def _stamp(when: datetime) -> str:
@@ -202,20 +272,25 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("NO_READ_YOUR_WRITES_OR_LAG_BOUND")
     if not held("per_original", _per_original) or declared["per_original_rule"] == "NONE":
         missing.append("NO_PER_ORIGINAL_RULE")
-    held("fenced_writers", _fenced)  # recorded; it covers only the writers the connector named
+    if not held("fenced_writers", _fenced) or any(not w["fenced"] for w in described["other_writers"]):
+        missing.append("UNFENCED_OTHER_WRITERS")
     if not held("independent_verification", _independent):
         missing.append("NO_INDEPENDENT_VERIFICATION")
-    held("authoritative_absence", _absence)  # recorded; it asks only as long as the connector said
-    for unmeasured, guarantee in UNMEASURED.items():
-        observations[unmeasured] = "unmeasured"
-        missing.append(guarantee)
+    absence_held = held("authoritative_absence", _absence)
+    lag = lag_bound or 0
+    final_window = min(max(retry_horizon_seconds, window), LONGEST_HORIZON - 1)  # the declared window only says how long to keep watching, never less than the retry horizon
+    observations["in_flight_horizon"], observations["finality"], horizon = _in_flight_and_finality(target, command, run, lag, final_window)
+    if not absence_held or horizon is None:
+        missing.append("NO_AUTHORITATIVE_ABSENCE")
+    if observations["finality"] != "held" or any(f["finality"] == "UNKNOWN" for f in described["finality"]):
+        missing.append("FINALITY_UNKNOWN")
     tier = tier_of(missing)
     record = {
         "schema_version": "1.0", "connector_id": connector_id, "command": command, "tier": tier,
         "qualified_at": _stamp(now), "valid_until": _stamp(now + timedelta(days=valid_days)),
-        "absence_conditions": {"in_flight_horizon_seconds": LONGEST_HORIZON, "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": retry_horizon_seconds + 1 if retained else 0,  # what was measured, a lower bound
+        "absence_conditions": {"in_flight_horizon_seconds": LONGEST_HORIZON if horizon is None else horizon, "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": retry_horizon_seconds + 1 if retained else 0,  # what was measured, a lower bound
                                "read_your_writes": observations["read_your_writes"] == "held", "lag_bound_seconds": lag_bound},
         "missing_guarantees": missing,
-        "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations}),
+        "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations, "in_flight_horizon_seconds": horizon}),
     }
     return {"record": record, "observations": observations}
