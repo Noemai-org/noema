@@ -49,3 +49,5 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 
 - A record under a dispute hold (`fin.cap.place_dispute_hold`) refuses every writer: the money commands answer `REFUSED` `SUBJECT_HELD`, and `outside_writer` does not write it. A repeat of a key applied before the hold still answers `DUPLICATE`. Nothing releases the hold.
 - `POST /control/v1/clock` with `{"advance_seconds":n}` (0 to 31536000; bench listener and bench credential only) moves the SYNTHETIC clock forward and answers `now`. Keys never expire, and the in-flight hold and `target_db_unavailable` run on real time, not on this clock.
+- **In-flight horizon (A1031):** `describe` declares it, and the target keeps it on this clock. An apply that is still in flight after the bench has advanced the clock by more than the horizon since it arrived answers `REFUSED` `DISPATCH_EXPIRED` and writes nothing. Only advanced time counts, not the clock's tick for each effect, and real time does not count.
+- **Finality (A1031):** an applied effect is irrevocable. No command undoes it, and no advance of the clock removes it or its key.
