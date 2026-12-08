@@ -60,7 +60,7 @@ type PlanStep struct {
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.
 type KeyFields struct {
-	TransactionID, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
+	SubjectRef, LogicalAction, ReasonCode, PolicyScope, LogicalResolutionEpoch string
 }
 
 // Revalidation is the result of E7.

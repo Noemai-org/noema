@@ -104,7 +104,7 @@ func TestG2EscalateThroughTheCoreAdapterAgainstMockCase(t *testing.T) {
 	}
 
 	// 1. Create with the idempotency key of PERD 27.2, computed here independently of the controller.
-	wantKey := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, TransactionID: txRef, LogicalAction: "ESCALATE_CASE",
+	wantKey := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: tenant, PrincipalID: principal, SubjectRef: txRef, LogicalAction: "ESCALATE_CASE",
 		ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"})
 	c := res.Create
 	if c.IdempotencyKey != wantKey || c.State != "ACKNOWLEDGED" || c.TransportClass != "ACK_2XX" || c.RawCode != "201" || c.Attempt != 1 || c.ExternalAck == "" {

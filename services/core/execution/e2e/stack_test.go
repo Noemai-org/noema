@@ -143,14 +143,14 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
 	return s.issue(ctx, bridge.CapCreateEscalationCase, txRef, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
 // IssueRouteGrant implements workflows.RouteGrantIssuer: the route grant names the case and the version token that was read back.
 func (s *trustStandIn) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
 	params := map[string]any{"owner_queue": req.PlannedQueue}
 	return s.issue(ctx, bridge.CapRouteToInternalOwner, req.CaseID, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
 		[]controller.TargetVersion{{ResourceRef: "case:" + req.CaseID, Source: "mock-case", VersionToken: req.VersionToken}}, true)
 }
 
