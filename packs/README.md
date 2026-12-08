@@ -1,4 +1,69 @@
-# Packs
+# packs
+
+Date: 2026-12-06 · Status: four synthetic packs, the pack checker and the manifest are built; fintech pack v2 (PCK-08) and later pack work are Unassessed in tasks.csv
+
+## What this is for
+
+A pack is the data that tells the core what a particular kind of business needs: its intents, trust profiles, capabilities, outcome definitions, Action Graphs, policies and limits. The core never imports a pack as code; it loads the files as data, checks them against the manifest's SHA-256 pins, and refuses a pack that does not match (SoT §51). This folder holds the fintech pack the proof of concept runs on, three small conformance packs (telecom, insurance, healthcare administration) that prove the core carries no industry terms, the schemas for pack-side files, and the shape tests. All content is SYNTHETIC.
+
+## Tasks and requirements
+
+- PCK-01 – Fintech pack v1 rewritten to SoT §15.3 shapes against the CON-01 pack schema – tasks.csv says Done
+- PCK-02 – packcheck validate: schema, references, predicate type-checking, freshness fields, risk class vs consequence – tasks.csv says Done
+- PCK-03 – Core contract tests run on all four packs; core lint clean – tasks.csv says Done
+- PCK-04 – Action Graph verification – tasks.csv says Done. The section below named "Minimal evidence descriptors (PCK-04)" uses the same ID for the descriptors work; the tasks.csv row for PCK-04 is the Action Graph task, so the earlier README's label may be stale (not recorded which is right)
+- PCK-05 – Convergence windows for every reconciled fact pair – tasks.csv says In progress
+- PCK-06 – Policy-to-source link – tasks.csv says In progress
+- PCK-07, PCK-08, PCK-09 – neutrality guards and pack checker, fintech pack v2, the account pack – tasks.csv says Unassessed
+- UND-06 – Lexicon v0 (the lexicons live under `fintech/lexicons`) – tasks.csv says In progress (blocked: true)
+- Requirements cited: REQ-CAP-001, REQ-AG-001, REQ-AG-002, REQ-NFR-005; SoT §15.3, §15.4, §51; INV-14; AGENT-16 (limits are reviewed data).
+
+## What is done
+
+- `fintech_v1.json`, the three packs in `conformance/`, and eight crafted bad packs in `fixtures/bad_packs/` exist.
+- `tools/packcheck` validates a pack (`validate`) and the manifest (`manifest`); `make contracts-validate` runs both on the fintech pack.
+- The manifest `fintech/manifest.v1.json` pins the files the core loads (version 5 is the shipped version); the sections below describe what it lists and why.
+- The shape tests in `packs/tests/` cover pack shapes, the role-to-capability map, input schemas, templates, the taxonomy coverage and the mock-case shape.
+
+## What is not done
+
+- The evidence descriptors for `beneficiary` and `account` are minimal and wait for the signed Tushe worksheet (below). Account state and balance are an open gap (DEBT-12).
+- Lexicons and templates are not pinned in the manifest yet (no consumer; stated in the manifest section below).
+- The sections dated 24 Oct 2026 below (for example "Status (Session A)" and its open items OD-P-69, OD-P-70) are the earlier README's text and were not re-checked here.
+- PCK-05 and PCK-06 are In progress and PCK-07, PCK-08 and PCK-09 are Unassessed in tasks.csv.
+
+## Blockers and constraints
+
+- Packs are data, loaded never imported (SoT §51). Both Founders review changes (`/packs/` in `.github/CODEOWNERS`), and `packs/` is a Tier 1 path for review (AGENTS.md section 11).
+- Editing a pinned file means updating its SHA-256 in the manifest in the same pull request. A limit, TTL or threshold is never changed by an agent (REQ-AGT-005, AGENT-16).
+- Industry terms live here and nowhere in the core (INV-14, AGENT-04); the core hard-codes no pack identifier.
+- Conformance packs are capped (SoT 15.4): at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities.
+
+## What it needs
+
+- The signed Tushe worksheet, for richer evidence descriptors.
+- Founder decisions OD-P-69 and OD-P-70 as the earlier README records them.
+- Native-speaker review of lexicon entries (OQ-12, GOV-10) before any is treated as reviewed.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| fintech lexicons | amount, time and recipient-matcher data | [packs/fintech/lexicons/README.md](fintech/lexicons/README.md) |
+| pack schemas | manifest and pack-side schemas | [packs/schemas/README.md](schemas/README.md) |
+| pack contract | `pack.v1.json` and the coverage table | [contracts/schemas/README.md](../contracts/schemas/README.md) |
+| packcheck | validates a pack and the manifest | [tools/packcheck/README.md](../tools/packcheck/README.md) |
+| pack loader | the core loads packs through the manifest | [services/core/platform/packload](../services/core/platform/packload) |
+| model service compiler | reads lexicons and `understanding` data | [services/model/noema_model/understanding/compiler](../services/model/noema_model/understanding/compiler) |
+| bench policies | a bench-only copy of the policy with another version | [benchmark/policies/README.md](../benchmark/policies/README.md) |
+| Contracts CI | runs `make contracts-validate`, which runs the pack tests | [.github/workflows/contracts.yml](../.github/workflows/contracts.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../.github/CODEOWNERS) |
+
+## How to run its tests
+
+`python3 -m unittest discover -s packs/tests -p 'test_*.py'`, then `python3 tools/packcheck validate packs/fintech_v1.json` and `python3 tools/packcheck manifest packs/fintech/manifest.v1.json`; `make contracts-validate` runs all three in a virtual environment and is what `contracts.yml` runs.
+
+## Reference (kept from the earlier README)
 
 The four packs are written in the SoT 15.3 shapes against the CON-01 pack schema (`contracts/schemas/pack.v1.json`): `fintech_v1.json` and the three conformance packs in `conformance/` (telecom, insurance, healthcare administration; SoT 15.4 cap: at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities). PCK-01.
 
@@ -46,6 +111,14 @@ Packs are loaded as data, never imported as code (SoT §51). The files are `fint
 
 **Limits files (A544, interim, manifest version 3).** Every file of `fintech/limits/` (`execution_limits.json`, `masking_limits.json`, `session_limits.json`, `trust_limits.json`) is listed with kind `limits` and its SHA-256: a limit is data a Founder reviews (AGENT-16), so a byte changed after CI refuses the pack, and a limits file nobody pinned refuses it too. `Pack.Limits` returns the verified bytes by pinned path; the core names no file. `trust_limits.json` carries the Reconciler and Clocks routing (contracts/README.md, `trust-limits.v2`, now `trust-limits.v3`); `tools/packcheck` checks that every code, capability, event and entity it names is one the pack declares (check `trust_routing`), an anchor's field being a Timestamp field its entity's descriptor declares (A575). `trust_limits.json` also carries `confirmation_ttl_ceiling_ms` (600000, A561). It is `trust-limits.v3` (A803 item 1): it also carries the three required clarification times, `clarification_options_expiry_ms` (600000, ten minutes), `clarification_dormancy_ms` (1800000, thirty minutes) and `clarification_expiry_ms` (259200000, seventy-two hours), the PERD and plan task AMB-05 values; a missing or non-positive one refuses the pack, and the pin of the file is recomputed with `sha256sum` whenever it changes. A manifest of version 3 or later must list the limits files and the loader refuses a pack whose manifest does not (A579); versions 1 and 2 may list none.
 
+**Approval-packet labels (PCK-08, A919, A900; REQ-TRU-015, REQ-UI-001).** `fintech/labels/packet_labels.json` (schema `schemas/packet_labels.v1.json`) holds the plain-language label of every code the approver's packet view shows: each capability and each reason code of the pack, each effect-slot status (`SlotState` of `enums.v2`), each connector tier (A, B, C), each risk signal the pack names (the file's `risk_signal` list is the pack's declaration of them), each actor kind (`ActorKind` of `enums.v2`), and the two next-step texts (`next_step.on_approve`, `on_decline`). The labels come from the pack and never from code (INV-14). `python3 tools/packcheck validate packs/fintech_v1.json` refuses a packet field without a label (check `packet_labels`, naming the family and the code), a label for a code that is not one of the pack's, a label that is empty, over eighty characters, holds a run of five digits, is the code itself or reads as a code, and a pack that has a limits folder and no labels file. The file is SYNTHETIC and, like the templates and lexicons, is not pinned by the manifest in this change (the manifest kind `packet_labels` is its own pull request, because the core's pack loader must learn it); the packet's runtime strings (the derivation parts) are not covered. The longest label is eighty characters and a next-step text three hundred, the numbers of `approval-packet-view.v1` (A947, A955). The risk-signal names and wording are interim (A947) until a decision record adopts them. Locale `en-NG`.
+
 ## Governed-write limits: the Founder's values (PCK-08, ruling A873)
 
 `fintech/limits/governed_write_limits.json` (schema `schemas/governed_write_limits.v1.json`, pack data, kind `limits`, pinned in the manifest like every file of the folder) holds the Founder's synthetic starting values for the governed writes: 3 remedies and 5,000,000 naira a day per principal; 50,000,000 naira a day per tenant; a revocability window of 30 minutes; a late-arrival watch of 72 hours; an approver step-up age (`approver_step_up_max_age_ms`) of 5 minutes; a contact cooling-off of 24 hours; CONFIRM strictly above 1,000,000 naira, the approver's approval valid 15 minutes (`approval_validity_ms`; the customer confirmation ceiling `confirmation_ttl_ceiling_ms` stays 10 minutes in `trust_limits.json`, A895); and a residual-risk envelope of 5,000,000 naira of open exposure per tenant. **Owner Founder, `values_version` 1, label SYNTHETIC.** The numbers live here and nowhere in code (AGENT-16); an agent never changes one (REQ-AGT-005). A change is a new `values_version`, approved by the Founder, with the manifest pin recomputed (`sha256sum`) in the same pull request. Money is integer minor units plus a currency (so 5,000,000 naira is `500000000` kobo); `confirm_strictly_above` names its comparison, so exactly 1,000,000 naira is autonomous and anything above it needs a CONFIRM (annex section 8). `tools/packcheck` validates the file against its schema in every run (`check_governed_write_limits`). No core code reads the file yet: the policy engine (TRU-16) is its consumer.
+
+## Sources and gaps
+
+- Read: the earlier `packs/README.md`, `packs/tests/test_pack_shapes.py`, `Makefile` target `contracts-validate`, `.github/CODEOWNERS`, tasks.csv rows PCK-01 to PCK-09 and UND-06.
+- `packs/tests/test_pack_shapes.py` reads this README and pins four things: the phrase "minimal; extend when the Tushe worksheet is signed", the absence of an earlier sentence that said no descriptor used those two sources, and the presence of `fin.src.beneficiary`, `fin.src.customer`, `beneficiary_list_and_aliases` and `customer_identity_and_ownership`. All are kept.
+- Not recorded: which PCK task ID the descriptors work belongs to (see above); whether #59 and OD-P-69 and OD-P-70 are still open.
