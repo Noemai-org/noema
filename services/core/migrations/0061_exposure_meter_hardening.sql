@@ -1,6 +1,6 @@
--- 0059: the exposure meter's hardening (TRU-17 follow-up to 0052; ruling A1010, interim, 7 Dec 2026; C2's read of 0052, P2 1, 2 and 8, and the nits; PERD REQ-TRU-014, REQ-SEC-004, REQ-AUD-001;
+-- 0061: the exposure meter's hardening (TRU-17 follow-up to 0052; ruling A1010, interim, 7 Dec 2026; C2's read of 0052, P2 1, 2 and 8, and the nits; PERD REQ-TRU-014, REQ-SEC-004, REQ-AUD-001;
 -- SoT INV-31, INV-32, INV-21, INV-12; AGENT-16). Forward-only: 0052 is not edited; the three writing functions are replaced (CREATE OR REPLACE keeps their owner and their grants). Tier 1 (migration).
--- The number is a claim (ruling A1011: the next free number stays 0059); `Migrate` accepts a gap.
+-- The number is a claim (ruling A1011: A1023: the next free number is 0061; 0059 is #1380 and 0060 is #1398); `Migrate` accepts a gap.
 --
 -- 1. A replay of the reservation of a RELEASED decision is refused (23X06). The decision is out of the sum, so a success would tell the caller that room is held when it is not: other remedies could
 --    fill the envelope and the replayed remedy would then go past it (P2 1). A replay of a reservation that is not released still answers the meter, counted once (INV-21).

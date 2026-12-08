@@ -82,7 +82,7 @@
 # Session 2026-12-07 18:40 WAT · TRU-17 (A1010: the follow-up for #1184's eight P2s)
 
 ## Session summary
-- What changed (PR noema#1405, stacked on #1184): red `69b1d78c` (tests only); the green adds migration `0059_exposure_meter_hardening.sql` (three functions replaced, one definer helper, one policy), the README paragraph and the `rls_paths_test.go` review entry for `exposure_decision_is_allow`.
+- What changed (PR noema#1405, stacked on #1184): red `69b1d78c` (tests only); the green adds migration `0061_exposure_meter_hardening.sql` (three functions replaced, one definer helper, one policy), the README paragraph and the `rls_paths_test.go` review entry for `exposure_decision_is_allow`.
 - Why: A1010 and C2's read of 0052 (P2 1, 2, 3, 4, 5, 7, 8) with SR's condition; 0052 is not edited (forward-only), so the change is a new migration.
 - Risks, and how they are contained: `record_append` gains EXECUTE on `decision_login_tenant()` and a second SELECT policy on `decision_record` that matches the calling login's own tenant; the helper is owned by `record_append`, executable by the migrating role alone, returns one boolean and reads a row only for the login's tenant (function and policy both). Thirteen hand mutants were run against the migration (below).
 - Tests added (REQ-TRU-014, REQ-SEC-004, REQ-AUD-001, INV-21, INV-31, INV-32, INV-12): `TestAReplayedSpendOfAReleasedReservationIsRefused` (the old assertion pinned success and is corrected, A1010), `TestTheMeterFunctionsRefuseAnyIsolationLevelButReadCommitted`, `TestAReservationRestsOnTheTenantsOwnAllowDecision`, `TestADecisionIdIsAtMost128Characters`, `TestOnlyTrustCallsTheMeterAndNobodyButTheOwnerProvisions`, `TestExposureReserveDecidesOnTheMeterAfterItHasTheLock`, `TestExposureReleaseDecidesAfterItHasTheLock`, `TestExposureRecordLateDecidesAfterItHasTheLock`; the non-superuser test now runs release, record_late, the ALLOW read and both refusals; the direct-write refusals use complete rows and assert 42501; the three "no row" checks assert `pgx.ErrNoRows`.
@@ -93,5 +93,5 @@
 ## Pre-work for the next agent
 - Exact next step: the first composition test for SR's condition: a pack that declares an envelope never yields `Meter.Declared: false` (set `Declared` from the pack and test it); then the spend transaction's three locks in order, with the test for it.
 - Open questions (Architect): the revision row for a limit (P2 6); what releases a recorded late success (A893 gives REMEDY_UNDONE only).
-- Files to read first: `services/core/migrations/0059_exposure_meter_hardening.sql` (the header carries the lock order), `services/core/platform/db/exposure_hardening_test.go`.
+- Files to read first: `services/core/migrations/0061_exposure_meter_hardening.sql` (the header carries the lock order), `services/core/platform/db/exposure_hardening_test.go`.
 - Do not touch: `0052_exposure_meter.sql` once #1184 has merged.
