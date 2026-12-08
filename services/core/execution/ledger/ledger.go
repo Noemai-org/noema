@@ -1,9 +1,7 @@
 package ledger
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -155,13 +153,11 @@ func (l *Ledger) Load(ctx context.Context, tenantID, grantID string) (controller
 	if err != nil {
 		return controller.SignedGrant{}, fmt.Errorf("%sload grant: %w", errPrefix, err)
 	}
-	var g controller.Grant
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&g); err != nil {
-		return controller.SignedGrant{}, fmt.Errorf("%sdecode grant %s: %w", errPrefix, grantID, err)
+	sg, err := controller.DecodeGrant(raw, keyID, sig)
+	if err != nil {
+		return controller.SignedGrant{}, fmt.Errorf("%sgrant %s: %w", errPrefix, grantID, err)
 	}
-	return controller.SignedGrant{Grant: g, Sig: controller.Sig{KeyID: keyID, Value: sig}}, nil
+	return sg, nil
 }
 
 // WritesEnabled reads the tenant kill switch (E6). An unknown tenant is an error, which the controller treats as
