@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/decision-grant.v2.json",
+  "title": "Decision Grant",
+  "description": "Version 2 (ruling A889, 5 Dec 2026; AGENT-15): decision-grant.v1 plus six optional members: the delegation members `actor_kind`, `delegation_ref` and `assurance` (N3, OD-P-151, A828.1), and `slot_key` (the key of the effect slot that makes a second write on the same original impossible, A890), `slot_epoch` (an integer of at least 1) and `approval_packet_hash` (the hash of the approval packet the approver saw, A854). None is required, and a grant that carries none is a valid v2 grant apart from its version. A JSON null is refused, so an absent member changes nothing in the canonical form. schema_version is major 2, and `sig` is HMAC-SHA-256 over its own domain label `noema/decision-grant/v2`, one 0x00 byte, and the RFC 8785 (JCS) form of the grant without `sig.value`; the bound fields are those of v1 and every optional member that is present. A v1 grant does not validate as v2, and v1 is unchanged. Execution's refusal of a governed write whose grant has no slot key is Execution's behaviour, not the schema's (A890). Version 1 text follows. SoT §43.2 and PERD REQ-TRU-008. Issued only from an ALLOW Decision Record, one per write plan step. It binds principal, intent, one capability, one target, one parameter set, the evidence set, the plan step, target versions and policy and pack versions; any mismatch at execution time voids it (INV-03, INV-17). Single use is enforced by a unique constraint on spent grant IDs and nonces. HMAC-SHA-256 over the canonical JSON in the POC. 'The decision is ALLOW' and 'expires_at is after not_before' are checked by Trust and Execution.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Contract version of this grant: major 2. A v1 grant carries major 1 and is not valid here.",
+      "type": "string",
+      "pattern": "^2\\.[0-9]+$"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+    },
+    "grant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+    },
+    "decision_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+    },
+    "principal_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+    },
+    "intent_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "capability_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+    },
+    "target_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+    },
+    "params_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "evidence_set_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "plan_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "plan_step": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "target_versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "resource_ref": {
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+          },
+          "source": {
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+          },
+          "version_token": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "resource_ref",
+          "source",
+          "version_token"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "policy_version": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "pack_version": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+    },
+    "not_before": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+    },
+    "expires_at": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+    },
+    "nonce": {
+      "description": "128-bit random from a CSPRNG (REQ-TRU-008); hex after the n_ prefix.",
+      "type": "string",
+      "pattern": "^n_[0-9a-f]{4,64}$"
+    },
+    "single_use": {
+      "type": "boolean",
+      "const": true
+    },
+    "confirmation_event_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationEventId"
+    },
+    "actor_kind": {
+      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+    },
+    "delegation_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DelegationId"
+    },
+    "assurance": {
+      "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/Assurance"
+    },
+    "slot_key": {
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+    },
+    "slot_epoch": {
+      "description": "A870: the epoch of the effect slot, an integer of at least 1 (migration 0049).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "approval_packet_hash": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+    },
+    "sig": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Sig"
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "grant_id",
+    "decision_id",
+    "principal_id",
+    "intent_hash",
+    "capability_id",
+    "target_ref",
+    "params_hash",
+    "evidence_set_hash",
+    "plan_hash",
+    "plan_step",
+    "target_versions",
+    "policy_version",
+    "pack_version",
+    "not_before",
+    "expires_at",
+    "nonce",
+    "single_use",
+    "sig"
+  ],
+  "additionalProperties": false
+}

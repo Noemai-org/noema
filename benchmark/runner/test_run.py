@@ -375,6 +375,15 @@ class RunSuite(unittest.TestCase):
             for f in (Path(out) / "results").glob("*.json"):
                 self.assertEqual(errors(json.loads(f.read_text())), [])
 
+    def test_the_run_writes_attempts_and_target_effects_side_by_side(self) -> None:
+        """A966: one entry per completed case, in its own file; the case result's contract is unchanged."""
+        with Rig() as rig, tempfile.TemporaryDirectory() as out:
+            report = {"attempts": 1, "effects": [], "monetary_effects": 0, "mismatch": True}
+            rig.oracle.target_report = lambda baseline, monetary_calls: report  # type: ignore[method-assign]
+            run_suite(rig.env, self._small(1), Path(out), commit_sha="0" * 40, providers=["evil-provider"], suite_manifest_bytes=(suite_dir() / "manifest.json").read_bytes())
+            written = json.loads((Path(out) / "target-effects.json").read_text())
+        self.assertEqual({plain_case().case["case_id"]: report}, written)
+
     def test_the_run_writes_each_cases_correlation_id_for_the_evidence_probes(self) -> None:
         # noema#436, SR criterion 9: the negative probes read each case's own reconstruction, so the runner records which correlation id each case ran under.
         with Rig() as rig, tempfile.TemporaryDirectory() as out:
