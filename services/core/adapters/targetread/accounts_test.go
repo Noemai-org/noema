@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
@@ -15,6 +16,23 @@ import (
 
 // ENV-26 (REQ-ENV-009, REQ-ENV-012; A913, A989; INV-07, INV-12, AGENT-25). The fakes answer in the shapes proven live: the identity service of noema#1199 and
 // Apache Fineract's savings account with its transactions (the members the qualified connector of noema#1209 reads, and `note`, probed in noema#1377).
+
+// exponent is the currency's number of decimal places, from the one table that holds it (contracts/currencies.json, M1).
+var exponent = sync.OnceValue(func() int {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "currencies.json"))
+	if err != nil {
+		panic(err)
+	}
+	var table struct {
+		Currencies map[string]struct {
+			Exponent *int `json:"exponent"`
+		} `json:"currencies"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil || table.Currencies["NGN"].Exponent == nil {
+		panic("the currency table has no exponent for the fake's currency")
+	}
+	return *table.Currencies["NGN"].Exponent
+})
 
 type fakeBook struct {
 	principals map[string][]string // principal -> account refs
@@ -54,7 +72,7 @@ func (f *fakeBook) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	_, _ = w.Write([]byte(`{"id":` + strconv.FormatInt(id, 10) + `,"externalId":"` + external + `","currency":{"code":"NGN","decimalPlaces":2},"transactions":[` + strings.Join(f.rows[id], ",") + `]}`))
+	_, _ = w.Write([]byte(`{"id":` + strconv.FormatInt(id, 10) + `,"externalId":"` + external + `","currency":{"code":"NGN","decimalPlaces":` + strconv.Itoa(exponent()) + `},"transactions":[` + strings.Join(f.rows[id], ",") + `]}`))
 }
 
 func row(id int, external, kind, amount, note string, reversed bool) string {
@@ -216,7 +234,7 @@ func TestAPostingWhoseNoteCannotBeReadIsUnknownNeverGuessed(t *testing.T) {
 	for name, odd := range map[string]string{
 		"an unknown row type":     row(9, "TX300", "interestPosting", "1.000000", good, false),
 		"a posting without an id": row(9, "", "deposit", "1.000000", good, false),
-		"a fraction of a kobo":    row(9, "TX300", "deposit", "1.005000", good, false),
+		"a part of a minor unit":  row(9, "TX300", "deposit", "1.005000", good, false),
 	} {
 		f, a := book(t)
 		f.rows[11] = append(f.rows[11], odd)

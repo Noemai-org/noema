@@ -3,7 +3,7 @@ package targetread
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -96,6 +96,7 @@ func targetFake(doc parityDoc) *fakeBook {
 			f.principals[id] = append(f.principals[id], ref.(string))
 		}
 	}
+	scale := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(exponent())), nil)
 	for i, account := range doc.Target.Accounts {
 		id := int64(i + 1)
 		f.external[id] = account.Ref
@@ -104,7 +105,7 @@ func targetFake(doc parityDoc) *fakeBook {
 			if p.ExternalID != nil {
 				external = *p.ExternalID
 			}
-			f.rows[id] = append(f.rows[id], row(n+1, external, p.Command, fmt.Sprintf("%d.%02d0000", p.Amount/100, p.Amount%100), p.Note, p.Undo))
+			f.rows[id] = append(f.rows[id], row(n+1, external, p.Command, new(big.Rat).SetFrac(big.NewInt(p.Amount), scale).FloatString(6), p.Note, p.Undo))
 		}
 	}
 	return f
