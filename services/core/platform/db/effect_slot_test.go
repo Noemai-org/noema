@@ -29,6 +29,12 @@ type slotWorld struct {
 func newSlotWorld(t *testing.T) *slotWorld {
 	t.Helper()
 	admin, dsn := migratedDSN(t)
+	return newSlotWorldOn(t, admin, dsn)
+}
+
+// newSlotWorldOn seeds the slot world on a database that is already migrated, by whichever login migrated it (noema#1364, A1006: the non-superuser migration login).
+func newSlotWorldOn(t *testing.T, admin *pgxpool.Pool, dsn string) *slotWorld {
+	t.Helper()
 	for _, q := range []string{
 		`INSERT INTO tenant (tenant_id, name) VALUES ('ten_a', 'A'), ('ten_b', 'B')`,
 		`INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value)
