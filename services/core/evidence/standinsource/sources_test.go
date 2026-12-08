@@ -15,6 +15,7 @@ const sourcesPack = `{"evidence_sources":[
  {"source_id":"acme.src.switch","freshness_sla_seconds":60,"authoritative_for":[],"corroborating_for":["switch_result"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.destination","freshness_sla_seconds":120,"authoritative_for":[],"corroborating_for":[],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.two","freshness_sla_seconds":10,"authoritative_for":["a","b"],"corroborating_for":[],"sensitivity":"S2_operational"},
+ {"source_id":"acme.src.mixed","freshness_sla_seconds":90,"authoritative_for":["switch_result"],"corroborating_for":["credited"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.zero","freshness_sla_seconds":0,"authoritative_for":["a"],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
 
 func roles() Roles {
@@ -68,5 +69,19 @@ func TestAPackWithNoEvidenceSourcesOrThatIsNotJSONIsRefused(t *testing.T) { // A
 		if _, err := SourcesFor([]byte(p), roles()); err == nil {
 			t.Errorf("pack %q was accepted", p)
 		}
+	}
+}
+
+// A1000 (INV-19; SYNTHETIC): a descriptor that is authoritative for one fact and also corroborating for another (the real pack's switch is) is read for the fact it is authoritative for. The item
+// is labelled authoritative for that one fact and for nothing else, so it never claims more than the pack gives; two authoritative facts stay refused.
+func TestADescriptorAuthoritativeForOneFactAndCorroboratingForAnotherIsReadForTheAuthoritativeFact(t *testing.T) {
+	r := roles()
+	r.Switch = "acme.src.mixed"
+	got, err := SourcesFor([]byte(sourcesPack), r)
+	if err != nil {
+		t.Fatalf("err %v; want the source", err)
+	}
+	if sw := got.Switch; sw.Authority != layer.AuthAuthoritative || sw.Fact != "switch_result" || sw.Limit != 90*time.Second {
+		t.Errorf("switch %+v; want authoritative for switch_result with its own limit", sw)
 	}
 }
