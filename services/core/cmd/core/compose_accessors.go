@@ -10,7 +10,13 @@ import (
 // tenant's evidence login. They are read-only views: no key is loaded and no connection is opened here.
 
 // TrustSigner is the core-trust Record signing ring the wiring built for the freeze row, or nil when it did not build one.
-func (w trustWired) TrustSigner() chain.Signer { return nil }
+func (w trustWired) TrustSigner() chain.Signer { return w.signer }
 
 // Login is the tenant's own evidence login pool, or false when the tenant has none.
-func (t tenantInjectionRecorder) Login(tenantID string) (*pgxpool.Pool, bool) { return nil, false }
+func (t tenantInjectionRecorder) Login(tenantID string) (*pgxpool.Pool, bool) {
+	r, ok := t[tenantID]
+	if !ok || r == nil || r.Pool == nil {
+		return nil, false
+	}
+	return r.Pool, true
+}

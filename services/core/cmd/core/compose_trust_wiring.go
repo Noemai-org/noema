@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -74,6 +75,8 @@ type trustWiringIn struct {
 type trustWired struct {
 	Inputs    trustInputs
 	Decisions decisionParts
+	// signer is the core-trust Record ring the freeze row signs under, read only through TrustSigner (A1022).
+	signer chain.Signer
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -149,11 +152,12 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	var ring chain.Signer
 	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
-		if b, f, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+		if b, f, r, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
 			return trustWired{}, ferr
 		} else if b != nil && f != nil {
-			di.Begin, di.Facts = b, f
+			di.Begin, di.Facts, ring = b, f, r
 		}
 	}
 	if planGiven {
@@ -163,7 +167,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}}
+	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
