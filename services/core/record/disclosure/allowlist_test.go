@@ -339,15 +339,19 @@ func TestARangeWithAnEventMissingAnywhereIsRefusedAsShort(t *testing.T) { // REQ
 	headless.Head = full.Head // the head still says 8: event 8 was dropped from the list
 	dup := full
 	dup.Events = append(append([]bundle.Event{}, full.Events[:3]...), full.Events[2:]...) // 1,2,3,3,4,...
+	stood := full                                                                         // event 3 listed twice where event 4 should be: the count is right, the sequence is not
+	stood.Events = append(append(append([]bundle.Event{}, full.Events[:3]...), full.Events[2]), full.Events[4:]...)
+	stood = relink(stood)
 	for name, c := range map[string]struct {
 		b        bundle.Bundle
 		from, to int64
 	}{
-		"missing in the middle": {without(4), 2, 6},
-		"missing at the start":  {without(2), 2, 5},
-		"missing at the end":    {without(5), 3, 5},
-		"missing at the tail":   {headless, 6, 8},
-		"duplicated":            {dup, 2, 5},
+		"a duplicate stands in for a missing one": {stood, 2, 5},
+		"missing in the middle":                   {without(4), 2, 6},
+		"missing at the start":                    {without(2), 2, 5},
+		"missing at the end":                      {without(5), 3, 5},
+		"missing at the tail":                     {headless, 6, 8},
+		"duplicated":                              {dup, 2, 5},
 	} {
 		if _, err := disclosure.SelectRange(c.b, c.from, c.to); !errors.Is(err, disclosure.ErrShort) {
 			t.Errorf("%s: %v", name, err)
@@ -517,5 +521,20 @@ func TestABundleThatDoesNotVerifyIsNeverCut(t *testing.T) { // A1025, INV-11: th
 	}
 	if _, err := disclosure.Cut(bj, kj, 4, 9); !errors.Is(err, disclosure.ErrRange) {
 		t.Fatalf("range past the head: %v", err)
+	}
+}
+
+func TestAHashThatIsNotAHashIsRefusedSoNothingRidesInIt(t *testing.T) { // A1025, AGENT-13: a carried hash is exactly sha256: and 64 hex characters, never free text
+	_, dj := cutAndMarshal(t, mixed, 1, 6)
+	for _, member := range []string{"hash", "prev_hash", "payload_hash"} {
+		var d map[string]any
+		if err := json.Unmarshal(dj, &d); err != nil {
+			t.Fatal(err)
+		}
+		d["events"].([]any)[2].(map[string]any)[member] = "Ada Obi 0123456789"
+		var e *bundle.Error
+		if _, err := disclosure.Verify(marshal(t, d)); !errors.As(err, &e) || e.Kind != bundle.KindFormat || e.Seq != 3 {
+			t.Errorf("%s: %v", member, err)
+		}
 	}
 }
