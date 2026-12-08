@@ -1,7 +1,7 @@
 package main
 
-// The database reader of the tenant's pack bindings (TRU-19, N16; REQ-TRU-016; INV-12, INV-14), read through the tenant's own Trust login. Row security shows that login its tenant's rows
-// only (migration 0054).
+// The database reader of the tenant's pack bindings (TRU-19, N16; REQ-TRU-016; INV-12, INV-14), read through the tenant's own Trust login. The table is a registry that no power can read (A920);
+// the login reads its own tenant's rows through tenant_pack_set_of_login() (migration 0054), whose tenant is the login's and never an argument.
 
 import (
 	"context"
@@ -17,14 +17,15 @@ type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// pgPackBindings reads tenant_pack_set through db, which is the Trust login of the tenant.
+// pgPackBindings reads the tenant's pack set through db, which is the Trust login of the tenant.
 type pgPackBindings struct{ db queryer }
 
 var _ packSetBindings = pgPackBindings{}
 
-// Bindings returns the tenant's bound packs in the order of their refs.
-func (p pgPackBindings) Bindings(ctx context.Context, tenantID string) ([]packset.Binding, error) {
-	rows, err := p.db.Query(ctx, `SELECT pack_ref, manifest_sha256 FROM tenant_pack_set WHERE tenant_id = $1 ORDER BY pack_ref`, tenantID)
+// Bindings returns the bound packs of the tenant of db's login, in the order of their refs. The tenant is the login's: the argument names the tenant the caller means and the database never
+// reads it, so a login asked for another tenant's set gets its own.
+func (p pgPackBindings) Bindings(ctx context.Context, _ string) ([]packset.Binding, error) {
+	rows, err := p.db.Query(ctx, `SELECT pack_ref, manifest_sha256 FROM tenant_pack_set_of_login() ORDER BY pack_ref`)
 	if err != nil {
 		return nil, errPackBindingsRead
 	}

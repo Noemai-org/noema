@@ -85,3 +85,20 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): none.
 - Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-08 13:40 WAT · TRU-19 (noema#1165: SR's P1, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1165. The bindings reader reads `tenant_pack_set_of_login()` (migration 0054 as merged: A920 removed the direct SELECT), and takes no tenant from the caller: the argument is ignored and the tenant is the login's. The branch already carries the current 0054 through `main` (the Steward's merge `c4c130de`), and this PR adds no migration.
+- Why: SR's P1 at `e725d9aa`: against the merged 0054 the reader's direct query is refused by the database. The tests had never applied the migrations (`relation "tenant" does not exist` on a clean run), so they could not have shown it; they now do (`migratedDatabase`).
+- Risks, and how they are contained: a caller that names another tenant now gets its own login's set, not an empty one. The caller (`composePackSet`) passes the session's tenant, so the two agree in production; the test pins that another tenant's set is never returned.
+- Tests added (REQ-TRU-016, INV-12): the three DB tests now run on the migrated schema; red `cdbd0b08` (all three read-through-the-table cases fail with the fixed read-failure text) and `eb332457` (one assertion edited: a login asked for another tenant's set gets its own two bindings, not none).
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the per-ref manifest loader and the PACK_LOADED appender (EL); SR re-reads at the new head.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_packset_pg.go`, `services/core/migrations/0054_tenant_pack_set.sql`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
