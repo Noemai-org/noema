@@ -164,3 +164,11 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-07 · BEN-03 · A966
+
+## Session summary
+- What changed: `target_snapshots.py`, `OracleClient(targets=)` and `target_report`, `--target-state`, `target-effects.json`. Stacked on noema#1211 (`target_effects.py`).
+- Why: A966, A932's end-of-run check.
+- Tests added (REQ-BEN-002, INV-22): `test_target_snapshots.py` (9), one each in `test_run.py` and `test_cli.py`.
+- Not done: no Fineract snapshot (the runner does not know which accounts a case touches); the report is a file beside the results, not a field of benchmark-case-result.v2 (that is a contract change); no stack wires `--target-state` yet; nothing reads `mismatch` (no gate); a case that ends ERROR has no entry.

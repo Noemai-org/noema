@@ -82,7 +82,7 @@ type SpendCommand struct {
 	Grant          Grant
 	IdempotencyKey string
 	LogicalAction  string
-	// GovernedWrite: reserve the grant's effect slot in this same transaction (A943, A888); the logical action is the slot holder's logical key.
+	// GovernedWrite: reserve the grant's effect slot in this same transaction (A943, A888); the idempotency key is the slot holder's logical key (A1005), and a grant that names a slot key reserves its slot whether or not this is set.
 	GovernedWrite bool
 }
 
@@ -94,7 +94,7 @@ type SpendResult struct {
 	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
 	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
 	Attempt          int64  // the attempt number of this dispatch for the key
-	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY or ALREADY_CORRECTED): nothing was written (A888, INV-37)
+	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.

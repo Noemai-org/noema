@@ -181,7 +181,7 @@ type Outcome struct {
 	// BudgetSpent: the database refused the spend because the key's dispatch budget is used up (ruling A153). Nothing was written, the grant is not spent
 	// and nothing was dispatched; the caller escalates, and no new dispatch of the key is authorised (REQ-RCV-003).
 	BudgetSpent bool
-	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY or ALREADY_CORRECTED. Nothing was written, the grant is not spent
+	// SlotHeld: the effect slot of a governed write is not free for this grant (A888): REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED or SLOT_EPOCH_STALE (A1005). Nothing was written, the grant is not spent
 	// and nothing was dispatched (INV-37). It is an internal typed result, not a contract error code.
 	SlotHeld string
 }
