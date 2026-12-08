@@ -74,3 +74,20 @@
 - Open questions (owner): evidence packet persistence (Architect); same-transaction guarantee, writer-side or constraint (Architect).
 - Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`, `services/core/cmd/core/compose_plansource.go`, `services/core/trust/intake/gates_t13_t15.go`.
 - Do not touch: merged migrations.
+
+# Session 2026-12-08 13:10 WAT · STM-01 (A1028 on noema#1331)
+
+## Session summary
+- What changed (PR links): noema#1331, migration 0058 (unmerged, edited in place): `policy_params` may name any authorised capability, not only the stored runnable ones (A1028, Codex P2). The table checks that each key is a pack capability ID and each value an object of strings; which capabilities are authorised is the decision's. The old refusal case "policy params of a capability not listed" is removed on that ruling (an existing assertion edited, so SR re-reads at this head), and "policy params keyed by a non-ID" takes its place.
+- Why: A1028; the intake can carry the winning PERMIT parameters of an authorised capability that is not runnable at this evaluation, and a writer that must drop them would change what the planner is given (A363).
+- Risks, and how they are contained: a key that names no registered capability is now storable. The plan source reads only the grant's capability's params and the graph's `policy_param` params, so an unused key is never read.
+- Tests added (REQ, INV, US or EC IDs): REQ-STM-001, REQ-DATA-001: `TestPolicyParamsOfAnyAuthorisedCapabilityAreStored` (red `cc5e36c1`, first failing assertion `decision_plan_inputs_test.go:230`).
+- Regression cases added: the same test, and the non-ID refusal; one hand mutant (the key check removed) is killed by `TestThePlanInputsMustBelongToOneAllowDecisionAndHaveTheShapeThePlannerTakes`.
+- Debt entries: the continuation evidence packet (P1) is a debt entry in the docs repository until the slice that reads the packet from 0053 lands (A1028).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the slice that reads the continuation's evidence packet from 0053 (A1028).
+- Open questions (owner): none new.
+- Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`, `services/core/migrations/0053_approval_packet.sql`.
+- Do not touch: merged migrations.

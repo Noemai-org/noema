@@ -2,7 +2,7 @@
 -- SoT INV-03, INV-17, INV-18). Forward-only: never edited after merge. No CREATE ROLE here (TestNoMigrationAfter0001CreatesARole).
 --
 -- decision_plan_inputs: one row per ALLOW decision, and one per ESCALATE decision (A1009). `capabilities` are the capability IDs the planner was asked to plan at that evaluation: the authorized capabilities that could run at a first evaluation, or
--- the one capability a continuation step decides (trust/intake PlanRequest.Capabilities). `policy_params` are the parameters of the winning PERMIT rule of each listed capability (capability ID to name to value)
+-- the one capability a continuation step decides (trust/intake PlanRequest.Capabilities). `policy_params` are the parameters of the winning PERMIT rule of each authorised capability, listed or not (capability ID to name to value; A1028: the intake can carry those of an authorised capability that is not runnable at this evaluation, and the table checks the shape of the ID, not which are authorised)
 -- and `facts` are the values a continuation learned from verified results (name to value); both are the planner's only sources for a graph `policy_param` and `fact` (A363). Execution reads the row
 -- and recomputes the plan from it (A868); a decision with no row is refused by the plan source, never planned from a guess. Trust's login writes the row in the same transaction as the decision; Execution's
 -- login only reads it. The row is never updated, deleted or truncated, by any role. `sla_phase` is the SLA phase trust/clocks computed at the decision, one of its four phases (A1009, A918): the queue of an escalation is looked up from the phase of the
@@ -33,7 +33,7 @@ BEGIN
     RETURN false;
   END IF;
   FOR k, v IN SELECT * FROM jsonb_each(policy_params) LOOP
-    IF NOT (k = ANY (seen)) OR jsonb_typeof(v) IS DISTINCT FROM 'object' THEN
+    IF k !~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$' OR jsonb_typeof(v) IS DISTINCT FROM 'object' THEN
       RETURN false;
     END IF;
     FOR inner_k, inner_v IN SELECT * FROM jsonb_each(v) LOOP
