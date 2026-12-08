@@ -50,6 +50,18 @@ class LiveLedger(unittest.TestCase):
             target.release_in_flight()
         self.assertEqual(("NOT_YET_KNOWN", "FOUND"), (during, target.find_effect("k-held-dispatch")["result"]))
 
+    def test_a_dispatch_past_the_horizon_on_the_targets_clock_never_lands(self) -> None:
+        """A1031: what a horizon probe needs from the target. The kit has no such probe yet."""
+        target = self.ledger.target("crash_midway")
+        subject = target.new_subject()
+        horizon = target.describe()["in_flight_horizon_seconds"]
+        target.hold_in_flight(subject, COMMAND, "k-expired-dispatch")
+        try:
+            target.advance_clock(horizon + 1)
+        finally:
+            target.release_in_flight()
+        self.assertEqual(("ABSENT_AUTHORITATIVE", 0), (target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
+
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]
         assert isinstance(body, dict)
