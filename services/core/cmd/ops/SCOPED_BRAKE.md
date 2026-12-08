@@ -32,11 +32,13 @@ None. Content-Length above zero, or any body byte, is `400 bad_request`.
 
 Setting an engaged scope, or clearing a clear one, is a 200 and writes no second row (idempotent). Clearing a scope never clears a wider one.
 
+**For operators.** A well-formed capability or principal that names nothing in the tenant engages a scope that matches no grant, and the answer is the same 200: the answer names nothing (A948), so it cannot tell an operator that the name exists. Check the name before engaging.
+
 ## What the Record says
 `KILL_SWITCH_CHANGED` (set) and `KILL_SWITCH_CLEARED` payloads gain the optional members `scope_kind` and `scope_key` (OD-P-160, row 3); an absent scope reads as `TENANT`. The operator is the certificate's common name, as today.
 
 ## The fixed lock order (A835)
-Engage and spend are serialised by advisory locks taken in one order only: **the tenant's lock, then the scope's lock**, never the other way, never two scopes at once. An engage takes the tenant lock exclusively and a spend takes it shared; a spend then re-reads every scope that covers its grant (tenant, capability, principal) inside the same transaction. The EXE-12 build states this again at the code that takes the locks and tests that no other order exists.
+Spends of one tenant are serialised by that tenant's advisory lock (`execution/ledger/lock.go`), taken before the serializable spend transaction. **An engage takes no advisory lock.** Engage and spend still order, because an engage changes the scope row and appends its event to the tenant's Record chain in one transaction, and a serializable spend that overlaps it (it reads every scope that covers its grant, tenant, capability and principal, and appends to the same chain) fails with a serialization failure and is run again, reading the engaged scope. A repeat engage changes no state and appends nothing, so it needs no ordering. The EXE-12 build tests that a spend after an engage stops with nothing written and that overlapping ones end the same way in either order.
 
 ## The pre-approved request list
 `scoped_brake_requests.json` is the list the helper (IL) may send and the runner never does (the runner holds no certificate, A837). BO copies it into `benchmark/`. Every request is a POST with no body; placeholders are filled from the arm's own tenant, principal and capability, never from a model's output.
