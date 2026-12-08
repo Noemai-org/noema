@@ -458,6 +458,32 @@ class SubjectSlot(unittest.TestCase):
             self.assertTrue(found, f"{bad!r} is accepted")
 
 
+class TelExecutableException(unittest.TestCase):
+    """TST-07, SoT 15.4 (v1.13): the telecom conformance pack carries one executable capability, tel.cap.recredit_bundle, and nothing wider is allowed."""
+
+    def write(self, **change):
+        cap = {"capability_id": "tel.cap.recredit_bundle", "prohibited": False, "risk_class": "R2_non_monetary_write", "consequence_profile": {"financial": "NONE"}}
+        cap.update(change)
+        return cap
+
+    def problems(self, pack_id, *caps):
+        return checks.check_conformance({"pack_id": pack_id, "intent_nodes": [], "trust_profiles": [1], "outcome_definitions": [1], "capabilities": list(caps)})
+
+    def test_the_one_capability_is_allowed_in_the_tel_pack(self):
+        self.assertEqual(self.problems("tel", self.write()), [])
+
+    def test_everything_else_is_still_refused(self):
+        for name, pack_id, caps in (
+                ("another pack", "ins", [self.write()]),
+                ("another capability", "tel", [self.write(capability_id="tel.cap.refund_bundle")]),
+                ("twice", "tel", [self.write(), self.write()]),
+                ("a monetary class", "tel", [self.write(risk_class="R4_monetary_write")]),
+                ("a financial consequence", "tel", [self.write(consequence_profile={"financial": "LOW"})]),
+                ("no consequence profile", "tel", [self.write(consequence_profile={})])):
+            with self.subTest(name):
+                self.assertTrue(self.problems(pack_id, *caps))
+
+
 if __name__ == "__main__":
     unittest.main()
 

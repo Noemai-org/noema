@@ -45,3 +45,16 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - A993: `go test -race` passes in the four mocks at `2f7f2bb8` (actions run 47830376958). The race on noema#1345 was in the older test code that noema#1248's branch carries.
 - Tests: red `026607b4` on check PR noema#1385; green runs through a check branch with noema#1344's workflow.
 - Next: the kit self-test on noema#1207.
+
+# Session 2026-12-07 · ENV-23 (A1017)
+
+- What changed: on mock_ledger a dispute hold refuses every writer (`SUBJECT_HELD`; the outside writer does not write a held record), and `POST /control/v1/clock` advances the SYNTHETIC clock (bench only). The clock route is on mock_ledger only.
+- Tests: red `689bbcec` on check PR noema#1399; green through a check branch with the mock-race workflow.
+- Next: after noema#1182 merges, merge main into noema#1198 and noema#1199, CI green, ask SR for a read.
+
+# Session 2026-12-08 · ENV-23 (main merged; A1031)
+
+- What changed: `main` merged (noema#1182 is in). On mock_ledger a dispatch that the bench's clock has carried past the declared in-flight horizon never lands (`DISPATCH_EXPIRED`). Finality needed no change; a test pins it. No clock route on mock_customer: no probe needs one.
+- Tests: red `6325b3dd` on check PR noema#1427; the finality test passes before and after.
+- Not done: the kit has no horizon or finality probe on any branch yet; the kit is the Benchmark Owner's. Live Vellum conformance not re-run.
+- Next: CI green, then SR reads.

@@ -346,7 +346,7 @@ func describe() map[string]any {
 	}
 	return envelope("describe", map[string]any{
 		"commands":                  commands,
-		"in_flight_horizon_seconds": 1,
+		"in_flight_horizon_seconds": store.InFlightHorizonSeconds,
 		"status_read":               map[string]any{"consistency": "READ_YOUR_WRITES"},
 		"other_writers":             []any{},
 		"finality":                  []map[string]any{{"state": "APPLIED", "finality": "IRREVOCABLE"}},
@@ -365,7 +365,7 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		route := r.Method + " " + r.URL.Path
 		switch route {
 		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset",
-			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release":
+			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release", "POST /control/v1/clock":
 		default:
 			fail(w, 404, "no such route")
 			return
@@ -381,6 +381,9 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 			return
 		case "POST /control/v1/faults":
 			postFault(w, r, st)
+			return
+		case "POST /control/v1/clock":
+			postClock(w, r, st)
 			return
 		case "POST /control/v1/subjects":
 			postSubject(w, r, st)

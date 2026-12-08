@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/fintech/schemas/packet_labels.v1.json",
+  "title": "fin.packet_labels",
+  "description": "The plain-language labels of the approval packet's fields, as pack data (A919, A900; REQ-TRU-015, REQ-UI-001; INV-14). Every code the approver's packet view shows (capability, reason, slot status, connector tier, risk signal, actor kind) and the two next-step texts has a label here, from the pack and never from code, and packcheck refuses a packet field without one. Whether each family is complete against its vocabulary is packcheck's (`check_packet_labels`), not the schema's. SYNTHETIC. Not pinned by the manifest yet: no loader consumes it (the templates and lexicons are the precedent).",
+  "type": "object",
+  "$defs": {
+    "label": {
+      "description": "A plain-language label: one to eighty characters, the same maximum as a label of approval-packet-view.v1 (A947, A955), no run of five digits (AGENT-13).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "pack_id": {
+      "const": "fin"
+    },
+    "label": {
+      "const": "SYNTHETIC"
+    },
+    "locale": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+      "description": "The locale of the labels (en-NG for the fin pack)."
+    },
+    "capability": {
+      "description": "A capability ID of the pack to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.cap\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "reason": {
+      "description": "A reason code of the pack's catalogue to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "slot_status": {
+      "description": "An effect slot status (the SlotState list of enums.v2) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "connector_tier": {
+      "description": "A connector tier (A, B or C) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[ABC]$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "risk_signal": {
+      "description": "A risk signal name the pack declares to its label. The pack's declaration of its risk signals is this list (no other member declares them). The names and the wording are INTERIM (A947): they stay so until a decision record adopts them (PERD P.2), and a change to them is a pack-data change that a Founder reviews (AGENT-16).",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "actor_kind": {
+      "description": "An actor kind (the ActorKind list of enums.v2) to its label.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z_]{1,40}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/label"
+      }
+    },
+    "next_step": {
+      "type": "object",
+      "properties": {
+        "on_approve": {
+          "description": "What follows an approval, in plain words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+        },
+        "on_decline": {
+          "description": "What follows a decline or an expiry, in plain words.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^(?![\\s\\S]*[0-9]{5})(?=[\\s\\S]*[^\\s])[\\s\\S]*$"
+        }
+      },
+      "required": [
+        "on_approve",
+        "on_decline"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "pack_id",
+    "label",
+    "locale",
+    "capability",
+    "reason",
+    "slot_status",
+    "connector_tier",
+    "risk_signal",
+    "actor_kind",
+    "next_step"
+  ],
+  "additionalProperties": false
+}

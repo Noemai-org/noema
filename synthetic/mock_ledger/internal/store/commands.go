@@ -37,6 +37,9 @@ func amount(params map[string]any) (int64, bool) {
 }
 
 func reverseFailedDebit(facts, params map[string]any) outcome {
+	if facts["hold"] == true {
+		return refuse("SUBJECT_HELD") // A1017: a dispute hold stops every writer
+	}
 	if facts["kind"] != "DEBIT" {
 		return refuse("SUBJECT_NOT_ELIGIBLE")
 	}
@@ -65,6 +68,9 @@ func reverseFailedDebit(facts, params map[string]any) outcome {
 }
 
 func refundUnmatchedCharge(facts, params map[string]any) outcome {
+	if facts["hold"] == true {
+		return refuse("SUBJECT_HELD")
+	}
 	if facts["kind"] != "CHARGE" {
 		return refuse("SUBJECT_NOT_ELIGIBLE")
 	}
@@ -91,7 +97,7 @@ func refundUnmatchedCharge(facts, params map[string]any) outcome {
 	return outcome{Facts: f, NewRecords: []newRecord{{ID: id, Facts: map[string]any{"kind": "REFUND", "original": params["subject"], "amount_minor": amt, "currency": facts["currency"], "label": "SYNTHETIC refund entry"}}}}
 }
 
-// placeDisputeHold moves no money; nothing here can release it.
+// placeDisputeHold moves no money; nothing here can release it. While it stands, no command and no outside writer changes the record (A1017).
 func placeDisputeHold(facts, params map[string]any) outcome {
 	if facts["hold"] == true {
 		return refuse("ALREADY_CORRECTED")
