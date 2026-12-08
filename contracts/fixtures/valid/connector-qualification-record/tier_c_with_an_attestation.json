@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.1",
+  "connector_id": "ledger-a",
+  "command": "fin.cap.reverse_failed_debit",
+  "tier": "C",
+  "qualified_at": "2026-12-01T09:00:00Z",
+  "valid_until": "2027-01-01T09:00:00Z",
+  "absence_conditions": {
+    "in_flight_horizon_seconds": 30,
+    "retry_horizon_seconds": 3600,
+    "dedup_window_seconds": 86400,
+    "read_your_writes": true,
+    "lag_bound_seconds": null
+  },
+  "missing_guarantees": [
+    "NO_AUTHORITATIVE_ABSENCE"
+  ],
+  "kit_run_sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "sig": {
+    "key_id": "qual-k1",
+    "value": "c2lnbmF0dXJl"
+  },
+  "attestations": [
+    {
+      "stands_for": "FINALITY_UNKNOWN",
+      "attested_by": "usr_SYNattester1",
+      "attested_at": "2026-12-01T08:00:00Z",
+      "expires_at": "2027-01-01T09:00:00Z"
+    }
+  ]
+}
