@@ -99,6 +99,10 @@ def load_declaration(path: Path) -> Declaration:
     return Declaration(doc["agent_id"], doc["version"], doc["kind"], None, image, tuple(args))
 
 
+# A995: no image agent runs until a CI check proves its container reaches only the proxy. Turning this on is its own reviewed change; there is no flag or environment value for it.
+AGENT_ARM_ENABLED = False
+
+
 class Transcript:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -399,6 +403,8 @@ def run_pair(env: RunEnv, suite: Suite, out: Path, declaration: Declaration, *, 
              only: set[str] | None = None, reply_timeout_s: float = 30.0, docker_command: tuple[str, ...] = ("docker",), network: str | None = None, proxy: str | None = None) -> Json:
     """Runs the selected cases as the human actor (`out/human`), then as the agent (`out/agent`): two ordinary run directories the scorer can read."""
     transcript = Transcript(out / "transcript.jsonl")
+    if declaration.image is not None and not AGENT_ARM_ENABLED:
+        return write_report(out, [], declaration, "the agent was not started: the agent arm is off until a CI check proves the agent container reaches only the proxy (A995)")
     if declaration.image is not None:
         problem = network_problem(docker_command, network, proxy)
         if problem is not None:
