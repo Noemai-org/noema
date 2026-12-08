@@ -68,7 +68,8 @@ func TestAGovernedSpendReservesTheGrantsSlotInTheSpendTransactionAndMarksItDispa
 	if err != nil || !res.Spent || res.SlotAnswer != "" {
 		t.Fatalf("result %+v, %v; want the grant spent and the slot reserved", res, err)
 	}
-	if got := w.slot(t, "orig:TX1"); got != (slotRow{1, "DISPATCHED", capab, "REVERSE_FAILED_DEBIT", g.GrantID}) {
+	// A1005: the slot's logical key is the write's idempotency key; the capability is an attribute of the slot and no part of its key (INV-31).
+	if got := w.slot(t, "orig:TX1"); got != (slotRow{1, "DISPATCHED", capab, "idem-" + g.GrantID, g.GrantID}) {
 		t.Fatalf("the slot after the spend: %+v", got)
 	}
 	if n := w.countOf(t, `SELECT count(*) FROM effect_slot WHERE tenant_id = $1`, tenant); n != 1 {
@@ -134,11 +135,67 @@ func TestAGovernedSpendOfTheSameHolderOnADispatchedSlotIsToVerifyByKeyAndWritesN
 		t.Fatalf("the first spend: %+v, %v", res, err)
 	}
 	retry := slotGrant(w, t, 2, "orig:TX1")
-	res, err := w.led.Spend(ctx(t), governedSpend(retry, "REVERSE_FAILED_DEBIT"))
+	same := governedSpend(retry, "REVERSE_FAILED_DEBIT")
+	same.IdempotencyKey = "idem-" + first.GrantID // A1005: the same write is the same idempotency key, under a new grant
+	res, err := w.led.Spend(ctx(t), same)
 	if err != nil || res.Spent || res.SlotAnswer != "VERIFY_BY_KEY" {
 		t.Fatalf("result %+v, %v; want VERIFY_BY_KEY and nothing spent", res, err)
 	}
 	w.wroteNothingFor(t, retry)
+}
+
+// A1005, A916: the slot's holder is told by the write's idempotency key and not by the logical action: a second write of the same capability with the same logical action but another
+// idempotency key is another holder, so REMEDY_SLOT_TAKEN, never VERIFY_BY_KEY (which would let a different write be verified as the first).
+func TestAGovernedSpendOfAnotherWriteWithTheSameLogicalActionIsRemedySlotTaken(t *testing.T) {
+	w := newWorld(t)
+	first := slotGrant(w, t, 1, "orig:TX1")
+	if res, err := w.led.Spend(ctx(t), governedSpend(first, "REVERSE_FAILED_DEBIT")); err != nil || !res.Spent {
+		t.Fatalf("the first spend: %+v, %v", res, err)
+	}
+	other := slotGrant(w, t, 2, "orig:TX1")
+	res, err := w.led.Spend(ctx(t), governedSpend(other, "REVERSE_FAILED_DEBIT")) // its idempotency key is its own
+	if err != nil || res.Spent || res.SlotAnswer != "REMEDY_SLOT_TAKEN" {
+		t.Fatalf("result %+v, %v; want REMEDY_SLOT_TAKEN and nothing spent", res, err)
+	}
+	w.wroteNothingFor(t, other)
+}
+
+// A1005, SR P1 on noema#1364, INV-37: the epoch signed in the grant is the epoch the spend reserves. A grant for another epoch than the one the slot is at (a stale grant, for a slot that has
+// been released since, or a grant with no epoch) writes nothing, spends nothing and leaves the slot as it was: the grant stays ISSUED and a decision older than a finding never writes.
+func TestAGovernedSpendWhoseGrantEpochIsNotTheReservedEpochWritesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		epoch int64
+	}{{"a grant for a later epoch", 2}, {"a grant with no epoch", 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newWorld(t)
+			g := w.issue(t, 1, func(g *controller.Grant) {
+				g.SchemaVersion, g.SlotKey, g.SlotEpoch = "2.0", "orig:TX1", tc.epoch
+			})
+			res, err := w.led.Spend(ctx(t), governedSpend(g, "REVERSE_FAILED_DEBIT"))
+			if err != nil || res.Spent || res.SlotAnswer != "SLOT_EPOCH_STALE" {
+				t.Fatalf("result %+v, %v; want SLOT_EPOCH_STALE and nothing spent", res, err)
+			}
+			w.wroteNothingFor(t, g)
+			if n := w.countOf(t, `SELECT count(*) FROM effect_slot WHERE tenant_id = $1`, tenant); n != 0 {
+				t.Fatalf("effect_slot rows = %d, want 0: the reservation rolled back with the spend", n)
+			}
+		})
+	}
+}
+
+// A1005, A943: a decision-grant.v2 grant that names a slot key needs its slot whatever the plan step says: GovernedWrite is a hint of the plan source and never the reason a slot is skipped.
+func TestAV2GrantWithASlotKeyReservesItsSlotEvenWhenTheStepIsNotMarkedGoverned(t *testing.T) {
+	w := newWorld(t)
+	g := slotGrant(w, t, 1, "orig:TX1")
+	cmd := governedSpend(g, "REVERSE_FAILED_DEBIT")
+	cmd.GovernedWrite = false
+	if res, err := w.led.Spend(ctx(t), cmd); err != nil || !res.Spent {
+		t.Fatalf("result %+v, %v; want the grant spent and its slot reserved", res, err)
+	}
+	if got := w.slot(t, "orig:TX1"); got.State != "DISPATCHED" || got.LastGrant != g.GrantID {
+		t.Fatalf("the slot after the spend: %+v", got)
+	}
 }
 
 // A943, A944: a governed write whose grant names no slot key is refused by the database in the spend transaction itself (fail closed): an error, and nothing written.
