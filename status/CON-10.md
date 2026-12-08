@@ -1,6 +1,6 @@
 # Status · CON-10 · contracts, part 1 (Core Engineer 2)
 
-Updated 2026-12-04. All data is SYNTHETIC. State: first slice in progress (errors.v4, capability-descriptor.v3, integration-contract.v2); red head pushed, green follows.
+Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (errors.v4, capability-descriptor.v3, integration-contract.v2); red head pushed, green follows.
 
 # Session 2026-12-04 23:00 WAT · CON-10
 
@@ -50,3 +50,20 @@ Updated 2026-12-04. All data is SYNTHETIC. State: first slice in progress (error
 
 ## Points for the Architect (added 2026-12-05 after Codex's two P2s on noema#1203)
 - `capability-descriptor.v3`: `revalidation_reads` names capped at 200 characters; `adapter_binding` at 32 entries with lowercase keys. Smallest defaults (AGENT-02); no ruling covers them; changed only on a ruling.
+
+
+# Session 2026-12-06 06:10 WAT · CON-10 (A942: the v3 signing code)
+
+## Session summary
+- What changed (PR links): noema#1324. `trust/grants/record_v3.go` adds the label `noema/decision-record/v3`, `SignRecordV3`, `VerifyRecordV3` and `VerifyRecordV3At`; `tools/decision_record_vector.py` also writes `contracts/fixtures/decision_record_v3_signing_vector.json`; `docs/decision-record-v3-signing.md`. v2 code, label, tests and vector are not touched.
+- Why: A942 (a new PR on main). The contract and the INVENTORY row already named the v3 label (A889), but no code signed or verified it and no test crossed the versions.
+- Risks, and how they are contained: nothing calls the new functions yet, so no live signature changes; the v2 vector bytes are unchanged (`--check` passes for both).
+- Tests added (REQ-TRU-001, REQ-SEC-005, AGENT-15): `record_v3_test.go` (sign and verify, every member bound, cross-version in both directions for v1, v2 and v3 labels, major refusal, bound fields and window, the independent vector) and `tools/contracts/test_decision_record_v3_signing.py`. Three mutants (v2 label, any major, no key_id) are each caught.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none.
+- A correction to my own red test, disclosed: two enum values in `TestEveryV3MemberIsCoveredByTheSignature` were not in `enums.v2` (the red head did not compile, so the test never ran); they are now `EFFECT_CONFIRMED` and `IRREVOCABLE`. No assertion was weakened.
+
+## Pre-work for the next agent
+- Exact next step: Trust moves to `decision-record.v3` and calls `SignRecordV3` when it needs a member (C1's task); the Record writer and verifiers follow.
+- Open questions (owner): none. The task card for this slice is `status/CON-10.md` (no card names the signing code); flagged for the Steward.
+- Files to read first: `services/core/trust/grants/record_v3.go`, `docs/decision-record-v3-signing.md`.
+- Do not touch: `trust/grants/record.go`, `decision_record_signing_vector.json` (v2 bytes).
