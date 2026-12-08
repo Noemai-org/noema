@@ -52,3 +52,25 @@
 - Open questions (owner): the ESCALATE row (Architect).
 - Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`.
 - Do not touch: merged migrations.
+
+# Session 2026-12-08 09:00 WAT · STM-01 (Codex review of a605cd0e on noema#1331)
+
+## Session summary
+- What changed (PR links): noema#1331, this file only. Codex's NOT READY at `a605cd0e` is answered below; no code is changed, because the P1 needs a ruling and the two P2s are either already enforced or depend on the unbuilt writer.
+- Why: AGENT-02 (no ID covers persisting a continuation's evidence packet), AGENT-20.
+- Risks, and how they are contained: a continuation whose graph reads an `evidence_packet` param is refused by the plan source (`ErrNotPlannable`), never planned with an empty packet. Fail closed.
+- Tests added (REQ, INV, US or EC IDs): none in this push. Confirmed by running: `TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAtStepOne` ran and passed, no `t.Skip` (the synthetic pack registers a second allowed capability).
+- Regression cases added: none.
+- Debt entries: none yet. The same-transaction guarantee (P2 3) must be named in the writer slice's card.
+- Conflicts raised: none.
+
+### Codex findings and the answer
+- **P1, continuation evidence packet:** open, needs the Architect. Smallest safe default proposed: a nullable `evidence_packet` column on `decision_plan_inputs`, `^sha256:[0-9a-f]{64}$`, written by the same writer from the continuation's own packet (A694) and passed to the planner in `PlanContext`; a first evaluation stores none. Evidence that would invalidate it: a ruling that continuation decisions carry their packet through another record. Until ruled, the path is refused, not guessed.
+- **P2, policy params outside the stored capabilities:** the database already refuses them (`TestThePlanInputsMustBelongToOneAllowDecisionAndHaveTheShapeThePlannerTakes`, case "policy params of a capability not listed"). The rule for the writer: it filters the winning PERMIT parameters to the stored capability list inside the decision transaction. No writer exists yet; the rule goes on its card.
+- **P2, same-transaction persistence:** not enforceable from this PR; the table cannot know that a decision lacks a row. Writer slice: insert the decision and its row in one transaction, with a test that kills a writer which commits one without the other. A deferred constraint trigger on `decision` is an option for the Architect to rule on.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on the P1; then add the column in 0058 (unmerged, edited in place) red first, and pass it through `planInputs`.
+- Open questions (owner): evidence packet persistence (Architect); same-transaction guarantee, writer-side or constraint (Architect).
+- Files to read first: `services/core/migrations/0058_decision_plan_inputs.sql`, `services/core/cmd/core/compose_plansource.go`, `services/core/trust/intake/gates_t13_t15.go`.
+- Do not touch: merged migrations.
