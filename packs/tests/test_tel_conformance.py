@@ -160,7 +160,7 @@ SCOPE = "ci-conformance"
 PLACEHOLDER = "SYNTHETIC_PLACEHOLDER"
 # The only files that may name the capability or the telecom conformance pack: the pack, its input schema, its cases, the checker's one exception, the tests, the READMEs and the status note.
 ALLOWED = {
-    "packs/conformance/conformance_telecom.json", "packs/schemas/tel/recredit_bundle.v1.json", "packs/telecom/conformance/recredit_cases.v1.json",
+    "packs/conformance/conformance_telecom.json", "packs/conformance/README.md", "packs/schemas/tel/recredit_bundle.v1.json", "packs/telecom/conformance/recredit_cases.v1.json",
     "packs/telecom/README.md", "packs/README.md", "packs/tests/test_tel_conformance.py", "packs/tests/test_pack_shapes.py",
     "tools/packcheck/checks.py", "tools/packcheck/test_packcheck.py", "tools/packcheck/test_manifest.py", "status/TST-07-tel.md",
 }

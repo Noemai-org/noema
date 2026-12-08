@@ -35,6 +35,8 @@ type RequestEntry struct {
 	Status            int    `json:"status"`          // what the caller was told; 0 when dropped
 	BodySHA256        string `json:"request_body_sha256,omitempty"`
 	IdempotencyKeySHA string `json:"idempotency_key_sha256,omitempty"`
+	// UpstreamUnanswered is set on a write that was sent and got no answer.
+	UpstreamUnanswered bool `json:"upstream_unanswered,omitempty"`
 }
 
 // generation identifies one life of the log: new at every start and at every reset (A22). A reader that took a baseline compares it
@@ -67,6 +69,9 @@ type requestLog struct {
 	total      int
 	entries    []RequestEntry
 	counts     map[string]int
+
+	attempts     []AttemptEntry
+	attemptTotal int
 }
 
 func newRequestLog(limit int, source io.Reader) (*requestLog, error) {
@@ -99,6 +104,7 @@ func (l *requestLog) reset(generation string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.total, l.entries, l.counts = 0, nil, map[string]int{}
+	l.attempts, l.attemptTotal = nil, 0
 	l.generation = generation
 }
 
