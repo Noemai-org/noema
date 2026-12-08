@@ -338,6 +338,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	c.InjectionFailures = screen.Failures
 	var parts TrustParts
+	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
 			closeAll()
@@ -388,6 +389,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			screen.annotate(&wired)
+			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins}
+			if pack != nil {
+				ev.Pack = pack.PackBytes()
+			}
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break
@@ -422,6 +427,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				}
 			}
 		}
+	}
+	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
 	}
 	return c, parts, closeAll, nil
 }

@@ -1,14 +1,19 @@
 package main
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/evidence/injection"
+	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
 // compose_evidence_adapter.go builds the Evidence adapter of each served tenant from parts the composition already has (A1000, A1022; REQ-CTX-004, REQ-AUD-001; INV-12, INV-29). It builds no
@@ -38,5 +43,91 @@ type evidenceAdapterIn struct {
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
-// named elsewhere. A part that cannot be applied is a name, never a value.
-func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) { return nil, nil }
+// named elsewhere. A part that cannot be applied is a name, never a value. Only the stand-in's tenant gets an adapter: any other tenant is refused by the router (INV-12).
+func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
+	if in.Settings == nil {
+		return nil, nil
+	}
+	var gaps []string
+	need := func(ok bool, name string) {
+		if !ok && !slices.Contains(gaps, name) {
+			gaps = append(gaps, name)
+		}
+	}
+	haveSource := in.Source != nil && in.Source.Client != nil && in.Source.TenantID != ""
+	need(haveSource, standinsource.EnvURL)
+	need(len(in.Pack) > 0, EnvPackManifest)
+	need(!isNilValue(in.Signer), EnvTrustKeyDir)
+	need(!isNilValue(in.Classifier), EnvPackManifest)
+	need(in.DBTimeout > 0, EnvTrustDBTimeout)
+	need(in.ReadTimeout > 0, EnvReadTimeoutMS)
+	need(in.SealTimeout > 0, EnvSealTimeoutMS)
+	need(in.RecordTimeout > 0, EnvEvidenceRecordTimeout)
+	var trust, login *pgxpool.Pool
+	if haveSource {
+		trust = in.Trust[in.Source.TenantID]
+		login, _ = in.Evidence.Login(in.Source.TenantID)
+	}
+	need(!haveSource || trust != nil, EnvTrustDSNDir)
+	need(!haveSource || (login != nil && in.Evidence.Appender() != nil), EnvEvidenceDSNDir)
+	if len(gaps) > 0 {
+		return nil, gaps
+	}
+	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
+	adapter, err := in.Source.Adapter(standinsource.Parts{
+		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Ledger: in.Settings.LedgerSource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource},
+		Pack:  in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
+		Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
+		Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
+		Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
+	})
+	if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
+		return nil, []string{EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+	}
+	return tenantEvidence{in.Source.TenantID: adapter}, nil
+}
+
+// evidenceFromTrust is what the Trust wiring leaves for the Evidence adapter: the core-trust ring, the Evidence reconciler, the one set of Trust logins and the verified pack's bytes.
+type evidenceFromTrust struct {
+	Signer     chain.Signer
+	Classifier readseal.Reconciler
+	Logins     map[string]*pgxpool.Pool
+	Pack       []byte
+}
+
+// composeEvidenceAdapters builds Ports.Evidence from the settings and the parts above. With no adapter settings it does nothing (A1000 names that gap). A bound that is given but invalid stops
+// the process and names the setting; an absent one is a named gap and leaves Ports.Evidence nil, so the orchestrator's own Evidence stays the one that refuses.
+func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, c *Components) error {
+	if c.EvidenceSettings == nil {
+		return nil
+	}
+	src, srcGaps, err := standinsource.Build(env.Getenv, clk.Now)
+	if err != nil {
+		return err
+	}
+	bound := func(name string) (time.Duration, error) {
+		if env.Getenv(name) == "" {
+			return 0, nil
+		}
+		return recorderSettingMS(env, name)
+	}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
+	in.Evidence, _ = evRec.(tenantInjectionRecorder)
+	for _, b := range []struct {
+		name string
+		dst  *time.Duration
+	}{{EnvTrustDBTimeout, &in.DBTimeout}, {EnvReadTimeoutMS, &in.ReadTimeout}, {EnvEvidenceRecordTimeout, &in.RecordTimeout}} {
+		if *b.dst, err = bound(b.name); err != nil {
+			return err
+		}
+	}
+	router, gaps := buildEvidenceAdapters(in)
+	if len(srcGaps) > 0 { // some but not all of the stand-in settings: name the missing ones, not the URL as well
+		gaps = append(srcGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == standinsource.EnvURL })...)
+	}
+	c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
+	if router != nil {
+		c.Ports.Evidence = router
+	}
+	return nil
+}

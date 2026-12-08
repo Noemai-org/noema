@@ -4,8 +4,11 @@ package main
 // the process and names the setting, never the value. REQ-EVD-001; INV-14, AGENT-13, AGENT-16. Every value is SYNTHETIC.
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 )
 
 func evidenceGivenEnv(t *testing.T, drop string) envMap {
@@ -39,14 +42,35 @@ func TestComposeNamesEachMissingEvidenceSettingAndNeverItsValue(t *testing.T) { 
 	}
 }
 
-func TestComposeWithTheFiveEvidenceSettingsHasNoEvidenceGap(t *testing.T) { // A1000
+// A1000: with the five settings given none of them is named missing. (Since A1022 EvidenceUnbuilt also names the adapter's other parts, so the test no longer asks for an empty list: it asks that
+// none of the five is in it, and the next test pins the parts that are.)
+func TestComposeWithTheFiveEvidenceSettingsNamesNoneOfThemMissing(t *testing.T) {
 	c, closer, err := ucBuild(t, evidenceGivenEnv(t, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closer()
-	if len(c.EvidenceUnbuilt) != 0 {
-		t.Errorf("gaps %v; want none", c.EvidenceUnbuilt)
+	for _, n := range []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination} {
+		if slices.Contains(c.EvidenceUnbuilt, n) {
+			t.Errorf("%s is named missing though it is given; gaps %v", n, c.EvidenceUnbuilt)
+		}
+	}
+}
+
+// A1022 (REQ-CTX-004): with the five settings and no stand-in, no pack key, no Trust key and no bounds, Ports.Evidence stays nil and the gaps name the parts, in fixed text.
+func TestComposeWithTheFiveSettingsAlonePlugsNoEvidenceAndNamesTheParts(t *testing.T) {
+	c, closer, err := ucBuild(t, evidenceGivenEnv(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closer()
+	if c.Ports.Evidence != nil {
+		t.Error("Ports.Evidence is plugged without its parts")
+	}
+	for _, n := range []string{standinsource.EnvURL, EnvTrustKeyDir, EnvEvidenceRecordTimeout} {
+		if !slices.Contains(c.EvidenceUnbuilt, n) {
+			t.Errorf("%s is not named; gaps %v", n, c.EvidenceUnbuilt)
+		}
 	}
 }
 

@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -37,6 +38,24 @@ func eaSigner(t *testing.T) chain.Signer {
 	return ring
 }
 
+// eaSource builds the stand-in source through its own settings (SYNTHETIC token and key files, nothing dialled): cmd/core never imports adapters (A949).
+func eaSource(t *testing.T) *standinsource.Source {
+	t.Helper()
+	dir := t.TempDir()
+	tok, key := filepath.Join(dir, "token"), filepath.Join(dir, "key")
+	for f, body := range map[string]string{tok: "synthetic-runtime-token\n", key: "synthetic-principal-key\n"} {
+		if err := os.WriteFile(f, []byte(body), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := map[string]string{standinsource.EnvURL: "http://127.0.0.1:1", standinsource.EnvTenantID: "ten_aa", standinsource.EnvRuntimeTokenFile: tok, standinsource.EnvPrincipalKeyFile: key}
+	src, gaps, err := standinsource.Build(func(n string) string { return set[n] }, func() time.Time { return time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC) })
+	if err != nil || src == nil || len(gaps) != 0 {
+		t.Fatalf("source %v, gaps %v, err %v", src, gaps, err)
+	}
+	return src
+}
+
 type eaClassifier struct{}
 
 func (eaClassifier) Classify(context.Context, string, []layer.Item) (readseal.Classified, error) {
@@ -59,7 +78,7 @@ func eaIn(t *testing.T) evidenceAdapterIn {
 	clk := clock.NewManual(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
 	return evidenceAdapterIn{
 		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: "fin.transaction", LedgerSource: "fin.src.core_ledger", SwitchSource: "fin.src.switch", DestinationSource: "fin.src.destination"},
-		Source:   &standinsource.Source{Client: &synthetic_tushe.StandinClient{}, TenantID: "ten_aa"},
+		Source:   eaSource(t),
 		Pack:     []byte(eaPack),
 		Clock:    clk,
 		IDs:      ids.New(clk, nil),

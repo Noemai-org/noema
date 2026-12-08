@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
@@ -77,6 +78,8 @@ type trustWired struct {
 	Decisions decisionParts
 	// signer is the core-trust Record ring the freeze row signs under, read only through TrustSigner (A1022).
 	signer chain.Signer
+	// classifier is the Evidence reconciler built over the same rule set and mapping, read only through Classifier (A1022).
+	classifier readseal.Reconciler
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -153,11 +156,12 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		return trustWired{}, err
 	}
 	var ring chain.Signer
+	var classifier readseal.Reconciler
 	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
-		if b, f, r, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+		if b, f, r, cl, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
 			return trustWired{}, ferr
 		} else if b != nil && f != nil {
-			di.Begin, di.Facts, ring = b, f, r
+			di.Begin, di.Facts, ring, classifier = b, f, r, cl
 		}
 	}
 	if planGiven {
@@ -167,7 +171,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring}
+	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring, classifier: classifier}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
