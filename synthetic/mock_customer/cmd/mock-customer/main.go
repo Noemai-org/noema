@@ -1,6 +1,6 @@
 // Command mock-customer serves mock_customer, a Vellum Bank component (REQ-ENV-009): SYNTHETIC, outside the core, with its own PostgreSQL
 // database and its own read, write and bench credentials, each read from a file (AGENTS section 10). The runtime listener
-// carries the Action Connector routes; the bench listener carries the benchmark's truth view and nothing else.
+// carries the Action Connector routes; the bench listener carries the benchmark's truth view and fault controls (A960), and nothing else.
 package main
 
 import (
@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	bind "github.com/Noemai-org/noema/synthetic/mock_customer/internal/listen"
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/server"
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/store"
 )
@@ -79,9 +80,12 @@ func main() {
 	if err := st.Seed(ctx); err != nil {
 		fatal("seed", err)
 	}
-	bs := listen(env("MOCK_CUSTOMER_BENCH_ADDR", ":8100"), server.NewTruth(st, bench))
+	truth, err := bind.Bench(os.Getenv) // bench_net only (A959): no default, the service does not start without a setting
+	if err != nil {
+		fatal("bench listener", err)
+	}
 	go func() {
-		if err := bs.ListenAndServe(); err != nil {
+		if err := listen("", server.NewTruth(st, bench)).Serve(truth); err != nil {
 			fatal("bench listener", err)
 		}
 	}()

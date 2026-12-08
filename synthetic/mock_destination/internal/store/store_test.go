@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/Noemai-org/noema/synthetic/mock_destination/internal/testpg"
@@ -262,5 +263,39 @@ func TestEveryStatusChangeMovesTheVersion(t *testing.T) {
 			t.Fatalf("step %d: %v %s", i, s.Facts, s.VersionToken)
 		}
 		seen[s.VersionToken] = true
+	}
+}
+
+// A927 (noema#1273): the destination's credit state and its independent settlement state. Every value is SYNTHETIC.
+func TestTheDestinationStatesTheCreditAndTheSettlementSeparately(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	s := read(t, st)
+	if s.Facts["credit_state"] != "NOT_CREDITED" || s.Facts["settlement_state"] != "PENDING" || s.Facts["effective_at"] != s.Facts["status_effective_at"] {
+		t.Fatalf("initial facts %v", s.Facts)
+	}
+	for i, c := range []struct{ status, credit, settlement string }{
+		{"PENDING", "PENDING", "PENDING"},
+		{"RECEIVED", "CREDITED", "SETTLED"},
+		{"RECEIVED", "CREDITED", "REVERSAL_PENDING"},
+		{"NOT_RECEIVED", "NOT_CREDITED", "REVERSED"},
+	} {
+		id := "ev-" + c.status + c.settlement
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: id, Kind: "STATUS", Status: c.status, SettlementState: c.settlement, EffectiveAt: fmt.Sprintf("2026-10-01T10:%02d:00Z", 2*i), VisibleAt: start}); err != nil {
+			t.Fatalf("%v: %v", c, err)
+		}
+		got := read(t, st)
+		if got.Facts["credit_state"] != c.credit || got.Facts["settlement_state"] != c.settlement {
+			t.Errorf("%v: credit_state %v settlement_state %v", c, got.Facts["credit_state"], got.Facts["settlement_state"])
+		}
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: id + "z", Kind: "STATUS", Status: "NOT_RECEIVED", EffectiveAt: fmt.Sprintf("2026-10-01T10:%02d:00Z", 2*i+1), VisibleAt: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := read(t, st); got.Facts["final"] != false {
+		t.Fatalf("NOT_RECEIVED is not final: %v", got.Facts)
+	}
+	if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-bad", Kind: "STATUS", Status: "RECEIVED", SettlementState: "MAYBE", EffectiveAt: start, VisibleAt: start}); err == nil {
+		t.Fatal("an unknown settlement state was accepted")
 	}
 }

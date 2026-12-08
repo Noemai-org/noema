@@ -185,6 +185,7 @@ services:
       MOCK_SWITCH_DSN_FILE: /run/creds/db/dsn
       MOCK_SWITCH_ADDR: ":8102"
       MOCK_SWITCH_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_SWITCH_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the service takes no default (AGENT-16)
       MOCK_SWITCH_BENCH_PORT: "8103"
     volumes:
       - mock_switch_read_credential:/run/creds/read:ro
@@ -226,6 +227,7 @@ services:
       MOCK_DESTINATION_DSN_FILE: /run/creds/db/dsn
       MOCK_DESTINATION_ADDR: ":8105"
       MOCK_DESTINATION_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_DESTINATION_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the service takes no default (AGENT-16)
       MOCK_DESTINATION_BENCH_PORT: "8106"
     volumes:
       - mock_destination_read_credential:/run/creds/read:ro

@@ -64,6 +64,8 @@ services:
       MOCK_RECORD_ADDR: ":8108"
       MOCK_RECORD_BENCH_BIND_VIA: vellum-anchor # A934
       MOCK_RECORD_BENCH_PORT: "8109"
+      # A958: the record serves one tenant and stops at start without it; the service takes no default (AGENT-16).
+      MOCK_RECORD_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}"
     volumes:
       - mock_record_read_credential:/run/creds/read:ro
       - mock_record_write_credential:/run/creds/write:ro

@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from test_vellum_conformance import SCHEMAS, REGISTRY, pg_server, port, validator_for, with_database  # noqa: E402
+from test_vellum_conformance import SCHEMAS, REGISTRY, pg_server, port, validator_for, with_database, TENANT  # noqa: E402
 
 READ, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-bench-credential"
 RAIL = {"mock_switch": ("mock-switch", "SETTLED"), "mock_destination": ("mock-destination", "RECEIVED")}
@@ -52,6 +52,7 @@ class RailConformance(unittest.TestCase):
                 env[f"{name}_{k}"] = str(f)
             p, bp = port(), port()
             cls.ports[svc] = (p, bp)
+            env[f"{name}_TENANT_ID"] = TENANT
             env[f"{name}_ADDR"], env[f"{name}_BENCH_ADDR"] = f"127.0.0.1:{p}", f"127.0.0.1:{bp}"
             cls.logs[svc] = open(t / f"{svc}.log", "w+b")  # noqa: SIM115 - read back if the service does not start
             cls.procs.append(subprocess.Popen([str(exe)], env=env, stdout=cls.logs[svc], stderr=subprocess.STDOUT))
@@ -92,15 +93,15 @@ class RailConformance(unittest.TestCase):
     def test_each_rail_service_reads_in_the_contract_shape_and_serves_no_write(self):
         for svc, (_, final) in RAIL.items():
             with self.subTest(svc):
-                code, doc = self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)
+                code, doc = self.call(svc, False, "GET", f"/v1/records/fin.transfer:TX-3002?tenant_id={TENANT}", READ)
                 self.assertEqual(code, 200)
                 self.assertEqual(list(validator_for("action-connector.v1", SCHEMAS, REGISTRY).iter_errors(doc)), [], doc)
                 self.assertEqual(self.call(svc, False, "POST", "/v1/apply", READ, {})[0], 404)
                 ev = {"ref": "TX-3002", "event_id": "ev-conf", "kind": "STATUS", "status": final, "effective_at": "2026-10-01T09:41:00Z", "visible_at": "2026-10-01T10:30:00Z"}
                 self.assertEqual(self.call(svc, True, "POST", "/control/v1/events", BENCH, ev)[0], 200)
-                self.assertNotEqual(self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)[1]["state"]["status"], final)
+                self.assertNotEqual(self.call(svc, False, "GET", f"/v1/records/fin.transfer:TX-3002?tenant_id={TENANT}", READ)[1]["state"]["status"], final)
                 self.assertEqual(self.call(svc, True, "POST", "/control/v1/clock", BENCH, {"advance_seconds": 3000})[0], 200)
-                late = self.call(svc, False, "GET", "/v1/records/fin.transfer:TX-3002", READ)[1]
+                late = self.call(svc, False, "GET", f"/v1/records/fin.transfer:TX-3002?tenant_id={TENANT}", READ)[1]
                 self.assertEqual((late["state"]["status"], late["state"]["final"]), (final, True))
                 self.assertEqual(list(validator_for("action-connector.v1", SCHEMAS, REGISTRY).iter_errors(late)), [], late)
 

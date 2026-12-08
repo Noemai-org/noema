@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	bind "github.com/Noemai-org/noema/synthetic/mock_switch/internal/listen"
 	"github.com/Noemai-org/noema/synthetic/mock_switch/internal/server"
 	"github.com/Noemai-org/noema/synthetic/mock_switch/internal/store"
 )
@@ -59,6 +60,10 @@ func main() {
 	if err != nil {
 		fatal("database url", err)
 	}
+	tenant := os.Getenv("MOCK_SWITCH_TENANT_ID") // this service serves exactly one tenant; no default (AGENT-16)
+	if !server.ValidTenant(tenant) {
+		fatal("tenant", fmt.Errorf("MOCK_SWITCH_TENANT_ID must be a tenant id (ten_...)"))
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	st, err := store.Open(ctx, dsn)
@@ -71,14 +76,17 @@ func main() {
 	if err := st.Seed(ctx); err != nil {
 		fatal("seed", err)
 	}
-	bs := listen(env("MOCK_SWITCH_BENCH_ADDR", ":8103"), server.NewBench(st, bench))
+	truth, err := bind.Bench(os.Getenv) // bench_net only (A959): no default, the service does not start without a setting
+	if err != nil {
+		fatal("bench listener", err)
+	}
 	go func() {
-		if err := bs.ListenAndServe(); err != nil {
+		if err := listen("", server.NewBench(st, bench)).Serve(truth); err != nil {
 			fatal("bench listener", err)
 		}
 	}()
 	slog.Info("mock_switch (SYNTHETIC) listening")
-	if err := listen(env("MOCK_SWITCH_ADDR", ":8102"), server.New(st, read)).ListenAndServe(); err != nil {
+	if err := listen(env("MOCK_SWITCH_ADDR", ":8102"), server.New(st, read, tenant)).ListenAndServe(); err != nil {
 		fatal("serve", err)
 	}
 }

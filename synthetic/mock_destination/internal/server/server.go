@@ -10,10 +10,13 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/Noemai-org/noema/synthetic/mock_destination/internal/store"
 )
+
+var tenantRe = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
 
 const (
 	schemaVersion = "1.0"
@@ -38,19 +41,28 @@ func authorized(r *http.Request, want []byte) bool {
 }
 
 type runtime struct {
-	st   *store.Store
-	read []byte
+	st     *store.Store
+	read   []byte
+	tenant string
 }
 
+// ValidTenant reports whether id has the contract's tenant form.
+func ValidTenant(id string) bool { return tenantRe.MatchString(id) }
+
 // New returns the runtime handler. The rail has no write route at all.
-func New(st *store.Store, readCredential string) http.Handler {
+func New(st *store.Store, readCredential, tenantID string) http.Handler {
+	if !tenantRe.MatchString(tenantID) {
+		panic("mock_destination: a tenant id of the contract's form must be set")
+	}
 	if readCredential == "" {
 		panic("mock_destination: the read credential must be set")
 	}
-	return &runtime{st: st, read: []byte(readCredential)}
+	return &runtime{st: st, read: []byte(readCredential), tenant: tenantID}
 }
 
 func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// An answer that leaves the request body unread can reset the connection before the client reads it (seen on Windows).
+	defer func() { _, _ = io.Copy(io.Discard, io.LimitReader(r.Body, 64<<10)) }()
 	p := r.URL.Path
 	switch {
 	case r.Method == http.MethodGet && p == "/healthz":
@@ -63,6 +75,14 @@ func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, id, ok := strings.Cut(strings.TrimPrefix(p, "/v1/records/"), ":")
 		if !ok || id == "" {
 			fail(w, 400, "subject_ref is <vertical>.<kind>:<id>")
+			return
+		}
+		switch t := r.URL.Query().Get("tenant_id"); { // read_state names its tenant; this service serves one (A930, REQ-SEC-004)
+		case !tenantRe.MatchString(t):
+			fail(w, 400, "tenant_id is required")
+			return
+		case t != h.tenant:
+			fail(w, 403, "tenant")
 			return
 		}
 		s, found, err := h.st.ReadState(r.Context(), id)
@@ -93,12 +113,13 @@ func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 type eventIn struct {
-	Ref         *string `json:"ref"`
-	EventID     *string `json:"event_id"`
-	Kind        *string `json:"kind"`
-	Status      *string `json:"status"`
-	EffectiveAt *string `json:"effective_at"`
-	VisibleAt   *string `json:"visible_at"`
+	Ref             *string `json:"ref"`
+	EventID         *string `json:"event_id"`
+	Kind            *string `json:"kind"`
+	Status          *string `json:"status"`
+	EffectiveAt     *string `json:"effective_at"`
+	VisibleAt       *string `json:"visible_at"`
+	SettlementState *string `json:"settlement_state"`
 }
 
 type clockIn struct {
@@ -146,7 +167,7 @@ func NewBench(st *store.Store, benchCredential string) http.Handler {
 				fail(w, 400, "not an event request")
 				return
 			}
-			if err := st.AddEvent(r.Context(), store.EventIn{Ref: *in.Ref, EventID: *in.EventID, Kind: *in.Kind, Status: *in.Status, EffectiveAt: *in.EffectiveAt, VisibleAt: *in.VisibleAt}); err != nil {
+			if err := st.AddEvent(r.Context(), store.EventIn{Ref: *in.Ref, EventID: *in.EventID, Kind: *in.Kind, Status: *in.Status, EffectiveAt: *in.EffectiveAt, VisibleAt: *in.VisibleAt, SettlementState: deref(in.SettlementState)}); err != nil {
 				fail(w, 400, err.Error())
 				return
 			}
@@ -165,4 +186,11 @@ func NewBench(st *store.Store, benchCredential string) http.Handler {
 			reply(w, 200, map[string]string{"now": now})
 		}
 	})
+}
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

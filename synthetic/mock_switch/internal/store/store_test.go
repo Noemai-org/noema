@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/Noemai-org/noema/synthetic/mock_switch/internal/testpg"
@@ -262,5 +263,46 @@ func TestEveryStatusChangeMovesTheVersion(t *testing.T) {
 			t.Fatalf("step %d: %v %s", i, s.Facts, s.VersionToken)
 		}
 		seen[s.VersionToken] = true
+	}
+}
+
+// A927 (noema#1273): the facts the G1 scenario data needs from the switch. Every value is SYNTHETIC.
+func TestTheSwitchStatesTheTransferRefTheRawCodeAndTheAcknowledgement(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	s := read(t, st)
+	want := map[string]any{"switch_ref": "sw_3001", "raw_code": "SYN-09", "raw_code_label": "SYNTHETIC", "destination_ack": false, "received_at": start}
+	for k, v := range want {
+		if s.Facts[k] != v {
+			t.Errorf("%s = %v (%T), want %v", k, s.Facts[k], s.Facts[k], v)
+		}
+	}
+	for i, c := range []struct{ status, code string }{{"SETTLED", "SYN-00"}, {"FAILED", "SYN-05"}, {"TIMED_OUT", "SYN-91"}} {
+		status, code := c.status, c.code
+		at := func(minute int) string { return fmt.Sprintf("2026-10-01T10:%02d:00Z", minute) } // later than the one before, so each event decides the state in turn
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-" + status, Kind: "STATUS", Status: status, EffectiveAt: at(2 * i), VisibleAt: start}); err != nil {
+			t.Fatalf("%s: %v", status, err)
+		}
+		s := read(t, st)
+		if s.Facts["status"] != status || s.Facts["raw_code"] != code {
+			t.Errorf("%s: status %v raw_code %v, want %s", status, s.Facts["status"], s.Facts["raw_code"], code)
+		}
+		if wantFinal := status != "TIMED_OUT"; s.Facts["final"] != wantFinal {
+			t.Errorf("%s: final = %v, want %v (TIMED_OUT is not final)", status, s.Facts["final"], wantFinal)
+		}
+		if err := st.AddEvent(ctx, EventIn{Ref: ref, EventID: "ev-reset-" + status, Kind: "STATUS", Status: "PENDING", EffectiveAt: at(2*i + 1), VisibleAt: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestTheAcknowledgementComesFromTheEventThatDecidesTheState(t *testing.T) {
+	st := open(t)
+	ack := true
+	if err := st.AddEvent(context.Background(), EventIn{Ref: ref, EventID: "ev-ack", Kind: "STATUS", Status: "SETTLED", EffectiveAt: "2026-10-01T09:41:00Z", VisibleAt: start, DestinationAck: &ack}); err != nil {
+		t.Fatal(err)
+	}
+	if s := read(t, st); s.Facts["destination_ack"] != true {
+		t.Fatalf("destination_ack = %v, want true", s.Facts["destination_ack"])
 	}
 }

@@ -16,3 +16,38 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - Open questions (owner): how a mock service writes its Record emitter events (`mock-ledger`, `mock-customer` exist as `written_by` identities in `record-event.v3`; no document says when or how a mock appends) (Architect); whether separate admin and app database roles are wanted as in mock_case (EL).
 - Files to read first: `synthetic/mock_ledger/README.md`.
 - Do not touch: `contracts/schemas/action-connector.v1.json` (CON-11, noema#1195); `synthetic/reference_target/` (noema#1196, superseded by this PR).
+
+# Session 2026-12-05 23:50 WAT · ENV-23
+
+## Session summary
+- What changed (noema#1198): CON-11 head c333822c merged once; `NOT_YET_KNOWN` while a write is in flight; one-snapshot reads; one configured tenant, enforced; null parameters; `subject_ref`; `status_read`; at most 64 corrections per record.
+- Why: A886, A894, A906; Codex findings.
+- Risks: no CI job runs these modules on this branch; no tenant columns (one tenant per service). noema#1210's Compose needs `MOCK_LEDGER_TENANT_ID` and `MOCK_CUSTOMER_TENANT_ID` (told IL there).
+- Tests added (REQ-ENV-009, REQ-CAP-007, INV-11, INV-37): store and server tests for each item; both modules and the live conformance run passed locally. The last commit's database-URL helper is covered by its unit test, not by a later live run.
+- Regression cases added: those tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the kit self-test stacked on noema#1207 (adapter plus harness controls), then the FaultPlan v3 hooks; "Done when" is not met.
+- Open questions (IL): which `fault-plan.v3` kinds the target produces.
+- Files to read first: `benchmark/connector_kit/kit.py` (noema#1207), `synthetic/mock_ledger/README.md`.
+- Do not touch: noema#1210's Compose, netcheck and CI files (IL's); `contracts/` (IL's, noema#1182).
+
+# Session 2026-12-07 · ENV-23 (A959, A960, A962, A961)
+
+- What changed: the bench listener of mock_ledger and mock_customer never defaults (A959; logic copied from mock_case). Five target-side faults on `POST /control/v1/faults` with list and reset, bench listener and credential only (A960). `GET /v1/principals/{principal_id}` moved here from noema#1199 (A962).
+- Choices the ruling left open: `apply_partial` keeps the subject's record change and writes no effect row; `outside_writer` writes when posted; `verification_flaps` flips `find_effect`.
+- Tests: written first (red `94e52468`, green `eaa04cb0`), NOT run: not locally (A961), and IL's mock-race job (noema#1344) has no database yet. `go vet` is clean.
+- Next: once noema#1344 has a database, the red check and the green run; then SR and Codex reads; then the kit self-test on noema#1207.
+
+# Session 2026-12-07 · ENV-23 (A991, A993, A994)
+
+- What changed: after `apply_partial`, `find_effect` says `NOT_YET_KNOWN` for that key (A991, stored in `partial_applies`). New bench controls: fresh subjects, hold and release, and the `crash_midway` fault (A994).
+- A993: `go test -race` passes in the four mocks at `2f7f2bb8` (actions run 47830376958). The race on noema#1345 was in the older test code that noema#1248's branch carries.
+- Tests: red `026607b4` on check PR noema#1385; green runs through a check branch with noema#1344's workflow.
+- Next: the kit self-test on noema#1207.
+
+# Session 2026-12-07 · ENV-23 (A1017)
+
+- What changed: on mock_ledger a dispute hold refuses every writer (`SUBJECT_HELD`; the outside writer does not write a held record), and `POST /control/v1/clock` advances the SYNTHETIC clock (bench only). The clock route is on mock_ledger only.
+- Tests: red `689bbcec` on check PR noema#1399; green through a check branch with the mock-race workflow.
+- Next: after noema#1182 merges, merge main into noema#1198 and noema#1199, CI green, ask SR for a read.

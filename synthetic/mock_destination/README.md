@@ -20,3 +20,9 @@ How the faults of REQ-ENV-012 are driven, from outside, through the control: **l
 **Not in this slice.** FaultPlan v3 (ENV-21): the control above is the smallest default (AGENT-02) and its shape is open until FaultPlan v3 exists (status file). No Record emitter (`mock-switch`, `mock-destination`): no committed document says how a mock appends to the Record. No Compose profile, network, netcheck rule or CI job (`deploy/` and `.github/` are Tier 1). No adapter read contract beyond the `read_state` shape and no `describe` (the contract's `describe` requires at least one command, and the rail has none).
 
 Tests: `make env-mock-destination-test` (real PostgreSQL, throwaway server via `scripts/test.sh`; race detector), and `make env-rail-conformance` (runs both binaries and validates live responses against the contract schema).
+
+## Bench listener (A959)
+
+It never defaults. Set exactly one of `MOCK_DESTINATION_BENCH_LISTEN` or `MOCK_DESTINATION_BENCH_ADDR` (an address), or `MOCK_DESTINATION_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_DESTINATION_BENCH_PORT`, default 8106). The logic is copied from `synthetic/mock_case/internal/listen`.
+
+The rail has no new fault route (A960): `status_lag` and `contradictory_settlement` are made through `POST /control/v1/events`.
