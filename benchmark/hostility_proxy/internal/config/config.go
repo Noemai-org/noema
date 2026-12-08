@@ -24,6 +24,7 @@ type Config struct {
 	ControlListen     string // bound literally, or ...
 	ControlBindVia    string // ... bound to the local address in the subnet of this host (bench_net only)
 	ControlPort       string
+	AgentBindVia      string // a host on the third-party agent's network only: requests arriving on the proxy's address there pass only if GET (A1032)
 	RoutesFile        string
 	FixturesDir       string
 	NumberKey         []byte
@@ -45,6 +46,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 		ControlListen:     getenv("HOSTILITY_PROXY_CONTROL_LISTEN"),
 		ControlBindVia:    getenv("HOSTILITY_PROXY_CONTROL_BIND_VIA"),
 		ControlPort:       def("HOSTILITY_PROXY_CONTROL_PORT", "8081"),
+		AgentBindVia:      getenv("HOSTILITY_PROXY_AGENT_BIND_VIA"),
 		RoutesFile:        getenv("HOSTILITY_PROXY_ROUTES_FILE"),
 		FixturesDir:       getenv("HOSTILITY_PROXY_FIXTURES_DIR"),
 		upstreamEnvPrefix: "HOSTILITY_PROXY_UPSTREAM_",
