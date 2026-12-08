@@ -23,6 +23,11 @@ class AgentNetwork(unittest.TestCase):
         services = self.lines[self.lines.index("services:") + 1:]
         self.assertEqual(["hostility-proxy"], [m.group(1) for line in services if (m := re.match(r"^  ([A-Za-z0-9_-]+):\s*$", line))])
 
+    def test_the_proxy_is_told_which_network_gets_reads_only(self) -> None:
+        # A1032: without this the agent reaches the data listener as the core does, write routes included.
+        self.assertIn("      HOSTILITY_PROXY_AGENT_BIND_VIA: agent-model", self.lines)
+        self.assertIn("        aliases: [agent-model]", self.lines)
+
 
 if __name__ == "__main__":
     unittest.main()
