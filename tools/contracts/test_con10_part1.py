@@ -74,9 +74,13 @@ class CapabilityDescriptorV3(unittest.TestCase):
     """REQ-CAP-006 (the four governed writes carry an archetype, a slot key, a bound where they correct, a minimum tier and a blind-spot statement)."""
 
     def test_every_v2_valid_descriptor_is_a_valid_v3_descriptor(self):
+        # A869 (CON-10 slice 2): the one change is that a `revalidation_reads` entry is {name, comparison}; a v2 entry (a bare name) is carried forward as EQUALS_GRANT.
         for f in fixtures("valid", "capability-descriptor.v2"):
             with self.subTest(f.name):
-                self.assertEqual(errs("capability-descriptor.v3", json.loads(f.read_text())), [])
+                doc = json.loads(f.read_text())
+                if "revalidation_reads" in doc:
+                    doc["revalidation_reads"] = [{"name": n, "comparison": "EQUALS_GRANT"} for n in doc["revalidation_reads"]]
+                self.assertEqual(errs("capability-descriptor.v3", doc), [])
 
     def test_v2_refuses_what_only_v3_allows(self):
         for f in fixtures("valid", "capability-descriptor.v3"):
