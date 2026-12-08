@@ -189,3 +189,28 @@ func TestAPacketForAnotherTenantsRequestAndForNoRequestRefuseAlike(t *testing.T)
 		t.Fatalf("another tenant's request is refused with %s %q, a missing one with %s %q", f.Code, f.Message, n.Code, n.Message)
 	}
 }
+
+// A1029 (A368 (iv); REQ-TRU-015): the typed refusals of an answer come before the missing-packet refusal. An ACCEPT of a request that has expired is 23E01 and of a request that has a successor is
+// 23S01 (the supersession first), whether or not the request has a stored packet; the generic class 23 refusal is for a live request whose packet is missing only. A DECLINE is refused the same
+// way, since it needs no packet but needs a live request.
+func TestTheTypedRefusalsOfAnAnswerComeBeforeTheMissingPacketRefusal(t *testing.T) {
+	w := newCfWorld(t)
+	b := cfBinding("tgt_1")
+	if err := w.request(t, w.trustA, "ten_a", "cfr_t1", "", b, "SELF", cfShort); err != nil {
+		t.Fatal(err)
+	}
+	w.waitExpired(t, "cfr_t1")
+	wantSQLState(t, w.answerNoPacket(w.trustA, "ten_a", "cfe_t1", "cfr_t1", "prn_2", "ACCEPT"), "23E01")
+	wantSQLState(t, w.answerNoPacket(w.trustA, "ten_a", "cfe_t2", "cfr_t1", "prn_2", "DECLINE"), "23E01")
+	b2 := b
+	b2.PlanHash = "sha256:l2"
+	if err := w.request(t, w.trustA, "ten_a", "cfr_t3", "cfr_t1", b2, "SELF", cfOpen); err != nil {
+		t.Fatal(err)
+	}
+	wantSQLState(t, w.answerNoPacket(w.trustA, "ten_a", "cfe_t4", "cfr_t1", "prn_2", "ACCEPT"), "23S01")
+	// a live request with no packet is still the generic refusal
+	wantState(t, w.answerNoPacket(w.trustA, "ten_a", "cfe_t5", "cfr_t3", "prn_2", "ACCEPT"), "23")
+	if n := countRows(t, w.admin, "confirmation_answer"); n != 0 {
+		t.Errorf("%d answers stored; want none", n)
+	}
+}
