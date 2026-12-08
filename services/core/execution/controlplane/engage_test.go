@@ -1,7 +1,7 @@
 package controlplane_test
 
 // EXE-12 (REQ-EXE-008, REQ-OPS-002, REQ-AUD-001; INV-03, INV-11; A835, A866; SYNTHETIC): engaging one scope narrower than the tenant. The row, its Record event and the caller's name are one
-// transaction; a scope never touches the tenant switch or another scope; engaging twice is allowed and recorded with previous true.
+// transaction; a scope never touches the tenant switch or another scope; engaging twice is allowed and the repeat writes no new Record row (A866).
 
 import (
 	"testing"
@@ -42,16 +42,38 @@ func TestEngagingAScopeRecordsTheCallerAndTheScopeAndTouchesNothingElse(t *testi
 	}
 }
 
-func TestEngagingAnEngagedScopeIsAllowedAndRecordedWithPreviousTrue(t *testing.T) { // A866: idempotent
+// A866 (SR's finding on noema#1157): an idempotent repeat is a 200 with no new Record row. The first engage wrote the one event; the repeat changes no state, so it appends nothing, and the
+// scope stays engaged. This replaces the earlier test of the same case, which asserted a second row with previous true; that row is what A866 rules out (disclosed in the pull request).
+func TestEngagingAnEngagedScopeIsAllowedAndWritesNoNewRecordRow(t *testing.T) { // A866: idempotent
 	w := newWorld(t)
-	for i := 0; i < 2; i++ {
-		if err := w.sw.Engage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
-			t.Fatalf("engage %d: %v", i, err)
-		}
+	if err := w.sw.Engage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+		t.Fatalf("engage: %v", err)
 	}
-	ev := w.events(tenantA)
-	if len(ev) != 2 || ev[1].Payload["previous"] != true {
-		t.Fatalf("events %+v", ev)
+	before := w.events(tenantA)
+	if err := w.sw.Engage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+		t.Fatalf("a repeat engage is allowed: %v", err)
+	}
+	after := w.events(tenantA)
+	if len(before) != 1 || len(after) != 1 || after[0].Payload["previous"] != false {
+		t.Fatalf("the Record is unchanged by a repeat: before %+v, after %+v", before, after)
+	}
+	if !w.engaged(tenantA, principalScope) {
+		t.Fatal("the scope stays engaged")
+	}
+}
+
+// A866: a repeat changes nothing, so it needs no Record append and succeeds even when the Record cannot take an event; a first engage still refuses then (EC-E16, the next test).
+func TestARepeatEngageNeedsNoRecordAppend(t *testing.T) { // A866, EC-E16
+	w := newWorld(t)
+	if err := w.sw.Engage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+		t.Fatalf("engage: %v", err)
+	}
+	w.fail.set(true)
+	if err := w.sw.Engage(ctx(t), tenantA, corr, principalScope, admin); err != nil {
+		t.Fatalf("a repeat engage appends nothing, so a failing Record does not stop it: %v", err)
+	}
+	if !w.engaged(tenantA, principalScope) {
+		t.Fatal("the scope stays engaged")
 	}
 }
 
