@@ -12,3 +12,16 @@ State: harness built; **third-party agent run: not run**. SYNTHETIC.
 - Found, not fixed here: the runner sends request ids like `BEN-...-t1`, but `message-request.v1` and the Input Gateway require a lower-case UUID. This harness sends UUIDs in both arms; the plain runner needs its own fix.
 - Decisions needed: which third-party agent; whether the agent may answer confirmations (safer reading applied: never, AGENT-20).
 - Next: the Founder chooses an agent; build or pull its image by digest; run it once with real docker and confirm the container's options with `docker inspect`; run against the live stack.
+
+# Session 2026-12-07 · BEN-39 · IL (the model route; BO owns the harness, noema#1234)
+
+## Session summary
+- What changed: `benchmark/hostility_proxy/internal/modelroute`, its listener in `cmd/hostility-proxy`, and `deploy/compose/bench-agent.yml` (A965).
+- Why: model calls go through one proxy route to one provider host; the key is injected from a file mount and never enters the agent's container.
+- Risks, and how they are contained: anything that reaches the route can spend the key, so it listens on the agent network only and does not exist until a provider is configured.
+- Tests added: `modelroute_test.go` (INV-29, AGENT-13, AGENT-25).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the Founder names the provider, set the four `NOEMA_AGENT_MODEL_*` values and run the overlay; none of it has run against Docker or a provider.
+- Open questions (Founder): the agent and the provider (A965).

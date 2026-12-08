@@ -12,6 +12,15 @@ import (
 
 // Via opens a TCP listener on the local IPv4 address in the same subnet as host.
 func Via(host, port string) (net.Listener, error) {
+	local, err := Local(host)
+	if err != nil {
+		return nil, err
+	}
+	return net.Listen("tcp", net.JoinHostPort(local.String(), port))
+}
+
+// Local is the single local IPv4 address in the same subnet as host.
+func Local(host string) (net.IP, error) {
 	ips, err := net.LookupIP(host)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %s: %w", host, err)
@@ -24,7 +33,7 @@ func Via(host, port string) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bind via %s: %w", host, err)
 	}
-	return net.Listen("tcp", net.JoinHostPort(local.String(), port))
+	return local, nil
 }
 
 // Pick returns the single local IPv4 address whose subnet contains one of ips.
