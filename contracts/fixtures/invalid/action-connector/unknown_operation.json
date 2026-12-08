@@ -1,0 +1,6 @@
+{
+  "schema_version": "1.0",
+  "operation": "rollback",
+  "kind": "request",
+  "tenant_id": "ten_aa"
+}
