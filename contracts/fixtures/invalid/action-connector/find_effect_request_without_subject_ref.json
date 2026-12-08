@@ -1,0 +1,7 @@
+{
+  "schema_version": "1.0",
+  "operation": "find_effect",
+  "kind": "request",
+  "tenant_id": "ten_aa",
+  "idempotency_key": "idk_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

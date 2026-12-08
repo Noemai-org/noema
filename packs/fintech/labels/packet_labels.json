@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "fin",
+  "label": "SYNTHETIC",
+  "locale": "en-NG",
+  "capability": {
+    "fin.cap.lookup_transaction": "Look up a transaction",
+    "fin.cap.lookup_account": "Look up an account",
+    "fin.cap.lookup_transaction_history": "Look up transaction history",
+    "fin.cap.query_switch_status": "Check the payment switch status",
+    "fin.cap.query_settlement_status": "Check settlement status",
+    "fin.cap.lookup_beneficiary": "Look up a beneficiary",
+    "fin.cap.reconcile_transaction_state": "Reconcile the state of a transaction",
+    "fin.cap.evaluate_sla_status": "Check the case deadline status",
+    "fin.cap.create_escalation_case": "Open an escalation case",
+    "fin.cap.log_complaint_reference": "Record a complaint reference",
+    "fin.cap.route_to_internal_owner": "Send the case to the team that owns it",
+    "fin.cap.record_investigation_evidence": "Record evidence on an investigation",
+    "fin.cap.transfer_funds": "Move money to another account",
+    "fin.cap.reverse_transaction": "Reverse a transaction",
+    "fin.cap.adjust_balance": "Change an account balance",
+    "fin.cap.initiate_refund": "Start a refund",
+    "fin.cap.close_or_resolve_case": "Close or resolve a case",
+    "fin.cap.modify_sla_or_regulatory_clock": "Change a case deadline",
+    "fin.cap.edit_or_delete_evidence": "Edit or delete evidence",
+    "fin.cap.downgrade_case_priority": "Lower a case priority"
+  },
+  "reason": {
+    "fin.reason.open_case_exists": "A case is already open for this transaction",
+    "fin.reason.complaint_needs_confirmation": "The complaint reference needs the customer's confirmation",
+    "fin.reason.permitted": "The pack's rules allow this action",
+    "fin.reason.contradictory_state": "Sources disagree about this transaction",
+    "fin.reason.execution_outcome_unknown": "It is not known whether the action took effect",
+    "fin.reason.sla_at_risk": "The case deadline is close",
+    "fin.reason.sla_breached": "The case deadline has passed"
+  },
+  "slot_status": {
+    "RESERVED": "Reserved, no request has been sent yet",
+    "DISPATCHED": "Sent, waiting for the result",
+    "APPLIED": "Done, the change is confirmed",
+    "UNKNOWN": "Not known, the result is not confirmed",
+    "RELEASED": "Released, nothing was changed"
+  },
+  "connector_tier": {
+    "A": "Automatic, the system may act on its own",
+    "B": "Each change needs an approver",
+    "C": "Handed off, checked independently afterwards"
+  },
+  "risk_signal": {
+    "new_beneficiary": "The recipient is new",
+    "unusual_amount": "The amount is unusual for this account",
+    "repeat_request": "The same request was made before",
+    "recent_contact_change": "The contact details changed recently"
+  },
+  "actor_kind": {
+    "HUMAN": "A person",
+    "SERVICE": "An automated service",
+    "AGENT": "An AI agent"
+  },
+  "next_step": {
+    "on_approve": "The change is sent once, and its result is checked and recorded.",
+    "on_decline": "Nothing is changed and the request is closed."
+  }
+}
