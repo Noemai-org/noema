@@ -87,20 +87,20 @@ func TestOnlyTrustWritesThePlanInputsAndOnlyForItsOwnTenant(t *testing.T) {
 func TestThePlanInputsMustBelongToOneAllowDecisionAndHaveTheShapeThePlannerTakes(t *testing.T) {
 	w := newDpiWorld(t)
 	refused := map[string]string{
-		"a decision that is not an ALLOW":          dpiInsert("ten_a", "dec_confirm", dpiCaps, dpiParams, dpiFacts),
-		"a decision that does not exist":           dpiInsert("ten_a", "dec_missing", dpiCaps, dpiParams, dpiFacts),
-		"another tenant's decision":                dpiInsert("ten_a", "dec_other", dpiCaps, dpiParams, dpiFacts),
-		"no capability":                            dpiInsert("ten_a", "dec_allow", `[]`, dpiParams, dpiFacts),
-		"capabilities that are not a list":         dpiInsert("ten_a", "dec_allow", `{"a": 1}`, dpiParams, dpiFacts),
-		"a capability that is not a string":        dpiInsert("ten_a", "dec_allow", `[1]`, dpiParams, dpiFacts),
-		"a capability that is not a pack ID":       dpiInsert("ten_a", "dec_allow", `["Refund"]`, dpiParams, dpiFacts),
-		"a capability twice":                       dpiInsert("ten_a", "dec_allow", `["fin.refund_correction", "fin.refund_correction"]`, dpiParams, dpiFacts),
-		"policy params that are not an object":     dpiInsert("ten_a", "dec_allow", dpiCaps, `[]`, dpiFacts),
-		"a policy param that is not a string":      dpiInsert("ten_a", "dec_allow", dpiCaps, `{"fin.refund_correction": {"limit_class": 1}}`, dpiFacts),
-		"policy params of a capability not listed": dpiInsert("ten_a", "dec_allow", dpiCaps, `{"fin.other": {"limit_class": "standard"}}`, dpiFacts),
-		"facts that are not an object":             dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `[]`),
-		"a fact that is not a string":              dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `{"case_id": 1}`),
-		"no policy params member (null)":           fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts) VALUES ('ten_a', 'dec_allow', '%s'::jsonb, NULL, '{}'::jsonb)`, dpiCaps),
+		"a decision that is not an ALLOW":      dpiInsert("ten_a", "dec_confirm", dpiCaps, dpiParams, dpiFacts),
+		"a decision that does not exist":       dpiInsert("ten_a", "dec_missing", dpiCaps, dpiParams, dpiFacts),
+		"another tenant's decision":            dpiInsert("ten_a", "dec_other", dpiCaps, dpiParams, dpiFacts),
+		"no capability":                        dpiInsert("ten_a", "dec_allow", `[]`, dpiParams, dpiFacts),
+		"capabilities that are not a list":     dpiInsert("ten_a", "dec_allow", `{"a": 1}`, dpiParams, dpiFacts),
+		"a capability that is not a string":    dpiInsert("ten_a", "dec_allow", `[1]`, dpiParams, dpiFacts),
+		"a capability that is not a pack ID":   dpiInsert("ten_a", "dec_allow", `["Refund"]`, dpiParams, dpiFacts),
+		"a capability twice":                   dpiInsert("ten_a", "dec_allow", `["fin.refund_correction", "fin.refund_correction"]`, dpiParams, dpiFacts),
+		"policy params that are not an object": dpiInsert("ten_a", "dec_allow", dpiCaps, `[]`, dpiFacts),
+		"a policy param that is not a string":  dpiInsert("ten_a", "dec_allow", dpiCaps, `{"fin.refund_correction": {"limit_class": 1}}`, dpiFacts),
+		"policy params keyed by a non-ID":      dpiInsert("ten_a", "dec_allow", dpiCaps, `{"Refund": {"limit_class": "standard"}}`, dpiFacts),
+		"facts that are not an object":         dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `[]`),
+		"a fact that is not a string":          dpiInsert("ten_a", "dec_allow", dpiCaps, dpiParams, `{"case_id": 1}`),
+		"no policy params member (null)":       fmt.Sprintf(`INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts) VALUES ('ten_a', 'dec_allow', '%s'::jsonb, NULL, '{}'::jsonb)`, dpiCaps),
 	}
 	for name, stmt := range refused {
 		if err := tryAs(t, w.trustA, stmt); err == nil {
@@ -218,4 +218,21 @@ func tryCommit(t *testing.T, p *pgxpool.Pool, stmt string) error {
 	t.Helper()
 	_, err := p.Exec(ctx(t), stmt)
 	return err
+}
+
+// A1028 (A917; Codex P2 on #1331): the winning PERMIT rule's parameters of any authorised capability are stored, not only those of the capabilities the planner was asked to plan: the intake
+// can carry the parameters of an authorised capability that is not runnable at this evaluation, and the writer is not to drop them. The database checks the shape (a pack capability ID, an
+// object of strings); which capabilities are authorised is the decision's, not the table's.
+func TestPolicyParamsOfAnyAuthorisedCapabilityAreStored(t *testing.T) {
+	w := newDpiWorld(t)
+	params := `{"fin.refund_correction": {"limit_class": "standard"}, "fin.other": {"limit_class": "high"}}`
+	if err := tryCommit(t, w.trustA, dpiInsert("ten_a", "dec_allow", dpiCaps, params, dpiFacts)); err != nil {
+		t.Fatalf("policy params of a second authorised capability: %v", err)
+	}
+	var got string
+	c, cancel := cfCtx()
+	defer cancel()
+	if err := w.admin.QueryRow(c, `SELECT policy_params ->> 'fin.other' FROM decision_plan_inputs WHERE tenant_id = 'ten_a' AND decision_id = 'dec_allow'`).Scan(&got); err != nil || got == "" {
+		t.Errorf("stored params of fin.other: %q, %v", got, err)
+	}
 }
