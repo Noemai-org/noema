@@ -3,8 +3,11 @@
 --
 -- tenant_pack_set: the packs a tenant is bound to, one row per pack_ref (`<vertical>@<version>`), with the SHA-256 of the manifest that was verified when the binding was made. Two packs run in
 -- one tenant, so a tenant has several rows; a tenant has at most ONE version of a vertical (the key below), so a vertical never resolves to two packs. The binding is provisioning data: it is
--- written by bind_tenant_pack() only, which only the migrating role may call; no runtime login holds INSERT. `bound_by` is the calling login (session_user), never a parameter. Trust reads its own
--- tenant's rows under forced row security; no other power holds a privilege. The row is never updated, deleted or truncated, by any role: unbinding or re-binding is a later, decided change.
+-- written by bind_tenant_pack() only, which only the migrating role may call; no runtime login holds INSERT. `bound_by` is the calling login (session_user), never a parameter. The table is a
+-- registry like tenant_login (A920): it carries no row security and no power holds any privilege on it, because the migrating role is NOT a superuser in the deployment (init.sh) and a forced
+-- policy that admits a provisioning write for any tenant cannot be bound to a login's tenant. Trust reads its own tenant's rows through tenant_pack_set_of_login(), a SECURITY DEFINER function
+-- that takes no tenant argument and filters on the tenant of session_user; no other power may call it. The row is never updated, deleted or truncated, by any role: unbinding or re-binding is a
+-- later, decided change.
 -- The database holds the hash and the shape; the core checks that every bound pack is verified (trust/packset) and fails the load when one is not.
 
 CREATE TABLE tenant_pack_set (
@@ -21,15 +24,7 @@ CREATE TABLE tenant_pack_set (
 CREATE TRIGGER tenant_pack_set_immutable BEFORE UPDATE OR DELETE ON tenant_pack_set FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 CREATE TRIGGER tenant_pack_set_no_truncate BEFORE TRUNCATE ON tenant_pack_set FOR EACH STATEMENT EXECUTE FUNCTION reject_mutation();
 
-REVOKE ALL ON tenant_pack_set FROM PUBLIC;
-GRANT SELECT ON tenant_pack_set TO trust_rw;   -- Trust reads the set of its own tenant; nobody holds INSERT
-
-ALTER TABLE tenant_pack_set ENABLE ROW LEVEL SECURITY;
-CREATE POLICY tenant_pack_set_read ON tenant_pack_set FOR SELECT TO trust_rw USING (tenant_id = decision_login_tenant());
--- the one writer is bind_tenant_pack(), which runs as the migrating role that owns the table. No policy admits that insert: a provisioning write names any tenant, so it cannot be bound to a login's
--- tenant (TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant refuses an unbound policy). The migrating role is a superuser, as the deployment rule of this README states, and a
--- superuser is not subject to row security; a migrating role that is not one is refused (fails closed).
-ALTER TABLE tenant_pack_set FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON tenant_pack_set FROM PUBLIC;   -- nobody but the owner holds any privilege: the two functions below are the only paths in and out
 
 CREATE FUNCTION bind_tenant_pack(p_tenant text, p_pack_ref text, p_manifest_sha256 text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
@@ -38,3 +33,11 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION bind_tenant_pack(text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bind_tenant_pack(text, text, text) TO CURRENT_USER;
+
+-- Trust reads the set of its own tenant: the tenant is the login's, by session_user (as decision_login_tenant() reads it), never an argument. A session with no tenant mapping reads nothing.
+CREATE FUNCTION tenant_pack_set_of_login() RETURNS TABLE (pack_ref text, manifest_sha256 text, bound_by text, bound_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+  SELECT s.pack_ref, s.manifest_sha256, s.bound_by, s.bound_at FROM public.tenant_pack_set s WHERE s.tenant_id = public.decision_login_tenant() ORDER BY s.pack_ref
+$$;
+REVOKE ALL ON FUNCTION tenant_pack_set_of_login() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION tenant_pack_set_of_login() TO trust_rw;

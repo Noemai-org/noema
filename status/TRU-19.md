@@ -54,3 +54,34 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Pre-work for the next agent
 - Lesson proposed for AGENTS section 15: before pushing a migration, run `go test -run TestEveryTenantTable ./platform/db` as well as the new tests.
 
+
+# Session 2026-12-06 06:40 WAT · TRU-19 (A920: the non-superuser migrator)
+
+## Session summary
+- What changed (PR noema#1188): SR's P1 and C2's independent migration read (A906): `bind_tenant_pack` failed with 42501 when the migrating role is not a superuser (`init.sh` creates `noema_migration_login` NOSUPERUSER), because the forced policy admitted no insert. Red `1fae76d7`: `platform/db/migrator_nonsuper_test.go` migrates a database as such a login (a member of `noema_migrator`, no superuser, no CREATEROLE, no BYPASSRLS) and calls `bind_tenant_pack`; the first assertion is the 42501. Every migration up to 0054 already applied as that login (the first test passes and stays as a guard). Green: `tenant_pack_set` becomes a registry table like `tenant_login` (no row security, no privilege for any power role; `registryTables` and `powerReadOnlyTables` name it) and Trust reads its own tenant's rows through `tenant_pack_set_of_login()` (SECURITY DEFINER, no tenant argument, filtered on the tenant of `session_user`, EXECUTE for `trust_rw`).
+- Why: A920 (6 Dec 2026): a statement that needs superuser rights is not allowed; every migration runs as the non-superuser migrator.
+- Risks, and how they are contained: the table loses forced row security. The guard that every tenant table forces it exempts only `registryTables`, and the entry says why; the existing loop over `powerReadOnlyTables` refuses any privilege for any power role on the table; the reader takes no tenant argument. 0054 is not merged, so it is edited in place (not after merge). The assertion `relrowsecurity and relforcerowsecurity` in `TestBindingsAreInsertOnlyAndTenantScoped` is replaced by the no-privilege assertion for six roles, because the property it pinned (forced row security) no longer exists by design; this is stated in the PR.
+- Tests added (REQ-TRU-016, REQ-SEC-004, REQ-AUD-001): `TestEveryMigrationAppliesAsTheNonSuperuserMigrationLogin`, `TestBindTenantPackWorksForTheNonSuperuserMigrationLogin` (binds as the login and reads as Trust through the reader).
+- Regression cases added: the two above. Debt entries: `nonSuperMigrated` is also needed by #1184 (0052); it is duplicated there under another name until this PR merges, then deduplicated. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition reads bindings with `SELECT ... FROM tenant_pack_set_of_login()` as Trust's login; it never selects from the table.
+- Files to read first: `migrations/0054_tenant_pack_set.sql`, `platform/db/migrator_nonsuper_test.go`.
+- Do not touch: the guard `TestEveryTenantTable...` beyond the `registryTables` entry.
+
+# Session 2026-12-07 18:35 WAT · TRU-19 (A1011: negative grant tests)
+
+## Session summary
+- What changed (PR noema#1188): one test-only push, `TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet` in `platform/db/tenant_pack_set_test.go`. For `bind_tenant_pack` (owner only) and `tenant_pack_set_of_login` (`trust_rw` only) it asks `has_function_privilege` for `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_append`, `record_read`, `record_verify`, `record_emitter`, `evidence_verify` and PUBLIC; it asks `has_table_privilege` for the same list on the table.
+- Why: A1011 and C2's findings 2 and 7: only two roles were tried, so a GRANT to `outcome_rw`, `orchestrator_rw` or `evidence_rw` would have passed every test.
+- Risks, and how they are contained: test only, no migration touched. The test passes on the unchanged 0054 (nothing to fix), so no red was possible; instead five hand mutants (a GRANT of `bind_tenant_pack` to `outcome_rw`, of the reader to `record_verify` and to PUBLIC, of SELECT on the table to `evidence_verify` and to PUBLIC) each fail it, and the migration was restored after each.
+- Tests added (REQ-TRU-016, REQ-SEC-004): the one above.
+- Regression cases added: the same.
+- Debt entries: the binding-change debt entry is filed in the `docs` register in its own pull request (A1011: "a changed binding is a new row with a later epoch, never an update; it comes after G1"). The migration is unchanged and A1011 adds none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1188 merges after #1184, keeping both registry entries (`migrations/README.md`, `tenant_isolation_test.go`); the branch is far behind `main` and merges cleanly against it.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.

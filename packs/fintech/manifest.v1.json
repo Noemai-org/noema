@@ -41,8 +41,18 @@
     },
     {
       "kind": "limits",
+      "path": "fintech/limits/anchor_limits.json",
+      "sha256": "750935fcb2a6d4650e0ba1ac9e27b454f8103bfb39049e629e64996fc3745226"
+    },
+    {
+      "kind": "limits",
       "path": "fintech/limits/execution_limits.json",
       "sha256": "aefc13686696e9abf4df69f30ad363061d2ec39b456fc6f7d26a415fa9c1a0ca"
+    },
+    {
+      "kind": "limits",
+      "path": "fintech/limits/governed_write_limits.json",
+      "sha256": "852708a78d4bef75e4eb903b12dd0753bc300ffa5994533e5cb4a723e7d34ee9"
     },
     {
       "kind": "limits",
