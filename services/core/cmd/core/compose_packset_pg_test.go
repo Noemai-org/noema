@@ -8,7 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/platform/db"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -17,9 +21,22 @@ const (
 	digestTwo = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
 )
 
-func packBindingsWorld(t *testing.T) (pgPackBindings, pgPackBindings) {
+// migratedDatabase is a database with every migration applied, as the core's own login finds it: the tests read through the schema the deployment has (the function of 0054 and the grants of
+// the runtime logins), never a table that is not there.
+func migratedDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	return admin, dsn
+}
+
+func packBindingsWorld(t *testing.T) (pgPackBindings, pgPackBindings) {
+	t.Helper()
+	admin, dsn := migratedDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, id := range []string{"ten_a", "ten_b"} {
@@ -52,7 +69,7 @@ func TestTheBindingsOfATenantAreReadInRefOrderWithTheirDigests(t *testing.T) { /
 }
 
 func TestATenantWithNoBindingGetsNoneAndNoError(t *testing.T) { // REQ-TRU-016
-	admin, dsn := testpg.NewDatabase(t)
+	admin, dsn := migratedDatabase(t)
 	if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_c', 'ten_c')`); err != nil {
 		t.Fatal(err)
 	}
