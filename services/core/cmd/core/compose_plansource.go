@@ -55,6 +55,9 @@ type planInputs struct {
 	// SubjectRef is the admitted intent's resolved subject, the resource reference `<vertical>.<kind>:<id>` of the intent the decision names (admitted_intent.subject_ref). The key's subject
 	// of a write that is not governed is its id part (A1008).
 	SubjectRef string
+	// SLAPhase is the SLA phase Trust stored with the decision (migration 0058, A1009): one of the four phases of trust/clocks, empty when no row is stored. The escalation queue is the
+	// pack's routing for it (A918).
+	SLAPhase string
 }
 
 // planInputsReader reads planInputs as the tenant's own Execution login. A decision that is not found is an error, never an empty planInputs.
