@@ -41,35 +41,32 @@ const (
 
 type plsInputs struct {
 	in  planInputs
-	err error
 	got [2]string
 }
 
 func (f *plsInputs) Inputs(_ context.Context, tenantID, decisionID string) (planInputs, error) {
 	f.got = [2]string{tenantID, decisionID}
-	return f.in, f.err
+	return f.in, nil
 }
 
 type plsGraphs struct {
 	g   trustport.PlanGraph
-	err error
 	req intake.PlanRequest
 }
 
 func (f *plsGraphs) Graph(_ context.Context, r intake.PlanRequest) (trustport.PlanGraph, error) {
 	f.req = r
-	return f.g, f.err
+	return f.g, nil
 }
 
 type plsFacts struct {
-	f   planStepFacts
-	err error
-	id  string
+	f  planStepFacts
+	id string
 }
 
 func (f *plsFacts) StepFacts(_ context.Context, capabilityID string) (planStepFacts, error) {
 	f.id = capabilityID
-	return f.f, f.err
+	return f.f, nil
 }
 
 type plsWorld struct {
@@ -228,37 +225,9 @@ func TestTheGrantsStepMustBeTheRecomputedPlansOwn(t *testing.T) {
 	}
 }
 
-// A value that cannot be read is never an empty answer: every source that fails, and every part that is not wired, stops the step (fail closed).
-func TestAnUnreadableInputStopsTheStepAndAMissingPartIsNamed(t *testing.T) {
-	boom := errors.New("synthetic read failure")
-	t.Run("the inputs cannot be read", func(t *testing.T) {
-		w := plsWorldOf(t)
-		w.inputs.err = boom
-		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) || errors.Is(err, errPlanRefused) {
-			t.Errorf("Plan error = %v; want the read failure, not a refusal", err)
-		}
-	})
-	t.Run("the graph cannot be read", func(t *testing.T) {
-		w := plsWorldOf(t)
-		w.graphs.err = boom
-		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) {
-			t.Errorf("Plan error = %v; want the read failure", err)
-		}
-	})
-	t.Run("a graph the planner cannot plan is a refusal", func(t *testing.T) {
-		w := plsWorldOf(t)
-		w.graphs.err = trustport.ErrPlanGraphInvalid
-		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, errPlanRefused) {
-			t.Errorf("Plan error = %v; want errPlanRefused", err)
-		}
-	})
-	t.Run("the step facts cannot be read", func(t *testing.T) {
-		w := plsWorldOf(t)
-		w.facts.err = boom
-		if _, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, boom) {
-			t.Errorf("Plan error = %v; want the read failure", err)
-		}
-	})
+// A part that is not wired stops the step and is named (fail closed). The cases that made a reader fail by setting an `err` on a fake port are gone (AGENT-12: no mocked failure mode;
+// Codex P1 on this PR, as A731 ruled on noema#1219): a reader that fails when it is asked has no honest test in this PR, and is covered by a real reader fault in the PR that builds the reader.
+func TestAMissingPartIsNamedAndStopsTheStep(t *testing.T) {
 	for name, mutate := range map[string]func(s *planSource){
 		"no inputs":   func(s *planSource) { s.Inputs = nil },
 		"no graphs":   func(s *planSource) { s.Graphs = nil },
@@ -630,5 +599,15 @@ func TestThePlanSourceKeysAStepBySubjectOfItsKind(t *testing.T) {
 	subject, err := keySubject(k.facts.f.Governed != nil, k.facts.f.SubjectParam, plsStepParams(), k.inputs.in)
 	if err != nil || subject != "tx_from_the_intent" {
 		t.Errorf("the step keyed by %q, %v; want the intent's tx_from_the_intent", subject, err)
+	}
+}
+
+// A graph the planner cannot plan is a refusal, never a step: the graph here names a capability the pack does not register, so the real planner refuses it (no error is injected).
+func TestAGraphTheRealPlannerCannotPlanIsARefusal(t *testing.T) {
+	w := plsWorldOf(t)
+	w.graphs.g.Steps[0].CapabilityID = "synthetic.not_in_the_pack"
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+		t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
 	}
 }
