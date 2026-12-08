@@ -346,7 +346,7 @@ func describe() map[string]any {
 	}
 	return envelope("describe", map[string]any{
 		"commands":                  commands,
-		"in_flight_horizon_seconds": 1,
+		"in_flight_horizon_seconds": store.InFlightHorizonSeconds,
 		"status_read":               map[string]any{"consistency": "READ_YOUR_WRITES"},
 		"other_writers":             []any{},
 		"finality":                  []map[string]any{{"state": "APPLIED", "finality": "IRREVOCABLE"}},

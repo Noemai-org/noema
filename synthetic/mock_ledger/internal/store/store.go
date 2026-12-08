@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -102,6 +103,8 @@ type Store struct {
 	hookBetweenReads func() // nil outside tests: widens the window between the two reads of ReadState
 
 	Faults Faults // armed by the benchmark on the bench listener only (A960)
+
+	advanced atomic.Int64 // seconds the bench has advanced the clock (A1031)
 }
 
 // Open connects with dsn.
@@ -341,6 +344,7 @@ func isUnique(err error) bool {
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
 	s.enter(r.IdempotencyKey)
 	defer s.leave(r.IdempotencyKey)
+	arrived := s.advanced.Load()
 	if r.Wait != nil {
 		r.Wait()
 	}
@@ -403,6 +407,9 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	outcome := cmd(facts, r.Params)
 	if outcome.Refusal != "" {
 		return refused(outcome.Refusal), nil
+	}
+	if s.advanced.Load()-arrived > InFlightHorizonSeconds {
+		return refused("DISPATCH_EXPIRED"), nil // A1031: past the declared horizon, so the status read may truthfully call it absent
 	}
 	nb, _ := json.Marshal(outcome.Facts)
 	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {

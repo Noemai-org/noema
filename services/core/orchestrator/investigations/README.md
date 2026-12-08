@@ -1,4 +1,58 @@
-# orchestrator/investigations
+# services/core/orchestrator/investigations
+
+Date: 2026-12-06 · Status: built; used by cmd/core, recovery and the follow-up resolver
+
+## What this is for
+
+The store of the investigation projection (PERD 28.2). It keeps one row per investigation and moves it one version at a time, appending the `INVESTIGATION_STATE_CHANGED` Record event in the same transaction. The Record comes first: if the append fails, neither the event nor the move remains. The orchestrator runners, the recovery pass and the investigation route use it.
+
+## Tasks and requirements
+
+- STM-01 – Investigation projection... – Done per tasks.csv (slice 2 is this store).
+- STM-05 – Recovery of investigations and the stored session – In progress per tasks.csv (`SessionOf`, migration 0036; `status/STM-05-recovery-stored-session.md`).
+- STM-07 – no row in tasks.csv; named in code and `status/STM-07-*.md` (verified issuer, migration 0039).
+- REQ-STM-001, REQ-AUD-001, REQ-SEC-004; INV-12, INV-30.
+
+## What is done
+
+- `store.go`: `Store.Start` (idempotent per recorded input, confirmed against the Record), `Store.AppendChange` (the orchestrator `Recorder`, compare-and-swap on version), `Store.PrincipalOf`, `Store.Read`, `Store.SessionOf`; `bycorrelation.go`.
+- Migrations 0025, 0029, 0036, 0039 hold the table and its columns (see `../../migrations/README.md`).
+- Tests: `store_test.go`, `table_test.go`, `read_test.go`, `bycorrelation_test.go`, `session_columns_test.go`, `issuer_column_test.go`.
+
+## What is not done
+
+- Per the old note: `Runner.RunRead` did not call `Start` yet when it was written; resume of a stranded run waits on a decision. Not re-checked here; see section 10.
+
+## Blockers and constraints
+
+- No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
+- The database enforces: state is one of the machine's, a new row is RECEIVED at version 0, a row moves by one version, only state, version and time change, no delete, tenant by row-level security with FORCE, only `orchestrator_rw` touches the table. The legality of an arrow stays in the Go machine.
+
+## What it needs
+
+- PostgreSQL with the signing extension for `store_test.go` (the CI database has it); an `Inputs` port that confirms the recorded input.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| orchestrator | the package whose ports these adapters fill | [services/core/orchestrator](..) |
+| migrations | 0025, 0029, 0036, 0039 | [services/core/migrations](../../migrations) |
+| record | Record append | [services/core/record](../../record) |
+| recovery | reads the stored session | [services/core/orchestrator/recovery](../recovery) |
+| resumestate | reads rows | [services/core/orchestrator/portadapters/resumestate](../portadapters/resumestate) |
+| cmd/core | composition root | [services/core/cmd/core](../../cmd/core) |
+| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+From `services/core/`: `go test ./orchestrator/investigations/`. Also `make test` (Makefile: `cd services/core && go test ./...`); CI runs the core tests with `-race` in `.github/workflows/core.yml`. (needs PostgreSQL; `store_test.go` needs the signing extension).
+
+## Sources and gaps
+
+- Read: old README, `store.go` names, migration headers, `status/STM-05.md`.
+
+## Earlier notes (kept from earlier sessions)
 
 **What it does.** The store of the investigation projection of PERD 28.2 (STM-01 slice 2). Migration `0025_investigation.sql` holds one row per investigation, unique per `(tenant, input_received_ref)`. `Store.Start` makes the investigation of a recorded input or finds the one an earlier call made (idempotent, noema#477; `created` is true for exactly one caller). `Store.AppendChange` is the `orchestrator.Recorder`: in one transaction it locks the row, refuses a change made against another state or version (`ErrStaleVersion`), appends `INVESTIGATION_STATE_CHANGED` as `core-workflows`, and only then moves the row with a compare-and-swap on the version the caller read (SR's note 2 on noema#264). If the append fails, neither the event nor the move remains (the Record comes first, EC-E16).
 

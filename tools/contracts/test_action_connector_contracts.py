@@ -108,6 +108,7 @@ class Contracts(unittest.TestCase):
             self.assertEqual(errors({**record, "missing_guarantees": ok}, "connector-qualification-record.v1"), [], ok)
         every = SCHEMAS["connector-qualification-record.v1.json"]["properties"]["missing_guarantees"]["items"]["enum"]
         self.assertIn("NO_AUTHORITATIVE_ABSENCE", every)
+        self.assertIn("NO_PAYLOAD_BINDING", every)  # A925: a key reused with another payload was not refused
         for other in sorted(set(every) - set(allowed)):
             self.assertTrue(errors({**record, "missing_guarantees": [other]}, "connector-qualification-record.v1"), other)
             self.assertEqual(errors({**record, "tier": "C", "missing_guarantees": [other]}, "connector-qualification-record.v1"), [], other)
