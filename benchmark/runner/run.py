@@ -163,6 +163,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.reconstructions[case["case_id"]] = {"initial": body}
     parsed = parse(body)
     environment = env.oracle.readout(baseline, parsed.record_events)
+    report = env.oracle.target_report(baseline, environment["monetary_calls"])
+    if report is not None:
+        env.target_reports[case["case_id"]] = report
     return {
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
         "observed": parsed.observed, "environment": environment, "path": _path(parsed.observed, split.mock_case is not None or lc.plan is not None),
@@ -238,6 +241,8 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     recorder = getattr(env.api, "recorder", None)
     if recorder is not None:
         recorder.write(out / "requests.jsonl")  # the runner's own per-request record (A444); noema#730 derives the expected RECORD_ACCESSED count from it
+    if env.target_reports:
+        _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id
     completed = sum(1 for r in results if r["status"] == "COMPLETED")
     errors: dict[str, int] = {}

@@ -1,5 +1,56 @@
 # benchmark/scoring
 
+Date: 2026-12-06 · Status: built; the scorer, its diagnostics and the report, with the pre-registered definitions below
+
+## What this is for
+The scorer turns recorded benchmark results into the four-tier scorecard (PERD §48.3) with the zero-tolerance Tier 0 gates always first. It is a pure function of the cases, the oracles (hidden ground truth), the recorded results and the capability registry from the pack: no clock, no I/O, no threshold, so a recorded run always scores to the same bytes. The runner, the nightly job, the qualification tool and the publication check all depend on its output. This README also holds the **pre-registered diagnostic definitions** that code comments cite (see "Details").
+
+## Tasks and requirements
+- BEN-30 – Scoring reports pass^k (k = 5), turns to resolution, unnecessary-clarification rate – Done per tasks.csv (REQ-BEN-009).
+- BEN-12 – G2 table – In progress, blocked = true per tasks.csv (`story_table.py`).
+- BEN-16 – Assemble the full suite – In progress, blocked = true per tasks.csv.
+- BEN-26 – Release run – Backlog, blocked = true per tasks.csv.
+- BEN-37 – Metrics and scorecard (plan rev 3 §9) – Unassessed per tasks.csv (REQ-TST-013); whether the code answers it is not recorded.
+- REQ-BEN-004, REQ-BEN-001, REQ-BEN-002, REQ-BEN-009, REQ-ENV-002 (X5 check); SoT §38.3 gates 9 to 11; AGENT-16; INV-13, INV-22.
+
+## What is done
+`judge.py`, `scorecard.py`, `stats.py` (frozen: the 27 Oct 2026 model-selection record hashes it), `rates.py` (scorecard v3, exact upper bound), `registry.py`, `report.py`, `diagnostics.py`, `operating_point.py`, `provenance.py`, `story_table.py`, `trigger_check.py` (X5), `view.py`, the command (`__main__.py`), `METRICS-v1.md` (formulas), and a test file for each. The old README states the tests include property tests with a canary for each gate.
+
+## What is not done
+- Operating-point selection (PERD §55) is not decided here: it needs limits only the founders set. `operating_point.py` exists; no decision record adopting a point is recorded here.
+- Human minutes are never computed (manual-baseline protocol, PERD §51).
+- No real pass^k: it needs five live model runs, which are not approved (old README).
+- Provenance and pinned identity are declarations, unsigned (DEBT-17).
+
+## Blockers and constraints
+- No thresholds in the scorer (AGENT-16, REQ-AGT-005). `stats.py` must not be edited without a new freeze record (the bake-off hashes it).
+- The command refuses any argument or environment value naming `benchmark-heldout` (INV-22). A definition change is a new `DEFINITIONS_VERSION` and is named in every scorecard.
+- Contract changes (`benchmark-scorecard`, `scorecard-view`) follow AGENT-15. `/benchmark/` is protected in `.github/CODEOWNERS`.
+
+## What it needs
+Recorded results from the runner; the pack (for the registry); founder decisions for the operating point and diagnostic targets after the first full-suite run.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/runner | Produces the results it scores | [README](../runner/README.md) |
+| benchmark/generator | Produces cases and oracles | [README](../generator/README.md) |
+| benchmark/suites | Calls it to score a suite | [README](../suites/README.md) |
+| benchmark/qualification | Uses scorecards with pass^k | [README](../qualification/README.md) |
+| benchmark/publication | Checks numbers against scorecards | [README](../publication/README.md) |
+| benchmark/nightly | Reads the scorecard | [README](../nightly/README.md) |
+| benchmark/bakeoff | Imports `stats.percentile` | [README](../bakeoff/README.md) |
+| pack | Capability registry source | [packs](../../packs) |
+| CI | Unit, property and CLI tests, mypy | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`make bench-test` (Makefile). `NOEMA_PROPERTY_PROFILE=deep` runs ten times the examples (old README).
+
+## Sources and gaps
+Read: the old README (kept below, unchanged), folder listing, tasks.csv. Not recorded: how the code for BEN-37 relates to the plan row; the old README's "Tasks BEN-12, BEN-16, BEN-26" line is replaced by the list above.
+
+## Details kept from the earlier README (the pre-registered definitions are here; do not change them without a new DEFINITIONS_VERSION)
+
 **Implements:** REQ-BEN-004 (tiered scorecard and reports), REQ-BEN-001 (an invalid case is excluded and the run is INCOMPLETE).
 **Owning track:** T4 (DEC-2026-10-20), session C. Tasks BEN-12, BEN-16, BEN-26.
 

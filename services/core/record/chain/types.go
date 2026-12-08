@@ -31,6 +31,12 @@ type actorTable struct {
 		Section string `json:"section"`
 		Reason  string `json:"reason"`
 	} `json:"not_emitters"`
+	// ContractOnly are names the contract lists that are no emitter: the core and the database refuse them.
+	ContractOnly []struct {
+		Name    string `json:"name"`
+		Section string `json:"section"`
+		Reason  string `json:"reason"`
+	} `json:"contract_only"`
 	PrincipalKinds []struct {
 		Name    string `json:"name"`
 		Section string `json:"section"`
@@ -107,6 +113,13 @@ func loadActors(data []byte) (actorSets, error) {
 			return actorSets{}, fmt.Errorf("%w: non-emitter %q is malformed or also an emitter", ErrActorsTable, n.Name)
 		}
 		seen[n.Name] = true
+	}
+	for _, c := range t.ContractOnly {
+		if !nameRe.MatchString(c.Name) || c.Section == "" || c.Reason == "" || seen[c.Name] {
+			return actorSets{}, fmt.Errorf("%w: contract-only name %q is malformed or listed twice", ErrActorsTable, c.Name)
+		}
+		seen[c.Name] = true
+		sets.contractSet[c.Name] = true
 	}
 	for _, k := range t.PrincipalKinds {
 		if !nameRe.MatchString(k.Name) || sets.principalKinds[k.Name] {

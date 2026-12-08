@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -55,9 +56,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	g := sg.Grant
 
-	// E1: signature, under any active key ID.
+	// E1: signature, under any active key ID and the signing label of the grant's own major (A889): a v1 signature never verifies as v2 and the reverse.
 	canon, err := crypto.CanonicalJSON(g)
-	if err != nil || !c.Keys.VerifyWith(sg.Sig.KeyID, crypto.GrantSigningMessage(canon), sg.Sig.Value) {
+	signing := grantSigningMessage(g.SchemaVersion)
+	if err != nil || signing == nil || !c.Keys.VerifyWith(sg.Sig.KeyID, signing(canon), sg.Sig.Value) {
 		return c.void(ctx, g, VoidSignatureInvalid)
 	}
 	if err := c.at(PointAfterE1); err != nil {
@@ -176,7 +178,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -194,6 +196,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
+	case spend.SlotAnswer != "":
+		return Outcome{SlotHeld: spend.SlotAnswer}, nil // A888, INV-37: the slot is not free; nothing was written, nothing is dispatched, and the grant stays ISSUED
 	case !spend.Spent:
 		return Outcome{}, errors.New(errPrefix + "the ledger neither spent nor refused the grant")
 	}
@@ -248,12 +252,32 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
+// grantSigningMessage is the message a grant's signature covers, by the major of its schema_version (A889); nil for a major this controller does not know, which verifies as nothing.
+func grantSigningMessage(schemaVersion string) func([]byte) []byte {
+	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
+	case "1":
+		return crypto.GrantSigningMessage
+	case "2":
+		return crypto.GrantV2SigningMessage
+	}
+	return nil
+}
+
+// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
+func slotBound(g Grant, s PlanStep) bool {
+	hasSlot := g.SlotKey != "" || g.SlotEpoch != 0
+	if hasSlot && !strings.HasPrefix(g.SchemaVersion, "2.") {
+		return false
+	}
+	return !s.GovernedWrite || (g.SlotKey != "" && g.SlotEpoch >= 1)
+}
+
 // bound is E5: every binding of the grant matches the stored plan step and the registry.
 func bound(g Grant, s PlanStep) bool {
 	if s.PlanHash != g.PlanHash || s.Step != g.PlanStep || s.CapabilityID != g.CapabilityID {
 		return false
 	}
-	if !s.Registered || s.Prohibited || !s.AdapterExists {
+	if !s.Registered || s.Prohibited || !s.AdapterExists || !slotBound(g, s) {
 		return false
 	}
 	h, err := crypto.HashOf(s.Params)
