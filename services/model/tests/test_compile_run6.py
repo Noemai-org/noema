@@ -429,7 +429,7 @@ def test_the_pidgin_file_and_its_readme_say_synthetic() -> None:
     pcm = json.loads(PCM_FILE.read_text(encoding="utf-8"))
     assert "SYNTHETIC" in pcm["note"]
     readme = (LEXICONS / "README.md").read_text(encoding="utf-8")
-    assert "SYNTHETIC" in readme[readme.index("fin.lex.*.json"):readme.index("## Not here yet")]
+    assert "SYNTHETIC" in readme[readme.index("## `fin.lex.*.json`"):].split("\n## ")[0]  # the README's own section on these files, up to the next heading
 
 
 # --- 4. a declared language with no lexicon file is visible at start-up (SR's read of noema#901) ----------------------------------------------------
