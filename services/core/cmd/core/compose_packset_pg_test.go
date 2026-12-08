@@ -79,11 +79,12 @@ func TestATenantWithNoBindingGetsNoneAndNoError(t *testing.T) { // REQ-TRU-016
 	}
 }
 
+// The tenant is the login's, never the argument (A920, SR's P1 on noema#1165): a login asked for another tenant's set gets its own and never the other's.
 func TestALoginSeesItsOwnTenantsBindingsAndNeverAnothersEvenWhenAskedForIt(t *testing.T) { // INV-12
 	a, b := packBindingsWorld(t)
 	got, err := a.Bindings(ctxT(t), "ten_b")
-	if err != nil || len(got) != 0 {
-		t.Fatalf("ten_a's login asked for ten_b: %+v, %v; want none", got, err)
+	if err != nil || len(got) != 2 || got[0].Ref != "acct@1" || got[1].Ref != "fintech@2" {
+		t.Fatalf("ten_a's login asked for ten_b: %+v, %v; want ten_a's own two bindings, none of ten_b's", got, err)
 	}
 	if got, err := b.Bindings(ctxT(t), "ten_b"); err != nil || len(got) != 1 || got[0].Ref != "fintech@1" {
 		t.Fatalf("ten_b's own: %+v, %v", got, err)
