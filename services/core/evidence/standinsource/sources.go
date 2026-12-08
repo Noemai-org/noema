@@ -51,9 +51,9 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 				return portread.Source{}, fmt.Errorf("standinsource: the source named by %s has no positive freshness limit", setting)
 			}
 			switch {
-			case len(d.AuthoritativeFor) > 1, len(d.AuthoritativeFor) == 0 && len(d.CorroboratingFor) > 1, len(d.AuthoritativeFor) == 1 && len(d.CorroboratingFor) > 0:
+			case len(d.AuthoritativeFor) > 1, len(d.AuthoritativeFor) == 0 && len(d.CorroboratingFor) > 1:
 				return portread.Source{}, fmt.Errorf("standinsource: the source named by %s is not for exactly one fact", setting)
-			case len(d.AuthoritativeFor) == 1:
+			case len(d.AuthoritativeFor) == 1: // also corroborating for another fact: the item is labelled for the fact it is authoritative for and claims nothing more
 				out.Authority, out.Fact = layer.AuthAuthoritative, d.AuthoritativeFor[0]
 			case len(d.CorroboratingFor) == 1:
 				out.Authority, out.Fact = layer.AuthCorroborating, d.CorroboratingFor[0]
