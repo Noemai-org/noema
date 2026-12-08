@@ -103,3 +103,48 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: slice 2 (spend wiring) reads `slot_key` and `slot_epoch` from decision-grant.v2.
 - Do not touch: the slot key (A851); 0049's release and reserve rules without a ruling.
+
+
+# Session 2026-12-07 11:15 UTC · EXE-14 (slice 2, ruling A943: a governed write needs a slot, reserved in the spend transaction)
+
+## Session summary
+- What changed (PR link: noema#1364, stacked on #1181 and on `feat/CON-09-n3-delegation-fields`, #1323): E1 verifies a grant under the signing label of its own major (v1 label for major 1, `noema/decision-grant/v2` for major 2, anything else is SIGNATURE_INVALID); `Grant` reads `slot_key` and `slot_epoch` (omitted when absent); E5 refuses a step that declares `governed_write` (new `PlanStep.GovernedWrite`) unless the grant is of major 2 with a slot key and an epoch of at least 1, and refuses slot members on a major-1 grant (BINDING_MISMATCH); E8 for a governed write calls `effect_slot_reserve` after the grant is spent in the same transaction and, on RESERVED, `effect_slot_advance` to DISPATCHED for the holding grant; any other answer rolls the whole spend back (the grant stays ISSUED) and reaches the controller as `Outcome.SlotHeld`.
+- Why: A943 (governed writes need a slot), A888, A944; SR's finding that Execution never refused a governed write without a slot.
+- Risks, and how they are contained: P0 path (execution). The refusal is only as strong as `PlanStep.GovernedWrite`, which a production `PlanSource` must fill from the descriptor (no such source exists yet). The slot's Record events are not appended (the Record chain writes schema 3.0 and the v3 types only). Ledger tests need pgsodium for the Record, so they run in CI only; the controller tests ran locally.
+- Tests added (REQ-EXE-009, INV-03, INV-17, INV-31, INV-37, AGENT-08): `controller/governed_write_slot_test.go` (five tests) and `ledger/governed_write_spend_test.go` (six tests, one a concurrent race of eight holders for one slot).
+- Regression cases added: the same, committed red first (aac92fb8).
+- Debt entries: none. Conflicts raised: none (the Record-chain version is a point for the Architect, not a conflict).
+
+## Pre-work for the next agent
+- Exact next step: the Record chain writes record-event.v4 and the slot's events (EFFECT_SLOT_RESERVED, EFFECT_SLOT_DISPATCHED) are appended in the spend transaction; the release call in the spend transaction of a new grant that follows an Outcome finding (A888, A921, A944) is not wired yet; APPLIED and UNKNOWN follow the receipt and the Outcome verdict.
+- Do not touch: the slot key (A851); migration 0049's rules without a ruling.
+
+
+# Session 2026-12-07 14:10 UTC · EXE-14 (slice 2, rulings A987 and A986: Execution loads the full decision-grant.v2; a held slot never voids a grant)
+
+## Session summary
+- What changed (PR link: noema#1364): `controller.DecodeGrant` loads a stored grant by its major. A v2 grant is decoded into the generated `contracts.DecisionGrantV2` (closed shape, required members, enums) and every member is mapped into `Grant`, including `actor_kind`, `delegation_ref`, `assurance`, `approval_packet_hash` and `confirmation_event_id`, so E1 verifies the signature over everything the grant carried. A v1 grant keeps its strict decode and refuses the v2-only members. The ledger's `Load` calls it.
+- Why: A987 (Execution loads the full generated decision-grant.v2; a member Execution dropped broke verification); A986 (a grant refused by a held slot stays ISSUED, is not spendable while the slot is held, and there is no new void reason).
+- Risks, and how they are contained: P0 path (execution). The generated types do not validate string patterns, so a malformed `delegation_ref` loads; the contract's pattern is the issuer's to keep and is not re-checked here (disclosed; the subtest that expected a refusal was dropped).
+- Tests added (REQ-EXE-009, INV-03, INV-17, AGENT-08): `controller/decode_test.go` (A987: loads, signature covers what loads, runs to a receipt, v1 refuses v2-only members) and `ledger/governed_write_spend_test.go::TestAGrantRefusedByAHeldSlotStaysIssuedAndCannotBeSpentWhileTheSlotIsHeld` (A986; a guard that passes today).
+- Regression cases added: the same, committed red first (8a91d962; the three A987 tests failed in CI).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: slice 3 (noema#1380) stacks on this branch; the Record events of the slot wait for record-event.v4 (A983).
+- Do not touch: the signing label per major; the strict v1 decode.
+
+
+# Session 2026-12-07 19:10 UTC · EXE-14 (slice 2, ruling A1005: epoch check, the idempotency key as the slot's logical key, a slot for any v2 grant with a slot_key)
+
+## Session summary
+- What changed (PR link: noema#1364): `ledger/spend.go` refuses a spend whose grant epoch is not the epoch `effect_slot_reserve` returned (answer `SLOT_EPOCH_STALE`; the spend rolls back, the grant stays ISSUED, A986); the slot's logical key is the write's idempotency key, not the logical action (INV-31: the capability is an attribute of the slot, never part of its key); a v2 grant that names a `slot_key` reserves its slot whatever `GovernedWrite` says.
+- Why: A1005; SR's P1 (a signed epoch was ignored, so an old grant could reserve the next epoch after a release) and two P2.
+- Risks, and how they are contained: P0 path (execution). The release-then-old-grant scenario is covered by the comparison itself (reserve returns epoch 2, the grant says 1); a ledger test that runs the whole release flow (Outcome finding, new decision, release) is not written. `PlanStep.GovernedWrite` still has no production source (noema#1224); with this change the slot no longer depends on it for a v2 grant.
+- Tests added (REQ-EXE-009, INV-31, INV-37, AGENT-08): `ledger/governed_write_spend_test.go` (epoch mismatch, two cases; another write with the same logical action is REMEDY_SLOT_TAKEN; a v2 grant with a slot key and no GovernedWrite reserves; the same-holder and first-spend tests now use the idempotency key).
+- Regression cases added: the same, committed red first (bdaa9925; four tests failed in CI).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: C1 queues the `delegation_ref` pattern check as a CON-09 follow-up (A1013): the generated types do not validate string patterns, so a malformed `delegation_ref` loads. The release flow test and the slot's Record events (record-event.v4, A983) remain.
+- Do not touch: the slot key (A851); the signing label per major.
