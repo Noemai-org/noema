@@ -1,25 +1,85 @@
-# trust
+# services/core/trust
 
-**What it does.** The Trust Engine: reconciliation at decision time, authority, policy, clocks, decisions, grants, confirmations.
+Date: 2026-12-06 · Status: container of the Trust engine packages (no code of its own besides `doc.go`)
 
-**REQs.** REQ-TRU-001, REQ-TRU-002, REQ-TRU-008, REQ-TRU-009, REQ-NFR-002.
+## What this is for
 
-**Status.** Empty boundary package (PLT-01). PLT-01 creates the boundary; filled by TRU-01 to TRU-12. The import rules and prohibitions are in `doc.go`.
+Trust is the part of the core that decides whether one specific action on one specific target may become real now. It is deterministic and uses no model. Its decision is the only way a Decision Grant (the signed permission that Execution needs before any write) comes to exist. The core's composition code in `cmd/core` and the orchestrator adapters call it. This README indexes the packages inside it.
 
-**Tests.** `go test -race ./trust/...` from `services/core/`.
+## Tasks and requirements
 
-**Gate order (TRU-02).** `decide.Evaluate` runs the caller's step functions T1 to T15 in the fixed order of PERD §23.3 and returns one decision plus an `evaluation_trace` of step IDs and results (`PASSED`, `TERMINAL`, `FAILED`, `PANICKED`, `DEADLINE`, `INVALID_RESULT`). A step may stop only with the outcomes of its §23.3 row, or UNKNOWN; ALLOW only at T15. A panic, an error, a done context, a missing step, a refused outcome, a decision for another intent version and a T15 that does not decide all end in UNKNOWN `INTERNAL_ERROR` (REQ-TRU-002, INV-16). Evaluate reads nothing itself: the steps carry their ports, so a REJECT at T4 to T6 happens before any read. The steps T7 to T15 themselves arrive with TRU-03 to TRU-11; the Trust intake that builds them is not built yet.
+- TRU-01 – The seven-outcome type – tasks.csv says Done
+- TRU-02 – Gate order T1 to T15 with evaluation trace – tasks.csv says Done
+- TRU-03 – Policy model, loader, evaluator and precedence ladder – tasks.csv says Done
+- TRU-04 – Three-layer authority – tasks.csv says In progress (blocked: true)
+- TRU-05 – Decision Records written durably before grants – tasks.csv says Done
+- TRU-06 – Clocks and SLA evaluation: transaction time, complaint time, configured SLA (SYNTHETIC), elapsed ... – tasks.csv says In progress (blocked: true)
+- TRU-07 – Confirmation contract: binding_hash over the exact action, target and evidence – tasks.csv says In progress (blocked: true)
+- TRU-08 – Policy publication does not void grants eagerly (Block D, D8 – tasks.csv says In progress (blocked: true)
+- TRU-09 – Decision determinism: the same snapshot, intent and policy give the same decision – tasks.csv says Done
+- TRU-10 – Disposition and action decision linkage: every action decision carries disposition_decision_id – tasks.csv says In progress
+- TRU-11 – Tenant rate limits and per-principal limits inside Trust – tasks.csv says Backlog
+- TRU-12 – Mode 2-compatible Trust interface kept clean: Trust takes a typed request, not a conversation – tasks.csv says In progress
+- TRU-13 – Basis binding: the Decision's basis (policy rule versions, evidence snapshot, freshness) is built by ... – tasks.csv says Done
+- TRU-14 – The TRUST_REFUSED Record event (A205, Q4): a Trust refusal is a Record event of its own kind, defined ... – tasks.csv says Backlog (blocked: true)
+- RES-01 – Reconciliation engine (pure function) with rules R1 and R2 from pack data – tasks.csv says Done
+- RES-02 – Rules R3 to R7 from pack data – tasks.csv says Backlog
+- PERD REQs named in `doc.go` and the earlier README: REQ-TRU-001, REQ-TRU-002, REQ-TRU-008, REQ-TRU-009, REQ-NFR-002. SoT: §13, INV-01.
+- Per-package task lists are in each child README.
 
-**Proposer swap (decision half).** `decide/proposer_swap_test.go` runs the real `Admit` and `FailAtGate` on two proposers' Intent Objects and keeps `synthetic/proposer_swap/decisions.json` current (`status/ENV-08.md`). Test code only; its `intake` is a stand-in for the unbuilt Trust intake. It validates the decision path only.
+## What is done
 
-**Decision determinism (TRU-09).** `decide.InputHash` is the decision input hash recorded with a decision (REQ-TRU-007, INV-21): `sha256:` of the length-prefixed intent hash, sealed-snapshot hash, pack version, clock reading and distinct policy versions (sorted, so their order never matters), under the domain tag `noema/decision-input/v1`. Golden vectors come from an independent Python implementation. A decision is a pure function of those inputs: 10,000 concurrent replays of the same inputs give identical decisions and traces. The Decision Record that stores the hash is TRU-05.
+- Every package in the table below has Go code except `authority`, which is an empty boundary package (`doc.go` only).
+- The intake service (`intake`) runs the fifteen evaluation steps T1 to T15 and is wired in `cmd/core/wire_trust.go` (`intake.Service{...}`).
+- Decisions, the Decision Record and grants are written by `recorder` and `grants`; policy by `policy`, `policystore` and `intakeadapters`; reconciliation by `reconcile` and `reconcile/mapping`; clocks by `clocks`; confirmations by `confirm`.
 
-**Decision basis (TRU-01).** A `decide.Decision` can carry a `Basis`: the pack version, the policy version of each rule that decided (INV-09), the sealed evidence snapshot ID, the freshness of the evidence, and the evaluation time (REQ-TRU-001). `WithBasis` attaches it once; an ALLOW or CONFIRM is refused without the policy rules, snapshot and freshness (`ErrBasisIncomplete`); a refusal before any evidence is read needs only the pack version and the time. The Decision Record that signs and stores it is TRU-05.
+## What is not done
 
-**One decision per input and confirmation state (A172, A186, A366; migrations 0027 and 0034).** `recorder.Writer.Write` writes a Decision Record once for its full input tuple (tenant, intent ID, intent hash, sealed context snapshot, policy version) and its confirmation state (the confirmation request the decision rests on: for an ALLOW that follows a confirmation, the request that confirmation resolved; for a REJECT DECLINED_BY_APPROVER, `Request.DeclinedRequestID`; NULL for every other decision); the unique index is `decision_record_input_state_key`, over the tuple and `COALESCE(confirmation_request_id, '')`, so a stored CONFIRM and the ALLOW or REJECT that rests on its request are two decisions of one snapshot. The writer also refuses, under the tuple's advisory lock, a second decision of the same outcome in another state (`ErrDecisionConflict`), and migration 0034 holds the same rule in the database for decisions that rest on a confirmation: the partial unique index `decision_record_input_confirmed_key` over the tuple and the outcome `WHERE confirmation_request_id IS NOT NULL` (A435). **The evidence component of a confirmation's binding (A435)** is a content digest (`snapshot.ContentHash`), carried to the writer as `Request.ConfirmationBindingEvidenceHash`; the grant's `evidence_set_hash` and the Decision Record stay the snapshot's own set hash. Migration 0034 is numbered by C1 and to be confirmed on the ledger of noema#183. Asking again for the same tuple returns the stored record and its grants and writes nothing; a stored decision that the new evaluation contradicts is `ErrDecisionConflict`. A new snapshot or another policy version is a new decision. **A re-evaluation (after a WAIT, a confirmation expiry or a recovery) must seal a new snapshot** (every seal mints its own snapshot ID); a caller that names the old snapshot again gets the stored decision, or `ErrDecisionConflict` if the new outcome differs. The orchestrator's write path owes this and will test it (WAIT then a later decision: `TestAWaitThenALaterDecisionUnderANewSnapshotAreTwoDecisions` pins the writer's side). The writer sets no isolation level (READ COMMITTED); under a stricter level a second writer could meet the unique index as a raw 23505, which also fails closed.
+- `authority`: `doc.go` only. The three-layer authority engine is not built as its own package; the intake's T6 and T8 steps carry that logic today (see `authority/README.md`).
+- Open work by tasks.csv: TRU-04, TRU-06, TRU-07, TRU-08, TRU-10, TRU-12 are In progress; TRU-11 and TRU-14 are Backlog. Details are in the child READMEs.
 
-**Disposition linkage (TRU-10; REQ-TRU-010, INV-25; rulings A297 and A317 to A328, interim).** Every decision that issues grants (an ALLOW with steps) must name its `DispositionDecisionID` (`ErrDispositionRequired`); the disposition must be an existing ESCALATE decision of its own tenant (`ErrDispositionNotValid`: missing, another tenant's and another outcome are one answer); and every step must be a capability of the pack's escalation plan (`ErrStepOutsideEscalation`). The set is `recorder.Writer.Escalation`, an `EscalationSet` the composition root builds from pack data; the recorder holds no capability ID. All refuse before anything is written. A decision with no steps needs no disposition. **Consequence:** a write outside the escalation plan (the complaint write, `fin.cap.log_complaint_reference`, is in another graph) can no longer be recorded with grants through `Write`; the Architect to rule. The adapter that derives the set from the pack's escalation plan is not built. Tests: `trust/recorder/escalation_link_test.go`.
+## Blockers and constraints
 
-**Provisional limits as pack data (TRU-06).** `platform/trustlimits.Load` reads `trust-limits.v3` (`packs/fintech/limits/trust_limits.json`): the ambiguity absolute floor (PERD v1.23 line 1772) and the clock AT_RISK threshold (line 2134) as integer basis points, with no default (A205 Q1, AGENT-16). Both are NON-CANONICAL until GOV-06. No Trust step reads it yet; it lives in `platform/` (like `platform/masking`) because the `threshold-literal` lint forbids any number but 0 and 1 in `trust/`, and the loader holds the 10000 of the contract's BasisPoints range. A Trust step takes the two integers as inputs; it need not import the package. See `platform/trustlimits/README.md`.
+- The import rules in `trust/doc.go`: Trust may import `platform/*`, `internal/contracts` and read-only `evidence`; it must never import `execution`, `outcome`, a model, a provider or an explanation package (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- Trust is deterministic, uses no model and no float for anything it decides on, and reads time only through `platform/clock` (INV-21).
+- `/services/core/trust/` is a protected path in `.github/CODEOWNERS`, and it is a Tier 1 path for review (AGENTS.md section 11), so a change needs SR READY, green CI and a Founder approval.
+- INV-14 / AGENT-04: no industry or country term and no hard-coded pack identifier in core code. Policy, thresholds and routing are pack data (REQ-OPS-003, AGENT-16).
+- A change that weakens an invariant or a threshold stops with a CONFLICT block (AGENTS.md section 2).
 
-**Tenant kill switch, Trust side (EXE-06, ruling A297 interim; REQ-EXE-008, REQ-OPS-002).** `recorder.Writer.Write` refuses a request that carries steps with `ErrWritesDisabled` (the contract's `WRITES_DISABLED`) while `tenant.kill_switch` is on for the request's tenant, before anything is written: no decision record, no grant, no event (PUS-06: zero `GRANT_ISSUED` events). A request with no step still records. The read is on the caller's transaction as a plain `SELECT` by the Trust login (`SELECT` on `tenant`, migration 0001), so it holds no lock: a switch turned on between that read and the commit is caught by Execution's own read inside the spend (E6, E8), not here. Tests: `trust/recorder/kill_switch_test.go`. Not built: the ops-API listener and the clear path, `KILL_SWITCH_*` events, the Execution-side change (Execution already reads the switch).
+## What it needs
+
+- Founder decisions on items still open in `docs/open-decisions.md` of the docs repository, and any ruling still marked interim in the child READMEs.
+- Pack data (policy, clocks, rule sets, mappings) from `packs/`; adapters for the intake ports from `orchestrator/portadapters`.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| authority | empty boundary package | [services/core/trust/authority/README.md](authority/README.md) |
+| clocks | clock status evaluation and routing | [services/core/trust/clocks/README.md](clocks/README.md) |
+| confirm | confirmation binding and resolution | [services/core/trust/confirm/README.md](confirm/README.md) |
+| decide | the decision type, gate order and basis | [services/core/trust/decide/README.md](decide/README.md) |
+| grants | builds and signs Decision Grants | [services/core/trust/grants/README.md](grants/README.md) |
+| grants/keyfiles | loads the grant HMAC key ring from files | [services/core/trust/grants/keyfiles/README.md](grants/keyfiles/README.md) |
+| intake | the T1 to T15 evaluation service | [services/core/trust/intake/README.md](intake/README.md) |
+| intakeadapters | production adapters of the T11 and T12 ports | [services/core/trust/intakeadapters/README.md](intakeadapters/README.md) |
+| policy | policy model, loader and evaluator | [services/core/trust/policy/README.md](policy/README.md) |
+| policystore | published policy versions | [services/core/trust/policystore/README.md](policystore/README.md) |
+| reconcile | pure reconciliation of evidence | [services/core/trust/reconcile/README.md](reconcile/README.md) |
+| recorder | writes the Decision Record and grants | [services/core/trust/recorder/README.md](recorder/README.md) |
+| Execution | consumes grants, never imports Trust | [services/core/execution/README.md](../execution/README.md) |
+| Outcome | independent verification | [services/core/outcome/README.md](../outcome/README.md) |
+| orchestrator adapters | implement the intake ports | [services/core/orchestrator/portadapters](../orchestrator/portadapters) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./trust/...` (the command in the earlier `trust/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). Tests that need PostgreSQL build a throwaway database through `internal/testpg`; they need a reachable PostgreSQL server. 
+
+## Sources and gaps
+
+- Read: the earlier `trust/README.md` (it said the package was empty, which is stale), `trust/doc.go`, `status/TRU-*.md` names, `tasks.csv`, CODEOWNERS.
+- Not recorded: which child packages are final; tasks.csv statuses lag the code in places (see child READMEs).
