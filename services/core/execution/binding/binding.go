@@ -62,6 +62,9 @@ func New(ds []Descriptor) (*Table, error) {
 		if _, dup := m[d.CapabilityID]; dup {
 			return nil, fmt.Errorf("binding: duplicate descriptor for %q", d.CapabilityID)
 		}
+		if err := checkParamMap(d.CapabilityID, d.ParamMap); err != nil {
+			return nil, err
+		}
 		for _, r := range d.Reads {
 			switch r.Comparison {
 			case EqualsGrant:
@@ -73,6 +76,20 @@ func New(ds []Descriptor) (*Table, error) {
 		m[d.CapabilityID] = d
 	}
 	return &Table{byCap: m}, nil
+}
+
+// checkParamMap refuses a map that sends two of a capability's parameters to one connector parameter (ErrDuplicateTarget): Resolve would keep one of the two values, and which one would
+// depend on the order a map is ranged, so the value the grant's parameters hash covered might not be the one sent.
+func checkParamMap(capabilityID string, pm map[string]string) error {
+	seen := make(map[string]string, len(pm))
+	for _, src := range slices.Sorted(maps.Keys(pm)) {
+		target := pm[src]
+		if first, dup := seen[target]; dup {
+			return fmt.Errorf("%w: %q and %q of %q both map to %q", ErrDuplicateTarget, first, src, capabilityID, target)
+		}
+		seen[target] = src
+	}
+	return nil
 }
 
 // Resolve maps a capability and its parameters to the operation to call.
@@ -100,6 +117,9 @@ func FromDescriptor(d *contracts.CapabilityDescriptorV3) (Descriptor, error) {
 	out := Descriptor{CapabilityID: string(d.CapabilityId), ConnectorRef: d.AdapterBinding.ConnectorRef, Operation: d.AdapterBinding.Command}
 	if len(d.AdapterBinding.ParamMap) > 0 {
 		out.ParamMap = maps.Clone(d.AdapterBinding.ParamMap)
+		if err := checkParamMap(out.CapabilityID, out.ParamMap); err != nil {
+			return Descriptor{}, err
+		}
 	}
 	if d.RevalidationReads != nil {
 		for _, r := range *d.RevalidationReads {

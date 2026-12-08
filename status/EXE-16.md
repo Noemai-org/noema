@@ -16,3 +16,20 @@ State: In progress (started Fri 4 Dec 2026 on the Founder's order; merge is held
 - Open questions (owner): the shape of `adapter_binding` and of a declared comparison (CON-10 owner; Architect to confirm).
 - Files to read first: `services/core/execution/bridge/dispatch.go`, `revalidate.go`, `execution/registry/registry.go`, PERD REQ-EXE-011.
 - Do not touch: the golden files, the controller's E7 semantics.
+
+# Session 2026-12-08 13:50 WAT · EXE-16 (noema#1161: SR's P2, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1161. `binding.New` and `binding.FromDescriptor` refuse a `param_map` that sends two parameters to one connector parameter (`ErrDuplicateTarget`), checked in sorted order so the message names the same two parameters every run.
+- Why: SR's P2 at `c5dc89f7`: `Resolve` writes `out[target] = v` while ranging a map, so with a duplicate target one of the two values was lost and which one reached the connector changed from run to run, and the grant's parameters hash might not cover the value sent (INV-17).
+- Risks, and how they are contained: a descriptor that a pack already declares with a shared target is now refused when the table is built, so the pack does not bind at all (fail closed, REQ-EXE-011). No fintech descriptor declares one (checked by the existing descriptor tests passing).
+- Tests added (REQ-EXE-011, INV-17): `TestTwoParametersMappedToOneTargetBindNothing` (also pins that a swap of two names is accepted), `TestADescriptorWhoseTwoParametersShareATargetBindsNothing`; red `880a80fd`, first failing assertion `binding_test.go:113` (`binding.New = <nil>; want ErrDuplicateTarget`).
+- Regression cases added: the two above.
+- Debt entries: none.
+- Conflicts raised: none. Still open from SR and not mine here: a `governed_write` capability with no revalidation reads revalidates as unchanged (EL).
+
+## Pre-work for the next agent
+- Exact next step: EL, after G1: descriptor-driven bridge wiring and the golden-equivalence run.
+- Open questions (owner): the `governed_write` capability with no revalidation reads (EL, Architect).
+- Files to read first: `services/core/execution/binding/binding.go`.
+- Do not touch: the golden files, the controller's E7 semantics.
