@@ -805,8 +805,12 @@ def check_templates(pack: dict, pack_dir: Path) -> list[Problem]:
     return out
 
 
+TEL_EXECUTABLE = ("tel", "tel.cap.recredit_bundle")
+
+
 def check_conformance(pack: dict) -> list[Problem]:
-    """SoT 15.4 cap: at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities."""
+    """SoT 15.4 cap: at most 3 intent nodes, 1 trust profile, 1 outcome definition, no adapters, no executed capabilities.
+    The one narrow exception (SoT v1.13): the `tel` pack declares TEL_EXECUTABLE once, a non-monetary write, run in the CI conformance profile only."""
     out: list[Problem] = []
     if len(pack["intent_nodes"]) > 3:
         out.append(("conformance", "more than 3 intent nodes"))
@@ -814,8 +818,13 @@ def check_conformance(pack: dict) -> list[Problem]:
         out.append(("conformance", "a conformance pack has exactly 1 trust profile"))
     if len(pack["outcome_definitions"]) != 1:
         out.append(("conformance", "a conformance pack has exactly 1 outcome definition"))
+    seen_exception = False
     for c in pack["capabilities"]:
         if not c["prohibited"] and c["risk_class"] != "R0_read":
+            excepted = (pack.get("pack_id"), c["capability_id"]) == TEL_EXECUTABLE and not seen_exception
+            if excepted and c["risk_class"] in KIND_RANKS["WRITE"] and c.get("consequence_profile", {}).get("financial") == "NONE":
+                seen_exception = True
+                continue
             out.append(("conformance", f"{c['capability_id']}: a conformance pack executes no write capability"))
     return out
 
