@@ -78,7 +78,8 @@ ALTER TABLE approval_packet FORCE ROW LEVEL SECURITY;
 
 -- The approver's ACCEPT is the answer to one stored packet (A1012, SR finding P2 4; REQ-TRU-015, INV-25): an ACCEPT of a request that has no stored packet is refused (class 23), and the answer
 -- records the hash of the packet that was stored, which the database fills from the one stored packet (a caller that names another hash is refused), so the Record can say which packet the approver
--- saw. A DECLINE needs no packet and names none: refusing is always possible. The trigger name sorts before confirmation_answer_requires_request, so a packet is checked before the request's expiry.
+-- saw. A DECLINE needs no packet and names none: refusing is always possible. The trigger name sorts after confirmation_answer_requires_request, so the request is checked first (A1029): an answer to an expired request is 23E01 and to a superseded one 23S01, with or without a packet, and the
+-- generic refusal below is for a live request whose packet is missing. The request check also holds the request's advisory lock, so the packet is read under it.
 -- The packet is read under the inserting role (Trust) and row security, with the schema-qualified, pinned search_path of the rules above. A replay of an answer (the same request, which the unique key
 -- ends) finds its packet still there, since a packet is never deleted.
 ALTER TABLE confirmation_answer ADD COLUMN packet_hash text CHECK (packet_hash IS NULL OR packet_hash ~ '^sha256:[0-9a-f]{64}$');
@@ -104,4 +105,4 @@ BEGIN
   NEW.packet_hash := stored;
   RETURN NEW;
 END $$;
-CREATE TRIGGER confirmation_answer_requires_packet BEFORE INSERT ON confirmation_answer FOR EACH ROW EXECUTE FUNCTION confirmation_answer_requires_packet();
+CREATE TRIGGER confirmation_answer_requires_request_packet BEFORE INSERT ON confirmation_answer FOR EACH ROW EXECUTE FUNCTION confirmation_answer_requires_packet();

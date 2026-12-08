@@ -14,3 +14,20 @@
 - Open questions (owner): none new.
 - Files to read first: `services/core/migrations/0053_approval_packet.sql`, `services/core/internal/testpg/packet.go`.
 - Do not touch: the 0032 triggers.
+
+# Session 2026-12-08 13:00 WAT · CON-12 (A1029 on noema#1419)
+
+## Session summary
+- What changed (PR links): noema#1419, migration 0053 (unmerged, edited in place): the packet trigger is renamed `confirmation_answer_requires_request_packet`, so it sorts after `confirmation_answer_requires_request` and the request's typed refusals come first: an answer to an expired request is 23E01 and to a superseded request 23S01, with or without a stored packet. The generic class 23 refusal stays for a live request whose packet is missing (the "To confirm" item of the PR is answered).
+- Why: A1029. A caller must be told the request is stale, not that its packet is missing; the typed codes are what the store maps to its errors (A368).
+- Risks, and how they are contained: the packet is now read after the request check, which holds the request's advisory lock, so it is read under that lock too. Trigger order is by name; the test pins the order by its outcome.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-015: `TestTheTypedRefusalsOfAnAnswerComeBeforeTheMissingPacketRefusal` (red `edac107a`, first failing assertion `approval_packet_binding_test.go:203`: an ACCEPT of an expired request with no packet was class 23000, want 23E01).
+- Regression cases added: the same test; it fails if the trigger is renamed back.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the packet writer (a later CON-12 slice) stores the packet before the answer; until then a live ACCEPT is refused.
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0053_approval_packet.sql`.
+- Do not touch: merged migrations.
