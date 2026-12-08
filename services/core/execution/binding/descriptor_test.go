@@ -1,6 +1,7 @@
 package binding_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -33,5 +34,12 @@ func TestADescriptorWithoutABindingBindsNothing(t *testing.T) { // INV-17, INV-0
 	}
 	if _, err := binding.FromDescriptor(nil); err == nil {
 		t.Fatal("nil was read")
+	}
+}
+
+func TestADescriptorWhoseTwoParametersShareATargetBindsNothing(t *testing.T) { // REQ-EXE-011, INV-17 (SR's P2 on #1161)
+	_, err := binding.FromDescriptor(v3(&contracts.CapabilityDescriptorV3AdapterBinding{ConnectorRef: "x.conn", Command: "op_alpha", ParamMap: map[string]string{"p1": "q", "p2": "q"}}))
+	if !errors.Is(err, binding.ErrDuplicateTarget) {
+		t.Fatalf("binding.FromDescriptor = %v; want ErrDuplicateTarget", err)
 	}
 }

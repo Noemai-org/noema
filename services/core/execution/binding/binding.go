@@ -45,6 +45,8 @@ var (
 	ErrUnmapped = errors.New("binding: capability has no descriptor")
 	// ErrUnknownParam: a parameter the descriptor's input schema does not allow.
 	ErrUnknownParam = errors.New("binding: parameter not in the descriptor's input schema")
+	// ErrDuplicateTarget: two of a capability's parameters map to one connector parameter, so one value would be lost and which one is sent could change from run to run.
+	ErrDuplicateTarget = errors.New("binding: two parameters map to one connector parameter")
 )
 
 // Table is the binding table built from a pack's descriptors.

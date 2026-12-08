@@ -106,3 +106,14 @@ func TestAMissingFreshValueRefusesEvenWhenTheEmptyStringIsBound(t *testing.T) { 
 		t.Fatalf("a present empty value that is bound was refused: %v", got)
 	}
 }
+
+func TestTwoParametersMappedToOneTargetBindNothing(t *testing.T) { // REQ-EXE-011, INV-17 (SR's P2 on #1161): the value the grant's hash covered must be the value sent, so a duplicate target is refused, not resolved by chance
+	_, err := binding.New([]binding.Descriptor{{CapabilityID: "x.cap.alpha", Operation: "op_alpha", ParamMap: map[string]string{"p1": "q", "p2": "q", "p3": "r"}}})
+	if !errors.Is(err, binding.ErrDuplicateTarget) {
+		t.Fatalf("binding.New = %v; want ErrDuplicateTarget", err)
+	}
+	// a map that sends each parameter to a target of its own is still accepted, and a renamed target may equal another parameter's source name
+	if _, err := binding.New([]binding.Descriptor{{CapabilityID: "x.cap.alpha", Operation: "op_alpha", ParamMap: map[string]string{"p1": "p2", "p2": "p1"}}}); err != nil {
+		t.Fatalf("a swap of two names was refused: %v", err)
+	}
+}
