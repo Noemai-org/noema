@@ -23,6 +23,7 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("DELETE /control/v1/fault-plan", s.deletePlan)
 	mux.HandleFunc("GET /control/v1/trace", s.getTrace)
 	mux.HandleFunc("GET /control/v1/requests", s.getRequests)
+	mux.HandleFunc("GET /control/v1/attempts", s.getAttempts)
 	mux.HandleFunc("GET /control/v1/stats", s.getStats)
 	mux.HandleFunc("GET /control/v1/clock", s.getClock)
 	mux.HandleFunc("POST /control/v1/clock/advance", s.advanceClock)

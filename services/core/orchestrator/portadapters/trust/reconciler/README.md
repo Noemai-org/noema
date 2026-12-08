@@ -1,4 +1,52 @@
-# orchestrator/portadapters/trust/reconciler
+# services/core/orchestrator/portadapters/trust/reconciler
+
+Date: 2026-12-06 · Status: built and composed in cmd/core
+
+## What this is for
+
+The Trust intake's Reconciler (T10), package `reconcilerport`. It reads a sealed evidence snapshot as the tenant's own login, checks it is intact, classifies it again with the real reconciler at the snapshot's time, and fails closed if the result differs from the sealed one (drift). The answer drives the freeze and the pack's escalation reason.
+
+## Tasks and requirements
+
+- TRU-07 – Confirmation contract... – In progress per tasks.csv (the folder cites TRU-07; `status/TRU-07-reconciler.md`, `TRU-07-readers.md`).
+- PCK-05 – Convergence windows declared for every reconciled fact pair – Backlog per tasks.csv (cited in a test).
+- REQ-RES-001, REQ-RES-002, REQ-TRU-003, REQ-TRU-007, REQ-CTX-004; INV-11, INV-12, INV-14, INV-21.
+
+## What is done
+
+- `reconciler.go`, `store.go` and tests (`reconciler_test.go`, `store_test.go`, `store_db_test.go`, `readers_agree_db_test.go`, `mappingscope_test.go`). Composed in `cmd/core/compose_reconciler.go`.
+
+## What is not done
+
+- The reconciliation id is not compared (it hashes a clock reading the snapshot does not record); recording the reading is a contract change, not made. The old note says the `contradiction_freeze` table did not exist at writing; a freeze row now exists in `../freeze_row.go` (RES-02), not re-checked against this adapter.
+
+## Blockers and constraints
+
+- No industry or country term in code in `services/core` (INV-14, AGENT-04). The four powers stay separate (BD-05, AGENT-22); `trust`, `execution` and `outcome` internals are not imported across (SoT section 51, `arch-lint.yml`). Tenant and principal come only from the authenticated session (INV-12). `.github/CODEOWNERS` has no line for this folder; a PR that also touches `contracts/`, `packs/` or `AGENTS.md` is Tier 1 (AGENTS.md section 11).
+- The timeout `NOEMA_TRUST_RECONCILE_TIMEOUT_MS` has no code default (A330, AGENT-16).
+
+## What it needs
+
+- Per-tenant `trust_rw` pools; pack data for the escalation reason and the allow-list (supplied by the composition).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| trust adapters | the intake | [services/core/orchestrator/portadapters/trust](..) |
+| evidence/reconciler | the real classifier it re-runs | [services/core/evidence/reconciler](../../../../evidence/reconciler) |
+| cmd/core | composition root | [services/core/cmd/core](../../../../cmd/core) |
+| `core.yml` workflow | CI job that runs the core tests (`go test -race`) and `go vet` | [.github/workflows/core.yml](../../../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race -skip TestDB ./orchestrator/portadapters/trust/reconciler/`. Also `make test` (Makefile: `cd services/core && go test ./...`); CI runs the core tests with `-race` in `.github/workflows/core.yml`. The `TestDB*` tests need `NOEMA_TEST_DATABASE_URL` (CI).
+
+## Sources and gaps
+
+- Read: old README, importer search.
+
+## Earlier notes (kept from earlier sessions)
 
 The Trust intake's Reconciler (T10), package `reconcilerport` (TRU-07; ruling A329). Updated 18 Nov 2026. All data is SYNTHETIC.
 

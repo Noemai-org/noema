@@ -113,6 +113,10 @@ func serve(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	roots, err := cfg.UpstreamCAs(upstreams, config.OSEnv, config.OSReadFile)
+	if err != nil {
+		return err
+	}
 	fixtures, err := proxy.LoadFixtures(cfg.FixturesDir)
 	if err != nil {
 		return err
@@ -121,7 +125,7 @@ func serve(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	srv, err := proxy.New(proxy.Options{Routes: table, Upstreams: upstreams, Fixtures: fixtures, Numbers: mapper, BenchToken: cfg.BenchToken, Log: log})
+	srv, err := proxy.New(proxy.Options{Routes: table, Upstreams: upstreams, Fixtures: fixtures, Numbers: mapper, BenchToken: cfg.BenchToken, Log: log, UpstreamRoots: roots})
 	if err != nil {
 		return err
 	}
