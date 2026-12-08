@@ -34,6 +34,54 @@ func (t *ConnectorQualificationRecordV1AbsenceConditions) UnmarshalJSON(b []byte
 	return nil
 }
 
+// ConnectorQualificationRecordV1AttestationsItem is generated from connector-qualification-record.v1.json#/properties/attestations/items.
+type ConnectorQualificationRecordV1AttestationsItem struct {
+	StandsFor  ConnectorQualificationRecordV1AttestationsItemStandsFor `json:"stands_for"`
+	AttestedBy CommonV1PrincipalId                                     `json:"attested_by"`
+	AttestedAt CommonV1Timestamp                                       `json:"attested_at"`
+	ExpiresAt  CommonV1Timestamp                                       `json:"expires_at"`
+}
+
+var ConnectorQualificationRecordV1AttestationsItemShape = objectShape{name: "ConnectorQualificationRecordV1AttestationsItem", props: map[string]bool{"stands_for": true, "attested_by": true, "attested_at": true, "expires_at": true}, required: []string{"stands_for", "attested_by", "attested_at", "expires_at"}, nonNull: map[string]bool{"stands_for": true, "attested_by": true, "attested_at": true, "expires_at": true}, closed: true}
+
+func (t *ConnectorQualificationRecordV1AttestationsItem) UnmarshalJSON(b []byte) error {
+	raw, err := ConnectorQualificationRecordV1AttestationsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias ConnectorQualificationRecordV1AttestationsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: ConnectorQualificationRecordV1AttestationsItem: %w", err)
+	}
+	_ = raw
+	*t = ConnectorQualificationRecordV1AttestationsItem(a)
+	return nil
+}
+
+// ConnectorQualificationRecordV1AttestationsItemStandsFor is generated from connector-qualification-record.v1.json#/properties/attestations/items/properties/stands_for.
+// The missing guarantee this attestation stands in for.
+type ConnectorQualificationRecordV1AttestationsItemStandsFor string
+
+const (
+	ConnectorQualificationRecordV1AttestationsItemStandsForNOPERORIGINALRULE    ConnectorQualificationRecordV1AttestationsItemStandsFor = "NO_PER_ORIGINAL_RULE"
+	ConnectorQualificationRecordV1AttestationsItemStandsForUNFENCEDOTHERWRITERS ConnectorQualificationRecordV1AttestationsItemStandsFor = "UNFENCED_OTHER_WRITERS"
+	ConnectorQualificationRecordV1AttestationsItemStandsForFINALITYUNKNOWN      ConnectorQualificationRecordV1AttestationsItemStandsFor = "FINALITY_UNKNOWN"
+)
+
+func (e *ConnectorQualificationRecordV1AttestationsItemStandsFor) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: ConnectorQualificationRecordV1AttestationsItemStandsFor: %w", err)
+	}
+	switch v := ConnectorQualificationRecordV1AttestationsItemStandsFor(s); v {
+	case ConnectorQualificationRecordV1AttestationsItemStandsForNOPERORIGINALRULE, ConnectorQualificationRecordV1AttestationsItemStandsForUNFENCEDOTHERWRITERS, ConnectorQualificationRecordV1AttestationsItemStandsForFINALITYUNKNOWN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: ConnectorQualificationRecordV1AttestationsItemStandsFor: %q is not one of its values", s)
+}
+
 // ConnectorQualificationRecordV1MissingGuaranteesItem is generated from connector-qualification-record.v1.json#/properties/missing_guarantees/items.
 type ConnectorQualificationRecordV1MissingGuaranteesItem string
 
@@ -96,11 +144,12 @@ type ConnectorQualificationRecordV1 struct {
 	ValidUntil        CommonV1Timestamp                                     `json:"valid_until"`
 	AbsenceConditions ConnectorQualificationRecordV1AbsenceConditions       `json:"absence_conditions"`
 	MissingGuarantees []ConnectorQualificationRecordV1MissingGuaranteesItem `json:"missing_guarantees"`
+	Attestations      *[]ConnectorQualificationRecordV1AttestationsItem     `json:"attestations,omitempty"`
 	KitRunSha256      CommonV1Hash                                          `json:"kit_run_sha256"`
 	Sig               CommonV1Sig                                           `json:"sig"`
 }
 
-var ConnectorQualificationRecordV1Shape = objectShape{name: "ConnectorQualificationRecordV1", props: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "kit_run_sha256": true, "sig": true}, required: []string{"schema_version", "connector_id", "command", "tier", "qualified_at", "valid_until", "absence_conditions", "missing_guarantees", "kit_run_sha256", "sig"}, nonNull: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "kit_run_sha256": true, "sig": true}, closed: true}
+var ConnectorQualificationRecordV1Shape = objectShape{name: "ConnectorQualificationRecordV1", props: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "kit_run_sha256": true, "sig": true}, required: []string{"schema_version", "connector_id", "command", "tier", "qualified_at", "valid_until", "absence_conditions", "missing_guarantees", "kit_run_sha256", "sig"}, nonNull: map[string]bool{"schema_version": true, "connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "absence_conditions": true, "missing_guarantees": true, "attestations": true, "kit_run_sha256": true, "sig": true}, closed: true}
 
 func (t *ConnectorQualificationRecordV1) UnmarshalJSON(b []byte) error {
 	raw, err := ConnectorQualificationRecordV1Shape.check(b)
