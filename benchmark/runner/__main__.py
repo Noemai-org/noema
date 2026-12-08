@@ -13,6 +13,7 @@ from typing import Any
 from benchmark.fixtures.loader import StandInFixtureLoader
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
+from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
@@ -80,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--mock-case-log", type=Path, help="mock-case's JSON log, captured with `docker compose logs --no-log-prefix mock-case`")
     p.add_argument("--cost-dir", type=Path, help="the model service's bench cost files, $BENCH_OUT/cost (REQ-NFR-007); without it cost is not available")
     p.add_argument("--model-writer", help="the Record `written_by` name of the model service")
+    p.add_argument("--target-state", action="append", default=[], metavar="NAME,URL,CREDENTIAL_FILE",
+                   help="a mock target's bench listener (repeatable); its own state is read at each case's start and end and written beside the proxy's attempts to target-effects.json (A966)")
     p.add_argument("--proxy-url", help="the hostility proxy's control listener (bench_net); its per-route request log is the source of monetary_calls (Founder's decision of 4 Nov, source (a))")
     p.add_argument("--declare-no-monetary-route", metavar="REASON", help="declare that this run exposes no monetary route, with the reason; recorded, not observed")
     p.add_argument("--tenant-id", help="the tenant the admin API addresses, for kill_switch events")
@@ -141,6 +144,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.proxy_url and not proxy_credential:
         print("--proxy-url needs --bench-credential-file (or --proxy-credential-file): the proxy's request log takes a bench credential, and without it monetary_calls would silently have no source")
         return 2
+    targets: dict[str, tuple[str, Path]] = {}
+    for given in args.target_state:
+        parts = given.split(",", 2)
+        if len(parts) != 3 or parts[0] not in MOCKS or parts[0] in targets or not parts[1] or not Path(parts[2]).is_file():
+            print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)}")
+            return 2
+        targets[parts[0]] = (parts[1], Path(parts[2]))
     credential = read_secret(args.bench_credential_file) if args.bench_credential_file else ""
     if args.proxy_url and proxy_credential:
         monetary: Any = ProxyRouteLog(args.proxy_url, proxy_credential)
@@ -148,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         monetary = DeclaredAbsent("monetary_calls", args.declare_no_monetary_route) if args.declare_no_monetary_route else Unavailable(
             "monetary_calls", "no source: pass --proxy-url (the proxy's request log) or declare no monetary route with a reason")
     oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
-                          governance=RecordGovernance(args.model_writer), monetary=monetary)
+                          governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
                  fixtures=StandInFixtureLoader(args.standin_url, standin_credential) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode,

@@ -133,3 +133,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: slice 3 (noema#1380) stacks on this branch; the Record events of the slot wait for record-event.v4 (A983).
 - Do not touch: the signing label per major; the strict v1 decode.
+
+
+# Session 2026-12-07 19:10 UTC · EXE-14 (slice 2, ruling A1005: epoch check, the idempotency key as the slot's logical key, a slot for any v2 grant with a slot_key)
+
+## Session summary
+- What changed (PR link: noema#1364): `ledger/spend.go` refuses a spend whose grant epoch is not the epoch `effect_slot_reserve` returned (answer `SLOT_EPOCH_STALE`; the spend rolls back, the grant stays ISSUED, A986); the slot's logical key is the write's idempotency key, not the logical action (INV-31: the capability is an attribute of the slot, never part of its key); a v2 grant that names a `slot_key` reserves its slot whatever `GovernedWrite` says.
+- Why: A1005; SR's P1 (a signed epoch was ignored, so an old grant could reserve the next epoch after a release) and two P2.
+- Risks, and how they are contained: P0 path (execution). The release-then-old-grant scenario is covered by the comparison itself (reserve returns epoch 2, the grant says 1); a ledger test that runs the whole release flow (Outcome finding, new decision, release) is not written. `PlanStep.GovernedWrite` still has no production source (noema#1224); with this change the slot no longer depends on it for a v2 grant.
+- Tests added (REQ-EXE-009, INV-31, INV-37, AGENT-08): `ledger/governed_write_spend_test.go` (epoch mismatch, two cases; another write with the same logical action is REMEDY_SLOT_TAKEN; a v2 grant with a slot key and no GovernedWrite reserves; the same-holder and first-spend tests now use the idempotency key).
+- Regression cases added: the same, committed red first (bdaa9925; four tests failed in CI).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: C1 queues the `delegation_ref` pattern check as a CON-09 follow-up (A1013): the generated types do not validate string patterns, so a malformed `delegation_ref` loads. The release flow test and the slot's Record events (record-event.v4, A983) remain.
+- Do not touch: the slot key (A851); the signing label per major.
