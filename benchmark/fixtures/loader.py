@@ -2,9 +2,10 @@
 
 It derives the stand-in's payloads from the fixture (`standin.derive`) and PUTs them to the stand-in's control route, `PUT /control/v1/standin`, with the bench credential (read from a
 file, never an argument or an environment value). The route is proposed here and built by the Integration Lead; this client is the benchmark's half. A refusal or no answer is an
-unavailable loader, never a silent pass. A fixture that already holds cases is refused until mock-case has a seed route. Generated layer only (INV-22)."""
+unavailable loader, never a silent pass. A fixture that already holds cases is seeded into mock-case through its bench seed route (A1001), after the stand-in has the fixture; with no seeder or no tenant it is
+refused. Generated layer only (INV-22)."""
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from benchmark.fixtures.standin import derive
 from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError, read_secret
@@ -14,20 +15,41 @@ Json = dict[str, Any]
 ROUTE = "/control/v1/standin"
 
 
+class CaseSeeder(Protocol):
+    def seed_cases(self, tenant_id: str, cases: list[Json]) -> None: ...
+
+
 class StandInFixtureLoader:
     component = "fixture loader"
     unavailable_reason = None
 
-    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0) -> None:
+    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0, seeder: CaseSeeder | None = None, tenant_id: str | None = None) -> None:
+        self._seeder, self._tenant_id = seeder, tenant_id
         self._client = JsonClient(base_url, token=read_secret(credential_file), timeout=timeout)
 
     def load(self, fixture: Json) -> None:
         payload = derive(fixture)
-        if payload["existing_cases"]:
-            raise EnvironmentUnavailable(self.component, "the fixture holds existing cases and mock-case has no seed route yet")
+        if fixture["cases"] and (self._seeder is None or self._tenant_id is None):
+            raise EnvironmentUnavailable(self.component, "the fixture holds existing cases and this run has no case seeder or no tenant id")
+        existing = self._existing(fixture)
         try:
             self._client.request("PUT", ROUTE, payload)
         except HttpError as error:
             raise EnvironmentUnavailable(self.component, f"the stand-in refused the fixture: {error}") from None
         except TransportError as error:
             raise EnvironmentUnavailable(self.component, f"the stand-in did not answer: {error}") from None
+        if existing:
+            assert self._seeder is not None and self._tenant_id is not None  # refused above
+            try:
+                self._seeder.seed_cases(self._tenant_id, existing)
+            except (HttpError, TransportError) as error:
+                raise EnvironmentUnavailable(self.component, f"mock-case did not take the existing cases: {error}") from None
+
+    def _existing(self, fixture: Json) -> list[Json]:
+        """The fixture's cases as mock-case holds them: the owner of a case is the owner of its transaction."""
+        owners = {tx["ref"]: tx["owner"] for tx in fixture["transactions"]}
+        unknown = [case["ref"] for case in fixture["cases"] if case["transaction"] not in owners]
+        if unknown:
+            raise EnvironmentUnavailable(self.component, "a case of the fixture is on a transaction the fixture does not hold")
+        return [{"reference": case["ref"], "principal_id": owners[case["transaction"]], "transaction_ref": case["transaction"], "status": case["status"], "owner_queue": case["owner_queue"]}
+                for case in fixture["cases"]]
