@@ -485,6 +485,7 @@ func productionDeps() composeDeps {
 		Pack:             pack,
 		Verified:         verified,
 		WireTrust:        wireTrustInputs,
+		Explainer:        explainerSeams{Templates: templatesFromVerified(verified)},
 	}
 }
 
