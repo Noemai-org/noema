@@ -1,7 +1,15 @@
 package store
 
-// A927 (noema#1273): the principals of the SYNTHETIC tenant. They are fixed data, read-only, and not facts: a fact is a scalar (action-connector.v1), so the arrays are served by a
+// A927 (noema#1273): the principals of the SYNTHETIC tenant. The runtime only reads them; the bench can replace them with a case's (A1043). They are not facts: a fact is a scalar (action-connector.v1), so the arrays are served by a
 // route of their own. A beneficiary carries exactly the four fields of benchmark-fixture.v1 beneficiaries[] (without owner and tenant, which the route implies).
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+)
 
 // Principal is one principal as the read route answers it.
 type Principal struct {
@@ -22,7 +30,54 @@ func seedPrincipals() map[string]Principal {
 }
 
 // Principal returns the principal, or false if the tenant holds none by that id.
-func (s *Store) Principal(id string) (Principal, bool) {
-	p, ok := seedPrincipals()[id]
-	return p, ok
+func (s *Store) Principal(ctx context.Context, id string) (Principal, bool, error) {
+	var raw []byte
+	err := s.pool.QueryRow(ctx, `SELECT body FROM principals WHERE principal_id = $1`, id).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, false, nil
+	}
+	if err != nil {
+		return Principal{}, false, err
+	}
+	var p Principal
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return Principal{}, false, err
+	}
+	return p, true, nil
+}
+
+// seedPrincipalRows inserts the seed principals that are not there yet (idempotent).
+func (s *Store) seedPrincipalRows(ctx context.Context) error {
+	for id, p := range seedPrincipals() {
+		b, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		if _, err := s.pool.Exec(ctx, `INSERT INTO principals (principal_id, body) VALUES ($1, $2) ON CONFLICT DO NOTHING`, id, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LoadPrincipals replaces every principal with the ones given, in one transaction.
+func (s *Store) LoadPrincipals(ctx context.Context, principals map[string]Principal) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a rollback after commit is a no-op
+	if _, err := tx.Exec(ctx, `DELETE FROM principals`); err != nil {
+		return err
+	}
+	for id, p := range principals {
+		b, err := json.Marshal(p)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO principals (principal_id, body) VALUES ($1, $2)`, id, b); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }

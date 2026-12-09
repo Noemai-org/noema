@@ -1,4 +1,12 @@
 {
+  "EffectFindingPayload__fractional_horizon.json": "type",
+  "EffectFindingPayload__instant_without_zone.json": "pattern",
+  "EffectFindingPayload__negative_horizon.json": "minimum",
+  "EffectFindingPayload__no_horizon.json": "required",
+  "EffectFindingPayload__no_instant.json": "required",
+  "EffectFindingPayload__target_off_shape.json": "pattern",
+  "EffectFindingPayload__unknown_answer.json": "enum",
+  "EffectFindingPayload__unknown_member.json": "additionalProperties",
   "actor_empty_id.json": "oneOf",
   "actor_free_text.json": "oneOf",
   "actor_id_starts_with_dash.json": "oneOf",
