@@ -29,7 +29,7 @@ from noema_model.voice.endpoint import EndpointDetector, EndpointState, VadConfi
 from noema_model.voice.pipeline import FinalUtterance, transcribe_utterance
 from tests.support import run
 
-REQUEST = StreamRequest(model_version="pinned-2026-01-01", locale_hint=Locale.PCM)
+REQUEST = StreamRequest(model_version="pinned-2026-01-01", locale_hint=Locale("pcm"))
 CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), (), None, Support.YES, "pinned", True)
 DEADLINE_S = 5.0
 SHORT_DEADLINE_S = 0.05
@@ -37,7 +37,7 @@ SHORT_DEADLINE_S = 0.05
 
 def final(text: str = "send fifty thousand naira", conf: float | None = 0.93) -> FinalTranscript:
     tokens = tuple(TokenConfidence(word, conf) for word in text.split())
-    return FinalTranscript(text, tokens, conf, Locale.PCM, "reported-1")
+    return FinalTranscript(text, tokens, conf, Locale("pcm"), "reported-1")
 
 
 class ScriptedProvider:
@@ -145,13 +145,13 @@ def test_an_utterance_cannot_be_made_from_a_partial() -> None:
 
 def test_token_confidences_and_provenance_carry_through_and_a_missing_one_stays_missing() -> None:
     transcript = FinalTranscript("send ten", (TokenConfidence("send", 0.99), TokenConfidence("ten", None)), None,
-                                 Locale.EN_NG, "reported-1")
+                                 Locale("en-NG"), "reported-1")
     utterance = transcribe(ScriptedProvider([transcript]))
     assert utterance.token_confidences == (0.99, None)
     assert utterance.utterance_confidence is None
     assert utterance.provider_name == "fake"
     assert utterance.model_version == "reported-1"
-    assert utterance.locale is Locale.EN_NG
+    assert utterance.locale == Locale("en-NG")
 
 
 # ---- provider failures and silence ----------------------------------------------------------------------------------------

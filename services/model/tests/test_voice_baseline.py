@@ -190,7 +190,7 @@ def test_the_pause_is_the_larger_of_the_minimum_and_what_the_published_connectio
 
 
 def item(label: str, audio_s: float = 10.0, answer_s: float = 4.0, origin: AudioOrigin = AudioOrigin.SYNTHETIC) -> ManifestItem:
-    return ManifestItem(label=label, locale=Locale.PCM, origin=origin, speaker_ref="synthetic" if origin is AudioOrigin.SYNTHETIC else "spk-01", audio_s=audio_s, answer_s=answer_s,
+    return ManifestItem(label=label, locale=Locale("pcm"), origin=origin, speaker_ref="synthetic" if origin is AudioOrigin.SYNTHETIC else "spk-01", audio_s=audio_s, answer_s=answer_s,
                         script="send ten thousand naira" if origin is AudioOrigin.TEAM_RECORDING else None)
 
 
@@ -221,7 +221,7 @@ def test_an_empty_manifest_or_a_bad_item_is_refused() -> None:
         with pytest.raises(ValueError):
             item("x", audio_s=bad)
     with pytest.raises(ValueError):
-        ManifestItem(label="x", locale=Locale.PCM, origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=5.0, answer_s=1.0, script=None)  # a recording needs its script to be counted
+        ManifestItem(label="x", locale=Locale("pcm"), origin=AudioOrigin.TEAM_RECORDING, speaker_ref="spk-01", audio_s=5.0, answer_s=1.0, script=None)  # a recording needs its script to be counted
 
 
 # ---- the resampler and the word error rate -----------------------------------------------------------------------------------------------------------------------------
@@ -291,7 +291,7 @@ class Stt:
         if self.fail:
             raise ProviderError(ProviderFailure.RATE_LIMITED)
         self.clock.now += 600
-        yield FinalTranscript(self.text, tuple(TokenConfidence(w, None) for w in self.text.split()), None, Locale.PCM, None)
+        yield FinalTranscript(self.text, tuple(TokenConfidence(w, None) for w in self.text.split()), None, Locale("pcm"), None)
 
 
 class Tts:
@@ -329,7 +329,7 @@ def frames(seconds: float) -> tuple[AudioChunk, ...]:
 def one_session(origin: AudioOrigin, text: str, fail: bool = False) -> tuple[object, float | None]:
     clock = Clock()
     core = StandIn(clock, "send ten thousand naira" if origin is AudioOrigin.TEAM_RECORDING else None)
-    result = run(asyncio.wait_for(measure_session(stt=Stt(clock, text, fail), tts=Tts(clock), core=core, utterance=Utterance("L", Locale.PCM, frames(8.0), origin), stt_request=REQUEST,
+    result = run(asyncio.wait_for(measure_session(stt=Stt(clock, text, fail), tts=Tts(clock), core=core, utterance=Utterance("L", Locale("pcm"), frames(8.0), origin), stt_request=REQUEST,
                                                   tts_model_version="v", clock_ms=clock, deadline_s=1.0, core_deadline_s=1.0, tts_deadline_s=1.0, cleanup_s=0.2, bounds_s=(5.0, 15.0),
                                                   budget=AudioBudget(total_s=600.0)), timeout=8.0))
     return result, core.wer

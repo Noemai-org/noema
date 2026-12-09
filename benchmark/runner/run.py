@@ -8,6 +8,7 @@ Anything the run cannot do exactly is an ERROR with a code, never a quiet partia
 is INCOMPLETE. The runner reads no oracle document and never asks Noema for ground truth."""
 import hashlib
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,11 @@ class CaseError(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+def _request_id(env: RunEnv, case: Json, label: str) -> str:
+    """A ClientRequestId (REQ-INP-003): a lower-case UUID derived from the run, the case and the turn, so a repeat asks with the same ID and another run does not."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"noema-bench:{env.run_id}:{case['case_id']}:{label}"))
 
 
 def _error_code(error: Exception) -> tuple[str, str]:
@@ -96,7 +102,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
             if found is None:
                 raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation")
-            env.api.confirm(token, found, f"{case['case_id']}-confirm", argument)
+            env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
@@ -145,13 +151,13 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
-    conv = env.api.start(token, f"{case['case_id']}-t1", texts[0], locale_hint=locale)
+    conv = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale)
     env.correlations[case["case_id"]] = conv.correlation_id
     env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
-        env.api.message(token, conv.conversation_ref, f"{case['case_id']}-t{number}", text=text)
+        env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
