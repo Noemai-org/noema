@@ -673,7 +673,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
+	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: seams})
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -686,6 +692,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	surf.Gaps = append(surf.Gaps, caseGaps...)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
 	rw, err := buildComposedWorker(ctx, env, d)

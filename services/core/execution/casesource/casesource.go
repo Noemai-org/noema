@@ -4,8 +4,9 @@
 package casesource
 
 import (
-	"errors"
+	"fmt"
 
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 )
 
@@ -15,7 +16,21 @@ const (
 	EnvRuntimeTokenFile = "NOEMA_CASE_RUNTIME_TOKEN_FILE"
 )
 
-// Build builds the Site.
+// Build builds the Site from its two settings. With none of them it returns no Site, no gap names and no error (the composition names its own gap). With one it returns the name of the
+// missing one. A setting that cannot be applied is an error that names the settings and quotes no URL, path or token (AGENT-13). Nothing is dialled here.
 func Build(getenv func(string) string) (bridge.Site, []string, error) {
-	return nil, nil, errors.New("casesource: not built")
+	url, token := getenv(EnvURL), getenv(EnvRuntimeTokenFile)
+	switch {
+	case url == "" && token == "":
+		return nil, nil, nil
+	case url == "":
+		return nil, []string{EnvURL}, nil
+	case token == "":
+		return nil, []string{EnvRuntimeTokenFile}, nil
+	}
+	c, err := synthetic_tushe.NewCaseClient(url, token, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
+	}
+	return bridge.CaseSite{Case: c}, nil, nil
 }
