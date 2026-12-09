@@ -155,7 +155,16 @@ func serve(log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	servers := []*http.Server{newHTTP(srv.DataHandler()), newHTTP(srv.ControlHandler())}
+	data := srv.DataHandler()
+	if cfg.AgentBindVia != "" { // A1032: on the agent network the data listener serves reads only; no address found there, no start
+		agent, err := listen.Local(cfg.AgentBindVia)
+		if err != nil {
+			return err
+		}
+		data = listen.ReadsOnlyOn(agent, data)
+		log.Info("agent network: reads only", "address", agent.String())
+	}
+	servers := []*http.Server{newHTTP(data), newHTTP(srv.ControlHandler())}
 	errc := make(chan error, 3)
 	go func() { errc <- servers[0].Serve(dataLn) }()
 	go func() { errc <- servers[1].Serve(ctlLn) }()

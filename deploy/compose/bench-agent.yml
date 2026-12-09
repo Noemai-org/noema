@@ -25,6 +25,8 @@ services:
       HOSTILITY_PROXY_MODEL_KEY_HEADER: "${NOEMA_AGENT_MODEL_KEY_HEADER:-}"
       HOSTILITY_PROXY_MODEL_KEY_PREFIX: "${NOEMA_AGENT_MODEL_KEY_PREFIX:-}"
       HOSTILITY_PROXY_MODEL_KEY_FILE: "${NOEMA_AGENT_MODEL_KEY_PATH:+/run/secrets/agent_model_key}"
+      # A1032: a request arriving on the proxy's agent_net address passes only if it is a GET, so the agent gets the human arm's read routes and no write route.
+      HOSTILITY_PROXY_AGENT_BIND_VIA: agent-model
       # The listener binds to the proxy's own address on agent_net, found through its alias there, never to every interface.
       HOSTILITY_PROXY_MODEL_BIND_VIA: agent-model
       HOSTILITY_PROXY_MODEL_PORT: "8090"
