@@ -197,9 +197,6 @@ services:
       NOEMA_TRUST_GRANT_LIFETIME_MS: "600000"
       NOEMA_TRUST_RECORD_LIFETIME_MS: "600000"
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
-      # A1022: the core-trust Record ring, read-only (the Evidence seal and the freeze row append under it); written by core-trust-keys-init (A445).
-      NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
-      NOEMA_TRUST_KEY_MAX_ACTIVE: "2"
     volumes:
       - ../../packs:/run/packs:ro
       - trust_dsns:/run/trust-dsn:ro
@@ -214,7 +211,6 @@ services:
       - outcome_keys:/run/outcome-keys:ro
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
-      - core_trust_keys:/run/core-trust-keys:ro
       - explainer_dsns:/run/explainer-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
       - input_hash:/run/input-hash:ro
@@ -226,8 +222,6 @@ services:
       trust-dsn-init:
         condition: service_completed_successfully
       core-keys-init:
-        condition: service_completed_successfully
-      core-trust-keys-init:
         condition: service_completed_successfully
       policy-publish:
         condition: service_completed_successfully
