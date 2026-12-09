@@ -13,5 +13,17 @@
   "unknown_member.json": "additionalProperties",
   "major_one.json": "pattern",
   "tier_b_with_unknown_finality.json": "enum",
-  "tier_b_without_authoritative_absence.json": "enum"
+  "tier_b_without_authoritative_absence.json": "enum",
+  "tier_a_on_an_attestation.json": "enum",
+  "attestation_of_authoritative_absence.json": "enum",
+  "attestation_of_atomic_apply.json": "enum",
+  "attestation_of_a_dedup_window.json": "enum",
+  "attestation_of_the_status_read.json": "enum",
+  "attestation_without_a_person.json": "required",
+  "attestation_without_an_expiry.json": "required",
+  "attestation_without_a_time.json": "required",
+  "attestation_called_measured.json": "additionalProperties",
+  "attestation_list_empty.json": "minItems",
+  "attestation_in_a_1_0_record.json": "const",
+  "attestation_of_finality.json": "enum"
 }

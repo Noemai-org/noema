@@ -45,6 +45,17 @@ class Contracts(unittest.TestCase):
                 self.assertNotRegex(text.lower(), rf'"{word}[a-z_]*":\s*\{{', f"{name} names a member `{word}`")
             self.assertNotIn('"credential"', json.dumps(SCHEMAS[name + ".json"].get("properties", {})))
 
+    def test_what_an_attestation_may_stand_for_is_exactly_what_a1020_leaves(self):
+        # A1020, A1041: never authoritative absence, atomic apply, dedup (the payload binding is part of it), a status guarantee or finality; never tier A.
+        record = SCHEMAS["connector-qualification-record.v1.json"]
+        stands_for = record["properties"]["attestations"]["items"]["properties"]["stands_for"]["enum"]
+        self.assertEqual(["NO_PER_ORIGINAL_RULE", "UNFENCED_OTHER_WRITERS"], stands_for)
+        self.assertTrue(set(stands_for) < set(record["properties"]["missing_guarantees"]["items"]["enum"]))
+        self.assertNotIn("attestations", record["required"])  # additive: a 1.0 record validates as before
+        capped = load("connector-qualification-record", "tier_b_on_an_attestation")
+        capped["tier"], capped["missing_guarantees"] = "A", []
+        self.assertTrue(errors(capped, "connector-qualification-record.v1"))
+
     def test_a_mapping_names_no_header_that_can_carry_a_credential(self):
         header = SCHEMAS["connector-mapping.v1.json"]["$defs"]["ReadState"]["properties"]["headers"]["items"]["properties"]["name"]["enum"]
         for forbidden in ("authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key"):

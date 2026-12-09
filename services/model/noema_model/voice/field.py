@@ -33,8 +33,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from noema_model.providers.speech.base import Locale
 from noema_model.voice.latency import nearest_rank_percentile
+from noema_model.voice.study_config import STUDY
 
 F5_MIN_CORRECTNESS = 0.90  # Founder decision F5, 8 Nov 2026
 F5_MIN_CORRECTNESS_LOWER = 0.80  # F5: the lower end of the exact 95% interval
@@ -46,8 +46,8 @@ PERD_MAX_P95_MS = 2500  # PERD §45.4 / REQ-VOI-005: P95 at most 2.5 s
 
 _PERCENTILE = 0.95
 _CONFIDENCE = 0.95
-_PIDGIN_LOCALE = Locale.PCM.value
-REQUIRED_LOCALES: tuple[str, ...] = tuple(locale.value for locale in Locale)  # exactly pcm, en-NG, yo, ha, ig; not an argument (Codex P1 on #230)
+_PIDGIN_LOCALE = STUDY.pidgin_locale
+REQUIRED_LOCALES: tuple[str, ...] = STUDY.locales  # study_config.json; not an argument (Codex P1 on #230)
 _BISECTION_STEPS = 100
 _METHOD = (
     "nearest-rank P95; distribution-free 95% interval from order statistics; "
