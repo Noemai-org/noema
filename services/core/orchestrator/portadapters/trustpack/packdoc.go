@@ -150,3 +150,8 @@ func descriptorV2Of(d contracts.CapabilityDescriptorV3) (contracts.CapabilityDes
 	}
 	return out, nil
 }
+
+// NodesAndProfiles is not built yet.
+func NodesAndProfiles([]byte) ([]contracts.IntentNodeV1, []contracts.TrustProfileV1, error) {
+	return nil, nil, nil
+}

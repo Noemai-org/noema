@@ -123,3 +123,20 @@ func TestAPackOfAnyOtherMajorIsRefusedWhole(t *testing.T) {
 		}
 	}
 }
+
+// A1046: the intent nodes and trust profiles of verified bytes are read at either major, for the composition that builds the Evidence adapter from the bytes.
+func TestTheIntentNodesAndProfilesOfVerifiedBytesAreReadAtEitherMajor(t *testing.T) {
+	v1, err := os.ReadFile(filepath.Join(packsDir(), packFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2 := upgradedFiles(t)[packFileName]
+	n1, p1, err1 := trustpack.NodesAndProfiles(v1)
+	n2, p2, err2 := trustpack.NodesAndProfiles(v2)
+	if err1 != nil || err2 != nil || len(n1) == 0 || len(p1) == 0 || len(n1) != len(n2) || len(p1) != len(p2) {
+		t.Fatalf("v1 %d nodes %d profiles (%v), v2 %d nodes %d profiles (%v); want the same non-empty sets", len(n1), len(p1), err1, len(n2), len(p2), err2)
+	}
+	if _, _, err := trustpack.NodesAndProfiles([]byte(`{"schema_version": "3.0"}`)); !errors.Is(err, trustpack.ErrPack) {
+		t.Errorf("a pack of another major gave %v, want ErrPack", err)
+	}
+}
