@@ -55,7 +55,7 @@ func explainerSettingsFor(t *testing.T) envMap {
 	}
 	writeKey(t, keys, "core-explainer.ed25519.1.key", aSeed, 0o400)
 	table := filepath.Join(data, "currencies.json")
-	if err := os.WriteFile(table, []byte(`{"currencies":{"NGN":{"exponent":2,"name":"Nigerian naira"}}}`), 0o400); err != nil {
+	if err := os.WriteFile(table, []byte(`{"currencies":{"NGN":{"exponent":2}}}`), 0o400); err != nil {
 		t.Fatal(err)
 	}
 	return envMap{EnvExplainerDSNDir: dsn, EnvExplainerKeyFile: filepath.Join(keys, "core-explainer.ed25519.1.key"), EnvExplainerKeyMaxActive: "2", EnvExplainerTimeout: "5000",

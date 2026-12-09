@@ -143,7 +143,7 @@ func blocked(rules ...string) explanation.Event {
 }
 
 // REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-explainer in the tenant of the login, with the claim as the reconstruction reads it.
-func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testing.T) {
+func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *testing.T) {
 	w := newWorld(t)
 	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of NGN 5,000 has settled.", "f1")); err != nil {
 		t.Fatal(err)
