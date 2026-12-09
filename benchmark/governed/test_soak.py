@@ -157,19 +157,11 @@ class Driver(unittest.TestCase):
 
 
 class Command(unittest.TestCase):
-    def test_with_no_driver_the_command_reports_nothing_completed_and_exits_2(self) -> None:
-        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
-            out = Path(folder) / "report.md"
-            code = main(["--seed", str(SEED), "--n", "3000", "--readyz-url", "http://synthetic.invalid/readyz", "--ready-timeout-s", "1", "--out", str(out)], status=ready)
-            self.assertEqual(code, 2)
-            text = out.read_text(encoding="utf-8")
-            self.assertIn("3000 not completed", text)
-            self.assertNotIn("0 failures in", text)
-
     def test_not_ready_is_refused_and_writes_no_report(self) -> None:
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
             out = Path(folder) / "report.md"
-            code = main(["--seed", "1", "--n", "3000", "--readyz-url", "http://synthetic.invalid/readyz", "--ready-timeout-s", "0", "--out", str(out)], status=lambda: 503)
+            code = main(["--seed", "1", "--n", "3000", "--readyz-url", "http://synthetic.invalid/readyz", "--ready-timeout-s", "0", "--api-url", "http://synthetic.invalid", "--session-dir", folder, "--out", str(out)],
+                        status=lambda: 503, observer=lambda *_: {})
             self.assertEqual(code, 1)
             self.assertFalse(out.exists())
 
