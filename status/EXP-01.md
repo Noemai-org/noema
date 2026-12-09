@@ -235,3 +235,21 @@ Order (relayed, 27 Nov 2026): "Wire the StepFactSource permission once C1's Free
 - **Tests:** the three DB tests of `stepfacts_freeze_db_test.go` (red in CI at `6dd5c77c1`, the error above); three non-DB tests of `freezeObjectRef` (`freeze_objectref_internal_test.go`). Hand mutants: short hash, no identity branch, constant hash killed locally; the read-filter mutant is killed only by the DB tests (CI).
 - Also merged `origin/feat/RES-02-freeze-reader` (b63bb4694, SR on #1035) into this branch (no rebase, A769): it carries the green of two tests that were red at the base.
 - **Open for the Architect:** the freeze row's target is the step's resource reference. If the Architect wants the Record's object reference to name the transaction by its own id instead, `freezeObjectRef` is the one place to change.
+
+# Session 2026-12-09 · EXP-01 (the explainer's composition; stacked on noema#1292)
+
+## Session summary
+- What changed (noema#1451): `cmd/core/compose_explainer.go` composes the template explainer (row reader over the Trust logins, payment facts, a recorder per tenant over the `core-explainer` logins) and plugs it into the surfaces seam. The recorder now writes and signs as `core-explainer` (A787), not `core-edge`: I changed its existing assertions for that.
+- Why: the order of 9 Dec 2026 to wire the explainer on a PR stacked on #1292.
+- Risks, and how they are contained: with partial settings nothing is opened and `/readyz` names the gaps; an invalid setting stops the start and names it, never its value.
+- Tests added (REQ-EXP-002, REQ-AUD-002, REQ-RES-003, INV-11): `compose_explainer_test.go`; the recorder's identity.
+- Regression cases added: none (new composition).
+- Conflicts raised: none. Unresolved inputs, stated:
+  1. **Templates:** the manifest pins no template file, so nothing reads them verified (INV-16). A manifest kind needs a pack and contract change and the Founder's approval (A155).
+  2. **Candidate reader:** nothing implements `factsource.CandidateReader` over the candidates read and the sealed snapshot.
+  3. **Locale:** `rowreader.Locales` has no ruled source (status/EXP-01.md, 2026-11-26).
+  4. **Values:** the new settings have no bench values yet; they are the Architect's and IL's (`deploy/`).
+
+## Pre-work for the next agent
+- Exact next step: the three seams above, then the bench values; then one end-to-end explanation on the bench.
+- Do not touch: noema#1292 and noema#1441 (EL).

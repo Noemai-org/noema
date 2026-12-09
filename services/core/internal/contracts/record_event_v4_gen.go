@@ -7,6 +7,58 @@ import (
 	"fmt"
 )
 
+// RecordEventV4EffectSlotDispatchedPayload is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload.
+// A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n...
+type RecordEventV4EffectSlotDispatchedPayload struct {
+	SlotKey      CommonV2SlotKey `json:"slot_key"`
+	SlotEpoch    int64           `json:"slot_epoch"`
+	GrantId      CommonV1GrantId `json:"grant_id"`
+	CapabilityId CommonV1PackId  `json:"capability_id"`
+}
+
+var RecordEventV4EffectSlotDispatchedPayloadShape = objectShape{name: "RecordEventV4EffectSlotDispatchedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, closed: true}
+
+func (t *RecordEventV4EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectSlotDispatchedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectSlotDispatchedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotDispatchedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectSlotDispatchedPayload(a)
+	return nil
+}
+
+// RecordEventV4EffectSlotReservedPayload is generated from record-event.v4.json#$defs/EffectSlotReservedPayload.
+// A983: the payload of the EFFECT_SLOT_RESERVED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, no...
+type RecordEventV4EffectSlotReservedPayload struct {
+	SlotKey      CommonV2SlotKey `json:"slot_key"`
+	SlotEpoch    int64           `json:"slot_epoch"`
+	GrantId      CommonV1GrantId `json:"grant_id"`
+	CapabilityId CommonV1PackId  `json:"capability_id"`
+}
+
+var RecordEventV4EffectSlotReservedPayloadShape = objectShape{name: "RecordEventV4EffectSlotReservedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, closed: true}
+
+func (t *RecordEventV4EffectSlotReservedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectSlotReservedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectSlotReservedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotReservedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectSlotReservedPayload(a)
+	return nil
+}
+
 // RecordEventV4Emitter is generated from record-event.v4.json#$defs/Emitter.
 // The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b...
 type RecordEventV4Emitter string

@@ -51,6 +51,22 @@ Updated 2026-12-06. All data is SYNTHETIC. State: first slice in progress (error
 ## Points for the Architect (added 2026-12-05 after Codex's two P2s on noema#1203)
 - `capability-descriptor.v3`: `revalidation_reads` names capped at 200 characters; `adapter_binding` at 32 entries with lowercase keys. Smallest defaults (AGENT-02); no ruling covers them; changed only on a ruling.
 
+# Session 2026-12-07 14:00 WAT · CON-10 (record-event.v4 minor 4.1, A983)
+
+## Session summary
+- What changed (PR links): `record-event.v4.json` gains the payload definitions of `EFFECT_SLOT_RESERVED` and `EFFECT_SLOT_DISPATCHED` (`slot_key`, `slot_epoch`, `grant_id`, `capability_id`), in place as minor 4.1; models regenerated; the PR link is in the PR body.
+- Why: ruling A983 (Architect, 7 Dec 2026; committed in `docs`, `DEC-2026-12-07-architect-rulings-a978-a999.md`). EXE-14 slice 2 (noema#1364) could not write the slot events: the contract had no payload for them.
+- Risks, and how they are contained: additive, no consumer; the 4.0 content is pinned by a canonical digest; the chain writer is not moved (after G1, owner V).
+- Tests added (REQ-EXE-009, REQ-AUD-001, INV-31, AGENT-15): `tools/contracts/test_con10_record_event_v41.py`; fixtures under `contracts/fixtures/{valid,invalid}/record-event.v4`.
+- Regression cases added: 22 invalid payload fixtures with their keyword. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- **EXE-14's "Record events asserted" stays open until the chain writer moves to v4 after G1 (A983, owner V).** The slot events are not appended by any code yet.
+- Exact next step: V moves the chain writer to v4 after G1 and appends the two events with these payloads; noema#1364 then asserts them.
+- Open questions (owner): none. The other fourteen v4 event types still have no payload contract (Architect).
+- Files to read first: `contracts/schemas/record-event.v4.json` (`$defs`), `tools/contracts/test_con10_record_event_v41.py`.
+- Do not touch: `record-event.v1` to `v3` (bytes pinned or unchanged).
+
 
 # Session 2026-12-06 06:10 WAT · CON-10 (A942: the v3 signing code)
 
