@@ -43,6 +43,7 @@ LIMITS = [
     "fintech/limits/session_limits.json",
     "fintech/limits/trust_limits.json",
 ]
+TEMPLATES = ["fintech/templates/en-NG.forbidden.json", "fintech/templates/en-NG.json"]  # A1046 (relayed): the explainer's templates and forbidden-claim lists are pinned too
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
 EXPECTED = {"evidence_mapping_id": "fin.map.v1@3", "recon_rule_set_id": "fin.recon.rules@2", "injection_patterns_id": INJECTION_ID}
 
@@ -132,11 +133,12 @@ class RealManifest(Base):
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher", "explanation_templates")}, LISTED)
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 15)  # the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "explanation_templates"), TEMPLATES)  # A1046
+        self.assertEqual(len(doc["files"]), 17)  # the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
@@ -484,6 +486,25 @@ class ActionGraphs(Base):
         root, manifest = self.tree()
         self.edit(root, manifest, lambda d: d["files"].append(dict(entry_of(d, GRAPHS[0]))))
         self.fails(root, manifest, GRAPHS[0], "twice")
+
+    def templated(self):
+        root, manifest = self.tree()
+        for rel in TEMPLATES:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PACKS / rel, root / rel)
+        self.edit(root, manifest, lambda d: d["files"].extend({"kind": "explanation_templates", "path": rel, "sha256": sha256(root / rel)} for rel in TEMPLATES))
+        return root, manifest
+
+    def test_an_unlisted_template_file_fails_once_templates_are_listed(self):
+        # A1046: the real tree lists the templates; a second file in the folder is a file of the kind that is not listed.
+        root, manifest = self.templated()
+        shutil.copyfile(root / TEMPLATES[1], root / "fintech/templates/fr-FR.json")
+        self.fails(root, manifest, "fintech/templates/fr-FR.json", "not listed")
+
+    def test_a_changed_template_fails_its_pin(self):
+        root, manifest = self.templated()
+        (root / TEMPLATES[1]).write_text("{}", encoding="utf-8")
+        self.fails(root, manifest, TEMPLATES[1], "sha256")
 
     def test_an_unlisted_graph_file_in_the_graph_folder_fails(self):
         root, manifest = self.tree()
