@@ -12,8 +12,10 @@ import (
 // It is the target's value, not Noema's (AGENT-16). The clock's own ticks, one for each effect, do not count: only the time the bench advances.
 const InFlightHorizonSeconds = 1
 
-// Advance moves the clock forward and gives its reading.
+// Advance moves the clock forward and gives its reading. It waits for every apply that has passed its horizon check to commit or give up: that apply landed inside the horizon.
 func (s *Store) Advance(ctx context.Context, seconds int64) (string, error) {
+	s.clockMu.Lock()
+	defer s.clockMu.Unlock()
 	var n int64
 	if err := s.pool.QueryRow(ctx, `UPDATE synthetic_clock SET ticks = ticks + $1 WHERE id = 1 RETURNING ticks`, seconds).Scan(&n); err != nil {
 		return "", err

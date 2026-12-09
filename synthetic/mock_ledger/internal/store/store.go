@@ -106,6 +106,7 @@ type Store struct {
 	Faults Faults // armed by the benchmark on the bench listener only (A960)
 
 	advanced atomic.Int64 // seconds the bench has advanced the clock (A1031)
+	clockMu  sync.RWMutex // an apply holds it shared from its horizon check to its commit; Advance takes it alone, so the clock cannot pass the horizon in between
 }
 
 // Open connects with dsn.
@@ -409,6 +410,8 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	if outcome.Refusal != "" {
 		return refused(outcome.Refusal), nil
 	}
+	s.clockMu.RLock()
+	defer s.clockMu.RUnlock() // released after the commit below; a deferred call runs before the deferred rollback
 	if s.advanced.Load()-arrived > InFlightHorizonSeconds {
 		return refused("DISPATCH_EXPIRED"), nil // A1031: past the declared horizon, so the status read may truthfully call it absent
 	}
