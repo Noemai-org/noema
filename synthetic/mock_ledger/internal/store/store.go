@@ -101,6 +101,7 @@ type Store struct {
 	inFlight map[string]int // idempotency keys with an apply that has started and not ended: find_effect may not call them absent (INV-37)
 
 	hookBetweenReads func() // nil outside tests: widens the window between the two reads of ReadState
+	hookAfterExpiry  func() // nil outside tests: runs between the horizon check of Apply and its commit
 
 	Faults Faults // armed by the benchmark on the bench listener only (A960)
 
@@ -410,6 +411,9 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 	}
 	if s.advanced.Load()-arrived > InFlightHorizonSeconds {
 		return refused("DISPATCH_EXPIRED"), nil // A1031: past the declared horizon, so the status read may truthfully call it absent
+	}
+	if s.hookAfterExpiry != nil {
+		s.hookAfterExpiry()
 	}
 	nb, _ := json.Marshal(outcome.Facts)
 	if _, err := tx.Exec(ctx, `UPDATE records SET facts = $2, version = version + 1 WHERE record_id = $1`, subject, nb); err != nil {
