@@ -566,3 +566,10 @@ def test_the_drop_the_filter_bug_fails_the_suite(tmp_path: Path) -> None:
         'filters["counterparty_surface"] = _surface(query.counterparty_surface)\n        if not filters["counterparty_surface"]:\n            del filters["counterparty_surface"]', 1))
     mutant = run_suite()
     assert mutant.returncode != 0, "the drop-the-filter bug passed the suite:\n" + mutant.stdout[-800:]
+
+
+@pytest.mark.parametrize("currency", ["KES\n", "\nKES"])
+def test_a_currency_with_a_line_break_is_refused_in_the_v1_request(currency: str) -> None:
+    """A pattern means the whole string: Python's `$` also matches before a final line break (A138; Codex P2 on noema#1215)."""
+    with pytest.raises(CandidateRequestInvalid):
+        build_request(query(currency=currency))
