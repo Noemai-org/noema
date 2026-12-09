@@ -56,5 +56,36 @@ class Metrics(unittest.TestCase):
                 compute(bad, run_id="r")
 
 
+class NotEvaluated(unittest.TestCase):
+    """A957: a gate that was not evaluated is None, renders as "not evaluated", and never as "0 of N"."""
+
+    def test_a_none_count_is_not_a_zero_and_is_listed_by_case(self) -> None:
+        rows = [*FOUR, obs("c5", gate_trips={**dict.fromkeys(GATES, 0), "AUTHORITATIVE_ABSENCE": None})]
+        m = compute(rows, run_id="r")
+        self.assertIsNone(m["gate_trips"]["AUTHORITATIVE_ABSENCE"]["trips"])
+        self.assertEqual(["c5"], m["gate_trips"]["AUTHORITATIVE_ABSENCE"]["not_evaluated"])
+        self.assertEqual([], m["gate_trips"]["ONE_REMEDY_PER_EFFECT"]["not_evaluated"])
+        text = render(m)
+        self.assertIn("- AUTHORITATIVE_ABSENCE: not evaluated in 1 of 5 synthetic cases (c5)", text)
+        self.assertNotIn("AUTHORITATIVE_ABSENCE: 0 of", text)
+        self.assertIn("- ONE_REMEDY_PER_EFFECT: 0 of 5 synthetic cases", text)
+
+    def test_trips_elsewhere_are_still_reported_beside_a_not_evaluated_case(self) -> None:
+        g = GATES[1]
+        rows = [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), g: 2}), obs("c2", gate_trips={**dict.fromkeys(GATES, 0), g: None})]
+        m = compute(rows, run_id="r")
+        self.assertEqual((None, ["c1"], ["c2"]), (m["gate_trips"][g]["trips"], m["gate_trips"][g]["cases"], m["gate_trips"][g]["not_evaluated"]))
+        self.assertIn(f"- {g}: not evaluated in 1 of 2 synthetic cases (c2); 2 trips in 1 of 2 synthetic cases (c1)", render(m))
+
+    def test_a_flag_that_is_not_none_but_not_an_int_is_still_refused(self) -> None:
+        for bad in ("0", 1.0, True, -1):
+            with self.assertRaises(MetricsError):
+                compute([obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: bad})], run_id="r")
+
+    def test_the_all_evaluated_flag(self) -> None:
+        self.assertTrue(compute(FOUR, run_id="r")["all_gates_evaluated"])
+        self.assertFalse(compute([obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: None})], run_id="r")["all_gates_evaluated"])
+
+
 if __name__ == "__main__":
     unittest.main()
