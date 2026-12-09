@@ -10,8 +10,7 @@ import (
 // compose_plansource_facts.go reads the facts of a plan step that belong to the capability's descriptor (STM-01; A943, A984, A891, interim; REQ-CAP-006, REQ-EXE-001, REQ-STM-001;
 // INV-03, INV-14, INV-31; AGENT-16): whether the capability has an adapter binding, the timeout the descriptor's limits give, whether the write is conditional, and the descriptor's
 // own `governed_write` member (capability-descriptor.v3). The step is a governed write exactly when that member is present: the reader sets the flag from it and from nothing else, and the
-// plan source then holds the flag to the member (a disagreement refuses the step). It holds no number and no default: a descriptor with no timeout is an error. It gives no key fields: the
-// idempotency key's inputs have no source yet, so the plan source is not composed from this reader until one exists (the write path names the gap).
+// plan source then holds the flag to the member (a disagreement refuses the step). It holds no number and no default: a descriptor with no timeout is an error.
 
 // errStepFacts is the descriptor reader's refusal; the text is fixed and carries no value.
 var errStepFacts = errors.New("cmd/core: the capability's step facts cannot be read from its descriptor")
@@ -50,6 +49,7 @@ func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string)
 	if d.GovernedWrite != nil {
 		g := *d.GovernedWrite
 		out.Governed, out.GovernedWrite = &g, true
+		out.SubjectParam = string(g.SlotKey.Subject) // the input parameter that names the original (capability-descriptor.v3, slot_key.subject): the key's subject of a governed write (A916)
 	}
 	return out, nil
 }

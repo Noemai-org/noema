@@ -10,6 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 )
 
 // compose_plansource_build.go composes the plan source of the write path (STM-01; A1047; REQ-STM-001, REQ-EXE-001, REQ-PLN-002; INV-03, INV-12, INV-14, AGENT-16) from the verified pack, each
@@ -79,6 +80,19 @@ func reasonsFromPack(pack []byte) (reasonCatalogue, error) {
 	return out, nil
 }
 
+// packStepFacts reads the step facts from the pack's descriptors at v3 when the pack is a pack.v2 (they carry `governed_write` and the adapter binding; compose_plansource_facts.go), and from its v2
+// descriptors otherwise. Which one is the pack's own major, never a setting.
+func packStepFacts(pack *trustpack.Pack, bytes []byte) (planStepFactsReader, error) {
+	if ds, ok := pack.DescriptorsV3(); ok {
+		f, err := stepFactsFromDescriptors(ds)
+		if err != nil {
+			return nil, errPlanBuild
+		}
+		return f, nil
+	}
+	return stepFactsFromPackV2(bytes)
+}
+
 // composePlanSource builds the plan source, or returns nil and no error when an input is absent (the caller names the gap). A present input that cannot be applied is an error.
 func composePlanSource(in writePathIn) (ledger.PlanSource, error) {
 	if in.Parts == nil || len(in.Parts.ExecutionPools) == 0 || in.Pack == nil {
@@ -104,7 +118,7 @@ func composePlanSource(in writePathIn) (ledger.PlanSource, error) {
 		return nil, err
 	}
 	bytes := pack.PackBytes()
-	facts, err := stepFactsFromPackV2(bytes)
+	facts, err := packStepFacts(pack, bytes)
 	if err != nil {
 		return nil, err
 	}

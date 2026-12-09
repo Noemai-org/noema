@@ -87,3 +87,17 @@ func TestADescriptorWithNoTimeoutAnUnknownCapabilityAndADuplicateAreErrorsNotDef
 		t.Error("a capability with no descriptor was given facts")
 	}
 }
+
+// A916, A1046; REQ-EXE-001, REQ-STM-001: a governed write's key subject is the step parameter its descriptor's slot key names; a write that is not governed names none.
+func TestAGovernedStepNamesTheSubjectParameterOfItsSlotKey(t *testing.T) {
+	w := governed()
+	r := factsOf(t, descriptor("fin.guarded", func(d *contracts.CapabilityDescriptorV3) { d.GovernedWrite = w }), descriptor("fin.plain", nil))
+	got, err := r.StepFacts(context.Background(), "fin.guarded")
+	if err != nil || got.SubjectParam != string(w.SlotKey.Subject) {
+		t.Fatalf("facts %+v, %v: want the subject parameter %q", got, err, w.SlotKey.Subject)
+	}
+	plain, err := r.StepFacts(context.Background(), "fin.plain")
+	if err != nil || plain.SubjectParam != "" {
+		t.Fatalf("facts %+v, %v: a step that is not governed names no subject parameter", plain, err)
+	}
+}

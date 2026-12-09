@@ -22,9 +22,10 @@ var recordEventID = regexp.MustCompile(`\Arecev_[0-9A-Za-z]{2,32}\z`)
 // not in the table is refused. Each applied move is appended to the Record before the run goes on (PERD 32.4, EC-E16); if the append fails the run stops, and nothing
 // after it runs and no answer is returned. It decides, executes and verifies nothing: the Ports do.
 type Runner struct {
-	m   *Machine
-	p   Ports
-	esc Escalation // optional, set by WithEscalation (A827)
+	m         *Machine
+	p         Ports
+	esc       Escalation       // optional, set by WithEscalation (A827)
+	escQueues EscalationQueues // set by WithEscalationQueues (A891); an escalation starts only with it
 }
 
 // NewRunner refuses a missing machine, a machine with no table, or any missing port.

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
@@ -231,11 +229,11 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	var doc contracts.PackV1
-	if err := json.Unmarshal(in.Verified.Pack, &doc); err != nil {
+	nodes, trustProfiles, err := trustpack.NodesAndProfiles(in.Verified.Pack)
+	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}
-	profiles, err := trustport.NewPackProfiles(doc.IntentNodes, doc.TrustProfiles)
+	profiles, err := trustport.NewPackProfiles(nodes, trustProfiles)
 	if err != nil {
 		return nil, inputsFail("the pack's trust profiles are not usable", err)
 	}
