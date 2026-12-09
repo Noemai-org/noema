@@ -24,9 +24,9 @@ State: suite and driver built; the soak has not run (no driver for governed writ
 - Why: A1014 (the soak uses the normal ingress with a scripted provider), A1015 (one synthetic tenant for `gwsyn`).
 - Risks: neither has run in a stack. The database does not itself refuse `gwsyn` for another tenant.
 - Tests added: REQ-TST-006, INV-21, A964, A1015.
-- No soak has run.
+- No soak has run. 9 Dec: `benchmark/governed/ingress.py` sends each write through the normal ingress (bench customer, UUID request id from seed and write, confirmation accepted once, Record read with an audit session); the command refuses (exit 3) without an observer of the target's own state, which needs the pieces named in `ingress.PIECES`.
 
 ## Pre-work for the next agent
-- Exact next step: IL's compose service and provisioning; then the driver over the conversation routes.
+- Exact next step: IL's compose service and provisioning; the missing pieces in `ingress.PIECES`; then an Observer (BEN-36).
 - Open questions (owner): who writes the `gwsyn` pack manifest that `tenant_pack_set` hashes (Architect).
 - Do not touch: `benchmark/provider_modes/` (closed at eight files).

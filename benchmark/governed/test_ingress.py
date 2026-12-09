@@ -59,7 +59,7 @@ class Driver(unittest.TestCase):
     write = writes(SEED, 5)[3]
 
     def drive(self, api: FakeApi, seed: int = SEED) -> Json:
-        return IngressDriver(api, Sessions(), observer, seed=seed, timeout_s=5, poll_s=0)(self.write)  # type: ignore[arg-type]
+        return IngressDriver(api, Sessions(), observer, seed=seed, timeout_s=5, poll_s=0)(self.write)
 
     def test_the_write_goes_through_the_normal_ingress_as_the_bench_customer_with_a_uuid_request_id(self) -> None:
         api = FakeApi()

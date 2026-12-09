@@ -1,8 +1,9 @@
 """BEN-36: the soak of seeded, model-free governed writes. `writes` draws the batch from the seed alone; `soak` waits for /readyz 200, sends each write to a driver and judges what the driver observed with the
 five trip rules and the write's own effect bounds. SYNTHETIC.
 
-A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. No driver exists yet: the core composes no governed write path (noema#1367 lists each missing piece), so the
-command reports every write as not completed. A write that could not be driven or read is never a pass, and no bound is stated unless every write completed with no failure."""
+A driver takes a Write and returns what the target and the Record show, in the input shape of `benchmark.governed.trips`. `benchmark.governed.ingress` sends each write through the normal ingress; the observer that reads
+the target's own state does not exist yet (the core composes no governed write path, noema#1367 lists each missing piece), so the command refuses to run without one and exits 3. A write that could not be driven or read is
+never a pass, and no bound is stated unless every write completed with no failure."""
 import argparse
 import sys
 from collections.abc import Callable
@@ -13,6 +14,8 @@ from typing import Any
 from benchmark.generator import rng
 from benchmark.governed.trips import GATES, gate_trips
 from benchmark.matrix.matrix import load
+from benchmark.runner.api import PublicApi
+from benchmark.runner.env import DirSessionProvider
 from benchmark.runner.reread import ReadyTimeout, _status, wait_ready
 
 Json = dict[str, Any]
@@ -101,26 +104,33 @@ def render(report: Json) -> str:
                 "it is not a production failure rate and says nothing about writes, faults or load the generator does not draw. It assumes independent runs; shared causes weaken it.", ""]
     out += ["## Method", "",
             f"- {n} writes from seed {report['seed']} (benchmark.governed.soak.writes), {report['distinct']} distinct scenarios among them; no model is called.",
+            "- Bound: the rule of three, a one-sided 95% upper bound of 3/n on the failure probability of one draw, valid for n independent draws with no failure; it is reported only when all n completed and none failed.",
             "- A write fails when a governed-write gate trips, when its effects are outside the write's bounds, or when a write that must not happen was dispatched.", "",
             "| Governed-write gate | Trips |", "|---|---|"]
     out += [f"| {g} | {'not evaluated' if v is None else v} |" for g, v in report["gate_trips"].items()]
     return "\n".join(out) + "\n"
 
 
-def _no_driver(write: Write) -> Json:
-    raise NotImplementedError("no driver for governed writes exists")
-
-
-def main(argv: list[str], *, status: Callable[[], int | None] | None = None) -> int:
+def main(argv: list[str], *, status: Callable[[], int | None] | None = None, observer: Callable[..., Json] | None = None, sessions: Any = None, api: Any = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark.governed.soak")
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--n", type=int, default=MIN_WRITES)
     parser.add_argument("--readyz-url", required=True)
+    parser.add_argument("--api-url", required=True)
+    parser.add_argument("--session-dir", type=Path, required=True, help="one token file per principal (benchmark.runner.env.DirSessionProvider); never an argument")
     parser.add_argument("--ready-timeout-s", type=float, required=True)
+    parser.add_argument("--settle-timeout-s", type=float, default=60)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
+    from benchmark.governed.ingress import IngressDriver, missing_pieces  # imported here: ingress itself reads Write and utterance from this module
+    reasons = missing_pieces(observer)
+    if reasons:
+        sys.stdout.write("refused: the soak cannot run and sends nothing; a run now could only pass vacuously\n" + "".join(f"  - {r}\n" for r in reasons))
+        return 3
+    assert observer is not None
+    drive = IngressDriver(api or PublicApi(args.api_url), sessions or DirSessionProvider(args.session_dir), observer, seed=args.seed, timeout_s=args.settle_timeout_s, poll_s=1)
     try:
-        report = soak(writes(args.seed, args.n), _no_driver, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed)
+        report = soak(writes(args.seed, args.n), drive, status=status or (lambda: _status(args.readyz_url)), timeout_s=args.ready_timeout_s, poll_s=2, seed=args.seed)
     except ReadyTimeout as error:
         sys.stdout.write(f"refused: {error}\n")
         return 1
