@@ -1,10 +1,10 @@
 # record/disclosure
 
-Date: 2026-12-08 · Task: REC-15 (N12; REQ-AUD-004; INV-21, INV-11, INV-12, AGENT-13) · Owner: EL, co-author C2 (A1021) · Status: draft, PR noema#1167. Values and fixtures are SYNTHETIC.
+Date: 2026-12-08 · Task: REC-15 (N12; REQ-AUD-004; INV-21, INV-11, INV-12, AGENT-13) · Owner: EL, co-author C2 (A1021) · Status: draft, PR noema#1167 (the DB export, `dbexport`, added 2026-12-09). Values and fixtures are SYNTHETIC.
 
 ## What it does
 
-Cuts one tenant's exported Record bundle (REC-12) down to a stretch an incident disclosure needs, and shows only what an **allowlist** names (ruling A1025). It does no I/O.
+Cuts one tenant's exported Record bundle (REC-12) down to a stretch an incident disclosure needs, and shows only what an **allowlist** names (ruling A1025). It does no I/O; the one read of the database is in the subpackage `dbexport` (below), so the offline verifier imports no database (a test checks it).
 
 - `SelectRange(b, from, to)`: exactly `to-from+1` events, the first is `from`, the last is `to`, none missing at the ends or between (`ErrShort`), and they chain (`ErrBreak`). `ErrRange` for an empty, inverted or outside range.
 - `Disclose(b)`: a `Document` (`noema/record-disclosure/v1`). An event keeps only `seq`, `event_id`, `prev_hash`, `hash`, `event_type`, `written_by`, `payload_hash`, the allowed payload members and `redacted`. The hashed body, the principal (`actor`), `object_ref`, `correlation_id`, `schema_version` and the signature are removed. A payload member is shown only if `Allowlist()` lists it for the event type; every other member is removed entirely. **No pattern matching, no digit rule**: nothing about a removed value is inspected, so no value can get through by its shape, and a listed value is shown as stored, never masked.
@@ -12,6 +12,15 @@ Cuts one tenant's exported Record bundle (REC-12) down to a stretch an incident 
 - `Verify(docJSON)`: the offline verifier of a disclosure. It checks the format (no member it does not define), the hash shapes, consecutive sequence numbers, that each `prev_hash` is the hash of the event before it (the genesis hash for sequence 1), that a payload that is not redacted matches its `payload_hash`, and the head. A redacted payload is reported as `redacted: hash carried, content not verifiable`. The result carries `Attestation: NOT_CHECKED`.
 
 The original event and payload hashes are carried unchanged. A redacted payload keeps its original `payload_hash` and shows no content (or only the allowed members, with `redacted: true`); it is never edited into a value that no longer matches its hash.
+
+## The database export (`dbexport`)
+
+`dbexport.Range(ctx, db, Session{TenantID}, from, to)` returns the `Document` and its JSON for events `from` to `to` of the session tenant's Record. It is a library function, not a route: who may request a disclosure, and how, is not decided (OD-P-159), and no endpoint is added.
+
+- Read path (ruling A20): one read-only REPEATABLE READ transaction, `chain.ReadChain` over `record_read_chain_t()` with no argument; the database takes the tenant from the `record_read` login, and the first event's tenant must equal the session's (`ErrTenantMismatch`). A nil connection, a missing session tenant and a context with no deadline are refused before the Record is touched.
+- Order (A1025): the whole chain is verified from genesis (`chain.VerifyRows`) before anything is cut (`ErrIntegrity`, nothing returned), then `SelectRange` (the exact range, `ErrRange`, `ErrShort`, `ErrBreak`), then `Disclose` (the allowlist). The document is checked once more with `Verify` before it is returned.
+- Writes nothing. No `DISCLOSURE_BUNDLE_EXPORTED` event: `record-event` defines no such type, and a new type is a contract change (AGENT-15, both Founders).
+- Signatures are not checked here: `record_read_chain_t` does not return them (`Cut`, which works from a REC-12 bundle with its key set, does check them). The signed attestation stays `NOT_CHECKED`.
 
 ## What it proves, and what it does not
 
@@ -29,4 +38,5 @@ The earlier digit-run mask, `Redact`, is removed with its three tests (A1040: pa
 
 ```bash
 cd services/core && go test ./record/disclosure/    # no database needed
+cd services/core && go test ./record/disclosure/dbexport/    # the in-memory tests need no database; db_test.go needs PostgreSQL with pgsodium (CI)
 ```

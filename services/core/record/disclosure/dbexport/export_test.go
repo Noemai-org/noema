@@ -183,10 +183,10 @@ func TestTheExportIsTheExactRangeOfTheSessionTenantsRecordAndVerifiesOffline(t *
 		t.Fatalf("result %+v", res)
 	}
 	// The failed control and the version in force are the allowed members of the DECISION_MADE event, as stored.
-	if got := string(doc.Events[0].Payload); !strings.Contains(got, `"decision_outcome":"REJECT"`) || !strings.Contains(got, `"policy_version":"fin.policy@3.1"`) || !strings.Contains(got, `"EVIDENCE_STALE"`) {
+	if got := string(doc.Events[1].Payload); !strings.Contains(got, `"decision_outcome":"REJECT"`) || !strings.Contains(got, `"policy_version":"fin.policy@3.1"`) || !strings.Contains(got, `"EVIDENCE_STALE"`) {
 		t.Fatalf("decision payload %s", got)
 	}
-	if !doc.Events[0].Redacted {
+	if !doc.Events[1].Redacted || doc.Events[1].EventType != "DECISION_MADE" {
 		t.Fatal("the decision lost its free-text member, so it is redacted")
 	}
 }

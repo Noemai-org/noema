@@ -62,3 +62,26 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 ## Pre-work for the next agent
 - Exact next step: the DB export that composes `Cut` with the REC-12 exporter and the `DISCLOSURE_BUNDLE_EXPORTED` event (next slices, not this ruling).
 - Do not touch: the allowlist's members (a decision for the Architect).
+
+# Session 2026-12-09 14:30 WAT · REC-15 (C2 pushed this slice; EL owns): the DB export
+
+## Session summary
+- What changed (PR noema#1167): new package `services/core/record/disclosure/dbexport` with `Range(ctx, db, Session{TenantID}, from, to) (disclosure.Document, []byte, error)`: the incident disclosure document produced from the Record in the database. One read-only REPEATABLE READ transaction; `chain.ReadChain` over `record_read_chain_t()` (no argument: the tenant is the `record_read` login's, ruling A20, INV-12); the first event's tenant must equal the session's (`ErrTenantMismatch`); the whole chain is verified from genesis with `chain.VerifyRows` before any cut (`ErrIntegrity`, A1025, INV-11); then `disclosure.SelectRange` (exact range, A1025), `disclosure.Disclose` (the allowlist) and `disclosure.Verify` over the bytes. It writes nothing. The `disclosure` package stays offline: a test fails if a non-test file in it imports a database, network or file API. README of both packages updated.
+- Why: the "next slice" of the PR body (A1047 confirmed the allowlist and `NOT_CHECKED`; A1046 lifts the hold on work until G1).
+- Risks, and how they are contained: a library function, no route, no event, no migration, no new dependency (pgx is already in the module); a chain that does not verify anywhere, another tenant's handle, a short or outside range and a failed read each return an error and no document. The mutants of the tenant check, the whole-chain verification, the range, the isolation level and the allowlist are killed by the in-memory tests (run by hand).
+- Tests added: `dbexport/export_test.go` (no database; REQ-AUD-004, INV-21, INV-11, INV-12, AGENT-13, A20, A1025; 15 tests) and `dbexport/db_test.go` (PostgreSQL, CI only: tenant isolation by the login and row security, tamper cases, read-only, non-`record_read` logins refused).
+- Regression cases added: tampering outside the range still refuses the cut; a pool wired to another tenant is a mismatch, not an integrity break.
+- Debt entries: none. Conflicts raised: none.
+- Red then green: the red commit holds the stub and the tests; the local failure is in the PR body.
+
+## Decisions still missing (not guessed; nothing was built for them)
+1. `DISCLOSURE_BUNDLE_EXPORTED`: no such type in `record-event.v1` to `v4`; a new type is an additive contract change (AGENT-15, both Founders). The export appends no event, so an export of a range leaves no trace in the Record. Needs: the event type and its payload (who requested, tenant, from, to, document hash).
+2. Who may request an export, and through what (OD-P-159: "Founder-authorised operator action", provisional and NON-CANONICAL). No route and no authorizer were added.
+3. "The controls that failed" and "the versions in force": the Record's payloads are not fixed by a contract, so only what the allowlist lists leaves (`DECISION_MADE`: `decision_outcome`, `reason_codes`, `policy_version`; `VERDICT`). Deriving a failed-control list, and the tripwire firings OD-P-159 names, is not decided.
+4. Signatures: `record_read_chain_t` returns none, so this path checks the chain, not the event signatures. Checking them needs either a read function that returns them for `record_read` (a migration) or the REC-12 export under `record_verify`, which reads every tenant and is not tenant-bound by its login (A20). Needs the Architect's choice.
+5. The PERD v1.23 text of REQ-AUD-004 is "Correlation chain everywhere"; the task row and the PR cite it for the disclosure bundle. The content of the disclosure is governed by A1025 and OD-P-159, not by that REQ block. Needs: the REQ for REC-15.
+
+## Pre-work for the next agent
+- Exact next step: the Architect's answers to 1 to 5; then the event, the authorised caller and the signature check.
+- Files to read first: `services/core/record/disclosure/dbexport/export.go`, `services/core/record/disclosure/README.md`, A1025, A1047, OD-P-159.
+- Do not touch: `record/bundle`, `record/chain`, `testdata/rapid`, the allowlist's members.
