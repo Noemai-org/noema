@@ -14,7 +14,7 @@ A connector qualification record places one connector command in tier A, B or C.
 ## What is done
 
 - `qualsig` (this package): `Load`, `FromEnv`, `Verifier.Verify`. It can verify and cannot sign.
-- `qualsig/sign`: `Signer.Sign` and `Signer.Seal` (the bytes the table stores). Only the ops/admin path may import it; `boundary_test.go` pins the importers (only `cmd/ops`, which does not import it yet), that this package declares no `Sign*` or `Seal*` function, and that no file outside `services/core`, `docs` and `status` names the key settings, so the bench runner and the model service never hold them.
+- `qualsig/sign`: `Signer.Sign` and `Signer.Seal` (the bytes the table stores). Only the ops/admin path may import it; `boundary_test.go` pins the importers (only `cmd/ops`: `qualifications.go`), that this package declares no `Sign*` or `Seal*` function, and that no file outside `services/core`, `docs` and `status` names the key settings, except the four listed in the test with their reasons (the ops overlay that signs; the bench stack, its local secret and the netcheck pins, which give the core its verifying half), so the bench runner and the model service never hold them.
 - `qualsig/internal/ring`: the key files and the message, shared by both halves and by nothing else.
 - Key ring: files `qualification.hmac.<version>.key` (64 lower-case hex characters, mode 0400, owned by the process user, not a link) in `NOEMA_QUALIFICATION_KEY_DIR`, at most `NOEMA_QUALIFICATION_KEY_MAX_ACTIVE` of them. Neither setting has a default; with either missing nothing loads. The highest version signs; any verifies; a retired key is absent.
 - The database stores the sealed bytes and their hash and ties its columns to them (migration 0050).

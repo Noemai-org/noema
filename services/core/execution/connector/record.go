@@ -47,5 +47,18 @@ func FromRecord(r *contracts.ConnectorQualificationRecordV1, wantConnector, want
 	default:
 		return nil, fmt.Errorf("%w: tier", ErrRecord)
 	}
+	// A1041: an attestation that has lapsed drops the command to tier C, checked when the command is evaluated, so the qualification ends at the earliest of the window and each attestation's
+	// expiry. An attestation never extends the window, and one whose expiry cannot be read is a record the gate refuses.
+	if r.Attestations != nil {
+		for _, a := range *r.Attestations {
+			at, err := time.Parse(time.RFC3339, string(a.ExpiresAt))
+			if err != nil {
+				return nil, fmt.Errorf("%w: attestation expires_at", ErrRecord)
+			}
+			if at.Before(exp) {
+				exp = at
+			}
+		}
+	}
 	return &Qualification{Tier: tier, ExpiresAt: exp}, nil
 }

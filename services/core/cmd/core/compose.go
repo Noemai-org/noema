@@ -422,7 +422,9 @@ func trustRequested(env Env) bool {
 
 // composeDeps are the seams of the process composition (STM-01 main): what the production build gets from adapter packages and the real loaders, and what a test replaces.
 type composeDeps struct {
-	LoadKeys         KeyLoader
+	LoadKeys KeyLoader
+	// LoadQualKeys loads the connector qualification key ring's verifying half (A1024); nil is the write path's named gap.
+	LoadQualKeys     QualKeyLoader
 	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
 	WorkerDial       func(context.Context, *WorkerConfig) (Connection, error)
 	WorkerActivities func() *workflows.EscalateActivities
@@ -446,6 +448,7 @@ func productionDeps() composeDeps {
 	pack := memoPackSource(packFromVerified(verified))
 	return composeDeps{
 		LoadKeys:         loadGrantKeys,
+		LoadQualKeys:     loadQualificationKeys,
 		TrustAdapters:    trustAdaptersSource(pack),
 		WorkerDial:       dialTemporal,
 		WorkerActivities: func() *workflows.EscalateActivities { return nil },
@@ -648,7 +651,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
 	if err != nil {
 		closeExec()
 		closeComponents()
