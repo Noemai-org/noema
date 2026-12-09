@@ -11,7 +11,7 @@ import (
 )
 
 func TestCaseReasonsAnswerForAPackOfEitherMajor(t *testing.T) {
-	for name, p := range map[string]*trustpack.Pack{"v1": mustLoad(t), "v2": loadV2(t)} {
+	for name, p := range map[string]*trustpack.Pack{"v1": loadReal(t), "v2": loadV2(t)} {
 		reasons, err := p.CaseReasons()
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)

@@ -72,10 +72,14 @@ func planSourceOver(in planSourceIn) (ledger.PlanSource, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the plan source: the document reader: %w", err)
 	}
+	reasons, err := in.Pack.CaseReasons()
+	if err != nil {
+		return nil, nil, fmt.Errorf("cmd/core: the plan source: the pack's case reasons: %w", err)
+	}
 	inputs := planInputsOver(in.Pools)
 	if inputs == nil {
 		return nil, []string{needExecutionLogins}, nil
 	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: intents, Docs: docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: in.TextBound}
-	return planSource{Inputs: inputs, Graphs: graphs, Registry: reg, Facts: facts}, nil, nil
+	return planSource{Inputs: inputs, Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons}, nil, nil
 }

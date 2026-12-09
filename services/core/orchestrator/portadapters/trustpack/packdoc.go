@@ -24,6 +24,8 @@ type packDoc struct {
 	Rules            []policyRule
 	HandoffRoutes    []handoffRoute
 	ActionGraphFiles *[]string
+	// CaseReasons are the codes of the pack's `case_reasons`, in the pack's order; nil when the pack lists none.
+	CaseReasons []string
 }
 
 type policyRule struct {
@@ -64,6 +66,11 @@ func decodePack(raw []byte) (packDoc, error) {
 
 func fromV1(doc contracts.PackV1) packDoc {
 	out := packDoc{PackID: string(doc.PackId), PackVersion: string(doc.PackVersion), IntentNodes: doc.IntentNodes, TrustProfiles: doc.TrustProfiles, Capabilities: doc.Capabilities, ActionGraphFiles: doc.ActionGraphFiles}
+	if doc.CaseReasons != nil {
+		for _, c := range *doc.CaseReasons {
+			out.CaseReasons = append(out.CaseReasons, c.Code)
+		}
+	}
 	for _, r := range doc.Policy.Rules {
 		pr := policyRule{Effect: string(r.Effect), AppliesTo: ids(r.AppliesTo)}
 		if r.Params != nil {
@@ -91,6 +98,11 @@ func fromV2(doc contracts.PackV2) (packDoc, error) {
 			return packDoc{}, err
 		}
 		out.Capabilities = append(out.Capabilities, v2)
+	}
+	if doc.CaseReasons != nil {
+		for _, c := range *doc.CaseReasons {
+			out.CaseReasons = append(out.CaseReasons, c.Code)
+		}
 	}
 	for _, r := range doc.Policy.Rules {
 		pr := policyRule{Effect: string(r.Effect), AppliesTo: ids(r.AppliesTo)}
