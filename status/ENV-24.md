@@ -37,3 +37,20 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_switch, mock
 - What changed: the bench listener of mock_switch and mock_destination never defaults (A959). The principal route now lives on noema#1198 (A962); this branch has it through the merge. No new fault route here (A960).
 - Tests: written first (red `8aa82304`), NOT run: noema#1344's job has no database yet. The A927 tests of 2026-12-06 have not run either.
 - Next: red check and green run through noema#1344 once it has a database.
+
+# Session 2026-12-09 · ENV-24 (A1043)
+
+## Session summary
+- What changed (noema#1199): the rail event feeds need `tenant_id` (400 missing or malformed, 404 for another tenant); IL's bench-only `POST /control/v1/load` on mock_customer, mock_switch and mock_destination.
+- Why: A1043; IL's request on noema#1199 (A927), shape of `benchmark/fixtures/vellum.py` on noema#1273.
+- Risks, and how they are contained: a load truncates the rail's transfers and events, so it is made before a case, not during one; it is bench listener and bench credential only (INV-22). A restart adds the seed rows back beside the loaded ones.
+- Tests added: `load_test.go` in the three mocks (REQ-ENV-005, REQ-ENV-011, INV-22); `TestTheEventFeedNeedsTheTenantTheServiceServes` (REQ-SEC-004). Red: noema#1440.
+- Regression cases added: the event feed tenant test.
+- Debt entries: none.
+- Conflicts raised: `read_state` answers 403 for another tenant (A930) and the feed answers 404 (A1043).
+
+## Pre-work for the next agent
+- Exact next step: SR's read of noema#1199 at its green head. The horizon race is fixed in its own PR on main.
+- Open questions (owner): whether `read_state` should also answer 404 for another tenant (Architect).
+- Files to read first: `synthetic/mock_switch/internal/store/load.go`.
+- Do not touch: noema#1273 and noema#1210 (IL).
