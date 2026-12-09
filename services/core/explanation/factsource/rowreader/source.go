@@ -146,7 +146,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV2{}, err
 	}
 	asOf := s.clk.Now()
-	facts, unknowns, err := s.payment(ctx, sub.TenantID, rows.SubjectRef)
+	facts, unknowns, err := s.payment(WithPrincipal(ctx, sub.PrincipalID), sub.TenantID, rows.SubjectRef)
 	if err != nil {
 		return contracts.ExplanationFactsV2{}, err
 	}

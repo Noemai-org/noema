@@ -212,6 +212,7 @@ services:
       NOEMA_EXPLAINER_TIMEOUT_MS: "2000"
       NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
       NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
+      NOEMA_EXPLAINER_LOOKBACK_HOURS: "720" # SYNTHETIC bench value: how far back the explainer searches for the resolved transaction (A1047)
       NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
       NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
       NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"

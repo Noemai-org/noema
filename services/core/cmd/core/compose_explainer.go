@@ -236,6 +236,7 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}
+	var err error
 	if d.Pack != nil {
 		pack, err := d.Pack(env)
 		if err != nil && !errors.Is(err, errPackNotConfigured) {
@@ -244,6 +245,9 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 		if pack != nil {
 			in.Pack = pack.PackBytes()
 		}
+	}
+	if in.Seams, err = completeExplainerSeams(env, clk, ids, in.Pack, d.Verified, in.Seams); err != nil {
+		return nil, nil, func() {}, err
 	}
 	ex, gaps, closer, err := buildExplainer(ctx, in)
 	if closer == nil {
