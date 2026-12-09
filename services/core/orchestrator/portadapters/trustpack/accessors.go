@@ -84,3 +84,6 @@ func (p *Pack) document() (contracts.PackV1, error) {
 	}
 	return doc, nil
 }
+
+// DescriptorsV3 is not built yet.
+func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) { return nil, false }
