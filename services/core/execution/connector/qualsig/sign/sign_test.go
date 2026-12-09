@@ -74,11 +74,11 @@ func TestTheSignatureIsHMACSHA256OverTheLabelAZeroByteAndTheCanonicalRecord(t *t
 	if sig.KeyId != "qualification.hmac.1" {
 		t.Errorf("key id = %q", sig.KeyId)
 	}
-	// the independent recomputation: label, 0x00, JCS of the record with sig = {key_id} only
+	// the independent recomputation (A1040): label, 0x00, JCS of the record WITHOUT its sig member; the stored bytes carry sig, the signature does not cover it
 	body, err := crypto.CanonicalJSON(map[string]any{
 		"schema_version": "1.0", "connector_id": "ledger-a", "command": "x.cmd", "tier": "A", "qualified_at": "2026-12-05T08:00:00Z", "valid_until": "2026-12-05T10:00:00Z",
 		"absence_conditions": map[string]any{"in_flight_horizon_seconds": 30, "retry_horizon_seconds": 3600, "dedup_window_seconds": 86400, "read_your_writes": false, "lag_bound_seconds": 120},
-		"missing_guarantees": []any{}, "kit_run_sha256": "sha256:" + strings.Repeat("c", 64), "sig": map[string]any{"key_id": "qualification.hmac.1"},
+		"missing_guarantees": []any{}, "kit_run_sha256": "sha256:" + strings.Repeat("c", 64),
 	})
 	if err != nil {
 		t.Fatal(err)
