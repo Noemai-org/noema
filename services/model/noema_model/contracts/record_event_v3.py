@@ -7,15 +7,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp
-
-class RecordEventV3EffectFindingPayloadFindingAnswer(StrEnum):
-    """RecordEventV3EffectFindingPayloadFindingAnswer Source: record-event.v3.json#$defs/EffectFindingPayload/properties/finding_answer"""
-
-    FOUND = 'FOUND'
-    ABSENT_AUTHORITATIVE = 'ABSENT_AUTHORITATIVE'
-    NOT_YET_KNOWN = 'NOT_YET_KNOWN'
-
+from .common_v1 import CommonV1CorrelationId, CommonV1Hash, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1TenantId, CommonV1Timestamp
 
 class RecordEventV3Emitter(StrEnum):
     """The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b... Source: record-event.v3.json#$defs/Emitter"""
@@ -155,17 +147,6 @@ class RecordEventV3SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
 
 
-class RecordEventV3EffectFindingPayload(ContractModel):
-    """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Additive minor of record-event.v3 (the payload ... Source: record-event.v3.json#$defs/EffectFindingPayload"""
-
-    model_config = ConfigDict(extra="forbid")
-    finding_answer: RecordEventV3EffectFindingPayloadFindingAnswer
-    capability: CommonV1PackId
-    target_ref: CommonV1ResourceRef
-    as_of: CommonV1Timestamp
-    in_flight_horizon_seconds: Annotated[int, Field(ge=0)]
-
-
 class RecordEventV3RecordEvent(ContractModel):
     """RecordEventV3RecordEvent Source: record-event.v3.json#$defs/RecordEvent"""
 
@@ -192,5 +173,4 @@ class RecordEventV3RecordEvent(ContractModel):
 RecordEventV3: TypeAlias = RecordEventV3RecordEvent
 
 
-RecordEventV3EffectFindingPayload.model_rebuild()
 RecordEventV3RecordEvent.model_rebuild()

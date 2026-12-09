@@ -57,7 +57,7 @@ func (f RecordFindings) Latest(ctx context.Context, r Request) (Finding, error) 
 	}
 	out := Finding{LastDispatchAt: atOf(*last)}
 	var found *chain.Row
-	var payload contracts.RecordEventV3EffectFindingPayload
+	var payload contracts.RecordEventV4EffectFindingPayload
 	for i := range rows {
 		row := rows[i]
 		if row.CorrelationID != r.CorrelationID || row.EventType != "VERIFICATION_READ" {
@@ -84,23 +84,23 @@ func (f RecordFindings) Latest(ctx context.Context, r Request) (Finding, error) 
 }
 
 // findingOf decodes the payload of a VERIFICATION_READ row. A payload with no finding_answer is a plain read: (zero, false, nil). One that has it must be the contract's payload.
-func findingOf(r chain.Row) (contracts.RecordEventV3EffectFindingPayload, bool, error) {
+func findingOf(r chain.Row) (contracts.RecordEventV4EffectFindingPayload, bool, error) {
 	if r.Payload == nil {
-		return contracts.RecordEventV3EffectFindingPayload{}, false, nil
+		return contracts.RecordEventV4EffectFindingPayload{}, false, nil
 	}
 	var head map[string]json.RawMessage
 	if json.Unmarshal([]byte(*r.Payload), &head) != nil {
-		return contracts.RecordEventV3EffectFindingPayload{}, false, errFindings
+		return contracts.RecordEventV4EffectFindingPayload{}, false, errFindings
 	}
 	if _, ok := head["finding_answer"]; !ok {
-		return contracts.RecordEventV3EffectFindingPayload{}, false, nil
+		return contracts.RecordEventV4EffectFindingPayload{}, false, nil
 	}
-	var p contracts.RecordEventV3EffectFindingPayload
+	var p contracts.RecordEventV4EffectFindingPayload
 	if err := json.Unmarshal([]byte(*r.Payload), &p); err != nil {
-		return contracts.RecordEventV3EffectFindingPayload{}, false, errFindings
+		return contracts.RecordEventV4EffectFindingPayload{}, false, errFindings
 	}
 	if p.InFlightHorizonSeconds < 0 { // the generated type holds the members, not the schema's minimum
-		return contracts.RecordEventV3EffectFindingPayload{}, false, errFindings
+		return contracts.RecordEventV4EffectFindingPayload{}, false, errFindings
 	}
 	return p, true, nil
 }

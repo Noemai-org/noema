@@ -104,11 +104,6 @@ Changes need both founders (CODEOWNERS). A contract change follows AGENT-15: ver
 - **Generated files.** `python3 -I tools/record_chain_ref_v3.py --write` writes the v3 fixtures and the `record_event_chain_vectors_v3` family; `--check` (also run by `tools/contracts/test_record_event_v3.py`) fails on any difference. v2 is still written by `tools/record_chain_ref.py`, and its output did not change. The `payload_hash_vectors` family comes from `tools/payload_hash_independent.js` (Node), not from the generator.
 - **Tooling.** `tools/jcs_ref.py` is the Python RFC 8785 for the generators: it sorts members by UTF-16 code unit and refuses any number that is not an integer within 2^53-1.
 
-## record-event.v3, an effect finding payload (9 Dec 2026)
-
-- **What changed.** A minor change in place (AGENT-15; the file keeps its name). `schemas/record-event.v3.json` gains `$defs/EffectFindingPayload` (A1047, A888, A945; REQ-VER-008; INV-37): the payload of a `VERIFICATION_READ` event that records one `find_effect` answer, with `finding_answer` (`FOUND`, `ABSENT_AUTHORITATIVE` or `NOT_YET_KNOWN`), `capability`, `target_ref`, `as_of` and `in_flight_horizon_seconds` (a whole number of at least 0; its range is the qualification record's, checked where the finding is written). It is closed (`additionalProperties: false`).
-- **Migration note.** Additive: the payload is not in the hashed event body (only its hash is), no `RecordEvent` member changes, and no event that exists is read differently. `execution/recovery` reads the finding from the Record through it (`Findings`, RCV-05); no writer produces it yet (OUT-06 slice 2), so until one does the recovery finds no absence and every retry escalates (fail closed). Regenerated: the Go and Pydantic models (`tools/codegen/generate.py --write`); fixtures `valid/record-event.v3/EffectFindingPayload__*.json` and `invalid/record-event.v3/EffectFindingPayload__*.json`.
-
 ## Intent Object v2 (12 Nov 2026)
 
 `schemas/intent-object.v2.json` sits beside `intent-object.v1.json`, which is not edited (AGENT-15; `tools/contracts/test_intent_object_v2.py` pins its bytes). Ruling A163 of the Architect (12 Nov 2026; the question is noema#475, asked by C1). Task A163.
@@ -490,6 +485,13 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** Additive. No event type, enum value or envelope member changed, so every valid 4.0 event is a valid 4.1 event and nothing that validated stops validating. The 4.0 content is pinned by a canonical digest in `tools/contracts/test_con10_record_event_v41.py` (everything but the description and the two new definitions); `record-event.v1` to `v3` stay unchanged. Regenerated: the Go and Pydantic models.
 - **Not in this change.** The chain writer still writes v3. Moving it to v4 is composed code and happens after G1 (A983; owner V). Until then EXE-14's "Record events asserted" stays open. The other fourteen new event types still have no payload contract (A879).
 - **Tests.** `tools/contracts/test_con10_record_event_v41.py` and `fixtures/{valid,invalid}/record-event.v4/` (two valid payloads, two valid 4.1 events whose `payload_hash` is the payload's digest, 22 invalid payloads, each with its expected keyword).
+
+## record-event.v4, minor 4.2: the payload of a find_effect finding (RCV-05; A1047, A888, A945; AGENT-15)
+
+- **What changed.** A minor change in place (AGENT-15; the file keeps its name, as 4.1 did). `schemas/record-event.v4.json` gains one definition, `EffectFindingPayload` (REQ-VER-008; INV-37): the payload of a `VERIFICATION_READ` event that records one `find_effect` answer. Five required members and no other: `finding_answer` (`FOUND`, `ABSENT_AUTHORITATIVE` or `NOT_YET_KNOWN`), `capability` (`PackId`), `target_ref` (`ResourceRef`), `as_of` (`Timestamp`) and `in_flight_horizon_seconds` (an integer of at least 0; its range is the qualification record's, checked where the finding is written). The description names the minor. The envelope is unchanged.
+- **Migration note.** Additive. No event type, enum value or envelope member changed, so every valid 4.1 event is a valid 4.2 event. The 4.0 content is still pinned by `tools/contracts/test_con10_record_event_v41.py`, whose list of later definitions now names this one (the only edit to that test; no assertion was weakened), and `record-event.v1` to `v3` stay unchanged. Regenerated: the Go and Pydantic models.
+- **Not in this change.** The chain writer still writes v3 (A983: it moves after G1). No writer produces this finding yet (OUT-06 slice 2); `execution/recovery` reads it from the Record (`Findings`, RCV-05), so until a writer exists the recovery finds no absence and every retry escalates (fail closed).
+- **Tests.** `tools/contracts/test_con10_record_event_v42.py` and `fixtures/{valid,invalid}/record-event.v4/EffectFindingPayload__*.json` (two valid payloads, eight invalid, each with its expected keyword).
 
 ## Governed-write gates in the benchmark contracts (A871, A898, A912, A923, A957)
 
