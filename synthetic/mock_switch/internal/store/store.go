@@ -175,10 +175,10 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	if err != nil {
 		return State{}, false, err
 	}
-	var amount int64
-	var currency string
+	var amount *int64 // nil on a loaded transfer, as are the other pointers where the load gave nothing
+	var currency, givenRef *string
 	var received time.Time
-	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency, received_at FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency, &received); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency, received_at, switch_ref FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency, &received, &givenRef); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return State{}, false, nil
 		}
@@ -188,21 +188,27 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	var eff time.Time
 	var n int64
 	var ack bool
+	var rawCode, rawLabel *string
+	var final *bool
 	err = tx.QueryRow(ctx, `
 		WITH first_delivery AS (
-			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at, destination_ack FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
+			SELECT DISTINCT ON (event_id) event_id, status, effective_at, visible_at, destination_ack, raw_code, raw_code_label, final FROM events WHERE ref = $1 ORDER BY event_id, delivery_seq
 		), visible AS (
 			SELECT * FROM first_delivery WHERE visible_at <= $2
 		)
-		SELECT status, effective_at, (SELECT count(*) FROM visible), destination_ack FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n, &ack)
+		SELECT status, effective_at, (SELECT count(*) FROM visible), destination_ack, raw_code, raw_code_label, final FROM visible ORDER BY effective_at DESC, event_id COLLATE "C" DESC LIMIT 1`, ref, now).Scan(&status, &eff, &n, &ack, &rawCode, &rawLabel, &final)
 	if err != nil {
 		return State{}, false, err
 	}
+	facts := map[string]any{
+		"status": status, "final": or(final, finals[status]), "status_effective_at": ts(eff), "switch_ref": or(givenRef, switchRef(ref)),
+		"raw_code": or(rawCode, rawCodes[status]), "raw_code_label": or(rawLabel, "SYNTHETIC"), "destination_ack": ack, "received_at": ts(received),
+	}
+	if amount != nil && currency != nil {
+		facts["amount_minor"], facts["currency"] = *amount, *currency
+	}
 	return State{
-		Facts: map[string]any{
-			"amount_minor": amount, "currency": currency, "status": status, "final": finals[status], "status_effective_at": ts(eff),
-			"switch_ref": switchRef(ref), "raw_code": rawCodes[status], "raw_code_label": "SYNTHETIC", "destination_ack": ack, "received_at": ts(received),
-		},
+		Facts:        facts,
 		VersionToken: "v" + strconv.FormatInt(n, 10),
 		AsOf:         ts(now),
 	}, true, nil
@@ -304,4 +310,12 @@ func (s *Store) Truth(ctx context.Context) (map[string]any, error) {
 	}
 	sort.SliceStable(evs, func(i, j int) bool { return evs[i]["delivery_seq"].(int64) < evs[j]["delivery_seq"].(int64) })
 	return map[string]any{"clock": ts(now), "events": evs}, nil
+}
+
+// or is the stored value, or what the rail derives when nothing was stored.
+func or[T any](stored *T, derived T) T {
+	if stored != nil {
+		return *stored
+	}
+	return derived
 }

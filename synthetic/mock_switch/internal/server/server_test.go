@@ -80,7 +80,7 @@ func TestTheRuntimeReadsATransferAndEveryResponseIsLabelledSynthetic(t *testing.
 
 func TestTheRuntimeSeesTheEventFeedWithSequenceMetadata(t *testing.T) {
 	run, _ := servers(t)
-	code, _, out := call(t, "GET", run.URL+"/v1/events/TX-3001", readCred, "")
+	code, _, out := call(t, "GET", run.URL+"/v1/events/TX-3001?tenant_id="+tenant, readCred, "")
 	evs, _ := out["events"].([]any)
 	if code != 200 || len(evs) != 1 {
 		t.Fatalf("%d %v", code, out)
@@ -201,6 +201,22 @@ func TestAnAnswerNeverLeavesTheRequestBodyUnread(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), req)
 		if left != 0 {
 			t.Fatalf("%s: %d bytes of the request body were left unread", path, left)
+		}
+	}
+}
+
+// A1043: the event feed names its tenant; another tenant's request looks like a missing resource (REQ-SEC-004).
+func TestTheEventFeedNeedsTheTenantTheServiceServes(t *testing.T) {
+	run, _ := servers(t)
+	base := run.URL + "/v1/events/TX-3001"
+	for path, want := range map[string]int{
+		base:                            400,
+		base + "?tenant_id=nonsense":    400,
+		base + "?tenant_id=ten_other01": 404,
+		base + "?tenant_id=" + tenant:   200,
+	} {
+		if code, _, out := call(t, "GET", path, readCred, ""); code != want || (want != 200 && out["events"] != nil) {
+			t.Fatalf("%s: %d %v, want %d", path, code, out, want)
 		}
 	}
 }

@@ -51,3 +51,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - What changed: on mock_ledger a dispute hold refuses every writer (`SUBJECT_HELD`; the outside writer does not write a held record), and `POST /control/v1/clock` advances the SYNTHETIC clock (bench only). The clock route is on mock_ledger only.
 - Tests: red `689bbcec` on check PR noema#1399; green through a check branch with the mock-race workflow.
 - Next: after noema#1182 merges, merge main into noema#1198 and noema#1199, CI green, ask SR for a read.
+
+# Session 2026-12-08 · ENV-23 (main merged; A1031)
+
+- What changed: `main` merged (noema#1182 is in). On mock_ledger a dispatch that the bench's clock has carried past the declared in-flight horizon never lands (`DISPATCH_EXPIRED`). Finality needed no change; a test pins it. No clock route on mock_customer: no probe needs one.
+- Tests: red `6325b3dd` on check PR noema#1427; the finality test passes before and after.
+- Not done: the kit has no horizon or finality probe on any branch yet; the kit is the Benchmark Owner's. Live Vellum conformance not re-run.
+- Next: CI green, then SR reads.
+
+# Session 2026-12-09 · ENV-23 (horizon race)
+
+- What changed: on mock_ledger an apply holds a shared lock from its horizon check to its commit, and `Advance` takes it alone. Before, an advance in between let the dispatch land past the horizon (Codex on noema#1199; the code is in main from noema#1198).
+- Tests: `TestTheClockCannotPassTheHorizonBetweenTheExpiryCheckAndTheCommit`, red `9a1a0aed` on noema#1449.
+- Not done: no horizon probe exists in the kit yet (the Benchmark Owner's).
+- Next: SR's read.

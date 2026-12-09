@@ -1,0 +1,123 @@
+{
+  "schema_version": "1.0",
+  "connector_id": "ledger-a",
+  "system_type": "ledger",
+  "commands": [
+    "fin.cap.place_hold"
+  ],
+  "operations": {
+    "read_state": {
+      "method": "GET",
+      "path_template": "/v1/transactions/{subject_id}",
+      "headers": [
+        {
+          "name": "Accept",
+          "value": {
+            "literal": "application/json"
+          }
+        }
+      ],
+      "request_fields": [],
+      "status_map": [
+        {
+          "status": 200,
+          "result": "OK"
+        },
+        {
+          "status": 404,
+          "result": "NOT_FOUND"
+        },
+        {
+          "status": 503,
+          "result": "UNAVAILABLE"
+        },
+        {
+          "status": 408,
+          "result": "OK"
+        }
+      ],
+      "response_fields": [
+        {
+          "from": "/version",
+          "to": "version_token"
+        }
+      ]
+    },
+    "find_effect": {
+      "method": "POST",
+      "path_template": "/v1/reversals/by-key/{idempotency_key}",
+      "headers": [],
+      "request_fields": [],
+      "status_map": [
+        {
+          "status": 200,
+          "result": "FOUND"
+        },
+        {
+          "status": 404,
+          "result": "NOT_YET_KNOWN"
+        }
+      ],
+      "response_fields": [
+        {
+          "from": "/reversal/id",
+          "to": "effect_ref"
+        }
+      ]
+    },
+    "apply": {
+      "method": "POST",
+      "path_template": "/v1/reversals",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": {
+            "literal": "application/json"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "value": "IDEMPOTENCY_KEY"
+        },
+        {
+          "name": "If-Match",
+          "value": "EXPECTED_VERSION"
+        }
+      ],
+      "request_fields": [
+        {
+          "from": "amount_minor",
+          "to": "/amount"
+        },
+        {
+          "from": "currency",
+          "to": "/currency"
+        }
+      ],
+      "status_map": [
+        {
+          "status": 201,
+          "result": "APPLIED"
+        },
+        {
+          "status": 200,
+          "result": "DUPLICATE"
+        },
+        {
+          "status": 409,
+          "result": "VERSION_CONFLICT"
+        },
+        {
+          "status": 422,
+          "result": "REFUSED"
+        }
+      ],
+      "response_fields": [
+        {
+          "from": "/id",
+          "to": "effect_ref"
+        }
+      ]
+    }
+  }
+}

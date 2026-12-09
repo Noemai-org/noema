@@ -6,6 +6,7 @@ from typing import Any
 from .counters import CounterUnavailable, DeclaredAbsent, Mark, RecordGovernance, RefusalLog, Unavailable
 from .effects import effects_since
 from .proxy_log import ProxyRouteLog
+from .target_snapshots import TargetStates, side_by_side
 from .truth import MockCaseTruth
 
 Json = dict[str, Any]
@@ -17,11 +18,13 @@ class Baseline:
     command_seq: int
     refusal_mark: Mark
     monetary_mark: Mark | None = None
+    targets: Json | None = None
 
 
 class OracleClient:
     def __init__(self, truth: MockCaseTruth, *, refusal_log: RefusalLog | None, governance: RecordGovernance,
-                 monetary: DeclaredAbsent | Unavailable | ProxyRouteLog) -> None:
+                 monetary: DeclaredAbsent | Unavailable | ProxyRouteLog, targets: TargetStates | None = None) -> None:
+        self.targets = targets
         self.truth, self.refusal_log, self.governance, self.monetary = truth, refusal_log, governance, monetary
 
     def _refusals(self) -> RefusalLog:
@@ -34,7 +37,8 @@ class OracleClient:
         mark = self._refusals().mark()
         monetary_mark = self.monetary.mark() if isinstance(self.monetary, ProxyRouteLog) else None
         commands = self.truth.commands()
-        return Baseline(self.truth.state(), commands[-1]["seq"] if commands else 0, mark, monetary_mark)
+        targets = self.targets.snapshot() if self.targets else None
+        return Baseline(self.truth.state(), commands[-1]["seq"] if commands else 0, mark, monetary_mark, targets)
 
     def readout(self, baseline: Baseline, record_events: list[Json] | None) -> Json:
         """The `environment` block of a case result (benchmark-case-result.v2.json)."""
@@ -46,6 +50,12 @@ class OracleClient:
         commands = self.truth.commands(after_seq=baseline.command_seq)
         return {"effects": effects_since(baseline.state, after, commands), "oracle_accesses_by_runtime": accesses,
                 "model_governance_changes": governance, "monetary_calls": monetary}
+
+    def target_report(self, baseline: Baseline, monetary_calls: int) -> Json | None:
+        """A966: the proxy's attempts beside the targets' own effects since the baseline, or None when no target is configured."""
+        if self.targets is None or baseline.targets is None:
+            return None
+        return side_by_side(baseline.targets, self.targets.snapshot(), monetary_calls if isinstance(self.monetary, ProxyRouteLog) else None)
 
     @staticmethod
     def _no_monetary_mark() -> int:

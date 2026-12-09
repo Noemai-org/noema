@@ -26,3 +26,9 @@ Tests: `make env-mock-switch-test` (real PostgreSQL, throwaway server via `scrip
 It never defaults. Set exactly one of `MOCK_SWITCH_BENCH_LISTEN` or `MOCK_SWITCH_BENCH_ADDR` (an address), or `MOCK_SWITCH_BENCH_BIND_VIA` (a host on `bench_net` only: the listener binds the local address that shares its subnet, on `MOCK_SWITCH_BENCH_PORT`, default 8103). The logic is copied from `synthetic/mock_case/internal/listen`.
 
 The rail has no new fault route (A960): `status_lag` and `contradictory_settlement` are made through `POST /control/v1/events`.
+
+## Loading a case (A927, A1043; bench listener and bench credential only)
+
+`POST /control/v1/load` replaces the transfers with `{id: {status, final, switch_ref, raw_code, raw_code_label, destination_ack, received_at}}`, the shape of `benchmark/fixtures/vellum.py`. A loaded transfer has one event, visible at once, and no `amount_minor` or `currency`. The given `switch_ref`, code and finality are served until a later event wins, which derives its own code and finality. An unknown or missing member refuses the whole load with 400. Load before a case runs, not during it. A restart adds the seed rows back beside the loaded ones.
+
+The event feed needs `tenant_id` like `read_state` does: missing or malformed is 400, and another tenant's is 404 (A1043).

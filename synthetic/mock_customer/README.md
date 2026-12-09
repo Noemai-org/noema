@@ -48,3 +48,7 @@ It never defaults. Set exactly one of `MOCK_CUSTOMER_BENCH_LISTEN` or `MOCK_CUST
 
 - `POST /control/v1/subjects` makes a fresh subject, a copy of one seed record, and answers `subject_ref` and `version_token`.
 - `POST /control/v1/hold` with `{"ref":"<subject ref>","duration_ms":n}` (1 to 8000) keeps the next apply on that ref in flight, before it touches the database, until `POST /control/v1/release` with `{"ref":…}` or the duration ends. Meanwhile `find_effect` for its key says `NOT_YET_KNOWN`. The apply goes on even if its caller gives up. A reset releases every hold.
+
+## Loading a case (A927, A1043; bench listener and bench credential only)
+
+`POST /control/v1/load` replaces the principals with `{principal_id: {principal_id, display_name, roles, account_refs, beneficiaries}}`, the shape of `benchmark/fixtures/vellum.py`. A beneficiary may carry `owner`, as the fixture does; it must be that principal and is not served. An unknown or missing member refuses the whole load with 400. Load before a case runs, not during it. A restart adds the seed rows back beside the loaded ones.

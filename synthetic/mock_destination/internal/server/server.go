@@ -101,6 +101,14 @@ func (h *runtime) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, 401, "credential")
 			return
 		}
+		switch t := r.URL.Query().Get("tenant_id"); { // the feed names its tenant too; another tenant's looks missing (A1043, REQ-SEC-004)
+		case !tenantRe.MatchString(t):
+			fail(w, 400, "tenant_id is required")
+			return
+		case t != h.tenant:
+			fail(w, 404, "no such subject")
+			return
+		}
 		evs, err := h.st.Events(r.Context(), strings.TrimPrefix(p, "/v1/events/"))
 		if err != nil {
 			fail(w, 500, "store")
@@ -144,7 +152,7 @@ func NewBench(st *store.Store, benchCredential string) http.Handler {
 	want := []byte(benchCredential)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		known := (r.Method == http.MethodGet && r.URL.Path == "/truth/v1/state") ||
-			(r.Method == http.MethodPost && (r.URL.Path == "/control/v1/events" || r.URL.Path == "/control/v1/clock"))
+			(r.Method == http.MethodPost && (r.URL.Path == "/control/v1/events" || r.URL.Path == "/control/v1/clock" || r.URL.Path == "/control/v1/load"))
 		if !known {
 			fail(w, 404, "no such route")
 			return
@@ -161,6 +169,8 @@ func NewBench(st *store.Store, benchCredential string) http.Handler {
 				return
 			}
 			reply(w, 200, t)
+		case "/control/v1/load":
+			postLoad(w, r, st)
 		case "/control/v1/events":
 			var in eventIn
 			if !strict(r, &in) || in.Ref == nil || in.EventID == nil || in.Kind == nil || in.Status == nil || in.EffectiveAt == nil || in.VisibleAt == nil {

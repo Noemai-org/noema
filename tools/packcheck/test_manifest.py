@@ -38,6 +38,7 @@ GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json",
 LIMITS = [
     "fintech/limits/anchor_limits.json",  # A843: the REC-07 publisher defaults (A838)
     "fintech/limits/execution_limits.json",
+    "fintech/limits/governed_write_limits.json",  # PCK-08, A873: the Founder values of the governed writes
     "fintech/limits/masking_limits.json",
     "fintech/limits/session_limits.json",
     "fintech/limits/trust_limits.json",
@@ -135,7 +136,7 @@ class RealManifest(Base):
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 14)  # the three single kinds, the three action graphs, the five limits files, (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 15)  # the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:

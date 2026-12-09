@@ -114,12 +114,13 @@ class ScriptedModel:
         return {"answers": answers}
 
 
-def harness_for(model: ScriptedModel, *, routes: dict[str, Any] | None = None, extra: Any = None) -> tuple[Harness, InMemoryTelemetry]:
+def harness_for(model: ScriptedModel, *, routes: dict[str, Any] | None = None, extra: Any = None, timeout_ms: int | None = None) -> tuple[Harness, InMemoryTelemetry]:
     telemetry = InMemoryTelemetry()
+    limit: dict[str, Any] = {} if timeout_ms is None else {"timeout_ms": timeout_ms}
     if routes is None:
-        config = make_config(providers=("alpha",))
+        config = make_config(providers=("alpha",), **limit)
     else:
-        config = load_harness_config(raw_config(providers=("alpha",), routes=routes))
+        config = load_harness_config(raw_config(providers=("alpha",), routes=routes, **limit))
     providers: dict[str, Any] = {"alpha": model}
     if extra:
         providers.update(extra)

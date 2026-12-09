@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1Hash, CommonV1SchemaVersion, CommonV1Sig, CommonV1Timestamp
+from .common_v1 import CommonV1Hash, CommonV1PrincipalId, CommonV1SchemaVersion, CommonV1Sig, CommonV1Timestamp
 
 class ConnectorQualificationRecordV1AbsenceConditions(ContractModel):
     """The absence conditions the command was qualified under (INV-37). Source: connector-qualification-record.v1.json#/properties/absence_conditions"""
@@ -18,6 +18,13 @@ class ConnectorQualificationRecordV1AbsenceConditions(ContractModel):
     dedup_window_seconds: Annotated[int, Field(ge=0, le=31536000)]
     read_your_writes: bool
     lag_bound_seconds: Annotated[int, Field(ge=0, le=31536000)] | None
+
+
+class ConnectorQualificationRecordV1AttestationsItemStandsFor(StrEnum):
+    """The missing guarantee this attestation stands in for. Source: connector-qualification-record.v1.json#/properties/attestations/items/properties/stands_for"""
+
+    NO_PER_ORIGINAL_RULE = 'NO_PER_ORIGINAL_RULE'
+    UNFENCED_OTHER_WRITERS = 'UNFENCED_OTHER_WRITERS'
 
 
 class ConnectorQualificationRecordV1MissingGuaranteesItem(StrEnum):
@@ -32,6 +39,7 @@ class ConnectorQualificationRecordV1MissingGuaranteesItem(StrEnum):
     FINALITY_UNKNOWN = 'FINALITY_UNKNOWN'
     NO_INDEPENDENT_VERIFICATION = 'NO_INDEPENDENT_VERIFICATION'
     NO_AUTHORITATIVE_ABSENCE = 'NO_AUTHORITATIVE_ABSENCE'
+    NO_PAYLOAD_BINDING = 'NO_PAYLOAD_BINDING'
 
 
 class ConnectorQualificationRecordV1Tier(StrEnum):
@@ -40,6 +48,16 @@ class ConnectorQualificationRecordV1Tier(StrEnum):
     A = 'A'
     B = 'B'
     C = 'C'
+
+
+class ConnectorQualificationRecordV1AttestationsItem(ContractModel):
+    """ConnectorQualificationRecordV1AttestationsItem Source: connector-qualification-record.v1.json#/properties/attestations/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    stands_for: ConnectorQualificationRecordV1AttestationsItemStandsFor
+    attested_by: CommonV1PrincipalId
+    attested_at: CommonV1Timestamp
+    expires_at: CommonV1Timestamp
 
 
 class ConnectorQualificationRecordV1(ContractModel):
@@ -53,10 +71,13 @@ class ConnectorQualificationRecordV1(ContractModel):
     qualified_at: CommonV1Timestamp
     valid_until: CommonV1Timestamp
     absence_conditions: ConnectorQualificationRecordV1AbsenceConditions
-    missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=9)]
+    missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=10)]
+    attestations: Annotated[list[ConnectorQualificationRecordV1AttestationsItem], Field(min_length=1, max_length=2)] | None = Field(default=None)
     kit_run_sha256: CommonV1Hash
     sig: CommonV1Sig
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['attestations'])
 
 
 ConnectorQualificationRecordV1AbsenceConditions.model_rebuild()
+ConnectorQualificationRecordV1AttestationsItem.model_rebuild()
 ConnectorQualificationRecordV1.model_rebuild()

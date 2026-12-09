@@ -1,26 +1,60 @@
-# edge
+# services/core/edge
 
-**What it does.** Terminates client traffic. Built so far (EDG-01): session verification, the identity-in-body guard and the role gate (`edge/session`), and their composition for the public API, `edge.Protected`. Rate limits, request IDs beyond the correlation ID and server-sent events arrive with their tasks.
+Date: 2026-12-06 · Status: session verification, the body guard and the role gate are built and in use; rate limits are not built
 
-**REQs.** REQ-API-004, REQ-API-002, REQ-SEC-001, REQ-INP-002, REQ-SEC-008. SoT: INV-12, AGENT-10, AGENT-16, ruling A1.
+## What this is for
 
-**How a request is served** (`edge.Protected`, mounted by the composition root under `/v1/` when the session configuration is present):
+The edge is where client traffic meets the core. Every public request passes through one chain: check the signed session token, check that the caller's role may use the route, refuse any body that tries to name an identity, then call the route's handler with the verified principal in its context. Identity comes from the session and nothing else. `cmd/core` mounts it under `/v1/`; the input gateway, events, reconstruction, investigation, confirmation and messages routes sit behind it.
 
-1. Session check: no credential is 401 `UNAUTHENTICATED`; any bad token is 401 `SESSION_INVALID`, one message for all of them.
-2. Role gate of the route: a role the route does not list is 404 `NOT_FOUND_OR_NOT_AUTHORIZED`.
-3. Body guard: a body that names an identity at any depth, is not one JSON document, is not `application/json` or exceeds the limit is 400 `INPUT_INVALID`.
-4. The route's handler, with the principal in its context.
+## Tasks and requirements
 
-A path or method no route registers is denied by default: 401 without a session, 404 with one. A configuration that cannot be applied safely (no verifier, a body limit that is not 1 or more and below MaxInt64, a route with no handler or no valid role, a duplicate or a pattern outside `/v1/`) returns an error and no handler. **The public edge serves only the public areas** (SEC-04, OD-P-79, ruling A54, matrix rows 1 to 7 and 13, rule 7): the first segment of a pattern must be `conversations`, `confirmations`, `investigations`, `reconstructions`, `ops`, `record` or `outcomes` (PERD 39.2 and the matrix rows 8 to 12, PERD 39.4), as written, and no segment may contain `key` or `rotat`; anything else is refused at construction, whatever roles it names. So the admin routes (their own listener), the routes of any other listener and key rotation (no route in the POC, D3a) cannot be mounted here by mistake. A new public area is the Architect's decision and a matrix row first. The D14 spelling `{v}:publish` cannot be mounted on Go's `ServeMux` at all (a wildcard must be a whole segment); the admin listener's spelling is the Engineering Lead's and the Architect's to decide (noema#505). Each task passes its routes, with their role lists, to `Load` or `Protected` from the composition root (none yet).
+- EDG-01 – Core edge: synthetic IdP session checks, per-session rate limits, role enforcement per route – In progress, blocked=true (tasks.csv)
+- EDG-02 – The server-sent events route – In progress, blocked=true (see [events](events/README.md))
+- EDG-03 – The edge response cap on `POST /v1/conversations` – Done
+- SEC-04 – Control plane separated from data plane – Done (the public edge refuses admin and key routes at construction)
+- PERD REQs: REQ-API-004, REQ-API-002, REQ-SEC-001, REQ-INP-002, REQ-SEC-008. SoT: INV-12, AGENT-10, AGENT-16. Ruling A1, A54, OD-P-79.
 
-**Constructor** (the composition root, `cmd/core/compose.go`, is EL's and is not edited here): `edge.Load(getenv func(string) string, readFile func(string) ([]byte, error), clk clock.Clock, ids session.IDs, routes []edge.Route) (http.Handler, error)`. It returns `nil, nil` when none of the settings is given, an error when some are or any is wrong, and otherwise the protected handler to mount at `/v1/`. `edge.Protected(edge.Options)` is the same chain built from a verifier the caller made.
+## What is done
 
-**Configuration of the core** (all six or none; no defaults, AGENT-16): `NOEMA_SESSION_PUBLIC_KEY_FILE`, `NOEMA_SESSION_KID`, `NOEMA_SESSION_AUDIENCE`, `NOEMA_SESSION_TENANTS` (comma separated, no spaces around the commas: a tenant with surrounding whitespace is refused), `NOEMA_SESSION_LIMITS_FILE` (a `session-limits.v1` document: the clock skew), `NOEMA_MAX_BODY_BYTES`. With none, `Load` gives no handler and the core serves health only; with some, the root must refuse to start. `make bench-tokens` writes a SYNTHETIC set for a benchmark run, and, given `BENCH_PRINCIPALS` and `BENCH_TOKEN_TTL`, one token file per principal (see `deploy/compose/bench_tokens.sh`).
+1. `edge.Protected` / `edge.Load` build the chain. Step 1 session check: no credential is 401 `UNAUTHENTICATED`, any bad token is 401 `SESSION_INVALID` (one message for all). Step 2 role gate: a role the route does not list is 404 `NOT_FOUND_OR_NOT_AUTHORIZED`. Step 3 body guard: a body that names an identity at any depth, is not one JSON document, is not `application/json` or exceeds the limit is 400 `INPUT_INVALID`. Step 4 the handler.
+2. A path or method that no route registers is denied by default (401 without a session, 404 with one). A configuration that cannot be applied safely returns an error and no handler.
+3. The public edge serves only these first path segments: `conversations`, `confirmations`, `investigations`, `reconstructions`, `ops`, `record`, `outcomes`; no segment may contain `key` or `rotat`.
+4. `Load` reads six settings, all or none (no defaults): `NOEMA_SESSION_PUBLIC_KEY_FILE`, `NOEMA_SESSION_KID`, `NOEMA_SESSION_AUDIENCE`, `NOEMA_SESSION_TENANTS`, `NOEMA_SESSION_LIMITS_FILE`, `NOEMA_MAX_BODY_BYTES`. With none it returns no handler and the core serves health only.
+5. The edge mints one correlation ID per request; a caller's `Noema-Correlation-Id` is never adopted or echoed (REQ-SEC-003).
+6. Tests: `edge_test.go`, `load_test.go`, `authz_matrix_test.go`, `refuse_test.go`. Synthetic tokens come from [edgetest](edgetest/README.md).
+7. The per-tenant Record reader pools (`NOEMA_RECORD_READ_DSN_DIR`, `cmd/core/recordpools.go`) are how the reconstruction route gets its connection; the old README describes the directory rules (regular files named by tenant ID, no shared login, no DSN in errors).
 
-**Not done here.** `session.CheckTenant` (the token's tenant must equal the tenant of the database login, ruling A1 items 5 and 7) is called where a handler reaches the database, because the login tenant comes from the database mapping. The reconstruction route (mounted in `cmd/core`, unreachable until a per-tenant Record reader is configured) does not call it: it asks the reader for the pool of the token's tenant, and each pool is that tenant's own `record_read` login. A route that gets its connection another way carries the `CheckTenant` call and its test.
+## What is not done
 
-**Tests.** `go test ./edge/...` from `services/core/`; `make bench-tokens-test` for the token script. `edgetest` makes SYNTHETIC tokens for tests and is imported by no production package.
+- Per-session rate limits (named in the EDG-01 task) and request IDs beyond the correlation ID: no rate-limit code was found in this folder. `doc.go` says rate limits "arrive with their tasks".
+- The old README said the SSE and investigation routes were not mounted; `cmd/core/compose.go` now mounts events and other routes.
+- `session.CheckTenant` is called where a handler reaches the database; a route that gets a connection another way must carry the call and its test.
+- The admin listener's route spelling (`{v}:publish` cannot be mounted on Go's `ServeMux`) is open for the Engineering Lead and the Architect (noema#505).
 
-**Correlation ID (noema#458).** The edge mints one correlation ID per request; the session check puts it in the request context (`session.CorrelationFromContext`) and every later layer, the answer and the Record's chain use that one. A caller's `Noema-Correlation-Id` is never adopted or echoed, because a value such as `corr_0123456789` has the shape of an account number (REQ-SEC-003, AGENT-13).
+## Blockers and constraints
 
-**The Record reader's pools** (EDG-01 slice 3c, part 3; `cmd/core/recordpools.go`; OD-P-82, ruling A170 and its default): `NOEMA_RECORD_READ_DSN_DIR` names a directory with one file per tenant, named by the tenant ID (`ten_...`), each holding that tenant's `record_read` DSN. Unset means no Record reader (the reconstruction route stays unmounted). Set, it must hold only regular files (no symlink, no directory) named by a tenant ID, each DSN must parse, and no login (user, host, port, database) may appear in two files, or the process does not start; the error names the setting or the tenant, never a DSN. `For(tenant)` returns that tenant's own pool or an error, never another tenant's. A tenant the core serves (`NOEMA_SESSION_TENANTS`) that has no file is a deployment defect (A434): `/readyz` names `record logins` and a reconstruction request of that tenant's audit session is 503 `DEPENDENCY_UNAVAILABLE`; the process still starts. **Trust boundary:** the files are an operator step. The code checks the shape of the directory and that no login is shared; it does not check that a login is the tenant's own `record_read` login or that it is not wider (a superuser, `record_verify`): the database's binding of a login to a tenant (DEBT-04) is the defence, and the operator who mounts the files answers for what each holds. Pools connect lazily; pool size and timeouts travel in the DSN's own parameters. The SSE and the investigation routes are not mounted: their feed and handler do not exist yet.
+- Not in CODEOWNERS as protected, but INV-12 and the session rules (ruling A1) bind it. May not decide, execute, verify, or import internals of trust, execution or outcome (`doc.go`). A new public area needs an Architect decision and a matrix row first.
+
+## What it needs
+
+The session public key, tenants list and limits document; `make bench-tokens` for a synthetic set (`deploy/compose/bench_tokens.sh`).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `edge/session` | token verifier, role gate, body guard | [session](session/README.md) |
+| `edge/events` | the SSE route | [events](events/README.md) |
+| `edge/edgetest` | test tokens | [edgetest](edgetest/README.md) |
+| `cmd/core` | composition root | [../cmd/core](../cmd/core/) |
+| `inputgateway`, `record/reconstruct` | routes behind the edge | [../inputgateway](../inputgateway/README.md), [../record/reconstruct](../record/reconstruct/README.md) |
+| Contracts | `session-limits.v1`, error envelope | [../../../contracts](../../../contracts/) |
+| CI | core workflow | [core.yml](../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./edge/...`; `make bench-tokens-test` for the token script (named in the old README; not re-checked).
+
+## Sources and gaps
+
+Read: old README, `doc.go`, `load.go`, `cmd/core/compose.go` route grep, tasks.csv, status file names. Not recorded: the current EDG-01 slice state.
