@@ -87,6 +87,7 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 - Tests added (REQ-ENV-013, REQ-ENV-009, INV-22, INV-37): `internal/server/clock_test.go`.
 - Hand mutants: 10; 9 killed. Survivor: removing the commit gate's read lock changes no observable answer (the advance also waits for the dispatch); only the race detector would see it.
 - Found (V): mock_ledger keeps a held dispatch NOT_YET_KNOWN after the horizon, so the kit's horizon probe (noema#1433) would read it as unmeasured. V's A1043 horizon fix was not pushed when this was written.
+- Found, not fixed (older than this session): `synthetic/test_record_conformance.py` fails 1 of 4 here: the contract in the tree requires `subject_ref` on apply (A886), and mock_record does not take it. A contract-valid apply is refused until it does.
 - Debt entries: none.
 
 ## Pre-work for the next agent
