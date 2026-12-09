@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 
+	"github.com/Noemai-org/noema/services/core/execution/binding"
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -89,6 +92,9 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 		if s.Plans, err = writePathPlans(in, pack); err != nil {
 			return nil, err
 		}
+	}
+	if s.Dispatcher, err = writePathDispatcher(s.Dispatcher, pack); err != nil {
+		return nil, err
 	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
@@ -184,4 +190,32 @@ func surfaceSeamsWith(s SurfaceSeams, w *writePath) SurfaceSeams {
 func closeBoth(first, second func()) func() {
 	var once sync.Once
 	return func() { once.Do(func() { first(); second() }) }
+}
+
+// writePathDispatcher gates the dispatcher by the binding table of the verified pack's descriptors at v3 (A1047, REQ-EXE-011): a capability whose descriptor has no adapter binding is not
+// dispatched, whatever the dispatcher below can do. A pack with no descriptors at v3 (a pack.v1), no pack and no dispatcher leave the dispatcher as it is (the dispatcher gap stays named).
+func writePathDispatcher(next controller.Dispatcher, pack *trustpack.Pack) (controller.Dispatcher, error) {
+	if absent(next) || pack == nil {
+		return next, nil
+	}
+	ds, ok := pack.DescriptorsV3()
+	if !ok {
+		return next, nil
+	}
+	var bound []binding.Descriptor
+	for i := range ds {
+		if ds[i].AdapterBinding == nil {
+			continue
+		}
+		d, err := binding.FromDescriptor(&ds[i])
+		if err != nil {
+			return nil, fmt.Errorf("cmd/core: the binding of a capability descriptor: %w", err)
+		}
+		bound = append(bound, d)
+	}
+	table, err := binding.New(bound)
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the binding table: %w", err)
+	}
+	return bridge.BoundDispatcher{Table: table, Next: next}, nil
 }
