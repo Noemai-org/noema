@@ -80,6 +80,15 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 		return nil, err
 	}
 	s.StepParams = policy
+	if s.Plans == nil {
+		plans, err := composePlanSource(in)
+		if err != nil {
+			return nil, err
+		}
+		if plans != nil {
+			s.Plans = plans
+		}
+	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
 		return nil, err
