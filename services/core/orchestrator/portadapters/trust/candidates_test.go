@@ -97,7 +97,7 @@ func (w *cdWorld) Read(ctx context.Context, req contracts.CandidatesRequestV1) (
 	}
 	from, _ := time.Parse(time.RFC3339, string(req.Filters.TimeWindow.From))
 	to, _ := time.Parse(time.RFC3339, string(req.Filters.TimeWindow.To))
-	out := contracts.CandidatesResponseV2{SchemaVersion: "1.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: []contracts.CandidatesResponseV2Candidate{}}
+	out := contracts.CandidatesResponseV2{SchemaVersion: "2.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: []contracts.CandidatesResponseV2Candidate{}}
 	var hit []contracts.CandidatesResponseV2Candidate
 	for _, r := range w.rows {
 		if r.tenant != string(req.TenantId) || r.principal != string(req.PrincipalRef) {
@@ -664,7 +664,8 @@ func TestAnAnswerOutsideTheContractIsRefusedWhole(t *testing.T) {
 		"an instant that is not UTC":        func(o *contracts.CandidatesResponseV2) { o.Candidates[0].OccurredAt = "2026-11-18T09:30:00+01:00" },
 		"a currency the contract has not":   func(o *contracts.CandidatesResponseV2) { o.Candidates[0].Currency = "USD" },
 		"an answer with no version":         func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "" },
-		"an answer of another major (2.0)":  func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "2.0" },
+		"an answer of another major (3.0)":  func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "3.0" },
+		"an answer of the v1 contract":      func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "1.0" },
 		"an answer of an earlier major":     func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "0.9" },
 		"an amount past the contract":       func(o *contracts.CandidatesResponseV2) { o.Candidates[0].AmountMinor = 9007199254740992 },
 		"a resource ref of another kind":    func(o *contracts.CandidatesResponseV2) { o.Candidates[0].ResourceRef = "other.kind:TX1" },
@@ -700,13 +701,13 @@ func TestAnEmptyAnswerIsAnAnswerWithThePacksDataAndNoCandidates(t *testing.T) {
 	}
 }
 
-// Codex's review of noema#741 (P2, schema versions): the adapter implements candidates-response major version 1 only. A later minor of 1 is additive by the contract's own rule
+// Codex's review of noema#741 (P2, schema versions): the adapter implements candidates-response major version 2 only. A later minor of 2 is additive by the contract's own rule
 // (common.v1.json SchemaVersion, "major.minor") and is accepted; another major is refused whole, because its shape is not the one checked here (REQ-CTX-006, INV-16).
 func TestALaterMinorOfVersionOneIsAcceptedAndAnotherMajorIsNot(t *testing.T) {
 	r := newCdRig(t)
-	r.world.answer = func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "1.3" }
+	r.world.answer = func(o *contracts.CandidatesResponseV2) { o.SchemaVersion = "2.3" }
 	if _, err := r.adapter().ScopedCandidates(cdCtx(t), cdTenant, cdAlice, cdAdmitted(cdAlice)); err != nil {
-		t.Fatalf("version 1.3: %v, want it accepted", err)
+		t.Fatalf("version 2.3: %v, want it accepted", err)
 	}
 }
 
