@@ -17,7 +17,6 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
-	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
@@ -101,7 +100,7 @@ func TestTheExplainerIsBuiltWhenEveryInputIsGiven(t *testing.T) {
 	}
 	// A tenant with no login gets no answer and borrows no other tenant's login (INV-11).
 	_, err = ex.Explain(context.Background(), explanation.Subject{TenantID: "ten_zz", PrincipalID: "usr_synthetic"}, "dec_synthetic01")
-	if !errors.Is(err, rowreader.ErrNoLogin) {
+	if !errors.Is(err, errNoExplainerLogin) {
 		t.Fatalf("another tenant: %v", err)
 	}
 }

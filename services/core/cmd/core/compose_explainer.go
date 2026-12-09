@@ -64,15 +64,19 @@ type explainerIn struct {
 	Seams explainerSeams
 }
 
-// tenantExplanationRecorder gives each tenant's events to that tenant's own recorder; a tenant with no login has none and the append is an error (INV-11).
-type tenantExplanationRecorder map[string]*explrecorder.Recorder
+// errNoExplainerLogin is the answer for a tenant that has no explainer login: it borrows no other tenant's.
+var errNoExplainerLogin = errors.New("cmd/core: no explainer login for this tenant")
 
-func (t tenantExplanationRecorder) AppendExplanation(ctx context.Context, s explanation.Subject, e explanation.Event) error {
-	rec, ok := t[s.TenantID]
+// tenantExplainer routes a call to that tenant's own Explainer, which holds that tenant's recorder (INV-11). The composition reaches a recorder only through an Explainer: nothing here
+// calls AppendExplanation, because only the Explainer may, after the validator has passed the text (TestOnlyTheExplainerCallsAppendExplanation).
+type tenantExplainer map[string]*explanation.Explainer
+
+func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
+	ex, ok := t[s.TenantID]
 	if !ok {
-		return errors.New("cmd/core: no explainer login for this tenant")
+		return explanation.Explanation{}, errNoExplainerLogin
 	}
-	return rec.AppendExplanation(ctx, s, e)
+	return ex.Explain(ctx, s, decisionID)
 }
 
 func gapOf(name string) string { return "explainer: " + name + " missing" }
@@ -158,10 +162,6 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return nil, nil, nil, err
 	}
 	app := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{explainerIdentity: ring}}
-	recorders := tenantExplanationRecorder{}
-	for tenant, pool := range pools {
-		recorders[tenant] = &explrecorder.Recorder{Pool: pool, Appender: app, Timeout: timeout}
-	}
 	fcfg := factsource.Config{Exponents: exponents, Zone: zone, OwnerQueues: map[string]string{}}
 	fail := func(err error) (explainerport.Explainer, []string, func(), error) {
 		closer()
@@ -180,11 +180,16 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}
-	ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Recorder: recorders, Timeout: timeout})
-	if err != nil {
-		return fail(errors.New("cmd/core: the explainer is not fully configured"))
+	explainers := tenantExplainer{}
+	for tenant, pool := range pools {
+		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout,
+			Recorder: &explrecorder.Recorder{Pool: pool, Appender: app, Timeout: timeout}})
+		if err != nil {
+			return fail(errors.New("cmd/core: the explainer is not fully configured"))
+		}
+		explainers[tenant] = ex
 	}
-	return ex, nil, closer, nil
+	return explainers, nil, closer, nil
 }
 
 // adviceOfPack is the advice by classification that the verified pack lists (REQ-RES-003). A pack with none gives no explainer: the advice is never dropped silently.
