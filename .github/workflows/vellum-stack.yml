@@ -1,0 +1,98 @@
+# ENV-22 (A861): builds the pinned Apache Fineract, starts the `vellum` profile, seeds it (SYNTHETIC), runs the endpoint probe and uploads the recorded endpoints.json.
+# On a pull request that touches deploy/vellum/** (the Architect's order, so the stack runs before it merges) and by dispatch. No secret, no provider, no write token; the stack is local to the runner and holds synthetic data and throwaway passwords. A probe finding that is a gap is recorded, not failed: the order wants it reported.
+name: vellum-stack
+on:
+  pull_request:
+    paths:
+      - deploy/vellum/**
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Offline tests (pin, probe, seed)
+        run: |
+          set -eu
+          for t in test_pin test_probe test_probe_keys test_qualify test_seed; do python3 -I deploy/vellum/fineract/$t.py; done
+      - name: Build and start the vellum profile
+        run: |
+          set -eu
+          sh deploy/vellum/tls.sh
+          docker compose -f deploy/vellum/compose.yml --profile vellum up -d --build
+      - name: Wait for Fineract
+        run: |
+          set -eu
+          for i in $(seq 1 90); do
+            if curl -ksf -H 'Fineract-Platform-TenantId: vellum_bank' https://127.0.0.1:8443/fineract-provider/actuator/health >/dev/null; then echo up; exit 0; fi
+            sleep 5
+          done
+          docker compose -f deploy/vellum/compose.yml --profile vellum logs --tail 80 vellum-fineract
+          exit 1
+      - name: Seed, probe, record
+        env:
+          FINERACT_SEED_PASSWORD: password
+          FINERACT_PROBE_PASSWORD: password
+        run: |
+          set -eu
+          base=https://127.0.0.1:8443/fineract-provider/api
+          mkdir -p out
+          python3 -I deploy/vellum/fineract/seed.py --base "$base" --ids-out out/ids.json --insecure-local-tls
+          sid=$(python3 -I -c 'import json;print(json.load(open("out/ids.json"))["ids"]["account1"])')
+          cid=$(python3 -I -c 'import json;print(json.load(open("out/ids.json"))["ids"]["client1"])')
+          other=$(python3 -I -c 'import json;print(json.load(open("out/ids.json"))["ids"]["account2"])')
+          # The adapter's two role passwords are made here and stay outside out/, so they are never uploaded.
+          roles="$RUNNER_TEMP/vellum-roles"
+          python3 -I deploy/vellum/fineract/roles.py --base "$base" --secrets-dir "$roles" --insecure-local-tls
+          python3 -I deploy/vellum/fineract/probe.py --base "$base" --savings-id "$sid" --client-id "$cid" --insecure-local-tls --out out/endpoints.json
+          cat out/endpoints.json >> "$GITHUB_STEP_SUMMARY"
+          cat out/endpoints.json
+          python3 -I deploy/vellum/fineract/probe_keys.py --base "$base" --savings-id "$sid" --other-savings-id "$other" --client-id "$cid" --secrets-dir "$roles" --insecure-local-tls --out out/keys.json
+          cat out/keys.json >> "$GITHUB_STEP_SUMMARY"
+          cat out/keys.json
+      # BEN-38: the connector (noema#1209) and the kit (noema#1207) are not merged, so each is checked out at a pinned commit, read only. Move the pins to main when both merge.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 27da6e0909d40244b2976e625afa70bcb3f11b1f
+          path: ext/adapter
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: 53fc8d81e9af182da04a9a4f28dda5614a5b5b5a
+          path: ext/kit
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: ext/adapter/services/core/go.mod
+          cache: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Qualify the Fineract connector (BEN-38)
+        env:
+          FINERACT_PROBE_PASSWORD: password
+        run: |
+          set -eu
+          (cd ext/adapter/services/core && go test -c -tags qualshim -o "$RUNNER_TEMP/qualshim" ./adapters/fineract)
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r ext/kit/benchmark/requirements.lock
+          "$RUNNER_TEMP/venv/bin/python" -I deploy/vellum/fineract/qualify.py --base https://127.0.0.1:8443/fineract-provider/api --ids out/ids.json --shim "$RUNNER_TEMP/qualshim"             --kit-root ext/kit --secrets-dir "$RUNNER_TEMP/vellum-roles" --ca deploy/vellum/secrets/tls/ca.crt --endpoints out/endpoints.json --out-dir out
+          cat out/qualification-*.json out/cross-account-*.json out/undo-of-a-hold.json out/second-undo.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: vellum-endpoints
+          path: out
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Stop
+        if: always()
+        run: docker compose -f deploy/vellum/compose.yml --profile vellum down -v

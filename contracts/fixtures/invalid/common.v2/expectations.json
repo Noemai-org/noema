@@ -1,0 +1,6 @@
+{
+  "DelegationId__rejects_one_character.json": "pattern",
+  "DelegationId__rejects_upper_case_prefix.json": "pattern",
+  "SlotKey__rejects_space.json": "pattern",
+  "SlotKey__rejects_over_200.json": "pattern"
+}

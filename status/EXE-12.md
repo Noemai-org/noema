@@ -59,3 +59,18 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Exact next step (EL, noema#1157): merge this branch into yours (no rebase), then the spend-side refusal, void, cancel and fence, and the route.
 - Do not touch: the tenant switch (0017, 0042).
 
+
+# Session 2026-12-08 14:10 WAT · EXE-12 (C2 as co-author under A1021; EL owns)
+
+## Session summary
+- What changed (PR noema#1157): red `b3f956a7` (a repeated engage appends no new Record row; a failing Record does not stop a repeat); the green makes `Engage` commit without appending when `kill_switch_scope_apply_t` returns that the scope was already engaged. `SCOPED_BRAKE.md` now says what the code does about locks (a spend takes the tenant's advisory lock, an engage takes none, ordering rests on the Record chain append and the serializable spend's retry) and tells operators that a well-formed name that matches nothing still answers 200. Main is merged (a merge, no rebase; the only conflict was the migrations README).
+- Why: SR's P2 on this PR and A866 ("an idempotent repeat is a 200 with no new Record row"); A835 (the document says what the code does).
+- Risks, and how they are contained: P0 path (execution). A repeat changes no state, so it needs no Record row and no ordering; a first engage still appends in the same transaction as the row (EC-E16, `TestAScopeDoesNotEngageWhenTheRecordCannotTakeTheEvent`). The earlier test that asserted a second row with previous true is replaced, as SR's finding rules; no other assertion was touched.
+- Tests added (REQ-EXE-008, A866, EC-E16): `TestEngagingAnEngagedScopeIsAllowedAndWritesNoNewRecordRow`, `TestARepeatEngageNeedsNoRecordAppend`.
+- Regression cases added: `execution/controlplane/engage_test.go`. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: EL owns the PR; the route's repeated-engage answer is a 200 with no new row, so the opslistener test of a repeat (if any) should assert the same.
+- Open questions (owner): none.
+- Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
+- Do not touch: migration 0055.
