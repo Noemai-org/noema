@@ -40,6 +40,16 @@
       "sha256": "5c53952e59d1214e5378adb8e0ffa77f168e0733264425f230163b78cc1e0b2d"
     },
     {
+      "kind": "explanation_templates",
+      "path": "fintech/templates/en-NG.forbidden.json",
+      "sha256": "0daa0142cc2005d09e4bf4eadaa6278dc36cfbab5a283a9ce848db1fb275b65f"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "fintech/templates/en-NG.json",
+      "sha256": "f498d7061b81d2d19be11d9cd464482fe612975aee414c2d6adeb536dfac54a8"
+    },
+    {
       "kind": "limits",
       "path": "fintech/limits/anchor_limits.json",
       "sha256": "750935fcb2a6d4650e0ba1ac9e27b454f8103bfb39049e629e64996fc3745226"
