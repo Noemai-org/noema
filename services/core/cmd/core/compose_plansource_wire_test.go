@@ -152,8 +152,9 @@ func (c *countingDispatcher) Dispatch(context.Context, controller.DispatchReques
 // makes no call. With a v1 pack (no descriptors at v3) the given dispatcher is used as it is.
 func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T) {
 	next := &countingDispatcher{}
+	st := sideStub{}
 	in := wpEnv(wpIn(t, "ten_aa"))
-	in.Seams.Dispatcher = next
+	in.Seams = writePathSeams{Dispatcher: next, Revalidator: st, Intents: st, Plans: st, Verifier: st}
 	p2 := psV2Pack(t)
 	in.Pack = func(Env) (*trustpack.Pack, error) { return p2, nil }
 	w, err := buildWritePath(context.Background(), in)
@@ -168,7 +169,7 @@ func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T
 		t.Errorf("a capability with no binding: %+v, %d calls; want a defect and no call", got, next.calls)
 	}
 	v1 := wpEnv(wpIn(t, "ten_aa"))
-	v1.Seams.Dispatcher = next
+	v1.Seams = writePathSeams{Dispatcher: next, Revalidator: st, Intents: st, Plans: st, Verifier: st}
 	w, err = buildWritePath(context.Background(), v1)
 	if err != nil || w.side.Controllers["ten_aa"].Out != controller.Dispatcher(next) {
 		t.Errorf("a v1 pack: dispatcher %v, err %v; want the one given", w.side.Controllers["ten_aa"].Out, err)
