@@ -100,9 +100,9 @@
     "attestations": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 3,
+      "maxItems": 2,
       "uniqueItems": true,
-      "description": "Minor version 1.1 (A1020, A1031). Properties a named person vouches for instead of the kit measuring them; none of them is ever recorded as measured. A record with this member is never tier A. An attestation never covers authoritative absence, atomic apply, dedup (the payload binding included) or a status guarantee. `valid_until` may not be later than the earliest `expires_at`, and a record with an expired attestation is stale (tier C); JSON Schema cannot compare two members, so the registry-load check enforces both.",
+      "description": "Minor version 1.1 (A1020, A1031). Properties a named person vouches for instead of the kit measuring them; none of them is ever recorded as measured. A record with this member is never tier A. An attestation never covers authoritative absence, atomic apply, dedup (the payload binding included) a status guarantee or finality (A1041). An expired attestation drops the command to tier C, checked when the command is evaluated (A1041); JSON Schema cannot compare a member with the clock, so the evaluator does.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -110,8 +110,7 @@
           "stands_for": {
             "enum": [
               "NO_PER_ORIGINAL_RULE",
-              "UNFENCED_OTHER_WRITERS",
-              "FINALITY_UNKNOWN"
+              "UNFENCED_OTHER_WRITERS"
             ],
             "description": "The missing guarantee this attestation stands in for."
           },

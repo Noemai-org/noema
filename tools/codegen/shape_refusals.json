@@ -147,6 +147,7 @@
  "connector-qualification-record/attestation_of_a_dedup_window.json": "enum",
  "connector-qualification-record/attestation_of_atomic_apply.json": "enum",
  "connector-qualification-record/attestation_of_authoritative_absence.json": "enum",
+ "connector-qualification-record/attestation_of_finality.json": "enum",
  "connector-qualification-record/attestation_of_the_status_read.json": "enum",
  "connector-qualification-record/attestation_without_a_person.json": "required",
  "connector-qualification-record/attestation_without_a_time.json": "required",

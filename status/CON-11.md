@@ -25,5 +25,5 @@
 
 ## 2026-12-08 · IL · attestations on the connector qualification record (A1020, A1031)
 - Optional `attestations`, minor version 1.1: stands_for, attested_by, attested_at, expires_at. A record with one is tier B or C.
-- To confirm (EL, Architect): `FINALITY_UNKNOWN` is attestable; an expired attestation makes the record stale.
-- Not done: the registry-load check that compares `valid_until` with `expires_at`; the kit accepts no attestation (BO).
+- Decided (A1041): `FINALITY_UNKNOWN` is not attestable; an expired attestation drops the command to tier C, checked when the command is evaluated. Merges after G1.
+- Not done: that check in the evaluator; the kit accepts no attestation (BO).

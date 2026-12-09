@@ -66,7 +66,6 @@ type ConnectorQualificationRecordV1AttestationsItemStandsFor string
 const (
 	ConnectorQualificationRecordV1AttestationsItemStandsForNOPERORIGINALRULE    ConnectorQualificationRecordV1AttestationsItemStandsFor = "NO_PER_ORIGINAL_RULE"
 	ConnectorQualificationRecordV1AttestationsItemStandsForUNFENCEDOTHERWRITERS ConnectorQualificationRecordV1AttestationsItemStandsFor = "UNFENCED_OTHER_WRITERS"
-	ConnectorQualificationRecordV1AttestationsItemStandsForFINALITYUNKNOWN      ConnectorQualificationRecordV1AttestationsItemStandsFor = "FINALITY_UNKNOWN"
 )
 
 func (e *ConnectorQualificationRecordV1AttestationsItemStandsFor) UnmarshalJSON(b []byte) error {
@@ -75,7 +74,7 @@ func (e *ConnectorQualificationRecordV1AttestationsItemStandsFor) UnmarshalJSON(
 		return fmt.Errorf("contracts: ConnectorQualificationRecordV1AttestationsItemStandsFor: %w", err)
 	}
 	switch v := ConnectorQualificationRecordV1AttestationsItemStandsFor(s); v {
-	case ConnectorQualificationRecordV1AttestationsItemStandsForNOPERORIGINALRULE, ConnectorQualificationRecordV1AttestationsItemStandsForUNFENCEDOTHERWRITERS, ConnectorQualificationRecordV1AttestationsItemStandsForFINALITYUNKNOWN:
+	case ConnectorQualificationRecordV1AttestationsItemStandsForNOPERORIGINALRULE, ConnectorQualificationRecordV1AttestationsItemStandsForUNFENCEDOTHERWRITERS:
 		*e = v
 		return nil
 	}

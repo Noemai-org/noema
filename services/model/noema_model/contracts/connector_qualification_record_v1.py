@@ -25,7 +25,6 @@ class ConnectorQualificationRecordV1AttestationsItemStandsFor(StrEnum):
 
     NO_PER_ORIGINAL_RULE = 'NO_PER_ORIGINAL_RULE'
     UNFENCED_OTHER_WRITERS = 'UNFENCED_OTHER_WRITERS'
-    FINALITY_UNKNOWN = 'FINALITY_UNKNOWN'
 
 
 class ConnectorQualificationRecordV1MissingGuaranteesItem(StrEnum):
@@ -73,7 +72,7 @@ class ConnectorQualificationRecordV1(ContractModel):
     valid_until: CommonV1Timestamp
     absence_conditions: ConnectorQualificationRecordV1AbsenceConditions
     missing_guarantees: Annotated[list[ConnectorQualificationRecordV1MissingGuaranteesItem], Field(max_length=10)]
-    attestations: Annotated[list[ConnectorQualificationRecordV1AttestationsItem], Field(min_length=1, max_length=3)] | None = Field(default=None)
+    attestations: Annotated[list[ConnectorQualificationRecordV1AttestationsItem], Field(min_length=1, max_length=2)] | None = Field(default=None)
     kit_run_sha256: CommonV1Hash
     sig: CommonV1Sig
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['attestations'])
