@@ -209,9 +209,22 @@ class Scope(unittest.TestCase):
                     continue
                 if any(n in text for n in NEEDLES):
                     hits.add(f.relative_to(ROOT).as_posix())
-        self.assertEqual(sorted(hits - ALLOWED), [], "the capability or the telecom conformance pack is named outside its own files")
+        self.assertEqual(sorted(h for h in hits if not allowed(h)), [], "the capability or the telecom conformance pack is named outside its own files")
         other = [p.name for p in (PACKS / "conformance").glob("*.json") if CAP in p.read_text(encoding="utf-8")]
         self.assertEqual(other, ["conformance_telecom.json"])
+
+
+class AllowedPaths(unittest.TestCase):
+    """A1047: the scan allows exactly the reference target's own files, `synthetic/mock_record/` and `status/ENV-25.md`, and nothing near them."""
+
+    def test_the_reference_target_and_its_status_note_are_allowed(self):
+        for path in ("synthetic/mock_record/internal/store/store.go", "synthetic/mock_record/README.md", "status/ENV-25.md", "packs/telecom/README.md"):
+            self.assertTrue(allowed(path), path)
+
+    def test_any_other_path_is_not(self):
+        for path in ("synthetic/mock_ledger/internal/store/store.go", "synthetic/mock_record_x/a.go", "synthetic/mock_recordx.go", "synthetic/mock_record", "synthetic/other/mock_record/a.go",
+                     "status/ENV-25-x.md", "status/ENV-24.md", "deploy/compose/services/mock-record.yml", "services/core/x.go", "synthetic/mock_record/../mock_ledger/a.go", "/synthetic/mock_record/a.go"):
+            self.assertFalse(allowed(path), path)
 
 
 if __name__ == "__main__":
