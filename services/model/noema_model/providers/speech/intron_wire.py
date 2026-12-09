@@ -11,17 +11,19 @@ A server message that is not understood is MALFORMED: never skipped, never guess
 
 import base64
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
 from noema_model.providers.speech.base import Locale
 from noema_model.providers.speech.errors import ProviderError, ProviderFailure
+from noema_model.providers.speech.locales import PROVIDER_MAP
 
 MIN_CHUNK_BYTES = 1024  # the vendor's documented minimum chunk
 MAX_CHUNK_BYTES = 32 * 1024  # the vendor's documented maximum chunk (our own frame cap, A191, is lower)
 SAMPLE_RATE_HZ = 16_000  # PCM16 mono at 16 kHz is the only format the voice track accepts (F7, A97, A191)
-LOCALE_CODES: dict[Locale, str] = {Locale.EN_NG: "en", Locale.PCM: "pcm", Locale.YO: "yo", Locale.HA: "ha", Locale.IG: "ig"}
+LOCALE_CODES: Mapping[str, str] = PROVIDER_MAP  # data: intron_locales.json
 
 
 class ConnectionClosed(Exception):

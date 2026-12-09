@@ -1,0 +1,28 @@
+{
+  "schema_version": "2.0",
+  "tenant_id": "ten_demo",
+  "correlation_id": "corr_4c21f9",
+  "principal_ref": "usr_ada01",
+  "resource_kind": "fin.transaction",
+  "filters": {
+    "occurred_at": {
+      "kind": "WINDOW",
+      "from": "2026-11-01T00:00:00Z",
+      "to": "2026-11-08T00:00:00Z"
+    },
+    "amount": {
+      "kind": "RANGE",
+      "min": 1980000,
+      "max": 2020000,
+      "unit": "NGN"
+    },
+    "party": {
+      "kind": "TEXT",
+      "text": "Ada"
+    },
+    "direction": {
+      "kind": "EQUALS",
+      "value": "OUTGOING"
+    }
+  }
+}
