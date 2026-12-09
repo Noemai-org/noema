@@ -95,7 +95,7 @@ Bench listener and bench credential only; not fault kinds. All are `POST`.
 ## Tests
 
 - `make env-mock-record-test`: format, vet and the Go tests with the race detector against a real PostgreSQL (`scripts/test.sh`, or set `MOCK_RECORD_TEST_DATABASE_URL`).
-- `python3 -I synthetic/test_record_conformance.py`: runs the binary and validates live responses against the contract schema.
+- `python3 -I synthetic/mock_record/scripts/test_record_conformance.py`: runs the binary and validates live responses against the contract schema.
 - `python3 -m unittest benchmark.environment.test_mock_record`: layout, credentials and the guards (needs the Docker CLI for `compose config`).
 
 The `vellum` job runs the Go tests (without the race detector). No CI job runs the conformance test.

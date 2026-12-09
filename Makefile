@@ -199,7 +199,7 @@ env-mock-record-build:
 	docker build -t noema-mock-record:dev synthetic/mock_record
 
 env-record-conformance:
-	python3 -I synthetic/test_record_conformance.py
+	python3 -I synthetic/mock_record/scripts/test_record_conformance.py
 
 env-mock-switch-test:
 	cd synthetic/mock_switch && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...

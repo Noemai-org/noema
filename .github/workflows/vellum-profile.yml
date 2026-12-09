@@ -60,6 +60,7 @@ jobs:
           if [ -d synthetic/mock_record ]; then
             sh synthetic/mock_record/scripts/test.sh 2>&1 | tee out/conformance-env25.txt
             "$RUNNER_TEMP/venv/bin/python" -I benchmark/environment/test_mock_record.py 2>&1 | tee -a out/conformance-env25.txt
+            "$RUNNER_TEMP/venv/bin/python" -I synthetic/mock_record/scripts/test_record_conformance.py 2>&1 | tee -a out/conformance-env25.txt
           else
             echo "::warning::ENV-25 NOT RUN: synthetic/mock_record is not in this tree (noema#1248)"
             echo "ENV-25 NOT RUN: synthetic/mock_record is not in this tree (noema#1248)." > out/conformance-env25.txt

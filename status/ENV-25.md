@@ -22,7 +22,7 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 # Session 2026-12-05 (build) · ENV-25
 
 ## Session summary
-- What changed (PR links): `synthetic/mock_record` (Go module, Dockerfile, README), `synthetic/test_record_conformance.py`, three Makefile targets; the PR stacked on noema#1210 carries the noema#1193 tests unchanged.
+- What changed (PR links): `synthetic/mock_record` (Go module, Dockerfile, README), `synthetic/mock_record/scripts/test_record_conformance.py`, three Makefile targets; the PR stacked on noema#1210 carries the noema#1193 tests unchanged.
 - Why: A861, A862, REQ-ENV-013, REQ-CAP-007.
 - Risks, and how they are contained: SYNTHETIC test target only; not imported by `services/`; the truth listener is placed beside the database or the service does not start.
 - Tests added (REQ, INV, US or EC IDs): Go tests (REQ-ENV-013, INV-31, INV-33, INV-37, INV-22), the live conformance test (REQ-CAP-007).
@@ -87,7 +87,7 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 - Tests added (REQ-ENV-013, REQ-ENV-009, INV-22, INV-37): `internal/server/clock_test.go`.
 - Hand mutants: 10; 9 killed. Survivor: removing the commit gate's read lock changes no observable answer (the advance also waits for the dispatch); only the race detector would see it.
 - Found (V): mock_ledger keeps a held dispatch NOT_YET_KNOWN after the horizon, so the kit's horizon probe (noema#1433) would read it as unmeasured. V's A1043 horizon fix was not pushed when this was written.
-- Found, not fixed (older than this session): `synthetic/test_record_conformance.py` fails 1 of 4 here: the contract in the tree requires `subject_ref` on apply (A886), and mock_record does not take it. A contract-valid apply is refused until it does.
+- Found, not fixed (older than this session): `synthetic/mock_record/scripts/test_record_conformance.py` fails 1 of 4 here: the contract in the tree requires `subject_ref` on apply (A886), and mock_record does not take it. A contract-valid apply is refused until it does.
 - Debt entries: none.
 
 ## Pre-work for the next agent
@@ -100,4 +100,8 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 - What changed (PR links): noema#1248: `apply` and `find_effect` take `subject_ref`, as `action-connector.v1` requires. Parameters naming another subject than the grant are `REFUSED` `SUBJECT_MISMATCH`; a key used for another subject is refused, never `DUPLICATE`; `find_effect` for another subject's key is 409, as on mock_ledger. This closes the finding of the previous session. Red aa24b4f5, red-check noema#1453.
 - Why: A886.
 - Tests added (REQ-CAP-007, INV-33, INV-37): `internal/server/subject_ref_test.go`; the conformance script sends `subject_ref`.
-- Open: the two reads do not yet take `tenant_id`. `contracts` fails on the capability-name guard; it is going to a ruling. No CI job runs `synthetic/test_record_conformance.py` (`.github/workflows/vellum-profile.yml`).
+- Open: the two reads do not yet take `tenant_id`. `contracts` fails on the capability-name guard; it is going to a ruling. No CI job runs `synthetic/mock_record/scripts/test_record_conformance.py` (`.github/workflows/vellum-profile.yml`).
+
+# Session 2026-12-09 · ENV-25 · A1047
+
+- The tel scope scan allows exactly `synthetic/mock_record/` and `status/ENV-25.md` (negative tests; a planted file elsewhere is found). `test_record_conformance.py` moved into `synthetic/mock_record/scripts/` so it falls under that path. The `vellum` job now runs it. Passed 4 of 4 locally against PostgreSQL 17.

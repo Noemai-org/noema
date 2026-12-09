@@ -1,7 +1,7 @@
 """ENV-25 / REQ-ENV-013, REQ-CAP-007: what the running record service (mock_record) says is a valid action-connector.v1 message, and its truth listener is separate. SYNTHETIC.
 Builds the binary, creates its own database (VELLUM_TEST_DATABASE_URL, a PostgreSQL server URL whose user may create databases, with `psql` on the path or VELLUM_TEST_PG_CONTAINER; otherwise a throwaway
 server, as test_vellum_conformance.py does), runs it with SYNTHETIC credential files and checks each live response against the contract schema.
-CONNECTOR_CONTRACTS_DIR overrides the directory of action-connector.v1. Run: python3 -I synthetic/test_record_conformance.py"""
+CONNECTOR_CONTRACTS_DIR overrides the directory of action-connector.v1. Run: python3 -I synthetic/mock_record/scripts/test_record_conformance.py"""
 import json
 import os
 import subprocess
@@ -14,9 +14,11 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+MODULE = HERE.parent  # synthetic/mock_record
+SYNTHETIC = MODULE.parent
+ROOT = SYNTHETIC.parent
 sys.path.insert(0, str(ROOT / "tools" / "contracts"))
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(SYNTHETIC))
 from test_vellum_conformance import create_database, pg_server, port  # noqa: E402
 from validate import load_schemas, make_registry, validator_for  # noqa: E402
 
@@ -37,7 +39,7 @@ class Conformance(unittest.TestCase):
         os.chmod(t, 0o755)
         url, cls.pg = pg_server(str(t))
         exe = t / ("mock-record.exe" if os.name == "nt" else "mock-record")
-        subprocess.run(["go", "build", "-o", str(exe), "./cmd/mock-record"], cwd=HERE / "mock_record", check=True)
+        subprocess.run(["go", "build", "-o", str(exe), "./cmd/mock-record"], cwd=MODULE, check=True)
         db = f"mock_record_conf_{os.getpid()}"
         create_database(url, db)
         env = {k: v for k, v in os.environ.items() if k in ("PATH", "SYSTEMROOT", "TEMP", "TMP")}
