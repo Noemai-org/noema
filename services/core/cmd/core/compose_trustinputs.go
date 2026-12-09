@@ -68,7 +68,9 @@ type trustInputs struct {
 	Policies   intake.Policies
 	Clocks     intake.Clocks
 	Reconciler intake.Reconciler
-	Gaps       []string
+	// PolicyFacts is the fact source the Policies read, kept for the runnable question of the worker (A1047): the same source, never a second one.
+	PolicyFacts intakeadapters.FactSource
+	Gaps        []string
 }
 
 // inputsError is a failure whose text is fixed; the cause stays reachable with errors.Is and errors.As and is never in Error(), since a decoder's text can quote the pack (AGENT-13).
@@ -142,7 +144,7 @@ func buildTrustInputs(in trustInputsIn) (trustInputs, error) {
 	if out.Evidence, err = buildEvidenceInput(in); err != nil {
 		return trustInputs{}, err
 	}
-	if out.Policies, err = buildPoliciesInput(in); err != nil {
+	if out.Policies, out.PolicyFacts, err = buildPoliciesInput(in); err != nil {
 		return trustInputs{}, err
 	}
 	if out.Clocks, err = buildClocksInput(in); err != nil {
@@ -264,26 +266,26 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 
 // buildPoliciesInput builds T11 over the pack's policy book, the tenants' publications, the admission time of the stored intent and the fact source over the sealed snapshot's lists.
 // Without a part (the list convention included) it is a gap: with no list entity a rule that reads a list could never be evaluated (INV-19).
-func buildPoliciesInput(in trustInputsIn) (intake.Policies, error) {
+func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactSource, error) {
 	if len(in.Verified.Pack) == 0 || in.Mapping == nil || len(in.ListEntities) == 0 || !in.screened() {
-		return nil, nil
+		return nil, nil, nil
 	}
 	book, err := intakeadapters.LoadPolicyBook(in.Verified.Pack)
 	if err != nil {
-		return nil, inputsFail("the pack's policy cannot be loaded", err)
+		return nil, nil, inputsFail("the pack's policy cannot be loaded", err)
 	}
 	pools, err := in.pools()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	logins := queryLogins{pools}
 	admissions, err := intakesources.NewAdmissions(logins, in.Timeout)
 	if err != nil {
-		return nil, inputsFail("the admission reader cannot be built", err)
+		return nil, nil, inputsFail("the admission reader cannot be built", err)
 	}
 	items, err := intakesources.NewSnapshotItems(logins, in.Timeout)
 	if err != nil {
-		return nil, inputsFail("the snapshot item reader cannot be built", err)
+		return nil, nil, inputsFail("the snapshot item reader cannot be built", err)
 	}
 	lists := intakesources.EvidenceLists{
 		Mapping: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities,
@@ -291,11 +293,11 @@ func buildPoliciesInput(in trustInputsIn) (intake.Policies, error) {
 	}
 	facts, err := intakesources.NewFacts(logins, in.Timeout, intakesources.WithLists(lists))
 	if err != nil {
-		return nil, inputsFail("the fact source cannot be built", err)
+		return nil, nil, inputsFail("the fact source cannot be built", err)
 	}
 	p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: intakeadapters.StorePublications{DBs: policyLogins{pools}}, Admissions: admissions, Facts: facts})
 	if err != nil {
-		return nil, inputsFail("the Policies adapter cannot be built", err)
+		return nil, nil, inputsFail("the Policies adapter cannot be built", err)
 	}
-	return p, nil
+	return p, facts, nil
 }

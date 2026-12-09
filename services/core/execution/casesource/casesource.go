@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
+	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
 // The settings of the case Site (no ruling names them; the smallest set, in the pattern of the stand-in source, is an open point for the Architect). Both are required together, with no default (AGENT-16).
@@ -33,4 +34,23 @@ func Build(getenv func(string) string) (bridge.Site, []string, error) {
 		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
 	}
 	return bridge.CaseSite{Case: c}, nil, nil
+}
+
+// ReadBack builds the worker's case read-back (workflows.CaseReader) over the same case settings. With none of them it returns no reader and no error; with one, the missing name. Nothing is
+// dialled here.
+func ReadBack(getenv func(string) string) (workflows.CaseReader, []string, error) {
+	url, token := getenv(EnvURL), getenv(EnvRuntimeTokenFile)
+	switch {
+	case url == "" && token == "":
+		return nil, nil, nil
+	case url == "":
+		return nil, []string{EnvURL}, nil
+	case token == "":
+		return nil, []string{EnvRuntimeTokenFile}, nil
+	}
+	c, err := synthetic_tushe.NewCaseClient(url, token, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
+	}
+	return bridge.CaseReadBack{Case: c}, nil, nil
 }

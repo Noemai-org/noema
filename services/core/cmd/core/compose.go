@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"io"
 	"log/slog"
 	"net/http"
@@ -55,6 +56,8 @@ type Components struct {
 	ServedTenants []string
 	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
 	TrustLogins map[string]*pgxpool.Pool
+	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
+	PolicyFacts intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -399,6 +402,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			if pack != nil {
 				ev.Pack = pack.PackBytes()
 			}
+			c.PolicyFacts = wired.Inputs.PolicyFacts
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break
@@ -592,6 +596,11 @@ func checkWorkerSettings(env Env) error {
 // worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
 // value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442).
 func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningWorker, error) {
+	return buildComposedWorkerWith(ctx, env, d, nil)
+}
+
+// buildComposedWorkerWith is buildComposedWorker with the activities the composition built itself (A1047), used when no seam of d gives any.
+func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities) (*RunningWorker, error) {
 	if err := checkWorkerSettings(env); err != nil {
 		return nil, err
 	}
@@ -609,6 +618,9 @@ func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningW
 	var acts *workflows.EscalateActivities
 	if d.WorkerActivities != nil {
 		acts = d.WorkerActivities()
+	}
+	if acts == nil {
+		acts = built // the composition's own activities (A1047) when no seam gave any
 	}
 	if acts == nil {
 		return nil, nil
@@ -723,7 +735,17 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
-	rw, err := buildComposedWorker(ctx, env, d)
+	var side *executionSide
+	if wpath != nil {
+		side = wpath.side
+	}
+	workerActs, err := composeWorkerActivities(env, d, c, parts, side)
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs)
 	if err != nil {
 		closeSurfaces()
 		closeComponents()
