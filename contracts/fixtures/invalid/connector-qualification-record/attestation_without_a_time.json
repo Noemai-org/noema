@@ -22,7 +22,7 @@
   },
   "attestations": [
     {
-      "stands_for": "FINALITY_UNKNOWN",
+      "stands_for": "NO_PER_ORIGINAL_RULE",
       "attested_by": "usr_SYNattester1",
       "expires_at": "2027-01-01T09:00:00Z"
     }

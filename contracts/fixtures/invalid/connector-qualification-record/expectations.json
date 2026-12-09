@@ -24,5 +24,6 @@
   "attestation_without_a_time.json": "required",
   "attestation_called_measured.json": "additionalProperties",
   "attestation_list_empty.json": "minItems",
-  "attestation_in_a_1_0_record.json": "const"
+  "attestation_in_a_1_0_record.json": "const",
+  "attestation_of_finality.json": "enum"
 }
