@@ -23,7 +23,7 @@ The original event and payload hashes are carried unchanged. A redacted payload 
 
 `allowlist.go`, `payloadMembers`, is data and the smallest default (AGENT-02): `DECISION_MADE` (`decision_id`, `decision_outcome`, `policy_version`, `reason_codes`) and `VERDICT` (`verdict`, `verdict_id`), members whose values are an enum or a typed ID. The payloads of Record events are not fixed by a contract (PERD 32.2), so widening it is a decision for the Architect; `TestTheAllowlistIsDataAndIsTheSmallestDefault` pins it.
 
-`Redact` (the earlier digit-run mask) is deprecated: it is pattern matching and it let identifiers through. Nothing calls it. It and its three tests are kept until the Architect confirms their removal.
+The earlier digit-run mask, `Redact`, is removed with its three tests (A1040: pattern redaction is retired, so deleting the tests of deleted code is allowed). Redaction is the allowlist alone.
 
 ## Tests
 

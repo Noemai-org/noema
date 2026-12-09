@@ -43,10 +43,22 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 3. The payload allowlist is the smallest default: `DECISION_MADE` and `VERDICT`, four and two members. The payloads of Record events are not fixed by a contract (PERD 32.2), so the members are those `trust/recorder` writes and `record/reconstruct` reads. Which other event types and members may leave (for example `GRANT_VOIDED.reason`, `REVALIDATION_FAILED`, `SECURITY_EVENT.kind`) is a decision. A listed value is shown as stored, so each member must be an enum or typed-ID value by definition.
 4. The event columns that leave are `seq`, `event_id`, `prev_hash`, `hash`, `event_type`, `written_by`, `payload_hash`. The body, `actor`, `object_ref`, `correlation_id`, `schema_version` and the signature are removed (the body and signature carry the principal and the references). With no body, the hash of an event cannot be recomputed offline: only the links and the head are checked. Confirm, or name more columns.
 5. A range that starts after sequence 1 verifies over its links only and is not tied to genesis (`FromGenesis` false).
-6. `Redact` (digit-run mask) and its three tests are kept untouched (my brief forbids deleting a test). A1025 retires the behaviour they assert. Confirm removal of the function and those tests in a follow-up.
+6. `Redact` and its three tests were removed on A1040 (see the session of 2026-12-09 below).
 
 ## Pre-work for the next agent
 - Exact next step: the DB export of a tenant range with the REC-12 exporter, composing `Cut`; the attestation once its contract exists; the `DISCLOSURE_BUNDLE_EXPORTED` event (check the vocabulary, a CON-10 matter).
 - Open questions (owner): the six points above (Architect).
 - Files to read first: `services/core/record/disclosure/README.md`, `allowlist.go`, `verify.go`, `docs/decisions/DEC-2026-12-08-architect-rulings-a1021-a1033.md` (docs repository), A1025.
 - Do not touch: `record/bundle` (REC-12, merged), `testdata/rapid`.
+
+# Session 2026-12-09 WAT · REC-15 (C2 as co-author under A1021; EL owns): A1040, the old Redact is removed
+
+## Session summary
+- What changed (PR noema#1167): `disclosure.Redact`, its helpers (`mask`, the two regexps) and its three tests (`TestRedactionShowsOnlyTheLastFourOfALongNumberAndNothingElseChanges`, `TestRedactionLeavesAMissingPayloadAndRefusesOneThatIsNotJSON`, `TestRedactionDoesNotEditTheBundleItWasGiven`) are deleted; the package comment and the README say so. Nothing called `Redact` (`grep` over `services/core`).
+- Why: A1040: "Remove the deprecated `Redact` and its three tests. Pattern redaction is retired, so deleting tests of deleted code is allowed." A1025: redaction is an allowlist, never a pattern.
+- Risks, and how they are contained: the allowlist tests of `Disclose` and the verifier are untouched and pass (`go test ./record/disclosure`); the removed tests asserted only the removed behaviour. `go build ./...` and `go vet` pass. The attestation stays `NOT_CHECKED` until its contract exists, after G1 (A1040).
+- Tests added: none (removal). Regression cases: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the DB export that composes `Cut` with the REC-12 exporter and the `DISCLOSURE_BUNDLE_EXPORTED` event (next slices, not this ruling).
+- Do not touch: the allowlist's members (a decision for the Architect).
