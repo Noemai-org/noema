@@ -226,6 +226,10 @@ def _stamp(when: datetime) -> str:
     return when.astimezone(timezone.utc).strftime(STAMP)
 
 
+TIER_A_LIMIT = ("Tier A holds for synthetic targets only (A1042): finality was probed for the absent and applied states alone, and fencing against the writers the bench can play. "
+                "On any other target the same probes cap the tier at B.")
+
+
 def tier_of(missing: list[str]) -> str:
     """A884."""
     return "A" if not missing else "B" if set(missing) <= B_ALLOWS else "C"
@@ -238,8 +242,8 @@ def effective_tier(record: Json | None, now: datetime) -> str:
     return str(record["tier"])
 
 
-def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_seconds: int, valid_days: int, now: datetime) -> Json:
-    """{"record": the unsigned body, "observations": what each probe saw}."""
+def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_seconds: int, valid_days: int, now: datetime, synthetic_target: bool = False) -> Json:
+    """{"record": the unsigned body, "observations": what each probe saw, "notes": the limits of the result (the record contract has no member for them)}."""
     described = target.describe()
     declared = next(c for c in described["commands"] if c["command"] == command)
     observations: dict[str, str] = {}
@@ -284,6 +288,8 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         missing.append("NO_AUTHORITATIVE_ABSENCE")
     if observations["finality"] != "held" or any(f["finality"] == "UNKNOWN" for f in described["finality"]):
         missing.append("FINALITY_UNKNOWN")
+    if synthetic_target is not True and "UNFENCED_OTHER_WRITERS" not in missing:
+        missing.append("UNFENCED_OTHER_WRITERS")  # A1042: the bench cannot play a real target's writers
     tier = tier_of(missing)
     record = {
         "schema_version": "1.0", "connector_id": connector_id, "command": command, "tier": tier,
@@ -291,6 +297,6 @@ def qualify(target: Target, *, connector_id: str, command: str, retry_horizon_se
         "absence_conditions": {"in_flight_horizon_seconds": LONGEST_HORIZON if horizon is None else horizon, "retry_horizon_seconds": retry_horizon_seconds, "dedup_window_seconds": retry_horizon_seconds + 1 if retained else 0,  # what was measured, a lower bound
                                "read_your_writes": observations["read_your_writes"] == "held", "lag_bound_seconds": lag_bound},
         "missing_guarantees": missing,
-        "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations, "in_flight_horizon_seconds": horizon}),
+        "kit_run_sha256": sha256_of({"connector_id": connector_id, "command": command, "describe": described, "observations": observations, "in_flight_horizon_seconds": horizon, "synthetic_target": synthetic_target is True, "notes": [TIER_A_LIMIT]}),
     }
-    return {"record": record, "observations": observations}
+    return {"record": record, "observations": observations, "notes": [TIER_A_LIMIT]}

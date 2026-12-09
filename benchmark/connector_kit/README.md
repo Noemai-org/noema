@@ -16,3 +16,7 @@ A property counts only if it was measured; the connector's description can lower
 - **Other writers.** The bench's own writer (`kit.BENCH_WRITER`) and each declared one: stale version refused after a write, every write refused on a held record. The bench's writer must first be seen to write an unheld record. Writers nobody named and the bench cannot play are not covered.
 
 A control the target does not offer (clock, dispatch hold, record hold, outside writer) is `unsupported` and the property is missing. These probes are proven against the reference double only; there is no HTTP adapter on `main`.
+
+## Tier A is for synthetic targets only (A1042)
+
+Pass `synthetic_target=True` only for a synthetic target; without it the tier is capped at B (`UNFENCED_OTHER_WRITERS`). Finality is probed for the absent and applied states alone, and fencing only against writers the bench can play. The limit is returned in `notes` and bound into `kit_run_sha256`: `connector-qualification-record.v1` has no member for it.

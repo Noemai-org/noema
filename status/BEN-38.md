@@ -51,3 +51,6 @@
 - `mock_record` (#1248) has subjects, hold, release, fail-midway and `outside_writer` but no clock route: (a) and (b) cannot run there either.
 - Open (Architect): finality of states other than absent and applied, and writers the bench cannot play, are not measured although A1031's probes clear the two guarantees.
 
+# Session 2026-12-09 · BEN-38 · A1042
+
+- Tier A only with `synthetic_target=True`; the limit is in the kit's `notes` and its run hash. The record contract has no notes member: IL's next version (#1438) should add one.
