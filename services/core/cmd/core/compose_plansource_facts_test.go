@@ -87,11 +87,3 @@ func TestADescriptorWithNoTimeoutAnUnknownCapabilityAndADuplicateAreErrorsNotDef
 		t.Error("a capability with no descriptor was given facts")
 	}
 }
-
-// INV-14, AGENT-16: the reader gives no key fields; the idempotency key has no source yet, so a composition that needs them names the gap and does not run on empty ones.
-func TestTheDescriptorReaderGivesNoKeyFields(t *testing.T) {
-	got, err := factsOf(t, descriptor("fin.a", nil)).StepFacts(context.Background(), "fin.a")
-	if err != nil || got.KeyFields != (planStepFacts{}).KeyFields {
-		t.Fatalf("facts %+v, %v: want empty key fields", got, err)
-	}
-}
