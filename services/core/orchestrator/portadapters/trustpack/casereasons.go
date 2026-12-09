@@ -22,11 +22,8 @@ type CaseReasonSet struct {
 	codes map[string]struct{}
 }
 
-// Has reports whether the pack lists the code. The empty code is never listed.
+// Has reports whether the pack lists the code. The empty code is never listed: the pack's schema gives a code at least one character.
 func (s CaseReasonSet) Has(code string) bool {
-	if code == "" {
-		return false
-	}
 	_, ok := s.codes[code]
 	return ok
 }
