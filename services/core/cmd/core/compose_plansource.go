@@ -61,6 +61,10 @@ type planStepFacts struct {
 	Conditional   bool
 	TimeoutMS     int64
 	KeyFields     controller.KeyFields
+	// Governed is the capability's descriptor v3 `governed_write`, verbatim (A984, A943; REQ-CAP-006); nil when the descriptor declares none. GovernedWrite is the reader's own flag for the
+	// same fact. The two must agree: the step is a governed write exactly when the descriptor says so, and a disagreement refuses the step.
+	Governed      *contracts.CapabilityDescriptorV3GovernedWrite
+	GovernedWrite bool
 }
 
 type planStepFactsReader interface {
@@ -120,8 +124,11 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if err != nil {
 		return controller.PlanStep{}, fmt.Errorf("cmd/core: the plan source reads the step's facts: %w", err)
 	}
+	if (facts.Governed != nil) != facts.GovernedWrite {
+		return controller.PlanStep{}, refusePlan("the capability's governed-write flag disagrees with its descriptor")
+	}
 	return controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
-		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional}, nil
+		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil}, nil
 }
 
 // holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.
