@@ -99,3 +99,37 @@ func TestAnAbsentPartGivesNoPlanSourceAndIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// A1046: the write path composes the plan source itself when none was given, from the verified pack and the Execution logins; a pack.v1 leaves it a named gap, and a source that was
+// given is kept.
+func TestTheWritePathComposesThePlanSourceFromAV2PackAndKeepsOneThatWasGiven(t *testing.T) {
+	withBounds := func(in writePathIn) writePathIn {
+		base := in.Env
+		in.Env = Env{Getenv: func(n string) string {
+			switch n {
+			case EnvTrustDBTimeout:
+				return "1000"
+			case EnvPlanTextMaxBytes:
+				return "4096"
+			}
+			return base.Getenv(n)
+		}, ReadFile: base.ReadFile, ReadDir: base.ReadDir}
+		return in
+	}
+	v2 := withBounds(wpEnv(wpIn(t, "ten_aa")))
+	p2 := psV2Pack(t)
+	v2.Pack = func(Env) (*trustpack.Pack, error) { return p2, nil }
+	w, err := buildWritePath(context.Background(), v2)
+	if err != nil || strings.Contains(gapsOf(w), "plan source") {
+		t.Fatalf("a v2 pack: gaps %q, err %v; want no plan source gap", gapsOf(w), err)
+	}
+	v1 := withBounds(wpEnv(wpIn(t, "ten_aa")))
+	if w, err = buildWritePath(context.Background(), v1); err != nil || !strings.Contains(gapsOf(w), "plan source") {
+		t.Fatalf("a v1 pack: gaps %q, err %v; want the plan source named", gapsOf(w), err)
+	}
+	given := withBounds(wpEnv(wpIn(t, "ten_aa")))
+	given.Seams.Plans = sideStub{}
+	if w, err = buildWritePath(context.Background(), given); err != nil || strings.Contains(gapsOf(w), "plan source") {
+		t.Fatalf("a given source: gaps %q, err %v", gapsOf(w), err)
+	}
+}
