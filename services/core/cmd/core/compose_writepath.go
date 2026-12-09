@@ -8,6 +8,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -75,11 +76,20 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if keys != nil {
 		s.Keys = grantKeyVerifier{keys: keys}
 	}
-	policy, err := writePathStepParams(in)
+	pack, err := writePathPack(in)
 	if err != nil {
 		return nil, err
 	}
-	s.StepParams = policy
+	if pack != nil {
+		if s.StepParams, err = stepParamPolicyFromPack(pack.PackBytes()); err != nil {
+			return nil, err
+		}
+	}
+	if s.Plans == nil {
+		if s.Plans, err = writePathPlans(in, pack); err != nil {
+			return nil, err
+		}
+	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
 	if err != nil {
 		return nil, err
@@ -105,8 +115,8 @@ func writePathKeys(in writePathIn) (*grants.Keys, error) {
 	return k, nil
 }
 
-// writePathStepParams reads the step param policy from the verified pack (A774). No pack is a gap; a pack whose bindings are unreadable is the error.
-func writePathStepParams(in writePathIn) (controller.StepParamPolicy, error) {
+// writePathPack is the verified pack (A548). No pack is a gap (nil); a pack that cannot be read is the error.
+func writePathPack(in writePathIn) (*trustpack.Pack, error) {
 	if in.Pack == nil {
 		return nil, nil
 	}
@@ -117,10 +127,28 @@ func writePathStepParams(in writePathIn) (controller.StepParamPolicy, error) {
 	if err != nil {
 		return nil, err
 	}
-	if pack == nil {
+	return pack, nil
+}
+
+// writePathPlans composes the plan source (compose_plansource_wire.go) from the verified pack, the Execution logins and the two settings the Planner has: the Trust read bound and the
+// slot-text bound. Neither has a default (AGENT-16): an absent one leaves the source a named gap, and a given one that is invalid is the error and names no value.
+func writePathPlans(in writePathIn, pack *trustpack.Pack) (ledger.PlanSource, error) {
+	if in.Parts == nil || pack == nil {
 		return nil, nil
 	}
-	return stepParamPolicyFromPack(pack.PackBytes())
+	readTimeout, readGiven, err := givenSetting(in.Env, EnvTrustDBTimeout, recorderSettingMS)
+	if err != nil {
+		return nil, err
+	}
+	bound, boundGiven, err := givenSetting(in.Env, EnvPlanTextMaxBytes, planTextBytes)
+	if err != nil {
+		return nil, err
+	}
+	if !readGiven || !boundGiven {
+		return nil, nil
+	}
+	src, _, err := planSourceOver(planSourceIn{Pack: pack, Pools: in.Parts.ExecutionPools, ReadTimeout: readTimeout, TextBound: int(bound)})
+	return src, err
 }
 
 // Ports gives the write ports of the Surfaces seam: complete, or the zero WritePorts. The Journal is the Surfaces' own over the Record reader.
