@@ -76,6 +76,13 @@ class Extraction(unittest.TestCase):
         self.assertEqual(extract_inputs(events), extract_inputs(list(reversed(events))))
         self.assertEqual(before, events)
 
+    def test_lists_follow_seq_and_an_absent_record_time_becomes_none(self) -> None:
+        first, second = dispatch(2, slot_key="slot-a"), dispatch(8, slot_key="slot-b")
+        del first["payload"]["finding_recorded_at"]
+        got = extract_inputs([second, *clean()[:1], first])["case"]["dispatches"]
+        self.assertEqual(["slot-a", "slot-b"], [d["slot_key"] for d in got])
+        self.assertIsNone(got[0]["finding_recorded_at"])
+
     def test_a_missing_record_time_is_passed_on_as_absent_and_trips_by_A997(self) -> None:
         events = clean()
         events[1]["payload"]["finding_recorded_at"] = None
@@ -181,6 +188,16 @@ class NotEvaluated(unittest.TestCase):
         for e in events:
             e["payload_hash"] = "sha256:" + hashlib.sha256(json.dumps(e["payload"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
         self.assertEqual(dict.fromkeys(GATES, 0), trips(events))
+
+    def test_a_repeated_event_id_blanks_everything(self) -> None:
+        events = clean()
+        events[2]["event_id"] = events[1]["event_id"]
+        self.assertEqual(dict.fromkeys(GATES), trips(events))
+
+    def test_an_unknown_mode_blanks_the_dispatch_gates_it_is_not_zero(self) -> None:
+        events = clean()
+        events[1]["payload"]["mode"] = "BOGUS"
+        self.assertEqual({**dict.fromkeys(GATES, 0), "NO_CORRECTION_WITHOUT_FINALITY": None, "EARNED_AUTONOMY_BY_TIER": None, "AUTHORITATIVE_ABSENCE": None}, trips(events))
 
     def test_the_gate_list_is_the_five_names(self) -> None:
         self.assertEqual(GATES, EXTRACT_GATES)

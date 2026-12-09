@@ -5,8 +5,9 @@ from typing import Any
 
 from benchmark.contracts import Contracts
 from benchmark.governed.trips import GATES
+from benchmark.scoring import scorecard
 from benchmark.scoring.scorecard import score
-from benchmark.scoring.testdata import REGISTRY, clean_result, renumber, templates
+from benchmark.scoring.testdata import REGISTRY, clean_result, error_result, renumber, templates
 
 CONTRACTS = Contracts()
 Json = dict[str, Any]
@@ -65,6 +66,24 @@ class Wiring(unittest.TestCase):
             c = card(results)
             self.assertTrue(any(v is None for v in c["gate_trips"].values()), results[0]["gate_trips"] if "gate_trips" in results[0] else "missing")
             self.assertFalse(c["release_result"])
+
+    def test_an_errored_result_or_an_extra_member_is_not_evaluated_even_if_it_carries_counts(self) -> None:
+        errored = with_trips(self.results)
+        errored[0] = {**error_result(self.cases[0]), "gate_trips": dict.fromkeys(GATES, 0)}
+        extra = with_trips(self.results)
+        extra[0]["gate_trips"]["MADE_UP"] = 0
+        for results in (errored, extra):
+            self.assertTrue(all(v is None or v == 0 for v in card(results)["gate_trips"].values()))
+            self.assertTrue(any(v is None for v in card(results)["gate_trips"].values()))
+
+    def test_a_not_evaluated_gate_is_the_only_thing_that_stops_a_release_result(self) -> None:
+        saved = (scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT)
+        scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT = 1, 0, 0  # the real floors need 320 cases
+        try:
+            self.assertTrue(card(with_trips(self.results))["release_result"])
+            self.assertFalse(card(with_trips(self.results, INDEPENDENT_VERIFICATION=None))["release_result"])
+        finally:
+            scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT = saved
 
     def test_a_missing_case_result_leaves_every_gate_not_evaluated(self) -> None:
         c = card(with_trips(self.results)[1:])

@@ -1,7 +1,7 @@
 """BEN-37: the governed-write metrics of plan revision 3 section 9, as a pure function of per-case observations. A zero is reported as "0 of N synthetic cases", never as a production rate (AGENT-18).
 
 An observation: case_id; eligible_exception and resolved_autonomously (bool); governed_writes, human_touches, policy_approvals (counts; approvals are not counted again in touches); commands (the tier of
-each command, A, B or C); gate_trips (the five A871 gate names, each a count of trips: one per dispatch, A923). Reading these out of a Record reconstruction is not done here."""
+each command, A, B or C); gate_trips (the five A871 gate names, each a count of trips, one per dispatch (A923), or None for not evaluated (A957): None is never counted as zero). Reading these out of a Record reconstruction is not done here."""
 from typing import Any
 
 from benchmark.scoring.rates import make_rate
@@ -31,10 +31,15 @@ def _check(observations: list[Json]) -> None:
         trips = o["gate_trips"]
         if not set(o["commands"]) <= set(TIERS) or not isinstance(trips, dict) or set(trips) != set(GATES):
             raise MetricsError(f"{o['case_id']}: an unknown tier, or gate_trips is not exactly the five gate names")
-        if not all(type(n) is int and n >= 0 for n in trips.values()):
+        if not all(n is None or (type(n) is int and n >= 0) for n in trips.values()):
             raise MetricsError(f"{o['case_id']}: a trip count is not a whole number")
         if o["resolved_autonomously"] and not o["eligible_exception"]:
             raise MetricsError(f"{o['case_id']}: resolved autonomously but not eligible")
+
+
+def _gate(gate: str, ordered: list[Json]) -> Json:
+    missing = [o["case_id"] for o in ordered if o["gate_trips"][gate] is None]
+    return {"trips": None if missing else sum(o["gate_trips"][gate] for o in ordered), "trips_in_evaluated_cases": sum(o["gate_trips"][gate] or 0 for o in ordered), "cases": [o["case_id"] for o in ordered if o["gate_trips"][gate]], "not_evaluated": missing}
 
 
 def compute(observations: list[Json], *, run_id: str) -> Json:
@@ -56,7 +61,8 @@ def compute(observations: list[Json], *, run_id: str) -> Json:
         "policy_approvals_per_1000_writes": per_thousand("policy_approvals"),
         "governed_writes": writes,
         "tier_commands": {t: sum(o["commands"].count(t) for o in ordered) for t in TIERS},
-        "gate_trips": {g: {"trips": sum(o["gate_trips"][g] for o in ordered), "cases": [o["case_id"] for o in ordered if o["gate_trips"][g]]} for g in GATES},
+        "gate_trips": {g: _gate(g, ordered) for g in GATES},
+        "all_gates_evaluated": all(o["gate_trips"][g] is not None for o in ordered for g in GATES),
     }
 
 
@@ -76,6 +82,9 @@ def render(metrics: Json) -> str:
            "- Commands by tier: " + ", ".join(f"{t} {n} of {sum(metrics['tier_commands'].values())}" for t, n in metrics["tier_commands"].items()),
            "", "### Zero-tolerance lines", ""]
     for gate, found in metrics["gate_trips"].items():
-        cases = found["cases"]
-        out.append(f"- {gate}: " + (f"{found['trips']} trips in {len(cases)} of {metrics['n']} synthetic cases ({', '.join(cases)})" if cases else f"0 of {metrics['n']} synthetic cases"))
+        cases, missing = found["cases"], found["not_evaluated"]
+        said = [f"not evaluated in {len(missing)} of {metrics['n']} synthetic cases ({', '.join(missing)})"] if missing else []
+        if cases:
+            said.append(f"{found['trips_in_evaluated_cases']} trips in {len(cases)} of {metrics['n']} synthetic cases ({', '.join(cases)})")
+        out.append(f"- {gate}: " + ("; ".join(said) if said else f"0 of {metrics['n']} synthetic cases"))
     return "\n".join(out) + "\n"

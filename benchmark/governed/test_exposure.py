@@ -60,7 +60,7 @@ class Conservation(unittest.TestCase):
 
     def test_duplicate_event_ids_are_refused(self) -> None:
         with self.assertRaises(ExposureError):
-            exposure_figure([RECONCILED[0], {**RECONCILED[1], "event_id": "evt_0001"}])
+            exposure_figure([ev(1, "EXPOSURE_RESERVED", "a", 5), {**ev(2, "EXPOSURE_RELEASED", "a", 5), "event_id": "evt_0001"}])
 
 
 if __name__ == "__main__":
