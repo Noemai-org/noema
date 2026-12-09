@@ -24,7 +24,7 @@ After the core has acted or refused, the customer needs a plain-language explana
 
 ## What is not done
 
-- No non-test code builds `explanation.NewExplainer`; `cmd/core` has the explainer as a seam only (`compose_surfaces.go`). The real `FactsSource` composition and the adapter to the orchestrator port are EL's.
+- `cmd/core` builds the explainer in `compose_explainer.go` (EXP-01 composition) when every input is given; `/readyz` names each one that is not. Three inputs have no real source yet and stay seams: the pack's templates (the manifest pins none), the candidate reader behind the payment facts, and the rule for the answer's locale.
 - Other locales (EXP-04), and the model renderer and its HTTP route (REQ-EXP-001, EXP-03).
 - The validator does not prove semantics: a claim bound to a KNOWN fact only needs that fact to exist. `Validate` is over 60 lines (justified in the old README: four checks share one pass).
 
