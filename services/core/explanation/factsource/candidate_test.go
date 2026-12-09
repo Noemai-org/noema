@@ -28,12 +28,12 @@ const (
 var scopeA = factsource.Scope{TenantID: tenantA, PrincipalID: "usr_100", CorrelationID: "corr_abc123"}
 
 type readerFake struct {
-	item   factsource.CandidateItem
-	found  bool
-	err    error
-	calls  int
+	item     factsource.CandidateItem
+	found    bool
+	err      error
+	calls    int
 	gotScope factsource.Scope
-	gotRef contracts.CommonV1ResourceRef
+	gotRef   contracts.CommonV1ResourceRef
 }
 
 func (r *readerFake) Resolved(ctx context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {

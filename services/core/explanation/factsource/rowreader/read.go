@@ -49,11 +49,11 @@ func wrapped(kind, cause error) error { return &failure{kind: kind, cause: cause
 // Rows is what the stored rows say about one decision.
 type Rows struct {
 	DecisionID      string
-	DecisionOutcome string // the Decision Record's outcome (ALLOW, CLARIFY, ...), as its column holds it
-	CorrelationID   string // the decision's: every other row below names it
-	Classification  string // the sealed snapshot's reconciliation classification
+	DecisionOutcome string   // the Decision Record's outcome (ALLOW, CLARIFY, ...), as its column holds it
+	CorrelationID   string   // the decision's: every other row below names it
+	Classification  string   // the sealed snapshot's reconciliation classification
 	Detected        []string // the locales detected in the conversation, from the same admitted intent (its source.locale_detected), in the order it gives them
-	SubjectRef      string // the resolved subject of the decision's admitted intent, or empty
+	SubjectRef      string   // the resolved subject of the decision's admitted intent, or empty
 	Executions      []Execution
 }
 

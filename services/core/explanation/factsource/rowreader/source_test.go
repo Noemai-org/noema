@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"strings"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,10 +71,10 @@ func (r *readerFake) Read(_ context.Context, tenantID, decisionID string) (rowre
 }
 
 type paymentsFake struct {
-	err    error
-	calls  int
+	err      error
+	calls    int
 	gotScope factsource.Scope
-	gotRef contracts.CommonV1ResourceRef
+	gotRef   contracts.CommonV1ResourceRef
 }
 
 func (p *paymentsFake) PaymentFacts(_ context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
