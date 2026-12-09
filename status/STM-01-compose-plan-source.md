@@ -24,13 +24,13 @@
 ## Session summary
 - What changed (PRs: the continuation of noema#1445 (merged 12:26Z), stacked on #1292; direct pushes to noema#1226 and noema#1161 under A1047):
   - `trustpack` loads `pack.v2` (`packdoc.go`): `Pack.DescriptorsV3()` gives the descriptors at v3 (with `governed_write` and `adapter_binding`); a v1 pack gives none; any other major is refused whole. `NodesAndProfiles(bytes)` reads the intent nodes and trust profiles at either major, and the Trust inputs use it.
-  - The key fields are #1292's (`formKeyFields`, A916, A1008), not a second implementation: this session dropped its own duplicate pins reader and key-field derivation when #1292's plan-source chain landed. It added the two sources that chain left open: `Pack.CaseReasons` (the pack's `case_reasons`, the catalogue the key's reason code is checked against) and the descriptor reader's `SubjectParam` (a governed write's `slot_key.subject`, the parameter that names the original). `planSourceOver` passes the catalogue to the plan source.
-  - `planSourceOver` (`compose_plansource_wire.go`) composes the plan source from a v2 pack, the Execution logins and two settings the Planner already has (`NOEMA_TRUST_DB_TIMEOUT_MS` as the read bound, `NOEMA_PLAN_TEXT_MAX_BYTES`), over Trust's own adapters (the same plan Trust planned with); `buildWritePath` fills `Plans` with it when none was given. Absent parts are named gaps; a v1 pack leaves "plan source missing".
+  - The key fields are #1292's (`formKeyFields`, A916, A1008), not a second implementation: this session dropped its own duplicate pins reader and key-field derivation when #1292's plan-source chain landed. It added the source that chain left open for a governed write: the descriptor reader's `SubjectParam` (`slot_key.subject`, the parameter that names the original).
+  - The plan source is composed by #1292's own `composePlanSource` (`compose_plansource_build.go`; a second composition of mine, `planSourceOver`, was dropped when that landed). This session added to it `packStepFacts`: a pack.v2 is read through its descriptors at v3 (`governed_write`, adapter binding), any other pack through its v2 descriptors. `buildWritePath` fills `Plans` with it when none was given; absent parts are named gaps.
   - Bindings (#1161): `bridge.BoundDispatcher` (EXE-16) lets the binding table of the pack's descriptors decide whether a capability is dispatched at all (no descriptor, or a param outside `param_map`, makes no call); `buildWritePath` wraps the dispatcher it was given with it when the pack has descriptors at v3.
   - Recovery (#1226): `record-event.v3.json` gains `$defs/EffectFindingPayload` (an additive minor; README note; models regenerated; fixtures from the generator); `recovery.RecordFindings` is the `Findings` port over the Record; `recoveryHandlerOver` composes the handler over the verified-chain reader, with Trust and ops alerts as named gaps.
 - Why: A1046 and A1047.
 - Risks, and how they are contained: P0 paths (Execution, contracts). Every new part refuses by fixed text and gives no default. The key-field readings below are the smallest safe ones; a wrong reading splits or merges logical actions, and a merge voids the second write rather than writing twice.
-- Tests added (REQ-STM-001, REQ-EXE-001, REQ-EXE-011, REQ-EXE-012, REQ-VER-008, REQ-CAP-006; INV-03, INV-14, INV-37): `pack_v2_test.go`, `compose_plansource_facts_test.go`, `casereasons_test.go`, `compose_plansource_wire_test.go`, `bridge/bound_test.go`, `recovery/findings_test.go`, `compose_recoveryhandler_test.go`, the `EffectFindingPayload__*` fixtures.
+- Tests added (REQ-STM-001, REQ-EXE-001, REQ-EXE-011, REQ-EXE-012, REQ-VER-008, REQ-CAP-006; INV-03, INV-14, INV-37): `pack_v2_test.go`, `compose_plansource_facts_test.go`, `compose_plansource_wire_test.go`, `bridge/bound_test.go`, `recovery/findings_test.go`, `compose_recoveryhandler_test.go`, the `EffectFindingPayload__*` fixtures.
 - Regression cases added: none (no bug fixed).
 - Debt entries: none new.
 - Conflicts raised: none.
@@ -44,5 +44,5 @@
 
 ## Pre-work for the next agent
 - Exact next step: the Dispatcher and Revalidator seams (a connector port; EXE-16), then an end-to-end test of grant to plan step to dispatch against the synthetic case system.
-- Files to read first: `cmd/core/compose_plansource_wire.go`, `compose_writepath.go`, `execution/bridge/bound.go`, `execution/recovery/findings.go`.
+- Files to read first: `cmd/core/compose_plansource_build.go`, `compose_writepath.go`, `execution/bridge/bound.go`, `execution/recovery/findings.go`.
 - Do not touch: the Evidence composition of #1292 (EL).

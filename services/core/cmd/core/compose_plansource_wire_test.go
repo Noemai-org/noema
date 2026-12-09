@@ -61,7 +61,7 @@ func psPools(t *testing.T) map[string]*pgxpool.Pool {
 	return map[string]*pgxpool.Pool{"ten_aa": pool}
 }
 
-// A1046: the write path composes the plan source itself when none was given, from the verified pack and the Execution logins; a pack.v1 leaves it a named gap, and a source that was
+// A1046: the write path composes the plan source itself when none was given, from the verified pack and the Execution logins; a source that was
 // given is kept.
 func TestTheWritePathComposesThePlanSourceFromAV2PackAndKeepsOneThatWasGiven(t *testing.T) {
 	withBounds := func(in writePathIn) writePathIn {
@@ -85,8 +85,8 @@ func TestTheWritePathComposesThePlanSourceFromAV2PackAndKeepsOneThatWasGiven(t *
 		t.Fatalf("a v2 pack: gaps %q, err %v; want no plan source gap", gapsOf(w), err)
 	}
 	v1 := withBounds(wpEnv(wpIn(t, "ten_aa")))
-	if w, err = buildWritePath(context.Background(), v1); err != nil || !strings.Contains(gapsOf(w), "plan source") {
-		t.Fatalf("a v1 pack: gaps %q, err %v; want the plan source named", gapsOf(w), err)
+	if w, err = buildWritePath(context.Background(), v1); err != nil || strings.Contains(gapsOf(w), "plan source") {
+		t.Fatalf("a v1 pack: gaps %q, err %v; want no plan source gap (the source is composed from its v2 descriptors)", gapsOf(w), err)
 	}
 	given := withBounds(wpEnv(wpIn(t, "ten_aa")))
 	given.Seams.Plans = sideStub{}
