@@ -31,6 +31,11 @@ Changes need both founders (CODEOWNERS). A contract change follows AGENT-15: ver
 - **Generated files.** `python3 -I tools/record_chain_ref_v3.py --write` writes the v3 fixtures and the `record_event_chain_vectors_v3` family; `--check` (also run by `tools/contracts/test_record_event_v3.py`) fails on any difference. v2 is still written by `tools/record_chain_ref.py`, and its output did not change. The `payload_hash_vectors` family comes from `tools/payload_hash_independent.js` (Node), not from the generator.
 - **Tooling.** `tools/jcs_ref.py` is the Python RFC 8785 for the generators: it sorts members by UTF-16 code unit and refuses any number that is not an integer within 2^53-1.
 
+## record-event.v3, an effect finding payload (9 Dec 2026)
+
+- **What changed.** A minor change in place (AGENT-15; the file keeps its name). `schemas/record-event.v3.json` gains `$defs/EffectFindingPayload` (A1047, A888, A945; REQ-VER-008; INV-37): the payload of a `VERIFICATION_READ` event that records one `find_effect` answer, with `finding_answer` (`FOUND`, `ABSENT_AUTHORITATIVE` or `NOT_YET_KNOWN`), `capability`, `target_ref`, `as_of` and `in_flight_horizon_seconds` (a whole number of at least 0; its range is the qualification record's, checked where the finding is written). It is closed (`additionalProperties: false`).
+- **Migration note.** Additive: the payload is not in the hashed event body (only its hash is), no `RecordEvent` member changes, and no event that exists is read differently. `execution/recovery` reads the finding from the Record through it (`Findings`, RCV-05); no writer produces it yet (OUT-06 slice 2), so until one does the recovery finds no absence and every retry escalates (fail closed). Regenerated: the Go and Pydantic models (`tools/codegen/generate.py --write`); fixtures `valid/record-event.v3/EffectFindingPayload__*.json` and `invalid/record-event.v3/EffectFindingPayload__*.json`.
+
 ## Intent Object v2 (12 Nov 2026)
 
 `schemas/intent-object.v2.json` sits beside `intent-object.v1.json`, which is not edited (AGENT-15; `tools/contracts/test_intent_object_v2.py` pins its bytes). Ruling A163 of the Architect (12 Nov 2026; the question is noema#475, asked by C1). Task A163.

@@ -7,6 +7,55 @@ import (
 	"fmt"
 )
 
+// RecordEventV3EffectFindingPayload is generated from record-event.v3.json#$defs/EffectFindingPayload.
+// The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Additive minor of record-event.v3 (the payload...
+type RecordEventV3EffectFindingPayload struct {
+	FindingAnswer          RecordEventV3EffectFindingPayloadFindingAnswer `json:"finding_answer"`
+	Capability             CommonV1PackId                                 `json:"capability"`
+	TargetRef              CommonV1ResourceRef                            `json:"target_ref"`
+	AsOf                   CommonV1Timestamp                              `json:"as_of"`
+	InFlightHorizonSeconds int64                                          `json:"in_flight_horizon_seconds"`
+}
+
+var RecordEventV3EffectFindingPayloadShape = objectShape{name: "RecordEventV3EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, closed: true}
+
+func (t *RecordEventV3EffectFindingPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV3EffectFindingPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV3EffectFindingPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV3EffectFindingPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV3EffectFindingPayload(a)
+	return nil
+}
+
+// RecordEventV3EffectFindingPayloadFindingAnswer is generated from record-event.v3.json#$defs/EffectFindingPayload/properties/finding_answer.
+type RecordEventV3EffectFindingPayloadFindingAnswer string
+
+const (
+	RecordEventV3EffectFindingPayloadFindingAnswerFOUND               RecordEventV3EffectFindingPayloadFindingAnswer = "FOUND"
+	RecordEventV3EffectFindingPayloadFindingAnswerABSENTAUTHORITATIVE RecordEventV3EffectFindingPayloadFindingAnswer = "ABSENT_AUTHORITATIVE"
+	RecordEventV3EffectFindingPayloadFindingAnswerNOTYETKNOWN         RecordEventV3EffectFindingPayloadFindingAnswer = "NOT_YET_KNOWN"
+)
+
+func (e *RecordEventV3EffectFindingPayloadFindingAnswer) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV3EffectFindingPayloadFindingAnswer: %w", err)
+	}
+	switch v := RecordEventV3EffectFindingPayloadFindingAnswer(s); v {
+	case RecordEventV3EffectFindingPayloadFindingAnswerFOUND, RecordEventV3EffectFindingPayloadFindingAnswerABSENTAUTHORITATIVE, RecordEventV3EffectFindingPayloadFindingAnswerNOTYETKNOWN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV3EffectFindingPayloadFindingAnswer: %q is not one of its values", s)
+}
+
 // RecordEventV3Emitter is generated from record-event.v3.json#$defs/Emitter.
 // The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b...
 type RecordEventV3Emitter string

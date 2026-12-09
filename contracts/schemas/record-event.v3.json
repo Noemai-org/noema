@@ -732,6 +732,41 @@
           "$ref": "#/$defs/Emitter"
         }
       ]
+    },
+    "EffectFindingPayload": {
+      "description": "The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Additive minor of record-event.v3 (the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating). finding_answer is the answer; an absence is authoritative only as ABSENT_AUTHORITATIVE. capability and target_ref name the write the answer is about, as the DISPATCH_ATTEMPTED of that write names them. as_of is the instant the answer holds for. in_flight_horizon_seconds is the connector's declared absence_conditions.in_flight_horizon_seconds at the time of the read (A923, A945); a recovery treats an absence as proof only when as_of is strictly after the latest dispatch plus it. Its range is the qualification record's, checked where the finding is written; this schema holds only that it is a whole number of at least 0.",
+      "type": "object",
+      "properties": {
+        "finding_answer": {
+          "type": "string",
+          "enum": [
+            "FOUND",
+            "ABSENT_AUTHORITATIVE",
+            "NOT_YET_KNOWN"
+          ]
+        },
+        "capability": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+        },
+        "as_of": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "in_flight_horizon_seconds": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "finding_answer",
+        "capability",
+        "target_ref",
+        "as_of",
+        "in_flight_horizon_seconds"
+      ],
+      "additionalProperties": false
     }
   }
 }
