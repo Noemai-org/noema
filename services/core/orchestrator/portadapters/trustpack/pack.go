@@ -112,16 +112,16 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the pack file cannot be read: %v", err)
 	}
-	var doc contracts.PackV1
-	if err := strictDecode(raw, &doc); err != nil {
-		return nil, packErr("the pack does not decode: %v", err)
+	doc, err := decodePack(raw)
+	if err != nil {
+		return nil, packErr("%v", err)
 	}
 	reg, err := registry.New(doc.Capabilities)
 	if err != nil {
 		return nil, packErr("the capability registry refuses the pack: %v", err)
 	}
 	p := &Pack{raw: raw, reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}, owned: map[string]nodeOwnership{}, writeNodes: map[string]WriteWhen{}, graphData: map[string]GraphData{}, nodeHeads: map[string]nodeHead{}, planGraphs: map[string]planGraph{}}
-	p.ref = string(doc.PackId) + "@" + string(doc.PackVersion)
+	p.ref = doc.PackID + "@" + doc.PackVersion
 	for _, d := range doc.Capabilities {
 		p.capRoles[string(d.CapabilityId)] = setOf(d.Authority.RolesAllowed)
 	}
@@ -139,7 +139,7 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	return p, nil
 }
 
-func (p *Pack) loadNodes(doc contracts.PackV1) error {
+func (p *Pack) loadNodes(doc packDoc) error {
 	profiles := map[string]map[string]struct{}{}
 	mustOwn := map[string][]string{}
 	for _, tp := range doc.TrustProfiles {
