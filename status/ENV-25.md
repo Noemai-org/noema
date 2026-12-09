@@ -78,3 +78,17 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 
 ## Pre-work for the next agent
 - Exact next step: IL adds that line (noema#1210); then the kit adapter for mock_record (noema#1207), not built.
+
+# Session 2026-12-09 (A1031 clock) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248: `POST /control/v1/clock` on the bench listener, in mock_ledger's shape; a dispatch carried past the 10 s in-flight horizon (`store.InFlightHorizonSeconds`) is dropped and never lands. Red 636f7331, red-check noema#1446.
+- Why: A1031, A1017; the A1043 race (Codex P2 on noema#1199) is closed here by holding a gate from the horizon check through the commit.
+- Tests added (REQ-ENV-013, REQ-ENV-009, INV-22, INV-37): `internal/server/clock_test.go`.
+- Hand mutants: 10; 9 killed. Survivor: removing the commit gate's read lock changes no observable answer (the advance also waits for the dispatch); only the race detector would see it.
+- Found (V): mock_ledger keeps a held dispatch NOT_YET_KNOWN after the horizon, so the kit's horizon probe (noema#1433) would read it as unmeasured. V's A1043 horizon fix was not pushed when this was written.
+- Debt entries: none.
+
+## Pre-work for the next agent
+- Exact next step: the kit adapter for mock_record and mock_ledger (notes in the README); V decides whether mock_ledger drops on advance too.
+- Do not touch: `services/`, `deploy/` (IL), `contracts/`.

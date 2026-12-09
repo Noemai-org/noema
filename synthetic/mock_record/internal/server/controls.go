@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,12 +46,20 @@ func (c *controls) waitFor(subject string) func(context.Context) {
 				select {
 				case <-h.release:
 				case <-time.After(h.d):
-				case <-ctx.Done():
+				case <-ctx.Done(): // the request ended, or the clock dropped the dispatch (A1031)
 				}
+				c.drop(h)
 			}
 		}
 	}
 	return nil
+}
+
+// drop forgets a hold that has ended, so release does not count it.
+func (c *controls) drop(ended *hold) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.holds = slices.DeleteFunc(c.holds, func(h *hold) bool { return h == ended })
 }
 
 // takeMidway reports, once for each request, whether the subject's next apply is to fail part way.

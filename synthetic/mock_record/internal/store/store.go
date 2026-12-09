@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -75,7 +76,12 @@ type FindResult struct {
 }
 
 // Store is safe for concurrent use.
-type Store struct{ pool *pgxpool.Pool }
+type Store struct {
+	pool     *pgxpool.Pool
+	gate     sync.RWMutex // held to read while a dispatch commits, to write while the clock advances
+	advanced int64        // seconds the bench has advanced the clock, under gate (A1031)
+	flights  sync.Map     // the dispatches in flight
+}
 
 // Open connects with dsn.
 func Open(ctx context.Context, dsn string) (*Store, error) {
@@ -247,6 +253,14 @@ func hashOf(r ApplyRequest) string {
 
 func refused(code string) ApplyResult { return ApplyResult{Result: "REFUSED", Code: code} }
 
+// expiredOr is the answer of a dispatch that did not commit: the error, or the refusal of one past the horizon.
+func expiredOr(err error) (ApplyResult, error) {
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	return refused("DISPATCH_EXPIRED"), nil
+}
+
 // uniqueRefusal maps a unique violation of the effects table to its refusal code; "" for any other error.
 func uniqueRefusal(err error) string {
 	var pe *pgconn.PgError
@@ -265,6 +279,8 @@ func uniqueRefusal(err error) string {
 // Apply runs one command in one transaction. The checks run in the order of the contract's results: a known key (duplicate or
 // conflict), the command and subject, the slot, the version, the command's own rule, and only then the write.
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
+	d := s.enter(ctx)
+	defer s.leave(d) // deferred first, so it runs after the rollback below
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return ApplyResult{}, err
@@ -274,7 +290,7 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 		return ApplyResult{}, err
 	}
 	if r.Held != nil {
-		r.Held(ctx)
+		r.Held(d.wait)
 	}
 	h := hashOf(r)
 	var prior Effect
@@ -332,8 +348,8 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 		return ApplyResult{}, errors.New("failed part way: the deferred rollback leaves nothing") // A994
 	}
 	if r.Partial {
-		if err := tx.Commit(ctx); err != nil {
-			return ApplyResult{}, err
+		if expired, err := s.commit(ctx, tx, d); expired || err != nil {
+			return expiredOr(err)
 		}
 		return ApplyResult{Result: "PARTIAL"}, nil
 	}
@@ -353,8 +369,8 @@ func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) 
 		}
 		return ApplyResult{}, err
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return ApplyResult{}, err
+	if expired, err := s.commit(ctx, tx, d); expired || err != nil {
+		return expiredOr(err)
 	}
 	return ApplyResult{Result: "APPLIED", Effect: &e}, nil
 }

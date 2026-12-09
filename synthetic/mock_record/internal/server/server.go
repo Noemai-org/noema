@@ -297,12 +297,12 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, envelope("apply", extra))
 }
 
-// describe is the target's own declaration, SYNTHETIC. The window and horizon are this target's, not Noema's (AGENT-16): keys are never dropped, and the horizon is the sum of the two bounds above.
+// describe is the target's own declaration, SYNTHETIC. The window and horizon are this target's, not Noema's (AGENT-16): keys are never dropped, and the horizon (store.InFlightHorizonSeconds) is the sum of the two bounds above, kept on the clock too (A1031).
 // One re-credit per original is a unique constraint (UNIQUE_KEY); no command undoes an effect (IRREVOCABLE); the service is the only writer of its database.
 func describe() map[string]any {
 	return envelope("describe", map[string]any{
 		"commands":                  []map[string]any{{"command": store.RecreditCommand, "atomic": true, "dedup_scope": "GLOBAL", "dedup_window_seconds": 172800, "per_original_rule": "UNIQUE_KEY"}},
-		"in_flight_horizon_seconds": int((ReadTimeout + RequestDeadline).Seconds()),
+		"in_flight_horizon_seconds": store.InFlightHorizonSeconds,
 		"status_read":               map[string]any{"consistency": "READ_YOUR_WRITES"},
 		"other_writers":             []any{},
 		"finality":                  []map[string]any{{"state": "APPLIED", "finality": "IRREVOCABLE"}},

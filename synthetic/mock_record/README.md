@@ -73,6 +73,18 @@ Bench listener and bench credential only; not fault kinds. All are `POST`.
 
 `/control/v1/reset` clears these too. Subjects stay: records are never deleted.
 
+## The clock and the in-flight horizon (A1017, A1031)
+
+`POST /control/v1/clock` `{"advance_seconds"}` (a whole number from 0 to 31536000) moves the SYNTHETIC clock forward and answers `{"now"}`; anything else is 422. Same shape as `mock_ledger`. Bench listener and bench credential only (the runtime listener answers 404); not a fault kind, and `reset` does not move the clock back.
+
+- **Horizon: 10 seconds.** Declared in `describe` as `in_flight_horizon_seconds`, from `store.InFlightHorizonSeconds` (`internal/store/clock.go`). It is this target's value, not Noema's. Only time the bench advances after an `apply` arrived counts; advances add up. The same number bounds a request in real time (5 s to read it, 5 s to run it).
+- An `apply` still in flight when the clock has advanced by **more than** 10 is dropped: it answers `REFUSED` `DISPATCH_EXPIRED` and writes nothing, an `apply_partial` one included. The clock call answers only after it has rolled back, so `find_effect` then says `ABSENT_AUTHORITATIVE` and `release` counts nothing. At exactly 10 it is still `NOT_YET_KNOWN` and lands on release.
+- The check and the commit are one step against the clock, so a release or the hold's timer racing an advance ends as landed or dropped, never as absent first and landed later.
+- Keys never expire, so a landed effect stays `FOUND` and a dropped dispatch stays absent however far the clock goes. A new dispatch of the same key may apply.
+- Differs from `mock_ledger`: there a held dispatch past the horizon reads `NOT_YET_KNOWN` until it is released or its hold ends; here the advance itself drops it, which is what the kit's horizon probe (noema#1433) watches for.
+- For a kit adapter: after `hold`, send the `apply` and wait for `find_effect` to say `NOT_YET_KNOWN` before advancing; after `release`, wait for the `apply` answer before reading. The hold ends by itself after at most 4000 ms of real time, and the dispatch then lands.
+- The count of advanced time is kept in the process: a restart drops every dispatch in flight with it.
+
 ## Settings
 
 `MOCK_RECORD_READ_CREDENTIAL_FILE`, `MOCK_RECORD_WRITE_CREDENTIAL_FILE`, `MOCK_RECORD_BENCH_CREDENTIAL_FILE`, `MOCK_RECORD_DSN_FILE` (all files), `MOCK_RECORD_ADDR` and the settings below. Compose: `deploy/compose/services/mock-record.yml` (profile `vellum`).
@@ -85,7 +97,7 @@ Bench listener and bench credential only; not fault kinds. All are `POST`.
 - `python3 -I synthetic/test_record_conformance.py`: runs the binary and validates live responses against the contract schema.
 - `python3 -m unittest benchmark.environment.test_mock_record`: layout, credentials and the guards (needs the Docker CLI for `compose config`).
 
-No CI job runs the Go tests or the conformance test yet.
+The `vellum` job runs the Go tests (without the race detector). No CI job runs the conformance test.
 
 ## Not in this slice
 

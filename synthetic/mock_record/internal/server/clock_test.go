@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,7 +75,11 @@ func TestADispatchHeldPastTheHorizonIsDroppedAndNeverLands(t *testing.T) {
 		t.Fatalf("declared horizon %d, want %d", h, want)
 	}
 	done := holdOne(t, run, bench)
+	start := time.Now()
 	advance(t, bench, h+1)
+	if time.Since(start) > 2*time.Second {
+		t.Fatalf("the advance waited out the hold instead of dropping it: %v", time.Since(start))
+	}
 	nothingLanded(t, run, bench) // at once, with no release
 	if r := answered(t, done); r != "REFUSED" {
 		t.Fatalf("the dropped dispatch answered %v", r)
@@ -166,6 +171,15 @@ func TestADispatchTheClockOvertakesWhileItWritesDoesNotCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := horizonOf(t, run)
+	var warm sync.WaitGroup // connections are opened before the apply: opening one can take seconds, and the apply has a request deadline
+	for i := 0; i < 4; i++ {
+		warm.Add(1)
+		go func() {
+			defer warm.Done()
+			do(t, run, "GET", "/v1/effects/"+key, readCred, "")
+		}()
+	}
+	warm.Wait()
 	done := applying(t, run)
 	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
 		var waiting bool
@@ -182,12 +196,24 @@ func TestADispatchTheClockOvertakesWhileItWritesDoesNotCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	var before int64
+	if err := tx.QueryRow(ctx, `SELECT ticks FROM synthetic_clock`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	moved := make(chan int, 1)
 	go func() {
 		c, _, _ := do(t, bench, "POST", "/control/v1/clock", benchCred, fmt.Sprintf(`{"advance_seconds":%d}`, h+1))
 		moved <- c
 	}()
-	time.Sleep(500 * time.Millisecond) // the clock has moved; the dispatch is still inside its transaction
+	for start, ticks := time.Now(), before; ticks <= before+h; time.Sleep(10 * time.Millisecond) { // until the clock's row has moved
+		if err := tx.QueryRow(ctx, `SELECT ticks FROM synthetic_clock`).Scan(&ticks); err != nil {
+			t.Fatal(err)
+		}
+		if time.Since(start) > 4*time.Second {
+			t.Fatal("the clock never moved")
+		}
+	}
+	time.Sleep(300 * time.Millisecond) // the advance counts the time just after its row commits; the dispatch is still inside its transaction
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}

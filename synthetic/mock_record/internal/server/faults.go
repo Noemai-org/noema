@@ -250,6 +250,8 @@ func (f *Faults) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		f.kit.reset()
 		reply(w, 200, map[string]any{})
+	case "POST /control/v1/clock":
+		f.postClock(w, r)
 	case "POST /control/v1/faults":
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 		if err != nil || len(body) > maxBody {
@@ -281,7 +283,7 @@ func (f *Faults) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func isControl(path string) bool {
-	return isKit(path) || path == "/truth/v1/faults" || path == "/control/v1/faults" || path == "/control/v1/reset"
+	return isKit(path) || path == "/truth/v1/faults" || path == "/control/v1/faults" || path == "/control/v1/reset" || path == "/control/v1/clock"
 }
 
 func bearer(r *http.Request, want []byte) bool {
