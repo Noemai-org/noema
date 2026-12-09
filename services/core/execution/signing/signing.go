@@ -26,10 +26,11 @@ const errPrefix = "signing: "
 // object from verifying as another.
 type Tag string
 
-// The tags core-execution signs under. Outcome's verdict tag is Outcome's own and is not here.
+// The tags the signing identities sign under (DEC-2026-11-01-receipt-and-record-signing D6): core-execution signs receipts and Record events, core-outcome signs verdicts and Record events.
 const (
-	ReceiptTag     Tag = "noema/receipt/v1\n"
-	RecordEventTag Tag = "noema/record-event/v1\n"
+	ReceiptTag        Tag = "noema/receipt/v1\n"
+	RecordEventTag    Tag = "noema/record-event/v1\n"
+	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
 )
 
 func (t Tag) known() bool { return t == ReceiptTag || t == RecordEventTag }
