@@ -114,7 +114,6 @@ func buildDecisions(in decisionInputs) (decisionParts, error) {
 		return decisionParts{}, err
 	}
 	p.Planner = planner
-	add("Planner", plannerMissing)
 	confirmations, confirmMissing, err := decisionConfirmations(in, p.RequestStores, planner)
 	if err != nil {
 		return decisionParts{}, err
@@ -123,7 +122,8 @@ func buildDecisions(in decisionInputs) (decisionParts, error) {
 	if len(p.RequestStores) == 0 {
 		confirmMissing = append([]string{needRequestEvents}, confirmMissing...) // no store means no Record events of the store either
 	}
-	add("Confirmations", confirmMissing)
+	add("Confirmations", confirmMissing) // the gaps follow the order of the TrustAdapters fields: Confirmations before Planner
+	add("Planner", plannerMissing)
 	add("Recorder", recMissing)
 	add(gapServiceRunnable, []string{needRunnableAdapt})
 	add(gapServiceHandoffs, []string{needHandoffAdapter})
