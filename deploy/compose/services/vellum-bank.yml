@@ -1,0 +1,235 @@
+# The Vellum Bank reference build in the `vellum` profile (ENV-23, ENV-24; A861; REQ-ENV-009, REQ-ENV-012). Included by ../docker-compose.yml. SYNTHETIC; a test environment, not a Noema deployable (DEC-2026-10-16 E5).
+# Nothing here is in `dev`, `ci`, `bench` or `demo`: start it with `--profile vellum`. Each target has its own database and its own file-mounted credentials, made by `vellum-credentials` into named volumes.
+# Networks: the target is on tushe_net (the enterprise side) and bench_net; its database on bench_net only. No published port. netcheck/vellum.py holds these.
+# Truth listeners (A934): each target binds its bench (truth) listener through `vellum-anchor`, an address that exists on bench_net only. The services must read `*_BENCH_BIND_VIA` and `*_BENCH_PORT` (as mock-case does); one that ignores them would bind on every address, and the vellum-profile run refuses that.
+networks:
+  tushe_net:
+    internal: true
+  bench_net:
+    internal: true
+volumes:
+  mock_ledger_read_credential: {}
+  mock_ledger_write_credential: {}
+  mock_ledger_bench_credential: {}
+  mock_ledger_db_credentials: {}
+  mock_ledger_db_data: {}
+  mock_customer_read_credential: {}
+  mock_customer_write_credential: {}
+  mock_customer_bench_credential: {}
+  mock_customer_db_credentials: {}
+  mock_customer_db_data: {}
+  mock_switch_read_credential: {}
+  mock_switch_bench_credential: {}
+  mock_switch_db_credentials: {}
+  mock_switch_db_data: {}
+  mock_destination_read_credential: {}
+  mock_destination_bench_credential: {}
+  mock_destination_db_credentials: {}
+  mock_destination_db_data: {}
+services:
+  # A listener on bench_net only: each target binds its truth listener to the address it shares with this one (as hostility-proxy-anchor and mock-case do).
+  vellum-anchor:
+    image: python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+    profiles: [vellum]
+    networks: [bench_net]
+    command: ["python", "-m", "http.server", "9000", "--bind", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  vellum-credentials:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    entrypoint: ["/bin/sh", "/init.sh", "token", "/creds/mock_ledger/read/token", "token", "/creds/mock_ledger/write/token", "token", "/creds/mock_ledger/bench/token", "database", "/creds/mock_ledger/db", "mock_ledger", "mock-ledger-db", "token", "/creds/mock_customer/read/token", "token", "/creds/mock_customer/write/token", "token", "/creds/mock_customer/bench/token", "database", "/creds/mock_customer/db", "mock_customer", "mock-customer-db", "token", "/creds/mock_switch/read/token", "token", "/creds/mock_switch/bench/token", "database", "/creds/mock_switch/db", "mock_switch", "mock-switch-db", "token", "/creds/mock_destination/read/token", "token", "/creds/mock_destination/bench/token", "database", "/creds/mock_destination/db", "mock_destination", "mock-destination-db"]
+    volumes:
+      - ../vellum-bank/init.sh:/init.sh:ro
+      - mock_ledger_read_credential:/creds/mock_ledger/read
+      - mock_ledger_write_credential:/creds/mock_ledger/write
+      - mock_ledger_bench_credential:/creds/mock_ledger/bench
+      - mock_ledger_db_credentials:/creds/mock_ledger/db
+      - mock_customer_read_credential:/creds/mock_customer/read
+      - mock_customer_write_credential:/creds/mock_customer/write
+      - mock_customer_bench_credential:/creds/mock_customer/bench
+      - mock_customer_db_credentials:/creds/mock_customer/db
+      - mock_switch_read_credential:/creds/mock_switch/read
+      - mock_switch_bench_credential:/creds/mock_switch/bench
+      - mock_switch_db_credentials:/creds/mock_switch/db
+      - mock_destination_read_credential:/creds/mock_destination/read
+      - mock_destination_bench_credential:/creds/mock_destination/bench
+      - mock_destination_db_credentials:/creds/mock_destination/db
+  mock-ledger-db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      vellum-credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_ledger
+      POSTGRES_DB: mock_ledger
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_ledger_db_credentials:/run/creds/db:ro
+      - mock_ledger_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mock_ledger -d mock_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-ledger:
+    image: noema-mock-ledger:dev
+    build:
+      context: ../../../synthetic/mock_ledger
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-ledger-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_LEDGER_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the bench stack's
+      MOCK_LEDGER_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_LEDGER_WRITE_CREDENTIAL_FILE: /run/creds/write/token
+      MOCK_LEDGER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_LEDGER_DSN_FILE: /run/creds/db/dsn
+      MOCK_LEDGER_ADDR: ":8096"
+      MOCK_LEDGER_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_LEDGER_BENCH_PORT: "8097"
+    volumes:
+      - mock_ledger_read_credential:/run/creds/read:ro
+      - mock_ledger_write_credential:/run/creds/write:ro
+      - mock_ledger_bench_credential:/run/creds/bench:ro
+      - mock_ledger_db_credentials:/run/creds/db:ro
+  mock-customer-db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      vellum-credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_customer
+      POSTGRES_DB: mock_customer
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_customer_db_credentials:/run/creds/db:ro
+      - mock_customer_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mock_customer -d mock_customer"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-customer:
+    image: noema-mock-customer:dev
+    build:
+      context: ../../../synthetic/mock_customer
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-customer-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_CUSTOMER_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the bench stack's
+      MOCK_CUSTOMER_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_CUSTOMER_WRITE_CREDENTIAL_FILE: /run/creds/write/token
+      MOCK_CUSTOMER_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_CUSTOMER_DSN_FILE: /run/creds/db/dsn
+      MOCK_CUSTOMER_ADDR: ":8099"
+      MOCK_CUSTOMER_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_CUSTOMER_BENCH_PORT: "8100"
+    volumes:
+      - mock_customer_read_credential:/run/creds/read:ro
+      - mock_customer_write_credential:/run/creds/write:ro
+      - mock_customer_bench_credential:/run/creds/bench:ro
+      - mock_customer_db_credentials:/run/creds/db:ro
+  mock-switch-db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      vellum-credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_switch
+      POSTGRES_DB: mock_switch
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_switch_db_credentials:/run/creds/db:ro
+      - mock_switch_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mock_switch -d mock_switch"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-switch:
+    image: noema-mock-switch:dev
+    build:
+      context: ../../../synthetic/mock_switch
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-switch-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_SWITCH_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_SWITCH_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_SWITCH_DSN_FILE: /run/creds/db/dsn
+      MOCK_SWITCH_ADDR: ":8102"
+      MOCK_SWITCH_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_SWITCH_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the service takes no default (AGENT-16)
+      MOCK_SWITCH_BENCH_PORT: "8103"
+    volumes:
+      - mock_switch_read_credential:/run/creds/read:ro
+      - mock_switch_bench_credential:/run/creds/bench:ro
+      - mock_switch_db_credentials:/run/creds/db:ro
+  mock-destination-db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [vellum]
+    networks: [bench_net]
+    depends_on:
+      vellum-credentials: {condition: service_completed_successfully}
+    environment:
+      POSTGRES_USER: mock_destination
+      POSTGRES_DB: mock_destination
+      POSTGRES_PASSWORD_FILE: /run/creds/db/password
+    volumes:
+      - mock_destination_db_credentials:/run/creds/db:ro
+      - mock_destination_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mock_destination -d mock_destination"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  mock-destination:
+    image: noema-mock-destination:dev
+    build:
+      context: ../../../synthetic/mock_destination
+    profiles: [vellum]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      mock-destination-db: {condition: service_healthy}
+      vellum-anchor: {condition: service_healthy}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MOCK_DESTINATION_READ_CREDENTIAL_FILE: /run/creds/read/token
+      MOCK_DESTINATION_BENCH_CREDENTIAL_FILE: /run/creds/bench/token
+      MOCK_DESTINATION_DSN_FILE: /run/creds/db/dsn
+      MOCK_DESTINATION_ADDR: ":8105"
+      MOCK_DESTINATION_BENCH_BIND_VIA: vellum-anchor # A934: the truth listener binds to the address this container has on bench_net, never to every address
+      MOCK_DESTINATION_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}" # the one tenant it serves; the service takes no default (AGENT-16)
+      MOCK_DESTINATION_BENCH_PORT: "8106"
+    volumes:
+      - mock_destination_read_credential:/run/creds/read:ro
+      - mock_destination_bench_credential:/run/creds/bench:ro
+      - mock_destination_db_credentials:/run/creds/db:ro

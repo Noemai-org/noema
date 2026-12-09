@@ -1,17 +1,62 @@
-# execution/signing
+# services/core/execution/signing
 
-**What it does.** Ed25519 signing for `core-execution`: the signing side of DEBT-01 Option B (W3, task EXE-07). Updated 3 Nov 2026.
+Date: 2026-12-06 · Status: built: Ed25519 signing for core-execution; wired into controller and ledger
 
-**REQs.** REQ-AUD-006, REQ-SEC-005, from DEC-2026-11-01-receipt-and-record-signing (**Proposed**: Noemai-org/docs#80, head `a3196a6`). Nothing here is in force until the founders approve that record (GOV-28).
+## What this is for
 
-**Status.** Slice 1 of EXE-07: the signer alone. Not yet wired into the controller or the ledger, and it changes no existing behaviour.
+Receipts are signed with an Ed25519 key that lives outside the database. This package loads that key ring from the secrets directory the deploy step mounts and signs the canonical (RFC 8785) form of a document under a domain tag. Anyone with the public key can verify. The controller, the ledger and several commands use it.
 
-**How it works.**
-- `LoadRing(identity, dir, Options{MaxActive})` reads the keys of one identity from the secrets directory the deploy step mounts. A key file is a regular file (a link is refused) with mode `0400`, named `<identity>.ed25519.<version>.key`, holding the seed as 64 lower-case hex characters and a line feed. Any key file that is not exactly this is an error, and an error never repeats a file's contents. With no key there is no signer. At most `MaxActive` keys may be present: the rotation overlap, a policy number the caller reads from configuration (REQ-OPS-003; the lint keeps such numbers out of decision code).
-- `Sign(tag, doc)` and `SignJCS(tag, bytes)` sign under the **newest** key. The message is the domain tag followed by the RFC 8785 bytes of the document without `sig` (D6). The result is the key ID (`core-execution.ed25519.3`), the 128-character hex signature and the exact bytes that were signed, which the ledger stores (D8). `SignJCS` accepts only bytes that are exactly canonical, with no repeated member at any depth, no float and no `sig`.
-- `Verify(pub, tag, bytes, sig)` needs only a public key. `Ring.PublicKeys()` gives the public halves for the deploy step to register (D3a).
-- A key or a ring prints as `signing.Key{core-execution.ed25519.3, key material redacted}` through every `fmt` verb, `slog`, and the JSON and text marshallers (D3).
+## Tasks and requirements
 
-**Tests.** `go test -race ./execution/signing/...` from `services/core/`. Every key is SYNTHETIC (AGENT-25): 32 copies of one byte, generated for the tests, never mounted and never registered. They prove: a signature verifies over exactly tag plus canonical bytes; a signature does not verify as another type, under another key, over any changed byte, or with any changed hex digit or a malformed value; the newest key signs; a third key, a key of another identity, a leading-zero or zero version, a wrong mode, a link, a short or non-hex or upper-case seed are refused; no print path shows a seed, the private key or the directory; non-canonical and repeated-member documents are refused; signing is deterministic. Each mutation (no mode check, no domain tag, the oldest key, no duplicate check, a key that prints its seed) is caught.
+- EXE-07 – W3: Ed25519 receipt signing in core-execution: private key outside PostgreSQL from the secret store – tasks.csv says In progress (blocked: true)
+- EXE-08 – W4: database-side verification of receipts with the approved extension – tasks.csv says In progress (blocked: true)
+- SEC-12 – W2: evaluation of PostgreSQL Ed25519 verification extensions from primary sources: pinned version ... – tasks.csv says Done
+- SEC-13 – DEBT-01 closure evidence: failing-first bypass test on the held code – tasks.csv says Backlog (blocked: true)
+- REC-08 – Authenticated Record writers: each power signs each event (Ed25519, JCS, including the previous hash) – tasks.csv says Done
+- PERD REQs in code: REQ-AUD-006, REQ-SEC-005. Source decision cited in `doc.go`: DEC-2026-11-01-receipt-and-record-signing (Proposed when written; its current state is not re-checked here).
 
-**Not here yet.** Controller and ledger wiring; the `signed_jcs` column and the database verification (W4, EXE-08); the golden-vector family `ed25519_signing_vectors`; the lint rule that `execution` and `outcome` cannot import each other's signer (`tools/lint`, a protected path); the key-material scan over migrations and fixtures (W1 test 19).
+## What is done
+
+- `LoadRing(identity, dir, Options{MaxActive})`, `Sign`, `SignJCS`, `Verify`, `Ring.PublicKeys` (`signing.go`); keys print as redacted through every formatter.
+- Key files must be regular, mode 0400, named `<identity>.ed25519.<version>.key`; at most `MaxActive` keys.
+- Tests: `signing_test.go`, `owner_internal_test.go`; keys are synthetic.
+- Wiring: imported by `execution/controller`, `execution/ledger`, `cmd/core`, `cmd/ops`, `cmd/policypublish`, `cmd/tenantinit`, `record/bundle`, `record/verify`. The earlier README said it was not wired; that is stale.
+
+## What is not done
+
+- tasks.csv: EXE-07 and EXE-08 In progress (blocked true), SEC-13 (closure evidence) Backlog.
+- Not found by grep in this folder: the golden-vector family `ed25519_signing_vectors`, and the lint rule that stops `execution` and `outcome` importing each other's signer (the earlier README listed them as not done; not re-checked in `tools/lint`).
+
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`: Execution may import `platform/*`, `internal/contracts`, `adapters` and `evidence`; it must never import `trust` or `outcome` internals, a model or provider client, or an adapter for a prohibited capability (INV-01, SoT §51). The CI check is `arch-lint.yml`.
+- Private keys are never in PostgreSQL and never printed; no secret value in the repository (AGENTS.md section 10).
+- Keys and secrets are Tier 1 paths.
+
+## What it needs
+
+- Deploy mount of the signing directory; the decision record DEC-2026-11-01 in force (GOV-28 per the earlier README).
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| signing/signingtest | test key maker | [services/core/execution/signing/signingtest/README.md](signingtest/README.md) |
+| execution/controller | signs receipts through `ReceiptSigner` | [services/core/execution/controller/README.md](../controller/README.md) |
+| execution/ledger | stores signed bytes | [services/core/execution/ledger/README.md](../ledger/README.md) |
+| outcome/receiptsig | verifies receipts | [services/core/outcome/receiptsig/README.md](../../outcome/receiptsig/README.md) |
+| trust/grants/keyfiles | same mounting convention for grant keys | [services/core/trust/grants/keyfiles/README.md](../../trust/grants/keyfiles/README.md) |
+| record/verify | verifies signatures offline | [services/core/record](../../record) |
+| Core CI | runs the Go build and tests for `services/core` | [.github/workflows/core.yml](../../../../.github/workflows/core.yml) |
+| Architecture lint | enforces the import boundaries and the term rules | [.github/workflows/arch-lint.yml](../../../../.github/workflows/arch-lint.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../../../../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../../../../docs/architecture.md) |
+
+## How to run its tests
+
+From `services/core/`: `go test -race ./execution/signing/...` (the command in the earlier `execution/README.md`; the Makefile `test` target runs `cd services/core && go test ./...`, and `core.yml` runs the packages sharded with `-race`). 
+
+## Sources and gaps
+
+- Read: earlier README, `doc.go`, function list, importer grep, tasks.csv.
+- Not recorded: the current state of DEC-2026-11-01.

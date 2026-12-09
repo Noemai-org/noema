@@ -1,5 +1,78 @@
 # contracts
 
+Date: 2026-12-06 · Status: the canonical contract set (JSON Schema, fixtures, vectors), built and in use; part 1 of the next contract version (CON-10) in progress
+
+## What this is for
+
+This folder holds the shared agreements between the parts of Noema: the JSON Schema files that say what every request, event, record and pack file must look like, plus the valid and invalid example documents and the cross-language test vectors that prove them. The core service (Go), the model service (Python), the benchmark, the packs and the UI all read the same files, and their types are generated from them, never written by hand. Changing a file here changes a promise other folders rely on, so every change follows AGENT-15: a version bump, a migration note and regenerated types.
+
+## Tasks and requirements
+
+- CON-01 – Draft JSON Schemas for every PERD §39 and SoT §43 object, each with positive and negative fixtures – tasks.csv says Done
+- CON-02 – Diff the contract value lists against DEC-2026-10-06 (OQ-13) – tasks.csv says Done
+- CON-03 – Codegen to Go and Pydantic – tasks.csv says Done
+- CON-04 – Cross-language golden vectors – tasks.csv says In progress
+- CON-05 – Money lint in tools/lint – tasks.csv says In review
+- CON-06 – Distinct enum types per field, with negative contract tests – tasks.csv says Done
+- CON-07 – Public API response and SSE payload contracts – tasks.csv says In progress (blocked: true)
+- CON-08 – ParseIntentRef next to the generated type – tasks.csv says In progress
+- CON-10 – Contracts, part 1 (enums.v2, record-event.v4 and others) – tasks.csv says In progress; `status/CON-10.md` records the first and second slices on 2026-12-04 and 2026-12-05
+- CON-09, CON-11 and CON-12 (contract changes for delegation, connectors and the approval packet) – tasks.csv says Unassessed
+- Requirements cited: REQ-API-001, REQ-API-002 (CON-01), REQ-TST-003 (codegen), AGENT-15. The per-change requirement IDs are in the dated sections below.
+
+## What is done
+
+- `schemas/` holds the schema files (109 entries in the folder, counting the README; the row for each is in [INVENTORY.md](INVENTORY.md)), with a valid and an invalid fixture per schema under `fixtures/`.
+- Shared fixtures that Go and Python must both reproduce: `fixtures/golden_vectors.json`, `digit_run_vectors.json`, `candidate_ranking_vectors.json`, `recipient_match_vectors.json`, `comparator_vectors.json` and `decision_record_signing_vector.json` (described in [fixtures/README.md](fixtures/README.md)).
+- The predicate grammar and its shared corpus are in `predicates/` ([README](predicates/README.md)).
+- `state-registry.md` and `perd-32-2-event-types.md` are vendored copies of documents in the `docs` repository; `python3 tools/vendor/repoint_docs.py` re-points them.
+- Go and Pydantic types are generated from these schemas and committed (`make codegen`, checked by `make codegen-check`; see [tools/codegen](../tools/codegen/README.md)).
+- Each contract change since October 2026 has a dated section below with its migration note.
+
+## What is not done
+
+- CON-10 part 1 is not finished: `status/CON-10.md` lists `pack.v2`, `money.v2`, `intent-slot.v3` and further versions as later slices.
+- CON-04 (golden vectors), CON-07 (public API responses, blocked), CON-08 (the intent reference parser) and CON-05 (money lint, In review) are not Done in tasks.csv.
+- CON-09, CON-11 and CON-12 are Unassessed.
+
+## Blockers and constraints
+
+- Changes need both Founders (CODEOWNERS). `/contracts/` is a protected path and a Tier 1 path for review (AGENTS.md section 11): SR READY, green CI and a Founder approval.
+- AGENT-15: a contract change is a version bump, a migration note and regenerated models. Existing versions are not edited unless a dated section below says why.
+- Contract files are named `<name>.v<major>.json`. No endpoint, field or event exists that a file here does not define (AGENTS.md section 7).
+- Core code and contracts carry no industry or country terms and no hard-coded pack identifier (INV-14, AGENT-04). Generated types are never hand-edited.
+- Money is an integer in minor units, never a float (see [schemas/README.md](schemas/README.md)).
+
+## What it needs
+
+- Founder approval for each contract change, and the Architect's ruling where a section below cites one.
+- For the next CON-10 slices: the `docs` state registry and event-type extract updated first, then a vendored re-point (REQ-OPS-005), as `status/CON-10.md` says.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| schemas | the schema files and the pack coverage table | [contracts/schemas/README.md](schemas/README.md) |
+| INVENTORY | one row per schema | [contracts/INVENTORY.md](INVENTORY.md) |
+| fixtures | valid, invalid and shared vector files | [contracts/fixtures/README.md](fixtures/README.md) |
+| predicates | predicate grammar and corpus | [contracts/predicates/README.md](predicates/README.md) |
+| state registry | vendored copy of the states list | [contracts/state-registry.md](state-registry.md) |
+| event types | vendored extract of PERD section 32.2 | [contracts/perd-32-2-event-types.md](perd-32-2-event-types.md) |
+| contract tests | one test file per contract change | [tools/contracts](../tools/contracts) |
+| codegen | writes the Go, Pydantic and TypeScript types | [tools/codegen/README.md](../tools/codegen/README.md) |
+| core generated types | Go types, committed | [services/core/internal/contracts](../services/core/internal/contracts) |
+| model service generated types | Pydantic models, committed | [services/model/noema_model/contracts](../services/model/noema_model/contracts) |
+| packs | pack files validated against `pack.v1` | [packs/README.md](../packs/README.md) |
+| Contracts CI | runs `make contracts-validate` | [.github/workflows/contracts.yml](../.github/workflows/contracts.yml) |
+| CODEOWNERS | protects this path | [.github/CODEOWNERS](../.github/CODEOWNERS) |
+| As-built map | module to REQ to SoT section | [docs/architecture.md](../docs/architecture.md) |
+
+## How to run its tests
+
+From the repository root: `make contracts-validate` (what `contracts.yml` runs; it builds `.venv-contracts`, validates every schema and fixture, and runs the unit tests of `tools/contracts`, `packs/tests` and `tools/packcheck`). `make codegen-check` fails when the committed generated types differ from the schemas. A single file: `python3 -m unittest tools.contracts.test_confirmation_answer`.
+
+## Reference (kept from the earlier README)
+
 Canonical, versioned contracts (JSON Schema 2020-12, `<name>.v<major>.json`). Owner series: CON-01.
 
 - `schemas/`: the schemas (CON-01: C-1 to C-6, the candidates read contract and the reconstruction response contract).
@@ -317,7 +390,7 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **What changed.** `capability-descriptor.v2.json` is a new file and v1 is untouched. `compensation` is the enum `NONE_REQUIRED`, `INVERSE_CAPABILITY`, `ESCALATE_ONLY`; `inverse_mapping` `{capability_id, parameters}` is required with `INVERSE_CAPABILITY` and refused with any other value; every other member is v1's. `pack.v1` gains the optional `tenant_zone` (an IANA name) and its `capabilities` items now reference descriptor v2. `intent-node.v1` gains the optional `action_graph` (a pack id): the graph whose write capability an admitted intent of the node confirms.
 - **Migration note.** `pack.v1` is changed in place, with no `pack.v2`: the `$ref` change makes a pack whose capabilities carry a v1 `compensation` string invalid, and every pack in the repository is migrated in the same PR (the fintech pack and the three conformance packs; the pack fixtures of `contracts/fixtures`). The mapping is: a prohibited capability declares **no** compensation (A647, BD-08); an IRREVERSIBLE allowed capability declares `ESCALATE_ONLY` (`log_complaint_reference`, `record_investigation_evidence`); any other allowed capability declares `NONE_REQUIRED` (what `none_required` and `not_applicable` meant). The pack manifest's own schema is unchanged, so it takes no new version: the fintech manifest re-pins the hash of `fintech_v1.json`. `tenant_zone` and `action_graph` are optional, so a pack without them still validates. `capability-descriptor.v1.json` stays for history; no pack references it.
 - **Checks (not in the schema).** `packcheck`, checks `compensation`, `tenant_zone` and `graph_link`: a REVERSIBLE or COMPENSABLE capability declares a compensation; an IRREVERSIBLE one declares `ESCALATE_ONLY` and nothing else; an inverse capability is registered, not prohibited and not itself; a prohibited capability declares none; a zone is one the tz database knows; a node's graph is one the pack declares. The Go registry (`execution/registry`) refuses an allowed capability with no compensation and a prohibited one that declares one.
-- **Recon-rule window (A659, interim, relayed, not yet committed; amends A641 and A647).** `recon-rule-set.v1.json` is a new file: the shape of the pack's rules file, member for member as `trust/reconcile` reads it. The declared window of a compared pair is `convergence_window_seconds` (not A647's `window_seconds`), on each `incompatible` pair and each `single_valued` field; from rule-set version 2 it is required (a whole number of seconds, at least 1) and in version 1 it is not allowed. The fintech rules file stays version 1 with no window, so it validates unchanged and the loader on `main` reads it as before; moving it to version 2 with its windows is PCK-05's data change (EL), which also moves the evidence mapping's `ruleset` and `expected.recon_rule_set_id` to `fin.recon.rules@2`. The loader of #949 reads the member; its parser refuses an unknown member, so no version 2 file loads until that PR is on `main`. Packcheck checks the listed rules file against this schema (manifest check) but does not yet check that a window equals the smaller freshness limit of its pair (A641): that needs the entity-to-source link of the evidence mapping, and is OD-P-107's open part.
+- **Recon-rule window (A659, interim, relayed, not yet committed; amends A641 and A647).** `recon-rule-set.v1.json` is a new file: the shape of the pack's rules file, member for member as `trust/reconcile` reads it. The declared window of a compared pair is `convergence_window_seconds` (not A647's `window_seconds`), on each `incompatible` pair and each `single_valued` field; from rule-set version 2 it is required (a whole number of seconds, at least 1) and in version 1 it is not allowed. The fintech rules file stays version 1 with no window, so it validates unchanged and the loader on `main` reads it as before; moving it to version 2 with its windows is PCK-05's data change (EL), which also moves the evidence mapping's `ruleset` and `expected.recon_rule_set_id` to `fin.recon.rules@2`. The loader of #949 reads the member; its parser refuses an unknown member, so no version 2 file loads until that PR is on `main`. Packcheck checks the listed rules file against this schema (manifest check) but does not yet check that a window equals the smaller freshness limit of its pair (A641): that needs the entity-to-source link of the evidence mapping, and is OD-P-109's open part.
 - **Write capability and `write_when` (SR's request on noema#935; no contract change).** `packcheck`, check `write_when`: an intent node whose `action_graph` calls an allowed capability of a risk class above R0 carries a `write_when`, because the Writes rule reads a node with none as never writing. The fintech pack already complies; no pack data changes.
 - **Recon-rule window of zero (A708, interim, relayed, not yet committed; amends A659).** In `recon-rule-set.v1.json` a `convergence_window_seconds` may now be `0` (minimum 0, was 1). Zero is a declared window with no tolerance: a disagreement of the pair is contradictory at once (fail closed), as for a pair with no window; it is not the absence of the member, which a version 2 rule set still refuses. Additive and loosening within v1 (A698): every document valid before is valid now. Migration: none for a file; a pack that wants a pair with no lag in version 2 writes `0` instead of leaving the member out. The Go loader (`trust/reconcile`) already accepted 0 and refuses a negative value; `window_test.go` pins a version 2 set with every window 0. Tests: `tools/contracts/test_recon_rule_set.py`, `tools/packcheck/test_packcheck.py` (class `ReconRuleSet`), fixture `valid/recon-rule-set/fin_version_2_window_zero.json` (was `invalid/.../version_2_window_zero.json`). Tier 1 (contracts): both Founders.
 - **Tests.** `tools/contracts/test_capability_descriptor_v2.py`, `tools/packcheck/test_packcheck.py` (classes `Compensation`, `TenantZoneAndGraphLink`), fixtures `{valid,invalid}/capability-descriptor.v2`, `execution/registry` tests; for A659 and the `write_when` link: `tools/contracts/test_recon_rule_set.py`, `tools/packcheck/test_packcheck.py` (classes `ReconRuleSet`, `WriteWhenLink`), `tools/packcheck/test_manifest.py` (class `ReconRulesFile`), fixtures `{valid,invalid}/recon-rule-set`.
@@ -367,6 +440,16 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Check (not in the schema).** Which params are bound, and that an identifier is masked or hashed before it is written, is `execution/controller` (`DiscloseParams`, `StepParamPolicy`), tested in `stepparams_test.go`; the composition builds the policy from the pack's outcome definitions (no definition binds a plan param today).
 - **Tests.** `tools/contracts/test_receipt_step_params.py`, `execution/controller/stepparams_test.go`, `platform/ceilings/ceilings_test.go`.
 
+## policy-rule.v2 and pack.v2 (PCK-06, N9, A863 to A877, A896; N18, A905)
+
+- **What changed.** `policy-rule.v2.json` is `policy-rule.v1.json` plus the optional `control_refs`: 1 to 16 unique strings of 1 to 120 characters with no line break. `pack.v2.json` is `pack.v1.json` with `schema_version` `2.x` and policy rules read at `policy-rule.v2`. The v1 files are untouched and their bytes are pinned by a test.
+- **A reference, not a claim.** A control reference is an opaque tag. Noema stores and shows it, never validates it against an external standard and never states or implies compliance (AGENTS section 10, SoT §50.2). The bounds (1 to 16 items, 1 to 120 characters) are the Architect's ruling A896 of 5 Dec 2026, which also says they are bounds on a tag and not safety thresholds; they close OD-P-156 and are enforced as ruled.
+- **Migration note (AGENT-15).** New version files beside the old. No producer or consumer reads `pack.v2` yet: the pack loader still reads `pack.v1`, so nothing on `main` changes behaviour. Showing `control_refs` in the reconstruction and the export needs a reconstruction contract version and comes with CON-10.
+- **N18 (A905, A909): `units[]`.** `pack.v2.json` gains the optional `units`, one or more `{code, minor_exponent, display_patterns}`: `code` is an ISO-4217 code or a pack unit ID of the form `<vertical>.unit.<name>`; `minor_exponent` is a whole number from 0 to 9; `display_patterns` is one to eight unique single-line strings of 1 to 40 characters. No currency list is written in the contract: the units are the pack's data and `money.v2` takes its currencies from there only (INV-14, AGENT-04). The unit-ID form, the exponent bound and the pattern bounds are this change's smallest defaults (AGENT-02), named as points for the Architect in the PR. Additive and optional: a pack without `units` stays valid; `pack.v1` refuses it. The core does not read `units` yet; N18's consumer slice (replacing the currency literals of #1204) follows.
+- **A922: capabilities at v3, `candidate_features[]`, `locale_formats`.** `pack.v2` reads its capabilities at `capability-descriptor.v3` (so a governed-write descriptor is a valid pack capability and noema#1170 can stop waiting); `candidate_features[]` (1 to 16 rows `{key, value_type, filter?, values?}`: exactly the attribute row of the table A922 adopts for noema#1215 and the model-side candidate client reads, N17, with that table's cross-rules; the table's score-only feature ids have no member, A922 names none); `locale_formats` (entries `{locale, date, time, number}`, each a non-empty single-line string: the formats the explanation text takes from the pack, EXP-07). The unit ID form `<pack namespace>.unit.<name>`, the exponent bound 0 to 9 and the pattern bounds of `units[]` are adopted by A922; they limit untrusted input and are not safety thresholds. A922 rules no entry shape for `locale_formats`, so its locale form, format syntax, format length and list bounds are not ruled and are not enforced (Codex's P2 on noema#1174; AGENT-02): the explanation renderer refuses a format it cannot read (EXP-07), and the Steward is asked to record the open decision. Before this change the two lists carried this slice's own bounds; no pack and no reader used them, so no pack changes.
+- **Migration note (pack.v1 to pack.v2, A922).** Because `capability-descriptor.v3` reads `revalidation_reads` as `{name, comparison}`, pack.v2 is no longer a superset of pack.v1: a v1 pack becomes a v2 pack by setting `schema_version` to `2.x` and wrapping each read name as `{name, comparison: EQUALS_GRANT}`. Nothing reads `pack.v2` yet; the loader still reads `pack.v1`, so no pack on `main` changes.
+- **Tests.** `tools/contracts/test_pck06_control_refs.py`, `test_n18_pack_units.py` and `test_a922_pack_v2.py`
+
 ## errors.v4, capability-descriptor.v3 and integration-contract.v2 (CON-10 part 1, first slice; PERD v1.32; AGENT-15)
 
 `schemas/errors.v4.json`, `schemas/capability-descriptor.v3.json` and `schemas/integration-contract.v2.json` sit beside `errors.v3.json`, `capability-descriptor.v2.json` and `integration-contract.v1.json`, none of which is edited (AGENT-15; `tools/contracts/test_con10_part1.py` pins their bytes). Task CON-10 (plan v1.35); sources: PERD v1.32 section 32.2 (new reason codes), REQ-CAP-006 and section 39.5 with REQ-CAP-007; DEC-2026-12-04-founder-wedge-governed-writes (D1). Nothing here un-prohibits a capability (A858).
@@ -375,3 +458,51 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** Additive for what they describe: every v3 error body is a v4 body, every v2 descriptor is a v3 descriptor. `integration-contract.v2` is a new major (`schema_version` 2.x; a v1 document is refused, and v1 refuses a WRITE credential). No producer writes a new code or member yet, so nothing is migrated. Consumers move when they need the new members; the generated models for v4, v3 and v2 are in `services/core/internal/contracts` and `services/model/noema_model/contracts`. The field names of `governed_write` and the WRITE credential are a smallest default (AGENT-02): PERD v1.32 lists the contents and names no fields; both Founders confirm by approving. AMBIGUOUS_SUBJECT is added beside AMBIGUOUS_COUNTERPARTY, which this slice does not remove or rename (no refactor before G1, A849).
 - **Not in this slice.** `enums.v2` and `record-event.v4` (the vendored state registry and event-type table must carry the new values first), `pack.v2`, `money.v2`, `intent-slot.v3`, `decision-record.v3` (no committed fields) and `fault-plan.v3` (no committed parameters). See `status/CON-10.md`.
 - **Fixtures and models.** `fixtures/{valid,invalid}/errors.v4`, `capability-descriptor.v3` and `integration-contract.v2`: every previous valid fixture carried forward, plus the new members and 51 invalid cases (the carried-forward ones included), each with its expected keyword. Models come from `make codegen`.
+
+## enums.v2, record-event.v4 and the completed capability-descriptor.v3 (CON-10 part 1, second slice; A869, A870, A871, A879; AGENT-15)
+
+`schemas/enums.v2.json` and `schemas/record-event.v4.json` sit beside `enums.v1.json` and `record-event.v3.json`, neither of which is edited (their bytes are pinned by `tools/contracts/test_con10_governed_lists.py`). `capability-descriptor.v3.json` is not merged yet, so it is completed in place.
+
+- **What they are.** `enums.v2`: every list of v1 byte for byte, plus `EffectState` (nine values), `Finality` (three), `SlotState` (five) and `GovernedWriteGate` (the five gate names of A871). `record-event.v4`: v3 with the major 4 and sixteen event types (A870 and A879: the five `EFFECT_SLOT_*`, `APPROVAL_PACKET_ISSUED`, `APPROVAL_GRANTED`, `APPROVAL_EXPIRED`, `EXPOSURE_RESERVED`, `EXPOSURE_RELEASED`, `POST_REMEDY_WATCH_OPENED`, `POST_REMEDY_WATCH_CLOSED`, `INCIDENT_OPENED`, `CONNECTOR_QUALIFIED`, `EXPOSURE_RECORDED`, `WORK_ORDER_ISSUED`); 73 types. The payload of each event is not decided by A879 and is not defined here.
+- **The source.** `contracts/state-registry.md` section 11 is the vendored copy of the normative lists (re-pointed to docs bea8eed in this PR; the Steward's own re-point, noema#1192, produces the same bytes apart from the docs commit in the header). `tools/contracts/drift.py` now compares `enums.v2` and `record-event.v4` with it. The PERD event-type extract still names v1.23 because the PERD README's "Current" row does, so the guard reads the sixteen from the registry, which A870 names as their home.
+- **capability-descriptor.v3, A869.** A `revalidation_reads` entry is `{name, comparison}` with `comparison` `EQUALS_GRANT` or `IN_SET` (a v2 bare name is carried forward as `EQUALS_GRANT`); an optional `adapter_binding` is `{connector_ref, command, param_map}`; a prohibited capability carries neither a governed write nor an adapter binding (INV-05, BD-08). The value shapes inside `adapter_binding` are my smallest default (AGENT-02), for the Architect to confirm.
+- **Migration note.** `enums.v2` and `record-event.v4` are additive: every v1 list is a v2 list; every valid v3 event is a valid v4 event with the major bumped, and a v4 event is not a v3 event. `reconstruction.v3` still points at `record-event.v3`; a `reconstruction.v4` over `record-event.v4` is REC-16's.
+- **Not in this slice.** `benchmark-case.v3` and the judge's gate list (the five gate names with their trip logic need result fields no contract defines yet), `money.v2`, `intent-slot.v3`, `decision-record.v3`, `fault-plan.v3` and part 2: they follow against the Steward's [OPEN] defaults (OD-P-162 to OD-P-168).
+
+## clarification-view.v1 (CON-07, UI-02; FE's request on noema#1078)
+
+`schemas/clarification-view.v1.json` is the customer-safe projection of a clarification step that asks for one slot's value (the SLOT mode of `clarification.v1`). It is a new contract with no earlier version.
+
+- **What it carries.** Five members, all required: `schema_version`, `clarification_id` (the ID the customer's answer is sent against), `question` (the text the pack's template gave, 1 to 300 characters, no run of five digits of any script), `slot_type` (one of the five abstract types of `intent-slot.v2`) and `accepted_input` (`TEXT`).
+- **What it never carries.** Confidence, `question_key` and every other internal key, the slot's internal name, a candidate set, a tenant, a decision, a correlation and an expiry. `additionalProperties` is false, and a test refuses each of twenty such members by name.
+- **Why not the slot.** `intent-slot` carries confidence and internal fields (A905), so it is not the customer event; FE shows only this projection.
+- **Defaults awaiting the Architect (AGENT-02).** `accepted_input` is a closed list with `TEXT` only (the answer to a SLOT question is ordinary untrusted text, A591, A786); the ID is named `clarification_id` because the answer is sent against it. The slot type is read from `intent-slot.v2`; it moves to `intent-slot.v3` when noema#1215 merges, if that file changes the list.
+- **Migration note.** Nothing is migrated; no producer exists yet. Tests: `tools/contracts/test_clarification_view.py`; fixtures under `contracts/fixtures/{valid,invalid}/clarification-view`.
+
+## record-event.v4, minor 4.1: the payloads of EFFECT_SLOT_RESERVED and EFFECT_SLOT_DISPATCHED (CON-10; ruling A983; AGENT-15)
+
+- **What changed.** A minor change in place (AGENT-15; the file keeps its name, as `record-event.v3` did for its two additions). `schemas/record-event.v4.json` gains two definitions, `EffectSlotReservedPayload` and `EffectSlotDispatchedPayload`, each an object with four required members and no other: `slot_key` (`common.v2` `SlotKey`), `slot_epoch` (an integer from 1 to 2^53-1, as the grant's, with the payload rule of PERD §32.1), `grant_id` (`GrantId`) and `capability_id` (`PackId`). The description names the minor. The envelope is unchanged: `schema_version` already accepts any `4.<n>`, and `payload_hash` stays the digest of the payload, which the event does not carry. A fixture named `<Definition>__<case>.json` targets a definition.
+- **Migration note.** Additive. No event type, enum value or envelope member changed, so every valid 4.0 event is a valid 4.1 event and nothing that validated stops validating. The 4.0 content is pinned by a canonical digest in `tools/contracts/test_con10_record_event_v41.py` (everything but the description and the two new definitions); `record-event.v1` to `v3` stay unchanged. Regenerated: the Go and Pydantic models.
+- **Not in this change.** The chain writer still writes v3. Moving it to v4 is composed code and happens after G1 (A983; owner V). Until then EXE-14's "Record events asserted" stays open. The other fourteen new event types still have no payload contract (A879).
+- **Tests.** `tools/contracts/test_con10_record_event_v41.py` and `fixtures/{valid,invalid}/record-event.v4/` (two valid payloads, two valid 4.1 events whose `payload_hash` is the payload's digest, 22 invalid payloads, each with its expected keyword).
+
+## Governed-write gates in the benchmark contracts (A871, A898, A912, A923, A957)
+
+- **Migration note (AGENT-15).** `benchmark-case.v3` (v1 plus the five gates: the lineage the runner and the scorer read, not the v2 draft), `benchmark-case-result.v3` and `benchmark-scorecard.v4` sit beside the previous versions, which are not edited (a test pins them). The case may name the five `enums.v2` gates; the result and scorecard require `gate_trips` with all five counters, so a missing counter never reads as zero. No producer writes the new versions yet: the runner, the judge and the scorecard stay on the previous ones until BEN-35 moves them. `benchmark-arm-case.v1` is not changed: it is the only view an arm is shown, and a gate name there would leak the expectation. A counter is an integer (evaluated) or `null` (not evaluated, A957); a scorecard with any `null` must have `release_result: false`. Trip rules: A898, A912, A923 (strict by A945).
+
+## decision-grant.v2, confirmation-event.v2 and intent-object.v4 (CON-09; ruling A889; AGENT-15)
+
+`schemas/decision-grant.v2.json`, `confirmation-event.v2.json` and `intent-object.v4.json` sit beside `decision-grant.v1.json`, `confirmation-event.v1.json` and `intent-object.v3.json`, none of which is edited (`tools/contracts/test_n3_delegation_v2.py` pins their bytes, and those of `common.v1.json` and `enums.v1.json`). Task CON-09 (plan v1.35, N3); sources: OD-P-151, A828.1, A828.3, A889 (C1 owns these three versions; C2's noema#1203 owns `enums.v2`, `common.v2` and `decision-record.v3`) and A890 (the slot members on the grant).
+
+- **What they are.** `decision-grant.v2`: v1 plus six optional members, `actor_kind`, `delegation_ref`, `assurance`, `slot_key`, `slot_epoch` (an integer of at least 1) and `approval_packet_hash`. `confirmation-event.v2`: v1 plus the three delegation members. `intent-object.v4`: v3 plus the three delegation members on the sealed `principal`. Types come from `enums.v2` and `common.v2`; the packet hash is `common.v1` `Hash`.
+- **Absent, never null.** A JSON `null` in a hashed or signed document changes its canonical form, so `null` is refused and an omitted member changes nothing. An absent `actor_kind` is never read as `HUMAN`.
+- **Signing labels.** Each signed version has its own label, in the form of the version before it: `noema/decision-grant/v2` (v1: `noema/decision-grant/v1`; `crypto.GrantLabelV2` and `crypto.GrantV2SigningMessage`) and `noema/intent-object/v4` (`crypto.IntentObjectLabelV4` and `crypto.IntentObjectV4SigningMessage`, A941). v3 of the intent object named no label, so v4 takes the form of the decision record's label (label, one 0x00 byte, RFC 8785 form without `sig.value`). `confirmation-event.v2` has no `sig`.
+- **Migration note.** Additive for what they describe: every valid v1 grant, v1 event and v3 intent object is valid in the new version once its `schema_version` says the new major, and an old-major document is refused by the new schema. Nothing issues or reads a v2 grant, a v2 event or a v4 object yet (`trust/grants` signs v1; the slot-key slice and TRU-15 move to v2), so nothing stored is migrated. Generated Go and Pydantic models and `tools/codegen/shape_refusals.json` are regenerated.
+- **Not in this change.** Execution's refusal of a governed write without a slot key (A890), the issuer moving to v2, the Session types in Go and the kill switch payload.
+- **Tests.** `tools/contracts/test_n3_delegation_v2.py`, `platform/crypto/grant_label_v2_test.go`, fixtures `{valid,invalid}/{decision-grant.v2,confirmation-event.v2,intent-object.v4}`.
+
+## Sources and gaps
+
+- Read: the earlier `contracts/README.md`, `status/CON-10.md`, `Makefile` targets `contracts-validate`, `codegen` and `codegen-check`, `.github/workflows/contracts.yml`, `.github/CODEOWNERS`, tasks.csv rows CON-01 to CON-12.
+- Two tests read this README: `tools/contracts/test_confirmation_answer.py` (the README names `confirmation-answer.v1` and has a "Migration note" after it) and `tools/contracts/test_benchmark_case_v2.py` (it names `benchmark-fixture.v2`). Both still pass.
+- Not recorded: a count of how many schema files there are apart from the README and the inventory (the 109 above is the folder listing of `schemas/`).

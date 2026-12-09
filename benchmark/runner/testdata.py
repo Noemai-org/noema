@@ -61,6 +61,8 @@ class Script:
     sse: list[tuple[str, Json]] = field(default_factory=list)
     start_status: int = 202
     on_start: Callable[[], None] | None = None  # what the core would do to the case system when it acts
+    fresh_correlation: bool = False  # a new correlation id for every conversation started, as a core issues one
+    reconstruction_for: Callable[[str], Json] | None = None  # the reconstruction as a function of the text that started the conversation
 
 
 class FakeNoema:
@@ -68,6 +70,7 @@ class FakeNoema:
         self.script = script or Script()
         self.requests: list[tuple[str, str, str | None, Json | None]] = []
         self._polls = 0
+        self._started: list[str] = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -81,7 +84,7 @@ class FakeNoema:
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))
-                self.send_header("Noema-Correlation-Id", CORRELATION)
+                self.send_header("Noema-Correlation-Id", f"corr_synth{len(outer._started):04d}" if outer.script.fresh_correlation else CORRELATION)
                 self.end_headers()
                 self.wfile.write(data)
 
@@ -96,6 +99,7 @@ class FakeNoema:
                 path = self.path
                 if (method, path) == ("POST", "/v1/conversations"):
                     outer._polls = 0
+                    outer._started.append(str((body or {}).get("text")))
                     if outer.script.on_start:
                         outer.script.on_start()
                     self._json(outer.script.start_status, {"investigation_id": "inv_0001", "conversation_ref": "conv_0001", "state": "RECEIVED",
@@ -112,7 +116,8 @@ class FakeNoema:
                     outer._polls += 1
                     self._json(200, {"state": state, "last_answer": None})
                 elif method == "GET" and path.startswith("/v1/reconstructions/"):
-                    self._json(200, outer.script.reconstruction)
+                    chosen = outer.script.reconstruction_for
+                    self._json(200, chosen(outer._started[-1]) if chosen else outer.script.reconstruction)
                 elif method == "GET" and path.endswith("/events"):
                     payload = "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in outer.script.sse).encode()
                     self.send_response(200)
