@@ -11,7 +11,7 @@ from typing import Any
 
 from benchmark.runner.drivers import driven
 from benchmark.runner.run import run_case
-from benchmark.runner.env import RunEnv
+from benchmark.runner.env import RunEnv, WebhookSender
 from benchmark.runner.test_run import Rig, Sessions, errors, plain_case, with_timeline
 from benchmark.runner.testdata import ADMIN_TOKEN, USER_TOKEN, Script
 
@@ -34,7 +34,7 @@ class Sender:
         self.delivered.append((case_id, event))
 
 
-def with_sender(env: RunEnv, sender: Sender | None) -> RunEnv:
+def with_sender(env: RunEnv, sender: WebhookSender | None) -> RunEnv:
     return RunEnv(**{**env.__dict__, "webhooks": sender})
 
 

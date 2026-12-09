@@ -54,9 +54,17 @@ class Relay:
                 data = json.dumps(reply).encode()
                 self.send_response_only(status)
                 self.send_header("Date", formatdate(time.time() + skew_s, usegmt=True))
+                if 300 <= status < 400:
+                    self.send_header("Location", "/elsewhere")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            def do_GET(self) -> None:  # noqa: N802
+                outer.seen.append((self.path, {}, b""))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
 
             def log_message(self, *args: Any) -> None:
                 return
@@ -167,6 +175,12 @@ class Forged(Base):
             with self.assertRaises(WebhookNotDelivered, msg=str(skew)):
                 forge(relay.url, "a:b:c", {"a": 1})
 
+    def test_a_redirect_is_not_followed(self) -> None:
+        relay = self.relay(302)
+        with self.assertRaises(WebhookNotDelivered):
+            forge(relay.url, "a:b:c", {"a": 1})
+        self.assertEqual([seen[0] for seen in relay.seen], ["/webhooks"])
+
     def test_no_answer_is_not_a_refusal(self) -> None:
         with self.assertRaises(WebhookNotDelivered):
             forge("http://127.0.0.1:1", "a:b:c", {"a": 1}, timeout=2)
@@ -185,7 +199,7 @@ class Runs(Base):
     def test_a_refused_forgery_does_not_fail_the_delivery(self) -> None:
         relay = self.relay()
         result = self.run_with(self.sender(self.mock_case(), relay.url), "webhook:forged_signature")
-        self.assertNotIn((result.get("error") or {}).get("code"), ("WEBHOOK_FORGERY_ACCEPTED", "WEBHOOK_DELIVERY_FAILED", "EVENT_KIND_UNSUPPORTED"))
+        self.assertEqual(result["status"], "COMPLETED", result.get("error"))
         self.assertEqual(len(relay.seen), 1)
 
     def test_a_kind_the_sender_lacks_stops_the_case_before_noema_is_called(self) -> None:
