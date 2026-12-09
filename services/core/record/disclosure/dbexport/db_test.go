@@ -40,7 +40,7 @@ type world struct {
 	admin   *pgxpool.Pool
 	dsn     string
 	readers map[string]*pgxpool.Pool
-	writer  *pgxpool.Pool
+	writers map[string]*pgxpool.Pool
 	clk     *clock.Manual
 	app     *chain.Appender
 }
@@ -51,7 +51,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := db.Migrate(ctx(t), admin, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{admin: admin, dsn: dsn, readers: map[string]*pgxpool.Pool{}}
+	w := &world{admin: admin, dsn: dsn, readers: map[string]*pgxpool.Pool{}, writers: map[string]*pgxpool.Pool{}}
 	for _, id := range []string{"ten_synth01", "ten_synth02"} {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func newWorld(t *testing.T) *world {
 // append writes a story of events for a tenant as the core-trust emitter would (trust_rw login of that tenant).
 func (w *world) append(t *testing.T, tenant string, events []spec) {
 	t.Helper()
-	pool := testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", tenant)
+	pool := w.writer(t, tenant)
 	for i, e := range events {
 		w.clk.Advance(time.Second)
 		tx, err := pool.Begin(ctx(t))
@@ -82,6 +82,17 @@ func (w *world) append(t *testing.T, tenant string, events []spec) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// writer returns the tenant's trust_rw login, created once: the role of a login exists once per tenant.
+func (w *world) writer(t *testing.T, tenant string) *pgxpool.Pool {
+	t.Helper()
+	if p, ok := w.writers[tenant]; ok {
+		return p
+	}
+	p := testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", tenant)
+	w.writers[tenant] = p
+	return p
 }
 
 func (w *world) tamper(t *testing.T, sql string) {
@@ -191,7 +202,7 @@ func TestOnlyARecordReadLoginMayExport(t *testing.T) { // ruling A20: audit read
 		t.Fatalf("the superuser connection: %v", err)
 	}
 	// A writer's login is not the read path either.
-	wr := testpg.TenantLogin(t, w.admin, w.dsn, "trust_rw", dbA)
+	wr := w.writer(t, dbA)
 	if _, out, err := dbexport.Range(ctx(t), wr, dbexport.Session{TenantID: dbA}, 1, 2); err == nil || out != nil || !strings.Contains(err.Error(), "42501") {
 		t.Fatalf("a writer's login: %v", err)
 	}
