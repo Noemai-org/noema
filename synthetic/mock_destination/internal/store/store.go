@@ -172,8 +172,8 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	if err != nil {
 		return State{}, false, err
 	}
-	var amount int64
-	var currency string
+	var amount *int64 // nil on a loaded transfer
+	var currency *string
 	if err := tx.QueryRow(ctx, `SELECT amount_minor, currency FROM transfers WHERE ref = $1`, ref).Scan(&amount, &currency); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return State{}, false, nil
@@ -194,11 +194,15 @@ func (s *Store) ReadState(ctx context.Context, ref string) (State, bool, error) 
 	if err != nil {
 		return State{}, false, err
 	}
+	facts := map[string]any{
+		"status": status, "final": finals[status], "status_effective_at": ts(eff),
+		"credit_state": creditStates[status], "settlement_state": settlement, "effective_at": ts(eff),
+	}
+	if amount != nil && currency != nil {
+		facts["amount_minor"], facts["currency"] = *amount, *currency
+	}
 	return State{
-		Facts: map[string]any{
-			"amount_minor": amount, "currency": currency, "status": status, "final": finals[status], "status_effective_at": ts(eff),
-			"credit_state": creditStates[status], "settlement_state": settlement, "effective_at": ts(eff),
-		},
+		Facts:        facts,
 		VersionToken: "v" + strconv.FormatInt(n, 10),
 		AsOf:         ts(now),
 	}, true, nil
