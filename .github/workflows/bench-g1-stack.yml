@@ -63,7 +63,8 @@ jobs:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
-        run: make bench-up
+        run: |
+          make bench-up BENCH_COMPOSE='docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f ui/browser-stack/compose.reconstruction.yml --profile bench'
       - id: run
         name: Run the suite in the runner container, capturing mock-case's live log
         env:
@@ -153,17 +154,21 @@ jobs:
           node-version-file: ui/.nvmrc
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      # A683, A715: one token for each journey principal (noema#962, 19), issued by the stack's synthetic issuer for the same tenant `make bench-up` used, into benchmark/out/idp/tokens (mode 0400 in a
-      # private directory, the path deploy/compose/README.md documents and FE reads). They stop working after 15 minutes, so this is the step right before the browser checks. Never uploaded or scanned.
-      - name: Issue the journey tokens for the browser checks (A683, 15 minutes)
-        if: always() && inputs.playwright
-        run: make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
+      # A1046: the reconstruction check uses one short-lived synthetic audit token, kept in the private IdP output directory.
+      - name: Issue the audit token for reconstruction checks
+        if: always() && inputs.playwright && inputs.mode == 'full'
+        run: |
+          set -eu
+          BENCH_OUT="$PWD/benchmark/out" BENCH_TENANT=ten_alpha BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" \
+            BENCH_PRINCIPALS='usr_g1_audit:audit' BENCH_TOKEN_TTL=15m make bench-tokens
       - id: playwright
         name: Browser checks against the stack (Playwright, opt-in; not evidence for G1)
         if: always() && inputs.playwright
         working-directory: ui
         env:
           NOEMA_UI_URL: http://127.0.0.1:8082
+          NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run
+          NOEMA_UI_E2E_AUDIT_TOKEN_FILE: ../benchmark/out/idp/tokens/usr_g1_audit
         run: |
           set +e
           if [ ! -f playwright.stack.config.mjs ]; then
@@ -508,3 +513,4 @@ jobs:
           # The digit-run rule is OFF for this file only: the runner writes its own digits into the log (image version, run id, byte counts, the dispatch inputs it echoes), which no allow
           # rule short of a broad one could cover (Codex P2 on noema#730). Every other rule is still proved by a planted canary, api key, JWT-shaped value and bearer token, and applied.
           python3 -I tools/ci/g1_leakscan.py --no-digit-rule --allow tools/ci/g1_joblog.allow --workdir "$RUNNER_TEMP/g1-joblog-scan" "$RUNNER_TEMP/joblog/g1-stack.log"
+
