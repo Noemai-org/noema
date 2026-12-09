@@ -37,11 +37,11 @@ func stepFactsFromDescriptors(ds []contracts.CapabilityDescriptorV3) (planStepFa
 }
 
 // StepFacts gives the facts of the capability's descriptor. A capability with no descriptor, a cancelled context and a descriptor with no positive timeout are an error.
-func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string) (planStepFacts, error) {
+func (f descriptorStepFacts) StepFacts(ctx context.Context, req stepFactsRequest) (planStepFacts, error) {
 	if err := ctx.Err(); err != nil {
 		return planStepFacts{}, errStepFacts
 	}
-	d, ok := f.byID[capabilityID]
+	d, ok := f.byID[req.CapabilityID]
 	if !ok || d.Limits == nil || d.Limits.TimeoutMs <= 0 {
 		return planStepFacts{}, errStepFacts
 	}

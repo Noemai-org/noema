@@ -41,6 +41,9 @@ type planInputs struct {
 	IntentVersion int
 	IntentHash    string
 	IntentNode    string
+	// SubjectRef and Epoch are the admitted intent's resolved subject (empty when it has none) and its logical resolution epoch (positive), the inputs of the idempotency key (PERD 27.2).
+	SubjectRef string
+	Epoch      int
 	// Capabilities, PolicyParams and Facts are what Trust's login stored in the decision's own transaction (migration 0058, A917): the capabilities the planner was asked to plan at that
 	// evaluation, the winning PERMIT rule's params of each, and the facts a continuation learned. The plan is recomputed from them and from nowhere else (A363, A868).
 	Capabilities []string
@@ -67,8 +70,18 @@ type planStepFacts struct {
 	GovernedWrite bool
 }
 
+// stepFactsRequest is what the plan source knows of the step besides its capability, and what the idempotency key's fields are derived from (PERD 27.2): the grant's policy version
+// ("policy_id@version"), the admitted intent's subject and logical resolution epoch, and the plan step's params.
+type stepFactsRequest struct {
+	CapabilityID  string
+	PolicyVersion string
+	SubjectRef    string
+	Epoch         int
+	Params        map[string]any
+}
+
 type planStepFactsReader interface {
-	StepFacts(ctx context.Context, capabilityID string) (planStepFacts, error)
+	StepFacts(ctx context.Context, req stepFactsRequest) (planStepFacts, error)
 }
 
 // planSource is ledger.PlanSource over the pinned inputs and the pack's graph.
@@ -120,7 +133,7 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if h, err := crypto.HashOf(params); err != nil || h != g.ParamsHash {
 		return controller.PlanStep{}, refusePlan("the plan's params do not hash to the grant's params hash")
 	}
-	facts, err := s.Facts.StepFacts(ctx, g.CapabilityID)
+	facts, err := s.Facts.StepFacts(ctx, stepFactsRequest{CapabilityID: g.CapabilityID, PolicyVersion: g.PolicyVersion, SubjectRef: in.SubjectRef, Epoch: in.Epoch, Params: params})
 	if err != nil {
 		return controller.PlanStep{}, fmt.Errorf("cmd/core: the plan source reads the step's facts: %w", err)
 	}

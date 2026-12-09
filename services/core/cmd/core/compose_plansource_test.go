@@ -54,12 +54,13 @@ func (f *plsGraphs) Graph(_ context.Context, r intake.PlanRequest) (trustport.Pl
 }
 
 type plsFacts struct {
-	f  planStepFacts
-	id string
+	f   planStepFacts
+	id  string
+	req stepFactsRequest
 }
 
-func (f *plsFacts) StepFacts(_ context.Context, capabilityID string) (planStepFacts, error) {
-	f.id = capabilityID
+func (f *plsFacts) StepFacts(_ context.Context, req stepFactsRequest) (planStepFacts, error) {
+	f.id, f.req = req.CapabilityID, req
 	return f.f, nil
 }
 
@@ -111,7 +112,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 		t.Fatal(err)
 	}
 	w := &plsWorld{capID: capID,
-		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", Capabilities: []string{capID}}},
+		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", SubjectRef: "synthetic.kind:txn_synth1", Epoch: 3, Capabilities: []string{capID}}},
 		graphs: &plsGraphs{g: graph},
 		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}},
 		grant: controller.Grant{TenantID: plsTenant, DecisionID: plsDecision, CapabilityID: capID, PlanHash: planHash, PlanStep: 0, ParamsHash: paramsHash, IntentHash: plsHash, PolicyVersion: plsPolicy, PackVersion: plsPack,
@@ -145,6 +146,19 @@ func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
 	}
 	if w.facts.id != w.capID {
 		t.Errorf("step facts read for %q; want %q", w.facts.id, w.capID)
+	}
+}
+
+// REQ-EXE-001, REQ-EXE-012; PERD 27.2: the facts reader is asked with the grant's policy version, the admitted intent's subject and epoch and the recomputed step's params, so the
+// key's fields come from those and from nowhere else.
+func TestTheFactsReaderIsAskedWithTheGrantsPolicyTheIntentsSubjectAndEpochAndTheStepsParams(t *testing.T) {
+	w := plsWorldOf(t)
+	if _, err := w.src.Plan(plsDeadline(t), w.grant); err != nil {
+		t.Fatal(err)
+	}
+	want := stepFactsRequest{CapabilityID: w.capID, PolicyVersion: plsPolicy, SubjectRef: "synthetic.kind:txn_synth1", Epoch: 3, Params: map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true}}
+	if !reflect.DeepEqual(w.facts.req, want) {
+		t.Errorf("facts request %+v; want %+v", w.facts.req, want)
 	}
 }
 
