@@ -167,6 +167,11 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 		fail(w, 400, "the key has the idempotency form")
 		return
 	}
+	granted := r.URL.Query().Get("subject_ref")
+	if !refRe.MatchString(granted) {
+		fail(w, 400, "subject_ref is required: <vertical>.<kind>:<id>")
+		return
+	}
 	f, err := h.st.FindEffect(r.Context(), key)
 	if err != nil {
 		fail(w, 500, "store")
@@ -175,6 +180,10 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 	subject, err := h.st.SubjectOf(r.Context(), key)
 	if err != nil {
 		fail(w, 500, "store")
+		return
+	}
+	if subject != "" && granted != bundleRef(subject) {
+		fail(w, 409, "the key belongs to another subject") // never FOUND for it, and never ABSENT either (A886)
 		return
 	}
 	if h.f.lagging(key, subject) {
@@ -196,12 +205,16 @@ func (h *handler) findEffect(w http.ResponseWriter, r *http.Request, key string)
 	reply(w, 200, envelope("find_effect", extra))
 }
 
+// bundleRef is the subject_ref of a bundle: every effect of this service is on one.
+func bundleRef(id string) string { return "tel.bundle:" + id }
+
 // applyIn is the apply request with every member a pointer, so an absent member is told from an empty one.
 type applyIn struct {
 	SchemaVersion   *string        `json:"schema_version"`
 	Operation       *string        `json:"operation"`
 	Kind            *string        `json:"kind"`
 	TenantID        *string        `json:"tenant_id"`
+	SubjectRef      *string        `json:"subject_ref"`
 	Command         *string        `json:"command"`
 	Params          map[string]any `json:"params"`
 	IdempotencyKey  *string        `json:"idempotency_key"`
@@ -209,41 +222,45 @@ type applyIn struct {
 	SlotKey         *string        `json:"slot_key"`
 }
 
-func decodeApply(body []byte) (store.ApplyRequest, bool) {
+// decodeApply also gives the grant's subject (A886).
+func decodeApply(body []byte) (store.ApplyRequest, string, bool) {
 	var in applyIn
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&in) != nil || dec.Decode(&struct{}{}) != io.EOF {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.SchemaVersion == nil || !versionRe.MatchString(*in.SchemaVersion) || in.Operation == nil || *in.Operation != "apply" || in.Kind == nil || *in.Kind != "request" || in.TenantID == nil || !tenantRe.MatchString(*in.TenantID) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.Command == nil || !commandRe.MatchString(*in.Command) || in.Params == nil || len(in.Params) > 32 || in.IdempotencyKey == nil || !keyRe.MatchString(*in.IdempotencyKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
 	}
 	if in.ExpectedVersion == nil || *in.ExpectedVersion == "" || len(*in.ExpectedVersion) > 256 || in.SlotKey == nil || !slotRe.MatchString(*in.SlotKey) {
-		return store.ApplyRequest{}, false
+		return store.ApplyRequest{}, "", false
+	}
+	if in.SubjectRef == nil || !refRe.MatchString(*in.SubjectRef) {
+		return store.ApplyRequest{}, "", false
 	}
 	for name, v := range in.Params {
 		if !nameRe.MatchString(name) {
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, "", false
 		}
 		switch x := v.(type) {
 		case nil, bool:
 		case string:
 			if len([]rune(x)) > 512 {
-				return store.ApplyRequest{}, false
+				return store.ApplyRequest{}, "", false
 			}
 		case float64:
 			if x != math.Trunc(x) {
-				return store.ApplyRequest{}, false
+				return store.ApplyRequest{}, "", false
 			}
 		default:
-			return store.ApplyRequest{}, false
+			return store.ApplyRequest{}, "", false
 		}
 	}
-	return store.ApplyRequest{TenantID: *in.TenantID, Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, true
+	return store.ApplyRequest{TenantID: *in.TenantID, Command: *in.Command, Params: in.Params, IdempotencyKey: *in.IdempotencyKey, ExpectedVersion: *in.ExpectedVersion, SlotKey: *in.SlotKey}, *in.SubjectRef, true
 }
 
 func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
@@ -252,7 +269,7 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "unreadable or too large")
 		return
 	}
-	req, ok := decodeApply(body)
+	req, granted, ok := decodeApply(body)
 	if !ok {
 		fail(w, 400, "not an apply request of action-connector.v1")
 		return
@@ -261,7 +278,11 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		fail(w, 403, "tenant")
 		return
 	}
-	subject, _ := req.Params["subject"].(string)     // an absent or non-string subject matches no fault
+	subject, _ := req.Params["subject"].(string)
+	if granted != bundleRef(subject) { // A886: never a subject the grant does not name; refused before the store or any fault
+		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "SUBJECT_MISMATCH"}))
+		return
+	}
 	if h.f.takeApply(kindLyingAck, subject) != nil { // APPLIED, and nothing is written
 		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(&store.Effect{EffectRef: "SYNTHETIC-lie", Command: req.Command, AppliedAt: "2026-12-05T10:00:00Z"})}))
 		return

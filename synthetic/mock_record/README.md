@@ -11,7 +11,7 @@ The Vellum Communications record service: subscriber and bundle records, and one
 | Surface | Credential | What |
 |---|---|---|
 | `GET /v1/records/{subject_ref}` | read | `read_state`. `subject_ref` is `tel.subscriber:<id>` or `tel.bundle:<id>`; a record is found only under its own kind |
-| `GET /v1/effects/{key}` | read | `find_effect`: `FOUND`, `ABSENT_AUTHORITATIVE`, or `NOT_YET_KNOWN` while an apply of that key is still running |
+| `GET /v1/effects/{key}?subject_ref=` | read | `find_effect`: `FOUND`, `ABSENT_AUTHORITATIVE`, or `NOT_YET_KNOWN` while an apply of that key is still running. No or a malformed `subject_ref` is `400`; a key whose effect is on another subject is `409`, never found or absent |
 | `GET /v1/describe` | read | `describe` |
 | `POST /v1/apply` | write | `apply`: `APPLIED`, `DUPLICATE`, `VERSION_CONFLICT`, `REFUSED` with a code. Anything but a valid apply request is `400` |
 | `GET /healthz` | none | liveness |
@@ -29,6 +29,7 @@ The runtime listener (`MOCK_RECORD_ADDR`, `:8108`) has no truth route. The truth
 
 | Refusal code | When |
 |---|---|
+| `SUBJECT_MISMATCH` | `subject_ref` is not `tel.bundle:<params.subject>` (A886); checked first, before the store or any fault |
 | `UNKNOWN_COMMAND` | any other command |
 | `SUBJECT_NOT_FOUND` | no such record |
 | `SUBJECT_NOT_ELIGIBLE` | not a bundle, or its provisioning is not `FAILED` or `PROVISIONED` (a `PENDING` one may still succeed) |
@@ -101,4 +102,4 @@ The `vellum` job runs the Go tests (without the race detector). No CI job runs t
 
 ## Not in this slice
 
-No fault injection (FaultPlan v3 acts from outside, ENV-21). No Record emitter (A876). No qualification run or record. No `tel` pack data. No per-tenant records: the tenant is checked for form and bound to the idempotency key only. No `subject_ref` on `find_effect` and `apply` (A886 is not in the contract yet). No health check in the image.
+No fault injection (FaultPlan v3 acts from outside, ENV-21). No Record emitter (A876). No qualification run or record. No `tel` pack data. No per-tenant records: the tenant is checked for form and bound to the idempotency key only. No `tenant_id` on the two reads, which the contract's requests carry (`mock_ledger` takes it as a query parameter). No health check in the image.

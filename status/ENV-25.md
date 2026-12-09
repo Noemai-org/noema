@@ -93,3 +93,11 @@ State: In review (first slice, stacked on noema#1210). Not Done: no qualificatio
 ## Pre-work for the next agent
 - Exact next step: the kit adapter for mock_record and mock_ledger (notes in the README); V decides whether mock_ledger drops on advance too.
 - Do not touch: `services/`, `deploy/` (IL), `contracts/`.
+
+# Session 2026-12-09 (A886 subject_ref) · ENV-25
+
+## Session summary
+- What changed (PR links): noema#1248: `apply` and `find_effect` take `subject_ref`, as `action-connector.v1` requires. Parameters naming another subject than the grant are `REFUSED` `SUBJECT_MISMATCH`; a key used for another subject is refused, never `DUPLICATE`; `find_effect` for another subject's key is 409, as on mock_ledger. This closes the finding of the previous session. Red aa24b4f5, red-check noema#1453.
+- Why: A886.
+- Tests added (REQ-CAP-007, INV-33, INV-37): `internal/server/subject_ref_test.go`; the conformance script sends `subject_ref`.
+- Open: the two reads do not yet take `tenant_id`. `contracts` fails on the capability-name guard; it is going to a ruling. No CI job runs `synthetic/test_record_conformance.py` (`.github/workflows/vellum-profile.yml`).
