@@ -159,7 +159,7 @@ func TestTheProcessNamesTheExplainerGapsOnReadyz(t *testing.T) {
 	t.Cleanup(p.Close)
 	res := httptest.NewRecorder()
 	p.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	for _, want := range []string{"explainer: " + EnvExplainerTimeout + " missing", "explainer: pinned templates"} {
+	for _, want := range []string{"explainer: " + EnvExplainerTimeout + " missing", "explainer: candidate reader", "explainer: locale source"} {
 		if !strings.Contains(res.Body.String(), want) {
 			t.Errorf("/readyz does not name %q: %s", want, res.Body.String())
 		}
