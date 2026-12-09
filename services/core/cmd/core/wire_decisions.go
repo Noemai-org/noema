@@ -79,9 +79,10 @@ type decisionInputs struct {
 
 // decisionParts is what the lane built. A nil adapter is in Gaps.
 type decisionParts struct {
-	Intents  intake.Intents
-	Recorder intake.Recorder
-	Planner  intake.Planner
+	Intents       intake.Intents
+	Recorder      intake.Recorder
+	Planner       intake.Planner
+	Confirmations intake.Confirmations
 	// RequestStores is each tenant's confirmation store, over that tenant's own Trust login, with the Record events of the store (A710, A724). It is not the Confirmations adapter, which
 	// still lacks the request read and the confirm policy. Nil when a part it needs is absent.
 	RequestStores map[string]*trustpg2.Requests
@@ -108,17 +109,21 @@ func buildDecisions(in decisionInputs) (decisionParts, error) {
 		}
 	}
 	add("Intents", intentsMissing)
-	confirmations := []string{needRequestRead, needRequestEvents, needConfirmPolicy}
-	if len(p.RequestStores) > 0 {
-		confirmations = []string{needRequestRead, needConfirmPolicy} // the store has its Record events: the request read and the confirm policy are what is still missing
-	}
-	add("Confirmations", confirmations)
 	planner, plannerMissing, err := decisionPlanner(in, intents)
 	if err != nil {
 		return decisionParts{}, err
 	}
 	p.Planner = planner
 	add("Planner", plannerMissing)
+	confirmations, confirmMissing, err := decisionConfirmations(in, p.RequestStores, planner)
+	if err != nil {
+		return decisionParts{}, err
+	}
+	p.Confirmations = confirmations
+	if len(p.RequestStores) == 0 {
+		confirmMissing = append([]string{needRequestEvents}, confirmMissing...) // no store means no Record events of the store either
+	}
+	add("Confirmations", confirmMissing)
 	add("Recorder", recMissing)
 	add(gapServiceRunnable, []string{needRunnableAdapt})
 	add(gapServiceHandoffs, []string{needHandoffAdapter})
@@ -135,6 +140,9 @@ func (p decisionParts) fill(a TrustAdapters) TrustAdapters {
 	}
 	if p.Planner != nil {
 		a.Planner = p.Planner
+	}
+	if p.Confirmations != nil {
+		a.Confirmations = p.Confirmations
 	}
 	return a
 }

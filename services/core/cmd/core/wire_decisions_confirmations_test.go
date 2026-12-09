@@ -83,7 +83,9 @@ func TestTheConfirmationStoreReadsTheTenantsOwnLatestRequestAndItsAnswer(t *test
 
 // With the stores, the Planner, the pack and the ceiling, Confirmations is built and no gap is named; without one of them it stays a named gap and builds nothing.
 func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *testing.T) {
-	p, err := buildDecisions(decInputsWithStores(t, nil))
+	in := decInputsWithStores(t, nil)
+	in.ConfirmationTTLCeiling, in.PlanTextMaxBytes = 7*time.Minute, 256
+	p, err := buildDecisions(in)
 	if err != nil {
 		t.Fatal(err)
 	}
