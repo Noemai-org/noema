@@ -71,3 +71,29 @@ Ready-to-paste block for `docs/open-decisions.md` (the Steward registers it; thi
 ## Pre-work for the next agent
 - Exact next step (EL): in the composition, `trustlimits.LoadPackFile(pack.Limits, <the path the composition names>, pack.Pack.PackId)`; refuse to start on an error.
 - Do not touch: `trust-limits.v1.json`.
+
+
+# Session 2026-12-05 15:45 WAT · PCK-08 (fin pack v2: the A873 Founder values)
+
+## Session summary
+- What changed (PR links): added to the PR body. A new pack member `packs/fintech/limits/governed_write_limits.json` (the eight A873 values, named by A895, owner Founder, `values_version` 1, SYNTHETIC) with its schema `packs/schemas/governed_write_limits.v1.json`; the manifest pins it (kind `limits`, no version gate: the kind is additive and the folder rule already requires the pin); packcheck `check_governed_write_limits` validates it in every run; `packs/README.md` section.
+- Why: PCK-08 "policy (the pack's approval threshold, caps, envelopes, windows; Founder data with owner and version)", values from ruling A873 as recorded in D1 section 5 by the Steward.
+- Risks, and how they are contained: no consumer reads the file yet (TRU-16 is the consumer), so run-time behaviour does not change. The shape of the member is mine: no committed text defines it (see the open point below), so it is a pack schema, not a contract, and changing it later is a pack change, not an AGENT-15 contract change. A value cannot drift silently: the manifest pin, the exact-value tests and the schema each refuse it.
+- Tests added (REQ-CAP-006, AGENT-16, REQ-AGT-005, INV-14): `tools/packcheck/test_governed_write_limits.py` (one test per A873 row, schema refusals, the whole-run refusals, the pin); `test_manifest.py` counts the fifth limits file.
+- Regression cases added: the refusals above. Debt entries: none.
+- Conflicts raised: none. A895 ruled the one raised earlier: the approver's approval is `approval.approval_validity_ms` (900000), the step-up age is `approver_step_up_max_age_ms` (300000), and `confirmation_ttl_ceiling_ms` stays 600000 in `trust_limits.json`; the two never meet. Packcheck now refuses a pack with a limits folder and no governed-write file (Codex P2).
+
+## What PCK-08 still needs (not built, and why)
+- Capabilities A to C, the prohibited list with resend, the intent, trust profile, outcomes, recon rules (lattice and finality), graph and packet fields of "fin pack v2": each needs a contract the rulings name only in part (pack.v2 / CON-10 part 2, capability-descriptor.v3 consumers #1162, OD-P-162..168) and TRU-16 (#1176, not merged), the task's Needs. I wrote none of it from memory (AGENT-02).
+- The policy rules themselves (which rule names these values): TRU-16 defines how a rule reads a pack value.
+
+## Pre-work for the next agent
+- Exact next step: after TRU-16 merges, the policy engine reads the file through `Pack.Limits` (pinned path from the manifest, as `trustlimits.LoadPackFile` does); wire a loader there.
+- Open questions (owner): the shape of the member if TRU-16 wants another (Architect, Steward).
+- Files to read first: `packs/schemas/governed_write_limits.v1.json`, `packs/fintech/limits/governed_write_limits.json`, `tools/packcheck/test_governed_write_limits.py`.
+- Do not touch: a value in the file (Founder data; a new `values_version` only).
+
+
+## Addendum 2026-12-06 · Codex P2s on noema#1205 (the governed-write limits file is mandatory)
+- Changed in this PR (this addendum replaces an earlier one that said it was not): `packcheck` requires `governed_write_limits.json` of any pack that has a `limits` folder, whether or not `trust_limits.json` is there, so deleting both files and their manifest entries no longer passes. A pack with no limits folder (a conformance pack, A544) is not asked for it. No industry term is named in the checker. Tests: `test_a_pack_with_limits_and_no_governed_write_file_fails` and `test_a_pack_with_a_limits_folder_and_neither_trust_limits_nor_the_governed_write_file_fails`.
+- Open point (Architect, TRU-16): whether a pack should declare that it makes governed writes, so the file could be required by declaration and not by folder. Not decided here.

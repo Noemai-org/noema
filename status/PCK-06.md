@@ -48,3 +48,17 @@ Updated 2026-12-04. All data is SYNTHETIC. State: red head pushed (tests and fix
 - Open questions (owner): the two list-entry shapes (Architect).
 - Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_a922_pack_v2.py`.
 - Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).
+
+# Session 2026-12-07 14:00 WAT · PCK-06 (Codex P2 on #1174: the shapes of candidate_features[] and locale_formats)
+
+## Session summary
+- What changed (PR links): noema#1174. `candidate_features[]` is exactly the attribute row of the table A922 adopts for noema#1215 (`key` and `value_type` required, `filter`, `values`; 1 to 16 rows; the cross-rules of `attributes.py`; no upper bound on a value set). `locale_formats` keeps the four members the ruling names and enforces only a non-empty single-line string for each; its format patterns, lengths and list bounds are gone. Fixtures migrated (the score-only entry is dropped; three invalid fixtures added; the bad-locale fixture is now a newline), models and shape list regenerated.
+- Why: Codex's P2 (comment 4815320283): A922 names the two members and rules no entry shape for them; my own bounds should not be enforced (AGENT-02).
+- Risks, and how they are contained: nothing reads `pack.v2` yet, so no pack changes. The score-only feature ids of the adopted table (`features`, at most 16) have no pack member: A922 names none, so none is added here. EXP-07 (noema#1232) reads `Locale`, `Date`, `Time`, `Number` and parses the pattern itself; the member names are unchanged.
+- Tests added (INV-14, AGENT-04, AGENT-15, EXP-07): `tools/contracts/test_a922_pack_v2.py` (eight failed on the red head `d0bd76ce`).
+- Regression cases added: three invalid pack.v2 fixtures. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules the `locale_formats` entry shape (locale form, format syntax, length, list bounds) and where the table's score-only feature ids live; the Steward opens the [OPEN] entry (AGENT-02 step 5).
+- Files to read first: `contracts/schemas/pack.v2.json`, `tools/contracts/test_a922_pack_v2.py`.
+- Do not touch: `pack.v1.json`, `policy-rule.v1.json` (bytes pinned).

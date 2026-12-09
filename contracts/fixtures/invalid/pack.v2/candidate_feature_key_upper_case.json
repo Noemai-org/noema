@@ -369,7 +369,8 @@
   ],
   "candidate_features": [
     {
-      "key": "Amount"
+      "key": "Amount",
+      "value_type": "INTEGER"
     }
   ]
 }

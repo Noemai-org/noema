@@ -11,5 +11,8 @@
   "candidate_feature_key_upper_case.json": "pattern",
   "candidate_feature_unknown_member.json": "additionalProperties",
   "locale_format_bad_locale.json": "pattern",
-  "locale_format_without_number.json": "required"
+  "locale_format_without_number.json": "required",
+  "candidate_feature_without_value_type.json": "required",
+  "candidate_feature_range_on_a_string.json": "const",
+  "candidate_feature_equals_without_values.json": "required"
 }
