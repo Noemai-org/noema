@@ -118,6 +118,8 @@ services:
       NOEMA_EVIDENCE_SOURCE_LEDGER: "fin.src.core_ledger"
       NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
       NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
+      # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
+      NOEMA_CURRENCIES_FILE: /run/contracts/currencies.json
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).
       NOEMA_EVIDENCE_RECORD_TIMEOUT_MS: "5000"
       # The bench settings with no default in code (A356, interim, relayed; docs/decisions/DEC-2026-11-19-architect-rulings-a341-a357.md): the Architect's values, for the bench profile only. They collect
@@ -199,6 +201,7 @@ services:
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
     volumes:
       - ../../packs:/run/packs:ro
+      - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
