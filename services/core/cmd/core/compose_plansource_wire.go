@@ -72,7 +72,7 @@ func planSourceOver(in planSourceIn) (ledger.PlanSource, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the plan source: the document reader: %w", err)
 	}
-	inputs := planInputsOverPools(in.Pools)
+	inputs := planInputsOver(in.Pools)
 	if inputs == nil {
 		return nil, []string{needExecutionLogins}, nil
 	}

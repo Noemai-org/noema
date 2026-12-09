@@ -118,6 +118,8 @@ services:
       NOEMA_EVIDENCE_SOURCE_LEDGER: "fin.src.core_ledger"
       NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
       NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
+      # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
+      NOEMA_CURRENCIES_FILE: /run/contracts/currencies.json
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).
       NOEMA_EVIDENCE_RECORD_TIMEOUT_MS: "5000"
       # The bench settings with no default in code (A356, interim, relayed; docs/decisions/DEC-2026-11-19-architect-rulings-a341-a357.md): the Architect's values, for the bench profile only. They collect
@@ -197,8 +199,12 @@ services:
       NOEMA_TRUST_GRANT_LIFETIME_MS: "600000"
       NOEMA_TRUST_RECORD_LIFETIME_MS: "600000"
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
+      # A1047: the core-trust Record ring, read-only, synthetic keys only (A527 is lifted for the core in this profile): the Evidence seal and the freeze row append under it; written by core-trust-keys-init (A445).
+      NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
+      NOEMA_TRUST_KEY_MAX_ACTIVE: "1"
     volumes:
       - ../../packs:/run/packs:ro
+      - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
@@ -211,6 +217,7 @@ services:
       - outcome_keys:/run/outcome-keys:ro
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
+      - core_trust_keys:/run/core-trust-keys:ro
       - explainer_dsns:/run/explainer-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
       - input_hash:/run/input-hash:ro
@@ -222,6 +229,8 @@ services:
       trust-dsn-init:
         condition: service_completed_successfully
       core-keys-init:
+        condition: service_completed_successfully
+      core-trust-keys-init:
         condition: service_completed_successfully
       policy-publish:
         condition: service_completed_successfully
