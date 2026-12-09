@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 	"time"
 
@@ -43,6 +42,8 @@ func TestThePacksFirstDeclaredLocaleIsTheDefaultAndAPackWithNoneGivesNone(t *tes
 	}
 }
 
+func fixedNow() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC) }
+
 type readFake struct {
 	resp  contracts.CandidatesResponseV2
 	err   error
@@ -76,7 +77,7 @@ func TestTheCandidateAdapterAsksTheReadForTheCallersScopeAndFindsTheSubject(t *t
 }
 
 func TestTheCandidateAdapterFindsNoneWhenTheSubjectIsNotAmongTheCandidatesAndNeverGuesses(t *testing.T) {
-	a := candidateAdapter{read: &readFake{resp: contracts.CandidatesResponseV2{TenantId: "ten_aa", Candidates: []contracts.CandidatesResponseV2Candidate{candidate("res_other")}}}, kind: "payment", label: "l", now: time.Now}
+	a := candidateAdapter{read: &readFake{resp: contracts.CandidatesResponseV2{TenantId: "ten_aa", Candidates: []contracts.CandidatesResponseV2Candidate{candidate("res_other")}}}, kind: "payment", label: "l", now: fixedNow}
 	if item, found, err := a.Resolved(context.Background(), factsource.Scope{TenantID: "ten_aa", PrincipalID: "usr_1", CorrelationID: "c"}, "res_a"); err != nil || found || item.Candidate.ResourceRef != "" {
 		t.Errorf("got %+v, %v, %v; want not found", item, found, err)
 	}
@@ -84,12 +85,12 @@ func TestTheCandidateAdapterFindsNoneWhenTheSubjectIsNotAmongTheCandidatesAndNev
 
 func TestTheCandidateAdapterRefusesAnAnswerForAnotherTenantAndKeepsTheReadsError(t *testing.T) {
 	scope := factsource.Scope{TenantID: "ten_aa", PrincipalID: "usr_1", CorrelationID: "c"}
-	other := candidateAdapter{read: &readFake{resp: contracts.CandidatesResponseV2{TenantId: "ten_bb", Candidates: []contracts.CandidatesResponseV2Candidate{candidate("res_a")}}}, kind: "k", label: "l", now: time.Now}
+	other := candidateAdapter{read: &readFake{resp: contracts.CandidatesResponseV2{TenantId: "ten_bb", Candidates: []contracts.CandidatesResponseV2Candidate{candidate("res_a")}}}, kind: "k", label: "l", now: fixedNow}
 	if _, found, err := other.Resolved(context.Background(), scope, "res_a"); err == nil || found {
 		t.Errorf("another tenant's answer: found %v, %v", found, err)
 	}
 	boom := errors.New("boom")
-	failing := candidateAdapter{read: &readFake{err: boom}, kind: "k", label: "l", now: time.Now}
+	failing := candidateAdapter{read: &readFake{err: boom}, kind: "k", label: "l", now: fixedNow}
 	if _, found, err := failing.Resolved(context.Background(), scope, "res_a"); !errors.Is(err, boom) || found {
 		t.Errorf("a failed read: found %v, %v", found, err)
 	}

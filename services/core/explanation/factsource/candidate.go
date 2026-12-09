@@ -32,10 +32,13 @@ type CandidateItem struct {
 	SourceLabel string
 }
 
-// CandidateReader yields the candidate item of the resolved transaction for the caller's tenant; found is false when there is none. It is the consumer-side port: the adapter that
+// Scope is whom a candidates read is for: the caller's tenant and principal (the read is principal-scoped, INV-11, REQ-CTX-006) and the correlation of the decision it answers about.
+type Scope struct{ TenantID, PrincipalID, CorrelationID string }
+
+// CandidateReader yields the candidate item of the resolved transaction for the caller's scope; found is false when there is none. It is the consumer-side port: the adapter that
 // implements it (over the candidates read and the sealed snapshot) is wired by the composition.
 type CandidateReader interface {
-	Resolved(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) (item CandidateItem, found bool, err error)
+	Resolved(ctx context.Context, scope Scope, ref contracts.CommonV1ResourceRef) (item CandidateItem, found bool, err error)
 }
 
 // PaymentSource builds the payment kinds from the candidate item.
@@ -60,11 +63,11 @@ func (e *readError) Unwrap() []error { return []error{ErrRead, e.cause} }
 
 // PaymentFacts makes payment.amount, account and payment.time of the resolved transaction. No item is three unknowns and no fact (only KNOWN fills a slot, A155; an AMBIGUOUS item is
 // not KNOWN). An item of another tenant or another resource (an empty tenant or resource included), a reader error and a bad request are typed errors with no fact.
-func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
-	if tenantID == "" || ref == "" {
+func (s *PaymentSource) PaymentFacts(ctx context.Context, scope Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+	if scope.TenantID == "" || scope.PrincipalID == "" || scope.CorrelationID == "" || ref == "" {
 		return nil, nil, ErrBadRequest
 	}
-	item, found, err := s.r.Resolved(ctx, tenantID, ref)
+	item, found, err := s.r.Resolved(ctx, scope, ref)
 	if err != nil {
 		return nil, nil, &readError{cause: err}
 	}
@@ -75,7 +78,7 @@ func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref c
 		}
 		return b.facts, b.unkn, nil
 	}
-	if item.TenantID != tenantID {
+	if item.TenantID != scope.TenantID {
 		return nil, nil, ErrTenantMismatch
 	}
 	if item.Candidate.ResourceRef != ref {
