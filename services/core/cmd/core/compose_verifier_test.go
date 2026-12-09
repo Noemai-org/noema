@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,15 +26,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 )
 
-var verifierSettings = []string{EnvOutcomeKeyDir, EnvOutcomeKeyMaxActive, EnvOutcomeReadBackoffs, EnvOutcomeReadMaxPages, EnvOutcomeRollbackTimeout, EnvOutcomeVerifyTimeout}
-
 // vEnv is an environment with the case settings, the verifier settings and what the test overrides. The outcome key directory holds one SYNTHETIC core-outcome key.
 func vEnv(t *testing.T, over map[string]string) Env {
 	t.Helper()
-	dir := t.TempDir()
-	if _, err := signingtest.RingAt(dir, "core-outcome", 1); err != nil {
-		t.Fatal(err)
-	}
+	dir := outcomeKeyDir(t)
 	tok := filepath.Join(t.TempDir(), "case.token")
 	if err := os.WriteFile(tok, []byte("synthetic-runtime-token\n"), 0o400); err != nil {
 		t.Fatal(err)
@@ -49,6 +46,17 @@ func vEnv(t *testing.T, over map[string]string) Env {
 		}
 	}
 	return Env{Getenv: func(n string) string { return m[n] }, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+}
+
+// outcomeKeyDir writes one SYNTHETIC key of the identity core-outcome as the deploy step does (mode 0400, 64 lower-case hex characters).
+func outcomeKeyDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	sum := sha256.Sum256([]byte("SYNTHETIC core-outcome " + t.Name()))
+	if err := os.WriteFile(filepath.Join(dir, "core-outcome.ed25519.1.key"), []byte(hex.EncodeToString(sum[:])+"\n"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func vIn(t *testing.T, tenants ...string) verifierIn {
@@ -162,8 +170,7 @@ func TestASettingThatCannotBeAppliedIsAnErrorThatNamesItAndQuotesNoValue(t *test
 
 // INV-04, REQ-AUD-006: a verdict is signed by Outcome's own ring under the verdict tag, with Outcome's key id, and the signature verifies with the public key.
 func TestAVerdictIsSignedByOutcomesOwnKeyUnderTheVerdictTag(t *testing.T) {
-	dir := t.TempDir()
-	ring, err := signingtest.RingAt(dir, "core-outcome", 1)
+	ring, err := signing.LoadRing("core-outcome", outcomeKeyDir(t), signing.Options{MaxActive: 2})
 	if err != nil {
 		t.Fatal(err)
 	}

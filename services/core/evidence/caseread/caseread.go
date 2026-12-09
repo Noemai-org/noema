@@ -6,8 +6,10 @@ package caseread
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
@@ -17,21 +19,61 @@ const (
 	EnvRuntimeTokenFile = "NOEMA_CASE_RUNTIME_TOKEN_FILE"
 )
 
-var errNotBuilt = errors.New("caseread: not built")
-
-// Reader implements verifier.CaseReader over the case adapter.
+// Reader implements verifier.CaseReader over the case adapter. Of the adapter it uses only the find: it holds no way to write and none to read one case.
 type Reader struct {
 	Cases adapters.Case
 }
 
 var _ verifier.CaseReader = Reader{}
 
-// FindCases implements verifier.CaseReader.
-func (r Reader) FindCases(context.Context, verifier.CaseQuery) (verifier.CasePage, error) {
-	return verifier.CasePage{}, errNotBuilt
+// FindCases passes the query as asked, with no page size of its own (the adapter's default stands; AGENT-16), and returns the page with its items, its cursor and its completeness marker. A failed read is a
+// *verifier.ReadError of one of its three kinds, never an empty complete page (INV-19): an unavailable target is UNAVAILABLE, a body that cannot be read is MALFORMED, and a query or a credential the target
+// refuses is REFUSED. Anything that is not an adapter read failure (a cancelled context, a reset) is UNAVAILABLE.
+func (r Reader) FindCases(ctx context.Context, q verifier.CaseQuery) (verifier.CasePage, error) {
+	if r.Cases == nil {
+		return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadRefused}
+	}
+	page, err := r.Cases.FindCases(ctx, adapters.CaseQuery{TenantID: q.TenantID, IdempotencyKey: q.IdempotencyKey, PrincipalID: q.PrincipalID, TransactionRef: q.TransactionRef, Cursor: q.Cursor})
+	if err != nil {
+		return verifier.CasePage{}, &verifier.ReadError{Kind: kindOf(err)}
+	}
+	out := verifier.CasePage{Complete: page.Complete, NextCursor: page.NextCursor, Items: make([]verifier.Case, 0, len(page.Items))}
+	for _, c := range page.Items {
+		out.Items = append(out.Items, verifier.Case{CaseID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, TransactionRef: c.TransactionRef,
+			Status: c.Status, OwnerQueue: c.OwnerQueue, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch})
+	}
+	return out, nil
 }
 
-// Build builds the reader from the two case settings.
-func Build(func(string) string) (verifier.CaseReader, []string, error) {
-	return nil, nil, errNotBuilt
+func kindOf(err error) verifier.ReadKind {
+	var re *adapters.ReadError
+	if !errors.As(err, &re) {
+		return verifier.ReadUnavailable
+	}
+	switch re.Failure {
+	case adapters.ReadMalformed:
+		return verifier.ReadMalformed
+	case adapters.ReadNotFound, adapters.ReadInvalid, adapters.ReadUnauthorized:
+		return verifier.ReadRefused
+	}
+	return verifier.ReadUnavailable
+}
+
+// Build builds the reader from the two case settings. With none of them it returns no reader, no gap names and no error (the composition names its own gap). With one it returns the name of the
+// missing one. A setting that cannot be applied is an error that names the settings and quotes no URL, path or token (AGENT-13). Nothing is dialled here.
+func Build(getenv func(string) string) (verifier.CaseReader, []string, error) {
+	url, token := getenv(EnvURL), getenv(EnvRuntimeTokenFile)
+	switch {
+	case url == "" && token == "":
+		return nil, nil, nil
+	case url == "":
+		return nil, []string{EnvURL}, nil
+	case token == "":
+		return nil, []string{EnvRuntimeTokenFile}, nil
+	}
+	c, err := synthetic_tushe.NewCaseClient(url, token, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("caseread: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
+	}
+	return Reader{Cases: c}, nil, nil
 }

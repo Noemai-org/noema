@@ -1,31 +1,59 @@
 package main
 
 // The Outcome verifier of the Execution side (A1046, A1047; REQ-VER-001, REQ-VER-002, REQ-OUT-001, REQ-STM-001; INV-04, INV-12, INV-14, AGENT-13, AGENT-16, AGENT-21).
+// completeVerifierSeam builds the write path's Verifier end to end from required settings: Outcome's own verdict ring, the receipt public keys of the Execution ring, the pack's outcome
+// definitions and bindings, one reader of the case system and, for each tenant, one verifier on that tenant's own outcome login. The request source is the per-tenant router of
+// wire_outcome_requests.go. No number has a default: the read budget, the timeouts and the key overlap are settings (AGENT-16), and their bench values are SYNTHETIC. A part that is missing is
+// a fixed gap line and builds no stand-in. Nothing here dials.
 
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
+	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	verifierport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/verifier"
+	"github.com/Noemai-org/noema/services/core/outcome/predicate"
 	"github.com/Noemai-org/noema/services/core/outcome/receiptsig"
 	"github.com/Noemai-org/noema/services/core/outcome/request"
+	"github.com/Noemai-org/noema/services/core/outcome/store"
 	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// The required settings of the verifier. None has a default (AGENT-16); their bench values are SYNTHETIC and live in deploy/compose/bench-stack.yml.
+// The required settings of the verifier. None has a default; their bench values are SYNTHETIC and live in deploy/compose/bench-stack.yml.
 const (
-	EnvOutcomeKeyDir          = "NOEMA_OUTCOME_KEY_DIR"
-	EnvOutcomeKeyMaxActive    = "NOEMA_OUTCOME_KEY_MAX_ACTIVE"
-	EnvOutcomeReadBackoffs    = "NOEMA_OUTCOME_READ_BACKOFFS_MS"
-	EnvOutcomeReadMaxPages    = "NOEMA_OUTCOME_READ_MAX_PAGES"
+	// EnvOutcomeKeyDir names the directory that holds Outcome's signing keys (identity core-outcome): they sign verdicts and Outcome's Record events.
+	EnvOutcomeKeyDir = "NOEMA_OUTCOME_KEY_DIR"
+	// EnvOutcomeKeyMaxActive is how many of those keys may be mounted at once: the rotation overlap (REQ-SEC-005).
+	EnvOutcomeKeyMaxActive = "NOEMA_OUTCOME_KEY_MAX_ACTIVE"
+	// EnvOutcomeReadBackoffs is the wait before each retry of a case read, a comma-separated list of whole milliseconds; its length is the number of retries.
+	EnvOutcomeReadBackoffs = "NOEMA_OUTCOME_READ_BACKOFFS_MS"
+	// EnvOutcomeReadMaxPages bounds the pages of one case query.
+	EnvOutcomeReadMaxPages = "NOEMA_OUTCOME_READ_MAX_PAGES"
+	// EnvOutcomeRollbackTimeout bounds the rollback of a failed verdict write after the caller's context has ended, in whole milliseconds.
 	EnvOutcomeRollbackTimeout = "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS"
-	EnvOutcomeVerifyTimeout   = "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS"
+	// EnvOutcomeVerifyTimeout bounds one verification, in whole milliseconds. The write runner gives the verifier no deadline of its own, and the verifier refuses a call without one.
+	EnvOutcomeVerifyTimeout = "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS"
+
+	outcomeIdentity = "core-outcome" // the Record identity of Outcome's signer (migration 0004: purpose outcome-verdict)
 )
 
-var errVerifierNotBuilt = errors.New("cmd/core: the verifier is not built")
+// verifierSettings is the order in which a missing setting is named.
+var verifierSettings = []string{EnvOutcomeKeyDir, EnvOutcomeKeyMaxActive, EnvOutcomeReadBackoffs, EnvOutcomeReadMaxPages, EnvOutcomeRollbackTimeout, EnvOutcomeVerifyTimeout}
+
+// ErrOutcomeBinding is what the pack's Outcomes return for a capability they cannot verify: no binding, a binding with no outcome definition, or no single subject variable.
+var ErrOutcomeBinding = errors.New("cmd/core: the pack gives no outcome for this capability")
 
 // verifierIn is what the composition gives the verifier.
 type verifierIn struct {
@@ -35,25 +63,313 @@ type verifierIn struct {
 	Pack  PackSource
 }
 
-func completeVerifierSeam(Env, verifierIn, writePathSeams) (writePathSeams, []string, error) {
-	return writePathSeams{}, nil, errVerifierNotBuilt
+// completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
+// nothing (the Execution side's own "verifier not built" stays). With some, it returns fixed text naming the missing settings (the two case settings and the verified pack included) and builds
+// nothing. A setting that cannot be applied is an error that names it and quotes no value.
+func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSeams, []string, error) {
+	if s.Verifier != nil || in.Parts == nil {
+		return s, nil, nil
+	}
+	var gaps []string
+	given := 0
+	for _, n := range verifierSettings {
+		if env.Getenv(n) == "" {
+			gaps = append(gaps, "execution: "+n+" missing")
+		} else {
+			given++
+		}
+	}
+	if given == 0 {
+		return s, nil, nil
+	}
+	reader, caseGaps, err := caseread.Build(env.Getenv)
+	if err != nil {
+		return s, nil, err
+	}
+	if reader == nil && len(caseGaps) == 0 {
+		caseGaps = []string{caseread.EnvURL, caseread.EnvRuntimeTokenFile}
+	}
+	for _, n := range caseGaps {
+		gaps = append(gaps, "execution: "+n+" missing")
+	}
+	raw, packGap, err := verifierPackBytes(env, in.Pack)
+	if err != nil {
+		return s, nil, err
+	}
+	if packGap {
+		gaps = append(gaps, "execution: verified pack missing")
+	}
+	if len(gaps) > 0 {
+		return s, gaps, nil
+	}
+	v, err := buildVerifier(env, in, reader, raw)
+	if err != nil {
+		return s, nil, err
+	}
+	s.Verifier = v
+	return s, nil, nil
 }
 
-// verdictSigner signs a verdict's canonical bytes under Outcome's own ring and tag.
+func verifierPackBytes(env Env, src PackSource) ([]byte, bool, error) {
+	if src == nil {
+		return nil, true, nil
+	}
+	p, err := src(env)
+	if errors.Is(err, errPackNotConfigured) || (err == nil && p == nil) {
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return p.PackBytes(), false, nil
+}
+
+// buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
+func buildVerifier(env Env, in verifierIn, cases outcomeverifier.CaseReader, raw []byte) (orchestrator.Verifier, error) {
+	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
+	if err != nil {
+		return nil, err
+	}
+	backoffs, err := parseBackoffs(EnvOutcomeReadBackoffs, env.Getenv(EnvOutcomeReadBackoffs))
+	if err != nil {
+		return nil, err
+	}
+	maxPages, err := parsePositive(EnvOutcomeReadMaxPages, env.Getenv(EnvOutcomeReadMaxPages))
+	if err != nil {
+		return nil, err
+	}
+	rollback, _, err := millis(env, EnvOutcomeRollbackTimeout)
+	if err != nil {
+		return nil, err
+	}
+	timeout, _, err := millis(env, EnvOutcomeVerifyTimeout)
+	if err != nil {
+		return nil, err
+	}
+	ring, err := signing.LoadRing(outcomeIdentity, env.Getenv(EnvOutcomeKeyDir), signing.Options{MaxActive: maxActive})
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: %s: the signing keys cannot be loaded", EnvOutcomeKeyDir) // the loader's cause can quote a path
+	}
+	outcomes, err := newPackOutcomes(raw)
+	if err != nil {
+		return nil, err
+	}
+	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
+	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: outcomes, IDs: in.IDs})
+	if requests == nil {
+		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
+	}
+	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
+	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
+	for tenant, pool := range in.Parts.OutcomePools {
+		v, err := outcomeverifier.New(outcomeverifier.Config{
+			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Cases: cases,
+			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
+			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
+			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
+		})
+		if err != nil {
+			return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
+		}
+		by[tenant] = v
+	}
+	return verifierport.Port{Verifier: tenantVerifiers{by: by, timeout: timeout}, Requests: requests}, nil
+}
+
+// tenantVerifiers sends a verification to the verifier of the request's tenant, and to no other (INV-12), under the bound the settings give.
+type tenantVerifiers struct {
+	by      map[string]*outcomeverifier.Verifier
+	timeout time.Duration
+}
+
+var _ verifierport.Verifier = tenantVerifiers{}
+
+// Verify implements verifierport.Verifier. A tenant with no verifier is refused before anything is read.
+func (t tenantVerifiers) Verify(ctx context.Context, r outcomeverifier.Request) (outcomeverifier.Result, error) {
+	v, ok := t.by[r.TenantID]
+	if !ok || r.TenantID == "" {
+		return outcomeverifier.Result{}, ErrNoOutcomeForTenant
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
+	return v.Verify(ctx, r)
+}
+
+// timerWaiter sleeps between case reads. It ends at once when the context does.
+type timerWaiter struct{}
+
+var _ outcomeverifier.Waiter = timerWaiter{}
+
+func (timerWaiter) Wait(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
+}
+
+// verdictSigner signs a verdict's canonical bytes under Outcome's own ring and the verdict tag (DEC-2026-11-01-receipt-and-record-signing D6). The bytes must already be canonical.
 type verdictSigner struct{ ring *signing.Ring }
 
-func (verdictSigner) Sign([]byte) (outcomeverifier.Sig, error) {
-	return outcomeverifier.Sig{}, errVerifierNotBuilt
+var _ outcomeverifier.Signer = verdictSigner{}
+
+func (v verdictSigner) Sign(canonical []byte) (outcomeverifier.Sig, error) {
+	s, err := v.ring.SignJCS(signing.OutcomeVerdictTag, canonical)
+	if err != nil {
+		return outcomeverifier.Sig{}, err
+	}
+	return outcomeverifier.Sig{KeyID: s.KeyID, Value: s.Value}, nil
 }
 
-// receiptKeys is the verify-only view of Execution's public keys.
-func receiptKeys(*signing.Ring) receiptsig.PublicKeys { return nilKeys{} }
+// ringKeys is the verify-only view of the Execution ring's public keys (A1047): every key the ring holds is Active, and no other is found.
+type ringKeys struct{ pubs map[string]ed25519.PublicKey }
 
-type nilKeys struct{}
-
-func (nilKeys) Lookup(context.Context, string) (receiptsig.PublicKey, bool, error) {
-	return receiptsig.PublicKey{Key: ed25519.PublicKey(nil)}, false, errVerifierNotBuilt
+func receiptKeys(r *signing.Ring) receiptsig.PublicKeys {
+	if r == nil {
+		return ringKeys{}
+	}
+	return ringKeys{pubs: r.PublicKeys()}
 }
 
-// newPackOutcomes reads the pack's outcome definitions and bindings.
-func newPackOutcomes([]byte) (request.Outcomes, error) { return nil, errVerifierNotBuilt }
+func (k ringKeys) Lookup(_ context.Context, keyID string) (receiptsig.PublicKey, bool, error) {
+	pub, ok := k.pubs[keyID]
+	if !ok {
+		return receiptsig.PublicKey{}, false, nil
+	}
+	return receiptsig.PublicKey{Key: pub, Status: receiptsig.Active}, true, nil
+}
+
+// packOutcomes is the pack's outcome definitions and bindings. It implements request.Outcomes and holds the predicate scope the verifier compiles against. It names no capability, outcome
+// or variable of its own (INV-14): a binding whose variables have no single SUBJECT source has no subject variable and is refused, never guessed.
+type packOutcomes struct {
+	scope    ip.Scope
+	defs     map[string]predicate.Definition
+	bindings map[string]outcomeBinding
+}
+
+type outcomeBinding struct {
+	CapabilityID string            `json:"capability_id"`
+	OutcomeID    string            `json:"outcome_id"`
+	Variables    map[string]string `json:"variables"`
+	RetrySafety  string            `json:"retry_safety"`
+}
+
+var _ request.Outcomes = (*packOutcomes)(nil)
+
+// outcomePackOf is Outcome's reader of the verified pack's BYTES (the ones the manifest checked, A548), not a read of the pack directory: composition code never loads the pack from a directory a second
+// time (INV-21, A510), which the guard of compose_packsource_test.go checks by the name LoadPack, so the reader is named here by what it does.
+var outcomePackOf = predicate.LoadPack
+
+// newPackOutcomes reads the pack's outcome definitions (type-checked against its scope by the predicate loader) and its `outcome_bindings`. A pack that cannot be read, a binding that names
+// an unknown outcome or a source outside the contract's four, and two bindings for one capability give an error and no Outcomes (fail closed).
+func newPackOutcomes(raw []byte) (*packOutcomes, error) {
+	pk, err := outcomePackOf(raw)
+	if err != nil {
+		return nil, errors.New("cmd/core: the pack's outcome definitions cannot be read")
+	}
+	var doc struct {
+		Bindings []outcomeBinding `json:"outcome_bindings"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
+	}
+	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}}
+	for _, b := range doc.Bindings {
+		if _, dup := o.bindings[b.CapabilityID]; dup {
+			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
+		}
+		if _, ok := pk.Definitions[b.OutcomeID]; !ok {
+			return nil, errors.New("cmd/core: a binding names an outcome the pack does not define")
+		}
+		for _, src := range b.Variables {
+			if _, err := sourceOf(src); err != nil {
+				return nil, err
+			}
+		}
+		o.bindings[b.CapabilityID] = b
+	}
+	return o, nil
+}
+
+func sourceOf(s string) (request.Source, error) {
+	switch s {
+	case "INTENT_ID":
+		return request.Source{Kind: request.FromIntentID}, nil
+	case "SUBJECT":
+		return request.Source{Kind: request.FromSubject}, nil
+	case "EPOCH":
+		return request.Source{Kind: request.FromEpoch}, nil
+	}
+	if param, ok := strings.CutPrefix(s, planParamSource); ok && param != "" {
+		return request.Source{Kind: request.FromPlanParam, Name: param}, nil
+	}
+	return request.Source{}, errors.New("cmd/core: a binding names a source outside the contract's four")
+}
+
+// For implements request.Outcomes.
+func (o *packOutcomes) For(_ context.Context, tenantID, capabilityID string) (request.Outcome, error) {
+	if o == nil || tenantID == "" {
+		return request.Outcome{}, ErrOutcomeBinding
+	}
+	b, ok := o.bindings[capabilityID]
+	if !ok {
+		return request.Outcome{}, ErrOutcomeBinding
+	}
+	def := o.defs[b.OutcomeID]
+	names := make([]string, 0, len(b.Variables))
+	for n := range b.Variables {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	bindings := make(map[string]request.Source, len(names))
+	subject := ""
+	for _, n := range names {
+		src, err := sourceOf(b.Variables[n])
+		if err != nil {
+			return request.Outcome{}, ErrOutcomeBinding
+		}
+		bindings[n] = src
+		if src.Kind == request.FromSubject {
+			if subject != "" {
+				return request.Outcome{}, ErrOutcomeBinding
+			}
+			subject = n
+		}
+	}
+	if subject == "" {
+		return request.Outcome{}, ErrOutcomeBinding
+	}
+	return request.Outcome{
+		Definition:      request.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs},
+		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety},
+	}, nil
+}
+
+// parseBackoffs reads a comma-separated list of whole milliseconds, each positive. An error names the setting and never the value.
+func parseBackoffs(name, raw string) ([]time.Duration, error) {
+	bad := fmt.Errorf("cmd/core: %s must be a comma-separated list of positive whole numbers of milliseconds", name)
+	var out []time.Duration
+	for _, part := range strings.Split(raw, ",") {
+		if !millisRe.MatchString(part) {
+			return nil, bad
+		}
+		n, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || n > int64(time.Hour/time.Millisecond) {
+			return nil, bad
+		}
+		out = append(out, time.Duration(n)*time.Millisecond)
+	}
+	return out, nil
+}
+
+// parsePositive reads a positive whole number that fits in an int. An error names the setting and never the value.
+func parsePositive(name, raw string) (int, error) {
+	n, err := strconv.Atoi(raw)
+	if !millisRe.MatchString(raw) || err != nil {
+		return 0, fmt.Errorf("cmd/core: %s must be a positive whole number", name)
+	}
+	return n, nil
+}

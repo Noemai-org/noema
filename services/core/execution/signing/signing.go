@@ -33,7 +33,7 @@ const (
 	OutcomeVerdictTag Tag = "noema/outcome-verdict/v1\n"
 )
 
-func (t Tag) known() bool { return t == ReceiptTag || t == RecordEventTag }
+func (t Tag) known() bool { return t == ReceiptTag || t == RecordEventTag || t == OutcomeVerdictTag }
 
 var (
 	identityRe = regexp.MustCompile(`^[a-z][a-z-]*$`)
