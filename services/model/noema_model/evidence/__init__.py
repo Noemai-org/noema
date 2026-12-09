@@ -16,11 +16,17 @@ from noema_model.evidence.client import (
     EvidenceClient,
     EvidenceClientConfig,
     build_request,
+    build_request_v2,
     parse_response,
+    parse_response_v3,
 )
-from noema_model.evidence.transport import EvidenceTransport, HttpResponse, UrllibEvidenceTransport
+from noema_model.evidence.transport import (
+    EvidenceTransport,
+    HttpResponse,
+    UrllibEvidenceTransport,
+)
 
 __all__ = (
     "CandidateResponseInvalid", "EvidenceClient", "EvidenceClientConfig", "EvidenceTransport", "HttpResponse",
-    "UrllibEvidenceTransport", "build_request", "parse_response",
+    "UrllibEvidenceTransport", "build_request", "build_request_v2", "parse_response", "parse_response_v3",
 )

@@ -69,7 +69,7 @@ func slotValid(typ string, raw json.RawMessage) bool {
 			return false
 		}
 		unit := string(s.Unit)
-		return int64(s.Value) >= 0 && int64(s.Value) <= maxSafeInt && (unit == "NGN" || packUnitRe.MatchString(unit))
+		return int64(s.Value) >= 0 && int64(s.Value) <= maxSafeInt && (currencyUnit(unit) || packUnitRe.MatchString(unit))
 	case "Party":
 		var s contracts.IntentSlotV2PartySlot
 		return json.Unmarshal(raw, &s) == nil && s.Type == "Party" && s.SurfaceForm != "" && statusPtrOK(s.Status) && basisPointsPtr(s.Confidence)
@@ -84,6 +84,14 @@ func slotValid(typ string, raw json.RawMessage) bool {
 		return json.Unmarshal(raw, &s) == nil && s.Type == "Reference" && s.Value != "" && statusPtrOK(s.Status) && basisPointsPtr(s.Confidence)
 	}
 	return false
+}
+
+// currencyUnit reports whether unit is a currency of the money contract (money.v1 CurrencyCode, whose list the drift guard compares with contracts/currencies.json, the one versioned currency table).
+// The gate asks the contract and names no currency (N18, INV-14, AGENT-04).
+func currencyUnit(unit string) bool {
+	var c contracts.MoneyV1CurrencyCode
+	b, err := json.Marshal(unit)
+	return err == nil && json.Unmarshal(b, &c) == nil
 }
 
 func statusOK(s string) bool {

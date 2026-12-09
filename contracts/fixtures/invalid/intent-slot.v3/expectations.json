@@ -1,0 +1,7 @@
+{
+  "Slot__quantity_extra_member.json": "oneOf",
+  "Slot__quantity_float_value.json": "oneOf",
+  "Slot__quantity_lower_case_unit.json": "oneOf",
+  "Slot__quantity_negative_value.json": "oneOf",
+  "Slot__quantity_without_unit.json": "oneOf"
+}

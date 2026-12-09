@@ -6,7 +6,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError
+from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError, note_refusal
 from benchmark.runner.request_log import RequestRecorder
 
 Json = dict[str, Any]
@@ -99,6 +99,8 @@ class PublicApi:
                         found.append((name, json.loads("\n".join(data))))
                         name, data = "message", []
         except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
+            if isinstance(error, urllib.error.HTTPError):
+                note_refusal("GET", f"/v1/conversations/{conversation_ref}/events", int(error.code))
             if not found:
                 raise TransportError(f"GET events: {type(error).__name__}") from None
         return found
