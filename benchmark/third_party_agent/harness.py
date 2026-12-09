@@ -257,6 +257,10 @@ class ArmWebhooks:
     def __init__(self, inner: WebhookSender, arm: str) -> None:
         self._inner, self._arm = inner, arm
 
+    @property
+    def kinds(self) -> frozenset[str]:
+        return self._inner.kinds
+
     def deliver(self, case_id: str, event: str) -> None:
         self._inner.deliver(f"{case_id}.{self._arm}", event)
 
