@@ -34,6 +34,8 @@ Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `cur
 - [simulation/](simulation/README.md): seeded synthetic noise, microphone and 3G channel models (VOI-17).
 - Tests: `tests/test_voice_*.py` (about 40 files, listed in the directory) with shared doubles in `tests/support_voice.py`. The scripted stand-in providers are a recorded exception to AGENT-12 granted by the Security Reviewer on noema#412 (see `docs/audits/TST-04-test-suite-audit.md`).
 
+**Locales and study configuration (VOI-19).** No locale is written in code. `providers/speech/locales.json` lists the configured locales, checked at load against the provider map `providers/speech/intron_locales.json` and, row by row, by the capability matrix. `study_config.json` names the Pidgin locale and the other locales the study and the field gate require; fewer than five in all is refused, and so is a Pidgin locale equal to one of the others (A963). Tests: `tests/test_voice_locales_config.py`.
+
 ## What is not done
 
 - No endpoint: nothing in `main.py` mounts a voice route; the UI's push-to-talk has no live voice sink (see `ui/overlay`).

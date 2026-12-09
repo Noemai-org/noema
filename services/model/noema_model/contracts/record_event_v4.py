@@ -7,7 +7,28 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1Hash, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1TenantId, CommonV1Timestamp
+from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1TenantId, CommonV1Timestamp
+from .common_v2 import CommonV2SlotKey
+
+class RecordEventV4EffectSlotDispatchedPayload(ContractModel):
+    """A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n... Source: record-event.v4.json#$defs/EffectSlotDispatchedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+
+
+class RecordEventV4EffectSlotReservedPayload(ContractModel):
+    """A983: the payload of the EFFECT_SLOT_RESERVED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, no ... Source: record-event.v4.json#$defs/EffectSlotReservedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+
 
 class RecordEventV4Emitter(StrEnum):
     """The service identity that appended the event (PERD v1.17 §32.1). The ten identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-workflows, model-service, b... Source: record-event.v4.json#$defs/Emitter"""
@@ -189,4 +210,6 @@ class RecordEventV4RecordEvent(ContractModel):
 RecordEventV4: TypeAlias = RecordEventV4RecordEvent
 
 
+RecordEventV4EffectSlotDispatchedPayload.model_rebuild()
+RecordEventV4EffectSlotReservedPayload.model_rebuild()
 RecordEventV4RecordEvent.model_rebuild()
