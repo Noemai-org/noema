@@ -693,19 +693,19 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	seams := surfaceSeamsWith(d.Surfaces, wpath)
+	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
 	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	if seams.Explainer == nil && explainer != nil { // only a built explainer: a nil one in the interface would not be nil
-		seams.Explainer = explainer
+	if surfSeams.Explainer == nil && explainer != nil { // only a built explainer: a nil one in the interface would not be nil
+		surfSeams.Explainer = explainer
 	}
 	closeComponents = closeBoth(closeComponents, closeExplainer)
 	p.Close = closeComponents
-	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, seams, logger)
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfSeams, logger)
 	if err != nil {
 		closeSurfaces()
 		closeExec()

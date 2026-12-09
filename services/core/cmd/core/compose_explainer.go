@@ -145,7 +145,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
-	exponents, err := currencyExponents(in.Env, get(EnvCurrencyTableFile))
+	exponents, err := explainerCurrencyExponents(in.Env, get(EnvCurrencyTableFile))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -203,8 +203,8 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 	return doc.Advice, true
 }
 
-// currencyExponents reads the one versioned table of minor-unit exponents (contracts/currencies.json). Core code never hard-codes one.
-func currencyExponents(env Env, path string) (map[string]int, error) {
+// explainerCurrencyExponents reads the one versioned table of minor-unit exponents (contracts/currencies.json). Core code never hard-codes one.
+func explainerCurrencyExponents(env Env, path string) (map[string]int, error) {
 	if env.ReadFile == nil {
 		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrencyTableFile)
 	}
