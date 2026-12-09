@@ -75,8 +75,8 @@ func (w *pinsWorld) admit(t *testing.T, tenant string, version int) {
 	}
 	corr := "corr_synth01" // one chain of one investigation: every version carries the same correlation
 	doc := fmt.Sprintf(`jsonb_build_object('intent_id', 'int_synth01', 'tenant_id', '%s', 'correlation_id', '%s', 'version', %d, 'supersedes', %s::text, 'status', 'VALIDATED', 'intent_node', 'fin.refund')`, tenant, corr, version, supersedes)
-	if _, err := w.admin.Exec(pinsCtx(t), fmt.Sprintf(`INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json)
-		VALUES ('%s', 'int_synth01', %d, %s, 'fin.refund', '%s', '%s', %s)`, tenant, version, supersedes, testpg.FixtureIntentHash, corr, doc)); err != nil {
+	if _, err := w.admin.Exec(pinsCtx(t), fmt.Sprintf(`INSERT INTO admitted_intent (tenant_id, intent_id, version, supersedes, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
+		VALUES ('%s', 'int_synth01', %d, %s, 'fin.refund', '%s', '%s', %s, 2, 'fin.transaction:txn_synth1')`, tenant, version, supersedes, testpg.FixtureIntentHash, corr, doc)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -101,7 +101,7 @@ func TestThePinsAreReadForTheDecisionAsTheTenantsOwnExecutionLogin(t *testing.T)
 		t.Fatal(err)
 	}
 	want := planInputs{Outcome: "ALLOW", PolicyVersion: testpg.FixturePolicyVersion, PackVersion: "pack_1@1", CorrelationID: "corr_synth01", IntentID: "int_synth01", IntentVersion: 1,
-		IntentHash: testpg.FixtureIntentHash, IntentNode: "fin.refund", Capabilities: []string{"fin.refund_correction"},
+		IntentHash: testpg.FixtureIntentHash, IntentNode: "fin.refund", SubjectRef: "fin.transaction:txn_synth1", Epoch: 2, Capabilities: []string{"fin.refund_correction"},
 		PolicyParams: map[string]map[string]string{"fin.refund_correction": {"limit_class": "standard"}}, Facts: map[string]string{"case_id": "case_1"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs %+v, want %+v", got, want)
