@@ -202,6 +202,17 @@ services:
       # A1047: the core-trust Record ring, read-only, synthetic keys only (A527 is lifted for the core in this profile): the Evidence seal and the freeze row append under it; written by core-trust-keys-init (A445).
       NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
       NOEMA_TRUST_KEY_MAX_ACTIVE: "1"
+      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone and the capability is the one whose receipt acknowledges a case). The bound is a read bound of this run, not a safety threshold.
+      NOEMA_EXPLAINER_TIMEOUT_MS: "2000"
+      NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
+      NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
+      NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
+      NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
+      NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
+      NOEMA_CURRENCY_TABLE_FILE: /run/contracts/currencies.json
+      # A707, A1037, A1047: the case system the Dispatcher and the Revalidator reach (SYNTHETIC mock-case on tushe_net), with the runtime credential only (never the bench one).
+      NOEMA_CASE_URL: "http://mock-case:8090"
+      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case/runtime/token
     volumes:
       - ../../packs:/run/packs:ro
       - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
@@ -218,6 +229,7 @@ services:
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
       - core_trust_keys:/run/core-trust-keys:ro
+      - mock_case_runtime_credential:/run/case/runtime:ro
       - explainer_dsns:/run/explainer-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
       - input_hash:/run/input-hash:ro
@@ -237,6 +249,8 @@ services:
       hostility-proxy:
         condition: service_healthy
       standin:
+        condition: service_healthy
+      mock-case:
         condition: service_healthy
   # One-shot, as root, no network (A356): turns the tenant login password secret and the tenant list into the per-tenant Trust login DSN files the core reads (mode 0400, owner 65532), and checks
   # each by reading it as that user. It prints file names, never a password. If it fails the core does not start. The tenant list is the one postgres creates logins for, so the two cannot differ.
