@@ -53,9 +53,16 @@ func TestTheTimeoutTheAdapterAndTheConditionalFlagComeFromTheDescriptor(t *testi
 	none := contracts.EnumsV1ConcurrencyControlNONE
 	r := factsOf(t,
 		descriptor("fin.cond", func(d *contracts.CapabilityDescriptorV3) { d.ConcurrencyControl = &cond }),
-		descriptor("fin.none", func(d *contracts.CapabilityDescriptorV3) { d.ConcurrencyControl = &none; d.AdapterBinding = nil; d.Limits.TimeoutMs = 9000 }))
+		descriptor("fin.none", func(d *contracts.CapabilityDescriptorV3) {
+			d.ConcurrencyControl = &none
+			d.AdapterBinding = nil
+			d.Limits.TimeoutMs = 9000
+		}))
 	c, _ := r.StepFacts(context.Background(), "fin.cond")
 	n, _ := r.StepFacts(context.Background(), "fin.none")
+	if u, err := factsOf(t, descriptor("fin.undeclared", nil)).StepFacts(context.Background(), "fin.undeclared"); err != nil || u.Conditional {
+		t.Fatalf("a descriptor that declares no concurrency control gave %+v, %v; want a step that is not conditional", u, err)
+	}
 	if !c.Conditional || !c.AdapterExists || c.TimeoutMS != 4000 || n.Conditional || n.AdapterExists || n.TimeoutMS != 9000 {
 		t.Fatalf("conditional %+v, none %+v", c, n)
 	}
