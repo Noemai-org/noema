@@ -91,7 +91,7 @@ func TestAFindingThatIsOffTheContractAndAFailedReadAreErrors(t *testing.T) {
 	for name, bad := range map[string]chain.Row{
 		"an unknown answer":          findingRow(2, corrFind, "ABSENT", capCase, targetTx, "2026-12-09T10:05:00Z", 30),
 		"a negative horizon":         findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", -1),
-		"a fractional horizon":       findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", 1.5),
+		"a fractional horizon":       findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00Z", "1.5"),
 		"an instant with no zone":    findingRow(2, corrFind, "ABSENT_AUTHORITATIVE", capCase, targetTx, "2026-12-09T10:05:00", 30),
 		"an unknown member":          {Seq: 2, EventID: "recev_2", EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: ptr(`{"finding_answer":"FOUND","capability":"fin.cap.x_y","target_ref":"fin.transaction:t","as_of":"2026-12-09T10:05:00Z","in_flight_horizon_seconds":1,"ack":"A"}`)},
 		"a payload that is not JSON": {Seq: 2, EventID: "recev_2", EventType: "VERIFICATION_READ", CorrelationID: corrFind, Payload: ptr(`{"finding_answer":`)},
