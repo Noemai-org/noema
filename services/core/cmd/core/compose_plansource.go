@@ -41,6 +41,11 @@ type planInputs struct {
 	IntentVersion int
 	IntentHash    string
 	IntentNode    string
+	// Capabilities, PolicyParams and Facts are what Trust's login stored in the decision's own transaction (migration 0058, A917): the capabilities the planner was asked to plan at that
+	// evaluation, the winning PERMIT rule's params of each, and the facts a continuation learned. The plan is recomputed from them and from nowhere else (A363, A868).
+	Capabilities []string
+	PolicyParams map[string]map[string]string
+	Facts        map[string]string
 }
 
 // planInputsReader reads planInputs as the tenant's own Execution login. A decision that is not found is an error, never an empty planInputs.
@@ -135,10 +140,29 @@ func holdsPins(in planInputs, g controller.Grant) error {
 	case in.IntentID == "" || in.IntentVersion < 1 || in.IntentNode == "":
 		return refusePlan("the decision names no admitted intent at a version")
 	}
+	return holdsStoredCapabilities(in, g)
+}
+
+// holdsStoredCapabilities refuses a decision with no stored plan inputs (A917): a missing input is a refusal, never a plan from a guess. The stored list must hold no empty or repeated
+// capability and must name the grant's capability.
+func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
+	if len(in.Capabilities) == 0 {
+		return refusePlan("the decision has no stored plan inputs")
+	}
+	seen := make(map[string]bool, len(in.Capabilities))
+	for _, id := range in.Capabilities {
+		if id == "" || seen[id] {
+			return refusePlan("the decision's stored capabilities hold an empty or repeated capability")
+		}
+		seen[id] = true
+	}
+	if !seen[g.CapabilityID] {
+		return refusePlan("the grant's capability is not one the decision planned")
+	}
 	return nil
 }
 
-// recompute plans the grant's one capability from the admitted intent at the decision's version, through the adapter Trust plans with, and keeps the plan document the adapter
+// recompute plans the capabilities the decision stored from the admitted intent at the decision's version, through the adapter Trust plans with, and keeps the plan document the adapter
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
@@ -150,7 +174,7 @@ func (s planSource) recompute(ctx context.Context, g controller.Grant, in planIn
 		return p, err
 	}}
 	out, err := adapter.Plan(ctx, intake.PlanRequest{TenantID: g.TenantID, CorrelationID: in.CorrelationID, IntentID: in.IntentID, IntentVersion: in.IntentVersion, IntentHash: in.IntentHash,
-		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: []string{g.CapabilityID}})
+		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: in.Facts})
 	switch {
 	case errors.Is(err, intake.ErrPlanInvalid):
 		return contracts.PlanV1{}, "", fmt.Errorf("%w: %w", errPlanRefused, err)
