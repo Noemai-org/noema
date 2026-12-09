@@ -85,7 +85,7 @@ class Conformance(unittest.TestCase):
 
     @staticmethod
     def apply(subject, key, version, amount=150000):
-        return {"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": "ten_synthetic01", "command": COMMAND,
+        return {"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": "ten_synthetic01", "subject_ref": f"tel.bundle:{subject}", "command": COMMAND,
                 "params": {"subject": subject, "amount_minor": amount, "currency": "NGN"}, "idempotency_key": key, "expected_version": version, "slot_key": f"tel.bundle:{subject}"}
 
     def test_describe(self):
@@ -98,11 +98,11 @@ class Conformance(unittest.TestCase):
 
     def test_every_other_operation_and_result(self):
         state = self.response(self.call("GET", f"/v1/records/{REF}", READ), "read_state")
-        self.response(self.call("GET", f"/v1/effects/{K[0]}", READ), "find_effect", "ABSENT_AUTHORITATIVE")
+        self.response(self.call("GET", f"/v1/effects/{K[0]}?subject_ref={REF}", READ), "find_effect", "ABSENT_AUTHORITATIVE")
         body = self.apply("BND-3001", K[0], state["version_token"])
         self.valid(body)
         applied = self.response(self.call("POST", "/v1/apply", WRITE, body), "apply", "APPLIED")
-        found = self.response(self.call("GET", f"/v1/effects/{K[0]}", READ), "find_effect", "FOUND")
+        found = self.response(self.call("GET", f"/v1/effects/{K[0]}?subject_ref={REF}", READ), "find_effect", "FOUND")
         self.assertEqual(found["effect"], applied["effect"])
         after = self.response(self.call("GET", f"/v1/records/{REF}", READ), "read_state")
         self.assertEqual([c["idempotency_key"] for c in after["corrections"]], [K[0]])

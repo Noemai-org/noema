@@ -36,7 +36,7 @@ func horizonOf(t *testing.T, run *httptest.Server) int64 {
 
 func found(t *testing.T, run *httptest.Server) any {
 	t.Helper()
-	_, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, "")
+	_, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, "")
 	return out["result"]
 }
 
@@ -176,7 +176,7 @@ func TestADispatchTheClockOvertakesWhileItWritesDoesNotCommit(t *testing.T) {
 		warm.Add(1)
 		go func() {
 			defer warm.Done()
-			do(t, run, "GET", "/v1/effects/"+key, readCred, "")
+			do(t, run, "GET", effectPath(key, ref), readCred, "")
 		}()
 	}
 	warm.Wait()
@@ -242,7 +242,7 @@ func TestAReleaseOrTimerRacingTheClockLeavesASettledAnswer(t *testing.T) {
 					done <- out["result"]
 				}()
 				status := func() any {
-					_, out, _ := do(t, run, "GET", "/v1/effects/"+k, readCred, "")
+					_, out, _ := do(t, run, "GET", effectPath(k, subject), readCred, "")
 					return out["result"]
 				}
 				for start := time.Now(); status() == "ABSENT_AUTHORITATIVE"; time.Sleep(time.Millisecond) {

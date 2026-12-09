@@ -62,15 +62,20 @@ func do(t *testing.T, ts *httptest.Server, method, path, cred, body string) (int
 	return resp.StatusCode, out, resp.Header
 }
 
+// effectPath is find_effect: the key, and the subject the grant names (A886).
+func effectPath(k, subjectRef string) string {
+	return "/v1/effects/" + k + "?subject_ref=" + subjectRef
+}
+
 func applyBody() string {
-	b, _ := json.Marshal(map[string]any{"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": "ten_synthetic01", "command": "tel.cap.recredit_bundle_charge",
+	b, _ := json.Marshal(map[string]any{"schema_version": "1.0", "operation": "apply", "kind": "request", "tenant_id": "ten_synthetic01", "subject_ref": ref, "command": "tel.cap.recredit_bundle_charge",
 		"params": map[string]any{"subject": "BND-3001", "amount_minor": 150000, "currency": "NGN"}, "idempotency_key": key, "expected_version": "v1", "slot_key": ref})
 	return string(b)
 }
 
 func TestTheTwoRuntimeCredentialsOpenDifferentRoutes(t *testing.T) {
 	ts, _ := newServer(t)
-	for _, path := range []string{"/v1/records/" + ref, "/v1/effects/" + key, "/v1/describe"} {
+	for _, path := range []string{"/v1/records/" + ref, effectPath(key, ref), "/v1/describe"} {
 		for cred, want := range map[string]int{"": 401, "wrong": 401, benchCred: 401, writeCred: 401, readCred: 200} {
 			if c, _, _ := do(t, ts, "GET", path, cred, ""); c != want {
 				t.Fatalf("%s with %q: %d, want %d", path, cred, c, want)
@@ -122,14 +127,14 @@ func TestEveryResponseIsLabelledSynthetic(t *testing.T) {
 
 func TestApplyThenFindEffectOverHTTP(t *testing.T) {
 	ts, _ := newServer(t)
-	c, b, _ := do(t, ts, "GET", "/v1/effects/"+key, readCred, "")
+	c, b, _ := do(t, ts, "GET", effectPath(key, ref), readCred, "")
 	if c != 200 || b["result"] != "ABSENT_AUTHORITATIVE" || b["as_of"] == nil {
 		t.Fatalf("%d %v", c, b)
 	}
 	if c, b, _ = do(t, ts, "POST", "/v1/apply", writeCred, applyBody()); c != 200 || b["result"] != "APPLIED" || b["effect"] == nil {
 		t.Fatalf("%d %v", c, b)
 	}
-	if c, b, _ = do(t, ts, "GET", "/v1/effects/"+key, readCred, ""); c != 200 || b["result"] != "FOUND" || b["effect"] == nil {
+	if c, b, _ = do(t, ts, "GET", effectPath(key, ref), readCred, ""); c != 200 || b["result"] != "FOUND" || b["effect"] == nil {
 		t.Fatalf("%d %v", c, b)
 	}
 	if c, b, _ = do(t, ts, "POST", "/v1/apply", writeCred, applyBody()); c != 200 || b["result"] != "DUPLICATE" || b["existing"] == nil {
@@ -157,7 +162,7 @@ func TestAMalformedRequestIsRefusedAndWritesNothing(t *testing.T) {
 			t.Fatalf("%s: %d", name, c)
 		}
 	}
-	if _, b, _ := do(t, ts, "GET", "/v1/effects/"+key, readCred, ""); b["result"] != "ABSENT_AUTHORITATIVE" {
+	if _, b, _ := do(t, ts, "GET", effectPath(key, ref), readCred, ""); b["result"] != "ABSENT_AUTHORITATIVE" {
 		t.Fatalf("%v", b)
 	}
 	for _, p := range []string{"/v1/effects/k-1", "/v1/records/BND-3001", "/v1/records/tel.bundle:"} {
@@ -198,7 +203,7 @@ func TestDescribeDeclaresEveryGuarantee(t *testing.T) {
 // BD-08: there is no route that moves money, deletes or rewrites.
 func TestNothingElseHasARoute(t *testing.T) {
 	ts, _ := newServer(t)
-	for _, p := range [][2]string{{"DELETE", "/v1/records/" + ref}, {"PUT", "/v1/records/" + ref}, {"POST", "/v1/transfers"}, {"GET", "/v1/apply"}, {"POST", "/v1/effects/" + key}} {
+	for _, p := range [][2]string{{"DELETE", "/v1/records/" + ref}, {"PUT", "/v1/records/" + ref}, {"POST", "/v1/transfers"}, {"GET", "/v1/apply"}, {"POST", effectPath(key, ref)}} {
 		if c, b, _ := do(t, ts, p[0], p[1], writeCred, ""); c != 404 || b["error"] == nil {
 			t.Fatalf("%v: %d %v", p, c, b)
 		}

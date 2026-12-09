@@ -33,7 +33,7 @@ func applying(t *testing.T, run *httptest.Server) <-chan any {
 func held(t *testing.T, run *httptest.Server) {
 	t.Helper()
 	for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(20 * time.Millisecond) {
-		if _, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, ""); out["result"] == "NOT_YET_KNOWN" {
+		if _, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, ""); out["result"] == "NOT_YET_KNOWN" {
 			return
 		}
 	}
@@ -133,7 +133,7 @@ func TestFailMidwayRollsBackEverythingOnce(t *testing.T) {
 	if effects != 0 || rec["_version"] != "v1" || rec["recredited_minor"].(float64) != 0 {
 		t.Fatalf("something persisted: %d %v", effects, rec)
 	}
-	if _, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, ""); out["result"] != "ABSENT_AUTHORITATIVE" {
+	if _, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, ""); out["result"] != "ABSENT_AUTHORITATIVE" {
 		t.Fatalf("%v", out)
 	}
 	if _, out, _ := do(t, run, "POST", "/v1/apply", writeCred, applyBody()); out["result"] != "APPLIED" {

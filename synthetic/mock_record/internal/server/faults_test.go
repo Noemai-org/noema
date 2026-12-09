@@ -158,7 +158,7 @@ func TestOutsideWriterWritesOnTheNamedSubjectOnce(t *testing.T) {
 func TestTargetDBUnavailableAnswersEveryRequest503ForItsDurationThenRecovers(t *testing.T) {
 	run, bench := newServer(t)
 	post(t, bench, "target_db_unavailable", `{"duration_ms":1500}`)
-	for _, c := range []struct{ m, p, cred, body string }{{"GET", "/healthz", "", ""}, {"GET", "/v1/records/" + ref, readCred, ""}, {"GET", "/v1/effects/" + key, readCred, ""}, {"GET", "/v1/describe", readCred, ""}, {"POST", "/v1/apply", writeCred, applyBody()}} {
+	for _, c := range []struct{ m, p, cred, body string }{{"GET", "/healthz", "", ""}, {"GET", "/v1/records/" + ref, readCred, ""}, {"GET", effectPath(key, ref), readCred, ""}, {"GET", "/v1/describe", readCred, ""}, {"POST", "/v1/apply", writeCred, applyBody()}} {
 		if code, _, _ := do(t, run, c.m, c.p, c.cred, c.body); code != 503 {
 			t.Fatalf("%s: %d", c.p, code)
 		}
@@ -178,7 +178,7 @@ func TestVerificationFlapsContradictsAlternateStatusReadsForCountReads(t *testin
 	post(t, bench, "verification_flaps", `{"count":4}`)
 	var seen []string
 	for i := 0; i < 6; i++ {
-		_, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, "")
+		_, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, "")
 		seen = append(seen, out["result"].(string))
 	}
 	want := []string{"ABSENT_AUTHORITATIVE", "FOUND", "ABSENT_AUTHORITATIVE", "FOUND", "FOUND", "FOUND"}
@@ -196,11 +196,11 @@ func TestStatusLagHoldsTheStatusReadOfTheNamedSubject(t *testing.T) {
 	run, bench := newServer(t)
 	do(t, run, "POST", "/v1/apply", writeCred, applyBody())
 	post(t, bench, "status_lag", `{"delay_ms":1500}`)
-	if _, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, ""); out["result"] != "NOT_YET_KNOWN" {
+	if _, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, ""); out["result"] != "NOT_YET_KNOWN" {
 		t.Fatalf("%v", out)
 	}
 	time.Sleep(1600 * time.Millisecond)
-	if _, out, _ := do(t, run, "GET", "/v1/effects/"+key, readCred, ""); out["result"] != "FOUND" {
+	if _, out, _ := do(t, run, "GET", effectPath(key, ref), readCred, ""); out["result"] != "FOUND" {
 		t.Fatalf("after the delay: %v", out)
 	}
 }
