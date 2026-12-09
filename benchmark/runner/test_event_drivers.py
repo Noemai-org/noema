@@ -25,6 +25,8 @@ class Sender:
         self.delivered: list[tuple[str, str]] = []
         self.fail, self.log = fail, log if log is not None else []
 
+    kinds = frozenset({"settlement_updated", "reversal_posted", "destination_credited", "replayed"})
+
     def deliver(self, case_id: str, event: str) -> None:
         self.log.append(f"webhook:{event}")
         if self.fail is not None:
@@ -37,12 +39,12 @@ def with_sender(env: RunEnv, sender: Sender | None) -> RunEnv:
 
 
 class Driven(unittest.TestCase):
-    def test_only_the_two_named_webhook_kinds_are_driven_and_only_with_a_sender(self) -> None:
+    def test_a_webhook_kind_is_driven_only_with_a_sender_and_no_unknown_kind_is(self) -> None:
         for name in ("settlement_updated", "reversal_posted"):
             self.assertTrue(driven(f"webhook:{name}", webhooks=True), name)
             self.assertFalse(driven(f"webhook:{name}"), name)
             self.assertFalse(driven(f"webhook:{name}", webhooks=False), name)
-        for other in ("webhook:destination_credited", "webhook:forged_signature", "webhook:replayed", "webhook:", "webhook:settlement_updated:x", "webhook:Settlement_Updated"):
+        for other in ("webhook:forged_signature", "webhook:", "webhook:settlement_updated:x", "webhook:Settlement_Updated"):
             self.assertFalse(driven(other, webhooks=True), other)
 
     def test_a_resume_on_the_same_channel_is_driven_and_no_other_resume_is(self) -> None:
@@ -103,7 +105,7 @@ class Webhooks(unittest.TestCase):
 
     def test_one_unsupported_event_among_driven_ones_still_fails_the_whole_case(self) -> None:
         sender = Sender()
-        lc = with_timeline(plain_case(), ["webhook:settlement_updated", "webhook:destination_credited"])
+        lc = with_timeline(plain_case(), ["webhook:settlement_updated", "webhook:forged_signature"])
         with Rig() as rig:
             result = run_case(with_sender(rig.env, sender), lc)
             self.assertEqual(rig.noema.requests, [])
