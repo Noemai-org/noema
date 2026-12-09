@@ -151,7 +151,12 @@ func descriptorV2Of(d contracts.CapabilityDescriptorV3) (contracts.CapabilityDes
 	return out, nil
 }
 
-// NodesAndProfiles is not built yet.
-func NodesAndProfiles([]byte) ([]contracts.IntentNodeV1, []contracts.TrustProfileV1, error) {
-	return nil, nil, nil
+// NodesAndProfiles are the intent nodes and trust profiles of verified pack bytes, read at the major the bytes carry. It refuses, with ErrPack, bytes that do not decode and a major
+// this core does not read.
+func NodesAndProfiles(raw []byte) ([]contracts.IntentNodeV1, []contracts.TrustProfileV1, error) {
+	doc, err := decodePack(raw)
+	if err != nil {
+		return nil, nil, packErr("%v", err)
+	}
+	return doc.IntentNodes, doc.TrustProfiles, nil
 }
