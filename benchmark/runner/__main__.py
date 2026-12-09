@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from benchmark.fixtures.loader import StandInFixtureLoader
 from benchmark.oracle_client.client import OracleClient
@@ -62,7 +62,8 @@ def only_ids(only: list[str] | None, only_file: Path | None) -> set[str] | None:
     return ids if (only or only_file is not None) else None
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None = None) -> int:
+    """`runner`, when given, is called in place of `run_suite` with the same environment, suite and arguments, and writes its own report (BEN-39, benchmark/third_party_agent)."""
     p = argparse.ArgumentParser(prog="benchmark.runner", description=__doc__, allow_abbrev=False)
     p.add_argument("--suite", type=Path, required=True, help="a suite root written by `python -m benchmark.generator generate`")
     p.add_argument("--out", type=Path, required=True)
@@ -163,6 +164,9 @@ def main(argv: list[str] | None = None) -> int:
                  fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id) if payloads is not None else None)
+    if runner is not None:
+        runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
+        return 0
     summary = run_suite(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes,
                         only=selected)
     counts = summary["counts"]
