@@ -26,7 +26,7 @@ var _ planInputsReader = pgPlanInputs{}
 // names no admitted intent, still gives its own pins, with the missing members empty. The count says how many admitted versions carry the decision's hash: more than one has no one
 // version to plan from, and is an error.
 const planInputsSQL = `SELECT d.outcome, COALESCE(d.json ->> 'policy_version', ''), COALESCE(d.json ->> 'pack_version', ''), COALESCE(d.json ->> 'correlation_id', ''),
-	COALESCE(a.intent_id, ''), COALESCE(a.version, 0), COALESCE(a.intent_hash, d.intent_hash), COALESCE(a.intent_node, ''),
+	COALESCE(a.intent_id, ''), COALESCE(a.version, 0), COALESCE(a.intent_hash, d.intent_hash), COALESCE(a.intent_node, ''), COALESCE(a.subject_ref, ''), COALESCE(a.logical_resolution_epoch, 0),
 	p.capabilities::text, p.policy_params::text, p.facts::text, count(*) OVER ()
 	FROM decision_record d
 	LEFT JOIN decision_plan_inputs p ON p.tenant_id = d.tenant_id AND p.decision_id = d.decision_id
@@ -50,7 +50,7 @@ func (r pgPlanInputs) Inputs(ctx context.Context, tenantID, decisionID string) (
 		count               int64
 	)
 	if err := pool.QueryRow(ctx, planInputsSQL, decisionID, tenantID).Scan(&in.Outcome, &in.PolicyVersion, &in.PackVersion, &in.CorrelationID, &in.IntentID, &in.IntentVersion,
-		&in.IntentHash, &in.IntentNode, &caps, &params, &facts, &count); err != nil || count != 1 {
+		&in.IntentHash, &in.IntentNode, &in.SubjectRef, &in.Epoch, &caps, &params, &facts, &count); err != nil || count != 1 {
 		return planInputs{}, errPlanInputsRead
 	}
 	if caps == nil && params == nil && facts == nil {
