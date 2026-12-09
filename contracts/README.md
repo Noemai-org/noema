@@ -469,6 +469,16 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Migration note.** `enums.v2` and `record-event.v4` are additive: every v1 list is a v2 list; every valid v3 event is a valid v4 event with the major bumped, and a v4 event is not a v3 event. `reconstruction.v3` still points at `record-event.v3`; a `reconstruction.v4` over `record-event.v4` is REC-16's.
 - **Not in this slice.** `benchmark-case.v3` and the judge's gate list (the five gate names with their trip logic need result fields no contract defines yet), `money.v2`, `intent-slot.v3`, `decision-record.v3`, `fault-plan.v3` and part 2: they follow against the Steward's [OPEN] defaults (OD-P-162 to OD-P-168).
 
+## clarification-view.v1 (CON-07, UI-02; FE's request on noema#1078)
+
+`schemas/clarification-view.v1.json` is the customer-safe projection of a clarification step that asks for one slot's value (the SLOT mode of `clarification.v1`). It is a new contract with no earlier version.
+
+- **What it carries.** Five members, all required: `schema_version`, `clarification_id` (the ID the customer's answer is sent against), `question` (the text the pack's template gave, 1 to 300 characters, no run of five digits of any script), `slot_type` (one of the five abstract types of `intent-slot.v2`) and `accepted_input` (`TEXT`).
+- **What it never carries.** Confidence, `question_key` and every other internal key, the slot's internal name, a candidate set, a tenant, a decision, a correlation and an expiry. `additionalProperties` is false, and a test refuses each of twenty such members by name.
+- **Why not the slot.** `intent-slot` carries confidence and internal fields (A905), so it is not the customer event; FE shows only this projection.
+- **Defaults awaiting the Architect (AGENT-02).** `accepted_input` is a closed list with `TEXT` only (the answer to a SLOT question is ordinary untrusted text, A591, A786); the ID is named `clarification_id` because the answer is sent against it. The slot type is read from `intent-slot.v2`; it moves to `intent-slot.v3` when noema#1215 merges, if that file changes the list.
+- **Migration note.** Nothing is migrated; no producer exists yet. Tests: `tools/contracts/test_clarification_view.py`; fixtures under `contracts/fixtures/{valid,invalid}/clarification-view`.
+
 ## record-event.v4, minor 4.1: the payloads of EFFECT_SLOT_RESERVED and EFFECT_SLOT_DISPATCHED (CON-10; ruling A983; AGENT-15)
 
 - **What changed.** A minor change in place (AGENT-15; the file keeps its name, as `record-event.v3` did for its two additions). `schemas/record-event.v4.json` gains two definitions, `EffectSlotReservedPayload` and `EffectSlotDispatchedPayload`, each an object with four required members and no other: `slot_key` (`common.v2` `SlotKey`), `slot_epoch` (an integer from 1 to 2^53-1, as the grant's, with the payload rule of PERD §32.1), `grant_id` (`GrantId`) and `capability_id` (`PackId`). The description names the minor. The envelope is unchanged: `schema_version` already accepts any `4.<n>`, and `payload_hash` stays the digest of the payload, which the event does not carry. A fixture named `<Definition>__<case>.json` targets a definition.
