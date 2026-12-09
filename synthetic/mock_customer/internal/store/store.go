@@ -167,7 +167,7 @@ func (s *Store) Seed(ctx context.Context) error {
 			return err
 		}
 	}
-	return nil
+	return s.seedPrincipalRows(ctx)
 }
 
 func tick(ctx context.Context, q interface {

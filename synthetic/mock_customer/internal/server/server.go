@@ -184,7 +184,11 @@ func (h *handler) readPrincipal(w http.ResponseWriter, r *http.Request, id strin
 	if !h.forTenant(w, r) {
 		return
 	}
-	p, found := h.st.Principal(id)
+	p, found, err := h.st.Principal(r.Context(), id)
+	if err != nil {
+		fail(w, 500, "store")
+		return
+	}
 	if !found {
 		fail(w, 404, "no such principal")
 		return
@@ -383,7 +387,7 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		route := r.Method + " " + r.URL.Path
 		switch route {
 		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset",
-			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release":
+			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release", "POST /control/v1/load":
 		default:
 			fail(w, 404, "no such route")
 			return
@@ -399,6 +403,9 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 			return
 		case "POST /control/v1/faults":
 			postFault(w, r, st)
+			return
+		case "POST /control/v1/load":
+			postLoad(w, r, st)
 			return
 		case "POST /control/v1/subjects":
 			postSubject(w, r, st)
