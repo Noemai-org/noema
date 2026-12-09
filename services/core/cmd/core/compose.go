@@ -688,6 +688,12 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
 	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: seams})
 	if err != nil {
 		closeExec()
@@ -713,7 +719,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	surf.Gaps = append(surf.Gaps, caseGaps...)
+	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, verifierGaps)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)

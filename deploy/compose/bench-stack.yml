@@ -179,6 +179,12 @@ services:
       NOEMA_EXECUTION_KEY_MAX_ACTIVE: "2"
       NOEMA_OUTCOME_KEY_DIR: /run/outcome-keys
       NOEMA_OUTCOME_KEY_MAX_ACTIVE: "2"
+      # A1047 (the Outcome verifier, noema#1441): the read budget and the two bounds the verifier takes as required settings with no default in code (AGENT-16). The values are SYNTHETIC bench
+      # values, mine, for the Founder to confirm: three retries after waits of 200, 400 and 800 ms, at most 5 pages of one query, a 5 s rollback and a 30 s bound for one verification.
+      NOEMA_OUTCOME_READ_BACKOFFS_MS: "200,400,800"
+      NOEMA_OUTCOME_READ_MAX_PAGES: "5"
+      NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS: "5000"
+      NOEMA_OUTCOME_VERIFY_TIMEOUT_MS: "30000"
       # A714 (interim; docs/decisions/DEC-2026-11-26-architect-rulings-a704-a720.md), bench only, resource limits and timeouts, no default in code (AGENT-16). The events route's eight settings
       # are A658's table; a missing or out-of-range one fails the start. The Execution timeouts are execute 10000 and rollback 5000 (ms); the plan text bound is 256 bytes (A705).
       NOEMA_EVENTS_POLL_MS: "2000"

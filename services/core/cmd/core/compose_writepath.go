@@ -89,8 +89,12 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 		}
 	}
 	if s.Plans == nil {
-		if s.Plans, err = writePathPlans(in, pack); err != nil {
+		plans, err := composePlanSource(in)
+		if err != nil {
 			return nil, err
+		}
+		if plans != nil {
+			s.Plans = plans
 		}
 	}
 	if s.Dispatcher, err = writePathDispatcher(s.Dispatcher, pack); err != nil {
@@ -134,27 +138,6 @@ func writePathPack(in writePathIn) (*trustpack.Pack, error) {
 		return nil, err
 	}
 	return pack, nil
-}
-
-// writePathPlans composes the plan source (compose_plansource_wire.go) from the verified pack, the Execution logins and the two settings the Planner has: the Trust read bound and the
-// slot-text bound. Neither has a default (AGENT-16): an absent one leaves the source a named gap, and a given one that is invalid is the error and names no value.
-func writePathPlans(in writePathIn, pack *trustpack.Pack) (ledger.PlanSource, error) {
-	if in.Parts == nil || pack == nil {
-		return nil, nil
-	}
-	readTimeout, readGiven, err := givenSetting(in.Env, EnvTrustDBTimeout, recorderSettingMS)
-	if err != nil {
-		return nil, err
-	}
-	bound, boundGiven, err := givenSetting(in.Env, EnvPlanTextMaxBytes, planTextBytes)
-	if err != nil {
-		return nil, err
-	}
-	if !readGiven || !boundGiven {
-		return nil, nil
-	}
-	src, _, err := planSourceOver(planSourceIn{Pack: pack, Pools: in.Parts.ExecutionPools, ReadTimeout: readTimeout, TextBound: int(bound)})
-	return src, err
 }
 
 // Ports gives the write ports of the Surfaces seam: complete, or the zero WritePorts. The Journal is the Surfaces' own over the Record reader.

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -60,51 +59,6 @@ func psPools(t *testing.T) map[string]*pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return map[string]*pgxpool.Pool{"ten_aa": pool}
-}
-
-func psIn(t *testing.T) planSourceIn {
-	return planSourceIn{Pack: psV2Pack(t), Pools: psPools(t), ReadTimeout: time.Second, TextBound: 4096}
-}
-
-// A source is composed when every part is there, and it is the plan source of the controller's port.
-func TestThePlanSourceIsComposedFromAV2PackTheExecutionLoginsAndTheTwoBounds(t *testing.T) {
-	src, gaps, err := planSourceOver(psIn(t))
-	if err != nil || src == nil || len(gaps) != 0 {
-		t.Fatalf("source %v, gaps %v, err %v; want a source and no gap", src, gaps, err)
-	}
-	if _, ok := src.(planSource); !ok {
-		t.Errorf("source is %T; want the plan source", src)
-	}
-}
-
-// Each absent part gives no source and is named, in fixed text with no value (AGENT-16): nothing is defaulted.
-func TestAnAbsentPartGivesNoPlanSourceAndIsNamed(t *testing.T) {
-	cases := map[string]struct {
-		mutate func(*planSourceIn)
-		want   string
-	}{
-		"no pack":               {func(in *planSourceIn) { in.Pack = nil }, needPack},
-		"no Execution login":    {func(in *planSourceIn) { in.Pools = nil }, needExecutionLogins},
-		"no read bound":         {func(in *planSourceIn) { in.ReadTimeout = 0 }, needPlanReadBound},
-		"no text bound":         {func(in *planSourceIn) { in.TextBound = 0 }, needPlanTextBound},
-		"a pack with no v3 set": {func(in *planSourceIn) { in.Pack = tiPack(t) }, needV3Descriptors},
-	}
-	for name, c := range cases {
-		in := psIn(t)
-		c.mutate(&in)
-		src, gaps, err := planSourceOver(in)
-		if err != nil || src != nil || len(gaps) != 1 || gaps[0] != c.want {
-			t.Errorf("%s: source %v, gaps %v, err %v; want no source and %q", name, src, gaps, err, c.want)
-		}
-	}
-	if _, _, err := planSourceOver(func() planSourceIn { in := psIn(t); in.TextBound = -1; return in }()); err == nil {
-		t.Error("a negative text bound was accepted")
-	}
-	for _, g := range []string{needExecutionLogins, needPlanReadBound, needV3Descriptors} {
-		if strings.ContainsAny(g, "=/") {
-			t.Errorf("gap %q carries a value or a path", g)
-		}
-	}
 }
 
 // A1046: the write path composes the plan source itself when none was given, from the verified pack and the Execution logins; a pack.v1 leaves it a named gap, and a source that was

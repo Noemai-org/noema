@@ -41,3 +41,20 @@ func completeCaseSeams(env Env, s writePathSeams) (writePathSeams, []string, err
 	}
 	return s, nil, nil
 }
+
+// appendNewGaps adds the lines of each list that the gaps do not hold yet, in order: the case settings are named by the case Site and by the verifier, and a line is named once.
+func appendNewGaps(gaps []string, lists ...[]string) []string {
+	have := make(map[string]bool, len(gaps))
+	for _, g := range gaps {
+		have[g] = true
+	}
+	for _, l := range lists {
+		for _, g := range l {
+			if !have[g] {
+				have[g] = true
+				gaps = append(gaps, g)
+			}
+		}
+	}
+	return gaps
+}
