@@ -20,8 +20,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
-// Domain is the label a connector qualification signature covers (A1024). The signed bytes are the label, one 0x00 byte and the RFC 8785 form of the record with sig.value removed and sig.key_id
-// kept, in the form of the decision record's label (noema/decision-record/v3), so no other object's signature verifies as a qualification and the reverse holds.
+// Domain is the label a connector qualification signature covers (A1024). The signed bytes are the label, one 0x00 byte and the RFC 8785 form of the record without its sig member (A1040; the stored bytes include sig, the
+// signature does not cover it), in the form of the decision record's label (noema/decision-record/v3), so no other object's signature verifies as a qualification and the reverse holds.
 const Domain = "noema/connector-qualification/v1"
 
 // The two settings of the ring (A1024). Neither has a default: the directory is where the deploy step mounts the keys, and the rotation overlap is a decision (REQ-SEC-005).
@@ -133,12 +133,12 @@ func (r *Ring) Verify(keyID string, msg []byte, sig string) bool {
 	return r.keys.VerifyWith(keyID, msg, sig)
 }
 
-// Message is what a signature covers: Domain, one 0x00 byte, and the RFC 8785 form of the record with sig.value removed and sig.key_id kept as keyID. Only contract major 1 has a signed form.
-func Message(rec contracts.ConnectorQualificationRecordV1, keyID string) ([]byte, error) {
-	if !strings.HasPrefix(string(rec.SchemaVersion), "1.") || keyID == "" {
+// Message is what a signature covers: Domain, one 0x00 byte, and the RFC 8785 form of the record without its sig member (A1040). The key that signed is named by sig.key_id, outside the signed bytes:
+// naming another active key only makes the check fail. Only contract major 1 has a signed form.
+func Message(rec contracts.ConnectorQualificationRecordV1) ([]byte, error) {
+	if !strings.HasPrefix(string(rec.SchemaVersion), "1.") {
 		return nil, ErrMessage
 	}
-	rec.Sig = contracts.CommonV1Sig{KeyId: keyID, Value: "-"}
 	raw, err := json.Marshal(rec)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMessage, err)
@@ -149,9 +149,7 @@ func Message(rec contracts.ConnectorQualificationRecordV1, keyID string) ([]byte
 	if err := dec.Decode(&doc); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMessage, err)
 	}
-	if sig, ok := doc["sig"].(map[string]any); ok {
-		delete(sig, "value")
-	}
+	delete(doc, "sig")
 	canon, err := crypto.CanonicalJSON(doc)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMessage, err)

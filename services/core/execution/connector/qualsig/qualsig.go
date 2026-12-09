@@ -59,7 +59,7 @@ func (v *Verifier) Verify(r *contracts.ConnectorQualificationRecordV1) error {
 	if v == nil || v.ring == nil || r == nil {
 		return ErrSignature
 	}
-	msg, err := ring.Message(*r, r.Sig.KeyId)
+	msg, err := ring.Message(*r)
 	if err != nil || !v.ring.Verify(r.Sig.KeyId, msg, r.Sig.Value) {
 		return fmt.Errorf("%w", ErrSignature)
 	}

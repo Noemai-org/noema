@@ -4,7 +4,7 @@ Date: 2026-12-08 · Status: built: the signature of a connector qualification re
 
 ## What this is for
 
-A connector qualification record places one connector command in tier A, B or C. The tier gate may act on a record only if its signature verifies, so the caller verifies it before `connector.FromRecord` reads the tier (`connector.FromSigned` does both). This package holds the key ring and the signed message. The signature is HMAC-SHA-256 over the label `noema/connector-qualification/v1`, one 0x00 byte and the RFC 8785 form of the record with `sig.value` removed and `sig.key_id` kept.
+A connector qualification record places one connector command in tier A, B or C. The tier gate may act on a record only if its signature verifies, so the caller verifies it before `connector.FromRecord` reads the tier (`connector.FromSigned` does both). This package holds the key ring and the signed message. The signature is HMAC-SHA-256 over the label `noema/connector-qualification/v1`, one 0x00 byte and the RFC 8785 form of the record without its `sig` member (A1040); the stored bytes (`Seal`) include `sig`, the signature does not cover it.
 
 ## Tasks and requirements
 

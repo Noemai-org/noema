@@ -38,14 +38,13 @@ func FromEnv(getenv func(string) string) (*Signer, error) {
 	return Load(dir, n)
 }
 
-// Sign returns the signature of r under the newest key: HMAC-SHA-256 over the label noema/connector-qualification/v1, one 0x00 byte and the RFC 8785 form of r with sig.value removed and
-// sig.key_id kept. It does not read r.Sig.
+// Sign returns the signature of r under the newest key: HMAC-SHA-256 over the label noema/connector-qualification/v1, one 0x00 byte and the RFC 8785 form of r without its sig member (A1040). It does not read r.Sig.
 func (s *Signer) Sign(r contracts.ConnectorQualificationRecordV1) (contracts.CommonV1Sig, error) {
 	if s == nil || s.ring == nil {
 		return contracts.CommonV1Sig{}, ErrRecord
 	}
 	id := s.ring.Newest()
-	msg, err := ring.Message(r, id)
+	msg, err := ring.Message(r)
 	if err != nil {
 		return contracts.CommonV1Sig{}, fmt.Errorf("%w: %w", ErrRecord, err)
 	}

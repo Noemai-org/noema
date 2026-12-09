@@ -43,3 +43,15 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): whether the migrating role should also provision (it holds no path in now); the name of the admin role (read as the tenant's admin emitter login, A699 and migration 0042).
 - Files to read first: migration 0050, `execution/connector/qualsig/README.md`, `platform/db/connector_qualification_test.go`.
 - Do not touch: the contract copies (main's `connector-qualification-record.v1`), the generated code.
+
+# Session 2026-12-09 WAT · EXE-15 (C2 as co-author under A1021; EL owns): A1040, the signature bytes
+
+## Session summary
+- What changed (PR noema#1166): red `b27804d2` (the independent recomputation in `TestTheSignatureIsHMACSHA256OverTheLabelAZeroByteAndTheCanonicalRecord` omits the whole `sig` member; it failed locally: `signature = e93f8010..., want 9a607418...`); the green makes `ring.Message(rec)` delete `sig` from the canonical form (it kept `sig.key_id` before) and drops the key-id argument from `Message`, `Sign` and `Verify`. The stored bytes (`Seal`) still include `sig`.
+- Why: A1040: "#1166: the signature covers the RFC 8785 form without `sig`. The stored bytes include `sig`." The key that signed is named by `sig.key_id`, outside the signed bytes: naming another active key only makes the check fail (`TestARecordSignedUnderAnotherKeyOrARetiredKeyIsRefused`).
+- Risks, and how they are contained: P0 path; nothing loads the ring yet, so no stored record exists under the old bytes. The one assertion A1040 changes is the expected message in the signature test (disclosed in the red commit); the forgery, key-rotation and Seal tests are untouched and pass.
+- Tests added: none new; one expectation changed on A1040's ruling. Regression cases: `qualsig/sign/sign_test.go`. Debt entries: DEBT-72 (docs#310), the key-reader copy (A1040). Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the ops route that calls `Seal` and the provision function, and the start-up wiring (after G1).
+- Do not touch: the signed form again without a ruling (it also fixes the stored `record` bytes' meaning in migration 0050).
