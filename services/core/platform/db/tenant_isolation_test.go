@@ -11,17 +11,21 @@ import (
 	"testing"
 )
 
-// registryTables hold a tenant_id as their key, not as tenant data, and are reviewed by hand: `tenant_login` is read only by the SECURITY DEFINER *_login_tenant functions. `tenant` is NOT
+// registryTables hold a tenant_id as their key, or are provisioning data that a SECURITY DEFINER function alone reads and writes (exposure_envelope and tenant_pack_set, A920), and are reviewed by hand: `tenant_login` is read only by the SECURITY DEFINER *_login_tenant functions. `tenant` is NOT
 // here any more: migration 0030 (noema#716) forces row-level security on it with a policy bound to the login's tenant, so it is held to the same rule as every tenant table.
 var registryTables = map[string]string{
-	"tenant_login": "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
+	"tenant_login":      "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
+	"exposure_envelope": "the per-tenant, per-currency limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
+	"tenant_pack_set":   "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
 }
 
 // powerReadOnlyTables are the tables a power login may SELECT and nothing more: the ledger reads its own tenant's kill switch (`tenant`, its rows bound to the login's tenant by 0030)
 // and no power login touches `tenant_login`.
 var powerReadOnlyTables = map[string]string{
-	"tenant":       "the tenant registry: power logins SELECT their own tenant's row (policy tenant_own_row, migration 0030) and nothing more",
-	"tenant_login": registryTables["tenant_login"],
+	"tenant":            "the tenant registry: power logins SELECT their own tenant's row (policy tenant_own_row, migration 0030) and nothing more",
+	"tenant_login":      registryTables["tenant_login"],
+	"exposure_envelope": registryTables["exposure_envelope"],
+	"tenant_pack_set":   registryTables["tenant_pack_set"],
 }
 var registryReadable = map[string]bool{"tenant": true}
 

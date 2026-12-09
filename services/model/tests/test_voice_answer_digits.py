@@ -17,7 +17,7 @@ from tests.test_voice_answer import FakeSynth, audio, caps
 
 def deliver(text: str) -> tuple[object, FakeSynth]:
     synth = FakeSynth(caps(Support.YES), audio(2))
-    result = run(deliver_answer(synth, SynthesisRequest(text, Locale.PCM, "pinned-1"), deadline_s=5.0, masking=MASKING))
+    result = run(deliver_answer(synth, SynthesisRequest(text, Locale("pcm"), "pinned-1"), deadline_s=5.0, masking=MASKING))
     return result, synth
 
 
@@ -56,10 +56,10 @@ def test_the_limit_is_the_packs_not_a_number_of_the_voice_path() -> None:
     assert MASKING == MaskingLimits(4)  # the only value masking-limits.v1 allows; the guard reads `max_unmasked_run`, and a different limit would move the boundary
     synth = FakeSynth(caps(Support.YES), audio(1))
     with pytest.raises(TypeError):
-        run(deliver_answer(synth, SynthesisRequest("hello there", Locale.PCM, "pinned-1"), deadline_s=5.0))  # type: ignore[call-arg]
+        run(deliver_answer(synth, SynthesisRequest("hello there", Locale("pcm"), "pinned-1"), deadline_s=5.0))  # type: ignore[call-arg]
 
 
 def test_a_locale_that_would_be_text_only_anyway_is_not_marked_withheld() -> None:
     synth = FakeSynth(caps(Support.NO), audio(1))
-    result = run(deliver_answer(synth, SynthesisRequest("Your card 12345 was used.", Locale.PCM, "pinned-1"), deadline_s=5.0, masking=MASKING))
+    result = run(deliver_answer(synth, SynthesisRequest("Your card 12345 was used.", Locale("pcm"), "pinned-1"), deadline_s=5.0, masking=MASKING))
     assert result.mode is DeliveryMode.TEXT_ONLY and result.withheld is None and synth.calls == 0

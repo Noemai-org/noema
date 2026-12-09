@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -173,6 +173,21 @@ env-relay-test:
 
 env-relay-build:
 	docker build -t noema-webhook-relay:dev synthetic/webhook_relay
+
+env-mock-ledger-test:
+	cd synthetic/mock_ledger && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-ledger-build:
+	docker build -t noema-mock-ledger:dev synthetic/mock_ledger
+
+env-mock-customer-test:
+	cd synthetic/mock_customer && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-customer-build:
+	docker build -t noema-mock-customer:dev synthetic/mock_customer
+
+env-mock-conformance:
+	python3 -I synthetic/test_vellum_conformance.py
 
 # Model service (session D): the bench stack with the model writing its cost records to $(BENCH_OUT)/cost/ (REQ-NFR-007).
 # Only this target adds deploy/compose/bench-model.yml, so `make up` never sets BENCH_OUT or mounts anything writable.
