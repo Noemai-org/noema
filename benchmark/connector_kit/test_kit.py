@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from benchmark.connector_kit.kit import effective_tier, qualify, tier_of
+from benchmark.connector_kit import kit as kit_module
 from benchmark.connector_kit.reference import ReferenceTarget
 from benchmark.contracts import Contracts
 
@@ -64,7 +65,7 @@ DEFECTS = {
 
 
 def qualify_target(target: ReferenceTarget) -> Any:
-    return qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)
+    return qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)
 
 
 def run(*defects: str) -> dict[str, object]:
@@ -151,7 +152,7 @@ class Kit(unittest.TestCase):
     def test_a_lag_bound_declared_for_an_eventual_read_is_not_a_missing_guarantee(self) -> None:
         target = ReferenceTarget({"stale_status"})
         target.lag_bound = 5
-        body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+        body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)["record"]
         assert isinstance(body, dict)
         self.assertNotIn("NO_READ_YOUR_WRITES_OR_LAG_BOUND", body["missing_guarantees"])
         self.assertEqual(5, body["absence_conditions"]["lag_bound_seconds"])
@@ -169,7 +170,7 @@ class Kit(unittest.TestCase):
         for bound in (0, 5):
             target = ReferenceTarget({"stale_status", "lag_bound_false"})
             target.lag_bound = bound
-            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)["record"]
             self.assertIn("NO_READ_YOUR_WRITES_OR_LAG_BOUND", body["missing_guarantees"], bound)
             self.assertIsNone(body["absence_conditions"]["lag_bound_seconds"])
 
@@ -180,7 +181,7 @@ class Kit(unittest.TestCase):
     def test_a_target_whose_clock_cannot_be_advanced_has_unmeasured_guarantees(self) -> None:
         target = ReferenceTarget({"stale_status"})
         target.lag_bound, target.can_advance = 5, False
-        result = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)
+        result = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)
         self.assertEqual(NO_ABSENCE | {"DEDUP_WINDOW_NOT_ABOVE_RETRY_HORIZON", "NO_READ_YOUR_WRITES_OR_LAG_BOUND"}, set(result["record"]["missing_guarantees"]))
         self.assertEqual(("unsupported", "unsupported"), (result["observations"]["in_flight_horizon"], result["observations"]["finality"]))
         self.assertEqual("unsupported", result["observations"]["dedup_retention"])
@@ -189,7 +190,7 @@ class Kit(unittest.TestCase):
         """Probe keys and originals belong to one run, so an earlier run's effects are not read as defects."""
         target = ReferenceTarget(set())
         for _ in range(2):
-            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+            body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)["record"]
             self.assertEqual(("A", []), (body["tier"], body["missing_guarantees"]))
 
     def test_times_are_compared_and_written_in_utc(self) -> None:
@@ -203,7 +204,7 @@ class Kit(unittest.TestCase):
     def test_a_probe_the_harness_cannot_run_is_a_missing_guarantee_never_a_pass(self) -> None:
         target = ReferenceTarget(set())
         target.can_lie = False
-        body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW)["record"]
+        body = qualify(target, connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)["record"]
         assert isinstance(body, dict)
         self.assertEqual(({"NO_INDEPENDENT_VERIFICATION"}, "C"), (set(body["missing_guarantees"]), body["tier"]))
 
@@ -221,6 +222,26 @@ class Kit(unittest.TestCase):
         self.assertEqual(first["kit_run_sha256"], again["kit_run_sha256"])
         self.assertNotEqual(first["kit_run_sha256"], other["kit_run_sha256"])
         self.assertEqual("2027-01-04T12:00:00Z", first["valid_until"])
+
+
+TIER_A_LIMIT = getattr(kit_module, "TIER_A_LIMIT", "")
+
+
+class SyntheticOnlyTierA(unittest.TestCase):
+    """A1042: finality and other writers are probed on synthetic targets only; tier A is for those, and the limit is written down."""
+
+    def test_a_target_not_declared_synthetic_is_never_tier_a(self) -> None:
+        for extra in ({}, {"synthetic_target": False}):
+            body = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, **extra)["record"]
+            self.assertEqual(("B", ["UNFENCED_OTHER_WRITERS"]), (body["tier"], body["missing_guarantees"]), extra)
+
+    def test_the_limit_is_in_the_notes_and_bound_to_the_record(self) -> None:
+        results = [qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=flag) for flag in (True, False)]
+        for result in results:
+            self.assertEqual([TIER_A_LIMIT], result["notes"])
+        self.assertNotEqual(results[0]["record"]["kit_run_sha256"], results[1]["record"]["kit_run_sha256"])
+        for phrase in ("synthetic targets only", "A1042", "absent", "writers the bench"):
+            self.assertIn(phrase, TIER_A_LIMIT)
 
 
 if __name__ == "__main__":
