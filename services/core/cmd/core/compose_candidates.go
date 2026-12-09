@@ -12,7 +12,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/evidence/recipientmatch"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
@@ -57,12 +56,8 @@ func (c candidatesByTenant) ScopedCandidates(ctx context.Context, tenantID, prin
 }
 
 // standInRead is the read source the deployment names: the stand-in's client and its tenant, or the names of the settings that are missing when some are given.
-func standInRead(env Env, clk clock.Clock) (adapters.Transactions, string, []string, error) {
-	src, missing, err := standinsource.Build(env.Getenv, clk.Now)
-	if err != nil || src == nil {
-		return nil, "", missing, err
-	}
-	return src.Client, src.TenantID, nil, nil
+func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, error) {
+	return standinsource.Build(env.Getenv, clk.Now)
 }
 
 // composedRead is what composeCandidates built, and what each of the two adapters still lacks.
@@ -81,9 +76,9 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	switch {
 	case len(in.ReadMissing) > 0:
 		out.missingRead = slices.Clone(in.ReadMissing)
-	case isNilValue(in.Read):
+	case in.Read == nil || in.Read.Client == nil:
 		out.missingRead = []string{standinsource.EnvURL}
-	case !slices.Contains(in.Tenants, in.ReadTenant):
+	case !slices.Contains(in.Tenants, in.Read.TenantID):
 		out.missingRead = []string{standinsource.EnvTenantID}
 	}
 	if !boundGiven {
@@ -104,11 +99,12 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's recipient matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
+	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
 	if err != nil {
 		return out, inputsFail("the candidates read cannot be built", err)
 	}
-	read := scopedRead{tenant: in.ReadTenant, reader: reader}
+	tenant := in.Read.TenantID
+	read := scopedRead{tenant: tenant, reader: reader}
 	if isNilValue(in.OwnershipReader) {
 		in.OwnershipReader = read
 	}
@@ -117,8 +113,8 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 		return out, err
 	}
 	intents := in.CandidateIntents
-	if intents == nil && dbTimeout > 0 && in.Pools[in.ReadTenant] != nil {
-		intents = &intentstore.Reader{Pool: in.Pools[in.ReadTenant], Timeout: dbTimeout}
+	if intents == nil && dbTimeout > 0 && in.Pools[tenant] != nil {
+		intents = &intentstore.Reader{Pool: in.Pools[tenant], Timeout: dbTimeout}
 	}
 	if !given {
 		out.missingForCandidate = append(out.missingForCandidate, EnvCurrenciesFile)
@@ -137,11 +133,11 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's candidate templates cannot be used", err)
 	}
-	adapter, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: in.ReadTenant, Intents: intents, Reader: read, Ranker: rank, Labeller: label, Nodes: data.nodes})
+	adapter, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: tenant, Intents: intents, Reader: read, Ranker: rank, Labeller: label, Nodes: data.nodes})
 	if err != nil {
 		return out, inputsFail("the Candidates adapter cannot be built", err)
 	}
-	out.candidates = candidatesByTenant{in.ReadTenant: adapter}
+	out.candidates = candidatesByTenant{tenant: adapter}
 	return out, nil
 }
 

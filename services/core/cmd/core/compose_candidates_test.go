@@ -5,6 +5,10 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,55 +16,84 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
-// ccBank is an enterprise's candidate search over SYNTHETIC rows: it answers only the scope's own rows inside the window, and marks the page complete.
-type ccBank struct {
-	rows  map[adapters.Scope][]adapters.Candidate
+// ccStandIn is a fake of the stand-in's candidate route over SYNTHETIC rows. It reads the principal and the tenant from the assertion the real client sends (it does not check the
+// MAC: the real stand-in does), answers only that principal's rows inside the window, and marks the page complete.
+type ccStandIn struct {
+	rows  map[string][]map[string]any // principal -> rows
 	calls int
 }
 
-func (b *ccBank) FindCandidates(_ context.Context, scope adapters.Scope, q adapters.TransactionQuery) (adapters.CandidatePage, error) {
-	b.calls++
-	from, _ := time.Parse(time.RFC3339Nano, q.From)
-	to, _ := time.Parse(time.RFC3339Nano, q.To)
-	page := adapters.CandidatePage{Complete: true}
-	for _, r := range b.rows[scope] {
-		at, _ := time.Parse(time.RFC3339Nano, r.OccurredAt)
-		if !at.Before(from) && !at.After(to) {
-			page.Items = append(page.Items, r)
+func ccRow(ref, at string) map[string]any {
+	return map[string]any{"transaction_ref": ref, "account_ref": "acct_00004321", "direction": "OUTGOING", "amount_minor": 2_000_000, "currency": "NGN", "counterparty": "Synthetic Person", "occurred_at": at}
+}
+
+func ccWorld() *ccStandIn {
+	return &ccStandIn{rows: map[string][]map[string]any{
+		"usr_alice": {ccRow("TX0001", "2026-11-18T09:30:00Z"), ccRow("TX0002", "2026-11-18T08:10:00Z")},
+		"usr_bob":   {ccRow("TX0003", "2026-11-18T09:31:00Z")},
+	}}
+}
+
+func (s *ccStandIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.calls++
+	parts := strings.Split(r.Header.Get("X-Principal-Assertion"), ".")
+	if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/transactions") || len(parts) != 5 {
+		http.Error(w, "synthetic: not a candidate read", http.StatusBadRequest)
+		return
+	}
+	who, _ := base64.RawURLEncoding.DecodeString(parts[1])
+	tenant, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	from, _ := time.Parse(time.RFC3339Nano, r.URL.Query().Get("from"))
+	to, _ := time.Parse(time.RFC3339Nano, r.URL.Query().Get("to"))
+	items := []map[string]any{}
+	for _, row := range s.rows[string(who)] {
+		if at, _ := time.Parse(time.RFC3339Nano, row["occurred_at"].(string)); !at.Before(from) && !at.After(to) {
+			items = append(items, row)
 		}
 	}
-	return page, nil
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"data_source": "stand-in", "synthetic": true, "tenant_id": string(tenant), "complete": true, "items": items})
 }
 
-func ccRow(ref, at string) adapters.Candidate {
-	return adapters.Candidate{TransactionRef: ref, AccountRef: "acct_00004321", Direction: adapters.DirectionOutgoing, AmountMinor: 2_000_000, Currency: "NGN", Counterparty: "Synthetic Person", OccurredAt: at}
-}
-
-func ccWorld() *ccBank {
-	return &ccBank{rows: map[adapters.Scope][]adapters.Candidate{
-		{TenantID: "ten_aa", PrincipalID: "usr_alice"}: {ccRow("TX0001", "2026-11-18T09:30:00Z"), ccRow("TX0002", "2026-11-18T08:10:00Z")},
-		{TenantID: "ten_aa", PrincipalID: "usr_bob"}:   {ccRow("TX0003", "2026-11-18T09:31:00Z")},
-	}}
+// ccSource is the stand-in source of tenant ten_aa over the fake, built the way the composition builds it.
+func ccSource(t *testing.T, tenant string, fake *ccStandIn) *standinsource.Source {
+	t.Helper()
+	srv := httptest.NewServer(fake)
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	tok, key := filepath.Join(dir, "token"), filepath.Join(dir, "key")
+	for _, f := range []string{tok, key} {
+		if err := os.WriteFile(f, []byte("synthetic-"+filepath.Base(f)+"-value\n"), 0o400); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := map[string]string{standinsource.EnvURL: srv.URL, standinsource.EnvTenantID: tenant, standinsource.EnvRuntimeTokenFile: tok, standinsource.EnvPrincipalKeyFile: key}
+	src, missing, err := standinsource.Build(func(n string) string { return set[n] }, func() time.Time { return time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC) })
+	if err != nil || src == nil || len(missing) > 0 {
+		t.Fatalf("the stand-in source: %v %v", missing, err)
+	}
+	return src
 }
 
 type ccIntents struct{ doc intentstore.Admitted }
 
 func (i ccIntents) Get(context.Context, string, int) (intentstore.Admitted, error) { return i.doc, nil }
 
-func ccCurrencies() string { return filepath.Join("..", "..", "..", "..", "contracts", "currencies.json") }
+func ccCurrencies() string {
+	return filepath.Join("..", "..", "..", "..", "contracts", "currencies.json")
+}
 
 // ccIn is the wiring's input with a read source for ten_aa and every setting the two adapters need.
-func ccIn(t *testing.T, bank adapters.Transactions, set map[string]string) trustWiringIn {
+func ccIn(t *testing.T, fake *ccStandIn, set map[string]string) trustWiringIn {
 	t.Helper()
 	in := twProduction(t)
-	in.Read, in.ReadTenant = bank, "ten_aa"
+	in.Read = ccSource(t, "ten_aa", fake)
 	e := envMap{EnvTrustDBTimeout: "750", EnvPayloadMaxBytes: "1048576", EnvReadTimeoutMS: "2000", EnvCurrenciesFile: ccCurrencies()}
 	for k, v := range set {
 		e[k] = v
@@ -161,9 +194,10 @@ func TestEachAbsentPartOfTheReadIsNamed(t *testing.T) {
 		ownershipBuilt   bool
 	}{
 		"no source":           {edit: func(in *trustWiringIn) { in.Read = nil }, missing: standinsource.EnvURL, adapter: "Ownership"},
+		"some of the source":  {edit: func(in *trustWiringIn) { in.Read, in.ReadMissing = nil, []string{standinsource.EnvTenantID} }, missing: standinsource.EnvTenantID, adapter: "Ownership"},
 		"no read bound":       {set: map[string]string{EnvReadTimeoutMS: ""}, missing: EnvReadTimeoutMS, adapter: "Ownership"},
 		"no currency table":   {set: map[string]string{EnvCurrenciesFile: ""}, missing: EnvCurrenciesFile, adapter: "Candidates", ownershipBuilt: true},
-		"a tenant not served": {edit: func(in *trustWiringIn) { in.ReadTenant = "ten_zz" }, missing: standinsource.EnvTenantID, adapter: "Candidates"},
+		"a tenant not served": {edit: func(in *trustWiringIn) { in.Read = ccSource(t, "ten_zz", ccWorld()) }, missing: standinsource.EnvTenantID, adapter: "Ownership"},
 	} {
 		in := ccIn(t, ccWorld(), c.set)
 		if c.edit != nil {
@@ -205,7 +239,7 @@ func TestTheCompositionHandsTheStandInReadToTheWiring(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer closer()
-	if len(calls.wired) != 1 || calls.wired[0].Read == nil || calls.wired[0].ReadTenant != "ten_aa" {
+	if len(calls.wired) != 1 || calls.wired[0].Read == nil || calls.wired[0].Read.TenantID != "ten_aa" {
 		t.Fatalf("the wiring did not get the stand-in read: %d calls", len(calls.wired))
 	}
 }

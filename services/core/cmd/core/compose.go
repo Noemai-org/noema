@@ -383,13 +383,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 				}
 			}
-			read, readTenant, readMissing, err := standInRead(env, clk) // A935: Candidates and Ownership read the source Evidence reads
+			read, readMissing, err := standInRead(env, clk) // A935: Candidates and Ownership read the source Evidence reads
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
-				Read: read, ReadTenant: readTenant, ReadMissing: readMissing})
+				Read: read, ReadMissing: readMissing})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err

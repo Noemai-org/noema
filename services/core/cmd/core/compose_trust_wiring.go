@@ -10,8 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
@@ -60,14 +60,13 @@ type trustWiringIn struct {
 	// Understanding is what buildUnderstanding made (the rule set and the one evidence mapping, A333): the Reconciler's own, never a second mapping.
 	Understanding   UnderstandingParts
 	OwnershipReader ownershipport.ScopedReader
-	// Read is the principal-scoped candidate search of the one tenant ReadTenant (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
-	Read       adapters.Transactions
-	ReadTenant string
+	// Read is the principal-scoped candidate search of the one tenant it serves (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
+	Read *standinsource.Source
 	// ReadMissing names the settings of the source that are absent when some are given.
 	ReadMissing []string
-	// CandidateIntents reads the stored intent. Nil: the intent store over ReadTenant's Trust login.
+	// CandidateIntents reads the stored intent. Nil: the intent store over the Read tenant's Trust login.
 	CandidateIntents trustport.CandidateIntents
-	Screen          ScreenDeps
+	Screen           ScreenDeps
 	// Verified is the one verified load the pack was built from, with the bytes of every file the manifest pins (A722): the Clocks adapter reads the limits file from it.
 	Verified packload.Pack
 	// RecordReads is the Record's per-tenant read login, through which the freeze row and the Recorder's facts read the chain. Nil: a named gap.
