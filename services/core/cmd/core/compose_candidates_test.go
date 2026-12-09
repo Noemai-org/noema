@@ -164,9 +164,9 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 		t.Fatalf("%d candidates; want the principal's two", len(got.Ranked))
 	}
 	for _, r := range got.Ranked {
-		// OPEN (CONFLICT on the pull request): the adapter does not put the customer's words in the read (REQ-CTX-007) and the read computes the recipient match only from them, so the
-		// recipient's weight is never earned: amount and time give 5500 of the pack's 7000 floor, and Trust offers none of these. This pins today's behaviour so the fix changes it in sight.
-		if r.Score != 5500 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 NGN") || !strings.Contains(r.Display, "account ending 4321") ||
+		// A1046: the spoken recipient is matched in core, so an exact match earns the recipient's weight: amount .35, recipient .25 and time .20 give 8000 against the pack's floor of 7000.
+		// Relationship and direction score 0 (no beneficiary data, no expected direction), so 8000 is the most this read gives.
+		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 NGN") || !strings.Contains(r.Display, "account ending 4321") ||
 			strings.Contains(r.Display, "Synthetic Person") || strings.Contains(r.Display, "00004321") {
 			t.Errorf("score %d (floor %d), display %q", r.Score, got.Disambiguation.Floor, r.Display)
 		}

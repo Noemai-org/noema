@@ -297,8 +297,8 @@ func TestScopedCandidatesReadsAsTheSessionAndAnswersFromPackData(t *testing.T) {
 	if ar := q.Filters.AmountRange; ar == nil || ar.MinMinor != 1_980_000 || ar.MaxMinor != 2_020_000 || string(ar.Currency) != cdCurrency {
 		t.Errorf("amount range = %+v, want 1980000 to 2020000 (1 percent each side)", q.Filters.AmountRange)
 	}
-	if q.Filters.CounterpartySurface != nil {
-		t.Errorf("the customer's words went into the query: %q (REQ-CTX-007)", *q.Filters.CounterpartySurface)
+	if s := q.Filters.CounterpartySurface; s == nil || *s != cdSurface {
+		t.Errorf("counterparty_surface = %v; want the intent's Party slot as the customer said it, for the read to match on in core (A1046)", s)
 	}
 	if !reflect.DeepEqual(tc.Disambiguation, cdDisambiguation()) {
 		t.Errorf("Disambiguation = %+v, want the pack's", tc.Disambiguation)

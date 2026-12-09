@@ -338,6 +338,11 @@ func TestTheRecipientMatchIsComputedInCoreFromTheSurfaceAndOnlyTheMatchLeaves(t 
 	if len(m.calls) != 3 {
 		t.Fatalf("the matcher was asked %d times, want once per candidate", len(m.calls))
 	}
+	for _, q := range s.got { // A1046: the words are for the match in core; the enterprise is never asked to filter by them, or it would drop the rows the match should score
+		if q.Counterparty != "" {
+			t.Errorf("the source was asked to filter by the customer's words: %q", q.Counterparty)
+		}
+	}
 	byRef := map[string]contracts.CandidatesResponseV2CandidateRecipientMatch{}
 	for _, c := range resp.Candidates {
 		byRef[strings.TrimPrefix(string(c.ResourceRef), tKind+":")] = c.RecipientMatch
