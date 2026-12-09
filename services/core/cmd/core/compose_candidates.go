@@ -1,4 +1,174 @@
 package main
 
+// compose_candidates.go builds trust.Candidates and trust.Ownership over ONE principal-scoped read port (A935: the stand-in for G1; REQ-CTX-006, REQ-AMB-003, REQ-AMB-004; INV-11, INV-12,
+// INV-14; AGENT-16). The source serves one tenant, so both adapters answer for that tenant and refuse every other. An absent part is named by the setting that would supply it; a given
+// one that cannot be applied stops the process and repeats no value.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
+	"github.com/Noemai-org/noema/services/core/evidence/recipientmatch"
+	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/labeller"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ranker"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
+)
+
 // EnvCurrenciesFile is the path of the currency table (contracts/currencies.json): the candidate labels show minor units over its exponents, and no code holds one (DEC-2026-10-16 M1).
 const EnvCurrenciesFile = "NOEMA_CURRENCIES_FILE"
+
+var errReadTenant = errors.New("cmd/core: the candidate read does not serve this tenant")
+
+// scopedRead is the candidates read of the one tenant its source serves (INV-11).
+type scopedRead struct {
+	tenant string
+	reader candidates_api.Reader
+}
+
+func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+	if string(req.TenantId) != r.tenant {
+		return contracts.CandidatesResponseV2{}, errReadTenant
+	}
+	return r.reader.Read(ctx, req)
+}
+
+// candidatesByTenant is one Candidates per served tenant (A320); a tenant that has none is refused.
+type candidatesByTenant map[string]trustport.Candidates
+
+var _ intake.Candidates = candidatesByTenant(nil)
+
+func (c candidatesByTenant) ScopedCandidates(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
+	inst, ok := c[tenantID]
+	if !ok {
+		return intake.TargetCandidates{}, errReadTenant
+	}
+	return inst.ScopedCandidates(ctx, tenantID, principalID, a)
+}
+
+// standInRead is the read source the deployment names: the stand-in's client and its tenant, or the names of the settings that are missing when some are given.
+func standInRead(env Env, clk clock.Clock) (adapters.Transactions, string, []string, error) {
+	src, missing, err := standinsource.Build(env.Getenv, clk.Now)
+	if err != nil || src == nil {
+		return nil, "", missing, err
+	}
+	return src.Client, src.TenantID, nil, nil
+}
+
+// composedRead is what composeCandidates built, and what each of the two adapters still lacks.
+type composedRead struct {
+	candidates                       intake.Candidates
+	missingRead, missingForCandidate []string
+}
+
+// composeCandidates builds the read, hands it to Ownership (in.OwnershipReader, unless the caller gave one) and builds Candidates over it. dbTimeout bounds the read of the stored intent.
+func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead, error) {
+	var out composedRead
+	bound, boundGiven, err := givenSetting(in.Env, EnvReadTimeoutMS, recorderSettingMS)
+	if err != nil {
+		return out, err
+	}
+	switch {
+	case len(in.ReadMissing) > 0:
+		out.missingRead = slices.Clone(in.ReadMissing)
+	case isNilValue(in.Read):
+		out.missingRead = []string{standinsource.EnvURL}
+	case !slices.Contains(in.Tenants, in.ReadTenant):
+		out.missingRead = []string{standinsource.EnvTenantID}
+	}
+	if !boundGiven {
+		out.missingRead = append(out.missingRead, EnvReadTimeoutMS)
+	}
+	if in.Pack == nil || len(in.Verified.RecipientMatcher) == 0 {
+		out.missingRead = append(out.missingRead, EnvPackManifest)
+	}
+	if len(out.missingRead) > 0 {
+		out.missingForCandidate = slices.Clone(out.missingRead)
+		return out, nil
+	}
+	data, err := candidateDataFrom(in.Pack.PackBytes())
+	if err != nil {
+		return out, inputsFail("the pack's candidate data cannot be used", err)
+	}
+	matcher, err := recipientmatch.Load(in.Verified.RecipientMatcher)
+	if err != nil {
+		return out, inputsFail("the pack's recipient matcher cannot be used", err)
+	}
+	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
+	if err != nil {
+		return out, inputsFail("the candidates read cannot be built", err)
+	}
+	read := scopedRead{tenant: in.ReadTenant, reader: reader}
+	if isNilValue(in.OwnershipReader) {
+		in.OwnershipReader = read
+	}
+	exponents, given, err := givenSetting(in.Env, EnvCurrenciesFile, currencyExponents)
+	if err != nil {
+		return out, err
+	}
+	intents := in.CandidateIntents
+	if intents == nil && dbTimeout > 0 && in.Pools[in.ReadTenant] != nil {
+		intents = &intentstore.Reader{Pool: in.Pools[in.ReadTenant], Timeout: dbTimeout}
+	}
+	if !given {
+		out.missingForCandidate = append(out.missingForCandidate, EnvCurrenciesFile)
+	}
+	if intents == nil {
+		out.missingForCandidate = append(out.missingForCandidate, EnvTrustDSNDir, EnvTrustDBTimeout)
+	}
+	if len(out.missingForCandidate) > 0 {
+		return out, nil
+	}
+	rank, err := ranker.New(in.Pack.PackBytes())
+	if err != nil {
+		return out, inputsFail("the pack's ranking data cannot be used", err)
+	}
+	label, err := labeller.New(labeller.Config{DisplayTemplate: data.displayTemplate, AttributeLabels: data.attributeLabels, Exponents: exponents})
+	if err != nil {
+		return out, inputsFail("the pack's candidate templates cannot be used", err)
+	}
+	adapter, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: in.ReadTenant, Intents: intents, Reader: read, Ranker: rank, Labeller: label, Nodes: data.nodes})
+	if err != nil {
+		return out, inputsFail("the Candidates adapter cannot be built", err)
+	}
+	out.candidates = candidatesByTenant{in.ReadTenant: adapter}
+	return out, nil
+}
+
+// currencyExponents reads the currency table the setting names.
+func currencyExponents(env Env, name string) (map[string]int, error) {
+	unusable := fmt.Errorf("cmd/core: %s does not name a usable currency table", name)
+	if env.ReadFile == nil {
+		return nil, unusable
+	}
+	raw, err := env.ReadFile(env.Getenv(name))
+	if err != nil {
+		return nil, unusable
+	}
+	var table struct {
+		Currencies map[string]struct {
+			Exponent *int `json:"exponent"`
+		} `json:"currencies"`
+	}
+	if json.Unmarshal(raw, &table) != nil || len(table.Currencies) == 0 {
+		return nil, unusable
+	}
+	out := make(map[string]int, len(table.Currencies))
+	for code, c := range table.Currencies {
+		if c.Exponent == nil || *c.Exponent < 0 {
+			return nil, unusable
+		}
+		out[code] = *c.Exponent
+	}
+	return out, nil
+}

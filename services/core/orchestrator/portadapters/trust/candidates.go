@@ -139,7 +139,7 @@ var _ intake.Candidates = Candidates{}
 
 const (
 	// candBPUnit is a whole in basis points. candMaxRaw is the contract's maxItems of candidates-response.v1. candMaxSurfaceRunes is the contract's maxLength of
-	// counterparty_surface. candMaxMinor is the contract's MinorAmount maximum. candSchemaVersion is the version of both candidate contracts.
+	// counterparty_surface. candMaxMinor is the contract's MinorAmount maximum. candSchemaVersion is the version of the request contract; the answer is candidates-response.v2.
 	candBPUnit           = 10_000
 	candMaxRaw           = 20
 	candMaxSurfaceRunes  = 64
@@ -157,9 +157,9 @@ var (
 	candKindShape      = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*\z`)
 	candRefIDShape     = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,64}\z`)
 	candLast4Shape     = regexp.MustCompile(`\A[0-9]{4}\z`)
-	// candVersionShape is the answer's schema version: major.minor (common.v1.json SchemaVersion). This adapter implements major 1 of candidates-response, so a later minor of 1 is
+	// candVersionShape is the answer's schema version: major.minor (common.v1.json SchemaVersion). This adapter implements major 2 of candidates-response, so a later minor of 2 is
 	// accepted (additive by the contract's rule) and any other major is refused whole, because its shape is not the one checked here.
-	candVersionShape = regexp.MustCompile(`\A1\.[0-9]+\z`)
+	candVersionShape = regexp.MustCompile(`\A2\.[0-9]+\z`)
 	candInstantShape = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
 )
 

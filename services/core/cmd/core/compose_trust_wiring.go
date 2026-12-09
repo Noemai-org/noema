@@ -33,9 +33,6 @@ import (
 // The fixed texts of the gaps that this file names itself (the decisions lane's are in wire_decisions.go). They say what an adapter lacks, never a value.
 const (
 	needWriteRule       = "the pack's write rule over the stored intent's slot values (not on main)"
-	needCandidatesRead  = "the principal-scoped candidates read (evidence/candidates_api is empty)"
-	needLabeller        = "the candidate labeller over the pack's disambiguation data (not built)"
-	needScopedRead      = "the principal-scoped enterprise read (the candidates read)"
 	needEvidenceMapping = "the evidence mapping and the rule set of the Understanding half"
 	needScreen          = "the injection screen of the payload reader (screen, correlation source, alert)"
 	needListEntities    = "the list entities of the evidence mapping (none is listed, or the pack and the mapping are absent)"
@@ -66,6 +63,8 @@ type trustWiringIn struct {
 	// Read is the principal-scoped candidate search of the one tenant ReadTenant (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
 	Read       adapters.Transactions
 	ReadTenant string
+	// ReadMissing names the settings of the source that are absent when some are given.
+	ReadMissing []string
 	// CandidateIntents reads the stored intent. Nil: the intent store over ReadTenant's Trust login.
 	CandidateIntents trustport.CandidateIntents
 	Screen          ScreenDeps
@@ -86,6 +85,8 @@ type trustWired struct {
 	signer chain.Signer
 	// classifier is the Evidence reconciler built over the same rule set and mapping, read only through Classifier (A1022).
 	classifier readseal.Reconciler
+	// read is Candidates and what the one candidate read still lacks (compose_candidates.go).
+	read composedRead
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -134,6 +135,10 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	read, err := composeCandidates(&in, timeout) // before the Trust inputs: it gives Ownership its reader
+	if err != nil {
+		return trustWired{}, err
+	}
 	lists := in.ListEntities
 	if lists == nil && in.Pack != nil && in.Understanding.Mapping != nil {
 		if lists, err = listEntitiesFromDescriptors(in.Pack.PackBytes(), in.Understanding.Mapping); err != nil { // A545: from the mapping and the pack's descriptors
@@ -177,7 +182,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring, classifier: classifier}
+	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
@@ -215,8 +220,8 @@ func (w *trustWired) reasons(in trustWiringIn, timeoutGiven, boundGiven, haveLis
 		read = append(read, EnvPayloadMaxBytes)
 	}
 	add("Writes", needWriteRule)
-	add("Candidates", needCandidatesRead, needLabeller)
-	add("Ownership", needScopedRead)
+	add("Candidates", w.read.missingForCandidate...)
+	add("Ownership", w.read.missingRead...)
 	add("Evidence", read...)
 	rec := []string{needReconcilerData}
 	if !reconcileGiven {
@@ -237,7 +242,11 @@ func screenGiven(d ScreenDeps) bool {
 
 // fill sets every adapter of the wiring that was built on a and leaves every other field as it was.
 func (w trustWired) fill(a TrustAdapters) TrustAdapters {
-	return w.Decisions.fill(w.Inputs.fill(a))
+	a = w.Decisions.fill(w.Inputs.fill(a))
+	if w.read.candidates != nil {
+		a.Candidates = w.read.candidates
+	}
+	return a
 }
 
 // Unbuilt names, in the order of TrustAdapters, the adapters of the wiring that are not built.
