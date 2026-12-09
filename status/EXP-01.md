@@ -268,3 +268,5 @@ Order (relayed, 27 Nov 2026): "Wire the StepFactSource permission once C1's Free
 ## Pre-work for the next agent
 - Exact next step: after #1292 merges, retarget #1458 to `main`; one end-to-end explanation on the bench.
 - Do not touch: #1292 and #1441 (EL), #1454 (IL).
+
+- CI note (V): the gofmt fix at `511c77b3` registered no check run for over 20 minutes, including after a close and reopen of the PR; this commit only re-triggers CI (A770).
