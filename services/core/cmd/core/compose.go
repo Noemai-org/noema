@@ -461,6 +461,8 @@ type composeDeps struct {
 	Surfaces SurfaceSeams
 	// WritePath are the parts of the write path that other lanes still build (A707's Dispatcher and Revalidator, the intent and plan sources, the Outcome verifier); the zero value names each as a gap.
 	WritePath writePathSeams
+	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
+	Explainer explainerSeams
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -685,7 +687,19 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfaceSeamsWith(d.Surfaces, wpath), logger)
+	seams := surfaceSeamsWith(d.Surfaces, wpath)
+	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	if seams.Explainer == nil && explainer != nil { // only a built explainer: a nil one in the interface would not be nil
+		seams.Explainer = explainer
+	}
+	closeComponents = closeBoth(closeComponents, closeExplainer)
+	p.Close = closeComponents
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, seams, logger)
 	if err != nil {
 		closeSurfaces()
 		closeExec()
@@ -694,6 +708,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	surf.Gaps = append(surf.Gaps, caseGaps...)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
+	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
 	rw, err := buildComposedWorker(ctx, env, d)
 	if err != nil {
