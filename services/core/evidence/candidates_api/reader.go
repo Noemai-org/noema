@@ -162,7 +162,7 @@ func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQu
 		if n := utf8.RuneCountInString(*s); n < 1 || n > maxSurfaceRune {
 			return bad()
 		}
-		q.Counterparty = *s
+		// A1046: the surface is for the match in core (match below); the source is not asked to filter by it, or it would drop the rows the match should score.
 	}
 	if err := q.Validate(); err != nil {
 		return bad()

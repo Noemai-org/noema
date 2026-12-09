@@ -413,6 +413,10 @@ func candSearchRequest(tenantID, principalID, correlationID string, n CandidateN
 		req.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{
 			MinMinor: contracts.MoneyV1MinorAmount(t.rangeLo), MaxMinor: contracts.MoneyV1MinorAmount(t.rangeHi), Currency: t.currency}
 	}
+	if t.search.CounterpartySurface != "" { // A1046: the intent's Party slot goes in as the customer said it; the read matches on it in core and never filters rows by it
+		s := t.search.CounterpartySurface
+		req.Filters.CounterpartySurface = &s
+	}
 	return req
 }
 
