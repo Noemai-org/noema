@@ -30,7 +30,7 @@ ACTORS = json.loads((ROOT / "services" / "core" / "record" / "chain" / "actors.j
 
 
 def events():
-    return {p.stem: json.loads(p.read_text()) for p in sorted(VALID.glob("*.json"))}
+    return {p.stem: json.loads(p.read_text()) for p in sorted(VALID.glob("*.json")) if "__" not in p.stem}  # <Def>__<case> files are payloads of a $defs member, not events
 
 
 def check(doc, version="record-event.v3"):

@@ -117,6 +117,29 @@ def one(written_by="core-trust", actor=None, event_type="INTENT_ADMITTED", objec
     return build_chain("ten_demo", "corr_4c21f9", [spec])[0]
 
 
+def payload_fixtures() -> tuple[dict[str, dict], dict[str, dict], dict[str, str]]:
+    """Fixtures of $defs/EffectFindingPayload (A1047), named <Def>__<case> as tools/contracts/validate.py reads them: payloads, not events."""
+    valid, invalid, expect = {}, {}, {}
+    base = {"finding_answer": "ABSENT_AUTHORITATIVE", "capability": "fin.cap.create_escalation_case", "target_ref": "fin.transaction:txn_synth1",
+            "as_of": "2026-12-09T10:15:30Z", "in_flight_horizon_seconds": 120}
+    valid["EffectFindingPayload__absent_authoritative"] = dict(base)
+    valid["EffectFindingPayload__not_yet_known"] = {**base, "finding_answer": "NOT_YET_KNOWN", "as_of": "2026-12-09T10:15:30.5Z", "in_flight_horizon_seconds": 0}
+
+    def bad(name, why, **changes):
+        doc = {k: v for k, v in {**base, **changes}.items() if v is not None}
+        invalid[f"EffectFindingPayload__{name}"], expect[f"EffectFindingPayload__{name}"] = doc, why
+
+    bad("unknown_answer", "enum", finding_answer="ABSENT")
+    bad("no_horizon", "required", in_flight_horizon_seconds=None)
+    bad("negative_horizon", "minimum", in_flight_horizon_seconds=-1)
+    bad("fractional_horizon", "type", in_flight_horizon_seconds=1.5)
+    bad("no_instant", "required", as_of=None)
+    bad("instant_without_zone", "pattern", as_of="2026-12-09T10:15:30")
+    bad("unknown_member", "additionalProperties", receipt_ack="ACK-1")
+    bad("target_off_shape", "pattern", target_ref="txn 1")
+    return valid, invalid, expect
+
+
 def record_event_fixtures() -> tuple[dict[str, dict], dict[str, dict], dict[str, str]]:
     valid, invalid, expect = {}, {}, {}
     valid["genesis_event"] = one()
@@ -348,6 +371,8 @@ def outputs() -> dict[Path, str]:
     files: dict[Path, str] = {}
     files[GOLDEN] = jcs_ref.splice_family(GOLDEN.read_text(encoding="utf-8"), GOLDEN_KEY, vectors())
     valid, invalid, expect = record_event_fixtures()
+    pvalid, pinvalid, pexpect = payload_fixtures()
+    valid, invalid, expect = {**valid, **pvalid}, {**invalid, **pinvalid}, {**expect, **pexpect}
     for name, doc in valid.items():
         files[FIXTURES / "valid" / "record-event.v3" / f"{name}.json"] = dump(doc)
     for name, doc in invalid.items():
