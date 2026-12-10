@@ -1,4 +1,4 @@
-package recipientmatch
+package partymatch
 
 import (
 	"errors"
@@ -14,14 +14,14 @@ import (
 )
 
 // ErrShare is returned when a share cannot be an integer fraction of the port's type (a numerator or denominator past an int64). Its text is fixed and carries no part of a name.
-var ErrShare = errors.New("recipientmatch: the share does not fit")
+var ErrShare = errors.New("partymatch: the share does not fit")
 
 // maxTokens: names with more tokens are cut to their first tokens. The cut can only lower or keep a score (the reference matcher's rule).
 const maxTokens = 8
 
 var apostrophes = map[rune]bool{'\'': true, '’': true, 'ʼ': true}
 
-// Matcher is the recipient matcher built from the pack's data. It holds no state that changes: it may be used by many readers at once.
+// Matcher is the party matcher built from the pack's data. It holds no state that changes: it may be used by many readers at once.
 type Matcher struct {
 	tiers   [5]*big.Rat
 	foldMap map[rune]string
@@ -40,7 +40,7 @@ func (m *Matcher) Match(surface, name string) (candidates_api.Match, error) {
 	return m.Score(surface, name, false)
 }
 
-// Score is the recipient feature in [0, 1]: how well name matches query, as an exact fraction in lowest terms. It is 0/1 for an empty query or when either side has no token. phonetic enables the
+// Score is the party feature in [0, 1]: how well name matches query, as an exact fraction in lowest terms. It is 0/1 for an empty query or when either side has no token. phonetic enables the
 // voice path's tier. A share that does not fit an int64 fraction is ErrShare.
 func (m *Matcher) Score(query, name string, phonetic bool) (candidates_api.Match, error) {
 	if query == "" {

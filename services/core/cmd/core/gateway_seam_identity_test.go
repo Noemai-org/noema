@@ -36,7 +36,7 @@ func TestTheInterpreterIsHandedExactlyTheVerifiedTokensIdentity(t *testing.T) {
 			w.drain()
 			seamAssertIdentity(t, w, p)
 			if got := w.port.sessions()[0]; got.Role != "customer" || got.PrincipalType != "end_user" || got.AssertedBy != session.Issuer {
-				t.Errorf("the session has role %q, type %q and issuer %q; want customer, customer and the verified issuer", got.Role, got.PrincipalType, got.AssertedBy)
+				t.Errorf("the session has role %q, type %q and issuer %q; want the end-user role, end_user and the verified issuer", got.Role, got.PrincipalType, got.AssertedBy)
 			}
 		})
 	}
