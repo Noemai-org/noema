@@ -4,7 +4,7 @@
 `reference.ReferenceTarget` is an in-memory test double with one switch per defect. It is not the Vellum reference build and qualifies nothing.
 Cross-account key probe (A885, from IL's `cross_account_reuse`): a key used on one account must not cause or hide an effect on another. A failure is reported as `NO_PAYLOAD_BINDING` (A939, tier C).
 
-`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. It advances the mock's SYNTHETIC clock and uses its dispute hold (A1017); every probe holds, and the record is tier C for the three unmeasured properties only (A1016). Without `go`, `psql` and the PostgreSQL server binaries it is skipped on a developer machine and fails in CI.
+`live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. It advances the mock's SYNTHETIC clock and uses its dispute hold and outside writer (A1017, A1031). Every probe holds except the in-flight horizon and finality, which are unmeasured: the mock answers `NOT_YET_KNOWN` for a held dispatch until it is released. The record is tier C (`NO_AUTHORITATIVE_ABSENCE`, `FINALITY_UNKNOWN`), and `live.explain` gives the reason for each. Without `go` and the PostgreSQL server binaries (`psql` among them; `NOEMA_PG_BIN` names their directory outside the Debian layout) it is skipped on a developer machine and fails in CI.
 
 No signing and no signature check. Run: `python -m unittest benchmark.connector_kit.test_kit benchmark.connector_kit.test_live`. SYNTHETIC.
 
@@ -17,7 +17,7 @@ A property counts only if it was measured; the connector's description can lower
 - **Finality.** That confirmed absence stays absent, and the control's effect stays found, across the larger of the declared dedup window and the retry horizon, plus one second. A declared `UNKNOWN` state keeps `FINALITY_UNKNOWN`. States the kit cannot produce are not watched.
 - **Other writers.** The bench's own writer (`kit.BENCH_WRITER`) and each declared one: stale version refused after a write, every write refused on a held record. The bench's writer must first be seen to write an unheld record. Writers nobody named and the bench cannot play are not covered.
 
-A control the target does not offer (clock, dispatch hold, record hold, outside writer) is `unsupported` and the property is missing. These probes are proven against the reference double only; there is no HTTP adapter on `main`.
+A control the target does not offer (clock, dispatch hold, record hold, outside writer) is `unsupported` and the property is missing. The HTTP adapter is `live.LiveTarget`, for `mock_ledger` only.
 
 ## Tier A is for synthetic targets only (A1042)
 

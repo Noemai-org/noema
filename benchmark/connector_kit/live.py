@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported
+
 Json = dict[str, Any]
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +26,16 @@ TENANT = "ten_synthetic01"
 HOLD_MS = 8000  # the mock's longest hold
 IN_FLIGHT_SETTLE = 0.5  # seconds for a dispatched request to reach the mock before the probe reads; a read that comes too early fails the probe, never passes it
 UNEXPLAINED = ("_version", "hold", "outside_edit")  # members a hold or another writer changes, not a correction
+# Why a probe does not hold on `mock_ledger`, for the limits that are known. `test_live.py` observes the first one on the running target.
+LIMITS = {
+    ("in_flight_horizon", "unmeasured"): "mock_ledger answers NOT_YET_KNOWN for a held dispatch at every reading of its clock, past its own horizon too; it confirms absence only after the dispatch is released",
+    ("finality", "unmeasured"): "not run: it watches the absence that the in-flight horizon measurement confirms, and that measurement confirmed none",
+}
+
+
+def explain(observations: dict[str, str]) -> dict[str, str]:
+    """A reason for every probe that did not hold. The record contract has no member for it, so it travels beside the record."""
+    return {probe: LIMITS.get((probe, seen), f"{seen}: not a known limit of this target; read the run") for probe, seen in observations.items() if seen != "held"}
 
 
 class LiveTarget:
@@ -138,6 +150,8 @@ class LiveTarget:
         self._control("/control/v1/clock", {"advance_seconds": seconds})
 
     def write_as(self, writer: str, subject: str) -> bool:
+        if writer != BENCH_WRITER:
+            raise Unsupported(f"mock_ledger cannot write as {writer!r}: it has only the bench's own outside writer")
         before = self._record(subject)["_version"]
         self._arm("outside_writer", subject)
         return bool(self._record(subject)["_version"] != before)

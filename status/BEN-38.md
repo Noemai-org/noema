@@ -67,3 +67,10 @@
 # Session 2026-12-09 · BEN-38 · A1042
 
 - Tier A only with `synthetic_target=True`; the limit is in the kit's `notes` and its run hash. The record contract has no notes member: IL's next version (#1438) should add one.
+
+# Session 2026-12-10 · BEN-38 · the live self-test on the A1031 kit (BO)
+
+- What changed: main merged (the A1031/A1042 kit). `live.py` refuses to play a writer other than the bench's own, and `live.explain` gives a reason for each probe that does not hold. `NOEMA_PG_BIN` lets the self-test run off Debian.
+- Observed on the running `mock_ledger` (SYNTHETIC, Windows, PostgreSQL 17): held: atomic, dedup, dedup_retention, cross_account_key, payload_binding, read_your_writes, per_original, fenced_writers, independent_verification, authoritative_absence. Unmeasured: in_flight_horizon, finality. Tier C: NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN.
+- Why unmeasured: `FindEffect` answers NOT_YET_KNOWN while an apply with the key is in the process, whatever the clock says; the dispatch expires only once released.
+- Next (V, target side, if tier A is wanted): a held dispatch past the horizon is dropped and reads ABSENT_AUTHORITATIVE while still held.
