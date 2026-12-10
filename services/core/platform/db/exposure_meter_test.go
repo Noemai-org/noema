@@ -15,10 +15,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (w *cfWorld) envelope(tenant, currency string, limit int64) error {
+func (w *cfWorld) envelope(tenant, unit string, limit int64) error {
 	c, cancel := cfCtx()
 	defer cancel()
-	_, err := w.admin.Exec(c, `SELECT provision_exposure_envelope($1, $2, $3)`, tenant, currency, limit)
+	_, err := w.admin.Exec(c, `SELECT provision_exposure_envelope($1, $2, $3)`, tenant, unit, limit)
 	return err
 }
 
@@ -37,31 +37,31 @@ func (w *cfWorld) decide(tenant, decision, outcome string) {
 }
 
 // reserveAs is what Trust calls in the spend transaction: the tenant is the login's own, and the decision is an ALLOW decision of that tenant (seeded here).
-func (w *cfWorld) reserveAs(tenantLogin string, currency string, amount int64, decision string) (used, limit int64, err error) {
+func (w *cfWorld) reserveAs(tenantLogin string, unit string, amount int64, decision string) (used, limit int64, err error) {
 	w.allow(tenantLogin, decision)
-	return w.reserveRaw(tenantLogin, currency, amount, decision)
+	return w.reserveRaw(tenantLogin, unit, amount, decision)
 }
 
 // reserveRaw reserves without seeding a decision: the caller states what the database holds.
-func (w *cfWorld) reserveRaw(tenantLogin string, currency string, amount int64, decision string) (used, limit int64, err error) {
+func (w *cfWorld) reserveRaw(tenantLogin string, unit string, amount int64, decision string) (used, limit int64, err error) {
 	c, cancel := cfCtx()
 	defer cancel()
 	pool := w.trustA
 	if tenantLogin == "ten_b" {
 		pool = w.trustB
 	}
-	err = pool.QueryRow(c, `SELECT used_minor, limit_minor FROM exposure_reserve($1, $2, $3)`, currency, amount, decision).Scan(&used, &limit)
+	err = pool.QueryRow(c, `SELECT used_magnitude, limit_magnitude FROM exposure_reserve($1, $2, $3)`, unit, amount, decision).Scan(&used, &limit)
 	return
 }
 
-func (w *cfWorld) read(tenantLogin, currency string) (used, limit int64, err error) {
+func (w *cfWorld) read(tenantLogin, unit string) (used, limit int64, err error) {
 	c, cancel := cfCtx()
 	defer cancel()
 	pool := w.trustA
 	if tenantLogin == "ten_b" {
 		pool = w.trustB
 	}
-	err = pool.QueryRow(c, `SELECT used_minor, limit_minor FROM exposure_read($1)`, currency).Scan(&used, &limit)
+	err = pool.QueryRow(c, `SELECT used_magnitude, limit_magnitude FROM exposure_read($1)`, unit).Scan(&used, &limit)
 	return
 }
 
@@ -219,9 +219,9 @@ func TestOnlyTheFunctionsWriteAndNothingIsEdited(t *testing.T) {
 	}
 	c := ctx(t)
 	// C2's P2 5 (A1010): each row below is complete (every NOT NULL column, a real envelope), so the only thing that can refuse it is the privilege: 42501 and nothing else.
-	_, err := w.trustA.Exec(c, `INSERT INTO exposure_envelope (tenant_id, currency, limit_minor, provisioned_by) VALUES ('ten_a', 'USD', 5, 'x')`)
+	_, err := w.trustA.Exec(c, `INSERT INTO exposure_envelope (tenant_id, unit, limit_magnitude, provisioned_by) VALUES ('ten_a', 'USD', 5, 'x')`)
 	wantSQLState(t, err, "42501")
-	_, err = w.trustA.Exec(c, `INSERT INTO exposure_entry (tenant_id, decision_id, currency, amount_minor) VALUES ('ten_a', 'dec_9', 'NGN', 5)`)
+	_, err = w.trustA.Exec(c, `INSERT INTO exposure_entry (tenant_id, decision_id, unit, magnitude) VALUES ('ten_a', 'dec_9', 'NGN', 5)`)
 	wantSQLState(t, err, "42501")
 	_, err = w.trustA.Exec(c, `SELECT provision_exposure_envelope('ten_a', 'USD', 5)`)
 	wantSQLState(t, err, "42501")

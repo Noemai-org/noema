@@ -17,8 +17,8 @@ This is the heart of Outcome. `Verify` takes a verification request, waits out t
 
 ## What is done
 
-- `Verifier.Verify(ctx, Request)` and `New(Config)` (`verifier.go`); the config needs a clock, waiter, ID generator, case reader, store, signer and an authenticity checker.
-- `read.go`: reads only through `CaseReader`, which has no write method; `verdict.go` and `watch.go`: the verdict and the watch row.
+- `Verifier.Verify(ctx, Request)` and `New(Config)` (`verifier.go`); the config needs a clock, waiter, ID generator, target reader, the target entity (the pack's evidence entity the reader serves; no default), store, signer and an authenticity checker.
+- `read.go`: reads only through `TargetReader` (`FindRecords`), which has no write method and returns generic `TargetRecord`s (A7); the connector's adapter converts its own records and names its own attributes; `verdict.go` and `watch.go`: the verdict and the watch row.
 - `ReceiptAuthenticity.Check` runs before any read: an invalid signature raises a security event and an UNKNOWN verdict; a check that cannot run is UNKNOWN.
 - `boundary.go`: the `PointAfterVerdictStored` crash hook (production leaves it nil).
 - Tests: `verifier_test.go`, `ten02_test.go`, `verifier_pending_test.go`, `verifier_guard_test.go`, `verifier_boundary_test.go`.

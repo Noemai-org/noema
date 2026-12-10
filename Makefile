@@ -1,5 +1,5 @@
 # Targets for local work and CI. Python commands use a venv in .venv.
-.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-proxy-test env-proxy-build model-bench-up
+.PHONY: build test lint arch-lint up down net-matrix reset bench-smoke contracts-validate codegen codegen-check env-mock-case-test env-mock-case-build env-relay-test env-relay-build env-mock-ledger-test env-mock-customer-test env-mock-ledger-build env-mock-customer-build env-mock-conformance env-mock-switch-test env-mock-destination-test env-mock-switch-build env-mock-destination-build env-rail-conformance env-proxy-test env-proxy-build model-bench-up
 
 build:
 	docker build -t noema-core:dev services/core
@@ -32,6 +32,7 @@ net-matrix:
 	python3 -I deploy/compose/netcheck/profiles.py --self-test
 	python3 deploy/compose/netcheck/test_ten01.py
 	python3 deploy/compose/netcheck/test_profiles.py
+	python3 deploy/compose/netcheck/test_vellum.py
 	python3 -I deploy/compose/netcheck/matrix.py
 
 reset:
@@ -188,6 +189,21 @@ env-mock-customer-build:
 
 env-mock-conformance:
 	python3 -I synthetic/test_vellum_conformance.py
+
+env-mock-switch-test:
+	cd synthetic/mock_switch && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-switch-build:
+	docker build -t noema-mock-switch:dev synthetic/mock_switch
+
+env-mock-destination-test:
+	cd synthetic/mock_destination && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-destination-build:
+	docker build -t noema-mock-destination:dev synthetic/mock_destination
+
+env-rail-conformance:
+	python3 -I synthetic/test_rail_conformance.py
 
 # Model service (session D): the bench stack with the model writing its cost records to $(BENCH_OUT)/cost/ (REQ-NFR-007).
 # Only this target adds deploy/compose/bench-model.yml, so `make up` never sets BENCH_OUT or mounts anything writable.

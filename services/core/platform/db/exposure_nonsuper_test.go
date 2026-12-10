@@ -78,26 +78,26 @@ func TestProvisionExposureEnvelopeWorksForTheNonSuperuserMigrationLogin(t *testi
 		}
 	}
 	var used, limit int64
-	if err := trustA.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_reserve('NGN', 300, 'dec_1')`).Scan(&used, &limit); err != nil || used != 300 || limit != 1000 {
+	if err := trustA.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_reserve('NGN', 300, 'dec_1')`).Scan(&used, &limit); err != nil || used != 300 || limit != 1000 {
 		t.Fatalf("reserve as Trust of ten_a: used %d limit %d (%v)", used, limit, err)
 	}
-	if err := trustA.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_read('NGN')`).Scan(&used, &limit); err != nil || used != 300 || limit != 1000 {
+	if err := trustA.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_read('NGN')`).Scan(&used, &limit); err != nil || used != 300 || limit != 1000 {
 		t.Fatalf("read as Trust of ten_a: used %d limit %d (%v)", used, limit, err)
 	}
-	if err := trustB.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_read('NGN')`).Scan(&used, &limit); err == nil {
+	if err := trustB.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_read('NGN')`).Scan(&used, &limit); err == nil {
 		t.Fatalf("Trust of ten_b read ten_a's meter: used %d limit %d", used, limit)
 	}
 	// C2's P2 4 (A1010): the release and the late success write rows the owner's FORCEd row security binds, and no test ran those policies under a non-superuser owner before. The same for
 	// the reader of the tenant's ALLOW decision (P2 8) and the refusals that come from it.
-	if err := trustA.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_reserve('NGN', 200, 'dec_2')`).Scan(&used, &limit); err != nil || used != 500 {
+	if err := trustA.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_reserve('NGN', 200, 'dec_2')`).Scan(&used, &limit); err != nil || used != 500 {
 		t.Fatalf("second reserve: used %d (%v)", used, err)
 	}
-	if err := trustA.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_record_late('dec_2')`).Scan(&used, &limit); err != nil || used != 500 {
+	if err := trustA.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_record_late('dec_2')`).Scan(&used, &limit); err != nil || used != 500 {
 		t.Fatalf("late success as Trust of ten_a under the non-superuser owner: used %d (%v)", used, err)
 	}
-	if err := trustA.QueryRow(ctx(t), `SELECT used_minor, limit_minor FROM exposure_release('dec_1', 'WATCH_CLOSED')`).Scan(&used, &limit); err != nil || used != 200 {
+	if err := trustA.QueryRow(ctx(t), `SELECT used_magnitude, limit_magnitude FROM exposure_release('dec_1', 'WATCH_CLOSED')`).Scan(&used, &limit); err != nil || used != 200 {
 		t.Fatalf("release as Trust of ten_a under the non-superuser owner: used %d (%v)", used, err)
 	}
-	wantSQLState(t, trustA.QueryRow(ctx(t), `SELECT used_minor FROM exposure_reserve('NGN', 10, 'dec_none')`).Scan(&used), "23X07")
-	wantSQLState(t, trustA.QueryRow(ctx(t), `SELECT used_minor FROM exposure_reserve('NGN', 300, 'dec_1')`).Scan(&used), "23X06")
+	wantSQLState(t, trustA.QueryRow(ctx(t), `SELECT used_magnitude FROM exposure_reserve('NGN', 10, 'dec_none')`).Scan(&used), "23X07")
+	wantSQLState(t, trustA.QueryRow(ctx(t), `SELECT used_magnitude FROM exposure_reserve('NGN', 300, 'dec_1')`).Scan(&used), "23X06")
 }

@@ -122,7 +122,7 @@ func TestAnAcceptedInputAnswersThePERDShapePlusTheCorrelationID(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	rec := post(h, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "where is my money"))
+	rec := post(h, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "where is my money"))
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -149,7 +149,7 @@ func TestARetryOfTheSameInputGetsTheSameInvestigation(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	auth := bearer(iss, session.RoleCustomer, convTenant)
+	auth := bearer(iss, session.RoleEndUser, convTenant)
 	first := post(h, auth, startBody(aRequestID, "where is my money"))
 	retry := post(h, auth, startBody(aRequestID, "where is my money"))
 	if first.Code != http.StatusAccepted || retry.Code != http.StatusOK {
@@ -172,7 +172,7 @@ func TestAnErrorPassesThroughUnchanged(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	auth := bearer(iss, session.RoleCustomer, convTenant)
+	auth := bearer(iss, session.RoleEndUser, convTenant)
 	bad := post(h, auth, `{"request_id":"nope","channel":"text","text":"x"}`)
 	if bad.Code != http.StatusBadRequest || !strings.Contains(bad.Body.String(), "INPUT_INVALID") || strings.Contains(bad.Body.String(), "investigation_id") {
 		t.Errorf("an invalid body: %d %s", bad.Code, bad.Body.String())
@@ -202,7 +202,7 @@ func TestTheRouteIsMountedForACustomerAndOnlyWithAGateway(t *testing.T) {
 	}
 	// no gateway: no route (the Record reader makes the API buildable, as the reconstruction route does)
 	without := conversationAPI(t, iss, Components{Records: &failingDBs{}, AccessLog: discardLog()})
-	if rec := post(without, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "x")); rec.Code != http.StatusNotFound {
+	if rec := post(without, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "x")); rec.Code != http.StatusNotFound {
 		t.Errorf("no gateway: %d, want 404", rec.Code)
 	}
 }
@@ -212,7 +212,7 @@ func TestTheTurnNamesTheSessionsTenantAndPrincipal(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	post(h, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "where is my money"))
+	post(h, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "where is my money"))
 	if len(m.started) != 1 {
 		t.Fatalf("%d turns", len(m.started))
 	}
@@ -245,7 +245,7 @@ func TestACorrelationIDThatIsNotAULIDIsAnErrorNeverAGuess(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := conversationAPI(t, iss, Components{Gateway: g})
-	rec := post(h, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "x"))
+	rec := post(h, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "x"))
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "INTERNAL_SAFETY_BLOCK") || strings.Contains(rec.Body.String(), "investigation_id") || strings.Contains(rec.Body.String(), "corr_ABC") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -265,7 +265,7 @@ func TestAnErrorBodyCarriesTheRequestsCorrelationID(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	auth := bearer(iss, session.RoleCustomer, convTenant)
+	auth := bearer(iss, session.RoleEndUser, convTenant)
 	m.failing = true
 	for name, body := range map[string]string{
 		"an invalid body":    `{"request_id":"nope","channel":"text","text":"x"}`,
@@ -292,7 +292,7 @@ func TestAnIdentityInTheBodyIsRefusedAndNothingStarts(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	auth := bearer(iss, session.RoleCustomer, convTenant)
+	auth := bearer(iss, session.RoleEndUser, convTenant)
 	for name, extra := range map[string]string{
 		"a tenant":    `"tenant_id":"ten_zz"`,
 		"a role":      `"role":"ops"`,

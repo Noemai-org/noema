@@ -55,3 +55,15 @@
 - What changed: the live adapter advances the mock's clock; with the hold now refusing every writer, every probe holds. Since A1016 (noema#1207) the record is tier C for the three unmeasured properties.
 - Limit: this is a result on a SYNTHETIC mock whose keys never expire; it says nothing about a real target.
 - Next: read the benchmark job.
+
+# Session 2026-12-08 · BEN-38 · A1031
+
+- What changed: probes for the in-flight horizon, finality and other writers in `kit.py`, with defect switches in the double. A sound double is now tier A. `kit.Target.write_as` must accept `BENCH_WRITER`.
+- Proven against the reference double only. No adapter here: `mock_ledger` and its controls are not on `main` (#1198), and the live adapter is #1390's.
+- V owes, on `mock_ledger` (#1198): a held dispatch that is dropped, and never applied, once the SYNTHETIC clock passes the target's in-flight horizon, after which `find_effect` answers `ABSENT_AUTHORITATIVE` and `release` does not apply it. Today a held apply reads `NOT_YET_KNOWN` whatever the clock says and applies on release or after `duration_ms`, so (a) and (b) stay unmeasured there. For (c) its dispute hold and `outside_writer` fault look sufficient (read, not run). #1390's expected observations and missing list need updating.
+- `mock_record` (#1248) has subjects, hold, release, fail-midway and `outside_writer` but no clock route: (a) and (b) cannot run there either.
+- Open (Architect): finality of states other than absent and applied, and writers the bench cannot play, are not measured although A1031's probes clear the two guarantees.
+
+# Session 2026-12-09 · BEN-38 · A1042
+
+- Tier A only with `synthetic_target=True`; the limit is in the kit's `notes` and its run hash. The record contract has no notes member: IL's next version (#1438) should add one.
