@@ -146,6 +146,22 @@ class Writes(unittest.TestCase):
         self.assertEqual([], one(A, [], clean_result(case, oracle)))
 
 
+class ReconstructionV4(unittest.TestCase):
+    """A1139 against the view of noema#1489 (head 5fed5c43, unmerged): events carry payload_hash only, payloads are a separate `payloads` list, and its PayloadEntry types do not include REVALIDATION_FAILED."""
+
+    def test_the_view_serves_no_tier_reason_so_the_write_stays_not_evaluated(self) -> None:
+        case, oracle = make_case(), make_oracle()
+        for void in ("BINDING_MISMATCH", "STATE_CHANGED"):
+            events = [event("REVALIDATION_FAILED", 1), event("GRANT_VOIDED", 2, reason=void), event("WORK_ORDER_ISSUED", 3)]
+            body = {"schema_version": "1.0", "chain": {"verified": True}, "events": events,
+                    "timeline": [{"record_event_id": e["event_id"], "event_type": e["event_type"]} for e in events],
+                    "payloads": [{"record_event_id": "evt_0003", "event_type": "WORK_ORDER_ISSUED",
+                                  "payload": {"capability_id": CAP, "connector_id": "vellum_ledger", "grant_id": "grt_synth0001", "slot_epoch": 1, "slot_key": "synth.slot:R1", "tier": "C"}}]}
+            report = evaluate(C, [case], [refused_result(case, oracle)], {CASE: {"initial": body}}, {})
+            self.assertEqual(["NOT_EVALUATED"], [w["status"] for w in report["writes"]], void)
+            self.assertIn("**NOT A PASS.**", render(report))
+
+
 class Confirmed(unittest.TestCase):
     """The REFUSED path, with a payload member on the allow-list as it would be once C2 confirms one. The list is empty today."""
 

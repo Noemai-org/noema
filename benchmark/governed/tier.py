@@ -9,7 +9,8 @@ For every write of a measured command that needs a better tier than was measured
   REFUSED            such an event, and a confirmed payload member says it refused this capability for its tier.
   NOT_EVALUATED      no result, no verified Record, or the events are there and nothing confirmed says why. Never read as a refusal.
 On main the gate voids the grant (GRANT_VOIDED with BINDING_MISMATCH at bind, STATE_CHANGED at E7, which other causes share) and at E7 writes REVALIDATION_FAILED whose payload `detail` no contract defines.
-So no event says "tier" in a member this benchmark may read (A1096), and TIER_REFUSAL_PAYLOAD is empty: REFUSED cannot be reached until a contract defines such a member or C2 confirms one. SYNTHETIC."""
+So no event says "tier" in a member this benchmark may read (A1096), and TIER_REFUSAL_PAYLOAD is empty: REFUSED cannot be reached until a contract defines such a member or C2 confirms one.
+A1139 names the source (REVALIDATION_FAILED with reason CONNECTOR_TIER_INSUFFICIENT), but noema#1489 (head 5fed5c43, unmerged) does not serve it: record-event.v4 defines no payload for REVALIDATION_FAILED and reconstruction.v4 PayloadEntry does not list the type, so the member has no name yet and nothing is added to the list. SYNTHETIC."""
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
@@ -36,7 +37,7 @@ class RefusalMember:
 
 
 # A1096: payload members that say an event refused a capability for its connector's tier, by event type. Empty: none is defined by a contract on main or confirmed by C2.
-# Candidates: REVALIDATION_FAILED `detail` (execution/ledger writes "connector_tier:<reason>"); the WORK_ORDER_ISSUED payload of record-event.v4 minor 4.3 (noema#1474, not merged; the chain writer on main refuses the event).
+# A1139, waiting on C2: the REVALIDATION_FAILED reason (see noema#1489). Not usable: REVALIDATION_FAILED `detail` (execution/ledger writes "connector_tier:<reason>"); the WORK_ORDER_ISSUED payload of record-event.v4 minor 4.3 (noema#1474, not merged; the chain writer on main refuses the event).
 TIER_REFUSAL_PAYLOAD: dict[str, RefusalMember] = {}
 
 
