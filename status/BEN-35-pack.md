@@ -15,3 +15,19 @@
 - Open questions (owner): none.
 - Files to read first: `packs/benchmark/README.md`.
 - Do not touch: tenant packs.
+
+# Session 2026-12-10 · BEN-35, A1096
+
+## Session summary
+- What changed (noema#1353): `packs/benchmark/gwsyn/` (manifest, evidence mapping, reconciliation rules, all SYNTHETIC), the manifest schema and `tools/packcheck` accept the second id `gwsyn.manifest` (closed list).
+- Why: A1096: gwsyn declares a complete pack; there is no optional manifest.
+- Risks, and how they are contained: the only files outside `packs/benchmark/` that name gwsyn are the schema and the checker (tested). No new number: certainty tiers copied, rule set version 1 declares no window.
+- Tests added (A1096, A964, REQ-RES-001, REQ-OPS-003, INV-14, INV-19, INV-21): `packs/tests/test_gwsyn_manifest.py`; 14 hand mutants killed. Red 6a902026d.
+- Regression cases added: none. Debt: none. Conflicts: none.
+- Not verified: no core composed with this pack directory; hold and record states have no classification (INSUFFICIENT_EVIDENCE).
+
+## Pre-work for the next agent
+- Exact next step: a connector for the reference target (adapter bindings, `target_versions`), then the bench tenant's pack set (TRU-19).
+- Open questions (owner): Architect: are the mapping and rule rows approved (A208), and what should hold and record states classify as?
+- Files to read first: `packs/benchmark/README.md`.
+- Do not touch: tenant packs.
