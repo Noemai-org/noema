@@ -9,14 +9,14 @@ import "testing"
 func (w *cfWorld) release(decision, reason string) (used, limit int64, err error) {
 	c, cancel := cfCtx()
 	defer cancel()
-	err = w.trustA.QueryRow(c, `SELECT used_minor, limit_minor FROM exposure_release($1, $2)`, decision, reason).Scan(&used, &limit)
+	err = w.trustA.QueryRow(c, `SELECT used_magnitude, limit_magnitude FROM exposure_release($1, $2)`, decision, reason).Scan(&used, &limit)
 	return
 }
 
 func (w *cfWorld) lateSuccess(decision string) (used, limit int64, err error) {
 	c, cancel := cfCtx()
 	defer cancel()
-	err = w.trustA.QueryRow(c, `SELECT used_minor, limit_minor FROM exposure_record_late($1)`, decision).Scan(&used, &limit)
+	err = w.trustA.QueryRow(c, `SELECT used_magnitude, limit_magnitude FROM exposure_record_late($1)`, decision).Scan(&used, &limit)
 	return
 }
 

@@ -1,0 +1,107 @@
+package factsource_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/explanation/factsource"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+// SYNTHETIC. EXP-07 slice 2 (A909, A922; REQ-EXP-001, INV-13, INV-14, AGENT-04, AGENT-16): the units and the locale formats come from the pack's own members,
+// pack.v2 `units` and `locale_formats` (noema#1174). The pattern syntax is this package's to define (the contract leaves it to the explanation renderer).
+
+func unitItem(code string, exp int, patterns ...string) contracts.PackV2UnitsItem {
+	return contracts.PackV2UnitsItem{Code: code, MinorExponent: int64(exp), DisplayPatterns: patterns}
+}
+
+func TestUnitsComeFromThePacksUnits(t *testing.T) {
+	got, err := factsource.UnitsFromPack([]contracts.PackV2UnitsItem{
+		unitItem("NGN", 2, "NGN {major}", "NGN {major}.{minor}"),
+		unitItem("XTS", 0, "{major} XTS"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]factsource.Unit{
+		"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"},
+		"XTS": {MinorExponent: 0, WholePattern: "{major} XTS"},
+	}
+	if len(got) != len(want) || got["NGN"] != want["NGN"] || got["XTS"] != want["XTS"] {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAUnitTheCoreCannotWriteIsRefusedNeverGuessed(t *testing.T) {
+	for name, items := range map[string][]contracts.PackV2UnitsItem{
+		"no pattern with minor for an exponent of 2": {unitItem("NGN", 2, "NGN {major}")},
+		"no whole pattern":                           {unitItem("NGN", 2, "NGN {major}.{minor}")},
+		"a pattern without major":                    {unitItem("NGN", 2, "NGN", "NGN {major}.{minor}")},
+		"the mark of another unit":                   {unitItem("USD", 2, "NGN {major}", "NGN {major}.{minor}")},
+		"no mark at all":                             {unitItem("NGN", 2, "{major}", "{major}.{minor}")},
+		"a digit in the written text":                {unitItem("NGN", 2, "NGN2 {major}", "NGN2 {major}.{minor}")},
+		"the same code twice":                        {unitItem("NGN", 0, "NGN {major}"), unitItem("NGN", 0, "NGN {major}")},
+		"nothing":                                    nil,
+	} {
+		if _, err := factsource.UnitsFromPack(items); !errors.Is(err, factsource.ErrConfig) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func localeItem(locale, date, tm, number string) contracts.PackV2LocaleFormatsItem {
+	return contracts.PackV2LocaleFormatsItem{Locale: locale, Date: date, Time: tm, Number: number}
+}
+
+func TestFormatsComeFromTheLocalesFormats(t *testing.T) {
+	items := []contracts.PackV2LocaleFormatsItem{
+		localeItem("en", "D MMM YYYY", "HH:mm", "#,###"),
+		localeItem("en-NG", "DD/MM/YYYY", "hh:mm A", "# ###"),
+	}
+	got, err := factsource.FormatsFromPack("en-NG", items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GroupSeparator != " " || got.GroupSize != 3 || got.Time != "02/01 03:04 PM" || got.TimeOtherYear != "02/01/2006 03:04 PM" {
+		t.Fatalf("%+v", got)
+	}
+	if got.Suffix != "" {
+		t.Fatalf("the pack has no suffix word, so none is made up: %q", got.Suffix)
+	}
+	// A locale without its own entry falls back to its language, and to nothing else.
+	fall, err := factsource.FormatsFromPack("en-GB", items)
+	if err != nil || fall.GroupSeparator != "," || fall.Time != "2 Jan 15:04" || fall.TimeOtherYear != "2 Jan 2006 15:04" {
+		t.Fatalf("%+v %v", fall, err)
+	}
+	if _, err := factsource.FormatsFromPack("fr", items); !errors.Is(err, factsource.ErrConfig) {
+		t.Fatalf("a locale the pack has no format for gets none: %v", err)
+	}
+}
+
+func TestAFormatTheCoreCannotReadIsRefused(t *testing.T) {
+	for name, it := range map[string]contracts.PackV2LocaleFormatsItem{
+		"no year in the date":           localeItem("en", "D MMM", "HH:mm", "#,###"),
+		"two years":                     localeItem("en", "YYYY YYYY", "HH:mm", "#,###"),
+		"a word in the date":            localeItem("en", "D of MMM YYYY", "HH:mm", "#,###"),
+		"a digit in the time":           localeItem("en", "D MMM YYYY", "HH:30", "#,###"),
+		"no minute":                     localeItem("en", "D MMM YYYY", "HH", "#,###"),
+		"no group separator":            localeItem("en", "D MMM YYYY", "HH:mm", "####"),
+		"a letter as the separator":     localeItem("en", "D MMM YYYY", "HH:mm", "#x###"),
+		"a digit as the separator":      localeItem("en", "D MMM YYYY", "HH:mm", "#1###"),
+		"two separators":                localeItem("en", "D MMM YYYY", "HH:mm", "#,###,###"),
+		"no digits after the separator": localeItem("en", "D MMM YYYY", "HH:mm", "#,"),
+	} {
+		if _, err := factsource.FormatsFromPack("en", []contracts.PackV2LocaleFormatsItem{it}); !errors.Is(err, factsource.ErrConfig) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Review of noema#1232: two kinds that become the same fact id are one fact id twice.
+func TestTwoKindsThatMakeTheSameFactIDAreRefused(t *testing.T) {
+	c := cfg
+	c.Kinds.Amount, c.Kinds.Suffix = "pay.x", "pay_x"
+	if err := c.Validate(); !errors.Is(err, factsource.ErrConfig) {
+		t.Fatalf("%v", err)
+	}
+}

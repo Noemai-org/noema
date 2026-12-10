@@ -41,6 +41,11 @@ type planInputs struct {
 	IntentVersion int
 	IntentHash    string
 	IntentNode    string
+	// Capabilities, PolicyParams and Facts are what Trust's login stored in the decision's own transaction (migration 0058, A917): the capabilities the planner was asked to plan at that
+	// evaluation, the winning PERMIT rule's params of each, and the facts a continuation learned. The plan is recomputed from them and from nowhere else (A363, A868).
+	Capabilities []string
+	PolicyParams map[string]map[string]string
+	Facts        map[string]string
 }
 
 // planInputsReader reads planInputs as the tenant's own Execution login. A decision that is not found is an error, never an empty planInputs.
@@ -56,6 +61,10 @@ type planStepFacts struct {
 	Conditional   bool
 	TimeoutMS     int64
 	KeyFields     controller.KeyFields
+	// Governed is the capability's descriptor v3 `governed_write`, verbatim (A984, A943; REQ-CAP-006); nil when the descriptor declares none. GovernedWrite is the reader's own flag for the
+	// same fact. The two must agree: the step is a governed write exactly when the descriptor says so, and a disagreement refuses the step.
+	Governed      *contracts.CapabilityDescriptorV3GovernedWrite
+	GovernedWrite bool
 }
 
 type planStepFactsReader interface {
@@ -115,8 +124,11 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if err != nil {
 		return controller.PlanStep{}, fmt.Errorf("cmd/core: the plan source reads the step's facts: %w", err)
 	}
+	if (facts.Governed != nil) != facts.GovernedWrite {
+		return controller.PlanStep{}, refusePlan("the capability's governed-write flag disagrees with its descriptor")
+	}
 	return controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
-		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional}, nil
+		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil}, nil
 }
 
 // holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.
@@ -135,10 +147,29 @@ func holdsPins(in planInputs, g controller.Grant) error {
 	case in.IntentID == "" || in.IntentVersion < 1 || in.IntentNode == "":
 		return refusePlan("the decision names no admitted intent at a version")
 	}
+	return holdsStoredCapabilities(in, g)
+}
+
+// holdsStoredCapabilities refuses a decision with no stored plan inputs (A917): a missing input is a refusal, never a plan from a guess. The stored list must hold no empty or repeated
+// capability and must name the grant's capability.
+func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
+	if len(in.Capabilities) == 0 {
+		return refusePlan("the decision has no stored plan inputs")
+	}
+	seen := make(map[string]bool, len(in.Capabilities))
+	for _, id := range in.Capabilities {
+		if id == "" || seen[id] {
+			return refusePlan("the decision's stored capabilities hold an empty or repeated capability")
+		}
+		seen[id] = true
+	}
+	if !seen[g.CapabilityID] {
+		return refusePlan("the grant's capability is not one the decision planned")
+	}
 	return nil
 }
 
-// recompute plans the grant's one capability from the admitted intent at the decision's version, through the adapter Trust plans with, and keeps the plan document the adapter
+// recompute plans the capabilities the decision stored from the admitted intent at the decision's version, through the adapter Trust plans with, and keeps the plan document the adapter
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
@@ -150,7 +181,7 @@ func (s planSource) recompute(ctx context.Context, g controller.Grant, in planIn
 		return p, err
 	}}
 	out, err := adapter.Plan(ctx, intake.PlanRequest{TenantID: g.TenantID, CorrelationID: in.CorrelationID, IntentID: in.IntentID, IntentVersion: in.IntentVersion, IntentHash: in.IntentHash,
-		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: []string{g.CapabilityID}})
+		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: in.Facts})
 	switch {
 	case errors.Is(err, intake.ErrPlanInvalid):
 		return contracts.PlanV1{}, "", fmt.Errorf("%w: %w", errPlanRefused, err)

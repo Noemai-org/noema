@@ -6,7 +6,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/planner"
 	execreg "github.com/Noemai-org/noema/services/core/execution/registry"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -108,7 +111,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 		t.Fatal(err)
 	}
 	w := &plsWorld{capID: capID,
-		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1"}},
+		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", Capabilities: []string{capID}}},
 		graphs: &plsGraphs{g: graph},
 		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}},
 		grant: controller.Grant{TenantID: plsTenant, DecisionID: plsDecision, CapabilityID: capID, PlanHash: planHash, PlanStep: 0, ParamsHash: paramsHash, IntentHash: plsHash, PolicyVersion: plsPolicy, PackVersion: plsPack,
@@ -262,6 +265,149 @@ func TestAProhibitedCapabilityHasNoPlanStep(t *testing.T) {
 	var re *execreg.Error
 	if err == nil || !reflect.DeepEqual(step, controller.PlanStep{}) || !(errors.Is(err, errPlanRefused) || errors.As(err, &re)) {
 		t.Errorf("Plan = %+v, %v; want a refusal and no step", step, err)
+	}
+}
+
+// A917, A868: the plan is recomputed from the inputs stored with the decision, so the planner is asked for the capabilities that could run at that evaluation and is given the policy params and the
+// facts the decision planned with, and from nowhere else (A363).
+func TestThePlannerIsGivenTheInputsStoredWithTheDecision(t *testing.T) {
+	w := plsWorldOf(t)
+	w.inputs.in.Capabilities = []string{w.capID, "synthetic.second_capability"} // a first evaluation can name several; the plan is recomputed over all of them
+	w.inputs.in.PolicyParams = map[string]map[string]string{w.capID: {"limit_class": "standard"}}
+	w.inputs.in.Facts = map[string]string{"case_id": "case_synth1"}
+	if _, err := w.src.Plan(plsDeadline(t), w.grant); err != nil {
+		t.Fatal(err)
+	}
+	r := w.graphs.req
+	if !reflect.DeepEqual(r.Capabilities, w.inputs.in.Capabilities) || !reflect.DeepEqual(r.PolicyParams, w.inputs.in.PolicyParams) || !reflect.DeepEqual(r.Facts, w.inputs.in.Facts) {
+		t.Errorf("plan request %+v; want the stored capabilities, policy params and facts", r)
+	}
+}
+
+// A1012 (C2's read of the red tests, P2 4; A917, A363): the planner is asked for the capabilities the decision stored, in the order it stored them, and not for the grant's alone. The decision
+// stored `[other, grant's]` and the grant names the second step; the request carries both in that order, and the step the source returns is the grant's own, at index 1.
+func TestThePlannerIsAskedForAllTheStoredCapabilitiesInTheirOrderAndTheGrantIsAtStepOne(t *testing.T) {
+	w := plsWorldOf(t)
+	reg, err := decPack(t).Registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var other string
+	for _, id := range reg.IDs() {
+		if reg.Registered(id) && id != w.capID {
+			other = id
+			break
+		}
+	}
+	if other == "" {
+		t.Skip("the pack registers one allowed capability only")
+	}
+	params := w.graphs.g.Steps[0].Params
+	w.graphs.g = trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{
+		{NodeID: "step_a", CapabilityID: other, TargetRef: "synthetic.kind:txn_synth1", Params: params},
+		{NodeID: "step_b", CapabilityID: w.capID, TargetRef: "synthetic.kind:txn_synth1", Params: params}}}
+	built, err := planner.New(reg, "1.0.0", plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: other, Params: params}, {NodeID: "step_b", CapabilityID: w.capID, Params: params}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.grant.PlanHash, err = built.Hash(); err != nil {
+		t.Fatal(err)
+	}
+	w.grant.PlanStep = 1
+	w.inputs.in.Capabilities = []string{other, w.capID}
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil {
+		t.Fatalf("Plan: %v", err)
+	}
+	if step.Step != 1 || step.CapabilityID != w.capID {
+		t.Errorf("step %d of %q; want the grant's own, step 1 of %q", step.Step, step.CapabilityID, w.capID)
+	}
+	if got := w.graphs.req.Capabilities; !reflect.DeepEqual(got, []string{other, w.capID}) {
+		t.Errorf("the planner was asked for %v; want [%s %s], the stored list in its order", got, other, w.capID)
+	}
+}
+
+// A917: a missing input refuses. A decision with no stored capabilities, a stored capability that is empty, or one that is not the grant's capability gives no plan and the graph is not read.
+func TestMissingStoredPlanInputsRefuseTheStepWithoutReadingTheGraph(t *testing.T) {
+	cases := map[string]func(w *plsWorld){
+		"no stored capabilities":              func(w *plsWorld) { w.inputs.in.Capabilities = nil },
+		"an empty list of capabilities":       func(w *plsWorld) { w.inputs.in.Capabilities = []string{} },
+		"an empty capability":                 func(w *plsWorld) { w.inputs.in.Capabilities = []string{""} },
+		"the grant's capability is not there": func(w *plsWorld) { w.inputs.in.Capabilities = []string{"synthetic.other_capability"} },
+		"a stored capability twice":           func(w *plsWorld) { w.inputs.in.Capabilities = []string{w.capID, w.capID} },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			mutate(w)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+			}
+			if w.graphs.req.IntentID != "" {
+				t.Errorf("the graph was read for %+v after the stored inputs were refused", w.graphs.req)
+			}
+		})
+	}
+}
+
+// plsGoverned is the `governed_write` of a valid capability-descriptor.v3 fixture (SYNTHETIC), decoded through the contract's own decoder.
+func plsGoverned(t *testing.T, fixture string) *contracts.CapabilityDescriptorV3GovernedWrite {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/capability-descriptor.v3/" + fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		GovernedWrite json.RawMessage `json:"governed_write"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil || len(d.GovernedWrite) == 0 {
+		t.Fatalf("%s holds no governed_write: %v", fixture, err)
+	}
+	var g contracts.CapabilityDescriptorV3GovernedWrite
+	if err := json.Unmarshal(d.GovernedWrite, &g); err != nil {
+		t.Fatal(err)
+	}
+	return &g
+}
+
+// A984 (A943, A890; INV-37; REQ-CAP-006): the step is a governed write exactly when the capability's descriptor v3 declares `governed_write`, whatever its archetype, and the source fills
+// PlanStep.GovernedWrite from that declaration. Execution's E5 then refuses a grant with no slot (A943). A descriptor that declares none leaves the flag false.
+func TestTheStepIsAGovernedWriteExactlyWhenTheDescriptorDeclaresOne(t *testing.T) {
+	for _, fixture := range []string{"governed_compensating.json", "governed_containment.json", "governed_guarded_update.json"} {
+		t.Run(fixture, func(t *testing.T) {
+			w := plsWorldOf(t)
+			w.facts.f.Governed, w.facts.f.GovernedWrite = plsGoverned(t, fixture), true
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if err != nil || !step.GovernedWrite {
+				t.Errorf("Plan = %+v, %v; want a governed write", step, err)
+			}
+		})
+	}
+	w := plsWorldOf(t)
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil || step.GovernedWrite {
+		t.Errorf("a descriptor with no governed_write: Plan = %+v, %v; want a step that is not a governed write", step, err)
+	}
+}
+
+// A984: a step whose descriptor declares `governed_write` while its flag is false is refused, and so is a flag with no declaration. Either could let a governed write skip the slot or
+// a plain write take one. No step is returned.
+func TestADescriptorAndItsGovernedWriteFlagMustAgree(t *testing.T) {
+	for name, set := range map[string]func(f *planStepFacts){
+		"a declaration and a false flag": func(f *planStepFacts) {
+			f.Governed, f.GovernedWrite = plsGoverned(t, "governed_guarded_update.json"), false
+		},
+		"a flag and no declaration": func(f *planStepFacts) { f.Governed, f.GovernedWrite = nil, true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			set(&w.facts.f)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
+			}
+		})
 	}
 }
 

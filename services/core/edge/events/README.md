@@ -15,7 +15,7 @@ It streams a customer's conversation progress to their app as server-sent events
 ## What is done
 
 - `events.go`: an `Event` holds a cursor and exactly one payload; the handler sets `event` and `schema_version` itself, round-trips through the generated strict decoder, requires canonical UTC instants, and refuses any text the injected masker would change (no run of five or more digits). A conversation that is not the caller's is the same 404 as one that does not exist. `Last-Event-ID` resumes; a malformed one is 400. A feed failure mid-stream is a retryable error event `DEPENDENCY_UNAVAILABLE`; keepalive comments are sent when idle; pre-stream errors use the `errors.v3` envelope.
-- Limits: a stream never outlives the token (smaller of `MaxStream` and remaining token life); each write has a deadline; open streams are capped overall and per principal; a feed answer over `MaxBatch` is a bad answer; the handler checks the `customer` role; the response carries `X-Accel-Buffering: no`. Every limit is configuration with no default (`NOEMA_EVENTS_*` settings in `cmd/core/wire_events.go`).
+- Limits: a stream never outlives the token (smaller of `MaxStream` and remaining token life); each write has a deadline; open streams are capped overall and per principal; a feed answer over `MaxBatch` is a bad answer; the handler checks the end-user role (`session.RoleEndUser`); the response carries `X-Accel-Buffering: no`. Every limit is configuration with no default (`NOEMA_EVENTS_*` settings in `cmd/core/wire_events.go`).
 - The Feed over the Record is `cmd/core/wire_events.go`; the route is mounted in `cmd/core/compose.go`. Tests: `events_test.go`, `frame_limit_test.go`, `payload_ownership_test.go` (no database).
 
 ## What is not done
