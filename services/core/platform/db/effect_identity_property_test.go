@@ -43,9 +43,18 @@ func slotKeyFor(_ correction, family, subjectRef string) string {
 	return family + ":" + subjectRef
 }
 
-// requestLeaksIntoKey reports whether the key carries the agent, channel or wording of the request (A1054 (d)).
+// requestLeaksIntoKey reports whether the key carries the agent, channel or wording of the request (A1054 (d)). base is the evidence-resolved part of the key (family and subject_ref):
+// a token that already sits inside it is not the request's doing, and an empty token is in every string, so neither counts.
 func requestLeaksIntoKey(base, key string, r correction) bool {
-	return strings.Contains(key, r.Agent) || strings.Contains(key, r.Channel) || strings.Contains(strings.ToLower(key), strings.ToLower(r.Text))
+	for _, token := range []string{r.Agent, r.Channel, r.Text} {
+		if token == "" || strings.Contains(strings.ToLower(base), strings.ToLower(token)) {
+			continue
+		}
+		if strings.Contains(strings.ToLower(key), strings.ToLower(token)) {
+			return true
+		}
+	}
+	return false
 }
 
 var effectSeq atomic.Int64
