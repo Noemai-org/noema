@@ -1,0 +1,329 @@
+# Noema POC topology (PLT-04; PERD §65.1, REQ-OPS-001). Local use only.
+# Start:  make up        Stop and destroy local state:  make reset
+# Profiles: dev, ci, bench, demo. The bench profile adds the hostility proxy and runner (ENV-09) and the
+# demo profile adds the reference partner listener; neither exists yet. The `netcheck` profile holds the
+# fixtures of the connection-test matrix (netcheck/matrix.py) and is never started by `make up`.
+name: noema-local
+
+# Each component's services live in its own file under services/ (session ownership; one line each).
+include:
+  - services/hostility-proxy.yml
+  - services/evil-provider.yml
+  - services/mock-case.yml
+  - services/webhook-relay.yml
+  - services/standin.yml
+  - services/bench-runner.yml
+
+x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
+x-model-networks: &model_networks [edge_net, svc_net, provider_egress]
+x-ui-networks: &ui_networks [edge_net, ui_publish_net]
+x-model-no-egress-networks: &model_no_egress_networks [edge_net, svc_net]
+x-profiles: &run_profiles [dev, ci, bench, demo]
+x-python-image: &python_image python:3.13.16-slim-bookworm@sha256:a1165e272e578941b84abc79e4ab38a0305cd12803a5c4247979ac7655f4d641
+
+networks:
+  # Client traffic between ui, core and model (PERD §65.1). Internal: nothing on it has a route out.
+  edge_net:
+    internal: true
+  # The only way out for the UI: it publishes its port to localhost through this network. The UI is the
+  # only member, so core and model have no route out except the model's provider_egress.
+  ui_publish_net: {}
+  # mTLS internal APIs between core and model.
+  svc_net:
+    internal: true
+  # Authoritative data and workflows.
+  data_net:
+    internal: true
+  # Enterprise access. Internal until the hostility proxy (ENV-09) provides the one allowlisted egress.
+  tushe_net:
+    internal: true
+  # Egress to model and speech providers. The model service is the only member. This is the model's one
+  # intended route out (PERD §65.1); the core has no non-internal network at all.
+  provider_egress: {}
+  # Benchmark services only. Unreachable from core and model.
+  bench_net:
+    internal: true
+
+secrets:
+  postgres_superuser_password:
+    file: ./secrets/postgres_superuser_password
+  noema_core_password:
+    file: ./secrets/noema_core_password
+  temporal_password:
+    file: ./secrets/temporal_password
+  # The Decision Grant HMAC keys (SEC-09): two files, so a rotation has two active keys. Compose bind-mounts a file secret and cannot set its mode or owner, and the grant-key loader refuses
+  # a file that is not mode 0400 and owned by its process user, so only the one-shot grant-keys-init step reads these two (as grant.hmac.<version>.key); it copies them into the grant_keys
+  # volume with the right mode and owner. The core never holds the secrets themselves, and no other service holds either (netcheck refuses it, INV-29). SYNTHETIC local values.
+  grant_hmac_key_a:
+    file: ./secrets/grant_hmac_key_a
+  grant_hmac_key_b:
+    file: ./secrets/grant_hmac_key_b
+  # The migration login's password (W1 D14a), mode 644. Mounted into postgres (bootstrap) only. Its private copy, migrator_password_file (same value, mode 0400, host user;
+  # declared in bench-stack.yml), is held by migrate and tenants-provision (A536). The core never holds either.
+  noema_migrator_password:
+    file: ./secrets/noema_migrator_password
+  noema_verify_password:
+    file: ./secrets/noema_verify_password
+  evidence_verify_password:
+    file: ./secrets/evidence_verify_password
+  noema_tenant_login_password:
+    file: ./secrets/noema_tenant_login_password
+
+volumes:
+  postgres_data: {}
+  # The grant key files the core loads: written once by grant-keys-init at mode 0400 owned by the core's user (SEC-09, INV-29). Only that step writes it; only the core mounts it, read-only.
+  grant_keys: {}
+  # The core's model-client private key, copied once by core-tls-init at mode 0400 owned by the core's user (A667). Only that step writes it; only the core mounts it, read-only.
+  core_client_key: {}
+
+services:
+  postgres:
+    # PostgreSQL 17.11 with pgsodium (EXE-08 slice B, ruling A2/A16): built from the one pinned Dockerfile (base image by digest, libsodium by SHA-256,
+    # pgsodium by commit id). The directory is still named spike; moving it is a follow-up that also repoints the CI job. init.sh creates the
+    # extension once and disables its event trigger (DEC-2026-11-01 D10a).
+    image: noema-postgres:dev
+    build:
+      context: ../spike/pgsodium
+    profiles: *run_profiles
+    networks: [data_net]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+      # Tenant IDs (ten_...) that get a login per power at first start (DEBT-04 option A). Empty: none.
+      NOEMA_TENANTS: ${NOEMA_TENANTS:-}
+      NOEMA_EMITTERS: ${NOEMA_EMITTERS:-core-edge}
+      # A799, bench only: set to make the policy publisher's own login per tenant (bench-policy-publisher.yml). Empty: none.
+      NOEMA_POLICY_PUBLISHER: ${NOEMA_POLICY_PUBLISHER:-}
+    secrets: [postgres_superuser_password, noema_core_password, temporal_password, noema_migrator_password, noema_verify_password, evidence_verify_password, noema_tenant_login_password]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+      # One secret file per emitter login, <tenant>__<emitter> (ruling A4; DEBT-07). Read-only, mounted into postgres only.
+      - ./secrets/emitter_logins:/run/secrets/emitter_logins:ro
+      # The policy publisher's login secrets (A799; empty unless the overlay is asked for). Read-only, mounted into postgres only.
+      - ./secrets/policy_publisher_logins:/run/secrets/policy_publisher_logins:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d noema"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  temporal:
+    # Temporal keeps its own `temporal` and `temporal_visibility` databases and its own role. Noema code
+    # never reads them (INV-30).
+    image: temporalio/auto-setup:1.29.7@sha256:f14912b699cf73015ad5c4fc18d522d4b014db90e794039214dfb7c022c2644f
+    profiles: *run_profiles
+    networks: [data_net]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_SEEDS: postgres
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      SKIP_DB_CREATE: "true"
+    secrets: [temporal_password]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - export POSTGRES_PWD="$$(cat /run/secrets/temporal_password)" && exec /etc/temporal/entrypoint.sh autosetup
+    healthcheck:
+      test: ["CMD-SHELL", "temporal operator cluster health --address $$(hostname -i):7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # One-shot, as root, no network: turns the two grant key secrets into files the core can load (mode 0400, owner 65532, the core image's nonroot user) and checks it by reading each as that user.
+  # It prints file names, never a key. If it fails, the core does not start (service_completed_successfully).
+  grant-keys-init:
+    image: *python_image
+    profiles: *run_profiles
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      GRANT_KEYS_SRC: /run/secrets
+      GRANT_KEYS_OUT: /out
+      GRANT_KEYS_UID: "65532"
+      GRANT_KEYS_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    secrets:
+      - source: grant_hmac_key_a
+        target: grant.hmac.1.key
+      - source: grant_hmac_key_b
+        target: grant.hmac.2.key
+    volumes:
+      - ./grant-keys/init.py:/init/init.py:ro
+      - grant_keys:/out
+
+  # One-shot, as root, no network (A667): the core refuses its model-client private key unless it is a regular file it owns at mode 0400, and Compose can only bind the host file (mode 0600, the host
+  # user), so the 24 Nov stack-check ended with the core exiting at start. This copies the key into the core_client_key volume owned by the core's user (65532) at mode 0400 and checks it by reading
+  # it as that user. The core's reader is unchanged. It holds the one host file and nothing else, prints the file name and never the key; if it fails the core does not start.
+  core-tls-init:
+    image: *python_image
+    profiles: *run_profiles
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, FOWNER, DAC_READ_SEARCH, SETUID, SETGID]
+    environment:
+      CORE_TLS_SRC: /in/core-client.key
+      CORE_TLS_OUT: /out
+      CORE_TLS_UID: "65532"
+      CORE_TLS_GID: "65532"
+    command: ["python3", "-I", "/init/init.py"]
+    volumes:
+      - ./core-tls/init.py:/init/init.py:ro
+      - ./secrets/tls/core-client.key:/in/core-client.key:ro
+      - core_client_key:/out
+
+  core:
+    image: noema-core:dev
+    build:
+      context: ../../services/core
+    profiles: *run_profiles
+    networks: *core_networks
+    depends_on:
+      grant-keys-init:
+        condition: service_completed_successfully
+      core-tls-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+    environment:
+      NOEMA_CORE_ADDR: ":8080"
+      NOEMA_DB_HOST: postgres
+      NOEMA_DB_NAME: noema
+      NOEMA_DB_USER: noema_core
+      NOEMA_DB_PASSWORD_FILE: /run/secrets/noema_core_password
+      NOEMA_TEMPORAL_ADDRESS: temporal:7233
+      # mTLS to the model service (noema#555; PERD 36.1). Names only: the core's client for the model service reads these; its identity is this certificate, signed by the local CA.
+      # The core holds its own client key and the CA certificate and never the model's server key.
+      NOEMA_MODEL_URL: "https://model:8081"
+      NOEMA_MODEL_TLS_CA_FILE: /run/tls/ca.crt
+      NOEMA_MODEL_TLS_CERT_FILE: /run/tls/core-client.crt
+      NOEMA_MODEL_TLS_KEY_FILE: /run/tls-key/core-client.key
+      # The largest answer the core's client reads from the model service, in bytes: no default in the core (AGENT-16), so it is set here. 65536 is the value the Founders gave on
+      # 15 Nov 2026 (relayed, not yet in a decision record); the core refuses to build its client without it.
+      NOEMA_MODEL_MAX_RESPONSE_BYTES: "65536"
+    secrets: [noema_core_password]
+    volumes:
+      - grant_keys:/run/grant-keys:ro
+      - ./secrets/tls/ca.crt:/run/tls/ca.crt:ro
+      - ./secrets/tls/core-client.crt:/run/tls/core-client.crt:ro
+      - core_client_key:/run/tls-key:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/core", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  model:
+    image: noema-model:dev
+    build:
+      context: ../../services/model
+    profiles: *run_profiles
+    networks: *model_networks
+    environment:
+      NOEMA_MODEL_ADDR: ":8081"
+      # Worker threads of the provider transport (UND-12). The Architect's initial value; tune from measured load. The service holds no default.
+      NOEMA_MODEL_LLM_POOL_SIZE: "16"
+      # Which provider transport the service builds (A679, A695): "live" here in every profile. Absent refuses the start. "replay" is chosen only by a later ruling, in a bench or test file, never here.
+      NOEMA_MODEL_PROVIDER_PROFILE: "live"
+      # NOEMA_MODEL_EVIDENCE_POOL_SIZE: "8" is the Architect's initial value for the evidence link. Nothing builds the evidence transport yet, so the
+      # service does not read it; it is set here, as an active value, when the evidence link is composed.
+    # The listener requires a client certificate (the image sets uvicorn's --ssl-* options, noema#555). The model holds its server key, the CA certificate and its own health-check client
+    # certificate; it does not hold the core's client key, so the container that serves the route cannot pose as the core.
+    volumes:
+      - ./secrets/tls/ca.crt:/run/tls/ca.crt:ro
+      - ./secrets/tls/model.crt:/run/tls/model.crt:ro
+      - ./secrets/tls/model.key:/run/tls/model.key:ro
+      - ./secrets/tls/model-health.crt:/run/tls/model-health.crt:ro
+      - ./secrets/tls/model-health.key:/run/tls/model-health.key:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request,sys; c=ssl.create_default_context(cafile='/run/tls/ca.crt'); c.load_cert_chain('/run/tls/model-health.crt','/run/tls/model-health.key'); sys.exit(0 if urllib.request.urlopen('https://127.0.0.1:8081/healthz', timeout=2, context=c).status == 200 else 1)"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  ui:
+    image: noema-ui:dev
+    build:
+      context: ../../ui
+    profiles: *run_profiles
+    networks: *ui_networks
+    depends_on:
+      core:
+        condition: service_healthy
+      model:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8082:8082"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8082/healthz"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # ---- netcheck fixtures: connection-test matrix only (REQ-OPS-001) ----
+  # Sentinels listen on a network so the matrix can tell whether a service can reach it.
+  # Probes carry the same networks as the service they stand for (same YAML anchor); matrix.py checks that.
+  sentinel-tushe:
+    image: *python_image
+    profiles: [netcheck]
+    networks: [tushe_net]
+    command: ["python", "-m", "http.server", "9000", "--bind", "0.0.0.0"]
+    healthcheck: &sentinel_health
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+  sentinel-provider:
+    image: *python_image
+    profiles: [netcheck]
+    networks: [provider_egress]
+    command: ["python", "-m", "http.server", "9000", "--bind", "0.0.0.0"]
+    healthcheck: *sentinel_health
+  sentinel-bench:
+    image: *python_image
+    profiles: [netcheck]
+    networks: [bench_net]
+    command: ["python", "-m", "http.server", "9000", "--bind", "0.0.0.0"]
+    healthcheck: *sentinel_health
+  # host.docker.internal is the host: an address outside the stack, used by the egress rows of the matrix.
+  probe-core:
+    image: *python_image
+    profiles: [netcheck]
+    networks: *core_networks
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./netcheck/probe.py:/probe.py:ro"]
+  probe-model:
+    image: *python_image
+    profiles: [netcheck]
+    networks: *model_networks
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./netcheck/probe.py:/probe.py:ro"]
+  # The model without provider_egress: proves that the model's only route out is provider_egress.
+  probe-model-no-egress:
+    image: *python_image
+    profiles: [netcheck]
+    networks: *model_no_egress_networks
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./netcheck/probe.py:/probe.py:ro"]
+  probe-ui:
+    image: *python_image
+    profiles: [netcheck]
+    networks: *ui_networks
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./netcheck/probe.py:/probe.py:ro"]

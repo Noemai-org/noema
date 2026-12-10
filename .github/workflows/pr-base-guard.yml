@@ -1,0 +1,43 @@
+# pr-base-guard: every pull request must target the repository's default branch.
+#
+# Why: stacking a PR on another PR's branch is what stranded C-5 and C-6 (DEC-2026-10-18). A merge
+# into a non-main branch never touches main, so branch protection on main would not have caught it.
+#
+# Limits: it is a check, not a gate. Until branch protection is enabled, a red pr-base-guard is
+# never merged past (AGENTS.md section 11). It runs with the default read-only token and no secrets.
+# Branch protection replaces it once the GitHub plan allows it.
+name: pr-base-guard
+on:
+  pull_request:
+    # edited: retargeting a PR fires "edited" with a fresh payload; a plain re-run would replay the old base.
+    types: [opened, synchronize, reopened, edited]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  pr-base-guard:
+    name: pr-base-guard
+    # An "edited" event for a title or body change cannot alter the base; skip it (a skipped job reports success).
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    runs-on: ubuntu-24.04
+    steps:
+      - name: The base branch must be the default branch
+        env:
+          # A818: the base is read from the live API at run time, never from the event payload: a re-run replays the payload of the run it repeats, so a PR retargeted after that run would still read its old base.
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
+        run: |
+          BASE="$(gh api "repos/$GH_REPO/pulls/$PR_NUMBER" -q .base.ref)" || { echo "::error::The base branch could not be read from the API; the guard fails closed."; exit 1; }
+          if [ -z "$BASE" ]; then echo "::error::The API gave no base branch; the guard fails closed."; exit 1; fi
+          if [ "$BASE" != "$DEFAULT" ]; then
+            echo "::error::Every PR targets \`$DEFAULT\`. Stacking a PR on another PR's branch is what stranded C-5 and C-6 (see DEC-2026-10-18). Retarget this PR to \`$DEFAULT\`."
+            echo "Every PR targets \`$DEFAULT\`. Stacking a PR on another PR's branch is what stranded C-5 and C-6 (see DEC-2026-10-18). Retarget this PR to \`$DEFAULT\`."
+            echo "This PR targets \`$BASE\`."
+            exit 1
+          fi
+          echo "base is $DEFAULT: ok"
