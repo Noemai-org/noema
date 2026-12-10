@@ -1,5 +1,5 @@
 // Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
-// Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v2. It reads no Record, no store and no clock.
+// Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v3. It reads no Record, no store and no clock.
 //
 // May import: the standard library, internal/contracts, record/payloadguard (the one digit definition, A194).
 //
@@ -49,7 +49,7 @@ type CaseRow struct {
 }
 
 const (
-	maxValue = 200 // value_masked, explanation-facts.v2
+	maxValue = 200 // value_masked, explanation-facts.v3
 	maxRef   = 64
 )
 
@@ -66,8 +66,8 @@ type builder struct {
 	unsafe bool // the source label failed labelSafe: every fact of the call is an unknown
 	noAsOf bool // asOf is the zero time: every fact of the call is an unknown
 	asOfT  time.Time
-	facts  []contracts.ExplanationFactsV2FactsItem
-	unkn   []contracts.ExplanationFactsV2UnknownsItem
+	facts  []contracts.ExplanationFactsV3FactsItem
+	unkn   []contracts.ExplanationFactsV3UnknownsItem
 	status contracts.EnumsV1FactStatus
 }
 
@@ -78,7 +78,7 @@ func (b *builder) unknown(kind, why string) {
 	if st == contracts.EnumsV1FactStatusKNOWN || st == "" {
 		st = contracts.EnumsV1FactStatusUNAVAILABLE
 	}
-	b.unkn = append(b.unkn, contracts.ExplanationFactsV2UnknownsItem{FactId: id("unk_", kind), Kind: kind, Status: st, WhyCode: why})
+	b.unkn = append(b.unkn, contracts.ExplanationFactsV3UnknownsItem{FactId: id("unk_", kind), Kind: kind, Status: st, WhyCode: why})
 }
 
 // add records a fact when its value is safe to show: bounded, no run of more than four digits by the one definition, and unchanged by it (already masked). A whole money string is safe
@@ -89,7 +89,7 @@ func (b *builder) add(kind, value string) {
 		b.unknown(kind, "VALUE_NOT_SAFE")
 		return
 	}
-	b.facts = append(b.facts, contracts.ExplanationFactsV2FactsItem{FactId: id("fct_", kind), Kind: kind, FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: value, SourceLabel: b.label, AsOf: contracts.CommonV1Timestamp(b.asOf)})
+	b.facts = append(b.facts, contracts.ExplanationFactsV3FactsItem{FactId: id("fct_", kind), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: value, SourceLabel: b.label, AsOf: contracts.CommonV1Timestamp(b.asOf)})
 }
 
 // labelSafe holds a source label to the rules of a value: the allowed shape and unchanged by the one digit definition (so a label cannot carry a run of more than four digits).
@@ -118,7 +118,7 @@ func (b *builder) why() string {
 
 // MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. A row that is not KNOWN gives three unknowns and no fact (A155: only
 // KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
-func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	if !cfg.Kinds.usable() {
 		return nil, nil
 	}
@@ -148,7 +148,7 @@ func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]cont
 }
 
 // Case makes the case reference, team and committed time, under the configured kinds. A missing reference, an unknown queue and an SLA event with no committed time are unknowns (A206): nothing is invented.
-func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	if !cfg.Kinds.usable() {
 		return nil, nil
 	}

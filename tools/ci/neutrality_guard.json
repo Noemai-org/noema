@@ -1,52 +1,56 @@
 {
-  "blocking": true,
-  "go_roots": [
-    "services/core"
-  ],
-  "py_roots": [
-    "services/model"
-  ],
-  "schema_roots": [
-    "contracts/schemas"
-  ],
-  "sql_roots": [
-    "services/core/migrations"
-  ],
-  "l3_layer": [
-    "services/core/adapters"
-  ],
-  "l3_may_be_imported_from": [
-    "services/core/cmd",
-    "services/core/adapters"
-  ],
-  "connector_roots": [
-    "services/core/adapters"
-  ],
-  "terms": [
-    "ledger",
-    "debit",
-    "credit",
-    "fin.",
-    "NGN",
-    "beneficiary",
-    "customer",
-    "payment",
-    "refund",
-    "reversal",
-    "settlement",
-    "dispute",
-    "loan"
-  ],
-  "other_industry_terms": [
-    "patient",
-    "diagnosis",
-    "prescription",
-    "policyholder",
-    "insurer",
-    "shipment",
-    "freight",
-    "passenger",
-    "airline",
-    "merchant"
-  ]
+ "blocking": true,
+ "go_roots": [
+  "services/core"
+ ],
+ "py_roots": [
+  "services/model"
+ ],
+ "schema_roots": [
+  "contracts/schemas"
+ ],
+ "sql_roots": [
+  "services/core/migrations"
+ ],
+ "l3_layer": [
+  "services/core/adapters"
+ ],
+ "l3_may_be_imported_from": [
+  "services/core/cmd",
+  "services/core/adapters"
+ ],
+ "connector_roots": [
+  "services/core/adapters"
+ ],
+ "terms": [
+  "ledger",
+  "debit",
+  "credit",
+  "fin.",
+  "NGN",
+  "beneficiary",
+  "customer",
+  "payment",
+  "refund",
+  "reversal",
+  "settlement",
+  "dispute",
+  "loan"
+ ],
+ "other_industry_terms": [
+  "patient",
+  "diagnosis",
+  "prescription",
+  "policyholder",
+  "insurer",
+  "shipment",
+  "freight",
+  "passenger",
+  "airline",
+  "merchant"
+ ],
+ "exempt_files": {
+  "contracts/schemas/fault-plan.v4.json": "fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)",
+  "services/core/migrations/0050_connector_qualification.sql": "merged migration, forward-only and never edited after merge; a comment word"
+ }
 }

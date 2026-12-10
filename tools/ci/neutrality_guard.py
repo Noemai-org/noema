@@ -22,6 +22,8 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
   pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
   pack_id_compared       a pack id compared with ==, != or `case` in core or model code
 
+`exempt_files` (path -> reason) removes the `term` findings of a file whose words are fixed by a source the build cannot edit: a merged migration (forward-only, AGENTS section 7) or a name issued by an external partner. Each entry needs a reason; the run prints the list. Behaviour rules still apply to those files.
+
 Connector directories (`connector_roots`, each subdirectory of them, rooted) and generated files are excluded; the contracts they come from are scanned.
 
 Usage: neutrality_guard.py [--root DIR] [--config FILE] [--baseline FILE] [--write-baseline] [--base-baseline FILE]
@@ -336,6 +338,8 @@ def scan(root: Path, config: dict) -> list:
             rel = p.relative_to(root).as_posix()
             if p.is_file() and p.suffix.lower() in CODE_SUFFIXES and not rel.startswith("packs/tests/"):
                 findings.append(Finding("pack_code", rel, 1, "an executable file in a pack"))
+    exempt = config.get("exempt_files", {})
+    findings = [f for f in findings if f.kind != "term" or f.path not in exempt]
     return sorted(findings, key=lambda f: (f.kind, f.path, f.line))
 
 
@@ -394,6 +398,8 @@ def main(argv=None) -> int:
     counts = {}
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
+    for ex, why in sorted(config.get("exempt_files", {}).items()):
+        print(f"neutrality-guard: term findings exempt in {ex}: {why}")
     print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
     old = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
     if args.write_baseline:
