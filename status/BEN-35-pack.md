@@ -31,3 +31,19 @@
 - Open questions (owner): Architect: are the mapping and rule rows approved (A208), and what should hold and record states classify as?
 - Files to read first: `packs/benchmark/README.md`.
 - Do not touch: tenant packs.
+
+# Session 2026-12-10 · BEN-35, A1109
+
+## Session summary
+- What changed (noema#1353): the widening of `manifest.v1` and of `tools/packcheck` is reverted byte for byte; `gwsyn/manifest.v1.json` is removed. The evidence mapping and reconciliation rules stay. `gwsyn` is bound as #1170 binds `acct`: a pack file, no manifest.
+- Why: A1109 (the widening conflicts with A1096).
+- Risks, and how they are contained: no file outside `packs/benchmark/` names gwsyn (tested). Without a manifest nothing pins the SHA-256 of the three files.
+- Tests: `packs/tests/test_gwsyn_evidence.py` replaces `test_gwsyn_manifest.py`; the checker and manifest tests went with the manifest. Red first, run locally: 21 tests, 3 failures.
+- Regression cases added: none. Debt: none.
+- Gap raised to the Steward as an [OPEN] text on noema#1353: `packload` reads a mapping and rules only through a manifest, and `manifest.v1` takes only `fin.manifest`.
+
+## Pre-work for the next agent
+- Exact next step: wait for the Steward's [OPEN] entry; do not edit the manifest schema (A1109).
+- Open questions (owner): the gap above (Steward).
+- Files to read first: `packs/benchmark/README.md`.
+- Do not touch: `packs/schemas/manifest.v1.json`, tenant packs.
