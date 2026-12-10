@@ -47,3 +47,20 @@
 - Open questions (owner): the gap above (Steward).
 - Files to read first: `packs/benchmark/README.md`.
 - Do not touch: `packs/schemas/manifest.v1.json`, tenant packs.
+
+# Session 2026-12-10 · BEN-35, A1141 and A1142
+
+## Session summary
+- What changed (noema#1353; any agent may push to a branch its task needs): `packs/benchmark/gwsyn/manifest.v1.json` pins the pack file, mapping and rules; rules G6 (hold `ACTIVE`) and G7 (record `channel_updated` `YES`) read SUCCESS_CONFIRMED.
+- Why: A1141 (each pack's mappings and rules in its own directory, loaded by the TRU-19 loader), A1142 (hold and record cases resolve from the read source of noema#1482 at f002a79df).
+- Risks, and how they are contained: no hold seen, `RELEASED`, record `NO` and an unavailable source stay INSUFFICIENT_EVIDENCE (A1111, tested). No new number. `manifest.v1` and `tools/packcheck` unchanged (A1109).
+- Tests: red first, run locally: 29 tests, 5 failures, 2 errors. A temporary Go test (not committed) loaded the manifest with `platform/packload` and gave the same classifications through `trust/reconcile`.
+- Regression cases added: none. Debt: none.
+- The [OPEN] text of 10 Dec on noema#1353 is withdrawn: A1141 answers it.
+
+## Pre-work for the next agent
+- Exact next step: when noema#1165 merges, load `gwsyn@1` from `<NOEMA_PACK_SET_ROOT>/gwsyn@1` (a copy or mount of `packs/benchmark/`).
+- Open questions (owner): C1: `NOEMA_PACK_MANIFEST` is one relative path for every pack of the set (the bench stack has `fintech/manifest.v1.json`; this pack's is `gwsyn/manifest.v1.json`). Architect (A208): rows G6 and G7.
+- Found: `test_no_deployment_service_manifest_or_tenant_pack_names_it` will fail once noema#1482 (`services/core/adapters/gwsyn/`) and this branch are both on main.
+- Files to read first: `packs/benchmark/README.md`.
+- Do not touch: `packs/schemas/manifest.v1.json`, tenant packs.
