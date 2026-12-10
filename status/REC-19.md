@@ -1,0 +1,20 @@
+# REC-19 · the reconstruction view serves the contract payloads (A1110, A1114, [REC], OD-P-184)
+
+State: In progress (written by a sub-agent of C2; unreviewed work until C2 verifies it and the pull request is read).
+
+# Session 2026-12-10 19:30 WAT · REC-19
+
+## Session summary
+- What changed (PR link: none yet, C2 opens it; stacked on noema#1484, record-event.v4 minor 4.4): `GET /v1/reconstructions/{correlation_id}` serves, to the audit principal only (principal kind `auditor`, role `audit`), a `payloads` member: the contract-defined payload of each event that has one in `record-event.v4.json` (20 event types), in chain order, each entry citing its event. A new contract, `reconstruction.v4.json` (v3 is digest-pinned and unchanged), carries it. The core builds each payload member by member from an allow-list (`record/reconstruct/payload_allow.go`) that restates the contract's definitions and is tested against the schema in both directions; the stored JSON is never returned. A stored member the contract does not list is not served; a listed member of the wrong shape (type, pattern, enum, bounds, items, nested document, a digit run over four that is not a typed value) is dropped, never masked; a payload whose required member is lost is left out whole; both are counted in a `RECONSTRUCTION_PAYLOAD_DROPPED` log line without a value. Every served read writes its `RECORD_ACCESSED` line first (`AccessSink`, `LogSink` over the process logger) and nothing is served when the write fails (503 `DEPENDENCY_UNAVAILABLE`). The tenant is the session's; the payload hash is checked with the chain (409 on a mismatch).
+- Why: A1110 (the view serves only contract-defined members, built by allow-list, masked by construction, audit principal only, each read logged, nothing served if the log write fails) and A1114.
+- Risks, and how they are contained: Tier 1 (record, contracts). Payloads are the only new output; they are absent for every other reader and when no event has one, so the v3 UI parsers keep parsing every body they get today. A logger whose level is above Info now makes a served read a 503 (the line is not written): the process logger's level is a deployment setting to check. The access line's keys and its count are unchanged (the G1 gate); the drop line has another message. No migration, no threshold, no dependency.
+- Tests added (REQ-AUD-003, REQ-AUD-004, REQ-SEC-003, REQ-SEC-004, REQ-VER-007; INV-12, INV-14; AGENT-13, AGENT-15): `record/reconstruct/payload_allow_test.go`, `payload_build_test.go`, `payload_handler_test.go`, `cmd/core/wire_reconstruction_payloads_test.go`, `tools/contracts/test_rec19_reconstruction_v4.py`, fixtures `contracts/fixtures/{valid,invalid}/reconstruction.v4`, `record/reconstruct/testdata/payloads_served.json`.
+- Regression cases added: the same, committed red first.
+- Debt entries: none.
+- Conflicts raised: none. Decisions for C2 are in the report (required member lost: omit the whole payload; the allow-list is a restatement kept equal by a test; the three follow-ups outside the allowlist).
+
+## Pre-work for the next agent
+- Exact next step: the UI parsers of `reconstruction.v3` (`ui/src/contract_types`, `tools/codegen/ts.json`) and `benchmark/runner/reconstruction.py` read `reconstruction.v4` when the audit view and the benchmark show payloads (other owners). When the chain writer writes record-event 4.x (REC-16, noema#1476), the v4-only event types appear in a served chain; the allow-list already serves them (tested in memory).
+- Open questions (owner): OD-P-184 (the members, the id prefixes; the Steward and the Architect); whether a payload that loses a required member should be served short under a relaxed definition instead of omitted (Architect); the level of the process logger (EL).
+- Files to read first: `services/core/record/reconstruct/payload.go`, `payload_allow.go`, `sink.go`, `contracts/schemas/reconstruction.v4.json`, `contracts/README.md` (the reconstruction.v4 section).
+- Do not touch: `reconstruction.v3.json` (digest-pinned); the definitions of record-event.v4 4.0 to 4.4.
