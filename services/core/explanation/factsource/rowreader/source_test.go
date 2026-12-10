@@ -395,7 +395,8 @@ func TestAnUnusableLocaleSetIsRefused(t *testing.T) {
 	for name, set := range map[string][]string{"none": nil, "empty": {}, "blank": {""}, "not a tag": {"english"}, "underscore": {"en_GB"}, "newline": {"en\n"}, "twice": {"en", "en"}} {
 		c := cfg()
 		c.Locales = set
-		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		w := newWorld(t, goodRows())
+		if _, err := rowreader.NewSource(c, w.r, w.p, w.l, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
