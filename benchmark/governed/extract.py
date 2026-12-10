@@ -181,7 +181,6 @@ def _parts(events: list[Json]) -> tuple[Json, list[str], dict[str, list[str]]]:
         count: dict[str, int] = {}
         found: dict[str, list[str]] = {}
         for e in (e for e in events if e["event_type"] == "EFFECT_SLOT_APPLIED"):
-            _require(e, {"slot_key"})
             slot = _text(listed(e), "slot_key")
             if slot not in known:
                 raise ExtractError(f"{e['event_id']}: applied to a slot no event reserved or dispatched")
@@ -193,7 +192,6 @@ def _parts(events: list[Json]) -> tuple[Json, list[str], dict[str, list[str]]]:
         out: list[list[str]] = []
         found: dict[str, list[str]] = {}
         for e in (e for e in events if e["event_type"] == "VERDICT"):
-            _require(e, {"achieved", "evidence_sources"})
             p = listed(e)
             if type(p.get("achieved")) is not bool or not isinstance(p.get("evidence_sources"), list) or not all(isinstance(n, str) for n in p["evidence_sources"]):
                 raise ExtractError(f"{e['event_id']}: a verdict without achieved or a list of evidence names")

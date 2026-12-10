@@ -233,6 +233,14 @@ class NotEvaluated(Confirmed):
             e["at"] = e["at"][:-1] + ".100Z"
         self.assertEqual(dict.fromkeys(GATES, 0), trips(events))
 
+    def test_the_fraction_of_a_second_orders_a_read_and_its_record(self) -> None:
+        events = clean()
+        for e in (events[1], events[4]):
+            e["payload"]["finding_recorded_at"] = "2026-12-01T09:30:00.900Z"  # after the read, within its second
+        events[1]["payload"]["absence"]["absent_authoritative_read_at"] = "2026-12-01T09:30:00.100Z"
+        events[4]["payload"]["absent_authoritative_read_at"] = "2026-12-01T09:30:00.100Z"
+        self.assertEqual(dict.fromkeys(GATES, 0), trips(events))
+
     def test_the_gate_list_is_the_five_names(self) -> None:
         self.assertEqual(GATES, EXTRACT_GATES)
 
