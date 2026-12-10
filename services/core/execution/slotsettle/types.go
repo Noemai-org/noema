@@ -72,11 +72,11 @@ const (
 	ReasonContradictoryEvidence Reason = "CONTRADICTORY_EVIDENCE"
 	// ReasonSlotNotDispatched: the slot is RESERVED: it was never sent, so no outcome can settle it.
 	ReasonSlotNotDispatched Reason = "SLOT_NOT_DISPATCHED"
-	// ReasonSlotSettled: the slot has already left DISPATCHED (APPLIED, RELEASED, or UNKNOWN on an unknown verdict) or its event is already on the Record.
+	// ReasonSlotSettled: the slot has already left DISPATCHED (APPLIED or RELEASED) or its event is already on the Record.
 	ReasonSlotSettled Reason = "SLOT_SETTLED"
-	// ReasonNeedsOutcomeSettle: the slot is UNKNOWN and Outcome's finding reads the effect FOUND. An UNKNOWN slot is never moved by its holder (A985): only the Outcome login's own settle function moves it (migration 0059),
-	// and Execution has no way to call it.
-	ReasonNeedsOutcomeSettle Reason = "NEEDS_OUTCOME_SETTLE"
+	// ReasonSlotUnknown: the slot is UNKNOWN. Execution never moves a slot out of UNKNOWN, whatever Outcome has said since (A985, A1146); only the A985 finding does, through the table trigger. The settler
+	// neither reads its evidence nor writes anything for it, and it is no error.
+	ReasonSlotUnknown Reason = "SLOT_UNKNOWN"
 	// ReasonMovedByAnother: the slot was not DISPATCHED when the move was about to be made (another settler won); nothing is written.
 	ReasonMovedByAnother Reason = "MOVED_BY_ANOTHER"
 )

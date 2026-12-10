@@ -178,3 +178,20 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 - Open questions (Architect): is a FOUND finding without an ACHIEVED verdict enough for APPLIED? Should the two events carry minor 4.4 rather than 4.0 in `schema_version`?
 - Files to read first: `services/core/execution/slotsettle/README.md`, `migrations/0049_effect_slot.sql`, `migrations/0059_effect_slot_findings_move_unknown.sql`.
 - Do not touch: the migrations; `platform/db/effect_slot*_test.go`.
+
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4 amended, A1135 as settled by A1146: Execution moves nothing out of UNKNOWN)
+
+## Session summary
+- What changed (PR link: noema#1486; branch `feat/EXE-14-slot-settle`): `execution/slotsettle` no longer carries a skip reason that tells Outcome to settle an UNKNOWN slot (the skip reason that named an Outcome settle is removed from the code, the README, `status` and the tests). `decide` now leaves an UNKNOWN slot alone before it reads a verdict or a finding: no move, no write, no error; the skip is the new closed word `SLOT_UNKNOWN`. A DISPATCHED slot still goes to APPLIED only when Outcome's verdict is ACHIEVED and the slot's own finding is FOUND (event `EFFECT_SLOT_APPLIED`, same transaction), and to UNKNOWN on an UNKNOWN verdict (`EFFECT_SLOT_UNKNOWN`).
+- Why: A1135 as settled by A1146: A1135 sits under A985. An UNKNOWN slot is moved only by the A985 finding, through the table trigger of migration 0059 (unchanged).
+- Reading applied (A1146 against A1113): DISPATCHED to UNKNOWN on an UNKNOWN verdict is a move into UNKNOWN, which A1113 keeps; A1146 forbids moves out of UNKNOWN. Kept. If the Architect reads it otherwise, that part stops and a CONFLICT block follows.
+- Not changed: the `schema_version` of the two events (A1136 is a later change); release is not built; no migration, no contract change, no dependency.
+- Risks, and how they are contained: P0 path (execution). The package calls one slot function, `effect_slot_advance`, from `move` alone, after a read of the slot that goes on only for DISPATCHED; a boundary test holds this over the source.
+- Tests added (REQ-EXE-009, REQ-VER-006, INV-37, INV-38; A985, A1146): `TestAnUnknownSlotIsNeverMovedWrittenOrFlaggedByExecution` (four scenarios: slot row and chain unchanged), `TestAppliedOnlyOnADispatchedSlotWithAFoundFindingUnderAnAchievedVerdict`, `TestTheOnlySlotFunctionCalledIsTheHoldersAdvanceFromDispatched`, `TestTheSkipReasonThatNamedAnOutcomeSettleIsGone`.
+- Regression cases added: the same, committed red first (78e2912ab). The two guards that pass today (`TestAppliedOnly...`, `TestTheOnlySlotFunction...`) hold the rules the red tests do not exercise.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: compose `Settle` after Outcome's verdict (orchestrator); A1136 changes the events' `schema_version` later; the release path is not built.
+- Do not touch: the migrations; `platform/db/effect_slot*_test.go`.

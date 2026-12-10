@@ -51,7 +51,8 @@ type decision struct {
 //   - A FOUND finding of the slot, under an ACHIEVED verdict of the receipt of the slot's holding grant, takes a DISPATCHED slot to APPLIED and writes EFFECT_SLOT_APPLIED naming the finding.
 //   - A verdict UNKNOWN of that receipt takes a DISPATCHED slot to UNKNOWN and writes EFFECT_SLOT_UNKNOWN.
 //   - Anything else moves nothing and says why: no verdict (silence, a receipt, a status code, a NOT_YET_KNOWN answer), a verdict that settles nothing, an absence (a release needs a new decision and
-//     a new grant, and is not built here), contradictory findings, a slot that is not DISPATCHED. An UNKNOWN slot is never moved by Execution (A985).
+//     a new grant, and is not built here), contradictory findings, a slot that is not DISPATCHED. An UNKNOWN slot is never moved by Execution, and is left alone without a read or a write (A985, A1146):
+//     it is moved only by the A985 finding, through the table trigger of migration 0059.
 //
 // Each move and its event are one transaction, the event appended first (PERD 32.4), through the tenant's execution login; a failure of either keeps neither. A replay finds the slot already moved, or the
 // event already on the Record, and writes nothing. The context needs a deadline.
@@ -173,25 +174,13 @@ func (s *Settler) decide(ctx context.Context, sl slotRow, f facts) (decision, er
 		return decision{skip: ReasonSlotNotDispatched}, nil
 	case stateApplied, stateReleased:
 		return decision{skip: ReasonSlotSettled}, nil
+	case stateUnknown:
+		// Execution never moves a slot out of UNKNOWN, whatever Outcome says (A1146 under A985): only the A985 finding does, through the table trigger of migration 0059. It is not read, not written, not an error.
+		return decision{skip: ReasonSlotUnknown}, nil
 	}
 	v, hasVerdict := f.verdicts[sl.grant]
 	if !hasVerdict {
 		return decision{skip: ReasonNoVerdict}, nil
-	}
-	if sl.state == stateUnknown {
-		switch v.verdict {
-		case contracts.EnumsV3VerdictUNKNOWN:
-			return decision{skip: ReasonSlotSettled}, nil
-		case contracts.EnumsV3VerdictACHIEVED:
-			ev, err := s.evidenceOf(ctx, sl, f)
-			if err != nil {
-				return decision{}, err
-			}
-			if ev.confirmed != nil && !ev.absent {
-				return decision{skip: ReasonNeedsOutcomeSettle}, nil
-			}
-		}
-		return decision{skip: ReasonVerdictNotSettling}, nil
 	}
 	// the slot is DISPATCHED: an event of a move of this slot already on the Record is a replay, whatever the slot says now (the event and the move are one transaction, so this is a slot a later
 	// writer put back, and no second event is written for it)
