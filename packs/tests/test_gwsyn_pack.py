@@ -106,7 +106,7 @@ class Archetypes(unittest.TestCase):
 class Neutral(unittest.TestCase):
     def test_no_industry_country_or_enterprise_word(self) -> None:  # INV-14, A964
         files = sorted(HOME.rglob("*.json"))
-        self.assertEqual(len(files), 6, files)  # the pack, its three input schemas, and its evidence mapping and reconciliation rules (A1096)
+        self.assertEqual(len(files), 7, files)  # the pack, its three input schemas, and its manifest, evidence mapping and reconciliation rules (A1096, A1141)
         for path in files:
             found = FORBIDDEN & set(words(json.loads(path.read_text(encoding="utf-8"))))
             self.assertEqual(found, set(), path.name)
