@@ -45,7 +45,7 @@ func TestReserveWritesExposureReservedWithTheFunctionsUsedAndLimit(t *testing.T)
 		t.Fatalf("%d EXPOSURE_RESERVED events, want 2", len(evs))
 	}
 	e := evs[1]
-	if e.ID != res.EventID || e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.0" || e.Signed != "4.0" || e.ObjectRef != "dec_aa02" || e.Correlation != corr {
+	if e.ID != res.EventID || e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.4" || e.Signed != "4.4" || e.ObjectRef != "dec_aa02" || e.Correlation != corr {
 		t.Fatalf("the event is %+v; want core-trust, actor core-trust, schema 4.0 in the column and the signed body, object dec_aa02, correlation %s", e, corr)
 	}
 	var p contracts.RecordEventV4ExposureReservedPayload
@@ -217,7 +217,7 @@ func TestAReleaseOnWatchClosedWritesExposureReleasedAndFreesTheRoom(t *testing.T
 		t.Fatalf("%d EXPOSURE_RELEASED events, want 1", len(evs))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-trust" || e.Column != "4.0" || e.Signed != "4.0" || e.ObjectRef != "dec_aa01" {
+	if e.WrittenBy != "core-trust" || e.Column != "4.4" || e.Signed != "4.4" || e.ObjectRef != "dec_aa01" {
 		t.Fatalf("the event is %+v", e)
 	}
 	var p contracts.RecordEventV4ExposureReleasedPayload
@@ -298,7 +298,7 @@ func TestALateSuccessWritesExposureRecordedForTheExcessAndKeepsTheRoomTaken(t *t
 		t.Fatalf("late success: %+v, %v; want the room still taken and the excess counted (used 450 of 1000, excess 50)", res, err)
 	}
 	evs := w.events(t, tenantA, evRecorded)
-	if len(evs) != 1 || evs[0].WrittenBy != "core-trust" || evs[0].Column != "4.0" || evs[0].ObjectRef != "dec_aa01" {
+	if len(evs) != 1 || evs[0].WrittenBy != "core-trust" || evs[0].Column != "4.4" || evs[0].ObjectRef != "dec_aa01" {
 		t.Fatalf("events %+v", evs)
 	}
 	var p contracts.RecordEventV4ExposureRecordedPayload

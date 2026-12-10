@@ -344,9 +344,13 @@ func (m *Meter) ReleaseExpiredGrantIn(ctx context.Context, tx pgx.Tx, r ExpireGr
 	return out, err
 }
 
-// append writes the event as core-trust: no authenticated person caused it, so the actor is the emitter. The schema version is empty: the writer gives a type only record-event.v4 has "4.0".
+// append writes the event as core-trust: no authenticated person caused it, so the actor is the emitter. The schema version is the one the contract table gives the type (A1136), never a literal here.
 func (m *Meter) append(ctx context.Context, tx pgx.Tx, tenantID, correlationID, eventType, decisionID string, payload any) (string, error) {
-	stored, err := m.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: emitter, EventType: eventType, ObjectRef: decisionID, Payload: payload})
+	minor, ok := contracts.EventMinor(eventType)
+	if !ok {
+		return "", fmt.Errorf("%w: the contract table has no version for %s", ErrRecord, eventType)
+	}
+	stored, err := m.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: emitter, Actor: emitter, EventType: eventType, SchemaVersion: minor, ObjectRef: decisionID, Payload: payload})
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrRecord, err)
 	}

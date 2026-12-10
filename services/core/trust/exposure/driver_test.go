@@ -96,7 +96,7 @@ func TestAWatchClosedWithNoLateSuccessReleasesTheRoomAndWritesExposureReleased(t
 		t.Fatalf("%d EXPOSURE_RELEASED events, want 1", len(evs))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.0" || e.Signed != "4.0" || e.ObjectRef != "dec_aa01" || e.Correlation != corr {
+	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.4" || e.Signed != "4.4" || e.ObjectRef != "dec_aa01" || e.Correlation != corr {
 		t.Fatalf("the event is %+v", e)
 	}
 	var p contracts.RecordEventV4ExposureReleasedPayload
@@ -175,7 +175,7 @@ func TestALateSuccessWritesExposureRecordedForTheExcessAndKeepsTheRoom(t *testin
 		t.Fatalf("%d EXPOSURE_RELEASED events after a late success, want none", len(evs))
 	}
 	evs := w.events(t, tenantA, evRecorded)
-	if len(evs) != 1 || evs[0].WrittenBy != "core-trust" || evs[0].Column != "4.0" || evs[0].ObjectRef != "dec_aa01" || evs[0].Correlation != corr {
+	if len(evs) != 1 || evs[0].WrittenBy != "core-trust" || evs[0].Column != "4.4" || evs[0].ObjectRef != "dec_aa01" || evs[0].Correlation != corr {
 		t.Fatalf("events %+v", evs)
 	}
 	var p contracts.RecordEventV4ExposureRecordedPayload
