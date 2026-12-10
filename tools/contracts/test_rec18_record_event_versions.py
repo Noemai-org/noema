@@ -129,6 +129,52 @@ class TheTableIsOneContractFile(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+class TheDriftGuardHoldsTheTableToRecordEventV4(unittest.TestCase):
+    """validate.py runs drift.check_record_event_versions on the real table; each test mutates a copy in memory and requires the guard to report it."""
+
+    def mutated(self, change):
+        import copy
+        import drift
+
+        doc = copy.deepcopy(table())
+        change(doc["versions"])
+        return drift.check_record_event_versions(SCHEMAS, doc)
+
+    def test_the_real_table_passes(self):
+        import drift
+
+        self.assertEqual(drift.check_record_event_versions(SCHEMAS, table()), [])
+        self.assertIn(drift.check_record_event_versions, [fn for _, fn in drift.TABLE_CHECKS])
+
+    def test_a_missing_type_is_reported(self):
+        self.assertTrue(any("GRANT_ISSUED" in p for p in self.mutated(lambda v: v.pop("GRANT_ISSUED"))))
+
+    def test_a_type_record_event_v4_does_not_have_is_reported(self):
+        self.assertTrue(any("NOT_AN_EVENT" in p for p in self.mutated(lambda v: v.update(NOT_AN_EVENT={"schema_version": "3.0"}))))
+
+    def test_a_payload_definition_that_does_not_exist_is_reported(self):
+        self.assertTrue(any("NoSuchPayload" in p for p in self.mutated(lambda v: v["EXPOSURE_RESERVED"].update(payload="NoSuchPayload"))))
+        self.assertTrue(any("NoSuchServedPayload" in p for p in self.mutated(lambda v: v["RECEIPT"].update(served="NoSuchServedPayload"))))
+
+    def test_a_type_with_no_definition_must_carry_the_default_version(self):
+        self.assertTrue(any("APPROVAL_GRANTED" in p for p in self.mutated(lambda v: v["APPROVAL_GRANTED"].update(schema_version="4.4"))))  # v4-only: 4.0
+        self.assertTrue(any("GRANT_ISSUED" in p for p in self.mutated(lambda v: v["GRANT_ISSUED"].update(schema_version="4.0"))))  # a v3 type: 3.0
+        self.assertTrue(any("APPROVAL_GRANTED" in p for p in self.mutated(lambda v: v["APPROVAL_GRANTED"].update(schema_version="3.0"))))  # a v4-only type is not in record-event.v3
+
+    def test_a_type_with_a_definition_must_carry_a_minor_of_four_point_one_or_later(self):
+        self.assertTrue(any("EXPOSURE_RESERVED" in p for p in self.mutated(lambda v: v["EXPOSURE_RESERVED"].update(schema_version="4.0"))))
+        self.assertTrue(any("EXPOSURE_RESERVED" in p for p in self.mutated(lambda v: v["EXPOSURE_RESERVED"].update(schema_version="3.0"))))
+
+    def test_the_definition_must_be_the_one_the_minor_added(self):  # the minor of 4.4 is not the minor of a 4.1 definition
+        self.assertTrue(any("EFFECT_SLOT_RESERVED" in p for p in self.mutated(lambda v: v["EFFECT_SLOT_RESERVED"].update(schema_version="4.4"))))
+
+    def test_an_earlier_form_may_not_repeat_the_version(self):
+        self.assertTrue(any("VERIFICATION_READ" in p for p in self.mutated(lambda v: v["VERIFICATION_READ"].update(also_written_as=["4.2"]))))
+
+    def test_a_change_of_the_defining_minor_of_a_payload_is_reported(self):  # the drift guard pins the minor of every payload definition
+        self.assertTrue(any("RevalidationFailedPayload" in p for p in self.mutated(lambda v: v["REVALIDATION_FAILED"].update(schema_version="4.3"))))
+
+
 class TheSchemaRefusesAWrongTable(unittest.TestCase):
     def test_the_schema_is_closed_and_its_version_is_one_point_zero(self):
         schema = SCHEMAS[SCHEMA_NAME + ".json"]
