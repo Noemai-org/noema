@@ -101,6 +101,11 @@
   "PostRemedyWatchClosedPayload__no_result.json": "required",
   "PostRemedyWatchClosedPayload__result_unknown.json": "enum",
   "PostRemedyWatchClosedPayload__unknown_member.json": "additionalProperties",
+  "PostRemedyWatchClosedPayload__evidence_hash_off_shape.json": "pattern",
+  "PostRemedyWatchClosedPayload__late_success_with_neither.json": "required",
+  "PostRemedyWatchClosedPayload__late_success_without_evidence_hash.json": "required",
+  "PostRemedyWatchClosedPayload__late_success_without_incident.json": "required",
+  "PostRemedyWatchClosedPayload__no_late_success_with_evidence_hash.json": "not",
   "PostRemedyWatchOpenedPayload__closes_at_without_zone.json": "pattern",
   "PostRemedyWatchOpenedPayload__no_closes_at.json": "required",
   "PostRemedyWatchOpenedPayload__no_grant_id.json": "required",
@@ -138,5 +143,11 @@
   "WatchCreatedServedPayload__next_check_at_without_zone.json": "pattern",
   "WatchCreatedServedPayload__no_deadline_at.json": "required",
   "WatchCreatedServedPayload__verdict_id_off_shape.json": "pattern",
-  "WatchCreatedServedPayload__watch_id_off_shape.json": "pattern"
+  "WatchCreatedServedPayload__watch_id_off_shape.json": "pattern",
+  "RevalidationFailedPayload__detail_member.json": "additionalProperties",
+  "RevalidationFailedPayload__no_reason.json": "required",
+  "RevalidationFailedPayload__policy_version_off_shape.json": "pattern",
+  "RevalidationFailedPayload__reason_free_text.json": "enum",
+  "RevalidationFailedPayload__reason_lower_case.json": "enum",
+  "RevalidationFailedPayload__reason_not_an_error_code.json": "enum"
 }

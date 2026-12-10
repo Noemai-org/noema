@@ -10,6 +10,7 @@ from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
 from .enums_v3 import EnumsV3Verdict
+from .errors_v4 import ErrorsV4ErrorCode
 
 class RecordEventV4ConnectorQualifiedPayloadTier(StrEnum):
     """RecordEventV4ConnectorQualifiedPayloadTier Source: record-event.v4.json#$defs/ConnectorQualifiedPayload/properties/tier"""
@@ -92,10 +93,11 @@ class RecordEventV4Emitter(StrEnum):
 
 
 class RecordEventV4ExposureReleasedPayloadReason(StrEnum):
-    """The closed set of exposure_release reasons (migration 0063). Source: record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason"""
+    """The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration). Source: record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason"""
 
     WATCH_CLOSED = 'WATCH_CLOSED'
     REMEDY_UNDONE = 'REMEDY_UNDONE'
+    GRANT_EXPIRED = 'GRANT_EXPIRED'
 
 
 # RecordEventV4ExposureUnit: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/ExposureUnit
@@ -271,6 +273,15 @@ class RecordEventV4RecordEventType(StrEnum):
     CONNECTOR_QUALIFIED = 'CONNECTOR_QUALIFIED'
     EXPOSURE_RECORDED = 'EXPOSURE_RECORDED'
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
+
+
+class RecordEventV4RevalidationFailedPayload(ContractModel):
+    """The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-... Source: record-event.v4.json#$defs/RevalidationFailedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    reason: ErrorsV4ErrorCode
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['policy_version'])
 
 
 class RecordEventV4SecurityKind(StrEnum):
@@ -450,7 +461,8 @@ class RecordEventV4PostRemedyWatchClosedPayload(ContractModel):
     closed_at: CommonV1Timestamp
     result: RecordEventV4PostRemedyWatchClosedPayloadResult
     incident_id: RecordEventV4IncidentId | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['incident_id'])
+    evidence_hash: CommonV1Hash | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['evidence_hash', 'incident_id'])
 
 
 class RecordEventV4RecordEvent(ContractModel):
@@ -543,6 +555,7 @@ RecordEventV4PostRemedyWatchOpenedPayload.model_rebuild()
 RecordEventV4ReceiptServedPayload.model_rebuild()
 RecordEventV4RecordEvent.model_rebuild()
 RecordEventV4RecoveryRequestedServedPayload.model_rebuild()
+RecordEventV4RevalidationFailedPayload.model_rebuild()
 RecordEventV4VerdictServedDocument.model_rebuild()
 RecordEventV4VerdictServedPayload.model_rebuild()
 RecordEventV4VerificationReadTargetServedPayload.model_rebuild()

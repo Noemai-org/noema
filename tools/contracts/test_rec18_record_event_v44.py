@@ -44,10 +44,12 @@ NEW = {
     "ExposureReleasedPayload": EXPOSURE | METER | {"reason"},
     "ExposureRecordedPayload": EXPOSURE | METER | {"incident_id"},
     "PostRemedyWatchOpenedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "grant_id", "opens_at", "closes_at"},
-    "PostRemedyWatchClosedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result", "incident_id"},
+    "PostRemedyWatchClosedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result", "incident_id", "evidence_hash"},
     "IncidentOpenedPayload": {"incident_id", "decision_id", "slot_key", "unit", "magnitude", "opened_at", "kind"},
+    "RevalidationFailedPayload": {"reason", "policy_version"},  # A1139: the reason of a failed revalidation is a contract-defined member
 }
-OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id"}}
+# A1133: incident_id and evidence_hash of POST_REMEDY_WATCH_CLOSED are required exactly when the result is LATE_SUCCESS and refused otherwise, so neither is unconditionally required.
+OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id", "evidence_hash"}, "RevalidationFailedPayload": {"policy_version"}}
 # Part B: the served subsets, open objects (the members the reconstruction view serves, A1110), every member required.
 SERVED = {
     "DispatchAttemptedServedPayload": {"idempotency_key", "attempt", "params_hash", "capability", "target_ref"},
@@ -95,7 +97,7 @@ class TheEarlierContentIsUnchanged(unittest.TestCase):
 
     def test_the_description_names_the_minor_the_rulings_and_the_label(self):  # A1114: [REC] until a decision record adopts it (PERD P.2)
         text = V4["description"]
-        for needle in ("4.4", "A1114", "A1110", "OD-P-184", "[REC]", "4.0, 4.1, 4.2 and 4.3"):
+        for needle in ("4.4", "A1114", "A1110", "OD-P-184", "[REC]", "4.0, 4.1, 4.2 and 4.3", "A1133", "A1130", "A1134", "A1139"):
             self.assertIn(needle, text)
 
     def test_the_event_type_list_is_not_touched(self):  # no event type is added by a payload minor
@@ -141,8 +143,45 @@ class ThePartANewEventsAreClosedObjects(unittest.TestCase):
     def test_the_unit_is_a_currency_code_or_a_pack_unit_as_money_v2_and_the_exposure_tables_have_it(self):  # 0063 exposure_entry_unit_check; INV-14: the pack declares the unit
         self.assertEqual(defs()["ExposureUnit"]["oneOf"], [{"$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"}, {"$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/PackUnit"}])
 
-    def test_the_release_reasons_are_the_two_of_exposure_release(self):  # 0063 exposure_release: WATCH_CLOSED and REMEDY_UNDONE, the closed set of exposure_release.reason
-        self.assertEqual(defs()["ExposureReleasedPayload"]["properties"]["reason"]["enum"], ["WATCH_CLOSED", "REMEDY_UNDONE"])
+    def test_the_release_reasons_are_the_three_of_exposure_release(self):  # 0063 exposure_release: WATCH_CLOSED and REMEDY_UNDONE; A1130 adds the third release trigger, the expiry of a grant that was never spent
+        d = defs()["ExposureReleasedPayload"]
+        self.assertEqual(d["properties"]["reason"]["enum"], ["WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"])
+        for needle in ("A1130", "GRANT_EXPIRED", "never spent"):
+            self.assertIn(needle, d["description"])
+        for version in ("v4", "v5"):
+            doc = json.loads(fixtures("valid", "ExposureReleasedPayload")[0].read_text())
+            self.assertEqual(errs(version, "ExposureReleasedPayload", dict(doc, reason="GRANT_EXPIRED")), [])
+            self.assertNotEqual(errs(version, "ExposureReleasedPayload", dict(doc, reason="EXPIRED")), [])
+
+    def test_the_recorded_magnitude_is_the_excess_and_the_incident_magnitude_is_the_whole_realised_one(self):  # A1134: a real effect is never refused from the Record
+        recorded = defs()["ExposureRecordedPayload"]
+        text = recorded["description"] + recorded["properties"]["magnitude"]["description"]
+        for needle in ("A1134", "excess", "the difference", "already released", "the whole realised"):
+            self.assertIn(needle, text)
+        self.assertNotIn("the reserved magnitude of the decision", text)
+        incident = defs()["IncidentOpenedPayload"]
+        text = incident["description"] + incident["properties"]["magnitude"]["description"]
+        for needle in ("A1134", "full realised magnitude"):
+            self.assertIn(needle, text)
+        for name in ("ExposureRecordedPayload", "IncidentOpenedPayload"):  # no shape change: 1 to 2^53-1, an integer in the unit
+            p = defs()[name]["properties"]["magnitude"]
+            self.assertEqual({k: p[k] for k in ("type", "minimum", "maximum")}, {"type": "integer", "minimum": 1, "maximum": BIG})
+
+    def test_a_revalidation_failure_carries_its_reason_as_an_errors_v4_code(self):  # A1139: BO reads the tier refusal from REVALIDATION_FAILED; the reconstruction view serves a contract-defined member
+        d = defs()["RevalidationFailedPayload"]
+        self.assertEqual(d["properties"]["reason"], {"$ref": "https://contracts.noema.invalid/errors.v4.json#/$defs/ErrorCode"})
+        self.assertEqual(d["properties"]["policy_version"]["pattern"], SCHEMAS["decision-grant.v2.json"]["properties"]["policy_version"]["pattern"])
+        for needle in ("A1139", "REVALIDATION_FAILED", "errors.v4", "CONNECTOR_TIER_INSUFFICIENT"):
+            self.assertIn(needle, d["description"])
+        codes = SCHEMAS["errors.v4.json"]["$defs"]["ErrorCode"]["enum"]
+        self.assertIn("CONNECTOR_TIER_INSUFFICIENT", codes)
+        for version in ("v4", "v5"):
+            for code in codes:
+                with self.subTest(version=version, code=code):
+                    self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": code}), [])
+            for refused in ("QUALIFICATION_MISSING", "CONNECTOR_TIER_C", "STATE_CHANGED", "connector_tier:CONNECTOR_TIER_C", ""):  # what the writer says today, and the void reason: none is an errors.v4 code
+                with self.subTest(version=version, refused=refused):
+                    self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": refused}), [])
 
     def test_the_watch_and_incident_ids_follow_the_id_shape_and_the_closing_result_is_two_values(self):  # PERD 32.3: <prefix>_<ULID>; the two prefixes are [REC] (OD-P-184)
         self.assertEqual(defs()["PostRemedyWatchId"]["pattern"], "^prw_[0-9A-Za-z]{2,32}$")
@@ -153,13 +192,22 @@ class ThePartANewEventsAreClosedObjects(unittest.TestCase):
         self.assertEqual(defs()["IncidentOpenedPayload"]["properties"]["kind"]["enum"], ["LATE_SUCCESS"])
         self.assertEqual(defs()["PostRemedyWatchOpenedPayload"]["properties"]["post_remedy_watch_id"], {"$ref": "#/$defs/PostRemedyWatchId"})
 
-    def test_an_incident_id_is_named_only_by_a_late_success(self):  # POST_REMEDY_WATCH_CLOSED: incident_id optional, and refused when the result is NO_LATE_SUCCESS
+    def test_a_late_success_names_its_incident_and_its_evidence_and_a_close_without_one_names_neither(self):  # A1133 (A1129 consequence): LATE_SUCCESS needs incident_id AND evidence_hash; NO_LATE_SUCCESS refuses both
         ok = {"post_remedy_watch_id": "prw_a1", "decision_id": "dec_a1", "slot_key": "k:1", "closed_at": "2026-12-11T10:00:00Z", "result": "NO_LATE_SUCCESS"}
+        late = dict(ok, result="LATE_SUCCESS", incident_id="inc_a1", evidence_hash="sha256:" + "0" * 64)
+        d = defs()["PostRemedyWatchClosedPayload"]
+        self.assertEqual(d["properties"]["evidence_hash"], {"description": d["properties"]["evidence_hash"]["description"], "$ref": COMMON1 + "Hash"})
+        for needle in ("A1133", "A1129", "evidence_hash", "incident_id"):
+            self.assertIn(needle, d["description"])
         for version in ("v4", "v5"):
             with self.subTest(version):
                 self.assertEqual(errs(version, "PostRemedyWatchClosedPayload", ok), [])
-                self.assertEqual(errs(version, "PostRemedyWatchClosedPayload", dict(ok, result="LATE_SUCCESS", incident_id="inc_a1")), [])
-                self.assertNotEqual(errs(version, "PostRemedyWatchClosedPayload", dict(ok, incident_id="inc_a1")), [])
+                self.assertEqual(errs(version, "PostRemedyWatchClosedPayload", late), [])
+                for member in ("incident_id", "evidence_hash"):  # one without the other is refused, both ways
+                    self.assertNotEqual(errs(version, "PostRemedyWatchClosedPayload", {k: v for k, v in late.items() if k != member}), [])
+                    self.assertNotEqual(errs(version, "PostRemedyWatchClosedPayload", dict(ok, **{member: late[member]})), [])
+                self.assertNotEqual(errs(version, "PostRemedyWatchClosedPayload", {k: v for k, v in late.items() if k not in ("incident_id", "evidence_hash")}), [])
+                self.assertNotEqual(errs(version, "PostRemedyWatchClosedPayload", dict(ok, incident_id="inc_a1", evidence_hash="sha256:" + "0" * 64)), [])
 
     def test_a_member_may_not_be_left_out(self):
         for name, members in NEW.items():
@@ -316,7 +364,8 @@ class TheMigrationNote(unittest.TestCase):
         text = (ROOT / "contracts" / "README.md").read_text()
         self.assertIn("## record-event.v4, minor 4.4", text)
         section = text.split("## record-event.v4, minor 4.4", 1)[1].split("\n## ", 1)[0]
-        for needle in ("Migration note", "Additive", "every valid 4.3 event is a valid 4.4 event", "[REC]", "OD-P-184", "A1114", "A1110", "2026-12-10", "test_rec18_record_event_v44.py"):
+        for needle in ("Migration note", "Additive", "every valid 4.3 event is a valid 4.4 event", "[REC]", "OD-P-184", "A1114", "A1110", "2026-12-10", "test_rec18_record_event_v44.py",
+                       "A1133", "A1130", "A1134", "A1139", "GRANT_EXPIRED", "evidence_hash", "RevalidationFailedPayload"):
             self.assertIn(needle, section)
 
 
