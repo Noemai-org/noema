@@ -26,13 +26,13 @@ import (
 
 type noCandidate struct{}
 
-func (noCandidate) Resolved(context.Context, string, contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
+func (noCandidate) Resolved(context.Context, factsource.Scope, contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
 	return factsource.CandidateItem{}, false, nil
 }
 
 type enNG struct{}
 
-func (enNG) Locale(context.Context, explanation.Subject, string) (contracts.ExplanationFactsV2Locale, error) {
+func (enNG) Locale(context.Context, explanation.Subject, []string) (contracts.ExplanationFactsV2Locale, error) {
 	return contracts.ExplanationFactsV2LocaleEnNG, nil
 }
 

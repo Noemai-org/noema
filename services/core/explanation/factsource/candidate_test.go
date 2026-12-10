@@ -24,18 +24,21 @@ const (
 	txnRef  = contracts.CommonV1ResourceRef("res_transaction_synth0001")
 )
 
+// scopeA is the caller of the read: the tenant, the principal and the correlation the candidates read is scoped to (A1046; INV-11, REQ-CTX-006).
+var scopeA = factsource.Scope{TenantID: tenantA, PrincipalID: "usr_100", CorrelationID: "corr_abc123"}
+
 type readerFake struct {
-	item   factsource.CandidateItem
-	found  bool
-	err    error
-	calls  int
-	gotTen string
-	gotRef contracts.CommonV1ResourceRef
+	item     factsource.CandidateItem
+	found    bool
+	err      error
+	calls    int
+	gotScope factsource.Scope
+	gotRef   contracts.CommonV1ResourceRef
 }
 
-func (r *readerFake) Resolved(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
+func (r *readerFake) Resolved(ctx context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
 	r.calls++
-	r.gotTen, r.gotRef = tenantID, ref
+	r.gotScope, r.gotRef = scope, ref
 	if err := ctx.Err(); err != nil {
 		return factsource.CandidateItem{}, false, err
 	}
@@ -67,7 +70,7 @@ func newSource(t *testing.T, r factsource.CandidateReader) *factsource.PaymentSo
 // reference only (A665).
 func TestTheCandidateItemMakesTheThreePaymentFacts(t *testing.T) {
 	r := &readerFake{item: goodItem(), found: true}
-	facts, unknowns, err := newSource(t, r).PaymentFacts(context.Background(), tenantA, txnRef)
+	facts, unknowns, err := newSource(t, r).PaymentFacts(context.Background(), scopeA, txnRef)
 	if err != nil || len(unknowns) != 0 {
 		t.Fatalf("err %v unknowns %+v", err, unknowns)
 	}
@@ -81,14 +84,14 @@ func TestTheCandidateItemMakesTheThreePaymentFacts(t *testing.T) {
 			t.Errorf("%s = %+v, want %q", k, got[k], v)
 		}
 	}
-	if r.calls != 1 || r.gotTen != tenantA || r.gotRef != txnRef {
-		t.Errorf("reader asked %d times for %q %q", r.calls, r.gotTen, r.gotRef)
+	if r.calls != 1 || r.gotScope != scopeA || r.gotRef != txnRef {
+		t.Errorf("reader asked %d times for %v %q", r.calls, r.gotScope, r.gotRef)
 	}
 }
 
 // An item that is not there is three unknowns and no fact (A155: only KNOWN fills a slot), not an error: the explainer then blocks the slot.
 func TestNoItemIsThreeUnknownsAndNoFact(t *testing.T) {
-	facts, unknowns, err := newSource(t, &readerFake{found: false}).PaymentFacts(context.Background(), tenantA, txnRef)
+	facts, unknowns, err := newSource(t, &readerFake{found: false}).PaymentFacts(context.Background(), scopeA, txnRef)
 	if err != nil || len(facts) != 0 || len(unknowns) != 3 {
 		t.Fatalf("err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
@@ -104,7 +107,7 @@ func TestOnlyAKnownItemFillsASlot(t *testing.T) {
 	for _, st := range []contracts.EnumsV1FactStatus{contracts.EnumsV1FactStatusINFERRED, contracts.EnumsV1FactStatusSTALE, contracts.EnumsV1FactStatusAMBIGUOUS, contracts.EnumsV1FactStatusUNAVAILABLE, ""} {
 		it := goodItem()
 		it.Status = st
-		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), tenantA, txnRef)
+		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), scopeA, txnRef)
 		if err != nil || len(facts) != 0 || len(unknowns) != 3 {
 			t.Errorf("status %q: err %v facts %+v unknowns %+v", st, err, facts, unknowns)
 		}
@@ -115,12 +118,12 @@ func TestOnlyAKnownItemFillsASlot(t *testing.T) {
 func TestAnItemOfAnotherTenantOrResourceIsRefused(t *testing.T) {
 	other := goodItem()
 	other.TenantID = "tnt_synthB"
-	if facts, unknowns, err := newSource(t, &readerFake{item: other, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); !errors.Is(err, factsource.ErrTenantMismatch) || facts != nil || unknowns != nil {
+	if facts, unknowns, err := newSource(t, &readerFake{item: other, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); !errors.Is(err, factsource.ErrTenantMismatch) || facts != nil || unknowns != nil {
 		t.Errorf("tenant: err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
 	wrong := goodItem()
 	wrong.Candidate.ResourceRef = "res_transaction_synth0002"
-	if facts, unknowns, err := newSource(t, &readerFake{item: wrong, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); !errors.Is(err, factsource.ErrWrongResource) || facts != nil || unknowns != nil {
+	if facts, unknowns, err := newSource(t, &readerFake{item: wrong, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); !errors.Is(err, factsource.ErrWrongResource) || facts != nil || unknowns != nil {
 		t.Errorf("resource: err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
 }
@@ -128,7 +131,7 @@ func TestAnItemOfAnotherTenantOrResourceIsRefused(t *testing.T) {
 // A reader that fails (or a cancelled context) fails closed with a typed error that wraps the cause and names no value; the error text never carries the tenant or a reference.
 func TestAReaderErrorFailsClosedAndNamesNoValue(t *testing.T) {
 	boom := errors.New("ledger down for " + string(txnRef))
-	facts, unknowns, err := newSource(t, &readerFake{err: boom}).PaymentFacts(context.Background(), tenantA, txnRef)
+	facts, unknowns, err := newSource(t, &readerFake{err: boom}).PaymentFacts(context.Background(), scopeA, txnRef)
 	if !errors.Is(err, factsource.ErrRead) || !errors.Is(err, boom) || facts != nil || unknowns != nil {
 		t.Fatalf("err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
@@ -137,7 +140,7 @@ func TestAReaderErrorFailsClosedAndNamesNoValue(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := newSource(t, &readerFake{item: goodItem(), found: true}).PaymentFacts(ctx, tenantA, txnRef); !errors.Is(err, factsource.ErrRead) {
+	if _, _, err := newSource(t, &readerFake{item: goodItem(), found: true}).PaymentFacts(ctx, scopeA, txnRef); !errors.Is(err, factsource.ErrRead) {
 		t.Errorf("cancelled context: err %v", err)
 	}
 }
@@ -146,10 +149,12 @@ func TestAReaderErrorFailsClosedAndNamesNoValue(t *testing.T) {
 func TestABadRequestNeverReachesTheReader(t *testing.T) {
 	r := &readerFake{item: goodItem(), found: true}
 	s := newSource(t, r)
-	if _, _, err := s.PaymentFacts(context.Background(), "", txnRef); !errors.Is(err, factsource.ErrBadRequest) {
-		t.Errorf("empty tenant: %v", err)
+	for name, sc := range map[string]factsource.Scope{"tenant": {PrincipalID: scopeA.PrincipalID, CorrelationID: scopeA.CorrelationID}, "principal": {TenantID: tenantA, CorrelationID: scopeA.CorrelationID}, "correlation": {TenantID: tenantA, PrincipalID: scopeA.PrincipalID}} {
+		if _, _, err := s.PaymentFacts(context.Background(), sc, txnRef); !errors.Is(err, factsource.ErrBadRequest) {
+			t.Errorf("empty %s: %v", name, err)
+		}
 	}
-	if _, _, err := s.PaymentFacts(context.Background(), tenantA, ""); !errors.Is(err, factsource.ErrBadRequest) {
+	if _, _, err := s.PaymentFacts(context.Background(), scopeA, ""); !errors.Is(err, factsource.ErrBadRequest) {
 		t.Errorf("empty ref: %v", err)
 	}
 	if r.calls != 0 {
@@ -179,7 +184,7 @@ func TestAnUnusableFieldIsAnUnknownForThatKindOnly(t *testing.T) {
 	for name, tc := range cases {
 		it := goodItem()
 		tc.edit(&it.Candidate)
-		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), tenantA, txnRef)
+		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), scopeA, txnRef)
 		if err != nil || len(facts) != 2 || len(unknowns) != 1 || unknowns[0].Kind != tc.kind || unknowns[0].WhyCode != "FIELD_UNUSABLE" {
 			t.Errorf("%s: err %v facts %d unknowns %+v", name, err, len(facts), unknowns)
 		}
@@ -190,12 +195,12 @@ func TestAnUnusableFieldIsAnUnknownForThatKindOnly(t *testing.T) {
 func TestAMissingReadTimeOrAnUnsafeLabelBuildsNothing(t *testing.T) {
 	noTime := goodItem()
 	noTime.ReadAt = time.Time{}
-	if facts, unknowns, err := newSource(t, &readerFake{item: noTime, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); err != nil || len(facts) != 0 || len(unknowns) != 3 || unknowns[0].WhyCode != "AS_OF_MISSING" {
+	if facts, unknowns, err := newSource(t, &readerFake{item: noTime, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); err != nil || len(facts) != 0 || len(unknowns) != 3 || unknowns[0].WhyCode != "AS_OF_MISSING" {
 		t.Errorf("no read time: err %v facts %d unknowns %+v", err, len(facts), unknowns)
 	}
 	bad := goodItem()
 	bad.SourceLabel = "ledger 12345678"
-	if facts, unknowns, err := newSource(t, &readerFake{item: bad, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); err != nil || len(facts) != 0 || len(unknowns) != 3 {
+	if facts, unknowns, err := newSource(t, &readerFake{item: bad, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); err != nil || len(facts) != 0 || len(unknowns) != 3 {
 		t.Errorf("unsafe label: err %v facts %d unknowns %d", err, len(facts), len(unknowns))
 	}
 }
@@ -249,7 +254,7 @@ func emittedKinds(t *testing.T) map[string]bool {
 	items = append(items, bad)
 	kinds := map[string]bool{}
 	for _, it := range items {
-		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), tenantA, txnRef)
+		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).PaymentFacts(context.Background(), scopeA, txnRef)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +265,7 @@ func emittedKinds(t *testing.T) map[string]bool {
 			kinds[u.Kind] = true
 		}
 	}
-	_, unknowns, _ := newSource(t, &readerFake{found: false}).PaymentFacts(context.Background(), tenantA, txnRef)
+	_, unknowns, _ := newSource(t, &readerFake{found: false}).PaymentFacts(context.Background(), scopeA, txnRef)
 	for _, u := range unknowns {
 		kinds[u.Kind] = true
 	}
@@ -289,7 +294,7 @@ func TestOnlyTheOutcomesDeclaredPaymentKindsAreEmitted(t *testing.T) {
 			t.Errorf("kind %s: declared %v emitted %v", k, declared[k], got[k])
 		}
 	}
-	facts, _, _ := newSource(t, &readerFake{item: goodItem(), found: true}).PaymentFacts(context.Background(), tenantA, txnRef)
+	facts, _, _ := newSource(t, &readerFake{item: goodItem(), found: true}).PaymentFacts(context.Background(), scopeA, txnRef)
 	for _, f := range facts {
 		if strings.Contains(f.ValueMasked, "cp_") || strings.Contains(f.SourceLabel, "cp_") || strings.Contains(strings.ToLower(f.ValueMasked), "outgoing") {
 			t.Errorf("%s: %+v carries the opaque reference or the direction", f.Kind, f)
@@ -301,12 +306,12 @@ func TestOnlyTheOutcomesDeclaredPaymentKindsAreEmitted(t *testing.T) {
 func TestAnItemWithNoTenantOrNoResourceIsRefused(t *testing.T) {
 	noTenant := goodItem()
 	noTenant.TenantID = ""
-	if facts, unknowns, err := newSource(t, &readerFake{item: noTenant, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); !errors.Is(err, factsource.ErrTenantMismatch) || facts != nil || unknowns != nil {
+	if facts, unknowns, err := newSource(t, &readerFake{item: noTenant, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); !errors.Is(err, factsource.ErrTenantMismatch) || facts != nil || unknowns != nil {
 		t.Errorf("no tenant: err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
 	noRes := goodItem()
 	noRes.Candidate.ResourceRef = ""
-	if facts, unknowns, err := newSource(t, &readerFake{item: noRes, found: true}).PaymentFacts(context.Background(), tenantA, txnRef); !errors.Is(err, factsource.ErrWrongResource) || facts != nil || unknowns != nil {
+	if facts, unknowns, err := newSource(t, &readerFake{item: noRes, found: true}).PaymentFacts(context.Background(), scopeA, txnRef); !errors.Is(err, factsource.ErrWrongResource) || facts != nil || unknowns != nil {
 		t.Errorf("no resource: err %v facts %+v unknowns %+v", err, facts, unknowns)
 	}
 }

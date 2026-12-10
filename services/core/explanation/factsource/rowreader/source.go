@@ -47,12 +47,13 @@ type RowsReader interface {
 
 // Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the kinds amount, account and time; the composition fills it.
 type Payments interface {
-	PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error)
+	PaymentFacts(ctx context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error)
 }
 
-// Locales gives the locale of the conversation the explanation answers; the composition fills it. No locale is defaulted.
+// Locales gives the locale of the conversation the explanation answers, from the locales the admitted intent detected (in its order, possibly none); the composition fills it, with
+// the pack's own default where none is usable (A1046). This package defaults nothing.
 type Locales interface {
-	Locale(ctx context.Context, s explanation.Subject, correlationID string) (contracts.ExplanationFactsV2Locale, error)
+	Locale(ctx context.Context, s explanation.Subject, detected []string) (contracts.ExplanationFactsV2Locale, error)
 }
 
 // Source implements explanation.FactsSource over a RowsReader.
@@ -146,11 +147,11 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV2{}, err
 	}
 	asOf := s.clk.Now()
-	facts, unknowns, err := s.payment(WithPrincipal(ctx, sub.PrincipalID), sub.TenantID, rows.SubjectRef)
+	facts, unknowns, err := s.payment(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}, rows.SubjectRef)
 	if err != nil {
 		return contracts.ExplanationFactsV2{}, err
 	}
-	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
+	loc, err := s.locales.Locale(ctx, sub, rows.Detected)
 	if err != nil || !validLocale(loc) {
 		return contracts.ExplanationFactsV2{}, wrapped(ErrLocale, err)
 	}
@@ -266,7 +267,7 @@ func (s *Source) queue(e *Execution) string {
 var paymentKinds = []string{"payment.amount", "account", "payment.time"}
 
 // payment asks the seam for the resolved subject. With none, the kinds are unknowns and the seam is not asked.
-func (s *Source) payment(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+func (s *Source) payment(ctx context.Context, scope factsource.Scope, subject string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
 	facts, unknowns := []contracts.ExplanationFactsV2FactsItem{}, []contracts.ExplanationFactsV2UnknownsItem{}
 	if subject == "" {
 		for _, k := range paymentKinds {
@@ -274,7 +275,7 @@ func (s *Source) payment(ctx context.Context, tenantID, subject string) ([]contr
 		}
 		return facts, unknowns, nil
 	}
-	f, u, err := s.payments.PaymentFacts(ctx, tenantID, contracts.CommonV1ResourceRef(subject))
+	f, u, err := s.payments.PaymentFacts(ctx, scope, contracts.CommonV1ResourceRef(subject))
 	if err != nil {
 		return nil, nil, wrapped(ErrRead, err)
 	}

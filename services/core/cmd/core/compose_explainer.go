@@ -235,7 +235,6 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}
-	var err error
 	if d.Pack != nil {
 		pack, err := d.Pack(env)
 		if err != nil && !errors.Is(err, errPackNotConfigured) {
@@ -245,8 +244,20 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 			in.Pack = pack.PackBytes()
 		}
 	}
-	if in.Seams, err = completeExplainerSeams(env, clk, ids, in.Pack, d.Verified, in.Seams); err != nil {
-		return nil, nil, func() {}, err
+	// The two seams that read the pack and the stand-in source are filled here when nothing gave them (A1046, A1047): a tenant-scoped candidates read, and the locale source over the loaded templates.
+	if in.Seams.Candidates == nil && in.Pack != nil && d.Verified != nil {
+		verified, err := d.Verified(env)
+		if err != nil && !errors.Is(err, errPackNotConfigured) {
+			return nil, nil, func() {}, fmt.Errorf("cmd/core: the pack: %w", err)
+		}
+		if in.Seams.Candidates, err = explainerCandidates(env, clk, verified, in.Pack); err != nil {
+			return nil, nil, func() {}, err
+		}
+	}
+	if in.Seams.Locales == nil && in.Seams.Templates != nil && in.Pack != nil {
+		if templates, _, err := in.Seams.Templates(env); err == nil { // an unusable template set is named by buildExplainer
+			in.Seams.Locales = explainerLocales(templates, in.Pack)
+		}
 	}
 	ex, gaps, closer, err := buildExplainer(ctx, in)
 	if closer == nil {
