@@ -95,7 +95,7 @@ var rolesAudit = []session.Role{session.RoleAudit}
 func apiRoutes(c Components, ids session.IDs) []edge.Route {
 	var routes []edge.Route
 	if c.Gateway != nil {
-		routes = append(routes, edge.Route{Pattern: inputgateway.Route, Roles: rolesCustomer, Handler: startConversation(c.Gateway.Handler(gatewayIdentity))})
+		routes = append(routes, edge.Route{Pattern: inputgateway.Route, Roles: rolesEndUser, Handler: startConversation(c.Gateway.Handler(gatewayIdentity))})
 	}
 	if c.Investigations != nil {
 		routes = append(routes, investigationRoute(c.Investigations))
@@ -108,7 +108,7 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 		routes = append(routes, confirmationRoute(cfg))
 	}
 	if c.Events != nil {
-		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesCustomer, Handler: c.Events})
+		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesEndUser, Handler: c.Events})
 	}
 	if c.Records != nil {
 		routes = append(routes, edge.Route{
