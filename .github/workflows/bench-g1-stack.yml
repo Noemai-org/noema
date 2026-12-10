@@ -42,6 +42,7 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
+      BENCH_OVERLAY: -f ui/browser-stack/compose.reconstruction.yml
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -63,8 +64,7 @@ jobs:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
-        run: |
-          make bench-up BENCH_COMPOSE='docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f ui/browser-stack/compose.reconstruction.yml --profile bench'
+        run: make bench-up
       - id: run
         name: Run the suite in the runner container, capturing mock-case's live log
         env:
@@ -166,14 +166,10 @@ jobs:
       # private directory, the path deploy/compose/README.md documents and FE reads). They stop working after 15 minutes, so this is the step right before the browser checks. Never uploaded or scanned.
       - name: Issue the journey tokens for the browser checks (A683, 15 minutes)
         if: always() && inputs.playwright
-        run: make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
-      # A1046: the reconstruction check uses one short-lived synthetic audit token, kept in the private IdP output directory.
-      - name: Issue the audit token for reconstruction checks
-        if: always() && inputs.playwright && inputs.mode == 'full'
         run: |
-          set -eu
-          BENCH_OUT="$PWD/benchmark/out" BENCH_TENANT=ten_alpha BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" \
-            BENCH_PRINCIPALS='usr_g1_audit:audit' BENCH_TOKEN_TTL=15m make bench-tokens
+          make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
+          # A1046: and the one audit token of the reconstruction check, in the same private directory.
+          make bench-audit-token BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
       - id: playwright
         name: Browser checks against the stack (Playwright, opt-in; not evidence for G1)
         if: always() && inputs.playwright
@@ -181,7 +177,7 @@ jobs:
         env:
           NOEMA_UI_URL: http://127.0.0.1:8082
           NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run
-          NOEMA_UI_E2E_AUDIT_TOKEN_FILE: ../benchmark/out/idp/tokens/usr_g1_audit
+          NOEMA_UI_E2E_AUDIT_TOKEN_FILE: ../benchmark/out/idp/tokens/usr_g1audit
         run: |
           set +e
           if [ ! -f playwright.stack.config.mjs ]; then
