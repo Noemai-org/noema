@@ -164,3 +164,18 @@ func TestWithNoPackSetRootThereAreNoSetsAndAMissingSettingStopsTheComposition(t 
 		t.Errorf("PACK_LOADED %v with no set built", got)
 	}
 }
+
+// AGENT-16, EC-E16: the Trust wiring builds no pack set without the root (the field is empty and nothing is asked of the other settings); with a root and no signing settings it stops and names
+// the missing setting, because PACK_LOADED could not be written and no set is used before it is.
+func TestTheTrustWiringBuildsPackSetsOnlyWithTheRootAndStopsWithoutSigningSettings(t *testing.T) {
+	clk := clock.NewManual(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
+	w, err := wireTrustInputs(trustWiringIn{Env: Env{Getenv: envMap{}.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}, Clock: clk})
+	if err != nil || len(w.PackSets) != 0 {
+		t.Fatalf("no root: sets %v, err %v", w.PackSets, err)
+	}
+	root := ldRoot(t, "fin@1")
+	_, err = wireTrustInputs(trustWiringIn{Env: ldEnv(root), Clock: clk, Tenants: []string{"ten_aa"}})
+	if err == nil || !strings.Contains(err.Error(), EnvTrustKeyDir) || strings.Contains(err.Error(), root) {
+		t.Fatalf("root without signing settings: %v", err)
+	}
+}
