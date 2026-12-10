@@ -58,6 +58,7 @@ func cdNodeConfig() trustport.CandidateNode {
 	return trustport.CandidateNode{
 		ReferenceSlot: "target", ResourceKind: "test.item", TimeSlot: "when", AmountSlot: "amount", PartySlot: "party",
 		MaxRaw: 20, TimeToleranceSeconds: 7200, AmountToleranceBP: 100, Disambiguation: cdDisambiguation(),
+		Permitted: map[string][]string{"currency": {cdCurrency}, "direction": {"OUTGOING", "INCOMING"}},
 	}
 }
 

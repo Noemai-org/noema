@@ -86,7 +86,7 @@ class Ranking(unittest.TestCase):
         self.assertIn("SIDEWAYS", self.problems(doc))
 
     def test_a_pack_at_v2_keeps_its_five_weights_check(self):
-        doc = json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8"))
+        doc = json.loads((ROOT / "contracts" / "fixtures" / "valid" / "pack.v2" / "with_slot_gates.json").read_text(encoding="utf-8"))
         doc["understanding"]["ranking"]["weights"]["amount"] = "0.9"
         self.assertIn("sum to", " | ".join(m for c, m in checks.check_understanding(doc, ROOT / "packs") if c == "understanding"))
 
@@ -106,7 +106,7 @@ class ManifestV2(unittest.TestCase):
         import test_manifest as tm  # noqa: E402
         manifest = tm.build_root(root)
         doc = json.loads(manifest.read_text(encoding="utf-8"))
-        src = tm.PACKS / "fintech/lexicons/recipient_matcher.json"
+        src = tm.PACKS / "fintech/lexicons/party_matcher.json"
         rel = "fintech/lexicons/" + ("party_matcher.json" if kind == "party_matcher" else "recipient_matcher.json")
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_bytes(src.read_bytes())

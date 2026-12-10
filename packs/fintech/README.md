@@ -15,9 +15,9 @@ The fintech pack tells the core, as data, what a payment-exception investigation
 - REQ-CAP-001, REQ-AG-001, REQ-AG-002, REQ-NFR-005 (the old README), REQ-AMB-002, REQ-AMB-003, REQ-INT-003 (`understanding.md`), REQ-CTX-007 (`context/`), REQ-VER-002 (outcomes).
 
 ## What is done
-- The pack, its manifest (`manifest.v1.json`, version 5, every loaded file pinned by SHA-256) and the files in the sub-folders listed under Works with.
+- The pack, its manifest (`manifest.v2.json`, version 5, every loaded file pinned by SHA-256) and the files in the sub-folders listed under Works with.
 - `understanding.md` explains the pack's `understanding` block (ranking weights, flags, locales); `role_capabilities.json` is derived from the pack by `tools/derive_role_capabilities.py` and must not be hand-edited ([`../README.md`](../README.md)).
-- `python3 tools/packcheck validate packs/fintech_v1.json` and `packcheck manifest packs/fintech/manifest.v1.json` are run by `make contracts-validate`.
+- `python3 tools/packcheck validate packs/fintech_v1.json` and `packcheck manifest packs/fintech/manifest.v2.json` are run by `make contracts-validate`.
 
 ## What is not done
 - Six sub-folders hold only a README and no data: `trust/`, `intents/`, `outcomes/`, `capabilities/`, `evidence_sources/`, `benchmark_seeds/`. Their content is still inside `fintech_v1.json`.
@@ -27,7 +27,7 @@ The fintech pack tells the core, as data, what a payment-exception investigation
 ## Blockers and constraints
 - Packs are data, loaded and never imported (SoT 51); no industry or country terms in the core (INV-14).
 - `packs/` is protected: `/packs/` has Founder owners in [`.github/CODEOWNERS`](../../.github/CODEOWNERS). A limit, TTL or provider default is a Founder decision (AGENT-16).
-- Editing any pinned file requires updating its SHA-256 in `manifest.v1.json` in the same pull request.
+- Editing any pinned file requires updating its SHA-256 in `manifest.v2.json` in the same pull request.
 
 ## What it needs
 - Native-speaker review of lexicons and templates (OQ-12, GOV-10).
@@ -55,6 +55,6 @@ The fintech pack tells the core, as data, what a payment-exception investigation
 `make contracts-validate` (Makefile). Shape tests alone: `python -m unittest discover -s packs/tests` (from [`../README.md`](../README.md)). Not run in this session.
 
 ## Sources and gaps
-- Read: the old READMEs of every sub-folder, `understanding.md`, `manifest.v1.json`, `Makefile`, `.github/CODEOWNERS`, `git log`, tasks.csv.
+- Read: the old READMEs of every sub-folder, `understanding.md`, `manifest.v2.json`, `Makefile`, `.github/CODEOWNERS`, `git log`, tasks.csv.
 - tasks.csv says PCK-05 is Backlog, but `recon_rules/rules.v1.json` is version 2 with window entries and `git log` has a commit "PCK-05: green". The row may lag the code.
 - Not recorded: a task that fills the empty sub-folders.

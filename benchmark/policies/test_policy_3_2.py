@@ -9,7 +9,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "packs" / "fintech_v1.json"
-MANIFEST = ROOT / "packs" / "fintech" / "manifest.v1.json"
+MANIFEST = ROOT / "packs" / "fintech" / "manifest.v2.json"
 DOC = ROOT / "benchmark" / "policies" / "fintech_v1_policy_3_2.json"
 README = ROOT / "benchmark" / "policies" / "README.md"
 GENERATOR = ROOT / "benchmark" / "generator"

@@ -142,7 +142,7 @@ func TestALongHashFlagsUnderEncodedBlobAndNothingElseAndAGroupedOneDoesNot(t *te
 // The Record stores the detector's identity (`pack`) with each detection and not the file's hash, so two contents under one identity would be indistinguishable there.
 func TestTheShippedPackLoadsItsVerifiedPatternBytesIntoADetectorOfTheIdentityTheManifestExpects(t *testing.T) {
 	packs := filepath.Join("..", "..", "..", "..", "packs")
-	p, err := packload.Load(packs, "fintech/manifest.v1.json", 1<<20)
+	p, err := packload.Load(packs, "fintech/manifest.v2.json", 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

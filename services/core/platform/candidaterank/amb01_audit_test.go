@@ -13,10 +13,10 @@ import (
 	"time"
 )
 
-func auditSet() ([]Candidate, Target) {
+func auditSet() ([]finCandidate, finTarget) {
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
-	return []Candidate{
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	return []finCandidate{
 		{ID: "cand_low", ResourceRef: "test.txn:LOW0001", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 4000, Direction: "INCOMING"},
 		{ID: "cand_top", ResourceRef: "test.txn:TOP0001", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 10000, AliasMatch: true, Direction: "OUTGOING"},
 	}, tgt
@@ -47,11 +47,11 @@ func TestTheAuditPayloadCarriesIdsScoresAndFeaturesInBasisPoints(t *testing.T) {
 		t.Fatalf("candidates = %+v, want cand_top then cand_low", p.Candidates)
 	}
 	top, low := p.Candidates[0], p.Candidates[1]
-	if top.ScoreBP != 10000 || top.Features != (AuditFeatures{AmountBP: 10000, RecipientBP: 10000, TemporalBP: 10000, RelationshipBP: 10000, TypeDirectionBP: 10000}) {
+	if top.ScoreBP != 10000 || finOf(top.Features) != (finFeatures{AmountBP: 10000, RecipientBP: 10000, TemporalBP: 10000, RelationshipBP: 10000, TypeDirectionBP: 10000}) {
 		t.Errorf("top = %+v, want every feature and the score at 10000", top)
 	}
 	// 3500 (amount) + 2500 x 4000/10000 (recipient) + 2000 (time) = 6500; no alias and the wrong direction.
-	if low.ScoreBP != 6500 || low.Features != (AuditFeatures{AmountBP: 10000, RecipientBP: 4000, TemporalBP: 10000}) {
+	if low.ScoreBP != 6500 || finOf(low.Features) != (finFeatures{AmountBP: 10000, RecipientBP: 4000, TemporalBP: 10000}) {
 		t.Errorf("low = %+v, want a score of 6500 from amount 10000, recipient 4000, time 10000", low)
 	}
 	if p.MarginBP != 3500 || p.State != string(AutoResolved) || p.ResolvedCandidateID != "cand_top" {
@@ -66,7 +66,7 @@ func TestTheAuditPayloadNamesAResolvedCandidateOnlyForAnAutoResolve(t *testing.T
 	for _, tc := range []struct {
 		name      string
 		ctx       Context
-		cands     []Candidate
+		cands     []finCandidate
 		wantState State
 		wantWhy   []string
 	}{
@@ -89,8 +89,8 @@ func TestTheAuditPayloadNamesAResolvedCandidateOnlyForAnAutoResolve(t *testing.T
 	}
 	// A tie at the top and a crowd: no resolved id either.
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tied := []Candidate{{ID: "cand_a", OccurredAt: at, RecipientBP: 9000}, {ID: "cand_b", OccurredAt: at, RecipientBP: 9000}}
-	res, _ := c.Rank(tied, Target{}, Context{})
+	tied := []finCandidate{{ID: "cand_a", OccurredAt: at, RecipientBP: 9000}, {ID: "cand_b", OccurredAt: at, RecipientBP: 9000}}
+	res, _ := c.Rank(tied, finTarget{}, Context{})
 	if p := res.AuditPayload(); p.ResolvedCandidateID != "" || fmt.Sprint(p.WhyNot) != "[TIE_AT_TOP MARGIN_NOT_MET BELOW_FLOOR]" {
 		t.Errorf("tie: resolved %q why %v", p.ResolvedCandidateID, p.WhyNot)
 	}
@@ -100,7 +100,7 @@ func TestTheAuditPayloadNamesAResolvedCandidateOnlyForAnAutoResolve(t *testing.T
 func TestTheAuditPayloadHoldsOnlyIntegersAndStrings(t *testing.T) {
 	c := goodConfig()
 	cands, tgt := auditSet()
-	for name, in := range map[string][]Candidate{"two": cands, "none": nil} {
+	for name, in := range map[string][]finCandidate{"two": cands, "none": nil} {
 		res, err := c.Rank(in, tgt, Context{})
 		if err != nil {
 			t.Fatal(err)
@@ -206,8 +206,8 @@ func TestTheAuditPayloadSharesNothingWithTheResolution(t *testing.T) {
 func TestEachFeatureIsRecordedUnderItsOwnName(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
-	cands := []Candidate{
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	cands := []finCandidate{
 		// the amount is 500 of the 1000 tolerance away (5000), the time is 3600 s of the 7200 s tolerance outside the window (5000)
 		{ID: "cand_alias", AmountMinor: 100500, Currency: "NGN", OccurredAt: at.Add(30*time.Minute + 3600*time.Second), RecipientBP: 1234, AliasMatch: true, Direction: "INCOMING"},
 		{ID: "cand_dir", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 4321, Direction: "OUTGOING"},
@@ -216,11 +216,11 @@ func TestEachFeatureIsRecordedUnderItsOwnName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]AuditFeatures{}
+	got := map[string]finFeatures{}
 	for _, cand := range res.AuditPayload().Candidates {
-		got[cand.CandidateID] = cand.Features
+		got[cand.CandidateID] = finOf(cand.Features)
 	}
-	want := map[string]AuditFeatures{
+	want := map[string]finFeatures{
 		"cand_alias": {AmountBP: 5000, RecipientBP: 1234, TemporalBP: 5000, RelationshipBP: 10000, TypeDirectionBP: 0},
 		"cand_dir":   {AmountBP: 10000, RecipientBP: 4321, TemporalBP: 10000, RelationshipBP: 0, TypeDirectionBP: 10000},
 	}

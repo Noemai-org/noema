@@ -16,7 +16,7 @@ These files hold the numbers and routing tables that the core reads as pack data
 ## What is done
 - `trust_limits.json` (schema `trust-limits.v3`): ambiguity floor, clock-at-risk fraction, confirmation TTL ceiling, the three clarification times, escalation reasons per classification, and the freeze allow-list. Loaded by `services/core/platform/trustlimits`.
 - `execution_limits.json` (circuit breaker, dispatch budget), `masking_limits.json` (longest unmasked digit run), `session_limits.json` (clock skew), `anchor_limits.json` (anchor publisher interval and retries; read by `services/core/record/anchor`).
-- All five are pinned with kind `limits` in [`../manifest.v1.json`](../manifest.v1.json); the loader returns the verified bytes by pinned path and refuses a file nobody pinned.
+- All five are pinned with kind `limits` in [`../manifest.v2.json`](../manifest.v2.json); the loader returns the verified bytes by pinned path and refuses a file nobody pinned.
 
 ## What is not done
 - Open entries in `status/PCK-08.md`: an escalation reason for classifications other than the two mapped, and which clock phases escalate (OD-A544-1, OD-A544-2). Absent means no route, which is UNKNOWN. Whether they are since decided is not recorded in the files read.
@@ -32,7 +32,7 @@ These files hold the numbers and routing tables that the core reads as pack data
 ## Works with
 | Folder or component | Relationship | Link |
 |---|---|---|
-| Manifest | Pins every file here | [`../manifest.v1.json`](../manifest.v1.json) |
+| Manifest | Pins every file here | [`../manifest.v2.json`](../manifest.v2.json) |
 | Trust limits loader | Reads `trust_limits.json` | [`../../../services/core/platform/trustlimits`](../../../services/core/platform/trustlimits) |
 | Anchor config | Reads `anchor_limits.json` | [`../../../services/core/record/anchor`](../../../services/core/record/anchor) |
 | Pack loader | Verifies bytes | [`../../../services/core/platform/packload`](../../../services/core/platform/packload) |
@@ -44,5 +44,5 @@ These files hold the numbers and routing tables that the core reads as pack data
 `make contracts-validate` (packcheck and manifest pins). Go: `cd services/core && go test ./platform/trustlimits ./platform/packload ./record/anchor` (the packages named above; the general command is the Makefile `test` target). Not run in this session.
 
 ## Sources and gaps
-- Read: the five JSON files, `status/PCK-08.md`, `manifest.v1.json`, `packs/README.md`, tasks.csv, `git log`.
+- Read: the five JSON files, `status/PCK-08.md`, `manifest.v2.json`, `packs/README.md`, tasks.csv, `git log`.
 - tasks.csv statuses for AMB-05 and REC-07 are Backlog while code and pack data for them exist; the rows may lag.

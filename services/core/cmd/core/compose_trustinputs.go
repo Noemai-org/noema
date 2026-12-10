@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -11,13 +10,13 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/intakesources"
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
@@ -231,8 +230,8 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	var doc contracts.PackV1
-	if err := json.Unmarshal(in.Verified.Pack, &doc); err != nil {
+	doc, err := packdoc.Decode(in.Verified.Pack)
+	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}
 	profiles, err := trustport.NewPackProfiles(doc.IntentNodes, doc.TrustProfiles)

@@ -42,12 +42,12 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v1.json"
+const undManifestRel = "fintech/manifest.v2.json"
 
 var undPackFiles = []string{"fintech_v1.json", undManifestRel, "fintech/evidence_mapping/mapping.v1.json", "fintech/recon_rules/rules.v1.json",
 	"fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
 	"fintech/limits/anchor_limits.json", "fintech/limits/execution_limits.json", "fintech/limits/governed_write_limits.json", "fintech/limits/masking_limits.json", "fintech/limits/session_limits.json", "fintech/limits/trust_limits.json",
-	"fintech/context/injection_patterns.v1.json", "fintech/routing/priority_routing.v1.json", "fintech/lexicons/recipient_matcher.json"} // A510: the three action graphs, (A544, A843; PCK-08 added the governed-write limits) the six limits files and (A645) the injection patterns are pinned by the manifest too; PCK-09 (A644): so is the priority routing member
+	"fintech/context/injection_patterns.v1.json", "fintech/routing/priority_routing.v1.json", "fintech/lexicons/party_matcher.json"} // A510: the three action graphs, (A544, A843; PCK-08 added the governed-write limits) the six limits files and (A645) the injection patterns are pinned by the manifest too; PCK-09 (A644): so is the priority routing member
 
 // copyPack copies the real pack and its manifest into a fresh directory, so that a test can break one file of it.
 func copyPack(t *testing.T) string {
@@ -481,7 +481,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v1.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v2.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}

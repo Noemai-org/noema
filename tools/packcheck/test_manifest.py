@@ -1,6 +1,6 @@
 """packcheck against the pack manifest (PCK-02; A333, A332, A320 EVD-06 hash-pin; SoT INV-14, INV-21; AGENT-16).
 
-`packs/fintech/manifest.v1.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
+`packs/fintech/manifest.v2.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
 reconciliation rule-set id the core expects, so the core hard-codes neither (INV-14). packcheck must fail when:
 a listed file's SHA-256 differs, a listed file is missing, a file of a listed kind is not listed, an id the manifest names is not the id the
 file carries, or a path escapes the pack directory (`..`, absolute, symlink).
@@ -26,7 +26,7 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACKS = ROOT / "packs"
-REAL_MANIFEST = PACKS / "fintech/manifest.v1.json"
+REAL_MANIFEST = PACKS / "fintech/manifest.v2.json"
 MAPPING = "fintech/evidence_mapping/mapping.v1.json"
 RULES = "fintech/recon_rules/rules.v1.json"
 PACK = "fintech_v1.json"
@@ -69,7 +69,7 @@ def build_root(root: Path) -> Path:
     for rel in [*LISTED.values(), *GRAPHS, *LIMITS]:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PACKS / rel, root / rel)
-    path = root / "fintech/manifest.v1.json"
+    path = root / "fintech/manifest.v2.json"
     path.write_text(json.dumps(good_manifest(root), indent=2), encoding="utf-8")
     return path
 
@@ -122,17 +122,17 @@ class RealManifest(Base):
     """The committed manifest, checked against the committed files and against an independent computation."""
 
     def load(self) -> dict:
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
         return json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))
 
     def test_the_real_manifest_passes(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
         self.assertEqual(self.check(REAL_MANIFEST, PACKS), [])
 
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "recipient_matcher")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher")}, LISTED)
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
@@ -156,7 +156,7 @@ class RealManifest(Base):
         listed = {f["path"] for f in self.load()["files"]}
         found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing") for p in (PACKS / d).rglob("*.json")}
         found |= {p.name for p in PACKS.glob("fintech_v*.json")}
-        found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("recipient_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
+        found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("party_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
         self.assertEqual(found, listed)
 
     def test_the_core_does_not_hard_code_the_ids(self):
@@ -165,7 +165,7 @@ class RealManifest(Base):
         self.assertEqual(hits, [])
 
     def test_the_makefile_runs_the_manifest_check(self):
-        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v1.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v2.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
 
 
 class GoodTree(Base):
@@ -664,11 +664,11 @@ class ShippedPatterns(Base):
         self.assertEqual(json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))["expected"]["injection_patterns_id"], "fin.ctx.injection_patterns@2")
 
 
-MATCHER = "fintech/lexicons/recipient_matcher.json"
+MATCHER = "fintech/lexicons/party_matcher.json"
 
 
 class MatcherGate(Base):
-    """A710 (A695, OD-P-117; the A579 and A664 pattern): the recipient matcher's data is hash-pinned as kind `recipient_matcher`. Required from manifest version 5, optional below it, never two; a manifest
+    """A710 (A695, OD-P-117; the A579 and A664 pattern): the recipient matcher's data is hash-pinned as kind `party_matcher`. Required from manifest version 5, optional below it, never two; a manifest
     below the gate that lists none passes, one from the gate that lists none fails, even with the file left on disk."""
 
     GATE = 5
@@ -682,7 +682,7 @@ class MatcherGate(Base):
         def edit(d):
             d["version"] = version
             if listed:
-                d["files"].append({"kind": "recipient_matcher", "path": MATCHER, "sha256": sha256(PACKS / MATCHER)})
+                d["files"].append({"kind": "party_matcher", "path": MATCHER, "sha256": sha256(PACKS / MATCHER)})
 
         self.edit(root, manifest, edit)
         return root, manifest
@@ -690,7 +690,7 @@ class MatcherGate(Base):
     def test_the_shipped_manifest_is_at_or_above_the_gate_and_pins_the_matcher_data_with_its_digest(self):
         doc = json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))
         self.assertGreaterEqual(doc["version"], self.GATE)
-        pinned = [f for f in doc["files"] if f["kind"] == "recipient_matcher"]
+        pinned = [f for f in doc["files"] if f["kind"] == "party_matcher"]
         self.assertEqual([f["path"] for f in pinned], [MATCHER])
         self.assertEqual(pinned[0]["sha256"], sha256(PACKS / MATCHER))
         self.assertEqual(self.check(REAL_MANIFEST, PACKS), [])
@@ -707,7 +707,7 @@ class MatcherGate(Base):
             for on_disk in (False, True):
                 with self.subTest(v=v, on_disk=on_disk):
                     root, manifest = self.tree_with(v, listed=False, on_disk=on_disk)
-                    self.fails(root, manifest, f"version {v}", "exactly one recipient_matcher file", "it lists 0")
+                    self.fails(root, manifest, f"version {v}", "exactly one party_matcher file", "it lists 0")
 
     def test_a_manifest_that_lists_the_matcher_passes_at_every_version(self):
         for v in (1, 4, self.GATE, self.GATE + 1):
@@ -719,13 +719,13 @@ class MatcherGate(Base):
         for v in (1, self.GATE):
             with self.subTest(v):
                 root, manifest = self.tree_with(v, listed=True)
-                other = root / "fintech/lexicons/recipient_matcher.other.json"
+                other = root / "fintech/lexicons/party_matcher.other.json"
                 shutil.copyfile(root / MATCHER, other)
-                self.edit(root, manifest, lambda d: d["files"].append({"kind": "recipient_matcher", "path": "fintech/lexicons/recipient_matcher.other.json", "sha256": sha256(other)}))
-                self.fails(root, manifest, "recipient_matcher file", "it lists 2")
+                self.edit(root, manifest, lambda d: d["files"].append({"kind": "party_matcher", "path": "fintech/lexicons/party_matcher.other.json", "sha256": sha256(other)}))
+                self.fails(root, manifest, "party_matcher file", "it lists 2")
         root, manifest = self.tree_with(self.GATE, listed=True)
-        shutil.copyfile(root / MATCHER, root / "fintech/lexicons/recipient_matcher.v2.json")
-        self.fails(root, manifest, "recipient_matcher.v2.json", "not listed")
+        shutil.copyfile(root / MATCHER, root / "fintech/lexicons/party_matcher.v2.json")
+        self.fails(root, manifest, "party_matcher.v2.json", "not listed")
 
     def test_another_lexicon_beside_the_matcher_is_not_a_matcher(self):
         root, manifest = self.tree_with(self.GATE, listed=True)
@@ -938,7 +938,7 @@ class PathEscape(Base):
         root, manifest = self.tree()
         link = root.parent / "mounted"
         os.symlink(root, link)
-        self.assertEqual(self.check(link / "fintech/manifest.v1.json", link), [])
+        self.assertEqual(self.check(link / "fintech/manifest.v2.json", link), [])
 
     def test_fuzzed_paths_with_dot_dot_or_a_leading_slash_are_always_rejected(self):
         root, manifest = self.tree()
@@ -1004,8 +1004,8 @@ class CommandLine(Base):
         return subprocess.run([sys.executable, "-I", str(ROOT / "tools/packcheck"), *args], capture_output=True, text=True, timeout=60, cwd=ROOT)
 
     def test_the_real_manifest_passes_from_the_command_line(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v1.json does not exist (A333)")
-        r = self.run_cli("manifest", "packs/fintech/manifest.v1.json")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
+        r = self.run_cli("manifest", "packs/fintech/manifest.v2.json")
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
         self.assertIn("packcheck OK", r.stdout)
 
@@ -1028,7 +1028,7 @@ class CommandLine(Base):
         self.assertEqual(r.returncode, 2, (r.stdout, r.stderr))
 
     def test_the_default_root_is_the_folder_above_the_manifests_folder(self):
-        # packs/fintech/manifest.v1.json is relative to packs/: copy the tree, run with no root argument.
+        # packs/fintech/manifest.v2.json is relative to packs/: copy the tree, run with no root argument.
         root, manifest = self.tree()
         r = self.run_cli("manifest", str(manifest))
         self.assertEqual(r.returncode, 0, (r.stdout, r.stderr))

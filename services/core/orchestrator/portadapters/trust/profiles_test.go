@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 const (
@@ -249,8 +250,8 @@ func TestSprRealPackProfilesAgreeWithTheFile(t *testing.T) {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		t.Fatal(err)
 	}
-	var doc contracts.PackV1
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	doc, err := packdoc.Decode(raw) // PCK-07: the core's view of the pack at the version it declares
+	if err != nil {
 		t.Fatal(err)
 	}
 	p, err := trustport.NewPackProfiles(doc.IntentNodes, doc.TrustProfiles)

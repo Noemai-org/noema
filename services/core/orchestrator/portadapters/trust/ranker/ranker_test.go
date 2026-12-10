@@ -13,7 +13,7 @@ import (
 )
 
 // The weights and tolerances below are TEST values (SYNTHETIC), the adopted ones of PERD REQ-AMB-003; the ranker holds none of its own (INV-14, AGENT-16).
-const packJSON = `{"understanding":{"ranking":{"weights":{"amount":"0.35","recipient":"0.25","temporal":"0.20","relationship":"0.10","type_direction":"0.10"},"amount_tolerance_ratio":"0.01","time_tolerance_seconds":7200}}}`
+const packJSON = `{"understanding":{"ranking":{"features":[{"id":"amount","kind":"tolerance","field":"amount_minor","weight":"0.35","tolerance_ratio":"0.01","unit_field":"currency"},{"id":"recipient","kind":"alias","field":"counterparty","weight":"0.25"},{"id":"temporal","kind":"temporal","field":"occurred_at","weight":"0.20","tolerance_seconds":7200},{"id":"relationship","kind":"exact","field":"known_party","weight":"0.10"},{"id":"type_direction","kind":"categorical","field":"direction","weight":"0.10"}]}}}`
 
 var t0 = time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
 
@@ -91,7 +91,7 @@ func TestMissingOrInexactRankingDataIsRefused(t *testing.T) {
 		"no understanding":     `{}`,
 		"weights not one":      strings.Replace(packJSON, `"0.35"`, `"0.36"`, 1),
 		"a float weight":       strings.Replace(packJSON, `"0.35"`, `0.35`, 1),
-		"a missing weight":     strings.Replace(packJSON, `"type_direction":"0.10"`, `"extra":"0.10"`, 1),
+		"a missing weight":     strings.Replace(packJSON, `"weight":"0.10"}]`, `"extra":"0.10"}]`, 1),
 		"a negative tolerance": strings.Replace(packJSON, `"0.01"`, `"-0.01"`, 1),
 	} {
 		if _, err := ranker.New([]byte(pack)); err == nil {
@@ -120,9 +120,18 @@ func TestTheTemporalGapIsRoundedUpToWholeSeconds(t *testing.T) {
 // A797: the ranking port and platform/candidaterank are one definition of the score. Over a grid of whole-second candidates the port's score is candidaterank's, feature by feature.
 func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
 	r, _ := ranker.New([]byte(packJSON))
-	cfg := candidaterank.Config{Weights: candidaterank.Weights{AmountBP: 3500, RecipientBP: 2500, TemporalBP: 2000, RelationshipBP: 1000, TypeDirectionBP: 1000}, AmountToleranceBP: 100, TimeToleranceSeconds: 7200}
+	cfg := candidaterank.Config{Features: []candidaterank.Feature{
+		{ID: "amount", Kind: candidaterank.KindTolerance, WeightBP: 3500, ToleranceBP: 100},
+		{ID: "recipient", Kind: candidaterank.KindAlias, WeightBP: 2500},
+		{ID: "temporal", Kind: candidaterank.KindTemporal, WeightBP: 2000, ToleranceSeconds: 7200},
+		{ID: "relationship", Kind: candidaterank.KindExact, WeightBP: 1000},
+		{ID: "type_direction", Kind: candidaterank.KindCategorical, WeightBP: 1000},
+	}}
 	tm := terms()
-	target := candidaterank.Target{HasAmount: true, AmountMinor: tm.AmountMinor, Currency: tm.Unit, HasWindow: true, From: tm.From, To: tm.To}
+	target := candidaterank.Target{Wanted: map[string]candidaterank.Wanted{
+		"amount":   {Quantity: &candidaterank.Quantity{Minor: tm.AmountMinor, Currency: tm.Unit}},
+		"temporal": {Window: &candidaterank.Window{From: tm.From, To: tm.To}},
+	}}
 	for _, amount := range []int64{100000, 100123, 100999, 101000, 99000, 50000} {
 		for _, offset := range []time.Duration{0, -time.Hour, time.Hour, -2 * time.Hour, 3 * time.Hour, -4 * time.Hour, 5*time.Hour + 1800*time.Second} {
 			for _, num := range []int64{0, 1, 2, 3} {
@@ -133,8 +142,15 @@ func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
 					t.Fatal(err)
 				}
 				share, _ := candidaterank.ShareBP(num, 3)
-				cand := candidaterank.Candidate{AmountMinor: amount, Currency: "NGN", OccurredAt: at, RecipientBP: share, AliasMatch: offset%2 == 0}
-				f := candidaterank.Features{AmountBP: cfg.AmountFeatureBP(target, cand), RecipientBP: share, TemporalBP: cfg.TemporalFeatureBP(target, cand), RelationshipBP: candidaterank.RelationshipFeatureBP(cand)}
+				known, direction := offset%2 == 0, ""
+				cand := candidaterank.Candidate{OccurredAt: at, Values: map[string]candidaterank.Value{
+					"amount":         {Quantity: &candidaterank.Quantity{Minor: amount, Currency: "NGN"}},
+					"recipient":      {ShareBP: share},
+					"temporal":       {Instant: at},
+					"relationship":   {Flag: &known},
+					"type_direction": {Label: &direction},
+				}}
+				f := cfg.FeaturesOf(target, cand)
 				if want := cfg.ScoreBP(f); got[0].ScoreBP != want {
 					t.Fatalf("amount %d offset %v num %d: score %d, candidaterank %d", amount, offset, num, got[0].ScoreBP, want)
 				}

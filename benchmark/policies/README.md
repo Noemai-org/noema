@@ -25,7 +25,7 @@ Some benchmark cases publish a new policy version in the middle of a run, to pro
 ## Blockers and constraints
 
 - **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
-- **Not a pack**: nothing here is listed by `packs/fintech/manifest.v1.json`, loaded by the core or shipped in an image. Packs are data and the core names no file of this folder (INV-14); `test_policy_3_2.py` checks both.
+- **Not a pack**: nothing here is listed by `packs/fintech/manifest.v2.json`, loaded by the core or shipped in an image. Packs are data and the core names no file of this folder (INV-14); `test_policy_3_2.py` checks both.
 - `/benchmark/` is a protected path in `.github/CODEOWNERS`. A change to the production policy means this document is re-derived in the same change.
 - Agents never change a threshold, TTL or provider default (REQ-AGT-005).
 
@@ -39,7 +39,7 @@ Some benchmark cases publish a new policy version in the middle of a run, to pro
 | Folder or component | Relationship | Link |
 |---|---|---|
 | production pack | the policy this file copies | [packs/fintech_v1.json](../../packs/fintech_v1.json) |
-| pack manifest | must never list this file | [packs/fintech/manifest.v1.json](../../packs/fintech/manifest.v1.json) |
+| pack manifest | must never list this file | [packs/fintech/manifest.v2.json](../../packs/fintech/manifest.v2.json) |
 | generator | its cases emit `policy_publish:fin.pol.v3.2` | [benchmark/generator/README.md](../generator/README.md) |
 | runner | would drive the publication | [benchmark/runner/README.md](../runner/README.md) |
 | bench-only publisher helper | allows exactly `fin.pol@3.2` | [services/core/cmd/policypublisher/README.md](../../services/core/cmd/policypublisher/README.md) |

@@ -28,7 +28,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 )
 
-const tiManifest = "fintech/manifest.v1.json"
+const tiManifest = "fintech/manifest.v2.json"
 
 func tiRoot() string { return filepath.Join("..", "..", "..", "..", "packs") }
 

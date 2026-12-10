@@ -24,7 +24,7 @@ An Action Graph says which steps a plan may take and in what order: each node is
 
 **Known gap.** There is no postcondition on an account's balance or state: no source in the pack covers them, and `fin.src.core_ledger` is authoritative only for `debit_posted_or_reversed`. It is an open gap, recorded for a request to Tushe and a Tier 1 debt row (the Repo Steward files them), not a closed one.
 
-- The three files are listed in `action_graph_files` of [`../../fintech_v1.json`](../../fintech_v1.json) and pinned in [`../manifest.v1.json`](../manifest.v1.json) with kind `action_graph` (manifest version 2 and later). A graph named and not pinned, pinned and not named, or an unlisted `*.json` here is refused by `tools/packcheck manifest` and by the loader.
+- The three files are listed in `action_graph_files` of [`../../fintech_v1.json`](../../fintech_v1.json) and pinned in [`../manifest.v2.json`](../manifest.v2.json) with kind `action_graph` (manifest version 2 and later). A graph named and not pinned, pinned and not named, or an unlisted `*.json` here is refused by `tools/packcheck manifest` and by the loader.
 
 ## What is not done
 - A postcondition on an account's balance or state: no source in the pack covers them (`fin.src.core_ledger` is authoritative only for `debit_posted_or_reversed`). It is an open gap, recorded as DEBT-12 in [`../../README.md`](../../README.md); a request to Tushe and a debt row were to be filed by the Steward (not confirmed in the files read).
@@ -41,7 +41,7 @@ An Action Graph says which steps a plan may take and in what order: each node is
 | Folder or component | Relationship | Link |
 |---|---|---|
 | Pack file | Names the graph files | [`../../fintech_v1.json`](../../fintech_v1.json) |
-| Manifest | Pins the files | [`../manifest.v1.json`](../manifest.v1.json) |
+| Manifest | Pins the files | [`../manifest.v2.json`](../manifest.v2.json) |
 | Predicate language | Grammar for conditions | [`../../../contracts/predicates/README.md`](../../../contracts/predicates/README.md) |
 | Graph schema | `action-graph.v2` | [`../../../contracts/schemas`](../../../contracts/schemas/README.md) |
 | Pack loader | Verifies the graphs | [`../../../services/core/platform/packload`](../../../services/core/platform/packload) |
@@ -52,5 +52,5 @@ An Action Graph says which steps a plan may take and in what order: each node is
 `make contracts-validate` (runs packcheck and the pack shape tests). Go loader tests: `cd services/core && go test ./platform/packload`. Not run in this session.
 
 ## Sources and gaps
-- Read: the old README (table and notes kept), `packs/README.md`, `manifest.v1.json`, tasks.csv, `git log`.
+- Read: the old README (table and notes kept), `packs/README.md`, `manifest.v2.json`, tasks.csv, `git log`.
 - The node and edge counts in the table are the old README's; they were not recounted this session.

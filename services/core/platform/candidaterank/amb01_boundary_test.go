@@ -6,6 +6,7 @@ package candidaterank
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -13,18 +14,18 @@ import (
 // marginSet builds two candidates whose exact margin is wantMarginBP: the top has every feature full (10000), the second has the amount and the time exact (5500 together under the
 // goodConfig weights), no alias, no direction, and a recipient feature chosen so that its score is 10000 - wantMarginBP. The recipient weight is 2500, so one basis point of score is
 // four basis points of the recipient feature.
-func marginSet(t *testing.T, wantMarginBP int64) ([]Candidate, Target) {
+func marginSet(t *testing.T, wantMarginBP int64) ([]finCandidate, finTarget) {
 	t.Helper()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
 	secondScore := UnitBP - wantMarginBP
 	recipientBP := (secondScore - 5500) * 4
 	if recipientBP < 0 || recipientBP > UnitBP {
 		t.Fatalf("margin %d: the second's recipient feature %d is out of range", wantMarginBP, recipientBP)
 	}
-	top := Candidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}
-	second := Candidate{ID: "cand_second", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: recipientBP, Direction: "INCOMING"}
-	return []Candidate{second, top}, tgt
+	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}
+	second := finCandidate{ID: "cand_second", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: recipientBP, Direction: "INCOMING"}
+	return []finCandidate{second, top}, tgt
 }
 
 // REQ-AMB-003: the auto-resolve margin of 0.35 (3500 basis points) is read at 0.349, 0.35 and 0.351: the first does not resolve, the other two do. The set is otherwise clean (the top is
@@ -64,7 +65,7 @@ func TestTheMarginIsDecidedAt0349And035And0351(t *testing.T) {
 func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
 	for _, tc := range []struct {
 		name      string
 		score     int64
@@ -76,8 +77,8 @@ func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 		{"0.701 reaches the floor", 7010, AutoResolved, nil},
 	} {
 		// amount and time exact (5500) plus the recipient feature that makes up the rest: four basis points of the feature for each of score.
-		cand := Candidate{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: (tc.score - 5500) * 4}
-		got, err := c.Rank([]Candidate{cand}, tgt, Context{})
+		cand := finCandidate{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: (tc.score - 5500) * 4}
+		got, err := c.Rank([]finCandidate{cand}, tgt, Context{})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
@@ -91,11 +92,11 @@ func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 func TestMoreThanFourAboveTheFloorIsTooManyWhateverTheLead(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
-	build := func(n int) []Candidate {
-		out := []Candidate{{ID: "cand_lead", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
+	build := func(n int) []finCandidate {
+		out := []finCandidate{{ID: "cand_lead", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}}
 		for i := 1; i < n; i++ { // each follower is exactly at the floor (7000): 5500 plus a recipient feature of 6000
-			out = append(out, Candidate{ID: fmt.Sprintf("cand_f%d", i), AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(time.Duration(i) * time.Second), RecipientBP: 6000})
+			out = append(out, finCandidate{ID: fmt.Sprintf("cand_f%d", i), AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(time.Duration(i) * time.Second), RecipientBP: 6000})
 		}
 		return out
 	}
@@ -120,8 +121,8 @@ func TestMoreThanFourAboveTheFloorIsTooManyWhateverTheLead(t *testing.T) {
 func TestTheSameInputsGiveTheSameOrderAThousandTimes(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
-	base := []Candidate{
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	base := []finCandidate{
 		{ID: "cand_a", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},
 		{ID: "cand_b", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},                  // ties cand_a on score and time: the ID breaks it
 		{ID: "cand_c", AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Direction: "OUTGOING"}, // ties on score, newer: first
@@ -136,7 +137,7 @@ func TestTheSameInputsGiveTheSameOrderAThousandTimes(t *testing.T) {
 	var firstJSON []byte
 	for i := 0; i < 1000; i++ {
 		stride := strides[i%len(strides)]
-		in := make([]Candidate, n)
+		in := make([]finCandidate, n)
 		for j := 0; j < n; j++ {
 			in[j] = base[(i+j*stride)%n]
 		}
@@ -156,7 +157,7 @@ func TestTheSameInputsGiveTheSameOrderAThousandTimes(t *testing.T) {
 			t.Fatalf("run %d: the resolution differs: %+v vs %+v", i, got, first)
 		}
 		for k := range got.Ranked {
-			if got.Ranked[k] != first.Ranked[k] {
+			if !reflect.DeepEqual(got.Ranked[k], first.Ranked[k]) {
 				t.Fatalf("run %d: rank %d is %+v, the first run had %+v", i, k, got.Ranked[k], first.Ranked[k])
 			}
 		}
@@ -175,8 +176,8 @@ func TestTheSameInputsGiveTheSameOrderAThousandTimes(t *testing.T) {
 
 // exactConfig has weights with no common factor, so that a score can sit one scaled unit (a ten-thousandth of a basis point) either side of a threshold. A566: the margin, the floor and
 // the tie are decided on the exact sums, to the last unit.
-func exactConfig() Config {
-	return Config{
+func exactConfig() finConfig {
+	return finConfig{
 		Weights:  Weights{AmountBP: 3500, RecipientBP: 1, TemporalBP: 3499, RelationshipBP: 1500, TypeDirectionBP: 1500},
 		FloorBP:  7000,
 		MarginBP: 3500, MaxAboveFloor: 4, AmountToleranceBP: 100, TimeToleranceSeconds: 7200, MaxRaw: 20,
@@ -187,7 +188,7 @@ func exactConfig() Config {
 func TestTheFloorIsExactToTheLastScaledUnit(t *testing.T) {
 	c := exactConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-time.Minute), To: at.Add(time.Minute)}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-time.Minute), To: at.Add(time.Minute)}
 	// amount full (35,000,000) and time full (34,990,000) are 69,990,000; the recipient weight is 1, so a feature of 9999 adds 9,999 and a feature of 10000 adds 10,000.
 	for _, tc := range []struct {
 		name      string
@@ -199,7 +200,7 @@ func TestTheFloorIsExactToTheLastScaledUnit(t *testing.T) {
 		{"one scaled unit below the floor", 9999, 6999, Ambiguous, []Why{BelowFloor}},
 		{"exactly the floor", 10000, 7000, AutoResolved, nil},
 	} {
-		got, err := c.Rank([]Candidate{{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: tc.recipient}}, tgt, Context{})
+		got, err := c.Rank([]finCandidate{{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: tc.recipient}}, tgt, Context{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,8 +216,8 @@ func TestTheMarginIsExactToTheLastScaledUnit(t *testing.T) {
 	c := exactConfig()
 	c.FloorBP = 0
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := Target{HasAmount: true, AmountMinor: 100000, Currency: "NGN"}
-	top := Candidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN"}
+	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at}
 	for _, tc := range []struct {
 		name      string
 		recipient int64 // the second's recipient feature: weight 1, so this many scaled units
@@ -225,8 +226,8 @@ func TestTheMarginIsExactToTheLastScaledUnit(t *testing.T) {
 		{"a lead one scaled unit short of the margin", 1, Ambiguous},
 		{"a lead of exactly the margin", 0, AutoResolved},
 	} {
-		second := Candidate{ID: "cand_second", AmountMinor: 100000, Currency: "USD", OccurredAt: at, RecipientBP: tc.recipient}
-		got, err := c.Rank([]Candidate{top, second}, tgt, Context{})
+		second := finCandidate{ID: "cand_second", AmountMinor: 100000, Currency: "USD", OccurredAt: at, RecipientBP: tc.recipient}
+		got, err := c.Rank([]finCandidate{top, second}, tgt, Context{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +241,7 @@ func TestTheMarginIsExactToTheLastScaledUnit(t *testing.T) {
 func TestOneCandidateThatScoresZeroIsNotATie(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	got, err := c.Rank([]Candidate{{ID: "cand_zero", OccurredAt: at}}, Target{}, Context{})
+	got, err := c.Rank([]finCandidate{{ID: "cand_zero", OccurredAt: at}}, finTarget{}, Context{})
 	if err != nil {
 		t.Fatal(err)
 	}

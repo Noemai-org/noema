@@ -1,14 +1,13 @@
 package registry
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"sort"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // Code is an error code of /contracts/schemas/errors.v2.json.
@@ -55,13 +54,13 @@ func (c Callable) ID() string { return c.id }
 // Load decodes a domain pack from r (strictly, through the generated contract type) and builds its registry. The pack
 // is data; nothing in it is executed (SoT §51).
 func Load(r io.Reader) (*Registry, error) {
-	dec := json.NewDecoder(r)
-	var p contracts.PackV1
-	if err := dec.Decode(&p); err != nil {
-		return nil, refuse(CodeIncomplete, "the pack does not decode: %v", err)
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return nil, refuse(CodeIncomplete, "the pack cannot be read: %v", err)
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, refuse(CodeIncomplete, "the pack has data after its end")
+	p, err := packdoc.Decode(raw)
+	if err != nil {
+		return nil, refuse(CodeIncomplete, "the pack does not decode: %v", err)
 	}
 	return New(p.Capabilities)
 }

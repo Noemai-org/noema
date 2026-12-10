@@ -1,7 +1,7 @@
 package recipientmatch_test
 
 // A710 (A695, OD-P-117; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16): the recipient matcher in core. It scores how well a counterparty's name matches what the customer said, as an exact
-// share in [0, 1], with the SAME results as the Python reference matcher: both load contracts/fixtures/recipient_match_vectors.json (SYNTHETIC) and build their matcher from the pack's recipient_matcher.json.
+// share in [0, 1], with the SAME results as the Python reference matcher: both load contracts/fixtures/recipient_match_vectors.json (SYNTHETIC) and build their matcher from the pack's party_matcher.json.
 // Only the share leaves; no name is in an error.
 
 import (
@@ -21,7 +21,7 @@ import (
 
 var (
 	packs                                       = filepath.Join("..", "..", "..", "..", "packs")
-	dataPath                                    = filepath.Join(packs, "fintech", "lexicons", "recipient_matcher.json")
+	dataPath                                    = filepath.Join(packs, "fintech", "lexicons", "party_matcher.json")
 	vectorsPath                                 = filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "recipient_match_vectors.json")
 	_           candidates_api.RecipientMatcher = (*recipientmatch.Matcher)(nil) // the port the Candidates reader takes
 )
@@ -288,7 +288,7 @@ func TestNoNameLeavesThroughAnErrorAndHostileTextIsJustLetters(t *testing.T) {
 // The shipped pack serves the matcher's data through packload (the manifest kind of A710) and the verified bytes load: what the core runs is what the manifest pins. The shipped manifest is at or above the
 // gate (version 5) and lists the file.
 func TestTheShippedPackServesItsVerifiedMatcherDataAndItLoads(t *testing.T) {
-	p, err := packload.Load(packs, "fintech/manifest.v1.json", 1<<20)
+	p, err := packload.Load(packs, "fintech/manifest.v2.json", 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

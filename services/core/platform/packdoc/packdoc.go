@@ -1,0 +1,169 @@
+// Package packdoc reads a pack file at the major version it declares and gives the core's readers one view of it (PCK-07; A1049, AGENT-15; INV-14).
+//
+// A pack of major version 3 declares its candidate resolution as data (candidate fields, feature kinds, weights, the party matcher). It is decoded strictly through the generated pack.v3
+// type first, so nothing unknown passes, and then reduced to the pack.v1 view the readers of capabilities, nodes, trust profiles, policy and graphs use. The view has NO candidate
+// resolution and no `understanding`: whoever ranks candidates reads those from the pack's own bytes. Nothing is dropped that changes what the core may do: a descriptor member the view
+// cannot carry (a governed write, a revalidation comparison other than equality with the grant) refuses the whole pack.
+package packdoc
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+// ErrDecode is returned for a pack that does not decode through the contract of its version, or that the view cannot carry. The cause is wrapped.
+var ErrDecode = errors.New("packdoc: the pack does not decode")
+
+// equalsGrant is the one revalidation comparison the view can carry: it is what a bare name in version 1 means (A869).
+const equalsGrant = "EQUALS_GRANT"
+
+type refusal struct{ cause string }
+
+func (r refusal) Error() string        { return ErrDecode.Error() + ": " + r.cause }
+func (r refusal) Is(target error) bool { return target == ErrDecode }
+
+func strict(raw []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(v); err != nil {
+		return refusal{err.Error()}
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return refusal{"data after the end of the value"}
+	}
+	return nil
+}
+
+// Decode reads a pack of major version 1 or 3 into the view. Any other version is refused.
+func Decode(raw []byte) (contracts.PackV1, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := strict(raw, &head); err != nil {
+		return contracts.PackV1{}, err
+	}
+	major, _, _ := strings.Cut(head.SchemaVersion, ".")
+	switch major {
+	case "1":
+		var doc contracts.PackV1
+		if err := strict(raw, &doc); err != nil {
+			return contracts.PackV1{}, err
+		}
+		return doc, nil
+	case "3":
+		return decodeV3(raw)
+	}
+	return contracts.PackV1{}, refusal{"the pack's schema_version is not one the core reads"}
+}
+
+type object = map[string]json.RawMessage
+
+func decodeV3(raw []byte) (contracts.PackV1, error) {
+	var checked contracts.PackV3
+	if err := strict(raw, &checked); err != nil {
+		return contracts.PackV1{}, err
+	}
+	var top object
+	if err := strict(raw, &top); err != nil {
+		return contracts.PackV1{}, err
+	}
+	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats"} {
+		delete(top, name)
+	}
+	top["schema_version"] = json.RawMessage(`"1.0"`)
+	if err := each(top, "capabilities", viewCapability); err != nil {
+		return contracts.PackV1{}, err
+	}
+	if err := each(top, "intent_nodes", viewNode); err != nil {
+		return contracts.PackV1{}, err
+	}
+	reduced, err := json.Marshal(top)
+	if err != nil {
+		return contracts.PackV1{}, refusal{err.Error()}
+	}
+	var doc contracts.PackV1
+	if err := strict(reduced, &doc); err != nil {
+		return contracts.PackV1{}, err
+	}
+	return doc, nil
+}
+
+// each rewrites every element of the array member name.
+func each(top object, name string, rewrite func(object) error) error {
+	var items []object
+	if err := json.Unmarshal(top[name], &items); err != nil {
+		return refusal{name + " is not a list of objects"}
+	}
+	for _, it := range items {
+		if err := rewrite(it); err != nil {
+			return err
+		}
+	}
+	out, err := json.Marshal(items)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	top[name] = out
+	return nil
+}
+
+func viewCapability(c object) error {
+	if _, governed := c["governed_write"]; governed {
+		return refusal{"a capability declares a governed write, which this view cannot carry"}
+	}
+	reads, ok := c["revalidation_reads"]
+	if !ok {
+		return nil
+	}
+	var entries []struct {
+		Name       string `json:"name"`
+		Comparison string `json:"comparison"`
+	}
+	if err := json.Unmarshal(reads, &entries); err != nil {
+		return refusal{"revalidation_reads is not a list of reads"}
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Comparison != equalsGrant {
+			return refusal{"a revalidation read compares in a way this view cannot carry"}
+		}
+		names = append(names, e.Name)
+	}
+	out, err := json.Marshal(names)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	c["revalidation_reads"] = out
+	return nil
+}
+
+func viewNode(n object) error {
+	d, ok := n["disambiguation"]
+	if !ok {
+		return nil
+	}
+	var dis object
+	if err := json.Unmarshal(d, &dis); err != nil {
+		return refusal{"a node's disambiguation is not an object"}
+	}
+	if pm, ok := dis["party_matcher"]; ok {
+		var matcher struct {
+			MatcherRef json.RawMessage `json:"matcher_ref"`
+		}
+		if err := json.Unmarshal(pm, &matcher); err != nil {
+			return refusal{"a node's party matcher is not an object"}
+		}
+		delete(dis, "party_matcher")
+		dis["matcher_ref"] = matcher.MatcherRef
+	}
+	out, err := json.Marshal(dis)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	n["disambiguation"] = out
+	return nil
+}

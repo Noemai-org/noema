@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	kindMatcher        = "recipient_matcher"
+	kindMatcher        = "party_matcher"
 	matcherRel         = "demo/lexicons/recipient_matcher.json"
 	matcherBody        = `{"matcher_id":"demo.matcher","version":"1.0.0","mark":"[synthetic seed]"}`
 	matcherFromVersion = 5

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -109,6 +110,9 @@ type CandidateNode struct {
 	// TimeToleranceSeconds and AmountToleranceBP are the pack's tolerances; the amount one is in basis points.
 	TimeToleranceSeconds int
 	AmountToleranceBP    int
+	// Permitted is, for each closed field of a candidate, the values the pack declares for it (its `candidate_features` rows that carry values), by field name. A candidate with any other
+	// value refuses the whole answer. At least one field is declared.
+	Permitted map[string][]string
 	// Disambiguation is the pack's data for T7, with the floor in basis points.
 	Disambiguation intake.Disambiguation
 }
@@ -176,6 +180,7 @@ func NewCandidates(cfg CandidatesConfig) (Candidates, error) {
 			return Candidates{}, ErrConfig
 		}
 		n.Disambiguation = candCloneDisambiguation(n.Disambiguation)
+		n.Permitted = candClonePermitted(n.Permitted)
 		nodes[id] = n
 	}
 	return Candidates{tenantID: cfg.TenantID, intents: cfg.Intents, reader: cfg.Reader, ranker: cfg.Ranker, labeller: cfg.Labeller, nodes: nodes, ready: true}, nil
@@ -202,7 +207,25 @@ func (n CandidateNode) usable() bool {
 		n.AmountToleranceBP < 0 || n.AmountToleranceBP > candBPUnit:
 		return false
 	}
-	return candDisambiguationUsable(n.Disambiguation)
+	return candPermittedUsable(n.Permitted) && candDisambiguationUsable(n.Disambiguation)
+}
+
+// candPermittedUsable says that the pack declares at least one closed field and no field with an empty set or an empty value.
+func candPermittedUsable(permitted map[string][]string) bool {
+	for field, values := range permitted {
+		if field == "" || len(values) == 0 || slices.Contains(values, "") {
+			return false
+		}
+	}
+	return len(permitted) > 0
+}
+
+func candClonePermitted(permitted map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(permitted))
+	for field, values := range permitted {
+		out[field] = slices.Clone(values)
+	}
+	return out
 }
 
 // candDisambiguationUsable says whether the pack's data for T7 can be passed on as it is: the intake refuses a value above a ceiling at every call, and this refuses it once, when the
@@ -426,7 +449,7 @@ func candCheckAnswer(r contracts.CandidatesResponseV2, req contracts.CandidatesR
 	}
 	seen := make(map[string]bool, len(r.Candidates))
 	for _, c := range r.Candidates {
-		if seen[c.CandidateId] || !candidateOK(c, n.ResourceKind) {
+		if seen[c.CandidateId] || !candidateOK(c, n.ResourceKind, n.Permitted) {
 			return nil, bad
 		}
 		seen[c.CandidateId] = true
@@ -434,14 +457,14 @@ func candCheckAnswer(r contracts.CandidatesResponseV2, req contracts.CandidatesR
 	return append([]contracts.CandidatesResponseV2Candidate(nil), r.Candidates...), nil
 }
 
-func candidateOK(c contracts.CandidatesResponseV2Candidate, kind string) bool {
+func candidateOK(c contracts.CandidatesResponseV2Candidate, kind string, permitted map[string][]string) bool {
 	id, found := strings.CutPrefix(string(c.ResourceRef), kind+":")
 	var cur contracts.MoneyV1CurrencyCode
 	var dir contracts.CandidatesResponseV2CandidateDirection
 	return candIDShape.MatchString(c.CandidateId) && found && candRefIDShape.MatchString(id) && c.AmountMinor >= 0 && c.AmountMinor <= candMaxMinor &&
 		json.Unmarshal([]byte(strconv.Quote(string(c.Currency))), &cur) == nil && candInstantShape.MatchString(string(c.OccurredAt)) &&
 		candCounterpartyRef.MatchString(c.CounterpartyRef) && candMatchOK(c.RecipientMatch) && candLast4Shape.MatchString(c.AccountLast4) &&
-		json.Unmarshal([]byte(strconv.Quote(string(c.Direction))), &dir) == nil && candEnumsOK(c)
+		json.Unmarshal([]byte(strconv.Quote(string(c.Direction))), &dir) == nil && candPermitted(c, permitted)
 }
 
 // candCounterpartyRef is the counterparty reference of candidates-response.v2: `cp_` and an ordinal, never a name (A676).
@@ -452,20 +475,24 @@ func candMatchOK(m contracts.CandidatesResponseV2CandidateRecipientMatch) bool {
 	return m.Denominator >= 1 && m.Numerator >= 0 && m.Numerator <= m.Denominator
 }
 
-// candEnumsOK checks, by name and without the decoder, that the direction and the currency of a candidate are values of the contract's own generated enums (A350, Codex's review of
-// noema#741). The decoder in candidateOK refuses the same values; this check is explicit so that the refusal does not depend on how a generated type decodes.
-func candEnumsOK(c contracts.CandidatesResponseV2Candidate) bool {
-	switch c.Direction {
-	case contracts.CandidatesResponseV2CandidateDirectionOUTGOING, contracts.CandidatesResponseV2CandidateDirectionINCOMING:
-	default:
+// candPermitted checks, by name and without relying on how a generated type decodes (A350, Codex's review of noema#741), that every closed field the pack declares is present in the
+// candidate with one of the pack's values. The values are pack data; none is written here (INV-14).
+func candPermitted(c contracts.CandidatesResponseV2Candidate, permitted map[string][]string) bool {
+	raw, err := json.Marshal(c)
+	if err != nil {
 		return false
 	}
-	switch c.Currency {
-	case contracts.MoneyV1CurrencyCodeNGN:
-	default:
+	var members map[string]any
+	if err := json.Unmarshal(raw, &members); err != nil {
 		return false
 	}
-	return true
+	for field, values := range permitted {
+		value, ok := members[field].(string)
+		if !ok || !slices.Contains(values, value) {
+			return false
+		}
+	}
+	return len(permitted) > 0
 }
 
 // candDigitRun is the longest run of consecutive digits in s. A digit is a number of any script and any kind (Unicode categories Nd, Nl and No: Arabic-Indic, fullwidth, superscript

@@ -62,7 +62,7 @@ var (
 	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `recipient_matcher`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `party_matcher`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -88,7 +88,7 @@ const (
 	kindLimits   = "limits"
 	kindPatterns = "injection_patterns"
 	kindPriority = "priority_routing"
-	kindMatcher  = "recipient_matcher"
+	kindMatcher  = "party_matcher"
 
 	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
 	limitsFromVersion = 3
