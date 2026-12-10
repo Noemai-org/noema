@@ -1,14 +1,15 @@
 """Deterministic ranking and the auto-resolve rule (REQ-AMB-003). No model, no clock, no randomness, no I/O.
 
-score = sum of weight x feature, each feature in [0, 1]. Auto-resolve only if all of these hold:
+score = sum of weight x feature, each feature in [0, 1]. The features are the pack's declared ones (config.py); each is computed by its kind,
+from the candidate field the pack names and the value the target carries. Auto-resolve only if all of these hold:
   - exactly one candidate has the top score (a tie is never broken);
   - top - second >= auto_resolve_margin (second is 0 when there is only one candidate);
   - top >= the absolute floor;
   - no material ambiguity flag remains, and no key slot has low ASR confidence.
 More than max_candidates_before_escalate candidates at or above the floor is TOO_MANY_CANDIDATES, and that is checked
 first: a clear leader among a crowd is still a crowd. Weights, margin, floor and every tolerance are RankingConfig data;
-no number that decides anything is written in this file (AGENT-16). A feature with nothing to compare (no amount said)
-scores 0, which can only lower a score, never raise one.
+no number that decides anything is written in this file (AGENT-16). A feature with nothing to compare scores 0, which can only
+lower a score, never raise one.
 """
 
 import hashlib
@@ -16,10 +17,9 @@ import json
 from datetime import UTC, datetime, timedelta
 from fractions import Fraction
 
-from noema_model.understanding.resolution.config import RankingConfig
-from noema_model.understanding.resolution.matcher import RecipientMatcher
+from noema_model.understanding.resolution.config import Feature, RankingConfig
+from noema_model.understanding.resolution.matcher import PartyMatcher
 from noema_model.understanding.resolution.types import (
-    FEATURES,
     Candidate,
     Context,
     Resolution,
@@ -48,36 +48,66 @@ def _ramp(distance: Fraction, tolerance: Fraction) -> Fraction:
     return _ONE - distance / tolerance
 
 
-def amount_feature(target: Target, candidate: Candidate, config: RankingConfig) -> Fraction:
-    if target.amount_minor is None or target.currency is None or target.currency != candidate.currency:
+def tolerance_feature(feature: Feature, target: Target, candidate: Candidate) -> Fraction:
+    """A magnitude within the feature's ratio of the wanted one; when the feature names a unit field, the unit must be the wanted one."""
+    value = candidate.fields.get(feature.field)
+    if target.magnitude is None or feature.tolerance_ratio is None or not isinstance(value, int) or isinstance(value, bool):
         return _ZERO
-    wanted = Fraction(target.amount_minor)
-    return _ramp(abs(Fraction(candidate.amount_minor) - wanted), config.amount_tolerance_ratio * wanted)
+    if feature.unit_field is not None and (target.unit is None or candidate.fields.get(feature.unit_field) != target.unit):
+        return _ZERO
+    wanted = Fraction(target.magnitude)
+    return _ramp(abs(Fraction(value) - wanted), feature.tolerance_ratio * wanted)
 
 
-def temporal_feature(target: Target, candidate: Candidate, config: RankingConfig) -> Fraction:
-    if target.window is None:
+def temporal_feature(feature: Feature, target: Target, candidate: Candidate) -> Fraction:
+    """1 inside the wanted window, falling in a straight line to 0 over the feature's tolerance outside it."""
+    if target.window is None or feature.tolerance_seconds is None:
         return _ZERO
     start, end = target.window
     if start <= candidate.occurred_at <= end:
         return _ONE
     gap = start - candidate.occurred_at if candidate.occurred_at < start else candidate.occurred_at - end
-    return _ramp(Fraction(gap // _MICROSECOND, 1_000_000), Fraction(config.time_tolerance_seconds))
+    return _ramp(Fraction(gap // _MICROSECOND, 1_000_000), Fraction(feature.tolerance_seconds))
+
+
+def exact_feature(feature: Feature, candidate: Candidate) -> Fraction:
+    """1 for a boolean field that is true; a missing, false or other-typed field is 0."""
+    return _ONE if candidate.fields.get(feature.field) is True else _ZERO
+
+
+def categorical_feature(feature: Feature, target: Target, candidate: Candidate) -> Fraction:
+    """1 when the value the intent expects for this field is the candidate's; no expectation is 0."""
+    wanted = target.expected.get(feature.field)
+    return _ONE if wanted is not None and candidate.fields.get(feature.field) == wanted else _ZERO
+
+
+def alias_feature(feature: Feature, target: Target, candidate: Candidate, matcher: PartyMatcher, *, phonetic: bool) -> Fraction:
+    """How well the party named matches the text of the declared field, by the pack's party matcher."""
+    text = candidate.fields.get(feature.field)
+    if not isinstance(text, str):
+        return _ZERO
+    return matcher.score(target.party, text, phonetic=phonetic)
+
+
+def feature_score(feature: Feature, target: Target, candidate: Candidate, context: Context, matcher: PartyMatcher) -> Fraction:
+    if feature.kind == "tolerance":
+        return tolerance_feature(feature, target, candidate)
+    if feature.kind == "temporal":
+        return temporal_feature(feature, target, candidate)
+    if feature.kind == "alias":
+        return alias_feature(feature, target, candidate, matcher, phonetic=context.phonetic)
+    if feature.kind == "exact":
+        return exact_feature(feature, candidate)
+    return categorical_feature(feature, target, candidate)
 
 
 def score_candidates(
-    candidates: tuple[Candidate, ...], target: Target, context: Context, config: RankingConfig, matcher: RecipientMatcher
+    candidates: tuple[Candidate, ...], target: Target, context: Context, config: RankingConfig, matcher: PartyMatcher
 ) -> tuple[ScoredCandidate, ...]:
     scored = []
     for candidate in candidates:
-        features = {
-            "amount": amount_feature(target, candidate, config),
-            "recipient": matcher.score(target.counterparty_surface, candidate.counterparty_display, phonetic=context.phonetic),
-            "temporal": temporal_feature(target, candidate, config),
-            "relationship": _ONE if candidate.beneficiary_alias_match is True else _ZERO,
-            "type_direction": _ONE if target.expected_direction is not None and target.expected_direction == candidate.direction else _ZERO,
-        }
-        total = sum((config.weights[name] * features[name] for name in FEATURES), _ZERO)
+        features = {f.id: feature_score(f, target, candidate, context, matcher) for f in config.features}
+        total = sum((f.weight * features[f.id] for f in config.features), _ZERO)
         scored.append(ScoredCandidate(candidate, features, total))
     # Presentation order only (REQ-AMB-004: by score, then by time); it never breaks a tie for resolution.
     return tuple(sorted(scored, key=lambda s: (-s.score, -((s.candidate.occurred_at - _EPOCH) // _MICROSECOND), s.candidate.candidate_id)))
@@ -88,7 +118,7 @@ def rank(
     target: Target,
     context: Context,
     config: RankingConfig,
-    matcher: RecipientMatcher,
+    matcher: PartyMatcher,
     *,
     candidate_set_id: str,
     candidate_set_version: int,
@@ -147,7 +177,7 @@ def _content_hash(
     target: Target,
     context: Context,
     config: RankingConfig,
-    matcher: RecipientMatcher,
+    matcher: PartyMatcher,
     set_id: str,
     version: int,
 ) -> str:
@@ -157,17 +187,15 @@ def _content_hash(
         "config": config.digest,
         "matcher": matcher.digest,
         "target": [
-            target.amount_minor, target.currency,
+            target.magnitude, target.unit,
             [t.isoformat() for t in target.window] if target.window else None,
-            target.counterparty_surface, target.expected_direction,
+            target.party, sorted(target.expected.items()),
         ],
         "context": [context.material_flag_present, context.key_slot_low_asr, context.phonetic],
         "ranked": [
             [
-                s.candidate.candidate_id, s.candidate.resource_ref, s.candidate.amount_minor, s.candidate.currency,
-                s.candidate.occurred_at.isoformat(), s.candidate.counterparty_display, s.candidate.direction,
-                s.candidate.beneficiary_alias_match, {k: fraction_text(v) for k, v in s.features.items()},
-                fraction_text(s.score),
+                s.candidate.candidate_id, s.candidate.resource_ref, s.candidate.occurred_at.isoformat(), sorted(s.candidate.fields.items()),
+                {k: fraction_text(v) for k, v in s.features.items()}, fraction_text(s.score),
             ]
             for s in ranked
         ],

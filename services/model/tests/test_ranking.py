@@ -21,8 +21,8 @@ from noema_model.platform.config import ConfigError
 from noema_model.understanding.resolution import (
     Candidate,
     Context,
+    PartyMatcher,
     RankingConfig,
-    RecipientMatcher,
     Resolution,
     ResolutionState,
     Target,
@@ -31,29 +31,22 @@ from noema_model.understanding.resolution import (
     rank,
 )
 from noema_model.understanding.resolution.config import exact_number
+from tests.support_candidates import fin_candidate, fin_target, matcher_file, ranking_raw
 
-SEED = Path(__file__).resolve().parents[3] / "packs" / "fintech" / "lexicons" / "recipient_matcher.json"
-MATCHER = RecipientMatcher.from_file(SEED)
-RAW_CONFIG: dict[str, Any] = {
-    "weights": {"amount": "0.35", "recipient": "0.25", "temporal": "0.20", "relationship": "0.10", "type_direction": "0.10"},
-    "auto_resolve_margin": "0.35",
-    "absolute_floor": "0.70",
-    "max_candidates_before_escalate": 4,
-    "max_raw_candidates": 20,
-    "amount_tolerance_ratio": "0.01",
-    "time_tolerance_seconds": 7200,
-}
+SEED = matcher_file()
+MATCHER = PartyMatcher.from_file(SEED)
+RAW_CONFIG: dict[str, Any] = ranking_raw()
 CONFIG = RankingConfig.from_mapping(RAW_CONFIG)
 F = Fraction
 T0 = datetime(2026, 10, 21, 8, 0, tzinfo=UTC)
 WINDOW = (T0 - timedelta(hours=3), T0 + timedelta(hours=4))  # "this morning", synthetic
-TARGET = Target(2_000_000, "NGN", WINDOW, "Tunde", "OUT")
+TARGET = fin_target(2_000_000, "NGN", WINDOW, "Tunde", "OUT")
 QUIET = Context(material_flag_present=False, key_slot_low_asr=False, phonetic=False)
 
 
 def cand(cid: str, *, amount: int = 2_000_000, who: str = "Tunde Adeyemi", at: datetime = T0, direction: str = "OUT",
          alias: bool | None = True, currency: str = "NGN") -> Candidate:
-    return Candidate(cid, f"res_{cid}", amount, currency, at, who, "0001", direction, alias)
+    return fin_candidate(cid, f"res_{cid}", amount, currency, at, who, "0001", direction, alias)
 
 
 def run_rank(
@@ -99,7 +92,7 @@ def test_temporal_is_one_inside_the_window_and_ramps_down_over_the_tolerance() -
 
 
 def test_g_c_nothing_but_a_time_can_never_auto_resolve() -> None:
-    target = Target(None, None, WINDOW, None, None)
+    target = fin_target(None, None, WINDOW, None, None)
     result = run_rank((cand("a"),), target)
     # temporal 0.20 + relationship 0.10 at most; the floor of 0.70 cannot be reached without an amount and a name.
     assert result.top_score == F(3, 10) and result.state is ResolutionState.AMBIGUOUS and Why.BELOW_FLOOR in result.why_not
@@ -182,7 +175,7 @@ def test_the_hash_moves_with_any_input() -> None:
     base = run_rank(sample_set()).content_hash
     assert run_rank(sample_set(), config=replace(CONFIG, absolute_floor=F(1, 2), digest="x")).content_hash != base
     assert run_rank(sample_set(), context=Context(True, False, False)).content_hash != base
-    assert run_rank(sample_set(), target=replace(TARGET, counterparty_surface="Chidi")).content_hash != base
+    assert run_rank(sample_set(), target=replace(TARGET, party="Chidi")).content_hash != base
     assert rank(sample_set(), TARGET, QUIET, CONFIG, MATCHER, candidate_set_id="cs_test", candidate_set_version=2).content_hash != base
 
 
@@ -206,20 +199,24 @@ def test_bad_candidates_and_targets_are_refused() -> None:
     with pytest.raises(ValueError):
         cand("a", amount=-1)
     with pytest.raises(ValueError):
-        Candidate("a", "r", 1, "NGN", datetime(2026, 1, 1), "x", "0001", "OUT", None)
+        fin_candidate("a", "r", 1, "NGN", datetime(2026, 1, 1), "x", "0001", "OUT", None)
     with pytest.raises(ValueError):
-        Candidate("a", "r", 1, "NGN", T0, "x", "00012", "OUT", None)
-    with pytest.raises(ValueError):
-        Target(None, None, (T0, T0 - timedelta(hours=1)), None, None)
+        fin_target(None, None, (T0, T0 - timedelta(hours=1)), None, None)
 
 
 @pytest.mark.parametrize(
     "mutate",
     [
-        lambda r: r["weights"].pop("recipient"),
-        lambda r: r["weights"].update(amount="0.36"),
-        lambda r: r["weights"].update(amount=0.35),
-        lambda r: r["weights"].update(extra="0"),
+        lambda r: r["features"].pop(1),
+        lambda r: r["features"][0].update(weight="0.36"),
+        lambda r: r["features"][0].update(weight=0.35),
+        lambda r: r["features"][0].update(extra="0"),
+        lambda r: r["features"][1].update(kind="surprise"),
+        lambda r: r["features"][1].update(id="amount"),
+        lambda r: r["features"][0].pop("tolerance_ratio"),
+        lambda r: r["features"][2].pop("tolerance_seconds"),
+        lambda r: r["features"][1].update(tolerance_ratio="0.01"),
+        lambda r: r["features"].append({**r["features"][1], "id": "second_party", "weight": "0"}),
         lambda r: r.pop("absolute_floor"),
         lambda r: r.update(auto_resolve_margin="1.5"),
         lambda r: r.update(auto_resolve_margin="0.35e0"),
@@ -228,7 +225,7 @@ def test_bad_candidates_and_targets_are_refused() -> None:
         lambda r: r.update(absolute_floor=True),
         lambda r: r.update(max_candidates_before_escalate=0),
         lambda r: r.update(surprise=1),
-        lambda r: r.update(amount_tolerance_ratio="1/0"),
+        lambda r: r["features"][0].update(tolerance_ratio="1/0"),
     ],
 )
 def test_a_pack_with_a_missing_or_malformed_ranking_value_fails_at_load(mutate: Any) -> None:
