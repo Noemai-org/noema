@@ -44,6 +44,7 @@ type Event struct {
 	Kind          string // SECURITY_EVENT only
 	Reason        string // GRANT_VOIDED and PROVIDER_FAILOVER only
 	ObjectRef     string // names an object, never a free-text claim
+	SchemaVersion string // (stub: the red run)
 	// Payload is the object the event refers to or details it; its canonical hash goes into payload_hash and the
 	// object itself is stored beside the event, outside the hash, so the verifier can check one against the other.
 	Payload any

@@ -168,3 +168,6 @@ func SecurityKinds() []string { return sorted(securityKinds) }
 
 // EventTypes lists the accepted Record event types, sorted.
 func EventTypes() []string { return sorted(eventTypes) }
+
+// EventTypesV4 lists the Record event types of record-event.v4, sorted (stub: the red run).
+func EventTypesV4() []string { return nil }
