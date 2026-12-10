@@ -17,4 +17,6 @@ The package reads no clock, file, environment, database or network, and names no
 
 **Not built (open).** The composition that reads the bindings, loads each pack with `platform/packload` and builds `Verified` (EL); appending `PACK_LOADED` for each pack of `Loaded()`; the cross-pack evidence case (a contact change recorded by one pack read by another's profile), which needs a second pack that is not in the repository.
 
+**Loaded by (slice 2, 10 Dec 2026).** `cmd/core/compose_packset_load.go` is the per-ref loader (`dirPackLoader`, `packSetLoader`): it loads `<NOEMA_PACK_SET_ROOT>/<pack_ref>` through `platform/packload`, which now returns the SHA-256 of the manifest it read (`Pack.ManifestSHA256`), and builds `Verified`; `Resolve` checks that hash against the binding. A ref that is not a plain `<vertical>@<version>` is refused before a path is formed. `NOEMA_PACK_SET_ROOT` is the one new setting and has no default. Risk signals are not yet named by any pack member, so `Verified.RiskSignals` is empty. The `PACK_LOADED` appender (`packSetRecorder`) is still open.
+
 **Tests.** `go test ./trust/packset` from `services/core/`. The database side: `go test -run 'TestTwoPacksBind|TestNoRuntimeLoginWrites|TestBindingsAre' ./platform/db`.

@@ -102,3 +102,19 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): none.
 - Files to read first: `services/core/cmd/core/compose_packset_pg.go`, `services/core/migrations/0054_tenant_pack_set.sql`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-10 18:05 WAT · TRU-19 (noema#1165: the per-ref manifest loader, C1 as co-author under A1021, ruling A1122 item 2)
+
+## Session summary
+- What changed (PR links): noema#1165. `platform/packload.Pack` carries `ManifestSHA256` (`sha256:` and 64 hex digits of the manifest bytes it read and verified). New `cmd/core/compose_packset_load.go`: `dirPackLoader` (the `packSetLoader` of EL's seam) loads `<NOEMA_PACK_SET_ROOT>/<pack_ref>` through the manifest and returns `packset.Verified`; a ref that is not a plain `<vertical>@<version>` is refused before any path is formed. A duplicate PR (noema#1485, cut from `main` with a same-named composition) was dropped in favour of this branch.
+- Why: A1122 item 2 (one live core serves `fin` and `acct` for one tenant); EL's composition and bindings reader were already here, and its "next" was this loader.
+- Risks, and how they are contained: one new setting, `NOEMA_PACK_SET_ROOT`, no default (a gap that names what is missing, never a value; [OPEN] text sent to the Steward). The loader returns a pack or none; no error carries the root or a path. `go list -deps ./cmd/core` lists `platform/packload` and `trust/packset` (A882).
+- Tests added (REQ-TRU-016, REQ-TRU-013, REQ-OPS-003, INV-16, AGENT-13, AGENT-16): `TestAPackIsLoadedByItsRefAndCarriesTheHashOfItsManifest`, `TestTwoPacksLoadedFromTheirRefsResolveIntoOneSet`, `TestABindingWhoseHashIsNotTheLoadedManifestsGivesNoSet`, `TestAPackThatDoesNotVerifyIsRefusedAndTheErrorNamesNoPath`, `TestARefThatIsNotAPlainRefIsNeverUsedAsAPath`, `TestThePackSetSettingsAreAGapWhenMissingAndNameWhatIsMissing`, `TestAVerifiedPackCarriesTheSHA256OfTheManifestItWasLoadedFrom`.
+- Regression cases added: the same. Red `90e94b781`.
+- Debt entries: none. Conflicts raised: none (the overlap with noema#1485 is closed by dropping that PR).
+
+## Pre-work for the next agent
+- Exact next step: the `PACK_LOADED` appender (`packSetRecorder`; payload and emitter are an [OPEN] item) and wiring `composePackSet` into `cmd/core` once the root is set.
+- Open questions (owner): `Verified.RiskSignals` has no pack member to read yet (pack.v3, Architect).
+- Files to read first: `services/core/cmd/core/compose_packset.go`, `compose_packset_load.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
