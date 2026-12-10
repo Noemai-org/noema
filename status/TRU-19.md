@@ -116,3 +116,18 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): `Verified.RiskSignals` has no pack member to read yet (pack.v3, Architect).
 - Files to read first: `services/core/cmd/core/compose_packset.go`, `compose_packset_load.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-10 20:40 WAT · TRU-19 (noema#1165: A1141, the appender and the wiring, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1165. New `cmd/core/compose_packset_wire.go`: `buildPackSets` (bindings as each tenant's own Trust login, `dirPackLoader`, `composePackSet`, `packLoadedRecorder` appending `PACK_LOADED` as `core-trust` in the tenant's transaction), `wirePackSets` called from `wireTrustInputs` (`trustWired.PackSets`), only with `NOEMA_PACK_SET_ROOT`. A tenant with no binding has no set. No migration.
+- Why: A1141 (finish TRU-19: the appender, `composePackSet` wired into `cmd/core`, a test where one core serves `fin`, `acct` and `gwsyn` for one tenant).
+- Risks, and how they are contained: PACK_LOADED has no payload contract (PERD names version and checksum only); the payload is `pack_ref` and `manifest_sha256`, the precedent of POLICY_PUBLISHED, and an [OPEN] entry says so. If the append fails no set is built (EC-E16). A failing tenant stops the whole build, so no partial sets are used. The real `acct` and `gwsyn` packs carry no manifest of their own yet, so the test serves three refs from SYNTHETIC copies of the fintech pack.
+- Tests added (REQ-TRU-016, REQ-AUD-001, REQ-SEC-004; INV-12, INV-14, INV-16; EC-E16; AGENT-16): `TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach`, `TestNoSetIsBuiltWhenPackLoadedCannotBeAppendedOrAPackDoesNotVerify`, `TestWithNoPackSetRootThereAreNoSetsAndAMissingSettingStopsTheComposition`, `TestTheTrustWiringBuildsPackSetsOnlyWithTheRootAndStopsWithoutSigningSettings`. Reds `38688e77c`, `ac7ec6773`.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: route a capability to the pack that owns it, so the trust, evidence and write-path consumers read `PackSets[tenant]` instead of the one pack; bind the bench tenant's packs at provisioning (`bind_tenant_pack`, owner only).
+- Open questions (owner): the `PACK_LOADED` payload members (Architect); manifests for the real `acct` (EL) and `gwsyn` (BO) packs.
+- Files to read first: `services/core/cmd/core/compose_packset_wire.go`, `compose_packset.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
