@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from tests.support_candidates import fin_candidate
 from noema_model.platform.redaction.digit_runs import longest_digit_run
 from noema_model.understanding.compiler.assemble import Identifiers, assemble
 from noema_model.understanding.gate import Context, Node, SchemaGate
@@ -60,7 +61,7 @@ class Pack:
 
 
 def ref_candidate(cid: str, who: str = "Tunde Adeyemi") -> Candidate:
-    return Candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", T0, who, "0001", "OUTGOING", True)
+    return fin_candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", T0, who, "0001", "OUTGOING", True)
 
 
 def compile_result(model: ScriptedModel, rows: tuple[Candidate, ...] = (), norm: Any = normaliser) -> Any:

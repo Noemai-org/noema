@@ -15,11 +15,12 @@ import pytest
 from noema_model.platform.config import ConfigError
 from noema_model.understanding.compiler.packconfig import load_pipeline_config
 from noema_model.understanding.pipeline import NodeCatalogue
-from noema_model.understanding.resolution import RecipientMatcher, ResolutionState
+from noema_model.understanding.resolution import PartyMatcher, ResolutionState
+from tests.support_candidates import load_pack, matcher_file
 
 ROOT = Path(__file__).resolve().parents[3]
 PACK_DIR = ROOT / "packs"
-PACK: dict[str, Any] = json.loads((PACK_DIR / "fintech_v1.json").read_text(encoding="utf-8"))
+PACK: dict[str, Any] = load_pack()
 OUT_OF_SCOPE = "fin.meta.out_of_scope"
 NODE = "fin.payments.exception.investigate"
 
@@ -69,7 +70,7 @@ def test_the_flags_the_locales_and_the_states_come_from_the_pack() -> None:
 
 def test_the_matcher_is_the_file_the_pack_names_and_the_catalogue_is_the_packs() -> None:
     config = load()
-    assert config.matcher.digest == RecipientMatcher.from_file(PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").digest
+    assert config.matcher.digest == PartyMatcher.from_file(matcher_file()).digest
     assert set(config.catalogue.nodes) == set(NodeCatalogue.from_pack(PACK, out_of_scope_node=OUT_OF_SCOPE).nodes)
 
 
@@ -199,3 +200,19 @@ def test_a_margin_or_a_limit_inside_the_ranking_block_is_refused_so_there_is_one
     for key, value in (("auto_resolve_margin", "0.35"), ("max_candidates_before_escalate", 4)):
         with pytest.raises(ConfigError):
             load(variant(lambda p: p["understanding"]["ranking"].update({key: value})))
+
+
+def test_the_pack_v3_declarations_reach_the_pipeline_config() -> None:
+    """PCK-07 (A1049, A1051): the candidate fields, the declared features and the party matcher come from the pack, nothing from code."""
+    config = load()
+    assert config.candidates is not None and {"amount_minor", "occurred_at", "counterparty"} <= set(config.candidates.attributes)
+    assert config.candidates.features == frozenset(f.id for f in config.ranking.features)
+    assert [f.kind for f in config.ranking.features] == ["tolerance", "alias", "temporal", "exact", "categorical"]
+
+
+def test_a_pack_that_still_declares_the_five_named_weights_is_refused() -> None:
+    old = copy.deepcopy(PACK)
+    old["understanding"]["ranking"] = {"weights": {"amount": "0.35", "recipient": "0.25", "temporal": "0.20", "relationship": "0.10", "type_direction": "0.10"},
+                                       "absolute_floor": "0.70", "max_raw_candidates": 20, "amount_tolerance_ratio": "0.01", "time_tolerance_seconds": 7200}
+    with pytest.raises(ConfigError):
+        load(old)
