@@ -126,9 +126,16 @@ bench-journey-tokens:
 	@principals="$$(python3 -I deploy/compose/journey_principals.py "$(BENCH_JOURNEYS)" --expect "$(BENCH_JOURNEY_COUNT)")" || exit $$?; \
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_PRINCIPALS="$$principals" BENCH_TOKEN_TTL=15m $(MAKE) bench-tokens
 
-# make bench-audit-token (A1046): the one audit token of the reconstruction check, for the same BENCH_TENANT as the stack (a make variable, as for bench-up), 15 minutes, in $(BENCH_OUT)/idp/tokens.
+# make bench-audit-token (A1046, A1123): the one audit token of the reconstruction check. It is one more token from the issuer, the key and the binary that `make bench-up` already made: it never runs
+# bench-tokens again, which rewrites core.env and runner-args. 15 minutes, in $(BENCH_OUT)/idp/tokens, mode 0400. BENCH_TENANT is the stack's (a make variable, as for bench-up); kid and audience are bench-tokens' defaults.
+BENCH_AUDIT_PRINCIPAL ?= usr_g1audit
 bench-audit-token:
-	BENCH_TENANT="$(BENCH_TENANT)" BENCH_PRINCIPALS='usr_g1audit:audit' BENCH_TOKEN_TTL=15m $(MAKE) bench-tokens
+	@idp="$(abspath $(BENCH_OUT))/idp"; \
+	test -n "$(BENCH_TENANT)" || { echo "bench-audit-token: BENCH_TENANT is required" >&2; exit 2; }; \
+	test -x "$$idp/synthetic-idp" && test -s "$$idp/key/private.pem" || { echo "bench-audit-token: no issuer or key under $$idp; run make bench-up first" >&2; exit 2; }; \
+	mkdir -p "$$idp/tokens" && chmod 700 "$$idp/tokens" && \
+	( umask 077; "$$idp/synthetic-idp" issue -key "$$idp/key/private.pem" -kid "$${BENCH_KID:-bench-k1}" -aud "$${BENCH_AUDIENCE:-noema-core}" -tenant "$(BENCH_TENANT)" -principal "$(BENCH_AUDIT_PRINCIPAL)" -role audit -ttl 15m > "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" ) && \
+	chmod 400 "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" && mv -f "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL)"
 
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
