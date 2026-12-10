@@ -29,7 +29,7 @@ func (w *world) grant(t *testing.T, tenant, decision, grantID string, expires ti
 	t.Helper()
 	at := expires.UTC().Format("2006-01-02T15:04:05.000Z")
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
-		SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'correlation_id', $5::text)
+		SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'correlation_id', $5::text, 'capability_id', 'cap.synth.write', 'target_ref', 'tgt_synth_1')
 		   || jsonb_build_object('intent_hash', '`+testpg.FixtureIntentHash+`', 'policy_version', '`+testpg.FixturePolicyVersion+`', 'expires_at', $4::text), 'pol_1', '1', $6, 'k1', 'aa'
 		FROM decision_record d WHERE d.tenant_id = $2 AND d.decision_id = $3`, grantID, tenant, decision, at, corr, expires); err != nil {
 		t.Fatalf("grant %s: %v", grantID, err)
@@ -272,11 +272,12 @@ func TestAnExpiredGrantCanNeverBeSpentAfterwards(t *testing.T) {
 	if _, err := w.meter(w.trustA, 0).ReleaseExpiredGrant(ctx(t), expireReq("grt_aa01", afterExpiry)); err != nil {
 		t.Fatal(err)
 	}
-	sp, status, err := w.beginSpend(t, w.exec(t, tenantA), "grt_aa01")
+	ex := w.exec(t, tenantA)
+	sp, status, err := w.beginSpend(t, ex, "grt_aa01")
 	if err != nil || sp != nil || status != "EXPIRED" {
 		t.Fatalf("Execution reads the grant: %v %s %v; want EXPIRED and no spend", sp, status, err)
 	}
-	if _, err := w.exec(t, tenantA).Exec(ctx(t), `UPDATE decision_grant SET status = 'SPENT' WHERE grant_id = 'grt_aa01'`); err == nil {
+	if _, err := ex.Exec(ctx(t), `UPDATE decision_grant SET status = 'SPENT' WHERE grant_id = 'grt_aa01'`); err == nil {
 		t.Fatal("an EXPIRED grant was marked SPENT")
 	}
 	if w.count(t, "grant_spend") != 0 {
@@ -463,7 +464,7 @@ func TestAGrantExpiryNeedsATimeAndADeadline(t *testing.T) {
 	if _, err := m.ReleaseExpiredGrant(ctx(t), expireReq("grt_aa01", time.Time{})); !errors.Is(err, exposure.ErrRequest) {
 		t.Fatalf("no time: got %v, want ErrRequest", err)
 	}
-	if _, err := m.ReleaseExpiredGrant(ctx(t), exposure.ExpireGrantRequest{TenantID: tenantA, CorrelationID: corr, GrantID: "not a grant", Now: after}); !errors.Is(err, exposure.ErrRequest) {
+	if _, err := m.ReleaseExpiredGrant(ctx(t), exposure.ExpireGrantRequest{TenantID: tenantA, CorrelationID: corr, GrantID: "not a grant", Now: afterExpiry}); !errors.Is(err, exposure.ErrRequest) {
 		t.Fatalf("a malformed grant id: got %v, want ErrRequest", err)
 	}
 	if _, err := m.ReleaseExpiredGrant(context.Background(), expireReq("grt_aa01", afterExpiry)); !errors.Is(err, exposure.ErrConfig) {
@@ -474,5 +475,18 @@ func TestAGrantExpiryNeedsATimeAndADeadline(t *testing.T) {
 	}
 	if s := w.status(t, "grt_aa01"); s != "ISSUED" {
 		t.Fatalf("grant %s", s)
+	}
+}
+
+// The third reason is released by the grant's expiry and by nothing else: a ReleaseRequest that names it is refused before any statement, and the database function refuses it too.
+func TestAReleaseRequestCannotNameTheGrantExpiredReason(t *testing.T) {
+	w := newWorld(t)
+	w.envelope(t, tenantA, unit, 1000)
+	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
+	if _, err := w.meter(w.trustA, 0).Release(ctx(t), exposure.ReleaseRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", Reason: exposure.GrantExpired}); !errors.Is(err, exposure.ErrRequest) {
+		t.Fatalf("got %v, want ErrRequest", err)
+	}
+	if w.count(t, "exposure_release") != 0 || len(w.events(t, tenantA, evReleased)) != 0 {
+		t.Fatal("something was released")
 	}
 }

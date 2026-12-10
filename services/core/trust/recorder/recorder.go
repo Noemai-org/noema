@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 )
 
@@ -38,6 +39,11 @@ const (
 var (
 	// ErrRequest is returned for a request with a malformed or missing field.
 	ErrRequest = errors.New(errPrefix + "the request is not valid")
+	// ErrReservation wraps the exposure meter's refusal of a reservation (over the envelope, no envelope in the unit, not READ COMMITTED, ...). The whole decision fails closed (A1130, INV-32): nothing
+	// of it is written, and the caller rolls the transaction back. The meter's own typed error is wrapped too, so errors.Is finds it.
+	ErrReservation = errors.New(errPrefix + "the exposure meter refused the reservation, so the decision is not written")
+	// ErrReservationNotWired is returned when a request carries a reservation and the Writer has no meter: a missing meter never reads as no reservation (A1130).
+	ErrReservationNotWired = errors.New(errPrefix + "the request carries a reservation and the writer has no exposure meter")
 	// ErrGrantsNeedAllow is returned when steps are given for a decision that is not an ALLOW (INV-25: a grant comes only from an ALLOW).
 	ErrGrantsNeedAllow = errors.New(errPrefix + "grants are issued only for an ALLOW decision")
 	// ErrNoEvaluatedBasis is returned for a decision that has no complete evaluated basis (no evidence snapshot or no policy). decision-record.v2 requires both.
@@ -114,6 +120,20 @@ type Writer struct {
 	// request is written (a missing ceiling never reads as no ceiling).
 	ConfirmationTTLCeiling time.Duration
 	RecordLifetime         time.Duration // how long a record is usable after issued_at (ruling A13); from configuration, never a literal here
+	// Reserver is the exposure meter (trust/exposure.Meter on Trust's own login). A request that carries a reservation is refused with ErrReservationNotWired when it is nil.
+	Reserver Reserver
+}
+
+// Reserver takes room in the exposure meter inside the caller's transaction and appends EXPOSURE_RESERVED there (A1130). *exposure.Meter is the implementation.
+type Reserver interface {
+	ReserveIn(ctx context.Context, tx pgx.Tx, r exposure.ReserveRequest) (exposure.Result, error)
+}
+
+// Reservation is the room one decision takes in the exposure meter: a magnitude of at least 1 in a pack-declared unit. The caller builds it from the finality table's `Reserve` and the pack's unit;
+// the recorder holds no unit and no number of its own (INV-14, AGENT-16).
+type Reservation struct {
+	Unit      string // a pack unit id or a currency code (money.v2); the database checks no list of units
+	Magnitude int64
 }
 
 // Request is one decision to write. The identifiers come from the admitted intent and the session, the basis from the evaluation, nothing from the caller's
@@ -130,6 +150,10 @@ type Request struct {
 	ConfirmationPlanHash  contracts.CommonV1Hash // the plan hash the confirmation was given for (A230); the writer refuses an ALLOW whose steps carry another
 	ConfirmationEventID   string                 // the given confirmation an ALLOW follows (cfe_...); empty when none was required. The writer spends it once, in this transaction
 	Steps                 []grants.Step          // one grant per write plan step, ALLOW only; tenant, correlation, decision, intent hash and policy are set by the writer
+	// StepReservations is index-aligned with Steps (nil: that step reserves nothing), and has the length of Steps when it is set. A decision reserves ONCE, at the first step that carries a reservation
+	// (A1130): the room is taken in this transaction, right before that step's grant is issued, so DECISION_MADE, the grants of the steps before it, EXPOSURE_RESERVED and the later grants are one
+	// atomic write. A second non-nil entry is ErrRequest (one reservation per decision); a meter that refuses fails the whole decision (ErrReservation). A stored decision (a replay) reserves nothing again.
+	StepReservations []*Reservation
 	// ConfirmationRequest is the request a CONFIRM decision creates, written with the decision in one transaction (EC-E16); nil for a CONFIRM that names an already open request,
 	// and for every other outcome (any other outcome that carries one is ErrRequest).
 	ConfirmationRequest *NewConfirmationRequest
@@ -183,6 +207,7 @@ var (
 	turnRe          = regexp.MustCompile(`\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z`) // the client's request ID of the turn: a lower-case UUID
 	principalRe     = regexp.MustCompile(`\Ausr_[0-9A-Za-z]{2,32}\z`)
 	clarificationRe = regexp.MustCompile(`^clr_[0-9A-Za-z]{2,32}$`)
+	unitRe          = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`) // money.v2 CurrencyCode or PackUnit
 )
 
 // Write checks the request, then in tx: appends DECISION_MADE, inserts the signed record, and for each step issues, inserts and records a grant. It never
@@ -198,6 +223,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	basis, policy, early, err := w.check(r)
 	if err != nil {
 		return Result{}, err
+	}
+	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
+		return Result{}, ErrReservationNotWired
 	}
 	// A confirmation an ALLOW follows is bound to the action of the ALLOW's own step (SoT 43.2a): the binding is computed here, from the step, never taken from the caller; the database refuses
 	// the spend unless the confirmation was given for exactly this binding.
@@ -402,7 +430,16 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 	}
 	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
+	reserved := false
 	for i, s := range r.Steps {
+		if !reserved && i < len(r.StepReservations) && r.StepReservations[i] != nil {
+			// A1130: the room is taken in this transaction, at the first step that carries a reservation and before its grant is issued; a refusal fails the whole decision closed (INV-32).
+			if _, err := w.Reserver.ReserveIn(ctx, tx, exposure.ReserveRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, DecisionID: decisionID,
+				Unit: r.StepReservations[i].Unit, Magnitude: r.StepReservations[i].Magnitude}); err != nil {
+				return Result{}, fmt.Errorf("%w: %w", ErrReservation, err)
+			}
+			reserved = true
+		}
 		s.TenantID, s.CorrelationID, s.DecisionID, s.IntentHash, s.PolicyID = r.TenantID, r.CorrelationID, decisionID, r.IntentHash, r.PolicyID
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
 		g, err := w.Issuer.Issue(d, s)
@@ -430,6 +467,30 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		res.Grants = append(res.Grants, g)
 	}
 	return res, nil
+}
+
+// checkReservations refuses, before anything is written, a request whose reservations do not line up with its steps: more entries than steps, an entry with no step, a unit or a magnitude that is
+// not the contract's, or a second reservation (one reservation per decision, at the first reserving step, A1130).
+func checkReservations(r Request) error {
+	if len(r.StepReservations) == 0 {
+		return nil
+	}
+	if len(r.StepReservations) != len(r.Steps) {
+		return fmt.Errorf("%w: a reservation list has one entry per step", ErrRequest)
+	}
+	n := 0
+	for _, x := range r.StepReservations {
+		if x == nil {
+			continue
+		}
+		if n++; n > 1 {
+			return fmt.Errorf("%w: a decision reserves once, at its first reserving step", ErrRequest)
+		}
+		if !unitRe.MatchString(x.Unit) || x.Magnitude < 1 {
+			return fmt.Errorf("%w: a reservation names a unit and a magnitude of at least 1", ErrRequest)
+		}
+	}
+	return nil
 }
 
 // signedPart is the grant document as it is stored in decision_grant.json: the document without its sig member. That is the part the signature covers and the form Execution
@@ -472,6 +533,9 @@ func (w *Writer) check(r Request) (decide.Basis, string, bool, error) {
 	}
 	if len(r.Steps) > 0 && d.Outcome() != decide.Allow {
 		return decide.Basis{}, "", false, ErrGrantsNeedAllow
+	}
+	if err := checkReservations(r); err != nil {
+		return decide.Basis{}, "", false, err
 	}
 	if r.DispositionDecisionID == "" && slices.ContainsFunc(r.Steps, func(s grants.Step) bool { return w.Escalation.Contains(s.CapabilityID) }) {
 		// An action decision with a step of the escalation plan links its disposition (REQ-TRU-010, INV-25; ruling A317 to A328, rescoped by A534, interim): the rule applies only to a decision

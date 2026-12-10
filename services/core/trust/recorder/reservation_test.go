@@ -255,7 +255,10 @@ func TestAReservationThatDoesNotMatchTheStepsIsRefused(t *testing.T) {
 	bad.StepReservations = []*recorder.Reservation{{Unit: "not a unit", Magnitude: 5}}
 	zero := request(t, decision(t, decide.Allow, b), b, step(t))
 	zero.StepReservations = []*recorder.Reservation{reserving(0)}
-	for name, r := range map[string]recorder.Request{"more reservations than steps": one, "reservations with no step": none, "a malformed unit": bad, "a zero magnitude": zero} {
+	t1, t2 := twoSteps(t)
+	twice := request(t, decision(t, decide.Allow, b), b, t1, t2)
+	twice.StepReservations = []*recorder.Reservation{reserving(1), reserving(2)} // one reservation per decision, at the first reserving step
+	for name, r := range map[string]recorder.Request{"more reservations than steps": one, "reservations with no step": none, "a malformed unit": bad, "a zero magnitude": zero, "two reservations": twice} {
 		if _, err := w.write(t, r, false); !errors.Is(err, recorder.ErrRequest) {
 			t.Errorf("%s: got %v, want ErrRequest", name, err)
 		}

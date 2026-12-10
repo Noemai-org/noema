@@ -9,7 +9,7 @@ import (
 
 const errPrefix = "exposure: "
 
-// Errors of the Meter and the Driver. Callers compare with errors.Is. The refusals of the meter's functions are classified by their SQLSTATE and by nothing else (migrations 0052, 0061 and 0063).
+// Errors of the Meter and the Driver. Callers compare with errors.Is. The refusals of the meter's functions are classified by their SQLSTATE and by nothing else (migrations 0052, 0061, 0063 and 0065).
 var (
 	// ErrConfig is returned for a Meter or a Driver that is not wired, and for a call whose context has no deadline. Nothing is written.
 	ErrConfig = errors.New(errPrefix + "the meter is not wired, or the call has no deadline")
@@ -41,6 +41,13 @@ var (
 	ErrConflict = errors.New(errPrefix + "the decision was already reserved or released differently")
 	// ErrUnitMismatch is returned when a late success names another unit than the reservation holds: the database's own entry decides, never the caller's claim.
 	ErrUnitMismatch = errors.New(errPrefix + "the unit is not the reservation's unit")
+	// ErrNoGrant is returned when the tenant has no such grant (23X08): another tenant's grant is the same answer.
+	ErrNoGrant = errors.New(errPrefix + "the tenant has no such grant")
+	// ErrGrantNotExpirable is returned when a grant is spent, void, or has not reached its expiry (23X09): only an unspent grant at or past its expiry is expired.
+	ErrGrantNotExpirable = errors.New(errPrefix + "the grant has not expired, or was spent")
+	// ErrIncidentOnWatch is returned when the verified Record holds an INCIDENT_OPENED of core-outcome for a decision whose watch a POST_REMEDY_WATCH_CLOSED{NO_LATE_SUCCESS} closes (A1129): the close
+	// contradicts the Record, so nothing is released. It is escalated on every run, not absorbed.
+	ErrIncidentOnWatch = errors.New(errPrefix + "the Record holds an incident on this watch, so the close with no late success releases nothing")
 	// ErrIncomplete is returned for a close of a watch that Trust cannot turn into an exposure event: a late success with no incident named, or one whose incident is another decision's.
 	ErrIncomplete = errors.New(errPrefix + "the watch event does not name what an exposure event needs")
 	// ErrMalformedEvent is returned for an event on the Record that is not the contract's payload.
@@ -49,7 +56,7 @@ var (
 	ErrUnreadableRecord = errors.New(errPrefix + "the Record cannot be read as the tenant's verified chain")
 )
 
-// byCode maps the SQLSTATE of a refusal of the meter's functions to its typed error (0052, 0061, 0063). No message is read.
+// byCode maps the SQLSTATE of a refusal of the meter's functions to its typed error (0052, 0061, 0063, 0065). No message is read.
 var byCode = map[string]error{
 	"23X01": ErrEnvelopeExceeded,
 	"23X02": ErrNoEnvelope,
@@ -58,6 +65,8 @@ var byCode = map[string]error{
 	"23X05": ErrAlreadyReleased,
 	"23X06": ErrReleasedReplay,
 	"23X07": ErrNotAllowDecision,
+	"23X08": ErrNoGrant,
+	"23X09": ErrGrantNotExpirable,
 	"25000": ErrNotReadCommitted,
 	"42501": ErrNoTenant,
 	"23514": ErrMalformed,

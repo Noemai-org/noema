@@ -29,15 +29,19 @@ var (
 	decisionRe    = regexp.MustCompile(`^dec_[0-9A-Za-z]{2,32}$`)
 	incidentRe    = regexp.MustCompile(`^inc_[0-9A-Za-z]{2,32}$`)
 	unitRe        = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`)
+	grantRe       = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`) // the shape the database accepts for a grant id (migration 0065)
 )
 
-// Reason is why a reservation is released: the closed set of exposure_release (migration 0063) and of the EXPOSURE_RELEASED payload.
+// Reason is why a reservation is released: the closed set of exposure_release (migration 0065) and of the EXPOSURE_RELEASED payload.
 type Reason string
 
-// The two reasons (A893): the post-remedy watch closed with no late success, or the remedy was undone with CORRECTION_CONFIRMED. A confirmed remedy alone releases nothing (A1113).
+// The reasons (A893, A1130): the post-remedy watch closed with no late success; the remedy was undone with CORRECTION_CONFIRMED (built, never called by the Driver, A1131); or the grant
+// the room was reserved for expired unspent. A confirmed remedy alone releases nothing (A1113). GrantExpired is released by ReleaseExpiredGrant only: a ReleaseRequest with it is ErrRequest,
+// and the database function refuses it too.
 const (
 	WatchClosed  Reason = "WATCH_CLOSED"
 	RemedyUndone Reason = "REMEDY_UNDONE"
+	GrantExpired Reason = "GRANT_EXPIRED"
 )
 
 // ReserveRequest asks the meter for room for one ALLOW decision. The tenant is the database login's own; TenantID is what the Record event names, and the database refuses an event of another tenant.
@@ -55,9 +59,22 @@ type ReleaseRequest struct {
 	CorrelationID string
 	DecisionID    string
 	Reason        Reason
+	// Recheck, when set, runs inside the release transaction after it holds the Record's chain head and before the meter's function is called (A1129). A non-nil error stops the release: nothing
+	// is released and nothing is written, and the error is the call's. The Driver sets it to a re-read of the verified Record, so that no incident can be appended between that read and the release.
+	Recheck func(ctx context.Context) error
 }
 
-// LateRequest records a late success against a reservation. Unit and Magnitude are the realised exposure of the incident Outcome opened; the unit must be the reservation's.
+// ExpireGrantRequest expires one unspent grant and gives its decision's room back when no other grant of the decision holds it (A1130). Now is Trust's clock: a grant is expired when its
+// expiry is at or before it.
+type ExpireGrantRequest struct {
+	TenantID      string
+	CorrelationID string // the grant's own correlation: the event it may write joins the decision's chain of causes
+	GrantID       string
+	Now           time.Time
+}
+
+// LateRequest records the realised magnitude of an incident against a decision. Unit and Magnitude are the FULL realised exposure of the incident Outcome opened; Trust records the excess over
+// the reservation (A1134). When the decision holds a reservation, the unit must be its unit.
 type LateRequest struct {
 	TenantID      string
 	CorrelationID string
@@ -67,15 +84,26 @@ type LateRequest struct {
 	Magnitude     int64
 }
 
-// Result is the meter as the function returned it, and the event the call wrote. A replay (the database already held the row) writes no event: Replayed is true and EventID is empty.
+// Result is the meter as the function returned it, and the event the call wrote. A replay (the database already held the row) writes no event: Replayed is true and EventID is empty. Used may
+// stand above Limit: a real effect is recorded past the cap (A1134), and a new reservation is then refused. Excess is the magnitude a late success added to the meter.
 type Result struct {
 	Used     int64
 	Limit    int64
+	Excess   int64
 	EventID  string
 	Replayed bool
 }
 
-// Meter calls the exposure functions of migration 0063 on Trust's own login (trust_rw) and appends the matching event as core-trust in the same transaction. The Record comes first: when the append
+// ExpiryResult is the answer of ReleaseExpiredGrant. GrantExpired is true when this call moved the grant to EXPIRED, RoomReleased when it released the decision's room (and wrote the event); a
+// replay on an EXPIRED grant has both false and Replayed true.
+type ExpiryResult struct {
+	Result
+	DecisionID   string
+	GrantExpired bool
+	RoomReleased bool
+}
+
+// Meter calls the exposure functions of migrations 0063 and 0065 on Trust's own login (trust_rw) and appends the matching event as core-trust in the same transaction. The Record comes first: when the append
 // fails, the call fails and the change of the meter is rolled back with the transaction (PERD 32.4, EC-E16). The function runs first only because the payload carries what it returns.
 type Meter struct {
 	Pool *pgxpool.Pool // the tenant's trust_rw login: the database takes the tenant from it
@@ -87,6 +115,14 @@ type Meter struct {
 // ready checks the wiring and the deadline. A Meter that is not fully wired writes nothing.
 func (m *Meter) ready(ctx context.Context) error {
 	if m == nil || m.Pool == nil || m.Rec == nil || m.RollbackTimeout <= 0 {
+		return ErrConfig
+	}
+	return m.readyIn(ctx)
+}
+
+// readyIn is ready for a call inside the caller's transaction: the caller owns the transaction, so only the appender and the deadline are the Meter's.
+func (m *Meter) readyIn(ctx context.Context) error {
+	if m == nil || m.Rec == nil {
 		return ErrConfig
 	}
 	if _, ok := ctx.Deadline(); !ok {
@@ -109,6 +145,13 @@ func (r ReleaseRequest) validate() error {
 	return nil
 }
 
+func (r ExpireGrantRequest) validate() error {
+	if !chain.ValidTenantID(r.TenantID) || !correlationRe.MatchString(r.CorrelationID) || !grantRe.MatchString(r.GrantID) || r.Now.IsZero() {
+		return ErrRequest
+	}
+	return nil
+}
+
 func (r LateRequest) validate() error {
 	if !chain.ValidTenantID(r.TenantID) || !correlationRe.MatchString(r.CorrelationID) || !decisionRe.MatchString(r.DecisionID) || !incidentRe.MatchString(r.IncidentID) ||
 		!unitRe.MatchString(r.Unit) || r.Magnitude < 1 {
@@ -120,26 +163,47 @@ func (r LateRequest) validate() error {
 // Reserve takes room in its own READ COMMITTED transaction: EXPOSURE_RESERVED with the function's used and limit (A879, A912). A reservation past the envelope, with no envelope, or that does not rest
 // on the tenant's ALLOW decision is its typed error and writes no event.
 func (m *Meter) Reserve(ctx context.Context, r ReserveRequest) (Result, error) {
-	return m.own(ctx, func(tx pgx.Tx) (Result, error) { return m.ReserveIn(ctx, tx, r) })
+	return own(ctx, m, func(tx pgx.Tx) (Result, error) { return m.ReserveIn(ctx, tx, r) })
 }
 
 // Release gives room back in its own transaction: EXPOSURE_RELEASED.
 func (m *Meter) Release(ctx context.Context, r ReleaseRequest) (Result, error) {
-	return m.own(ctx, func(tx pgx.Tx) (Result, error) { return m.ReleaseIn(ctx, tx, r) })
+	return own(ctx, m, func(tx pgx.Tx) (Result, error) { return m.ReleaseIn(ctx, tx, r) })
 }
 
-// RecordLate records a late success in its own transaction: EXPOSURE_RECORDED. The room stays taken.
+// RecordLate records the realised magnitude of an incident in its own transaction: EXPOSURE_RECORDED for the excess over the reservation, when there is one (A1134). The room stays taken.
 func (m *Meter) RecordLate(ctx context.Context, r LateRequest) (Result, error) {
-	return m.own(ctx, func(tx pgx.Tx) (Result, error) { return m.RecordLateIn(ctx, tx, r) })
+	return own(ctx, m, func(tx pgx.Tx) (Result, error) { return m.RecordLateIn(ctx, tx, r) })
+}
+
+// ReleaseExpiredGrant expires one unspent grant in its own transaction and, when no other grant of its decision is spent or live, gives the decision's room back: EXPOSURE_RELEASED with the
+// reason GRANT_EXPIRED (A1130).
+func (m *Meter) ReleaseExpiredGrant(ctx context.Context, r ExpireGrantRequest) (ExpiryResult, error) {
+	return own(ctx, m, func(tx pgx.Tx) (ExpiryResult, error) { return m.ReleaseExpiredGrantIn(ctx, tx, r) })
+}
+
+// lockHead takes the Record's chain head for the transaction (the append takes it again, which is free in the same transaction). Every call of the Meter takes it BEFORE the meter's own
+// advisory lock, so that the order is the same as in the decision's transaction, which holds the head from its first event: head, grant row, meter. No two transactions can then wait for each
+// other (A1130). It also makes a transaction that holds the head the only one that can append to the tenant's Record, which A1129's re-check depends on.
+func lockHead(ctx context.Context, tx pgx.Tx) error {
+	var seq int64
+	var hash string
+	if err := tx.QueryRow(ctx, `SELECT seq, hash FROM record_lock_head_t()`).Scan(&seq, &hash); err != nil {
+		return fmt.Errorf("%w: lock head: %w", ErrRecord, err)
+	}
+	return nil
 }
 
 // ReserveIn is Reserve inside the caller's transaction, which must be READ COMMITTED (the database refuses any other) and which the caller rolls back on any error: the function's row is in it
-// when the append fails.
+// when the append fails. The recorder calls it in the transaction that writes DECISION_MADE and the grants (A1130).
 func (m *Meter) ReserveIn(ctx context.Context, tx pgx.Tx, r ReserveRequest) (Result, error) {
-	if err := m.ready(ctx); err != nil {
+	if err := m.readyIn(ctx); err != nil {
 		return Result{}, err
 	}
 	if err := r.validate(); err != nil {
+		return Result{}, err
+	}
+	if err := lockHead(ctx, tx); err != nil {
 		return Result{}, err
 	}
 	var res Result
@@ -159,13 +223,21 @@ func (m *Meter) ReserveIn(ctx context.Context, tx pgx.Tx, r ReserveRequest) (Res
 	return res, err
 }
 
-// ReleaseIn is Release inside the caller's transaction (see ReserveIn).
+// ReleaseIn is Release inside the caller's transaction (see ReserveIn). Only WATCH_CLOSED and REMEDY_UNDONE are released here: the third reason has its own call.
 func (m *Meter) ReleaseIn(ctx context.Context, tx pgx.Tx, r ReleaseRequest) (Result, error) {
-	if err := m.ready(ctx); err != nil {
+	if err := m.readyIn(ctx); err != nil {
 		return Result{}, err
 	}
 	if err := r.validate(); err != nil {
 		return Result{}, err
+	}
+	if err := lockHead(ctx, tx); err != nil {
+		return Result{}, err
+	}
+	if r.Recheck != nil {
+		if err := r.Recheck(ctx); err != nil {
+			return Result{}, err
+		}
 	}
 	held, err := reservationOf(ctx, tx, r.TenantID, r.DecisionID)
 	if err != nil {
@@ -189,37 +261,87 @@ func (m *Meter) ReleaseIn(ctx context.Context, tx pgx.Tx, r ReleaseRequest) (Res
 	return res, err
 }
 
-// RecordLateIn is RecordLate inside the caller's transaction (see ReserveIn).
+// RecordLateIn is RecordLate inside the caller's transaction (see ReserveIn). The function counts the realised magnitude once per incident (INV-21) and answers the excess over the reservation
+// it was covered by: max(0, realised - reserved) while the reservation is held and not released, the whole realised magnitude otherwise. The meter may stand over its cap afterwards. An excess of 0
+// writes no event (EXPOSURE_RECORDED carries a magnitude of at least 1); the reservation is then only held late.
 func (m *Meter) RecordLateIn(ctx context.Context, tx pgx.Tx, r LateRequest) (Result, error) {
-	if err := m.ready(ctx); err != nil {
+	if err := m.readyIn(ctx); err != nil {
 		return Result{}, err
 	}
 	if err := r.validate(); err != nil {
 		return Result{}, err
 	}
-	held, err := reservationOf(ctx, tx, r.TenantID, r.DecisionID)
-	if err != nil {
+	if err := lockHead(ctx, tx); err != nil {
 		return Result{}, err
 	}
-	if held.unit != r.Unit {
-		return Result{}, ErrUnitMismatch
+	held, err := reservationOf(ctx, tx, r.TenantID, r.DecisionID)
+	switch {
+	case err == nil && held.unit != r.Unit:
+		return Result{}, ErrUnitMismatch // the database's own entry decides, never the caller's claim
+	case err != nil && !errors.Is(err, ErrNoReservation):
+		return Result{}, err
 	}
+	// A decision with no reservation has nothing covering its effect: the whole realised magnitude is the excess. A real effect is never refused for that (A1134).
 	var res Result
-	if err := tx.QueryRow(ctx, `SELECT used_magnitude, limit_magnitude FROM exposure_record_late($1)`, r.DecisionID).Scan(&res.Used, &res.Limit); err != nil {
+	var written bool
+	if err := tx.QueryRow(ctx, `SELECT used_magnitude, limit_magnitude, excess_magnitude, written FROM exposure_record_realised($1, $2, $3, $4)`,
+		r.DecisionID, r.IncidentID, r.Unit, r.Magnitude).Scan(&res.Used, &res.Limit, &res.Excess, &written); err != nil {
 		return Result{}, refusal(err)
 	}
-	fresh, err := insertedHere(ctx, tx, qLateHere, r.TenantID, r.DecisionID)
-	if err != nil {
-		return Result{}, err
-	}
-	if !fresh {
+	if !written {
 		res.Replayed = true
 		return res, nil
 	}
+	if res.Excess == 0 {
+		return res, nil
+	}
 	res.EventID, err = m.append(ctx, tx, r.TenantID, r.CorrelationID, eventRecorded, r.DecisionID, contracts.RecordEventV4ExposureRecordedPayload{
-		DecisionId: contracts.CommonV1DecisionId(r.DecisionID), Unit: contracts.RecordEventV4ExposureUnit(r.Unit), Magnitude: r.Magnitude, UsedMagnitude: res.Used, LimitMagnitude: res.Limit,
+		DecisionId: contracts.CommonV1DecisionId(r.DecisionID), Unit: contracts.RecordEventV4ExposureUnit(r.Unit), Magnitude: res.Excess, UsedMagnitude: res.Used, LimitMagnitude: res.Limit,
 		IncidentId: contracts.RecordEventV4IncidentId(r.IncidentID)})
 	return res, err
+}
+
+// ReleaseExpiredGrantIn is ReleaseExpiredGrant inside the caller's transaction (see ReserveIn). One call of the database function takes the grant's row lock, refuses a grant that is spent, not yet
+// expired or not the tenant's, moves it to EXPIRED and releases the decision's reservation when no other grant of the decision is spent or still live and no late success is held. The grant moves
+// and the room comes back together with the event, or not at all (EC-E16).
+func (m *Meter) ReleaseExpiredGrantIn(ctx context.Context, tx pgx.Tx, r ExpireGrantRequest) (ExpiryResult, error) {
+	if err := m.readyIn(ctx); err != nil {
+		return ExpiryResult{}, err
+	}
+	if err := r.validate(); err != nil {
+		return ExpiryResult{}, err
+	}
+	if err := lockHead(ctx, tx); err != nil {
+		return ExpiryResult{}, err
+	}
+	var out ExpiryResult
+	var unit *string
+	var magnitude, used, limit *int64
+	if err := tx.QueryRow(ctx, `SELECT decision_id, unit, magnitude, used_magnitude, limit_magnitude, grant_expired, room_released FROM exposure_release_expired_grant($1, $2)`,
+		r.GrantID, r.Now.UTC()).Scan(&out.DecisionID, &unit, &magnitude, &used, &limit, &out.GrantExpired, &out.RoomReleased); err != nil {
+		return ExpiryResult{}, refusal(err)
+	}
+	if used != nil {
+		out.Used = *used
+	}
+	if limit != nil {
+		out.Limit = *limit
+	}
+	if !out.GrantExpired && !out.RoomReleased {
+		out.Replayed = true
+		return out, nil
+	}
+	if !out.RoomReleased {
+		return out, nil // the grant is expired, and its room is not this call's to give back: no reservation, a spent sibling, a live one or a late success
+	}
+	if unit == nil || magnitude == nil {
+		return ExpiryResult{}, fmt.Errorf("%sthe database released a room it did not describe", errPrefix)
+	}
+	var err error
+	out.EventID, err = m.append(ctx, tx, r.TenantID, r.CorrelationID, eventReleased, out.DecisionID, contracts.RecordEventV4ExposureReleasedPayload{
+		DecisionId: contracts.CommonV1DecisionId(out.DecisionID), Unit: contracts.RecordEventV4ExposureUnit(*unit), Magnitude: *magnitude,
+		Reason: contracts.RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED, UsedMagnitude: out.Used, LimitMagnitude: out.Limit})
+	return out, err
 }
 
 // append writes the event as core-trust: no authenticated person caused it, so the actor is the emitter. The schema version is empty: the writer gives a type only record-event.v4 has "4.0".
@@ -249,13 +371,12 @@ func reservationOf(ctx context.Context, tx pgx.Tx, tenantID, decisionID string) 
 	return h, nil
 }
 
-// The three questions "did this very transaction insert the row?": a row of this transaction has its xid in xmin. The function that runs first is idempotent in the database (a replay counts once); this
+// The two questions "did this very transaction insert the row?": a row of this transaction has its xid in xmin. The function that runs first is idempotent in the database (a replay counts once); this
 // is how the Meter knows whether the call was a replay, so that the Record holds one event for the one fact, whatever races (INV-21). The transaction has the lock of the meter by then, so a second
 // caller waits for the first to commit and then sees its row.
 const (
 	qEntryHere   = `SELECT EXISTS (SELECT 1 FROM exposure_entry x WHERE x.tenant_id = $1 AND x.decision_id = $2 AND x.xmin = pg_current_xact_id()::xid)`
 	qReleaseHere = `SELECT EXISTS (SELECT 1 FROM exposure_release x WHERE x.tenant_id = $1 AND x.decision_id = $2 AND x.xmin = pg_current_xact_id()::xid)`
-	qLateHere    = `SELECT EXISTS (SELECT 1 FROM exposure_late_success x WHERE x.tenant_id = $1 AND x.decision_id = $2 AND x.xmin = pg_current_xact_id()::xid)`
 )
 
 func insertedHere(ctx context.Context, tx pgx.Tx, query, tenantID, decisionID string) (bool, error) {
@@ -267,23 +388,24 @@ func insertedHere(ctx context.Context, tx pgx.Tx, query, tenantID, decisionID st
 }
 
 // own runs fn in a READ COMMITTED transaction of the Meter's pool: any error rolls back (bounded by RollbackTimeout, which still runs when the caller's context has ended), a nil error commits.
-func (m *Meter) own(ctx context.Context, fn func(pgx.Tx) (Result, error)) (Result, error) {
+func own[T any](ctx context.Context, m *Meter, fn func(pgx.Tx) (T, error)) (T, error) {
+	var zero T
 	if err := m.ready(ctx); err != nil {
-		return Result{}, err
+		return zero, err
 	}
 	tx, err := m.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
-		return Result{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
+		return zero, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
 	res, err := fn(tx)
 	if err != nil {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.RollbackTimeout)
 		defer cancel()
 		_ = tx.Rollback(rctx)
-		return Result{}, err
+		return zero, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return Result{}, fmt.Errorf("%scommit: %w", errPrefix, err)
+		return zero, fmt.Errorf("%scommit: %w", errPrefix, err)
 	}
 	return res, nil
 }

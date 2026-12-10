@@ -59,7 +59,7 @@ Trust is the part of the core that decides whether one specific action on one sp
 | clocks | clock status evaluation and routing | [services/core/trust/clocks/README.md](clocks/README.md) |
 | confirm | confirmation binding and resolution | [services/core/trust/confirm/README.md](confirm/README.md) |
 | decide | the decision type, gate order and basis | [services/core/trust/decide/README.md](decide/README.md) |
-| exposure | writes EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED as core-trust; reads Outcome's watch close from the Record (TRU-17, A1113) | [services/core/trust/exposure/README.md](exposure/README.md) |
+| exposure | writes EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED as core-trust; reads Outcome's watch close and incidents from the Record; releases an unspent grant's room at expiry (TRU-17, A1113, A1129, A1130, A1134) | [services/core/trust/exposure/README.md](exposure/README.md) |
 | grants | builds and signs Decision Grants | [services/core/trust/grants/README.md](grants/README.md) |
 | grants/keyfiles | loads the grant HMAC key ring from files | [services/core/trust/grants/keyfiles/README.md](grants/keyfiles/README.md) |
 | intake | the T1 to T15 evaluation service | [services/core/trust/intake/README.md](intake/README.md) |
@@ -67,7 +67,7 @@ Trust is the part of the core that decides whether one specific action on one sp
 | policy | policy model, loader and evaluator | [services/core/trust/policy/README.md](policy/README.md) |
 | policystore | published policy versions | [services/core/trust/policystore/README.md](policystore/README.md) |
 | reconcile | pure reconciliation of evidence | [services/core/trust/reconcile/README.md](reconcile/README.md) |
-| recorder | writes the Decision Record and grants | [services/core/trust/recorder/README.md](recorder/README.md) |
+| recorder | writes the Decision Record and grants, and the reservation (EXPOSURE_RESERVED) in the same transaction (TRU-17, A1130) | [services/core/trust/recorder/README.md](recorder/README.md) |
 | Execution | consumes grants, never imports Trust | [services/core/execution/README.md](../execution/README.md) |
 | Outcome | independent verification | [services/core/outcome/README.md](../outcome/README.md) |
 | orchestrator adapters | implement the intake ports | [services/core/orchestrator/portadapters](../orchestrator/portadapters) |

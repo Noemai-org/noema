@@ -197,10 +197,11 @@ func TestAnIncidentOfAConcurrentTransactionIsSeenByTheReleaseTransaction(t *test
 // waitForALockWaiter returns once a backend of the test database waits for a lock (the driver's release transaction, waiting for the head), or fails after a bound.
 func waitForALockWaiter(t *testing.T, w *world) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+	bound, cancel := context.WithTimeout(ctx(t), 20*time.Second)
+	defer cancel()
+	for bound.Err() == nil {
 		var n int
-		if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
+		if err := w.admin.QueryRow(bound, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n > 0 {
@@ -270,5 +271,20 @@ func TestAReleaseTransactionThatCannotReadTheRecordReleasesNothing(t *testing.T)
 	}
 	if used, _ := w.used(t, w.trustA); used != 300 {
 		t.Fatalf("used %d, want 300", used)
+	}
+}
+
+// Fail closed: an INCIDENT_OPENED of core-outcome that is not the contract's payload may be this decision's, so no release rests on a read that holds one. Nothing is released.
+func TestAnUnreadableIncidentOfCoreOutcomeReleasesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.envelope(t, tenantA, unit, 1000)
+	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
+	w.outcomeAppends(t, w.outA, tenantA, corr, "INCIDENT_OPENED", "inc_synth01", map[string]any{"incident_id": "inc_synth01", "decision_id": "dec_aa01", "free_text": "x"})
+	w.watchClosed(t, tenantA, "dec_aa01", watch, noLate, "")
+	if _, err := w.driver(tenantA).ProcessWatchClosed(ctx(t), tenantA); !errors.Is(err, exposure.ErrMalformedEvent) {
+		t.Fatalf("got %v, want ErrMalformedEvent", err)
+	}
+	if w.count(t, "exposure_release") != 0 || len(w.events(t, tenantA, evReleased)) != 0 {
+		t.Fatal("the room was released on a Record that holds an unreadable incident of Outcome")
 	}
 }

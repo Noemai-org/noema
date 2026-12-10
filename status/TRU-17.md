@@ -132,3 +132,39 @@ Also open, not a conflict: no ruling defines an event that closes an incident, s
 - Open questions (owner): where the reservation is written and how a reservation that is never spent is released (Architect); the source of "remedy undone" (Architect); what closes an incident (Architect); realised above reserved (Architect).
 - Files to read first: `services/core/trust/exposure/README.md`, `services/core/migrations/0063_exposure_unit.sql` (the three functions), `services/core/execution/ledger/spend.go`.
 - Do not touch: migrations 0052, 0061, 0063 (merged or claimed), `execution/ledger/spend.go` until the first conflict is ruled.
+
+# Session 2026-12-10 21:30 WAT · TRU-17 (round 3: A1129, A1130, A1131, A1134)
+
+State: In progress (written by a sub-agent of C2; unreviewed work until C2 verifies it and the pull request is read). Branch `feat/TRU-17-exposure-emitters` (PR #1488), base `integ/rec18-writer-out06`. The OUT-07 branch is not merged here, and migration 0064 is absent on this branch (`Migrate` accepts a gap).
+
+## Session summary
+- What changed (no PR opened by this session): the reservation moves to grant issue (`trust/recorder.Writer.Write` calls `Meter.ReserveIn` in the decision's transaction, A1130; this resolves the first CONFLICT above by its option (1) and the safer reading it named no longer applies); migration `0065_exposure_grant_expiry.sql` (third release reason GRANT_EXPIRED, `exposure_release_expired_grant`, `exposure_excess`, `exposure_record_realised`, `used` counts the excess); `Meter.ReleaseExpiredGrant` and `Driver.ProcessExpiredGrants` (A1130); the incident re-check in the release transaction (A1129); the excess as the magnitude of EXPOSURE_RECORDED, a real effect never refused (A1134); no release for REMEDY_UNDONE and nothing for CORRECTION_CONFIRMED (A1131).
+- Why: rulings A1129, A1130, A1131, A1134 of DEC-2026-12-10-rulings-a1123-a1147 (interim until its pull request merges); REQ-TRU-014, REQ-EXE-009, REQ-VER-007, REQ-EXE-001; INV-32, INV-03, INV-17, INV-21, INV-12.
+- Risks, and how they are contained: Tier 1 (trust, a migration). `execution/ledger/spend.go` is not touched and nothing under `execution/` calls the Meter (a test walks the tree). Trust reads no Outcome table (a test lists every SQL string of the package). The grant's expiry is one function with one new UPDATE policy for the definer whose WITH CHECK admits only EXPIRED; `execution_rw` keeps the older right (0012) to move a grant's status, which gives no room back. Every Meter call takes the Record head, then the grant row, then the meter's lock, so the recorder's transaction (head first) cannot deadlock with it.
+- Tests added: `platform/db/exposure_grant_expiry_test.go`, `trust/exposure/{expiry,realised,incident_guard}_test.go`, `trust/recorder/reservation_test.go`, `trust/exposure/boundary_test.go` (two new tests), and the late-success tests of `driver_test.go` and `meter_test.go` changed to the excess.
+- Regression cases added: the red commit of this session; the forced append failure for the expiry and for the excess; the race of a spend against an expiry in both orders; the incident that appears between the first read and the release; Outcome's uncommitted incident.
+- Debt entries: none.
+- Conflicts raised: see below.
+
+Corrections made to the red commit's own tests in the green commit (test code only, no assertion weakened): a missing `after` identifier in `expiry_test.go`, grant fixtures without `capability_id` and `target_ref` (the dispatch-budget trigger of migration 0023 reads them), a second login of one name in one test, the use of `time.Now` in a test (the clock lint), and the superuser `admin` INSERT of `exposure_excess` in the db test (row security does not bind a superuser; the privilege check stays for the power roles).
+
+Design notes the reviewer should read first:
+- One reservation per decision at the first reserving step: `StepReservations` is index-aligned with `Steps`; the first non-nil entry reserves right before its step's grant; a second non-nil entry is `ErrRequest` (a decision reserves once; the later steps' exposure is not summed here, which is a decision for the Architect if a decision needs more than one reservation). The room of such a decision comes back only when no grant of it is SPENT or live (or has a spend row): the last sibling to expire releases it.
+- `exposure_excess` keys its rows by incident id (the join to the Record's EXPOSURE_RECORDED); the ruling asked for an event reference, and the incident id is that reference. An excess of 0 writes no event (the contract's magnitude is at least 1); a nullable `incident_id` on `exposure_late_success` is its replay marker.
+- A late success of a decision with no reservation is recorded in full when the unit has an envelope, and is `ErrNoEnvelope` (surfaced, not dropped) when it has none.
+- `exposure_record_late` (0052) is kept and no longer called by Trust.
+- A1129: the database half (a constraint or trigger on Outcome's side) is not this task's. Trust's half re-reads the Record in the release transaction after it holds the chain head; an incident found there is `ErrIncidentOnWatch` on every run and its late success is recorded instead.
+
+CONFLICT DETECTED
+Affected IDs: A1130, A1131, REQ-EXE-001, INV-17, migration 0012
+Statements in conflict: "the grant moves to EXPIRED inside the definer function, with no widening of table policies" (A1130) vs `decision_grant_status`, the UPDATE policy of migration 0012 for `execution_rw` (`USING (tenant_id = decision_login_tenant())`), which lets Execution move ANY of its tenant's ISSUED grants to EXPIRED or VOID without Trust (guard trigger 0014 allows ISSUED to any status)
+Evidence: `migrations/0012_decision_record.sql:108`; `migrations/0014_grant_spent_void.sql` (the guard); `migrations/0065_exposure_grant_expiry.sql` adds one policy for the definer only (`decision_grant_expire`, WITH CHECK status = 'EXPIRED')
+Proposed alternatives: (1) leave as is: Execution's older right gives no room back, because only `exposure_release_expired_grant` releases for GRANT_EXPIRED, so a grant that Execution moves to EXPIRED keeps its room until the watch or a new decision closes it (the safe direction); (2) a later migration narrows `decision_grant_status` to the transitions Execution needs (ISSUED to SPENT, SPENT to VOID), which is a change to Execution's rights and is not made here
+Safer reading applied meanwhile (AGENT-20): (1); no policy of Execution is changed
+Decision required from: Architect
+
+## Pre-work for the next agent
+- Exact next step: C2 reads the diff and opens nothing from this session; the composition root builds `StepReservations` from the finality table's `Reserve` and the pack's unit (no caller does yet), wires `Writer.Reserver` with the Meter and runs `Driver.ProcessWatchClosed` and `Driver.ProcessExpiredGrants` on a schedule from configuration.
+- Open questions (owner): more than one reservation per decision (Architect); narrowing Execution's grant-status policy (Architect); the number of the migration at merge (Steward, A34).
+- Files to read first: `services/core/migrations/0065_exposure_grant_expiry.sql` (the header), `services/core/trust/exposure/README.md`, `services/core/trust/exposure/expiry.go`.
+- Do not touch: migrations 0052, 0061, 0063, `execution/ledger/spend.go`.

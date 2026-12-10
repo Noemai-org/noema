@@ -168,6 +168,15 @@ func TestTheExpiryRefusesAGrantThatIsSpentNotYetExpiredOrUnknown(t *testing.T) {
 	if n := countRows(t, w.admin, "exposure_release"); n != 0 {
 		t.Fatalf("%d release rows after the refusals", n)
 	}
+	// a spend row whose status was never moved (the two are written by one transaction in production; the function does not rely on that): the grant was spent, so it is not expired
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_2', 1, now() FROM decision_grant WHERE grant_id = 'grt_1'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.expire(t, w.trustA, "grt_1", xpExpiry.Add(time.Hour))
+	wantSQLState(t, err, "23X09")
+	if s := w.status(t, "grt_1"); s != "ISSUED" {
+		t.Fatalf("grt_1 is %s after the refusal for its spend row", s)
+	}
 }
 
 // A1130, the guard: the expiry is the meter's READ COMMITTED function and for one tenant's login; any other isolation, and a session with no tenant, are refused.
@@ -311,6 +320,10 @@ func TestTheExcessOfAReleasedReservationIsTheWholeRealisedMagnitude(t *testing.T
 	if n := countRows(t, w.admin, "exposure_late_success"); n != 1 {
 		t.Fatalf("%d late-success rows, want 1 (dec_1 is held late)", n)
 	}
+	// a second incident of a decision already held late is not covered by its reservation again: the whole realised magnitude is excess
+	if err := rec("dec_1", "inc_06", 50); err != nil || excess != 50 || used != 690 {
+		t.Fatalf("second incident of a held decision: excess %d used %d, %v; want 50, 690", excess, used, err)
+	}
 	wantSQLState(t, rec("dec_1", "inc_02", 40), "23505")
 	wantSQLState(t, rec("dec_1", "inc_04", 0), "23514")
 	if _, _, err := w.release("dec_1", "WATCH_CLOSED"); err == nil {
@@ -337,6 +350,9 @@ func TestTheExcessTableIsInsertOnlyTenantScopedAndTrustsOwn(t *testing.T) {
 	}
 	for _, q := range []string{`UPDATE exposure_excess SET magnitude = 1`, `DELETE FROM exposure_excess`, `TRUNCATE exposure_excess`, `INSERT INTO exposure_excess (tenant_id, incident_id, decision_id, unit, magnitude) VALUES ('ten_a', 'inc_x', 'dec_1', 'tst.unit.items', 1)`} {
 		for name, pool := range map[string]*pgxpool.Pool{"trust_rw": w.trustA, "execution_rw": w.execA, "outcome_rw": w.outcome, "admin": w.admin} {
+			if name == "admin" && strings.HasPrefix(q, "INSERT") {
+				continue // the test's admin is the superuser: row security does not bind it; the privilege is the power roles' question
+			}
 			if _, err := pool.Exec(ctx(t), q); err == nil {
 				t.Errorf("%s ran %q", name, q)
 			}
