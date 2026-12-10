@@ -1,8 +1,9 @@
 # Noema POC topology (PLT-04; PERD §65.1, REQ-OPS-001). Local use only.
 # Start:  make up        Stop and destroy local state:  make reset
-# Profiles: dev, ci, bench, demo. The bench profile adds the hostility proxy and runner (ENV-09) and the
-# demo profile adds the reference partner listener; neither exists yet. The `netcheck` profile holds the
-# fixtures of the connection-test matrix (netcheck/matrix.py) and is never started by `make up`.
+# Profiles: dev, ci, bench, demo. The bench profile adds the hostility proxy (ENV-09; also in ci) and the
+# benchmark runner (services/bench-runner.yml). The reference partner listener of the demo profile does not
+# exist yet. The `netcheck` profile holds the fixtures of the connection-test matrix (netcheck/matrix.py) and
+# is never started by `make up`.
 name: noema-local
 
 # Each component's services live in its own file under services/ (session ownership; one line each).
@@ -13,6 +14,8 @@ include:
   - services/webhook-relay.yml
   - services/standin.yml
   - services/bench-runner.yml
+  - services/vellum-bank.yml
+  - services/mock-record.yml
 
 x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
 x-model-networks: &model_networks [edge_net, svc_net, provider_egress]

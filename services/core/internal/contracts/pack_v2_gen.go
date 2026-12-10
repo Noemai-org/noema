@@ -266,13 +266,13 @@ func (t *PackV2UnderstandingStateFlags) UnmarshalJSON(b []byte) error {
 
 // PackV2CandidateFeaturesItem is generated from pack.v2.json#/properties/candidate_features/items.
 type PackV2CandidateFeaturesItem struct {
-	Key       string                                `json:"key"`
-	ValueType *PackV2CandidateFeaturesItemValueType `json:"value_type,omitempty"`
-	Filter    *PackV2CandidateFeaturesItemFilter    `json:"filter,omitempty"`
-	Values    *[]string                             `json:"values,omitempty"`
+	Key       string                               `json:"key"`
+	ValueType PackV2CandidateFeaturesItemValueType `json:"value_type"`
+	Filter    *PackV2CandidateFeaturesItemFilter   `json:"filter,omitempty"`
+	Values    *[]string                            `json:"values,omitempty"`
 }
 
-var PackV2CandidateFeaturesItemShape = objectShape{name: "PackV2CandidateFeaturesItem", props: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, required: []string{"key"}, nonNull: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, closed: true}
+var PackV2CandidateFeaturesItemShape = objectShape{name: "PackV2CandidateFeaturesItem", props: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, required: []string{"key", "value_type"}, nonNull: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, closed: true}
 
 func (t *PackV2CandidateFeaturesItem) UnmarshalJSON(b []byte) error {
 	raw, err := PackV2CandidateFeaturesItemShape.check(b)

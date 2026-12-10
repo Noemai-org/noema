@@ -25,7 +25,7 @@ var (
 	ErrNoVerdict = errors.New("rowreader: the decision has no verdict")
 )
 
-// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the currency table, the zone and the owner-queue names (factsource.Config). Label is the
+// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
 // source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case. QueueParam names the step_params member that holds the owner queue
 // of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
@@ -45,7 +45,7 @@ type RowsReader interface {
 	Read(ctx context.Context, tenantID, decisionID string) (Rows, error)
 }
 
-// Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the kinds amount, account and time; the composition fills it.
+// Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
 type Payments interface {
 	PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error)
 }
@@ -67,12 +67,12 @@ type Source struct {
 
 var _ explanation.FactsSource = (*Source)(nil)
 
-// NewSource refuses a missing seam or clock, an empty label or capability, and a facts configuration with no zone or no currency table.
+// NewSource refuses a missing seam or clock, an empty label or capability, and a facts configuration that is not complete (factsource.Config.Validate).
 func NewSource(cfg Config, reader RowsReader, payments Payments, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
 	}
-	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Zone == nil || len(cfg.Facts.Exponents) == 0 {
+	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -262,14 +262,11 @@ func (s *Source) queue(e *Execution) string {
 	return q
 }
 
-// paymentKinds are the kinds this source answers for when the subject is not resolved: the amount, the account and the time (A711 took the recipient's name out of the candidate-sourced kinds).
-var paymentKinds = []string{"payment.amount", "account", "payment.time"}
-
-// payment asks the seam for the resolved subject. With none, the kinds are unknowns and the seam is not asked.
+// payment asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
 func (s *Source) payment(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
 	facts, unknowns := []contracts.ExplanationFactsV2FactsItem{}, []contracts.ExplanationFactsV2UnknownsItem{}
 	if subject == "" {
-		for _, k := range paymentKinds {
+		for _, k := range s.cfg.Facts.Kinds.Subject() {
 			unknowns = append(unknowns, contracts.ExplanationFactsV2UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
 		}
 		return facts, unknowns, nil

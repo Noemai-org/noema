@@ -275,10 +275,10 @@
       }
     },
     "candidate_features": {
-      "description": "A922 (plan revision 3 section 5.4, A909; N17, A905): the attribute table of the model-side candidate client, so the client holds no attribute, filter or feature id in code (INV-14, AGENT-04). Optional. Each entry names a lower-case key. An entry with a `value_type` is a candidate attribute: its type, the filter kind a caller may use on it (`RANGE` for an integer, `WINDOW`, `TEXT` for a string, `EQUALS` for a string drawn from `values`), and for `EQUALS` the value set. An entry with no `value_type` is a score-only feature id of `feature_scores`. The entry members and the 1 to 32 bound are this slice's reading of the table #1215 reads as data; the key, type, filter and value-set forms are those of candidates-request.v2 and candidates-response.v3.",
+      "description": "A922 (plan revision 3 section 5.4, A909; N17, A905): the attribute table of the model-side candidate client, so the client holds no attribute, filter or value set in code (INV-14, AGENT-04). Optional. A922 adopts the attribute row of the table that noema#1215 reads as data and this member is that row and nothing more: a lower-case `key`, its `value_type`, the `filter` kind a caller may use on it (`RANGE` for an INTEGER, `WINDOW`, `TEXT` for a STRING, `EQUALS` for a STRING drawn from `values`) and, for `EQUALS` only, the value set `values` (upper-case tokens, unique). One to 16 rows, the bound of a candidate's attributes. The cross-rules are those of that table: a filter needs its value type, `EQUALS` needs a value set and no other filter has one. The score-only feature ids of that table have no member here: A922 names none, so none is invented (a point for the Architect).",
       "type": "array",
       "minItems": 1,
-      "maxItems": 32,
+      "maxItems": 16,
       "items": {
         "type": "object",
         "properties": {
@@ -305,10 +305,9 @@
             ]
           },
           "values": {
-            "description": "The value set of an `EQUALS` attribute: upper-case tokens, unique.",
+            "description": "The value set of an `EQUALS` attribute: upper-case tokens, unique, at least one.",
             "type": "array",
             "minItems": 1,
-            "maxItems": 64,
             "uniqueItems": true,
             "items": {
               "type": "string",
@@ -317,34 +316,110 @@
           }
         },
         "required": [
-          "key"
+          "key",
+          "value_type"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "filter": {
+                  "const": "RANGE"
+                }
+              },
+              "required": [
+                "filter"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value_type": {
+                  "const": "INTEGER"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "filter": {
+                  "enum": [
+                    "TEXT",
+                    "EQUALS"
+                  ]
+                }
+              },
+              "required": [
+                "filter"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value_type": {
+                  "const": "STRING"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "filter": {
+                  "const": "EQUALS"
+                }
+              },
+              "required": [
+                "filter"
+              ]
+            },
+            "then": {
+              "required": [
+                "values"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "values"
+              ]
+            },
+            "then": {
+              "required": [
+                "filter"
+              ],
+              "properties": {
+                "filter": {
+                  "const": "EQUALS"
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "locale_formats": {
-      "description": "A922 (A909; EXP-07): the date, time and number formats of each locale the pack writes for, so the explanation text takes its formats from the pack and not from code. Optional. Each entry is a locale (a lower-case language of 2 or 3 letters and an optional upper-case region, as `en` or `en-NG`) and three single-line format patterns of 1 to 40 characters. The entry members and the bounds (1 to 16 locales) are this slice's smallest defaults; the pattern syntax is the explanation renderer's to define (EXP-07).",
+      "description": "A922 (A909; EXP-07): the date, time and number formats of each locale the pack writes for, so the explanation text takes its formats from the pack and not from code. Optional. Each entry has the four members the ruling names: `locale`, `date`, `time` and `number`, each a non-empty single-line string (the pack-text hygiene used across the contracts). A922 rules no entry shape for this member, so the locale form, the format syntax, the length of a format and the number of entries are not ruled and are not enforced here (AGENT-02): the explanation renderer reads and refuses a format it cannot use (EXP-07), and the Steward is asked to record the open decision.",
       "type": "array",
-      "minItems": 1,
-      "maxItems": 16,
       "items": {
         "type": "object",
         "properties": {
           "locale": {
             "type": "string",
-            "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$"
+            "pattern": "^[^\\r\\n]+$"
           },
           "date": {
             "type": "string",
-            "pattern": "^[^\\r\\n]{1,40}$"
+            "pattern": "^[^\\r\\n]+$"
           },
           "time": {
             "type": "string",
-            "pattern": "^[^\\r\\n]{1,40}$"
+            "pattern": "^[^\\r\\n]+$"
           },
           "number": {
             "type": "string",
-            "pattern": "^[^\\r\\n]{1,40}$"
+            "pattern": "^[^\\r\\n]+$"
           }
         },
         "required": [
