@@ -79,7 +79,7 @@ func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ 
 	}
 	w.n++
 	id := fmt.Sprintf("recev_%s_%d", tenant, w.n)
-	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: "slot_prw1"}
+	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: "slot_prw1", SchemaVersion: prwSchemaVersion}
 	payloadHash, _, err := chain.PayloadHash(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ 
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx(t), `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, NULL, $14, $15, $16)`,
-		id, seq+1, prev, hash, emitter, typ, ev.ObjectRef, payloadHash, ev.CorrelationID, at, chain.SchemaVersion, ev.Actor, string(canon), keyID, sig, signed); err != nil {
+		id, seq+1, prev, hash, emitter, typ, ev.ObjectRef, payloadHash, ev.CorrelationID, at, prwSchemaVersion, ev.Actor, string(canon), keyID, sig, signed); err != nil {
 		t.Fatalf("append %s: %v", typ, err)
 	}
 	if err := tx.Commit(ctx(t)); err != nil {
@@ -184,6 +184,10 @@ func (w *prwWorld) mustStayOpen(t *testing.T, watch string) {
 }
 
 // REQ-VER-007 (the post-remedy watch), REQ-AUD-001: a watch is created OPEN, with the window it covers, and with the Record event that opened it.
+// prwSchemaVersion is the minor of record-event.v4 that defines the three watch and incident events (4.4). The chain writer signs the version into the body (A1090), so a test that signs by hand names it
+// the same way in the body and in the column.
+const prwSchemaVersion = "4.4"
+
 func TestAWatchIsCreatedOpenWithItsOpeningEvent(t *testing.T) {
 	w := newPRWWorld(t)
 	r := w.remedy(t, 1)
