@@ -3,8 +3,10 @@ target: what the build holds, and what it loses when the midway failure commits 
 import json
 import os
 import sys
+import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 
 from benchmark.connector_kit import live
 from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported, qualify
@@ -74,6 +76,15 @@ class LiveLedger(unittest.TestCase):
             target.release_in_flight()
         self.assertEqual(("NOT_YET_KNOWN", "ABSENT_AUTHORITATIVE", 0), (held, target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
 
+    def test_the_measured_result_is_written_for_the_report_as_it_was_measured(self) -> None:
+        """A1112: the report reads the kit's own file; nobody types a tier."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "kit.json"
+            self.assertEqual(0, live.main(["--out", str(out)]))
+            written = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(("C", ["NO_AUTHORITATIVE_ABSENCE", "FINALITY_UNKNOWN"], COMMAND), (written["record"]["tier"], written["record"]["missing_guarantees"], written["record"]["command"]))
+        self.assertEqual({"in_flight_horizon", "finality"}, set(written["reasons"]))
+
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]
         assert isinstance(body, dict)
@@ -82,6 +93,12 @@ class LiveLedger(unittest.TestCase):
 
 class LiveAdapterLimits(unittest.TestCase):
     """Needs no running target."""
+
+    def test_the_writer_of_the_result_takes_no_tier(self) -> None:
+        """A1112: "Nobody raises the tier by hand." """
+        with self.assertRaises(SystemExit) as stopped:
+            live.main(["--out", "unused.json", "--tier", "A"])
+        self.assertEqual(2, stopped.exception.code)
 
     def test_a_writer_the_bench_cannot_play_is_unsupported(self) -> None:
         """A1031 (c): the mock has one outside writer, the bench's own. Playing it under another writer's name would count a writer that never ran."""
