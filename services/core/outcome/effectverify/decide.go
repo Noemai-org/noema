@@ -52,6 +52,7 @@ type Decision struct {
 	Verdict       verifier.Verdict
 	Reason        verifier.Reason
 	AbsenceProven bool
+	Answer        Kind
 }
 
 // readIsUsable says whether a read that answers FOUND or ABSENT_AUTHORITATIVE can be believed as of now. The read's own instant (Finding.AsOf) must be present and not later than Now (MALFORMED_READ) and,
