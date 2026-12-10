@@ -42,7 +42,12 @@ jobs:
           .venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
           .venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
           .venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v1.json
+          .venv-contracts/bin/python tools/packcheck validate packs/acct_v1.json
           for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance "$p"; done
+      - name: fin and acct in one tenant (the core's own pack-set resolver; the core binary of the base against this change's)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash tools/ci/tst07/run.sh "$BASE" packs/fintech_v1.json packs/acct_v1.json
       - name: The core is byte-identical
         run: python3 -I tools/ci/core_frozen_diff.py verify --before "$RUNNER_TEMP/core-before.json"
       - name: Build the core binary after the packs run, and compare (byte-identical)
