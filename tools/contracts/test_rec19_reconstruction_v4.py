@@ -1,0 +1,133 @@
+"""REC-19, reconstruction.v4 (A1110, A1114; REQ-AUD-003, REQ-AUD-001, REQ-AUD-004, REQ-SEC-003; INV-12, INV-14; AGENT-15, AGENT-13; [REC], OD-P-184): the payloads in the reconstruction view.
+
+reconstruction.v3 is digest-pinned (test_con10_governed_lists.py) and unchanged; v4 is a new file that equals it except the four things named in CHANGED: the `events` of record-event.v3 or v4, the
+timeline's event types of record-event.v4, the optional `payloads` array, and its entry definition. Each entry's payload is bound, by event type, to the `$defs` of record-event.v4.json that defines
+it (REC-18), and a definition is bound once. The golden payloads of the Go view (services/core/record/reconstruct/testdata/payloads_served.json) are validated against the entry definition here.
+SYNTHETIC fixtures only (AGENT-25)."""
+import copy
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validate import FIXTURES, ROOT, load_schemas, make_registry, validator_for  # noqa: E402
+
+SCHEMAS = load_schemas()
+REGISTRY = make_registry(SCHEMAS)
+V3, V4 = SCHEMAS["reconstruction.v3.json"], SCHEMAS["reconstruction.v4.json"]
+RE4 = SCHEMAS["record-event.v4.json"]
+RE_ID = "https://contracts.noema.invalid/record-event.v4.json#/$defs/"
+GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
+
+# The event types that have a contract payload in record-event.v4.json (4.1 to 4.4), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
+BOUND = {
+    "EFFECT_SLOT_RESERVED": "EffectSlotReservedPayload", "EFFECT_SLOT_DISPATCHED": "EffectSlotDispatchedPayload", "EFFECT_SLOT_APPLIED": "EffectSlotAppliedPayload",
+    "EFFECT_SLOT_UNKNOWN": "EffectSlotUnknownPayload", "EFFECT_SLOT_RELEASED": "EffectSlotReleasedPayload", "CONNECTOR_QUALIFIED": "ConnectorQualifiedPayload",
+    "WORK_ORDER_ISSUED": "WorkOrderIssuedPayload", "EXPOSURE_RESERVED": "ExposureReservedPayload", "EXPOSURE_RELEASED": "ExposureReleasedPayload",
+    "EXPOSURE_RECORDED": "ExposureRecordedPayload", "POST_REMEDY_WATCH_OPENED": "PostRemedyWatchOpenedPayload", "POST_REMEDY_WATCH_CLOSED": "PostRemedyWatchClosedPayload",
+    "INCIDENT_OPENED": "IncidentOpenedPayload", "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload", "GRANT_SPENT": "GrantSpentServedPayload", "RECEIPT": "ReceiptServedPayload",
+    "VERIFICATION_READ": "VerificationReadServedPayload", "VERDICT": "VerdictServedPayload", "WATCH_CREATED": "WatchCreatedServedPayload", "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
+}
+WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
+
+
+def v4_errors(doc, definition=None):
+    return list(validator_for("reconstruction.v4", SCHEMAS, REGISTRY, definition).iter_errors(doc))
+
+
+class ReconstructionV4(unittest.TestCase):
+    def test_v4_equals_v3_except_the_four_named_changes(self):
+        a, b = copy.deepcopy(V3), copy.deepcopy(V4)
+        for key in ("$id", "title", "description"):
+            self.assertNotEqual(a.pop(key), b.pop(key), key)
+        self.assertEqual(list(b["properties"]), list(a["properties"]) + ["payloads"], "payloads is the one new member, after the timeline")
+        b["properties"].pop("payloads")
+        self.assertEqual(b["required"], a["required"], "payloads is optional: a body without it stays valid")
+        for side in (a, b):
+            side["properties"]["events"].pop("description")
+            side["properties"]["events"].pop("items")
+        self.assertEqual(b["properties"]["events"], a["properties"]["events"], "events keeps its type and its bound")
+        self.assertEqual(V4["properties"]["events"]["items"], {"anyOf": [{"$ref": "https://contracts.noema.invalid/record-event.v3.json"}, {"$ref": RE_ID.split("#")[0]}]})
+        for side, want in ((a, "record-event.v3.json"), (b, "record-event.v4.json")):
+            self.assertEqual(side["$defs"]["TimelineEntry"]["properties"].pop("event_type"), {"$ref": f"https://contracts.noema.invalid/{want}#/$defs/RecordEventType"})
+        self.assertEqual(set(b["$defs"]) - set(a["$defs"]), {"PayloadEntry"})
+        b["$defs"].pop("PayloadEntry")
+        self.assertEqual(b, a)
+
+    def test_the_payload_entry_binds_each_event_type_to_the_definition_of_the_record_event_contract(self):
+        entry = V4["$defs"]["PayloadEntry"]
+        self.assertIs(entry["additionalProperties"], False)
+        self.assertEqual(entry["required"], ["record_event_id", "event_type", "payload"])
+        self.assertEqual(set(entry["properties"]["event_type"]["enum"]), set(BOUND))
+        self.assertEqual(len(entry["properties"]["event_type"]["enum"]), len(BOUND), "no event type twice")
+        bound = {}
+        for rule in entry["allOf"]:
+            (event_type,) = [rule["if"]["properties"]["event_type"]["const"]]
+            (ref,) = [rule["then"]["properties"]["payload"]["$ref"]]
+            self.assertTrue(ref.startswith(RE_ID), ref)
+            bound[event_type] = ref[len(RE_ID):]
+        self.assertEqual(bound, BOUND)
+        self.assertEqual(len(set(bound.values())), len(bound), "a definition is bound to one event type")
+        known = set(RE4["$defs"]["RecordEventType"]["enum"])
+        for event_type, definition in BOUND.items():
+            self.assertIn(event_type, known, event_type)
+            self.assertIn(definition, RE4["$defs"], definition)
+            self.assertIn(event_type, RE4["$defs"][definition]["description"], f"{definition} names the event type it is the payload of")
+
+    def test_payloads_are_optional_and_bounded_and_the_view_names_no_industry(self):
+        self.assertNotIn("payloads", V4["required"])
+        self.assertEqual(V4["properties"]["payloads"]["maxItems"], 1000)
+        self.assertEqual(V4["properties"]["payloads"]["items"], {"$ref": "#/$defs/PayloadEntry"})
+        text = json.dumps({k: v for k, v in V4.items() if k != "$defs"}) + json.dumps(V4["$defs"]["PayloadEntry"])
+        self.assertIsNone(WORDS.search(text), WORDS.search(text))
+
+    def test_every_valid_fixture_cites_events_of_its_body_once_and_in_chain_order(self):
+        paths = sorted((FIXTURES / "valid" / "reconstruction.v4").glob("*.json"))
+        self.assertGreaterEqual(len(paths), 4)
+        for path in paths:
+            body = json.loads(path.read_text())
+            order = {e["event_id"]: i for i, e in enumerate(body["events"])}
+            cited = [p["record_event_id"] for p in body.get("payloads", [])]
+            self.assertEqual(len(cited), len(set(cited)), path.name)
+            self.assertEqual(cited, sorted(cited, key=order.__getitem__), f"{path.name}: payloads are in chain order, each of an event of the body")
+            for p in body.get("payloads", []):
+                self.assertEqual(p["event_type"], body["events"][order[p["record_event_id"]]]["event_type"], path.name)
+
+    def test_a_body_without_payloads_is_the_v3_body_and_validates_under_both(self):
+        v3 = validator_for("reconstruction.v3", SCHEMAS, REGISTRY)
+        for path in sorted((FIXTURES / "valid" / "reconstruction.v3").glob("*.json")):
+            body = json.loads(path.read_text())
+            if all(e["schema_version"] == "3.0" for e in body["events"]):
+                self.assertEqual(v4_errors(body), [], path.name)
+                self.assertEqual(list(v3.iter_errors(body)), [], path.name)
+
+    def test_a_member_the_contract_does_not_define_is_refused_by_the_entry(self):
+        body = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        self.assertEqual(v4_errors(body), [])
+        body["payloads"][0]["payload"]["receipt_signature"] = "x"  # RECEIPT's served definition is open (A1110): the allow-list, not the schema, drops it
+        self.assertEqual(v4_errors(body), [])
+        body["payloads"][0]["stored"] = {}
+        self.assertTrue(v4_errors(body))
+
+    def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
+        golden = json.loads(GOLDEN.read_text())
+        self.assertEqual(list(golden), ["payloads"])
+        self.assertEqual({p["event_type"] for p in golden["payloads"]}, set(BOUND))
+        for p in golden["payloads"]:
+            self.assertEqual(v4_errors(p, "PayloadEntry"), [], p["event_type"])
+        for forbidden in ("nonce", "logical_action", "receipt_signature", "triggers", "\"sig\"", "\"query\"", "\"items\""):
+            self.assertNotIn(forbidden, GOLDEN.read_text(), forbidden)
+
+    def test_the_contracts_readme_carries_the_dated_migration_note(self):
+        text = (ROOT / "contracts" / "README.md").read_text()
+        head = "## reconstruction.v4: the payloads in the reconstruction view"
+        self.assertIn(head, text)
+        section = text[text.index(head):].split("\n## ", 1)[0]
+        for needle in ("2026-12-10", "REC-19", "A1110", "AGENT-15", "reconstruction.v3.json", "unchanged", "Migration note"):
+            self.assertIn(needle, section)
+
+
+if __name__ == "__main__":
+    unittest.main()

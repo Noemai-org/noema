@@ -1,0 +1,21 @@
+{
+  "payloads_not_an_array.json": "type",
+  "payload_entry_without_event_id.json": "required",
+  "payload_entry_without_payload.json": "required",
+  "payload_entry_extra_member.json": "additionalProperties",
+  "payload_entry_event_type_without_a_payload.json": "enum",
+  "payload_entry_event_type_lowercase.json": "enum",
+  "payload_of_another_event_type.json": "required",
+  "receipt_payload_without_the_idempotency_key.json": "required",
+  "receipt_payload_member_of_the_wrong_type.json": "type",
+  "receipt_payload_with_an_id_of_another_kind.json": "pattern",
+  "payload_entry_event_id_not_an_event_id.json": "pattern",
+  "governed_payload_with_a_member_the_contract_does_not_list.json": "additionalProperties",
+  "governed_payload_without_a_required_member.json": "required",
+  "governed_payload_of_the_wrong_event_type.json": "additionalProperties",
+  "timeline_event_type_unknown_to_the_record.json": "enum",
+  "payloads_beyond_the_bound.json": "maxItems",
+  "extra_top_level_field.json": "additionalProperties",
+  "chain_not_verified.json": "const",
+  "events_missing.json": "required"
+}
