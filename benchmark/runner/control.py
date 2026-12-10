@@ -1,8 +1,9 @@
 """mock-case's control API (bench credential, bench_net only): reset between cases, load a fault plan, advance the simulated clock."""
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from benchmark.oracle_client.transport import HttpError, JsonClient
+from benchmark.oracle_client.transport import HttpError, JsonClient, read_secret
 
 Json = dict[str, Any]
 
@@ -51,8 +52,9 @@ class MockCaseControl:
 class ProxyControl:
     """The hostility proxy's control API (bench credential, bench_net only): reset between cases and load a PROXY fault plan (A1105). The proxy refuses (422) a plan it cannot apply exactly."""
 
-    def __init__(self, base_url: str, credential: str, *, timeout: float = 10.0) -> None:
-        self._http = JsonClient(base_url, token=credential, timeout=timeout)
+    def __init__(self, base_url: str, credential_file: Path, *, timeout: float = 10.0) -> None:
+        """`credential_file` is the path of the proxy's bench credential, read here as the proxy's request log reads it (run 48640549066 sent the path itself as the token and got 401)."""
+        self._http = JsonClient(base_url, token=read_secret(credential_file), timeout=timeout)
 
     def reset(self) -> None:
         self._http.request("POST", "/control/v1/reset", {})

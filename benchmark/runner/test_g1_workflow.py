@@ -440,6 +440,7 @@ class G1StackWorkflow(unittest.TestCase):
         # A1124: at this step the job's status still reads "success" (the Result step that fails it comes later), so the run's own words decide: INCOMPLETE, or a case that errored.
         self.assertIn("core line 499", run("0", "full", "success", "INCOMPLETE: 0 of 6 cases completed, 6 errors\n"), "an INCOMPLETE run shows the tail whatever the job status")
         self.assertIn("core line 499", run("0", "full", "success", "error x5: API_REFUSED: HTTP 404\n"), "a run with an errored case shows the tail")
+        self.assertIn("core line 499", run("0", "full", "success", "Traceback (most recent call last):\n"), "a runner that crashed shows the tail (run 48640549066 had a traceback and no INCOMPLETE line)")
         self.assertNotIn("core line", run("0", "full", "success", "COMPLETE: 6 of 6 cases completed, 0 errors\n"), "a complete run shows none")
         self.assertNotIn("core line", run("2", "full", "success", "INCOMPLETE: 0 of 6\n"), "a scan that did not pass shows nothing")
 

@@ -424,7 +424,7 @@ jobs:
             # A1124: the job's own status is still "success" here (the Result step that fails it comes later), so the test is the run's own words: INCOMPLETE, or a case that errored.
             need_tail=0
             { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && need_tail=1
-            grep -qE '^(INCOMPLETE|error x[0-9]+:)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
+            grep -qE '^(INCOMPLETE|error x[0-9]+:|Traceback)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
             if [ "$need_tail" = 1 ]; then
               if [ -s benchmark/out/service-logs/core.log ]; then echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; else echo "core.log was not collected or is empty: see service-logs/core.err"; fi
             fi

@@ -1,9 +1,11 @@
 """The runner's control of the hostility proxy (A1105; REQ-ENV-004, REQ-ENV-005): a plan is loaded with the bench credential, a refusal (422) is a rejected plan, and a case that needs
 the proxy but has none stays an ERROR rather than a run that injected nothing. The proxy here is a local stub that answers like the real control API; its credential is SYNTHETIC."""
 import json
+import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 from benchmark.runner.control import PlanRejected, ProxyControl
 
@@ -39,12 +41,23 @@ class ProxyControlTest(unittest.TestCase):
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        self.control = ProxyControl(f"http://127.0.0.1:{self.server.server_port}", SYNTHETIC_CREDENTIAL)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.credential_file = Path(tmp.name, "bench_token")
+        self.credential_file.write_text(SYNTHETIC_CREDENTIAL + "\n", encoding="utf-8")
+        self.control = ProxyControl(f"http://127.0.0.1:{self.server.server_port}", self.credential_file)
 
     def test_a_plan_and_a_reset_go_to_the_control_routes_with_the_bench_credential(self) -> None:
         self.control.reset()
         self.control.load_plan({"source": "PROXY", "faults": []})
         self.assertEqual([(m, p, a) for m, p, a, _ in Stub.seen], [("POST", "/control/v1/reset", f"Bearer {SYNTHETIC_CREDENTIAL}"), ("PUT", "/control/v1/fault-plan", f"Bearer {SYNTHETIC_CREDENTIAL}")])
+
+    def test_the_credential_sent_is_the_files_content_never_its_path(self) -> None:
+        """Run 48640549066: the path was sent as the bearer token and the proxy answered 401 to the reset of every case."""
+        self.control.reset()
+        auth = Stub.seen[-1][2]
+        self.assertEqual(auth, f"Bearer {SYNTHETIC_CREDENTIAL}")
+        self.assertNotIn(str(self.credential_file), auth or "")
 
     def test_a_refused_plan_is_a_rejected_plan_never_a_run_that_injected_less(self) -> None:
         Stub.refuse = True
