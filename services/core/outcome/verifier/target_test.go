@@ -2,7 +2,9 @@ package verifier_test
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -13,34 +15,24 @@ import (
 // OUT-07 (N9, plan v1.36; REQ-VER-001, REQ-VER-002; INV-04, INV-14, INV-19): Outcome reads a generic target record, not a case. The core keys are the ones every target has (identity, tenant, principal, idempotency
 // key, subject, status, the intent that created it, the epoch); anything a vertical adds, such as an owner queue, is an attribute the pack types, and the verifier names none of them. SYNTHETIC data only.
 
-func legacyRow(c verifier.Case) ip.Row {
-	row := ip.Row{"id": ip.Ref(c.CaseID), "subject": ip.Ref(c.TransactionRef), "status": ip.Enum(c.Status), "created_by_intent": ip.Ref(c.CreatedByIntent), "epoch": ip.Int(c.Epoch)}
-	if c.OwnerQueue != "" {
-		row["owner_queue"] = ip.Ref(c.OwnerQueue)
+// legacyRow is the row the verifier built before OUT-07, from the fields of a record whose one attribute was the owner queue.
+func legacyRow(c verifier.TargetRecord) ip.Row {
+	row := ip.Row{"id": ip.Ref(c.ID), "subject": ip.Ref(c.SubjectRef), "status": ip.Enum(c.Status), "created_by_intent": ip.Ref(c.CreatedByIntent), "epoch": ip.Int(c.Epoch)}
+	if q := c.Attributes["owner_queue"]; q != "" {
+		row["owner_queue"] = ip.Ref(q)
 	}
 	return row
 }
 
-var sampleCase = verifier.Case{CaseID: "case_1", TenantID: "ten_a", PrincipalID: "prn_1", IdempotencyKey: "idk_1", TransactionRef: "txn_1", Status: "OPEN", OwnerQueue: "queue_a", CreatedByIntent: "int_1", Epoch: 3}
-
-func TestACaseConvertsToAGenericTargetRecord(t *testing.T) {
-	got := sampleCase.Target()
-	want := verifier.TargetRecord{ID: "case_1", TenantID: "ten_a", PrincipalID: "prn_1", IdempotencyKey: "idk_1", SubjectRef: "txn_1", Status: "OPEN", CreatedByIntent: "int_1", Epoch: 3, Attributes: map[string]string{"owner_queue": "queue_a"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Target() = %+v, want %+v", got, want)
-	}
-	noQueue := sampleCase
-	noQueue.OwnerQueue = ""
-	if a := noQueue.Target().Attributes; len(a) != 0 {
-		t.Fatalf("a case with no owner queue has no attribute: %v", a)
-	}
+func sampleRecord() verifier.TargetRecord {
+	return verifier.TargetRecord{ID: "case_1", TenantID: "ten_a", PrincipalID: "prn_1", IdempotencyKey: "idk_1", SubjectRef: "txn_1", Status: "OPEN", CreatedByIntent: "int_1", Epoch: 3, Attributes: map[string]string{"owner_queue": "queue_a"}}
 }
 
-// Verdict tests unchanged: the row a target record gives the predicate is, for a case, exactly the row the verifier built from the case before.
-func TestTheRowOfAConvertedCaseIsTheRowTheVerifierAlwaysBuilt(t *testing.T) {
-	for _, c := range []verifier.Case{sampleCase, {CaseID: "case_2", TransactionRef: "txn_2", Status: "CLOSED", CreatedByIntent: "int_2", Epoch: 0}} {
-		if got, want := c.Target().Row(), legacyRow(c); !reflect.DeepEqual(got, want) {
-			t.Fatalf("row of %s = %v, want %v", c.CaseID, got, want)
+// Verdict tests unchanged: the row a target record gives the predicate is exactly the row the verifier built before.
+func TestTheRowOfATargetRecordIsTheRowTheVerifierAlwaysBuilt(t *testing.T) {
+	for _, c := range []verifier.TargetRecord{sampleRecord(), {ID: "case_2", SubjectRef: "txn_2", Status: "CLOSED", CreatedByIntent: "int_2", Epoch: 0}} {
+		if got, want := c.Row(), legacyRow(c); !reflect.DeepEqual(got, want) {
+			t.Fatalf("row of %s = %v, want %v", c.ID, got, want)
 		}
 	}
 }
@@ -57,21 +49,21 @@ func TestAnAttributeIsAnOpaqueReferenceAndNeverReplacesACoreKey(t *testing.T) {
 }
 
 func TestTargetRecordEqualityComparesEveryFieldAndTheAttributes(t *testing.T) {
-	a := sampleCase.Target()
-	if !a.Equal(sampleCase.Target()) {
+	a := sampleRecord()
+	if !a.Equal(sampleRecord()) {
 		t.Fatal("the same record is equal to itself")
 	}
-	b := sampleCase.Target()
+	b := sampleRecord()
 	b.Attributes["owner_queue"] = "queue_b"
 	if a.Equal(b) {
 		t.Fatal("a changed attribute is a changed record")
 	}
-	c := sampleCase.Target()
+	c := sampleRecord()
 	c.Attributes["extra"] = "v"
 	if a.Equal(c) {
 		t.Fatal("an added attribute is a changed record")
 	}
-	d := sampleCase.Target()
+	d := sampleRecord()
 	d.Epoch++
 	if a.Equal(d) {
 		t.Fatal("a changed core field is a changed record")
@@ -82,17 +74,36 @@ func TestTargetRecordEqualityComparesEveryFieldAndTheAttributes(t *testing.T) {
 	}
 }
 
-// INV-14: the decision code names no vertical attribute. Only the Case type and its conversion (types.go, target.go) may name the owner queue.
-func TestTheVerifierNamesNoVerticalAttribute(t *testing.T) {
-	for _, f := range []string{"verifier.go", "read.go", "verdict.go", "watch.go", "boundary.go"} {
+// INV-14, A7: the verifier's code names no case term and no vertical attribute. The entity it reads is the pack's, given in Config.TargetEntity; the attribute names are the adapter's and the pack's.
+func TestTheVerifierNamesNoCaseTermAndNoVerticalAttribute(t *testing.T) {
+	banned := regexp.MustCompile(`OwnerQueue|owner_queue|\bCase[A-Z][A-Za-z]*|\bcaseEntity\b|FindCases|"case"`)
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no files: %v", err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, banned := range []string{"OwnerQueue", "owner_queue"} {
-			if strings.Contains(string(src), banned) {
-				t.Errorf("%s names %q: a vertical attribute is the pack's, not the verifier's", f, banned)
-			}
+		if m := banned.Find(src); m != nil {
+			t.Errorf("%s names %q: a case term is the connector's, not the verifier's", f, m)
 		}
+	}
+}
+
+func TestNewRequiresTheTargetEntityFromConfig(t *testing.T) {
+	w := newWorld(t)
+	cfg := w.config()
+	cfg.TargetEntity = ""
+	if _, err := verifier.New(cfg); err == nil {
+		t.Fatal("a verifier with no target entity must not be built: the core names no entity")
+	}
+	cfg.TargetEntity = "no_such_entity"
+	if _, err := verifier.New(cfg); err == nil {
+		t.Fatal("a target entity the scope does not hold must not be built")
 	}
 }
