@@ -2,9 +2,10 @@
 import copy
 import json
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.governed import extract
 from benchmark.governed.extract import EXTRACT_GATES, ExtractError, case_gate_trips, extract_inputs
@@ -63,11 +64,22 @@ def confirmed() -> dict[str, dict[str, str]]:
     return {t: {**extract.ALLOWED.get(t, {}), **dict.fromkeys(extract.NEEDS_C2.get(t, ()), "TEST ONLY")} for t in {*extract.ALLOWED, *extract.NEEDS_C2}}
 
 
+@contextmanager
+def swapped(owner: Any, name: str, value: Any) -> Iterator[None]:
+    """One attribute replaced for the length of a block, and put back."""
+    old = getattr(owner, name)
+    setattr(owner, name, value)
+    try:
+        yield
+    finally:
+        setattr(owner, name, old)
+
+
 class Confirmed(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(extract, "ALLOWED", confirmed())
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        patched = swapped(extract, "ALLOWED", confirmed())
+        patched.__enter__()
+        self.addCleanup(patched.__exit__, None, None, None)
 
 
 class Extraction(Confirmed):
@@ -282,7 +294,7 @@ class AllowList(unittest.TestCase):
                                           ("VERDICT", "evidence_sources", "INDEPENDENT_VERIFICATION"), ("EXPOSURE_RESERVED", "spend_tx_id", "NO_CORRECTION_WITHOUT_FINALITY")):
             allowed = confirmed()
             del allowed[event_type][member]
-            with mock.patch.object(extract, "ALLOWED", allowed):
+            with swapped(extract, "ALLOWED", allowed):
                 self.assertIsNone(trips([*clean(), reserved(6)])[blank], (event_type, member))
 
     def test_events_as_the_reconstruction_serves_them_have_no_payload_and_evaluate_nothing(self) -> None:

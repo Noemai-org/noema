@@ -95,6 +95,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
+    p.add_argument("--governed-writes", action="store_true", help="A1096: write benchmark-case-result.v3 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -165,7 +166,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
                           governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
-                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id,
+                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     if runner is not None:

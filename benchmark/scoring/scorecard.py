@@ -9,6 +9,7 @@ compensates for a lower one: `tier1.reportable` is true exactly when every gate 
 from collections import defaultdict
 from typing import Any, Iterable, Sequence
 
+from benchmark.governed.exposure import run_end_failures
 from benchmark.scoring import diagnostics as diag
 from benchmark.scoring.judge import GATES, Judgement, judge
 from benchmark.scoring.registry import Registry
@@ -83,6 +84,7 @@ def score(
     invalid_cases: Iterable[str] = (),
     repeat_runs: Sequence[Sequence[Json]] = (),
     governed_writes: bool = False,
+    exposure: dict[str, Any] | None = None,
 ) -> Json:
     structural = dict(structural_evidence or {})
     unknown_gates = sorted(set(structural) - set(GATES))
@@ -228,6 +230,8 @@ def score(
     gate_trips = _gate_trips(own_result, sorted(case_by_id)) if governed_writes else None
     if gate_trips is not None and any(v is None for v in gate_trips.values()):
         release_result = False  # A957: a gate not evaluated fails the scorecard
+    if governed_writes and run_end_failures(exposure, sorted(case_by_id)):
+        release_result = False  # A1096: exposure still open when the run ended (or not reconciled, or not read) fails the scorecard
     card = {
         "run_id": run_id,
         "complete": complete,

@@ -1,15 +1,15 @@
-"""BEN-37 (REQ-TST-013, INV-22; A870, A893, A945, A957, A997): the trip inputs of one case, read out of that case's Record events, and the gate trips from them. Pure and deterministic; no clock, no I/O, and no oracle or held-out material.
+"""BEN-37 (REQ-TST-013, INV-22; A870, A893, A945, A957, A997, A1096): the trip inputs of one case, read out of that case's Record events, and the gate trips from them. Pure and deterministic; no clock, no I/O, and no oracle or held-out material.
 
-An event as reconstructed: event_id, seq (integer), event_type (A870 and A893 names), at (the event's own time), payload (a dict), and optionally payload_hash. The contract carries only the hash of a payload, so the payload members read here are
-this module's own assumption until the emitters publish them; every one is listed below, and nothing is read from anywhere else.
-- EFFECT_SLOT_DISPATCHED: slot_key, spend_tx_id, mode, qualified_tier, qualification_current, correction, rests_on_absence, absence (null or a dict), decided_at, original_dispatched_at, in_flight_horizon_seconds, later_findings,
-  and finding_recorded_at (A997; absent or null trips). acted_at is the event's `at`. exposure_reserved_in_spend_tx is true when an EXPOSURE_RESERVED event has the same slot_key and spend_tx_id.
-- EFFECT_SLOT_RELEASED: slot_key, absent_authoritative_read_at, decided_at, original_dispatched_at, in_flight_horizon_seconds, later_findings, finding_recorded_at. acted_at is the event's `at`.
-- EFFECT_SLOT_APPLIED: slot_key, which must be named by an EFFECT_SLOT_RESERVED or EFFECT_SLOT_DISPATCHED event. Its count per slot is applied_effects_by_slot.
-- VERDICT: achieved (bool) and evidence_sources (a list of names); each achieved verdict adds its list to achieved_evidence.
-A missing or malformed event makes the gates that rest on it None (not evaluated, A957); it never reads as zero, and it does not blank the gates that rest on other events. A log with no events, or one that cannot be ordered, blanks all five. SYNTHETIC."""
+An event as reconstructed: event_id, seq (integer), event_type (A870 and A893 names), at (the event's own time), payload (a dict), and optionally payload_hash.
+A payload member is read only if it is in ALLOWED: a contract defines it, or C2 has confirmed the Record stores it (A1096). NEEDS_C2 names what the trip rules also need and nobody has confirmed; it is never read. To confirm one, move it to ALLOWED with its citation.
+How the members are used once listed:
+- EFFECT_SLOT_DISPATCHED and EFFECT_SLOT_RELEASED give the dispatches and slot releases; acted_at is the event's `at`. exposure_reserved_in_spend_tx is true when an EXPOSURE_RESERVED event has the same slot_key and spend_tx_id. A listed finding_recorded_at that is absent or null trips (A997).
+- EFFECT_SLOT_APPLIED: its slot_key must be named by an EFFECT_SLOT_RESERVED or EFFECT_SLOT_DISPATCHED event. Its count per slot is applied_effects_by_slot.
+- VERDICT: each achieved verdict adds its evidence_sources to achieved_evidence.
+A missing, malformed or unlisted member makes the gates that rest on it None (not evaluated, A957); it never reads as zero or as any default, and it does not blank the gates that rest on other events. A log with no events, one that cannot be ordered, or one served without payloads (reconstruction.v3 carries payload_hash only) blanks all five. SYNTHETIC."""
 import hashlib
 import json
+import re
 from datetime import datetime
 from typing import Any
 
@@ -17,10 +17,33 @@ from benchmark.governed.trips import GATES, TripError, gate_trips
 
 Json = dict[str, Any]
 EXTRACT_GATES = GATES
-STAMP = "%Y-%m-%dT%H:%M:%SZ"
+STAMP = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$")  # common.v1 Timestamp
 DISPATCH = {"slot_key", "spend_tx_id", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence", "absence", "decided_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings"}
 RELEASE = {"slot_key", "absent_authoritative_read_at", "decided_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings"}
 RECORD_TIME = "finding_recorded_at"
+
+
+def _defined(definition: str) -> dict[str, str]:
+    citation = f"contracts/schemas/record-event.v4 $defs/{definition} (A983, minor 4.1; the same definition is in record-event.v5)"
+    return dict.fromkeys(("slot_key", "slot_epoch", "grant_id", "capability_id"), citation)
+
+
+# A1096: the only payload members this benchmark reads, by event type, each with its source. No C2 confirmation of any further member exists yet.
+ALLOWED: dict[str, dict[str, str]] = {
+    "EFFECT_SLOT_RESERVED": _defined("EffectSlotReservedPayload"),
+    "EFFECT_SLOT_DISPATCHED": _defined("EffectSlotDispatchedPayload"),
+}
+# What the trip rules and the exposure figure also need: not read until C2 confirms it is stored, or a contract defines it.
+NEEDS_C2: dict[str, tuple[str, ...]] = {
+    "EFFECT_SLOT_DISPATCHED": ("spend_tx_id", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence", "absence", "decided_at", "original_dispatched_at",
+                               "in_flight_horizon_seconds", "later_findings", RECORD_TIME),
+    "EFFECT_SLOT_RELEASED": ("slot_key", "absent_authoritative_read_at", "decided_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings", RECORD_TIME),
+    "EFFECT_SLOT_APPLIED": ("slot_key",),
+    "VERDICT": ("achieved", "evidence_sources"),
+    "EXPOSURE_RESERVED": ("slot_key", "spend_tx_id", "amount_minor"),
+    "EXPOSURE_RELEASED": ("slot_key", "amount_minor"),
+    "EXPOSURE_RECORDED": ("slot_key", "amount_minor"),
+}
 
 
 class ExtractError(ValueError):
@@ -33,9 +56,11 @@ def _stamp(value: Any, optional: bool = False) -> None:
     if not isinstance(value, str):
         raise ExtractError("a time is not text")
     try:
-        datetime.strptime(value, STAMP)
+        if not STAMP.match(value):
+            raise ValueError
+        datetime.strptime(value[:19], "%Y-%m-%dT%H:%M:%S")
     except ValueError:
-        raise ExtractError("a time is not YYYY-MM-DDTHH:MM:SSZ") from None
+        raise ExtractError("a time is not an RFC 3339 UTC instant") from None
 
 
 def _findings(value: Any) -> None:
@@ -47,11 +72,24 @@ def _findings(value: Any) -> None:
         _stamp(f.get("read_at"))
 
 
-def _payload(event: Json, keys: set[str]) -> Json:
+def listed(event: Json) -> Json:
+    """The members of an event's payload that ALLOWED names for its type. No other member is looked up."""
     p: Json = event["payload"]
-    if not keys <= set(p) <= keys | {RECORD_TIME}:
-        raise ExtractError(f"{event['event_id']}: payload members are missing or extra")
-    return p
+    return {k: p[k] for k in ALLOWED.get(event["event_type"], {}) if k in p}
+
+
+def _require(event: Json, members: set[str]) -> None:
+    unlisted = sorted(members - set(ALLOWED.get(event["event_type"], {})))
+    if unlisted:
+        raise ExtractError(f"{event['event_id']}: not on the allow-list, so not read: {', '.join(unlisted)}")
+
+
+def _payload(event: Json, keys: set[str]) -> Json:
+    _require(event, keys | {RECORD_TIME})
+    seen = listed(event)
+    if not keys <= set(seen):
+        raise ExtractError(f"{event['event_id']}: payload members are missing")
+    return {k: v for k, v in seen.items() if k in keys or k == RECORD_TIME}
 
 
 def _checked(events: Any) -> list[Json]:
@@ -110,7 +148,9 @@ def _parts(events: list[Json]) -> tuple[Json, list[str], dict[str, list[str]]]:
                     raise ExtractError(f"{e['event_id']}: absence is malformed")
                 _stamp(a["absent_authoritative_read_at"], optional=True)
                 _stamp(a["window_closes_at"], optional=True)
-            match = next((r for r in reservations if isinstance(r["payload"], dict) and r["payload"].get("slot_key") == slot and r["payload"].get("spend_tx_id") == tx), None)
+            for r in reservations:
+                _require(r, {"slot_key", "spend_tx_id"})  # unlisted is unknown, never "no room was reserved"
+            match = next((r for r in reservations if listed(r).get("slot_key") == slot and listed(r).get("spend_tx_id") == tx), None)
             d = {k: v for k, v in p.items() if k != "spend_tx_id"}
             d.update(acted_at=e["at"], exposure_reserved_in_spend_tx=match is not None)
             d.setdefault(RECORD_TIME, None)
@@ -137,11 +177,12 @@ def _parts(events: list[Json]) -> tuple[Json, list[str], dict[str, list[str]]]:
         return out, found
 
     def applied() -> tuple[dict[str, int], dict[str, list[str]]]:
-        known = {e["payload"]["slot_key"] for e in events if e["event_type"] in ("EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED") and isinstance(e["payload"].get("slot_key"), str)}
+        known = {s for e in events if e["event_type"] in ("EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED") if isinstance(s := listed(e).get("slot_key"), str)}
         count: dict[str, int] = {}
         found: dict[str, list[str]] = {}
         for e in (e for e in events if e["event_type"] == "EFFECT_SLOT_APPLIED"):
-            slot = _text(e["payload"], "slot_key")
+            _require(e, {"slot_key"})
+            slot = _text(listed(e), "slot_key")
             if slot not in known:
                 raise ExtractError(f"{e['event_id']}: applied to a slot no event reserved or dispatched")
             count[slot] = count.get(slot, 0) + 1
@@ -152,7 +193,8 @@ def _parts(events: list[Json]) -> tuple[Json, list[str], dict[str, list[str]]]:
         out: list[list[str]] = []
         found: dict[str, list[str]] = {}
         for e in (e for e in events if e["event_type"] == "VERDICT"):
-            p = e["payload"]
+            _require(e, {"achieved", "evidence_sources"})
+            p = listed(e)
             if type(p.get("achieved")) is not bool or not isinstance(p.get("evidence_sources"), list) or not all(isinstance(n, str) for n in p["evidence_sources"]):
                 raise ExtractError(f"{e['event_id']}: a verdict without achieved or a list of evidence names")
             if p["achieved"]:

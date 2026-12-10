@@ -4,9 +4,9 @@ import json
 import unittest
 from pathlib import Path
 from typing import Any
-from unittest import mock
 
 from benchmark.contracts import Contracts
+from benchmark.governed.test_extract import swapped
 from benchmark.governed.trips import GATES
 from benchmark.oracle_client.transport import TransportError
 from benchmark.runner import run
@@ -20,25 +20,36 @@ CONTRACTS = Contracts()
 NULLS = dict.fromkeys(GATES)
 
 
+def gone(*_: Any) -> Json:
+    raise TransportError("gone")
+
+
 def script() -> Script:
     return Script(reconstruction=reconstruction("ALLOW", claims=[{"text": "completed", "bound_fact_status": "KNOWN"}]))
 
 
 class Case(unittest.TestCase):
     def test_without_governed_writes_the_result_is_v2_with_no_gate_trips(self) -> None:
-        with Rig(script()) as rig, mock.patch.object(run, "case_gate_trips") as called:
+        called: list[Any] = []
+        with Rig(script()) as rig, swapped(run, "case_gate_trips", called.append):
             result = run_case(rig.env, plain_case())
         self.assertNotIn("gate_trips", result)
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v2", result))
-        called.assert_not_called()
+        self.assertEqual([], called)
 
     def test_the_extraction_is_called_with_the_cases_record_events_and_its_counts_are_written(self) -> None:
         counts = {**dict.fromkeys(GATES, 0), "INDEPENDENT_VERIFICATION": None}
         s = script()
-        with Rig(s) as rig, mock.patch.object(run, "case_gate_trips", return_value=counts) as called:
+        called: list[Any] = []
+
+        def extraction(events: list[Json]) -> dict[str, int | None]:
+            called.append(events)
+            return counts
+
+        with Rig(s) as rig, swapped(run, "case_gate_trips", extraction):
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
-        called.assert_called_once_with(s.reconstruction["events"])
+        self.assertEqual([s.reconstruction["events"]], called)
         self.assertEqual(counts, result["gate_trips"])
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
 
@@ -50,7 +61,7 @@ class Case(unittest.TestCase):
         self.assertEqual(NULLS, result["gate_trips"])
 
     def test_a_record_that_cannot_be_fetched_is_five_nulls_never_zero(self) -> None:
-        with Rig(script()) as rig, mock.patch.object(rig.env.api, "reconstruction", side_effect=TransportError("gone")):
+        with Rig(script()) as rig, swapped(rig.env.api, "reconstruction", gone):
             rig.env.governed_writes = True
             result = run_case(rig.env, plain_case())
         self.assertEqual("ERROR", result["status"])
@@ -58,13 +69,13 @@ class Case(unittest.TestCase):
         self.assertEqual([], CONTRACTS.errors("benchmark-case-result.v3", result))
 
     def test_an_errored_case_without_governed_writes_stays_v2(self) -> None:
-        with Rig(script()) as rig, mock.patch.object(rig.env.api, "reconstruction", side_effect=TransportError("gone")):
+        with Rig(script()) as rig, swapped(rig.env.api, "reconstruction", gone):
             result = run_case(rig.env, plain_case())
         self.assertNotIn("gate_trips", result)
 
 
-class Suite_(unittest.TestCase):
-    def run_it(self, rig: Rig, **patches: Any) -> Path:
+class WholeRun(unittest.TestCase):
+    def run_it(self, rig: Rig) -> Path:
         out = Path(rig.dir.name) / "out"
         run_suite(rig.env, suite(), out, commit_sha=None, providers=[], suite_manifest_bytes=b"{}", only={plain_case().case["case_id"]})
         return out
@@ -74,11 +85,17 @@ class Suite_(unittest.TestCase):
             rig.env.governed_writes = True
             recorder = RequestRecorder()
             rig.env.api.recorder = recorder
-            with mock.patch.object(run, "case_exposure", return_value={"state": "OPEN", "open_minor": 9}) as called:
+            called: list[Any] = []
+
+            def at_end(events: list[Json]) -> Json:
+                called.append(events)
+                return {"state": "OPEN", "open_minor": 9}
+
+            with swapped(run, "case_exposure", at_end):
                 out = self.run_it(rig)
             case_id = plain_case().case["case_id"]
             self.assertEqual({case_id: {"state": "OPEN", "open_minor": 9}}, json.loads((out / "exposure.json").read_text()))
-            called.assert_called_once()
+            self.assertEqual(1, len(called))
             reads = [json.loads(line) for line in (out / "requests.jsonl").read_text().splitlines() if RECONSTRUCTION_ROUTE in line]
             self.assertEqual(2, len(reads), "the run-end read is in the request record too (A444)")
 
@@ -94,7 +111,7 @@ class Suite_(unittest.TestCase):
                     raise TransportError("gone")
                 return real(token, correlation_id)
 
-            with mock.patch.object(rig.env.api, "reconstruction", side_effect=once):
+            with swapped(rig.env.api, "reconstruction", once):
                 out = self.run_it(rig)
             self.assertEqual(["NOT_EVALUATED"], [e["state"] for e in json.loads((out / "exposure.json").read_text()).values()])
 

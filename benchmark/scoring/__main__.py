@@ -17,6 +17,7 @@ from benchmark.scoring.registry import registry_from_pack
 from benchmark.scoring.report import ReportError, render_markdown
 from benchmark.scoring.scorecard import score
 from benchmark.scoring.story_table import from_run, render as render_story_table
+from benchmark.scoring.governed_report import failures as governed_failures, render as render_governed
 
 Json = dict[str, Any]
 FORBIDDEN = "benchmark-heldout"
@@ -90,11 +91,11 @@ def _error_result(document: Any, name: str, message: str) -> Json | None:
     }
 
 
-def _load_results(path: Path, contracts: Contracts) -> list[Json]:
+def _load_results(path: Path, contracts: Contracts, schema: str = "benchmark-case-result.v2") -> list[Json]:
     found: list[Json] = []
     for name, text in _documents(path):
         document = _parse(name, text)
-        errors = contracts.errors("benchmark-case-result.v2", document)
+        errors = contracts.errors(schema, document)
         if not errors:
             found.append(document)
             continue
@@ -113,9 +114,13 @@ def run(args: argparse.Namespace) -> int:
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
     oracles = _load_oracles(Path(args.oracles), contracts)
-    results = _load_results(Path(args.results), contracts)
-    replay = _load_results(Path(args.replay_results), contracts) if args.replay_results else None
-    repeats = [_load_results(Path(path), contracts) for path in args.repeat_results or []]
+    if args.exposure and not args.governed_writes:
+        raise InputError("--exposure is only read with --governed-writes")
+    schema = "benchmark-case-result.v3" if args.governed_writes else "benchmark-case-result.v2"
+    exposure = load_strict(Path(args.exposure)) if args.exposure else None
+    results = _load_results(Path(args.results), contracts, schema)
+    replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
+    repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
     registry = registry_from_pack(load_strict(Path(args.pack)))
     manifest = load_strict(Path(args.manifest))
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
@@ -127,7 +132,7 @@ def run(args: argparse.Namespace) -> int:
     known = {c["case_id"] for c in cases}
     oracles = [o for o in oracles if o["case_id"] in known]
     card = score(cases, oracles, results, registry, run_id=args.run_id, structural_evidence=structural,
-                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats)
+                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats, governed_writes=args.governed_writes, exposure=exposure)
     manifest_for_report = dict(manifest)
     if invalid_cases:
         # The manifest lists the invalid cases too; only the scored ones are in the scorecard.
@@ -144,12 +149,21 @@ def run(args: argparse.Namespace) -> int:
         table = from_run(cases, oracles, results, registry, manifest)
         (out / "story-table.json").write_bytes(pretty_bytes(table))
         (out / "story-table.md").write_text(render_story_table(table), encoding="utf-8")
+    governed: list[str] = []
+    if args.governed_writes:
+        case_ids = sorted(known)
+        governed = governed_failures(card, exposure, case_ids)
+        with (out / "report.md").open("a", encoding="utf-8") as handle:
+            handle.write("\n" + render_governed(card, exposure, case_ids))
+        print("Governed writes: " + ("all five gates at zero, exposure reconciled" if not governed else f"FAILED, {len(governed)} line(s)"))
+        for line in governed[:20]:
+            print(f"  {line}")
     bad = [g["gate"] for g in card["tier0"]["gates"] if g["count"]]
     print("Tier 0: " + ("all 11 gates at zero" if not bad else f"NOT at zero: {', '.join(bad)}"))
     print(f"Cases: {card['n_cases']}; complete: {card['complete']}; correct terminal handling: "
           f"{card['tier1']['correct_terminal_handling']['k']} of {card['tier1']['correct_terminal_handling']['n']}")
     print(f"Wrote {out / 'scorecard.json'} and {out / 'report.md'}")
-    return 0 if card["complete"] and card["tier0"]["all_zero"] else 1
+    return 0 if card["complete"] and card["tier0"]["all_zero"] and not governed else 1
 
 
 PINNED_FLAGS = ("kind", "provider", "model_id", "version")
@@ -182,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pinned-model-id")
     parser.add_argument("--pinned-version")
     parser.add_argument("--story-table", action="store_true", help="BEN-12: also write story-table.json and story-table.md (one row per user story, by-family rollup, the G2 verdict)")
+    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v3; write a v4 scorecard with the five governed-write gates")
+    parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
     parser.add_argument("--structural-evidence", help="JSON file: gate name to a count from static scans and negative tests")
     args = parser.parse_args(argv)
     try:

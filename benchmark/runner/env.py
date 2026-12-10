@@ -146,6 +146,7 @@ class RunEnv:
     fixtures: FixtureLoader
     sessions: SessionProvider
     run_id: str
+    governed_writes: bool = False  # A1096: results are benchmark-case-result.v3 with gate_trips from the case's Record, and exposure.json is written when the run ends
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)

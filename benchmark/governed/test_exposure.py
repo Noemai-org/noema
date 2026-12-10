@@ -1,11 +1,10 @@
 """BEN-37 (REQ-TST-013; A870, A893): the exposure figure from EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED, and a conservation check that fails loudly. SYNTHETIC; integer minor units only."""
 import unittest
 from typing import Any
-from unittest import mock
 
 from benchmark.governed import extract
 from benchmark.governed.exposure import ExposureError, ExposureNotRead, case_exposure, exposure_figure, render_exposure, run_end_failures
-from benchmark.governed.test_extract import Confirmed, confirmed
+from benchmark.governed.test_extract import Confirmed, confirmed, swapped
 
 
 def ev(seq: int, event_type: str, slot: str, amount: Any) -> dict[str, Any]:
@@ -100,7 +99,7 @@ class CaseState(unittest.TestCase):
             self.assertEqual("NOT_EVALUATED", case_exposure(events)["state"])
 
     def test_the_three_read_states(self) -> None:
-        with mock.patch.object(extract, "ALLOWED", confirmed()):
+        with swapped(extract, "ALLOWED", confirmed()):
             self.assertEqual("RECONCILED", case_exposure(RECONCILED)["state"])
             self.assertEqual(300, case_exposure(RECONCILED[:3])["open_minor"])
             bad = case_exposure([ev(1, "EXPOSURE_RECORDED", "z", 5)])
