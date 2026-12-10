@@ -734,6 +734,7 @@
             "POST_REMEDY_WATCH_OPENED",
             "RECEIPT",
             "RECOVERY_REQUESTED",
+            "REVALIDATION_FAILED",
             "VERDICT",
             "VERIFICATION_READ",
             "WATCH_CREATED",
@@ -1050,6 +1051,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/RecoveryRequestedServedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "REVALIDATION_FAILED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/RevalidationFailedPayload"
               }
             }
           }

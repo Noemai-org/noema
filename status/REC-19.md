@@ -18,3 +18,20 @@ State: In progress (written by a sub-agent of C2; unreviewed work until C2 verif
 - Open questions (owner): OD-P-184 (the members, the id prefixes; the Steward and the Architect); whether a payload that loses a required member should be served short under a relaxed definition instead of omitted (Architect); the level of the process logger (EL).
 - Files to read first: `services/core/record/reconstruct/payload.go`, `payload_allow.go`, `sink.go`, `contracts/schemas/reconstruction.v4.json`, `contracts/README.md` (the reconstruction.v4 section).
 - Do not touch: `reconstruction.v3.json` (digest-pinned); the definitions of record-event.v4 4.0 to 4.4.
+
+# Session 2026-12-10 22:40 WAT · REC-19
+
+## Session summary
+- What changed (PR link: none yet, C2 opens it; stacked on noema#1484): the branch merged `feat/REC-18-payloads-v44` (contract round 3: A1130, A1133, A1134, A1139, A1136) and the allow-list follows it again. `payload_allow.go` serves `GRANT_EXPIRED` as a release reason, `evidence_hash` of `POST_REMEDY_WATCH_CLOSED`, and `REVALIDATION_FAILED` (reason as an `errors.v4` code, optional policy version). `payload.go` replaces the `forbid` rule by `conditional`: when the result is `LATE_SUCCESS` the incident and the evidence hash are required, otherwise both are refused. `reconstruction.v4.json` binds `REVALIDATION_FAILED` to `RevalidationFailedPayload`; the golden `testdata/payloads_served.json` is regenerated and now has 21 entries.
+- Why: A1133 (late success with the verifier's evidence hash), A1130 (third release trigger), A1139 (the tier refusal reason is a contract-defined member the view serves).
+- Risks, and how they are contained: Tier 1 (record, contracts). A writer that still stores a 3.0 `REVALIDATION_FAILED` with `detail` and a reason that is not an `errors.v4` code is served with its payload left out whole, counted without a value, never served short (the Execution writer moves in its own task; `writer_versions_test.go` of REC-18 lists it).
+- Tests added (REQ-AUD-003, REQ-AUD-004; INV-12, INV-14; AGENT-15): `TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType` (now reads the if/then/else), `TestAWatchThatClosedWith...`, `TestAnExposureReleasedForAnExpiredGrantIsServed`, `TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4`, the golden and counts tests; `test_rec19_reconstruction_v4.py` (binding, entry test, README needles); fixtures `revalidation_failed_*` in `{valid,invalid}/reconstruction.v4`.
+- Regression cases added: the same, committed red first (two red commits).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: Execution writes `REVALIDATION_FAILED` as 4.4 with an `errors.v4` reason (EXE owner); the E7 changed-fact case has no `errors.v4` code (Architect).
+- Open questions (owner): OD-P-184 (the Steward and the Architect).
+- Files to read first: `services/core/record/reconstruct/payload.go`, `payload_allow.go`, `contracts/schemas/reconstruction.v4.json`.
+- Do not touch: `reconstruction.v3.json` (digest-pinned); the definitions of record-event.v4 4.0 to 4.4.

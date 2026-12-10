@@ -161,6 +161,16 @@ func normalised(sh shape) shape {
 	return sh
 }
 
+func normalisedCond(c *conditional) *conditional {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	out.members = append([]string(nil), c.members...)
+	sort.Strings(out.members)
+	return &out
+}
+
 func keysOf[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -220,18 +230,28 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 				t.Errorf("%s: the description of %s does not name the event type", et, f.def)
 			}
 			// The one conditional rule of a payload (PostRemedyWatchClosedPayload, A1133): with the result LATE_SUCCESS the incident and the evidence hash are required, otherwise both are refused.
-			var want []forbid
+			var want *conditional
 			if cond, ok := def["if"].(map[string]any); ok {
 				when := keysOf(cond["properties"].(map[string]any))[0]
-				value := cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)
+				want = &conditional{when: when, value: cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)}
+				var thenReq, elseRefused []string
+				for _, r := range def["then"].(map[string]any)["required"].([]any) {
+					thenReq = append(thenReq, r.(string))
+				}
 				for _, alt := range def["else"].(map[string]any)["not"].(map[string]any)["anyOf"].([]any) {
 					for _, r := range alt.(map[string]any)["required"].([]any) {
-						want = append(want, forbid{member: r.(string), when: when, value: value})
+						elseRefused = append(elseRefused, r.(string))
 					}
 				}
+				sort.Strings(thenReq)
+				sort.Strings(elseRefused)
+				if !reflect.DeepEqual(thenReq, elseRefused) {
+					t.Errorf("%s (%s): the members the contract requires with %s (%v) are not the members it refuses otherwise (%v)", et, f.def, want.value, thenReq, elseRefused)
+				}
+				want.members = thenReq
 			}
-			if !reflect.DeepEqual(f.forbid, want) && !(len(f.forbid) == 0 && len(want) == 0) {
-				t.Errorf("%s (%s): forbid %v in the allow-list, %v in the contract", et, f.def, f.forbid, want)
+			if !reflect.DeepEqual(normalisedCond(f.cond), normalisedCond(want)) {
+				t.Errorf("%s (%s): conditional %+v in the allow-list, %+v in the contract", et, f.def, f.cond, want)
 			}
 		}
 	}

@@ -29,8 +29,12 @@ type shape struct {
 	res      []*regexp.Regexp // the compiled pats, filled once when the table is built
 }
 
-// forbid is the contract's one conditional rule: the member is refused when the member named by when holds value.
-type forbid struct{ member, when, value string }
+// conditional is the contract's one conditional rule (an if, a then and an else): when the member named by when holds value, the members are required, and when it does not they are refused
+// (PostRemedyWatchClosedPayload, A1133: with the result LATE_SUCCESS an incident and the verifier's evidence hash, and with none they are never served).
+type conditional struct {
+	when, value string
+	members     []string
+}
 
 // payloadForm is one definition an event type is served from. A type with two forms (a verification read) names, in `when`, the member whose presence selects the form; the form with no
 // `when` is the one served otherwise.
@@ -39,7 +43,7 @@ type payloadForm struct {
 	when     string
 	members  map[string]shape
 	required []string
-	forbid   []forbid
+	cond     *conditional
 }
 
 // payloadOutcome is what the view serves for one event: the payload (nil when none is served), how many stored members were dropped, and whether a payload that is defined but cannot be
@@ -107,7 +111,7 @@ func servePayload(eventType string, stored map[string]any) (payloadOutcome, bool
 
 func (f payloadForm) serve(stored map[string]any) payloadOutcome {
 	var out payloadOutcome
-	served, dropped, lost := serveMembers(stored, f.members, f.required, f.forbid)
+	served, dropped, lost := serveMembers(stored, f.members, f.required, f.cond)
 	out.dropped = dropped
 	if lost {
 		out.omitted = true
@@ -118,14 +122,19 @@ func (f payloadForm) serve(stored map[string]any) payloadOutcome {
 }
 
 // serveMembers builds the members of a payload or of a nested document from the stored ones: only the members the contract lists, each only if its value fits. It returns the members
-// served, the number of stored members dropped (listed, present and not served) and whether a required member is missing or dropped.
-func serveMembers(stored map[string]any, members map[string]shape, required []string, rules []forbid) (map[string]any, int, bool) {
+// served, the number of stored members dropped (listed, present and not served) and whether a required member is missing or dropped. The members of the conditional rule are required when the
+// stored member it names holds its value and refused otherwise.
+func serveMembers(stored map[string]any, members map[string]shape, required []string, cond *conditional) (map[string]any, int, bool) {
 	out := make(map[string]any, len(members))
 	dropped := 0
 	refused := map[string]bool{}
-	for _, r := range rules {
-		if v, ok := stored[r.when].(string); ok && v == r.value {
-			refused[r.member] = true
+	if cond != nil {
+		if v, ok := stored[cond.when].(string); ok && v == cond.value {
+			required = append(append([]string(nil), required...), cond.members...)
+		} else {
+			for _, m := range cond.members {
+				refused[m] = true
+			}
 		}
 	}
 	names := make([]string, 0, len(members))

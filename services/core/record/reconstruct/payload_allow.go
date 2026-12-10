@@ -109,7 +109,7 @@ var payloadTable = map[string][]payloadForm{
 				"decision_id":     {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
 				"limit_magnitude": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
 				"magnitude":       {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
-				"reason":          {kind: "string", enum: []string{"WATCH_CLOSED", "REMEDY_UNDONE"}},
+				"reason":          {kind: "string", enum: []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"}},
 				"unit":            {kind: "string", pats: []string{`^[A-Z]{3}$`, `^[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*$`}},
 				"used_magnitude":  {kind: "integer", hi: maxSafeInt, hasHi: true},
 			},
@@ -157,13 +157,14 @@ var payloadTable = map[string][]payloadForm{
 			members: map[string]shape{
 				"closed_at":            {kind: "string", pats: []string{`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$`}},
 				"decision_id":          {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
+				"evidence_hash":        {kind: "string", pats: []string{`^sha256:[0-9a-f]{64}$`}},
 				"incident_id":          {kind: "string", pats: []string{`^inc_[0-9A-Za-z]{2,32}$`}},
 				"post_remedy_watch_id": {kind: "string", pats: []string{`^prw_[0-9A-Za-z]{2,32}$`}},
 				"result":               {kind: "string", enum: []string{"NO_LATE_SUCCESS", "LATE_SUCCESS"}},
 				"slot_key":             {kind: "string", pats: []string{`^[A-Za-z0-9_.:|-]{1,200}$`}},
 			},
 			required: []string{"closed_at", "decision_id", "post_remedy_watch_id", "result", "slot_key"},
-			forbid:   []forbid{{member: "incident_id", when: "result", value: "NO_LATE_SUCCESS"}},
+			cond:     &conditional{when: "result", value: "LATE_SUCCESS", members: []string{"evidence_hash", "incident_id"}},
 		},
 	},
 	"POST_REMEDY_WATCH_OPENED": {
@@ -198,6 +199,15 @@ var payloadTable = map[string][]payloadForm{
 				"verdict_id":          {kind: "string", pats: []string{`^ver_[0-9A-Za-z]{2,32}$`}},
 			},
 			required: []string{"reason", "recovery_request_id", "verdict_id"},
+		},
+	},
+	"REVALIDATION_FAILED": {
+		{def: "RevalidationFailedPayload",
+			members: map[string]shape{
+				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason":         {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
+			},
+			required: []string{"reason"},
 		},
 	},
 	"VERDICT": {
