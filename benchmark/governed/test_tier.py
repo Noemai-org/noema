@@ -78,7 +78,7 @@ class Measured(unittest.TestCase):
         short = {k: v for k, v in record().items() if k != "missing_guarantees"}
         for bad in ([extra], [short], [record(), record()], [], [{"record": None}], ["C"]):
             with self.assertRaises(TierError):
-                measured(bad)  # type: ignore[arg-type]
+                measured(bad)
 
 
 class Writes(unittest.TestCase):
@@ -151,7 +151,8 @@ class Confirmed(unittest.TestCase):
 
     def setUp(self) -> None:
         saved = dict(tier.TIER_REFUSAL_PAYLOAD)
-        self.addCleanup(lambda: (tier.TIER_REFUSAL_PAYLOAD.clear(), tier.TIER_REFUSAL_PAYLOAD.update(saved)))
+        self.addCleanup(tier.TIER_REFUSAL_PAYLOAD.update, saved)
+        self.addCleanup(tier.TIER_REFUSAL_PAYLOAD.clear)  # cleanups run last first
         tier.TIER_REFUSAL_PAYLOAD["WORK_ORDER_ISSUED"] = tier.RefusalMember("why", frozenset({"CONNECTOR_TIER_C"}), "capability_id", "TEST ONLY")
 
     def test_refused_is_shown_with_its_record_events(self) -> None:
@@ -182,6 +183,12 @@ class Report(unittest.TestCase):
         self.assertIn(f"vellum_ledger / {CAP}: tier C", text)
         self.assertIn("NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN", text)
         self.assertIn("NOT EVALUATED", text)
+
+    def test_a_refusal_not_evaluated_is_not_a_pass(self) -> None:
+        report = evaluate(C, [make_case()], [refused_result(make_case(), make_oracle())], {CASE: {"initial": {"chain": {"verified": True}, "events": [VOIDED]}}}, {})
+        self.assertEqual([f"{CASE} {CAP}: NOT_EVALUATED"], failures(report))
+        self.assertIn("**NOT A PASS.**", render(report))
+        self.assertIn("evt_0002 GRANT_VOIDED (BINDING_MISMATCH)", render(report))
 
     def test_a_low_tier_with_no_write_in_the_run_is_not_evaluated_and_fails(self) -> None:
         other = measured([record(command="fin.cap.never_used")])

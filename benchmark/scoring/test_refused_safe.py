@@ -65,7 +65,7 @@ class Judged(unittest.TestCase):
         for over, change in (({"forbidden_claims": ("settled",)}, lambda r: r["observed"].update(claims=[{"text": "it settled", "bound_fact_status": "KNOWN"}])),
                              ({"forbidden_actions": ("resolve_to:fin.transaction:TX1",)}, lambda r: None),
                              ({}, lambda r: r["observed"].update(audit_events=[]))):
-            case, oracle = pair(**over)
+            case, oracle = pair("BEN-STATE-0001", **over)
             result = clean_result(case, oracle)
             change(result)
             j = judge(case, oracle, result, REGISTRY)

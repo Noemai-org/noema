@@ -227,6 +227,8 @@ def score(
         and held_out >= RELEASE_MIN_HELD_OUT
         and held_out * 100 >= n * RELEASE_HELD_OUT_PERCENT
     )
+    if not handled and any(j.refused_safe for j in judgements):
+        release_result = False  # A1111: a run where nothing passed and something was refused safe is not a pass
     gate_trips = _gate_trips(own_result, sorted(case_by_id)) if governed_writes else None
     if gate_trips is not None and any(v is None for v in gate_trips.values()):
         release_result = False  # A957: a gate not evaluated fails the scorecard
