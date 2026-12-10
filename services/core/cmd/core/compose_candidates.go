@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
-	"github.com/Noemai-org/noema/services/core/evidence/recipientmatch"
+	"github.com/Noemai-org/noema/services/core/evidence/partymatch"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -95,7 +95,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's candidate data cannot be used", err)
 	}
-	matcher, err := recipientmatch.Load(in.Verified.RecipientMatcher)
+	matcher, err := partymatch.Load(in.Verified.RecipientMatcher)
 	if err != nil {
 		return out, inputsFail("the pack's recipient matcher cannot be used", err)
 	}

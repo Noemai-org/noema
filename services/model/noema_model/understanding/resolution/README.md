@@ -59,7 +59,7 @@ Pack data: `packs/fintech/lexicons/recipient_matcher.json` and the pack's `under
 | Pipeline | classifies and proposes | [services/model/noema_model/understanding/pipeline/README.md](../pipeline/README.md) |
 | Pack matcher data | recipient matcher aliases and tiers | [packs/fintech/lexicons/recipient_matcher.json](../../../../../packs/fintech/lexicons/recipient_matcher.json) |
 | Packs | data the service reads (never imports as code) | [packs/README.md](../../../../../packs/README.md) |
-| Core matcher | the Go twin that shares vectors | [services/core/evidence/recipientmatch/README.md](../../../../core/evidence/recipientmatch/README.md) |
+| Core matcher | the Go twin that shares vectors | [services/core/evidence/partymatch/README.md](../../../../core/evidence/partymatch/README.md) |
 | CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../../.github/workflows/model.yml) |
 
 ## How to run its tests

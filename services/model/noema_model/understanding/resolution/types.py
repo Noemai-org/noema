@@ -61,7 +61,7 @@ class Candidate:
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """What the customer described, after the deterministic lexicon: the values ranking compares candidates to."""
+    """What the user described, after the deterministic lexicon: the values ranking compares candidates to."""
 
     amount_minor: int | None
     currency: str | None

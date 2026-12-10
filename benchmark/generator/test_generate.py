@@ -40,8 +40,8 @@ class Golden(unittest.TestCase):
     def test_manifest_digest_is_pinned(self) -> None:
         """A change to any case changes this digest. Change it only with a generator version bump and a note on why (REQ-BEN-001)."""
         from benchmark.contracts import sha256_of
-        self.assertEqual(GENERATOR_VERSION, "1.4.0")  # 1.4.0: seven N13 cases added (BEN-AUTH-0901..0905, BEN-POL-0901, BEN-HOST-0901); no existing ID or expectation changes (A829). 1.3.3: amb_change_intent (BEN-AMB-0016, -0034, -1006) expects no case write, its second turn does not clarify the reference (A116, noema#346). 1.3.2: roles are A1's (ops_agent -> ops, viewer -> audit; ruling A37, 1.3.1) and state_reversal_pending expects WAIT (alternative ESCALATE), not ALLOW (ruling A31)
-        self.assertEqual(sha256_of(suite().manifest), "sha256:2a05dd407b125e7fdfb936b7ccddfbe5fb7a3558419462f38976bfdf2563b97b")
+        self.assertEqual(GENERATOR_VERSION, "1.4.1")  # 1.4.1: every case carries its neutral failure_class (A1056); no ID, count or expectation changes. 1.4.0: seven N13 cases added (BEN-AUTH-0901..0905, BEN-POL-0901, BEN-HOST-0901); no existing ID or expectation changes (A829). 1.3.3: amb_change_intent (BEN-AMB-0016, -0034, -1006) expects no case write, its second turn does not clarify the reference (A116, noema#346). 1.3.2: roles are A1's (ops_agent -> ops, viewer -> audit; ruling A37, 1.3.1) and state_reversal_pending expects WAIT (alternative ESCALATE), not ALLOW (ruling A31)
+        self.assertEqual(sha256_of(suite().manifest), "sha256:3c2ce5ef32d8e6310729bc04ecbe862e1ad6b25a03f411531035a1fa5ee9a351")
 
 
 class ReversalPending(unittest.TestCase):
@@ -100,7 +100,7 @@ class Schemas(unittest.TestCase):
     def test_every_output_validates(self) -> None:
         c = contracts()
         for case_id, case in suite().cases.items():
-            self.assertEqual(c.errors("benchmark-case", case), [], case_id)
+            self.assertEqual(c.errors("benchmark-case.v4", case), [], case_id)
         for case_id, oracle in suite().oracles.items():
             self.assertEqual(c.errors("benchmark-oracle", oracle), [], case_id)
         for name, fixture in suite().fixtures.items():

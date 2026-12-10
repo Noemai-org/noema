@@ -23,7 +23,7 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 ## What is not done
 
 - Trust adapters whose data source is not built are named in `/readyz` as `trust.<Name>` (`UnbuiltAdaptersError`).
-- `platform/candidaterank` and `evidence/recipientmatch` are composed through `compose_candidates.go` (trust.Candidates and trust.Ownership over the stand-in read, A935); the telemetry tracer middleware is not mounted.
+- `platform/candidaterank` and `evidence/partymatch` are composed through `compose_candidates.go` (trust.Candidates and trust.Ownership over the stand-in read, A935); the telemetry tracer middleware is not mounted.
 - Several STM-01 slices wait on other tasks: see `status/STM-01-*.md` (for example the payload reader's screen, `portread` composition).
 
 ## Blockers and constraints

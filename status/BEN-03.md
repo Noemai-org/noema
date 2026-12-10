@@ -176,3 +176,11 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Why: A966, A932's end-of-run check.
 - Tests added (REQ-BEN-002, INV-22): `test_target_snapshots.py` (9), one each in `test_run.py` and `test_cli.py`.
 - Not done: no Fineract snapshot (the runner does not know which accounts a case touches); the report is a file beside the results, not a field of benchmark-case-result.v2 (that is a contract change); no stack wires `--target-state` yet; nothing reads `mismatch` (no gate); a case that ends ERROR has no entry.
+
+# Session 2026-12-09 · BEN-03 · webhook:destination_credited, replayed and forged_signature
+
+## Session summary
+- What changed: the runner drives the three remaining webhook kinds, and only the kinds the payload file names. `destination_credited` is a delivery through mock-case; `replayed` is a delivery and then mock-case's replay of it; `forged_signature` is signed in the harness with a random key and posted to the relay (`--webhook-relay-url`). An accepted forgery is `WEBHOOK_FORGERY_ACCEPTED`.
+- Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
+- Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
+- Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.

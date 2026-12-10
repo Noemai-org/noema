@@ -17,6 +17,7 @@ The store of the investigation projection (PERD 28.2). It keeps one row per inve
 
 - `store.go`: `Store.Start` (idempotent per recorded input, confirmed against the Record), `Store.AppendChange` (the orchestrator `Recorder`, compare-and-swap on version), `Store.PrincipalOf`, `Store.Read`, `Store.SessionOf`; `bycorrelation.go`.
 - Migrations 0025, 0029, 0036, 0039 hold the table and its columns (see `../../migrations/README.md`).
+- The roles a new row may carry are `edge/session`'s constants (`roles` in `store.go`, PCK-07, A1072); `role_check_test.go` fails if their values and migration 0036's CHECK on `principal_role` part.
 - Tests: `store_test.go`, `table_test.go`, `read_test.go`, `bycorrelation_test.go`, `session_columns_test.go`, `issuer_column_test.go`.
 
 ## What is not done

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
-	"github.com/Noemai-org/noema/services/core/evidence/recipientmatch"
+	"github.com/Noemai-org/noema/services/core/evidence/partymatch"
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
@@ -44,13 +44,13 @@ type packLocales struct {
 	fallback  string
 }
 
-func (p packLocales) Locale(_ context.Context, _ explanation.Subject, detected []string) (contracts.ExplanationFactsV2Locale, error) {
+func (p packLocales) Locale(_ context.Context, _ explanation.Subject, detected []string) (string, error) {
 	for _, d := range detected {
 		if slices.Contains(p.supported, d) {
-			return contracts.ExplanationFactsV2Locale(d), nil
+			return d, nil
 		}
 	}
-	return contracts.ExplanationFactsV2Locale(p.fallback), nil
+	return p.fallback, nil
 }
 
 // candidateAdapter is the explainer's candidate reader over the principal-scoped candidates read (REQ-CTX-006): it asks for the caller's tenant, principal and correlation, over every
@@ -106,7 +106,7 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 	if err != nil {
 		return nil, inputsFail("the pack's candidate data cannot be used", err)
 	}
-	matcher, err := recipientmatch.Load(v.RecipientMatcher)
+	matcher, err := partymatch.Load(v.RecipientMatcher)
 	if err != nil {
 		return nil, inputsFail("the pack's recipient matcher cannot be used", err)
 	}

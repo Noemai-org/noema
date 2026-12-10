@@ -46,6 +46,9 @@ type explainerSeams struct {
 	Templates func(Env) (explanation.Templates, map[string][]string, error)
 	// Candidates reads the candidate item of the resolved transaction (the payment facts' source).
 	Candidates factsource.CandidateReader
+	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
+	// nothing supplies it and the explainer is a named gap until a pack and a ruling do.
+	Facts func(pack []byte, zone *time.Location) (factsource.Config, error)
 	// Locales gives the locale of the conversation an explanation answers; no rule for it is ruled.
 	Locales rowreader.Locales
 }
@@ -89,7 +92,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		}
 		return in.Env.Getenv(name)
 	}
-	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrenciesFile}
+	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability}
 	asked := get(EnvExplainerQueueParam) != "" || get(EnvExplainerNoWriteOutcome) != ""
 	for _, n := range required {
 		asked = asked || get(n) != ""
@@ -141,12 +144,15 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if in.Seams.Locales == nil {
 		gaps = append(gaps, "explainer: locale source")
 	}
+	if in.Seams.Facts == nil {
+		gaps = append(gaps, "explainer: the pack's fact kinds, units and locale formats (EXP-07; no pack member holds the kinds yet)")
+	}
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
-	exponents, err := explainerCurrencyExponents(in.Env, get(EnvCurrenciesFile))
+	fcfg, err := in.Seams.Facts(in.Pack, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, errors.New("cmd/core: the pack's fact kinds, units or locale formats cannot be used")
 	}
 	templates, forbidden, err := in.Seams.Templates(in.Env)
 	if err != nil {
@@ -161,7 +167,6 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return nil, nil, nil, err
 	}
 	app := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{explainerIdentity: ring}}
-	fcfg := factsource.Config{Exponents: exponents, Zone: zone, OwnerQueues: map[string]string{}}
 	fail := func(err error) (explainerport.Explainer, []string, func(), error) {
 		closer()
 		return nil, nil, nil, err
@@ -175,7 +180,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		return fail(errors.New("cmd/core: the explainer's payment source is not configured"))
 	}
 	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice}, reader, payments, in.Seams.Locales, in.Clock)
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, payments, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}
@@ -200,33 +205,6 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 		return nil, false
 	}
 	return doc.Advice, true
-}
-
-// explainerCurrencyExponents reads the one versioned table of minor-unit exponents (contracts/currencies.json). Core code never hard-codes one.
-func explainerCurrencyExponents(env Env, path string) (map[string]int, error) {
-	if env.ReadFile == nil {
-		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrenciesFile)
-	}
-	raw, err := env.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrenciesFile)
-	}
-	var doc struct {
-		Currencies map[string]struct {
-			Exponent *int `json:"exponent"`
-		} `json:"currencies"`
-	}
-	if json.Unmarshal(raw, &doc) != nil || len(doc.Currencies) == 0 {
-		return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrenciesFile)
-	}
-	out := make(map[string]int, len(doc.Currencies))
-	for code, c := range doc.Currencies {
-		if c.Exponent == nil || *c.Exponent < 0 {
-			return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrenciesFile)
-		}
-		out[code] = *c.Exponent
-	}
-	return out, nil
 }
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.

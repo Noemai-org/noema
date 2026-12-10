@@ -600,7 +600,7 @@ func newUndWorld(t *testing.T, more envMap) *undWorld {
 		t.Fatal(err)
 	}
 	probe := &undProbe{port: parts.Interpreter}
-	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleCustomer, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	route := edge.Route{Pattern: "GET /v1/investigations/probe", Roles: []session.Role{session.RoleEndUser, session.RoleOps}, Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		p, _ := session.FromContext(r.Context())
 		s := orchestrator.Session{TenantID: p.Tenant, PrincipalID: p.ID, Role: string(p.Role), AuthnRef: p.AuthnRef, PrincipalType: p.PrincipalType, AssertedBy: p.AssertedBy} // a route that fills every member from the verified session (A514)
 		if probe.mutate != nil {
@@ -659,7 +659,7 @@ func authnRefOf(kid, sub string, iat int64) string {
 func TestATurnIsCompiledAdmittedAndSavedAsTheSessionsTenant(t *testing.T) {
 	u := newUndWorld(t, nil)
 	for _, tenant := range []string{"ten_aa", "ten_bb"} {
-		if code := u.as(t, session.RoleCustomer, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
+		if code := u.as(t, session.RoleEndUser, tenant, "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
 			t.Fatalf("%s: %d, %v", tenant, code, u.probe.err)
 		}
 		if u.probe.in.Kind != orchestrator.Admitted || !regexp.MustCompile(`^int_[0-9A-Za-z]+@1$`).MatchString(u.probe.in.IntentRef) {
@@ -694,7 +694,7 @@ func TestAProposalTheGateRefusesIsRecordedAndNotSaved(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["intent_node"] = "fin.not.in.the.pack" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.GateFailed {
 		t.Fatalf("%d, %+v, %v; want a gate failure and no error", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "INTENT_REJECTED_AT_GATE"); got != 1 {
@@ -711,7 +711,7 @@ func TestAProposalThatNamesAnotherPrincipalIsSavedAsTheSessions(t *testing.T) {
 	u.model.respond = func(ci map[string]any, n int) (int, []byte) {
 		return http.StatusOK, compiled(ci, intentFor(ci, n, func(m map[string]any) { m["principal"].(map[string]any)["principal_id"] = "usr_other" }))
 	}
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil || u.probe.in.Kind != orchestrator.Admitted {
 		t.Fatalf("%d, %+v, %v", code, u.probe.in, u.probe.err)
 	}
 	if got := u.events(t, "ten_aa", "SECURITY_EVENT"); got != 1 {
@@ -744,7 +744,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 		"no principal type":   func(s orchestrator.Session) orchestrator.Session { s.PrincipalType = ""; return s },
 	} {
 		u.probe.mutate = mutate
-		u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+		u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 		if !errors.Is(u.probe.err, ErrSessionUnavailable) {
 			t.Errorf("%s: got %v; want ErrSessionUnavailable", name, u.probe.err)
 		} else if msg := u.probe.err.Error(); strings.Contains(msg, "ten_") || strings.Contains(msg, "usr_") {
@@ -763,7 +763,7 @@ func TestWithoutAWholeSessionNothingIsCompiled(t *testing.T) {
 // error (A347).
 func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 	u := newUndWorld(t, nil) // the verified tenants include ten_cc; the orchestrator's directory has ten_aa and ten_bb only
-	if code := u.as(t, session.RoleCustomer, "ten_cc", "usr_88213"); code != http.StatusNoContent {
+	if code := u.as(t, session.RoleEndUser, "ten_cc", "usr_88213"); code != http.StatusNoContent {
 		t.Fatalf("status %d", code)
 	}
 	if !errors.Is(u.probe.err, ErrNoInterpreterForTenant) || strings.Contains(u.probe.err.Error(), "ten_cc") {
@@ -782,7 +782,7 @@ func TestAnUnknownTenantIsRefusedWithNoFallback(t *testing.T) {
 func TestAModelServiceThatNeverAnswersIsAbandonedAtTheCompileBound(t *testing.T) {
 	u := newUndWorld(t, envMap{EnvCompileTimeoutMS: "150", EnvStoreTimeoutMS: "30000"})
 	u.model.hold = true
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -813,7 +813,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE admitted_intent IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrSave) {
 		t.Fatalf("got %v; want ErrSave", u.probe.err)
@@ -830,7 +830,7 @@ func TestASaveThatCannotProceedGivesUpAtTheStoreBound(t *testing.T) {
 func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 	u := newUndWorld(t, nil)
 	u.model.respond = func(map[string]any, int) (int, []byte) { return http.StatusInternalServerError, []byte(`{}`) }
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u.probe.err)
@@ -844,7 +844,7 @@ func TestAModelServiceErrorIsACompileFailureAndNothingIsSaved(t *testing.T) {
 func TestAModelServiceFromAnotherCAIsNeverCalled(t *testing.T) {
 	other := newModelStub(t) // its own CA: the core's CA file (the world's own stub's) does not sign it
 	u2 := newUndWorld(t, envMap{EnvModelURL: other.srv.URL})
-	u2.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u2.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	var cf *interpreter.CompileFailure
 	if !errors.As(u2.probe.err, &cf) || cf.Failure != understanding.FailureUnavailable {
 		t.Fatalf("got %v; want a compile failure UNAVAILABLE", u2.probe.err)
@@ -960,7 +960,7 @@ func TestARefusalThatCannotBeRecordedGivesUpAtTheStoreBound(t *testing.T) {
 	must(t, err)
 	_, err = lock.Exec(deadline(t), `LOCK TABLE record_event IN ACCESS EXCLUSIVE MODE`)
 	must(t, err)
-	u.as(t, session.RoleCustomer, "ten_aa", "usr_88213")
+	u.as(t, session.RoleEndUser, "ten_aa", "usr_88213")
 	must(t, lock.Rollback(deadline(t)))
 	if !errors.Is(u.probe.err, interpreter.ErrRecord) {
 		t.Fatalf("got %v; want ErrRecord", u.probe.err)
