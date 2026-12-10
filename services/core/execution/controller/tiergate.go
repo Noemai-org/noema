@@ -17,14 +17,14 @@ var errTierUnbound = errors.New(errPrefix + "the governed step has no connector 
 // tierFactPrefix begins the Detail of the REVALIDATION_FAILED event of a tier refusal at E7: the fact that changed is the connector's tier, and the reason follows.
 const tierFactPrefix = "connector_tier:"
 
+// tierOrder lists the tiers from the best to the worst: a tier's rank is its place in it, so no number is written in decision code (REQ-OPS-003). A tier it does not list has no rank.
+var tierOrder = []connector.Tier{connector.TierA, connector.TierB, connector.TierC}
+
 func tierRank(t connector.Tier) int {
-	switch t {
-	case connector.TierA:
-		return 0
-	case connector.TierB:
-		return 1
-	case connector.TierC:
-		return 2
+	for i, o := range tierOrder {
+		if o == t {
+			return i
+		}
 	}
 	return -1
 }
