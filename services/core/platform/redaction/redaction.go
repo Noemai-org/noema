@@ -1,7 +1,7 @@
 // Package redaction is the mandatory redactor of the core (SEC-03; REQ-SEC-003, REQ-OBS-002; PERD §44.2; AGENT-13; ruling A154).
 //
 // The rule is the PERD's: the longest run of digits that reaches an outward surface (a log line or attribute, a trace attribute, an API or error body, explanation text, a served fact,
-// a model prompt, the UI feed) is four. MaskAccountNumbers masks every run longer than four digits to asterisks plus its last four. A digit is any Unicode decimal digit, so a number
+// a model prompt, the UI feed) is four. MaskIdentifiers masks every run longer than four digits to asterisks plus its last four. A digit is any Unicode decimal digit, so a number
 // written in full-width, Arabic-Indic or Devanagari digits is masked like an ASCII one. A run is digits with any number of separators between two digits; a comma ends a run,
 // so an amount written "20,000,000" (groups of three) is left alone. The characters that join the digits of a run, and any number of them between two digits, are the Record guard's (record/payloadguard; A194, A231, A289, A259): see separators.
 //
@@ -14,7 +14,7 @@
 //
 // May import: the standard library.
 //
-// Must never: pass a secret, a full account number or raw audio through unmasked (AGENT-13).
+// Must never: pass a secret, a full identifier or raw audio through unmasked (AGENT-13).
 package redaction
 
 import (
@@ -92,8 +92,8 @@ type Redactor struct{}
 // New returns the redactor. There is nothing to configure (A154).
 func New() *Redactor { return &Redactor{} }
 
-// MaskAccountNumbers replaces every digit run longer than four digits with asterisks plus its last four, except inside a typed ID or an RFC 3339 timestamp.
-func (r *Redactor) MaskAccountNumbers(s string) string {
+// MaskIdentifiers replaces every digit run longer than four digits with asterisks plus its last four, except inside a typed ID or an RFC 3339 timestamp.
+func (r *Redactor) MaskIdentifiers(s string) string {
 	spans := exemptSpans(s)
 	if len(spans) == 0 {
 		return maskRuns(s)
@@ -191,7 +191,7 @@ func scrubSecrets(s string) string {
 
 // text is what a string VALUE goes through before it leaves: its secrets removed, then its digit runs masked. Keys and group names are masked only (they are names, classified by the
 // key rules, not scanned for secrets).
-func (r *Redactor) text(s string) string { return r.MaskAccountNumbers(scrubSecrets(s)) }
+func (r *Redactor) text(s string) string { return r.MaskIdentifiers(scrubSecrets(s)) }
 
 func numericKey(key string) bool {
 	for _, suf := range numericSuffixes {
@@ -208,10 +208,10 @@ func (r *Redactor) FilterAttributes(attrs map[string]string) map[string]string {
 	out := make(map[string]string, len(attrs))
 	for k, v := range attrs {
 		if secretKey(k) {
-			out[r.MaskAccountNumbers(k)] = Redacted
+			out[r.MaskIdentifiers(k)] = Redacted
 			continue
 		}
-		out[r.MaskAccountNumbers(k)] = r.text(v)
+		out[r.MaskIdentifiers(k)] = r.text(v)
 	}
 	return out
 }
@@ -252,7 +252,7 @@ func (h *handler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &handler{r: h.r, inner: h.inner.WithGroup(h.r.MaskAccountNumbers(name)), secret: h.secret || secretKey(name)}
+	return &handler{r: h.r, inner: h.inner.WithGroup(h.r.MaskIdentifiers(name)), secret: h.secret || secretKey(name)}
 }
 
 // redactAttr redacts one attribute. force is true inside a secret-looking group: every value under it is removed and only the shape (keys and groups) stays.
@@ -264,10 +264,10 @@ func (r *Redactor) redactAttr(a slog.Attr, force bool) slog.Attr {
 func (r *Redactor) redactNode(a slog.Attr, force bool, depth int, budget *int) slog.Attr {
 	*budget--
 	if depth > maxDepth || *budget < 0 {
-		return slog.String(r.MaskAccountNumbers(a.Key), Redacted)
+		return slog.String(r.MaskIdentifiers(a.Key), Redacted)
 	}
 	out := r.redactValue(a, force, depth, budget)
-	out.Key = r.MaskAccountNumbers(a.Key) // the key is classified by its original name above and emitted masked: an account number can be a key or a group name
+	out.Key = r.MaskIdentifiers(a.Key) // the key is classified by its original name above and emitted masked: an identifier can be a key or a group name
 	return out
 }
 
@@ -301,7 +301,7 @@ func (r *Redactor) redactValue(a slog.Attr, force bool, depth int, budget *int) 
 		}
 		return slog.String(a.Key, r.text(v.String()))
 	case slog.KindTime:
-		return slog.String(a.Key, r.MaskAccountNumbers(v.Time().UTC().Format(time.RFC3339Nano)))
+		return slog.String(a.Key, r.MaskIdentifiers(v.Time().UTC().Format(time.RFC3339Nano)))
 	default:
 		return r.redactAny(a.Key, v.Any(), force, depth, budget)
 	}
