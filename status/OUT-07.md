@@ -16,3 +16,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: red head pushed (tests and a s
 - Open questions (owner): how the pack types an attribute (Architect; the evidence descriptor lists field types for the case entity today).
 - Files to read first: `outcome/verifier/target.go`, `verifier.go` (`env`, `consistent`).
 - Do not touch: the verdict tests (`verifier_test.go`, `ten02_test.go`).
+
+# Session 2026-12-10 08:30 WAT · OUT-07 (A7)
+
+## Session summary
+- What changed: A7 (neutrality register, PCK-07): `CaseReader`, `CaseQuery`, `CasePage` and the `Case` type become `TargetReader` (`FindRecords`), `TargetQuery`, `TargetPage` and `TargetRecord`; `caseEntity` becomes `Config.TargetEntity`, required, no default; `queryByTransaction` becomes `queryBySubject` with the stored value `BY_TRANSACTION` kept. The adapter converts: the case system's reader in `adapters/outcome_e2e` makes the owner queue an attribute. main merged (README conflict: main's version). Red commit first: the tests read target records and a test fails on any case term in the verifier's non-test code.
+- Why: A1052, A1077; the register's A7 row. Behaviour is unchanged: the verifier, store and e2e tests keep their assertions.
+- Risks, and how they are contained: callers outside this PR (the #1292 branch: `caseread.Reader`, `compose_verifier.go`) name `Cases`, `FindCases` and `verifier.Case`; they change in the same way when main merges into #1292 (named in the PR body).
+- Tests added (REQ-VER-001, INV-14): the case-term guard and `TestNewRequiresTheTargetEntityFromConfig` in `target_test.go`.
+- Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: on the integration branch (#1292) change `evidence/caseread` to return `verifier.TargetPage` from `FindRecords` and make `compose_verifier.go` pass `Targets` and `TargetEntity` (the pack's entity name).
+- Open questions (owner): where the pack names the entity the reader serves (Architect; today the scope may hold more than one).
+- Files to read first: `outcome/verifier/types.go`, `verifier.go` (`New`).
+- Do not touch: the verdict tests' assertions.

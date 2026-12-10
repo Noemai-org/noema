@@ -18,15 +18,14 @@ const (
 	idRecovery = "rrq"
 	idWatch    = "wat"
 
-	queryByKey         = "BY_KEY"
-	queryByTransaction = "BY_TRANSACTION"
+	queryByKey     = "BY_KEY"
+	queryBySubject = "BY_TRANSACTION" // the stored value of the by-subject read; an event already in the Record keeps it
 
 	readOK          = "OK"
 	readUnavailable = "UNAVAILABLE"
 	readMalformed   = "MALFORMED"
 	readRefused     = "REFUSED"
 
-	caseEntity   = "case"
 	receiptAcked = "ACKNOWLEDGED"
 )
 
@@ -37,11 +36,11 @@ var knownStates = map[string]bool{"DISPATCHED": true, "ACKNOWLEDGED": true, "OUT
 var errNoDeadline = errors.New("verifier: the context needs a deadline")
 
 // Verifier decides, from its own reads, whether an action achieved what it claimed (REQ-VER-001). It reads the target
-// through CaseReader and never uses the receipt, an HTTP status, a workflow completion or Trust's snapshot as proof
+// through TargetReader and never uses the receipt, an HTTP status, a workflow completion or Trust's snapshot as proof
 // (INV-04, AGENT-21).
 //
-// Scope of OUT-01: the `case` evidence entity and a capability that is QUERYABLE_BY_KEY. Other entities have no reader
-// yet; a predicate that names one does not compile here (OUT-02 and the Evidence Layer widen it).
+// Scope of OUT-01: the one evidence entity the target reader serves (Config.TargetEntity, named by the pack) and a capability that is
+// QUERYABLE_BY_KEY. Other entities have no reader yet; a predicate that names one does not compile here (OUT-02 and the Evidence Layer widen it).
 type Verifier struct {
 	cfg   Config
 	scope ip.Scope
@@ -50,17 +49,20 @@ type Verifier struct {
 // New checks the wiring. A missing port is an error here, never a silent default (fail closed).
 func New(cfg Config) (*Verifier, error) {
 	switch {
-	case cfg.Clock == nil, cfg.Waiter == nil, cfg.IDs == nil, cfg.Cases == nil, cfg.Store == nil, cfg.Signer == nil, cfg.Authenticity == nil:
-		return nil, errors.New("verifier: every port (clock, waiter, ids, cases, store, signer, authenticity) is required")
+	case cfg.Clock == nil, cfg.Waiter == nil, cfg.IDs == nil, cfg.Targets == nil, cfg.Store == nil, cfg.Signer == nil, cfg.Authenticity == nil:
+		return nil, errors.New("verifier: every port (clock, waiter, ids, targets, store, signer, authenticity) is required")
 	case cfg.Budget.MaxPages < 1:
 		return nil, errors.New("verifier: the read budget needs at least one page")
 	}
-	fields, ok := cfg.Scope.Entities[caseEntity]
+	if cfg.TargetEntity == "" {
+		return nil, errors.New("verifier: the target entity (the pack's evidence entity the reader serves) is required")
+	}
+	fields, ok := cfg.Scope.Entities[cfg.TargetEntity]
 	if !ok {
-		return nil, fmt.Errorf("verifier: the scope has no %q entity", caseEntity)
+		return nil, fmt.Errorf("verifier: the scope has no %q entity", cfg.TargetEntity)
 	}
 	// Only the entity the verifier can read is in the scope a definition compiles against.
-	scope := ip.Scope{Entities: map[string]map[string]ip.Type{caseEntity: fields}, Variables: cfg.Scope.Variables}
+	scope := ip.Scope{Entities: map[string]map[string]ip.Type{cfg.TargetEntity: fields}, Variables: cfg.Scope.Variables}
 	return &Verifier{cfg: cfg, scope: scope}, nil
 }
 
@@ -230,11 +232,11 @@ func (r *run) verdict(success, pending *ip.Program) decision {
 	if !r.req.QueryableByKey {
 		return unknown(ReasonNotQueryableByKey)
 	}
-	byKey, reason := r.readAll(CaseQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey}, queryByKey)
+	byKey, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey}, queryByKey)
 	if reason != "" {
 		return unknown(reason)
 	}
-	byTx, reason := r.readAll(CaseQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, TransactionRef: r.req.TransactionRef}, queryByTransaction)
+	byTx, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef}, queryBySubject)
 	if reason != "" {
 		return unknown(reason)
 	}
@@ -348,12 +350,12 @@ func (r *run) consistent(byKey, byTx []TargetRecord) bool {
 	return true
 }
 
-// env builds the predicate environment from the transaction's cases. A status the descriptor does not list is schema
+// env builds the predicate environment from the records of the subject. A status the descriptor does not list is schema
 // drift: the evidence is UNKNOWN, not a case to be compared.
-func (r *run) env(cases []TargetRecord) (ip.Env, bool) {
-	status := r.v.scope.Entities[caseEntity]["status"]
-	rows := make([]ip.Row, 0, len(cases))
-	for _, c := range cases {
+func (r *run) env(records []TargetRecord) (ip.Env, bool) {
+	status := r.v.scope.Entities[r.v.cfg.TargetEntity]["status"]
+	rows := make([]ip.Row, 0, len(records))
+	for _, c := range records {
 		if status.Kind == ip.KindEnum && !contains(status.Values, c.Status) {
 			return ip.Env{}, false
 		}
@@ -368,7 +370,7 @@ func (r *run) env(cases []TargetRecord) (ip.Env, bool) {
 		}
 		vars[name] = v
 	}
-	return ip.Env{Entities: map[string][]ip.Row{caseEntity: rows}, Variables: vars, Now: r.v.cfg.Clock.Now().Unix()}, true
+	return ip.Env{Entities: map[string][]ip.Row{r.v.cfg.TargetEntity: rows}, Variables: vars, Now: r.v.cfg.Clock.Now().Unix()}, true
 }
 
 // variableValue types a bound string by its declared variable type. Only the types a caller can bind as text are served.

@@ -3,8 +3,7 @@ package verifier
 import ip "github.com/Noemai-org/noema/services/core/internal/predicate"
 
 // TargetRecord is the generic record Outcome reads from the target (OUT-07, N9; REQ-VER-001, REQ-VER-002; INV-14). The core fields are the ones every target record has: its identity, its tenant and
-// principal, the idempotency key it was made under, the subject it is about, its status, the intent that created it and its epoch. Anything a vertical adds, such as an owner queue, is an attribute
-// whose name belongs to the pack. The verifier names none of them: it passes each through to the predicate environment as an opaque reference, and a name the pack types differently is typed by the
+// principal, the idempotency key it was made under, the subject it is about, its status, the intent that created it and its epoch. Anything a target adds beyond them is an attribute whose name belongs to the pack and to the adapter that reads the target. The verifier names none of them: it passes each through to the predicate environment as an opaque reference, and a name the pack types differently is typed by the
 // evidence descriptor when the predicate is compiled.
 type TargetRecord struct {
 	ID              string
@@ -16,18 +15,6 @@ type TargetRecord struct {
 	CreatedByIntent string
 	Epoch           int64
 	Attributes      map[string]string
-}
-
-// ownerQueueAttribute is the attribute name the case system's owner queue takes. It is named here, beside the Case type it converts, and nowhere in the decision code.
-const ownerQueueAttribute = "owner_queue"
-
-// Target converts a case the case system reports. A case with no owner queue has no attribute for it.
-func (c Case) Target() TargetRecord {
-	t := TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, SubjectRef: c.TransactionRef, Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch}
-	if c.OwnerQueue != "" {
-		t.Attributes = map[string]string{ownerQueueAttribute: c.OwnerQueue}
-	}
-	return t
 }
 
 // Equal reports whether two records are the same record in every field. No attributes and an empty set of attributes are the same.
