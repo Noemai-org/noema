@@ -126,7 +126,7 @@ func TestAnUnspentExpiredGrantReleasesItsReservationAndFreesTheRoom(t *testing.T
 		t.Fatalf("%d EXPOSURE_RELEASED events, want 1", len(evs))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.0" || e.ObjectRef != "dec_aa01" || e.Correlation != corr || rep.Handled[0].ExposureEventID != e.ID {
+	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.Column != "4.4" || e.ObjectRef != "dec_aa01" || e.Correlation != corr || rep.Handled[0].ExposureEventID != e.ID {
 		t.Fatalf("the event is %+v", e)
 	}
 	var p contracts.RecordEventV4ExposureReleasedPayload
