@@ -6,6 +6,9 @@ package candidatefields_test
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -15,16 +18,33 @@ import (
 
 const pack = `{"candidate_features":[
  {"key":"f_size","value_type":"INTEGER","filter":"RANGE","source_role":"QUANTITY_MINOR"},
- {"key":"f_unit","value_type":"STRING","filter":"EQUALS","values":["NGN"],"source_role":"UNIT"},
+ {"key":"f_unit","value_type":"STRING","filter":"EQUALS","values":["@UNIT"],"source_role":"UNIT"},
  {"key":"f_when","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},
  {"key":"f_who","value_type":"STRING","filter":"TEXT","source_role":"PARTY_NAME"},
  {"key":"f_tail","value_type":"STRING","source_role":"CONTAINER_SUFFIX"},
  {"key":"f_nth","value_type":"STRING","source_role":"PARTY_ORDINAL"}],
  "understanding":{"ranking":{"features":[{"id":"near","kind":"alias","field":"f_who"}]}}}`
 
+// currency is the first code of the contract's currency enum, read from the schema so that no code is written here.
+func currency(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "schemas", "money.v1.json"))
+	var doc struct {
+		Defs struct {
+			CurrencyCode struct {
+				Enum []string `json:"enum"`
+			}
+		} `json:"$defs"`
+	}
+	if err != nil || json.Unmarshal(raw, &doc) != nil || len(doc.Defs.CurrencyCode.Enum) == 0 {
+		t.Fatalf("the contract's currency enum cannot be read: %v", err)
+	}
+	return doc.Defs.CurrencyCode.Enum[0]
+}
+
 func table(t *testing.T) candidatefields.Table {
 	t.Helper()
-	tb, err := candidatefields.Parse([]byte(pack))
+	tb, err := candidatefields.Parse([]byte(strings.ReplaceAll(pack, "@UNIT", currency(t))))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -35,10 +55,10 @@ func good(t *testing.T) contracts.CandidatesResponseV3Candidate {
 	t.Helper()
 	var c contracts.CandidatesResponseV3Candidate
 	raw := `{"candidate_id":"cand_01","resource_ref":"tst.item:A1","occurred_at":"2026-11-01T09:00:00Z","attributes":[
-	 {"key":"f_size","value_type":"INTEGER","value":500,"unit":"NGN"},{"key":"f_unit","value_type":"STRING","value":"NGN"},
+	 {"key":"f_size","value_type":"INTEGER","value":500,"unit":"@UNIT"},{"key":"f_unit","value_type":"STRING","value":"@UNIT"},
 	 {"key":"f_tail","value_type":"STRING","value":"1234"},{"key":"f_nth","value_type":"STRING","value":"2"}],
 	 "feature_scores":{"near":{"numerator":1,"denominator":2}}}`
-	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(raw, "@UNIT", currency(t))), &c); err != nil {
 		t.Fatal(err)
 	}
 	return c
