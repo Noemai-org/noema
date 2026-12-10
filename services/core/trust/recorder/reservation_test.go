@@ -56,7 +56,7 @@ func reserving(magnitude int64) *recorder.Reservation {
 }
 
 // A1130: the reservation is in the decision's transaction: DECISION_MADE, the grant of step 1, EXPOSURE_RESERVED (the first step that carries one is step 2), the grant of step 2. The event is
-// core-trust's, schema 4.0, with the meter as the function returned it; the meter holds the room and the chain verifies.
+// core-trust's, the table's schema 4.4 (A1136), with the meter as the function returned it; the meter holds the room and the chain verifies.
 func TestAReservingStepWritesExposureReservedInTheDecisionsTransaction(t *testing.T) {
 	w := newWorld(t)
 	w.metered(t, 1000)
@@ -78,7 +78,7 @@ func TestAReservingStepWritesExposureReservedInTheDecisionsTransaction(t *testin
 		t.Fatal(err)
 	}
 	e := rows[2]
-	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.SchemaVersion != "4.0" || e.CorrelationID != "corr_ABC123" {
+	if e.WrittenBy != "core-trust" || e.Actor != "core-trust" || e.SchemaVersion != "4.4" || e.CorrelationID != "corr_ABC123" {
 		t.Fatalf("the event is %+v", e)
 	}
 	var p contracts.RecordEventV4ExposureReservedPayload
