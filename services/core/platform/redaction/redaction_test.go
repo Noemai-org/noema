@@ -47,7 +47,7 @@ func noRun(t *testing.T, label, out string) {
 	}
 }
 
-func TestAPlantedAccountNumberInALogMessageOrAttributeIsMasked(t *testing.T) {
+func TestAPlantedIdentifierInALogMessageOrAttributeIsMasked(t *testing.T) {
 	const acct = "0123456789"
 	out := logged(t, func(l *slog.Logger) {
 		l.Info("transfer for account "+acct, "account", acct, slog.Group("detail", slog.String("beneficiary", "acct "+acct), slog.Group("deep", slog.String("n", acct))))
@@ -74,8 +74,8 @@ func TestEveryRunOverFourDigitsIsMaskedToItsLastFour(t *testing.T) {
 		"12 34 5":      "*2345", // single spaces join: five digits
 	}
 	for in, want := range cases {
-		if got := r.MaskAccountNumbers(in); got != want {
-			t.Errorf("MaskAccountNumbers(%q) = %q, want %q", in, got, want)
+		if got := r.MaskIdentifiers(in); got != want {
+			t.Errorf("MaskIdentifiers(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -95,7 +95,7 @@ func (s stringer) String() string { return string(s) }
 func TestUnicodeDigitsAreMaskedLikeAsciiDigits(t *testing.T) {
 	// full-width, Arabic-Indic and Devanagari digits: a bypass if only ASCII digits count
 	for name, num := range map[string]string{"full-width": "０１２３４５６７８９", "arabic-indic": "٠١٢٣٤٥٦٧٨٩", "devanagari": "०१२३४५६७८९"} {
-		got := redaction.New().MaskAccountNumbers("acct " + num)
+		got := redaction.New().MaskIdentifiers("acct " + num)
 		if strings.Contains(got, num) || !strings.HasPrefix(got, "acct ******") {
 			t.Errorf("%s: got %q, want the number masked to its last four digits", name, got)
 		}
@@ -103,7 +103,7 @@ func TestUnicodeDigitsAreMaskedLikeAsciiDigits(t *testing.T) {
 			t.Errorf("%s: the last four digits are not kept: %q", name, got)
 		}
 	}
-	if got := redaction.New().MaskAccountNumbers("４５６７８"); got != "*５６７８" {
+	if got := redaction.New().MaskIdentifiers("４５６７８"); got != "*５６７８" {
 		t.Errorf("a five-digit full-width run: %q", got)
 	}
 }
@@ -199,14 +199,14 @@ func TestATraceAttributeIsFilteredLikeALogAttribute(t *testing.T) {
 func TestAHugeRunAndAHugeInputAreHandled(t *testing.T) {
 	r := redaction.New()
 	big := strings.Repeat("9", 100000)
-	got := r.MaskAccountNumbers(big)
+	got := r.MaskIdentifiers(big)
 	if len(got) != len(big) || !strings.HasSuffix(got, "9999") || strings.Contains(got, "99999") {
 		t.Errorf("a 100000-digit run was not masked to its last four digits")
 	}
-	if got := r.MaskAccountNumbers(strings.Repeat("a1 ", 50000)); got == "" {
+	if got := r.MaskIdentifiers(strings.Repeat("a1 ", 50000)); got == "" {
 		t.Error("empty result for a long input")
 	}
-	if got := r.MaskAccountNumbers(strings.Repeat("grt_", 50000)); got == "" {
+	if got := r.MaskIdentifiers(strings.Repeat("grt_", 50000)); got == "" {
 		t.Error("empty result for a long input of ID prefixes")
 	}
 }
@@ -250,7 +250,7 @@ func TestExemptionTypedID(t *testing.T) {
 	r := redaction.New()
 	// kept: as a whole token, in a message, an attribute and a trace attribute
 	for _, in := range []string{idWithLongRun, "grant " + idWithLongRun + " failed", "(" + idWithLongRun + ")", "dec_01J9X3K5M7Q2R4T6V8W0Y1Z2A3,usr_01J90123456789ABCDEFGHJKMN"} {
-		if got := r.MaskAccountNumbers(in); got != in {
+		if got := r.MaskIdentifiers(in); got != in {
 			t.Errorf("typed ID masked: %q -> %q", in, got)
 		}
 	}
@@ -271,7 +271,7 @@ func TestExemptionTypedID(t *testing.T) {
 		"GRT_" + idWithLongRun[4:]:                     "",
 		"grt_81J90123456789ABCDEFGHJKMN":               "", // a first character above 7 does not fit 128 bits
 	} {
-		got := r.MaskAccountNumbers(in)
+		got := r.MaskIdentifiers(in)
 		if hasRun(got) {
 			t.Errorf("masked wrongly: %q -> %q", in, got)
 		}
@@ -286,7 +286,7 @@ func TestExemptionTypedID(t *testing.T) {
 func TestExemptionRFC3339Timestamp(t *testing.T) {
 	r := redaction.New()
 	for _, in := range []string{stamp, "at " + stamp + " ok", "2026-11-12T10:00:00Z", "2026-11-12T10:00:00+01:00", "2026-11-12T10:00:00.5-05:30"} {
-		if got := r.MaskAccountNumbers(in); got != in {
+		if got := r.MaskIdentifiers(in); got != in {
 			t.Errorf("timestamp masked: %q -> %q", in, got)
 		}
 	}
@@ -310,7 +310,7 @@ func TestExemptionRFC3339Timestamp(t *testing.T) {
 		"9" + stamp:                       "",
 		stamp + "9":                       "",
 	} {
-		got := r.MaskAccountNumbers(in)
+		got := r.MaskIdentifiers(in)
 		if hasRun(got) {
 			t.Errorf("masked wrongly: %q -> %q", in, got)
 		}
@@ -371,7 +371,7 @@ func TestExemptionDurationField(t *testing.T) {
 	testedExemptions["duration_field"] = true
 }
 
-func TestAnAccountNumberUsedAsAKeyOrAGroupNameIsMasked(t *testing.T) { // Codex P2 on 476f42e: keys and group names
+func TestAnIdentifierUsedAsAKeyOrAGroupNameIsMasked(t *testing.T) { // Codex P2 on 476f42e: keys and group names
 	out := logged(t, func(l *slog.Logger) {
 		l.Info("m", "payload", map[string]string{"0123456789": "ok"}, "anyMap", map[string]any{"9876543210": map[string]any{"0123-4567-89": "x"}},
 			"0123456789", "v", slog.Group("0123456789", slog.String("a", "b")), "list", []string{"x"})

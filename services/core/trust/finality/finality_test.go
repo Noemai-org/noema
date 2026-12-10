@@ -31,7 +31,7 @@ func revocable(s lattice.State, window int64) lattice.Declaration {
 
 // roomyMeter is an envelope the pack declares, with room (900 free).
 func roomyMeter() finality.Meter {
-	return finality.Meter{Declared: true, Readable: true, Currency: "UAA", Used: 100, Limit: 1000}
+	return finality.Meter{Declared: true, Readable: true, Unit: "UAA", Used: 100, Limit: 1000}
 }
 
 // noEnvelope is a pack that declares none: the meter is not consulted.
@@ -39,7 +39,7 @@ func noEnvelope() finality.Meter { return finality.Meter{} }
 
 // in is a read taken 48 hours after the original effect, long after any window the tests declare, against a roomy envelope.
 func in(d lattice.Declaration) finality.Input {
-	return finality.Input{Declaration: d, EffectAt: t0, ReadAt: t0.Add(48 * time.Hour), Remedy: finality.Amount{Minor: 200, Currency: "UAA"}, Meter: roomyMeter()}
+	return finality.Input{Declaration: d, EffectAt: t0, ReadAt: t0.Add(48 * time.Hour), Remedy: finality.Magnitude{Value: 200, Unit: "UAA"}, Meter: roomyMeter()}
 }
 
 // REQ-TRU-014: the states that wait, wait with a watch, and never act.
@@ -94,10 +94,10 @@ func TestAnIrrevocableRemedyReservesWhereTheEnvelopeIsDeclared(t *testing.T) {
 // A893: a full envelope means ESCALATE, irrevocable included, and an unreadable or mismatched one is not room either; nothing is reserved and nothing is dispatched.
 func TestAnIrrevocableRemedyThatDoesNotFitTheDeclaredEnvelopeEscalates(t *testing.T) {
 	for name, m := range map[string]finality.Meter{
-		"full":         {Declared: true, Readable: true, Currency: "UAA", Used: 900, Limit: 1000},
-		"one over":     {Declared: true, Readable: true, Currency: "UAA", Used: 801, Limit: 1000},
-		"unreadable":   {Declared: true, Readable: false, Currency: "UAA", Used: 0, Limit: 1000},
-		"another unit": {Declared: true, Readable: true, Currency: "USD", Used: 0, Limit: 1000},
+		"full":         {Declared: true, Readable: true, Unit: "UAA", Used: 900, Limit: 1000},
+		"one over":     {Declared: true, Readable: true, Unit: "UAA", Used: 801, Limit: 1000},
+		"unreadable":   {Declared: true, Readable: false, Unit: "UAA", Used: 0, Limit: 1000},
+		"another unit": {Declared: true, Readable: true, Unit: "USD", Used: 0, Limit: 1000},
 	} {
 		t.Run(name, func(t *testing.T) {
 			x := in(irrevocable(lattice.EffectAbsentConfirmed))
@@ -179,31 +179,31 @@ func TestAnAbsenceReadInsideTheWindowIsEligibleWithRoomOnTheDeclaredEnvelope(t *
 func TestAnAbsenceReadInsideTheWindowWithAFullEnvelopeEscalates(t *testing.T) {
 	x := in(revocable(lattice.EffectAbsentConfirmed, 3600))
 	x.ReadAt = t0.Add(10 * time.Second)
-	x.Meter = finality.Meter{Declared: true, Readable: true, Currency: "UAA", Used: 900, Limit: 1000}
+	x.Meter = finality.Meter{Declared: true, Readable: true, Unit: "UAA", Used: 900, Limit: 1000}
 	assertNotEstablished(t, finality.Decide(x))
 }
 
 // The envelope's edge: a remedy that exactly fills the room is eligible, one more is not.
 func TestARemedyThatExactlyFillsTheEnvelopeIsEligibleAndOneMoreIsNot(t *testing.T) {
 	x := in(revocable(lattice.EffectAbsentConfirmed, 60))
-	x.Meter = finality.Meter{Declared: true, Readable: true, Currency: "UAA", Used: 800, Limit: 1000}
-	x.Remedy.Minor = 200
+	x.Meter = finality.Meter{Declared: true, Readable: true, Unit: "UAA", Used: 800, Limit: 1000}
+	x.Remedy.Value = 200
 	if r := finality.Decide(x); r.Disposition != finality.Eligible || r.Reserve != 200 {
 		t.Fatalf("Decide = %+v, want ELIGIBLE reserving 200", r)
 	}
-	x.Remedy.Minor = 201
+	x.Remedy.Value = 201
 	assertEscalatesWithoutReserving(t, finality.Decide(x))
 }
 
 // REQ-TRU-014 failure behaviour: an unreadable meter is not eligible; a meter of another currency, or one already past its limit, is not either.
 func TestAnUnreadableOrMismatchedOrOverfullMeterIsNotEligible(t *testing.T) {
 	cases := map[string]finality.Meter{
-		"unreadable":     {Declared: true, Readable: false, Currency: "UAA", Used: 0, Limit: 1000},
-		"another unit":   {Declared: true, Readable: true, Currency: "USD", Used: 0, Limit: 1000},
-		"already past":   {Declared: true, Readable: true, Currency: "UAA", Used: 1001, Limit: 1000},
-		"no currency":    {Declared: true, Readable: true, Currency: "", Used: 0, Limit: 1000},
-		"negative used":  {Declared: true, Readable: true, Currency: "UAA", Used: -1, Limit: 1000},
-		"negative limit": {Declared: true, Readable: true, Currency: "UAA", Used: 0, Limit: -5},
+		"unreadable":     {Declared: true, Readable: false, Unit: "UAA", Used: 0, Limit: 1000},
+		"another unit":   {Declared: true, Readable: true, Unit: "USD", Used: 0, Limit: 1000},
+		"already past":   {Declared: true, Readable: true, Unit: "UAA", Used: 1001, Limit: 1000},
+		"no currency":    {Declared: true, Readable: true, Unit: "", Used: 0, Limit: 1000},
+		"negative used":  {Declared: true, Readable: true, Unit: "UAA", Used: -1, Limit: 1000},
+		"negative limit": {Declared: true, Readable: true, Unit: "UAA", Used: 0, Limit: -5},
 	}
 	for name, m := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -216,7 +216,7 @@ func TestAnUnreadableOrMismatchedOrOverfullMeterIsNotEligible(t *testing.T) {
 
 // A remedy with no amount, a negative amount or no currency is not a remedy: it reserves nothing and is not eligible through the envelope.
 func TestARemedyThatIsNotAnAmountIsNotEligibleThroughTheEnvelope(t *testing.T) {
-	for name, a := range map[string]finality.Amount{"zero": {Minor: 0, Currency: "UAA"}, "negative": {Minor: -1, Currency: "UAA"}, "no currency": {Minor: 5, Currency: ""}} {
+	for name, a := range map[string]finality.Magnitude{"zero": {Value: 0, Unit: "UAA"}, "negative": {Value: -1, Unit: "UAA"}, "no currency": {Value: 5, Unit: ""}} {
 		t.Run(name, func(t *testing.T) {
 			x := in(revocable(lattice.EffectAbsentConfirmed, 60))
 			x.Remedy = a
@@ -228,8 +228,8 @@ func TestARemedyThatIsNotAnAmountIsNotEligibleThroughTheEnvelope(t *testing.T) {
 // A sum that would overflow cannot slip under the limit.
 func TestAnAmountThatWouldOverflowTheMeterIsNotEligible(t *testing.T) {
 	x := in(revocable(lattice.EffectAbsentConfirmed, 60))
-	x.Meter = finality.Meter{Declared: true, Readable: true, Currency: "UAA", Used: 9007199254740990, Limit: 9007199254740991}
-	x.Remedy.Minor = 9007199254740991
+	x.Meter = finality.Meter{Declared: true, Readable: true, Unit: "UAA", Used: 9007199254740990, Limit: 9007199254740991}
+	x.Remedy.Value = 9007199254740991
 	assertEscalatesWithoutReserving(t, finality.Decide(x))
 }
 
@@ -257,8 +257,8 @@ func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 			Declaration: lattice.Declaration{State: s, Finality: lattice.Finality{Kind: k, WindowSeconds: window}},
 			EffectAt:    t0.Add(time.Duration(rapid.Int64Range(-5, 5).Draw(rt, "at")) * time.Hour),
 			ReadAt:      t0.Add(time.Duration(rapid.Int64Range(-100000, 400000).Draw(rt, "read")) * time.Second),
-			Remedy:      finality.Amount{Minor: rapid.Int64Range(-5, 2000).Draw(rt, "remedy"), Currency: rapid.SampledFrom([]string{"UAA", "USD", ""}).Draw(rt, "rc")},
-			Meter: finality.Meter{Declared: rapid.Bool().Draw(rt, "declared"), Readable: rapid.Bool().Draw(rt, "readable"), Currency: rapid.SampledFrom([]string{"UAA", "USD", ""}).Draw(rt, "mc"),
+			Remedy:      finality.Magnitude{Value: rapid.Int64Range(-5, 2000).Draw(rt, "remedy"), Unit: rapid.SampledFrom([]string{"UAA", "USD", ""}).Draw(rt, "rc")},
+			Meter: finality.Meter{Declared: rapid.Bool().Draw(rt, "declared"), Readable: rapid.Bool().Draw(rt, "readable"), Unit: rapid.SampledFrom([]string{"UAA", "USD", ""}).Draw(rt, "mc"),
 				Used: rapid.Int64Range(-5, 2000).Draw(rt, "used"), Limit: rapid.Int64Range(-5, 2000).Draw(rt, "limit")},
 		}
 		if k != lattice.RevocableWithin {
@@ -283,7 +283,7 @@ func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 		final := k == lattice.Irrevocable ||
 			(k == lattice.RevocableWithin && !x.EffectAt.IsZero() && !x.ReadAt.IsZero() && x.ReadAt.After(x.EffectAt.Add(time.Duration(window)*time.Second)))
 		m := x.Meter
-		fits := m.Declared && m.Readable && m.Currency != "" && m.Currency == x.Remedy.Currency && x.Remedy.Minor > 0 && m.Used >= 0 && m.Limit >= 0 && m.Used <= m.Limit && x.Remedy.Minor <= m.Limit-m.Used
+		fits := m.Declared && m.Readable && m.Unit != "" && m.Unit == x.Remedy.Unit && x.Remedy.Value > 0 && m.Used >= 0 && m.Limit >= 0 && m.Used <= m.Limit && x.Remedy.Value <= m.Limit-m.Used
 		switch {
 		case k == lattice.Undeclared:
 			rt.Fatalf("%+v: an undeclared finality was eligible", x)
@@ -291,7 +291,7 @@ func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 			if !fits {
 				rt.Fatalf("%+v: eligible beyond a declared envelope", x)
 			}
-			if r.Reserve != x.Remedy.Minor || m.Used+r.Reserve > m.Limit {
+			if r.Reserve != x.Remedy.Value || m.Used+r.Reserve > m.Limit {
 				rt.Fatalf("%+v: reserved %d", x, r.Reserve)
 			}
 		default:
@@ -306,5 +306,25 @@ func TestNoRemedyIsEligibleOnElapsedTimeAloneOrBeyondTheEnvelope(t *testing.T) {
 func TestARevocableDeclarationWithoutAPositiveWindowIsNotEligible(t *testing.T) {
 	for _, w := range []int64{0, -1} {
 		assertNotEstablished(t, finality.Decide(in(revocable(lattice.EffectAbsentConfirmed, w))))
+	}
+}
+
+// A1069 (D3), INV-32, REQ-TRU-014: finality and exposure are a bounded magnitude in a pack-declared unit; a currency's minor unit is one kind, items are another. The table's answers are
+// the same whatever the unit is, and a meter in one unit is no room for a remedy in another (the meter is keyed by (tenant, unit)). SYNTHETIC unit ids.
+func TestTheEnvelopeIsKeyedByTheUnitNotByMoney(t *testing.T) {
+	const items, hours = "tst.unit.items", "tst.unit.hours"
+	x := in(irrevocable(lattice.EffectAbsentConfirmed))
+	x.Remedy = finality.Magnitude{Value: 200, Unit: items}
+	x.Meter = finality.Meter{Declared: true, Readable: true, Unit: items, Used: 100, Limit: 1000}
+	if r := finality.Decide(x); r.Disposition != finality.Eligible || r.Reserve != 200 {
+		t.Fatalf("Decide in a counted unit = %+v, want ELIGIBLE reserving 200", r)
+	}
+	x.Meter.Unit = hours
+	if r := finality.Decide(x); r.Disposition != finality.Escalate || r.Reserve != 0 {
+		t.Fatalf("Decide against a meter of another unit = %+v, want ESCALATE and nothing reserved", r)
+	}
+	x.Meter = finality.Meter{Declared: true, Readable: true, Unit: items, Used: 801, Limit: 1000}
+	if r := finality.Decide(x); r.Disposition != finality.Escalate || r.Reserve != 0 {
+		t.Fatalf("Decide past the limit of a counted unit = %+v, want ESCALATE and nothing reserved", r)
 	}
 }

@@ -30,7 +30,7 @@ func TestPendingExternalHasAWatchWithADeadline(t *testing.T) {
 		ours := theCase()
 		ours.CreatedByIntent = "int_other"
 		other := theCase()
-		other.CaseID, other.IdempotencyKey, other.Status, other.CreatedByIntent = "case_2", "idk_v1_other", "CLOSED", "int_other"
+		other.ID, other.IdempotencyKey, other.Status, other.CreatedByIntent = "case_2", "idk_v1_other", "CLOSED", "int_other"
 		w := newWorld(t, pend, func(w *world) { w.read.byKey, w.read.byTx = []step{complete(ours)}, []step{complete(ours, other)} })
 		res, wr := w.decided(t)
 		want(t, res, verifier.NotAchieved, verifier.ReasonPredicateFalse)
