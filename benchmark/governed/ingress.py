@@ -52,7 +52,7 @@ PIECES: tuple[str, ...] = (
     "plan source: ledger.PlanSource; cmd/core/compose_plansource.go; STM-01, C1+AG; noema#1224, #1331, #1395 (composition not finished)",
     "verifier: orchestrator.Verifier reading find_effect, with its Record events; services/core/outcome/effectverify; OUT-06, C2; noema#1186 (the pure rule only)",
     "a target that accepts gwsyn.cap.* on POST /v1/apply (action-connector.v1) with GET /truth/v1/state, and gwsyn's adapter_binding; synthetic/; ENV-23, ENV-24, V; noema#1198, #1210, #1390 (no gwsyn command)",
-    "a way for the loader to read gwsyn's evidence mapping and rules: packload reads them only through a manifest, manifest.v1 takes only fin.manifest, and gwsyn has none (A1109; [OPEN] text for the Steward on noema#1353); then a bench-only core that loads them; Steward, then deploy/, ENV-04, IL; none open",
+    "a core that loads gwsyn's own manifest (packs/benchmark/gwsyn/manifest.v1.json, A1141) from <NOEMA_PACK_SET_ROOT>/gwsyn@1: the per-pack loader is not merged, and NOEMA_PACK_MANIFEST is one relative path for every pack of the set; then the bench stack wired to it; TRU-19, C1, then deploy/, EL; noema#1165",
     "the tenant's pack set composition for ten_gwsynbench (bind_tenant_pack after check_bindings); TRU-19, EL; noema#1165, #1188",
     "a qualification record for the connector so the tier gate lets it dispatch; BEN-38, B; noema#1207, #1390",
     "an Observer (benchmark.governed.ingress.Observer): trip input from the target's state and the Record (qualified_tier, exposure_reserved_in_spend_tx, find_effect time, later_findings); BEN-36, B, after the pieces above",
