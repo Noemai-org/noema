@@ -54,6 +54,24 @@ def differences(before: dict, after: dict) -> list:
     return out
 
 
+PACK_ROOT = "packs/"
+CONNECTOR_BASE = "services/core/adapters/"
+PROTECTED_PREFIXES = ("services/core/", "services/model/", "contracts/schemas/")
+
+
+def _is_connector_file(path: str) -> bool:
+    """A file inside `services/core/adapters/<target>/` (a directory); one directly in `adapters/` is the core's port layer."""
+    return path.startswith(CONNECTOR_BASE) and "/" in path[len(CONNECTOR_BASE):]
+
+
+def scope_violations(changed) -> list:
+    """A1053: when a change adds or changes a pack or a connector, the files it touches in the core, the model service or the contract schemas (the connector's own directory is not among them)."""
+    paths = [posixpath.normpath(c) for c in changed]
+    if not any(p.startswith(PACK_ROOT) or _is_connector_file(p) for p in paths):
+        return []
+    return sorted(p for p in paths if p.startswith(PROTECTED_PREFIXES) and not _is_connector_file(p))
+
+
 def pack_only(changed) -> bool:
     paths = [posixpath.normpath(c) for c in changed]
     return bool(paths) and all(p.startswith(PACK_ONLY_PREFIXES) for p in paths)
@@ -62,14 +80,14 @@ def pack_only(changed) -> bool:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("snapshot", "verify", "pack-only"):
+    for name in ("snapshot", "verify", "pack-only", "scope"):
         s = sub.add_parser(name)
         s.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
         if name == "snapshot":
             s.add_argument("--out", type=Path, required=True)
         if name == "verify":
             s.add_argument("--before", type=Path, required=True)
-        if name == "pack-only":
+        if name in ("pack-only", "scope"):
             s.add_argument("--base", required=True)
             s.add_argument("--head", default="HEAD")
     args = ap.parse_args(argv)
@@ -99,6 +117,15 @@ def main(argv=None) -> int:
         print("core-frozen-diff FAIL: the changed files cannot be listed")
         return 2
     changed = out.stdout.split()
+    if args.cmd == "scope":
+        bad = scope_violations(changed)
+        if bad:
+            print(f"core-frozen-diff FAIL: a change to a pack or a connector may not touch the core, the model service or the contract schemas (A1053); {len(bad)} files:")
+            for b in bad:
+                print("  " + b)
+            return 1
+        print(f"core-frozen-diff: scope ok ({len(changed)} files; no pack or connector change touches the core, the model service or the contract schemas)")
+        return 0
     print("core-frozen-diff: " + ("a pack-only change: zero diff under services/ and contracts/" if pack_only(changed) else f"not a pack-only change ({len(changed)} files)"))
     return 0
 

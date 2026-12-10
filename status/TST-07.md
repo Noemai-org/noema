@@ -11,3 +11,16 @@
 ## Pre-work for the next agent
 - Exact next step: B adds the `tel` conformance run (REQ-TST-011's portability run) to the "Run the packs" step; it is B's pack and runs in CI only (plan §15.4 exception). TST-07 also needs ENV-23 and PCK-07 (the neutrality guards, noema PR for PCK-07), and "tel runs on the reference target" is ENV-21's and B's.
 - Do not touch: the frozen roots list without a Founder's approval.
+
+# Session 2026-12-10 00:55 WAT · TST-07 · A1053 scope (IL)
+
+## Session summary
+- What changed: `core_frozen_diff.py scope --base REF`: a change that adds or changes a pack (`packs/`) or a connector (the rooted `services/core/adapters/<target>/`) fails when it also touches `services/core` (the connector directory itself excepted), `services/model` or `contracts/schemas`. The job `core-frozen-diff.yml` runs it on a pull request, and builds the core binary twice (`go build -trimpath`, before and after the packs run) and compares them with `cmp`. 9 new tests (Scope, Workflow).
+- Why: A1053 (DEC-2026-12-09-horizontal-neutrality): TST-07 proves the same binaries are byte-identical across the packs, and a pack or connector PR may not touch the core.
+- Red `2cd938c9` was committed by mistake with 5,667 staged deletions from a checkout that had partly failed; `76016ef6` restores the tree (it differs from `cea16bdb` by the test file only). The deletions were on this branch for minutes; no CI result of `2cd938c9` counts.
+- Not done: the packs in the tree are `fin`, `hc`, `ins`, `tel`; there is no `acct` pack, so "fin, acct and tel in one tenant" is shown for the conformance runs of the packs that exist (every `packs/conformance/*.json`, and `fin`'s validation), not in one running tenant. A tenant run needs the stack (G1) and an `acct` pack. The model service is Python source, not a binary: its byte-identity is the snapshot of `services/model`.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when an `acct` pack lands, add its conformance file under `packs/conformance/`; the loop picks it up. A tenant run of the three packs belongs to DEM-03.
+- Do not touch: the frozen roots, `PROTECTED_PREFIXES` or `CONNECTOR_BASE` without a Founder's approval.
