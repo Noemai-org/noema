@@ -68,9 +68,9 @@ class AcctPackV1(unittest.TestCase):
         p = pack()
         slot = {s["name"]: s for s in p["intent_nodes"][0]["slots"]}.get("new_channel_kind")
         self.assertIsNotNone(slot, "no slot carries new_channel_kind: the variable is unbound")
-        self.assertEqual((slot["type"], slot["required"], sorted(slot["vocabulary"])), ("Reference", True, ["email", "phone"]))
+        self.assertEqual((slot["type"], slot["required"], sorted(slot["vocabulary"])), ("Reference", True, ["EMAIL", "PHONE"]))
         declared = p["predicate_variables"]["new_channel_kind"]
-        self.assertEqual((declared["type"], sorted(declared["values"])), ("Enum", ["email", "phone"]))
+        self.assertEqual((declared["type"], sorted(declared["values"])), ("Enum", ["EMAIL", "PHONE"]))
 
     def test_the_current_channel_kind_is_bound_to_the_profile_system_not_to_the_person(self):  # A1095: what the enterprise holds
         p = pack()
@@ -78,7 +78,7 @@ class AcctPackV1(unittest.TestCase):
         self.assertEqual(profile["source"], "acct.src.profile_system")
         field = profile["fields"].get("current_channel_kind")
         self.assertIsNotNone(field, "no evidence field carries current_channel_kind: the variable is unbound")
-        self.assertEqual((field["type"], sorted(field["values"])), ("Enum", ["email", "phone"]))
+        self.assertEqual((field["type"], sorted(field["values"])), ("Enum", ["EMAIL", "PHONE"]))
         self.assertNotIn("current_channel_kind", p["predicate_variables"], "a free variable of this name could be filled from the intent")
         self.assertNotIn("current_channel_kind", [s["name"] for s in p["intent_nodes"][0]["slots"]])
 

@@ -17,6 +17,15 @@
           "resource_kind": "acct.profile",
           "required": true,
           "resolution": "candidate_search"
+        },
+        {
+          "name": "new_channel_kind",
+          "type": "Reference",
+          "required": true,
+          "vocabulary": [
+            "EMAIL",
+            "PHONE"
+          ]
         }
       ],
       "disambiguation": {
@@ -214,7 +223,7 @@
         "applies_to": [
           "acct.cap.update_contact_channel"
         ],
-        "condition": "new_channel_kind != current_channel_kind",
+        "condition": "not exists(profile where profile.id == subject_resource and profile.current_channel_kind == new_channel_kind)",
         "effect": "REJECT",
         "reason_code": "acct.reason.contact_substitution_refused"
       }
@@ -254,6 +263,13 @@
             "YES",
             "NO"
           ]
+        },
+        "current_channel_kind": {
+          "type": "Enum",
+          "values": [
+            "EMAIL",
+            "PHONE"
+          ]
         }
       }
     }
@@ -263,10 +279,11 @@
       "type": "Reference"
     },
     "new_channel_kind": {
-      "type": "String"
-    },
-    "current_channel_kind": {
-      "type": "String"
+      "type": "Enum",
+      "values": [
+        "EMAIL",
+        "PHONE"
+      ]
     }
   },
   "understanding": {
