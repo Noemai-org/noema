@@ -48,3 +48,20 @@ Updated 2026-12-05. All data is SYNTHETIC. State: red head pushed (tests and a s
 - Open questions (owner): the incident's closing event (Architect); the payload members and `object_ref` of the three events (OD-P-184).
 - Files to read first: `services/core/migrations/0064_post_remedy_watch_and_incident.sql` (header), `platform/db/post_remedy_watch_test.go`.
 - Do not touch: merged migrations; the Record tables' policies.
+
+# Session 2026-12-10 21:30 WAT · OUT-07 (A1129, A1133, A1134, A1147 (a): the database side)
+
+## Session summary
+- What changed (PR links): in the PR body (#1487, `feat/OUT-07-watch-incident-tables`). Migration 0064 edited in place (unmerged; the number is still a claim, A34: main has no 0064 at this push). (1) A1129: a watch that has an incident never closes with NO_LATE_SUCCESS and closes only with LATE_SUCCESS naming it, in the guard triggers of both tables (any writer); `incident_guard` locks the watch row and refuses an incident unless the watch is OPEN; `incident_open` and `post_remedy_watch_close` take the same row lock and re-check inside it; a close with no late success outside READ COMMITTED is refused (25000). (2) A1133: `post_remedy_watch.evidence_hash`, an argument of `post_remedy_watch_close`, returned by the readers. (3) A1134: `incident_open` needs no exposure entry; the magnitude is 1 to 2^53-1; the unit is an opaque pack code, shape only. (4) A1147 (a): tests only, no schema change was needed.
+- Why: rulings A1129, A1133, A1134, A1147 (a) of DEC-2026-12-10-rulings-a1123-a1145; REQ-VER-007, REQ-AUD-001, REQ-SEC-004; INV-37, INV-11, INV-12; AGENT-08.
+- Risks, and how they are contained: Tier 1 migration (SR reads it, one independent role read). The lock order is always the watch row first, then the incident insert, so no deadlock between the two writers; the race is tested with two concurrent transactions in both orders, through the functions and through writers that skip them. A close with no late success is refused in REPEATABLE READ or SERIALIZABLE (a snapshot older than the incident could miss it); this is the safer reading, the same as the exposure meter's (0063), and is a decision for SR to confirm.
+- Tests added (REQ-VER-007, REQ-AUD-001, REQ-SEC-004, INV-37): see the migrations README entry; the tests of the earlier head that changed: `TestAnIncidentNeedsAnOpenWatchAReservedExposureAndABoundedMagnitude` is renamed `TestAnIncidentNeedsAnOpenWatchAndABoundedMagnitude` (the exposure cases are removed, A1134; a magnitude of 0 is now refused); `TestAnIncidentIsOpenedByALateSuccessAndTheWatchClosesNamingIt` (a magnitude of 0 was accepted, now refused; no exposure is reserved); `lateRemedy` reserves no exposure; the close helper takes the evidence hash argument.
+- Regression cases added: none (no defect in merged code).
+- Debt entries: none.
+- Conflicts raised: none new. The incident's closing event stays the CONFLICT of the session above (no ruling names one; A1131 OD-P-186 says an incident never closes in the POC, which is what the table does).
+
+## Pre-work for the next agent
+- Exact next step: the Outcome code calls `post_remedy_watch_open`, `incident_open` and `post_remedy_watch_close` in the transaction that appends the Record event (append first, then the function). Signatures: `post_remedy_watch_open(watch_id, decision_id, slot_key, slot_epoch, grant_id, opens_at, closes_at, opened_event_id)`; `incident_open(incident_id, decision_id, slot_key, slot_epoch, unit, magnitude, opened_event_id)`; `post_remedy_watch_close(watch_id, result, incident_id, evidence_hash, closed_event_id)`.
+- Open questions (owner): the payload binding of the three events waits for record-event 4.4 (REC-18); SR confirms the READ COMMITTED requirement of a close with no late success.
+- Files to read first: `services/core/migrations/0064_post_remedy_watch_and_incident.sql` (header, `incident_guard`, `post_remedy_watch_guard`), `platform/db/incident_test.go`.
+- Do not touch: migrations 0049, 0059, 0062, 0063 and the effect_slot and exposure functions.

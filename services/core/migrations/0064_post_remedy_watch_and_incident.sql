@@ -20,10 +20,19 @@
 -- (decision_login_tenant(), as effect_slot, 0049). A runtime login reaches a row only through the functions below, which are SECURITY DEFINER with a pinned search_path, EXECUTE for outcome_rw alone, and take
 -- the tenant from the calling Outcome login (effect_slot_outcome_login_tenant, 0049; INV-12), never from an argument. Trust and Execution logins are refused with 42501.
 --
+-- A1129 (SR's bug, blocking; rulings of 10 Dec 2026): a watch that has an incident never closes with NO_LATE_SUCCESS, and a watch that has one closes only with LATE_SUCCESS naming it. The rule is in the guard
+-- triggers of both tables, so it holds for any writer: `post_remedy_watch_guard` refuses the close (and refuses it in a transaction that reads an older snapshot than READ COMMITTED, which could miss an incident),
+-- `incident_guard` locks the watch row (SELECT ... FOR UPDATE) and refuses an incident unless the watch is OPEN. `incident_open` and `post_remedy_watch_close` take the same lock first and re-check inside it, so
+-- open-incident and close-watch serialise and exactly one of two concurrent writers wins; a close with no late success never coexists with an incident (tested with two real concurrent transactions, both orders).
+-- A1133: a close with LATE_SUCCESS carries the verifier's evidence hash (sha256: and 64 lower-case hex digits, the shape of every hash here); a close with no late success carries none. It is bound to the
+-- POST_REMEDY_WATCH_CLOSED event by chain position and type only, as before; the binding by payload waits for record-event 4.4 and the Outcome code's own check. No finding row is written against any slot.
+-- A1134: the incident records the full realised magnitude (1 to 2^53-1) in an opaque pack unit (shape only) and needs no exposure entry: it reads no exposure table. A1147 (a): a watch opens when the remedy's slot is in any
+-- state but RESERVED or RELEASED (UNKNOWN, DISPATCHED, APPLIED), including the moment the 0059 finding path has moved it from UNKNOWN to APPLIED, and an incident may be opened on it in the same transaction.
+--
 -- What the functions check beyond the Record (all refuse with integrity_constraint_violation). post_remedy_watch_open: the slot (key and epoch) exists in this tenant, has left RESERVED (a remedy that was
 -- never dispatched has nothing to watch) and is not RELEASED, and is held by the watch's decision and grant (the slot's own holder, written by Trust's grant and Execution's reservation, 0049). One remedy
--- has one watch (UNIQUE on the decision). incident_open: the remedy has an OPEN watch (an incident is found inside a watch, A893: a late success after the watch closed is escalated, not absorbed), its
--- exposure was reserved by Trust (exposure_entry) in the same unit, and the magnitude is an integer in 0 to 2^53-1 (the range the contracts carry); one incident per remedy (UNIQUE on the decision, as
+-- has one watch (UNIQUE on the decision). incident_open: the remedy has an OPEN watch (an incident is found inside a watch, A893: a late success after the watch closed is escalated, not absorbed), the
+-- magnitude is an integer in 1 to 2^53-1 (the range the contracts carry; A1134: no exposure entry is read); one incident per remedy (UNIQUE on the decision, as
 -- exposure_late_success is). The unit has the shape money.v2 gives it (a three-capital code or a pack unit id); the database checks the shape and never which units a pack declares (INV-14).
 --
 -- STOPPED, a CONFLICT for the Architect (status/OUT-07.md): who closes an incident, and with which Record event. A1113 says the room stays taken until the incident closes, and lists no event that closes one
@@ -66,7 +75,7 @@ CREATE TABLE public.incident (
   slot_key        text        NOT NULL CHECK (slot_key ~ '^[A-Za-z0-9_.:|-]{1,200}$'),
   slot_epoch      integer     NOT NULL CHECK (slot_epoch >= 1),
   unit            text        NOT NULL CHECK (unit ~ '^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$'),
-  magnitude       bigint      NOT NULL CHECK (magnitude >= 0 AND magnitude <= 9007199254740991),
+  magnitude       bigint      NOT NULL CHECK (magnitude >= 1 AND magnitude <= 9007199254740991),
   kind            text        NOT NULL CHECK (kind IN ('LATE_SUCCESS')),
   state           text        NOT NULL,
   opened_at       timestamptz NOT NULL,
@@ -84,9 +93,17 @@ DECLARE
   v_emitter text;
   v_type text;
   v_by text;
+  v_watch text;
 BEGIN
   IF NEW.state <> 'OPEN' THEN
     RAISE EXCEPTION 'incident: an incident is created OPEN' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  -- A1129: an incident is found inside an OPEN watch of its own remedy and slot, whoever writes it. The watch row is locked first, so that this insert and the close of that watch serialise: the one that
+  -- comes second reads the state the first left (a watch that closed with no late success takes no incident; a watch that took an incident closes only on it, see post_remedy_watch_guard).
+  SELECT w.state INTO v_watch FROM public.post_remedy_watch w
+   WHERE w.tenant_id = NEW.tenant_id AND w.decision_id = NEW.decision_id AND w.slot_key = NEW.slot_key AND w.slot_epoch = NEW.slot_epoch FOR UPDATE;
+  IF NOT FOUND OR v_watch IS DISTINCT FROM 'OPEN' THEN
+    RAISE EXCEPTION 'incident: an incident is opened only inside an open watch of its remedy and slot' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   SELECT r.emitter INTO v_emitter FROM public.emitter_registry r WHERE r.login_power = 'outcome';
   SELECT l.event_type, l.written_by INTO v_type, v_by FROM public.record_event_lookup(NEW.opened_event_id) l;
@@ -124,6 +141,7 @@ CREATE TABLE public.post_remedy_watch (
   result               text        CHECK (result IN ('NO_LATE_SUCCESS', 'LATE_SUCCESS')),
   closed_at            timestamptz,
   incident_id          text,
+  evidence_hash        text        CHECK (evidence_hash ~ '^sha256:[0-9a-f]{64}$'),
   opened_event_id      text        NOT NULL CHECK (opened_event_id ~ '^[A-Za-z0-9_.:@-]{1,128}$'),
   closed_event_id      text        CHECK (closed_event_id ~ '^[A-Za-z0-9_.:@-]{1,128}$'),
   CONSTRAINT post_remedy_watch_pkey PRIMARY KEY (tenant_id, post_remedy_watch_id),
@@ -133,10 +151,12 @@ CREATE TABLE public.post_remedy_watch (
   CONSTRAINT post_remedy_watch_incident_fkey FOREIGN KEY (tenant_id, incident_id) REFERENCES public.incident (tenant_id, incident_id),
   CONSTRAINT post_remedy_watch_window CHECK (closes_at > opens_at),
   CONSTRAINT post_remedy_watch_events_differ CHECK (closed_event_id IS NULL OR closed_event_id <> opened_event_id),
-  -- OPEN has no result, no closing instant, no closing event and no incident; CLOSED has a result, an instant and an event, and an incident exactly when the result is LATE_SUCCESS
+  -- OPEN has no result, no closing instant, no closing event, no incident and no evidence hash; CLOSED has a result, an instant and an event, and an incident and the verifier's evidence hash exactly when the
+  -- result is LATE_SUCCESS (A1133)
   CONSTRAINT post_remedy_watch_state_result CHECK (
-    (state = 'OPEN' AND result IS NULL AND closed_at IS NULL AND closed_event_id IS NULL AND incident_id IS NULL)
-    OR (state = 'CLOSED' AND result IS NOT NULL AND closed_at IS NOT NULL AND closed_event_id IS NOT NULL AND ((result = 'LATE_SUCCESS') = (incident_id IS NOT NULL))))
+    (state = 'OPEN' AND result IS NULL AND closed_at IS NULL AND closed_event_id IS NULL AND incident_id IS NULL AND evidence_hash IS NULL)
+    OR (state = 'CLOSED' AND result IS NOT NULL AND closed_at IS NOT NULL AND closed_event_id IS NOT NULL
+        AND ((result = 'LATE_SUCCESS') = (incident_id IS NOT NULL)) AND ((result = 'LATE_SUCCESS') = (evidence_hash IS NOT NULL))))
 );
 -- the sweeper's path: the open watches of a tenant, the window that ends first at the head
 CREATE INDEX post_remedy_watch_open_due_idx ON public.post_remedy_watch (tenant_id, closes_at, post_remedy_watch_id) WHERE state = 'OPEN';
@@ -154,7 +174,7 @@ DECLARE
 BEGIN
   SELECT r.emitter INTO v_emitter FROM public.emitter_registry r WHERE r.login_power = 'outcome';
   IF TG_OP = 'INSERT' THEN
-    IF NEW.state <> 'OPEN' OR NEW.result IS NOT NULL OR NEW.closed_at IS NOT NULL OR NEW.closed_event_id IS NOT NULL OR NEW.incident_id IS NOT NULL THEN
+    IF NEW.state <> 'OPEN' OR NEW.result IS NOT NULL OR NEW.closed_at IS NOT NULL OR NEW.closed_event_id IS NOT NULL OR NEW.incident_id IS NOT NULL OR NEW.evidence_hash IS NOT NULL THEN
       RAISE EXCEPTION 'post_remedy_watch: a watch is created OPEN, with no result' USING ERRCODE = 'integrity_constraint_violation';
     END IF;
     SELECT l.event_type, l.written_by INTO v_type, v_by FROM public.record_event_lookup(NEW.opened_event_id) l;
@@ -186,6 +206,17 @@ BEGIN
   END IF;
   IF NEW.result = 'NO_LATE_SUCCESS' AND v_at < OLD.closes_at THEN
     RAISE EXCEPTION 'post_remedy_watch: a watch closes with no late success only when its window is over' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
+  -- A1129: a watch that has an incident never closes with no late success; it closes only on a late success naming that incident (below). The UPDATE has locked this row, and incident_guard locks it
+  -- before an insert, so an incident committed by a concurrent transaction is visible here (READ COMMITTED: this statement reads the latest committed rows). A transaction that reads an older
+  -- snapshot (REPEATABLE READ, SERIALIZABLE) could miss it, so such a transaction cannot close a watch with no late success (as the exposure meter refuses it, 0063).
+  IF NEW.result = 'NO_LATE_SUCCESS' THEN
+    IF current_setting('transaction_isolation') IS DISTINCT FROM 'read committed' THEN
+      RAISE EXCEPTION 'post_remedy_watch: a close with no late success is only safe in a READ COMMITTED transaction' USING ERRCODE = 'invalid_transaction_state';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.incident i WHERE i.tenant_id = NEW.tenant_id AND i.decision_id = NEW.decision_id) THEN
+      RAISE EXCEPTION 'post_remedy_watch: a watch that has an incident does not close with no late success' USING ERRCODE = 'integrity_constraint_violation';
+    END IF;
   END IF;
   IF NEW.result = 'LATE_SUCCESS' AND NOT EXISTS (SELECT 1 FROM public.incident i WHERE i.tenant_id = NEW.tenant_id AND i.incident_id = NEW.incident_id
        AND i.decision_id = NEW.decision_id AND i.slot_key = NEW.slot_key AND i.slot_epoch = NEW.slot_epoch) THEN
@@ -227,9 +258,9 @@ BEGIN
   VALUES (p_watch_id, v_tenant, p_decision_id, p_slot_key, p_slot_epoch, p_grant_id, p_opens_at, p_closes_at, 'OPEN', p_opened_event_id);
 END $$;
 
--- Close a watch, once, with the Record event that says so. `closed_at` is the instant of that event, read from the Record here and checked again by the guard trigger; the result, the incident and the
--- rules of the closing event are the guard's.
-CREATE FUNCTION public.post_remedy_watch_close(p_watch_id text, p_result text, p_incident_id text, p_closed_event_id text)
+-- Close a watch, once, with the Record event that says so. `closed_at` is the instant of that event, read from the Record here and checked again by the guard trigger; the result, the incident, the
+-- evidence hash (the verifier's, of a late success only, A1133) and the rules of the closing event are the guard's. No effect finding is written against any slot by this function or any other here.
+CREATE FUNCTION public.post_remedy_watch_close(p_watch_id text, p_result text, p_incident_id text, p_evidence_hash text, p_closed_event_id text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   v_tenant text := public.effect_slot_outcome_login_tenant();
@@ -243,28 +274,32 @@ BEGIN
   IF v_row.state <> 'OPEN' THEN
     RAISE EXCEPTION 'post_remedy_watch: the watch is closed already' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
+  -- A1129: the incident is looked for after the lock on the watch row is held, so an incident opened by a concurrent transaction is seen (incident_open takes the same lock); the guard trigger asks again.
+  IF p_result = 'NO_LATE_SUCCESS' AND EXISTS (SELECT 1 FROM public.incident i WHERE i.tenant_id = v_tenant AND i.decision_id = v_row.decision_id) THEN
+    RAISE EXCEPTION 'post_remedy_watch: a watch that has an incident does not close with no late success' USING ERRCODE = 'integrity_constraint_violation';
+  END IF;
   SELECT l.event_at INTO v_at FROM public.record_event_lookup(p_closed_event_id) l;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'post_remedy_watch: a watch closes only with a Record event that is in this tenant''s chain' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
-  UPDATE public.post_remedy_watch w SET state = 'CLOSED', result = p_result, closed_at = v_at, incident_id = p_incident_id, closed_event_id = p_closed_event_id
+  UPDATE public.post_remedy_watch w SET state = 'CLOSED', result = p_result, closed_at = v_at, incident_id = p_incident_id, evidence_hash = p_evidence_hash, closed_event_id = p_closed_event_id
   WHERE w.tenant_id = v_tenant AND w.post_remedy_watch_id = p_watch_id;
 END $$;
 
--- Open the incident of a late success. It is found inside an OPEN watch of the remedy; the remedy's exposure was reserved, in this unit; `opened_at` is the instant of the INCIDENT_OPENED event.
+-- Open the incident of a late success. It is found inside an OPEN watch of the remedy (the watch row is locked, A1129); `opened_at` is the instant of the INCIDENT_OPENED event. It records the FULL realised
+-- magnitude (A1134) and needs no exposure entry: the reservation may already be released, and a real effect is never refused from the Record. The unit is an opaque pack code, only its shape is checked.
 CREATE FUNCTION public.incident_open(p_incident_id text, p_decision_id text, p_slot_key text, p_slot_epoch integer, p_unit text, p_magnitude bigint, p_opened_event_id text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
   v_tenant text := public.effect_slot_outcome_login_tenant();
-  v_unit text;
+  v_state text;
   v_at timestamptz;
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.post_remedy_watch w WHERE w.tenant_id = v_tenant AND w.decision_id = p_decision_id AND w.slot_key = p_slot_key AND w.slot_epoch = p_slot_epoch AND w.state = 'OPEN') THEN
+  -- A1129: the watch row is locked (open-incident and close-watch serialise on it), and the watch is read as OPEN inside the lock; incident_guard asks again for any other writer.
+  SELECT w.state INTO v_state FROM public.post_remedy_watch w
+   WHERE w.tenant_id = v_tenant AND w.decision_id = p_decision_id AND w.slot_key = p_slot_key AND w.slot_epoch = p_slot_epoch FOR UPDATE;
+  IF NOT FOUND OR v_state IS DISTINCT FROM 'OPEN' THEN
     RAISE EXCEPTION 'incident: an incident is opened inside an open watch of its remedy and slot' USING ERRCODE = 'integrity_constraint_violation';
-  END IF;
-  SELECT e.unit INTO v_unit FROM public.exposure_entry e WHERE e.tenant_id = v_tenant AND e.decision_id = p_decision_id;
-  IF NOT FOUND OR v_unit IS DISTINCT FROM p_unit THEN
-    RAISE EXCEPTION 'incident: an incident is of the exposure Trust reserved for the remedy, in the unit it was reserved in' USING ERRCODE = 'integrity_constraint_violation';
   END IF;
   SELECT l.event_at INTO v_at FROM public.record_event_lookup(p_opened_event_id) l;
   IF NOT FOUND THEN
@@ -301,13 +336,13 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION public.post_remedy_watch_open(text, text, text, integer, text, timestamptz, timestamptz, text) FROM PUBLIC;
-REVOKE ALL ON FUNCTION public.post_remedy_watch_close(text, text, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.post_remedy_watch_close(text, text, text, text, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.incident_open(text, text, text, integer, text, bigint, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.post_remedy_watch_read(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.post_remedy_watch_list_open(integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.incident_read(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.post_remedy_watch_open(text, text, text, integer, text, timestamptz, timestamptz, text) TO outcome_rw;
-GRANT EXECUTE ON FUNCTION public.post_remedy_watch_close(text, text, text, text) TO outcome_rw;
+GRANT EXECUTE ON FUNCTION public.post_remedy_watch_close(text, text, text, text, text) TO outcome_rw;
 GRANT EXECUTE ON FUNCTION public.incident_open(text, text, text, integer, text, bigint, text) TO outcome_rw;
 GRANT EXECUTE ON FUNCTION public.post_remedy_watch_read(text) TO outcome_rw;
 GRANT EXECUTE ON FUNCTION public.post_remedy_watch_list_open(integer) TO outcome_rw;

@@ -139,22 +139,38 @@ func (w *prwWorld) mustOpen(t *testing.T, r remedy) {
 	}
 }
 
+// prwHash is the verifier's evidence hash of a late success (A1133): sha256: and 64 lower-case hex digits, the shape every hash of the repository has.
+const prwHash = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// hashFor is the evidence hash a close of that result carries: a late success carries one (A1133), a close with no late success carries none.
+func hashFor(result string) string {
+	if result == "LATE_SUCCESS" {
+		return prwHash
+	}
+	return ""
+}
+
 func (w *prwWorld) closeWatch(pool *pgxpool.Pool, t testing.TB, watch, result, incident, event string) error {
-	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_close($1, $2, NULLIF($3, ''), $4)`, watch, result, incident, event)
+	return w.closeWatchH(pool, t, watch, result, incident, hashFor(result), event)
+}
+
+// closeWatchH is the close with an explicit evidence hash ("" is NULL): post_remedy_watch_close(watch, result, incident, evidence_hash, closing event).
+func (w *prwWorld) closeWatchH(pool *pgxpool.Pool, t testing.TB, watch, result, incident, hash, event string) error {
+	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_close($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5)`, watch, result, incident, hash, event)
 	return err
 }
 
 type watchRow struct {
-	State, Result, Incident, ClosedEvent string
-	ClosedAt                             *time.Time
+	State, Result, Incident, ClosedEvent, EvidenceHash string
+	ClosedAt                                           *time.Time
 }
 
 // row reads a watch as the administrator (a superuser, which row security does not bind), so what a login sees is never what the test reads.
 func (w *prwWorld) row(t testing.TB, watch string) watchRow {
 	t.Helper()
 	var r watchRow
-	if err := w.admin.QueryRow(ctx(t), `SELECT state, coalesce(result, ''), coalesce(incident_id, ''), coalesce(closed_event_id, ''), closed_at FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, watch).
-		Scan(&r.State, &r.Result, &r.Incident, &r.ClosedEvent, &r.ClosedAt); err != nil {
+	if err := w.admin.QueryRow(ctx(t), `SELECT state, coalesce(result, ''), coalesce(incident_id, ''), coalesce(closed_event_id, ''), coalesce(evidence_hash, ''), closed_at FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, watch).
+		Scan(&r.State, &r.Result, &r.Incident, &r.ClosedEvent, &r.EvidenceHash, &r.ClosedAt); err != nil {
 		t.Fatalf("read %s: %v", watch, err)
 	}
 	return r
@@ -162,7 +178,7 @@ func (w *prwWorld) row(t testing.TB, watch string) watchRow {
 
 func (w *prwWorld) mustStayOpen(t *testing.T, watch string) {
 	t.Helper()
-	if r := w.row(t, watch); r.State != "OPEN" || r.Result != "" || r.ClosedAt != nil || r.ClosedEvent != "" || r.Incident != "" {
+	if r := w.row(t, watch); r.State != "OPEN" || r.Result != "" || r.ClosedAt != nil || r.ClosedEvent != "" || r.Incident != "" || r.EvidenceHash != "" {
 		t.Fatalf("watch %s changed: %+v", watch, r)
 	}
 }
@@ -345,6 +361,83 @@ func TestAWatchClosesWithNoLateSuccessOnlyAfterItsWindow(t *testing.T) {
 	w2.mustStayOpen(t, r2.watch)
 }
 
+// A1133 (D5), INV-37, REQ-VER-007: the watch records a late success: a close with LATE_SUCCESS carries the verifier's evidence hash (sha256: and 64 lower-case hex digits), a close with no late success
+// carries none, and an OPEN watch has none. The reader returns it. The hash is a column of the watch and not a finding row: no function here writes an effect finding against any slot.
+func TestAWatchRecordsTheEvidenceHashOfALateSuccessAndNothingElse(t *testing.T) {
+	w := newPRWWorld(t)
+	r, ev := w.lateRemedy(t, 1)
+	if err := w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev); err != nil {
+		t.Fatal(err)
+	}
+	closing := w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r.opens.Add(11*time.Minute))
+	findings := w.countFindings(t)
+	for name, hash := range map[string]string{
+		"no hash":                  "",
+		"a hash with no algorithm": strings.TrimPrefix(prwHash, "sha256:"),
+		"upper-case hex":           "sha256:" + strings.Repeat("A", 64),
+		"63 digits":                "sha256:" + strings.Repeat("a", 63),
+		"65 digits":                "sha256:" + strings.Repeat("a", 65),
+		"a non-hex digit":          "sha256:" + strings.Repeat("a", 63) + "g",
+		"another algorithm":        "sha512:" + strings.Repeat("a", 64),
+		"free text":                "the verifier says so",
+	} {
+		err := w.closeWatchH(w.outA, t, r.watch, "LATE_SUCCESS", "inc_1", hash, closing)
+		if err == nil {
+			t.Fatalf("%s: the watch closed on a late success", name)
+		}
+		wantState(t, err, "23")
+		w.mustStayOpen(t, r.watch)
+	}
+	if err := w.closeWatchH(w.outA, t, r.watch, "LATE_SUCCESS", "inc_1", prwHash, closing); err != nil {
+		t.Fatalf("close on a late success with a well-formed hash: %v", err)
+	}
+	if got := w.row(t, r.watch); got.State != "CLOSED" || got.Result != "LATE_SUCCESS" || got.EvidenceHash != prwHash || got.Incident != "inc_1" {
+		t.Fatalf("watch: %+v", got)
+	}
+	var fromReader string
+	if err := w.outA.QueryRow(ctx(t), `SELECT evidence_hash FROM post_remedy_watch_read($1)`, r.watch).Scan(&fromReader); err != nil || fromReader != prwHash {
+		t.Fatalf("post_remedy_watch_read returns the evidence hash %q (%v), want %q", fromReader, err, prwHash)
+	}
+	if n := w.countFindings(t); n != findings {
+		t.Fatalf("%d findings after the close, %d before: a watch closes with no finding row (A1133)", n, findings)
+	}
+
+	// a close with no late success carries no hash, however well formed; and the list reader returns the column too
+	r2 := w.remedy(t, 2)
+	w.mustOpen(t, r2)
+	none := w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r2.closes)
+	wantState(t, w.closeWatchH(w.outA, t, r2.watch, "NO_LATE_SUCCESS", "", prwHash, none), "23")
+	w.mustStayOpen(t, r2.watch)
+	var listed *string
+	if err := w.outA.QueryRow(ctx(t), `SELECT evidence_hash FROM post_remedy_watch_list_open(10)`).Scan(&listed); err != nil || listed != nil {
+		t.Fatalf("post_remedy_watch_list_open returns evidence_hash %v (%v) for an open watch, want NULL", listed, err)
+	}
+	if err := w.closeWatchH(w.outA, t, r2.watch, "NO_LATE_SUCCESS", "", "", none); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.row(t, r2.watch); got.EvidenceHash != "" {
+		t.Fatalf("a close with no late success stored the hash %q", got.EvidenceHash)
+	}
+}
+
+// A1133 (the rule is on the table): a writer that skips the functions cannot store a hash on an OPEN watch, nor close a watch on a late success without a well-formed one.
+func TestTheTableRefusesAnEvidenceHashOutOfPlace(t *testing.T) {
+	w := newPRWWorld(t)
+	r := w.remedy(t, 1)
+	w.mustOpen(t, r)
+	if _, err := w.admin.Exec(ctx(t), `UPDATE post_remedy_watch SET evidence_hash = $1`, prwHash); err == nil {
+		t.Fatal("a hash was stored on an OPEN watch")
+	}
+	w.mustStayOpen(t, r.watch)
+	var def string
+	if err := w.admin.QueryRow(ctx(t), `SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint WHERE conrelid = 'public.post_remedy_watch'::regclass AND contype = 'c'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "evidence_hash") || !strings.Contains(def, "sha256:") {
+		t.Fatalf("no check constraint states the shape of evidence_hash: %s", def)
+	}
+}
+
 // REQ-AUD-001, INV-37 (SR's condition 3): no path changes a watch without the Record event. Even the owner (a superuser here, which row security does not bind) cannot close a watch, change its
 // identity, change a closed one, delete it or truncate the table: the guard trigger asks the Record, and the immutability triggers refuse the rest.
 func TestNoPathChangesAWatchWithoutARecordEvent(t *testing.T) {
@@ -403,18 +496,18 @@ func TestTheGuardRefusesAWriterThatSkipsTheFunctions(t *testing.T) {
 	r1, r2 := w.remedy(t, 1), w.remedy(t, 2)
 	w.mustOpen(t, r1)
 	w.mustOpen(t, r2)
-	if _, err := w.admin.Exec(ctx(t), `CREATE FUNCTION prw_raw_close(p_watch text, p_result text, p_incident text, p_event text, p_at timestamptz) RETURNS void LANGUAGE sql SECURITY DEFINER AS
-		$$ UPDATE post_remedy_watch SET state = 'CLOSED', result = p_result, incident_id = p_incident, closed_event_id = p_event, closed_at = p_at WHERE post_remedy_watch_id = p_watch $$`); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `CREATE FUNCTION prw_raw_close(p_watch text, p_result text, p_incident text, p_hash text, p_event text, p_at timestamptz) RETURNS void LANGUAGE sql SECURITY DEFINER AS
+		$$ UPDATE post_remedy_watch SET state = 'CLOSED', result = p_result, incident_id = p_incident, evidence_hash = p_hash, closed_event_id = p_event, closed_at = p_at WHERE post_remedy_watch_id = p_watch $$`); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = w.admin.Exec(ctx(t), `DROP FUNCTION IF EXISTS prw_raw_close(text, text, text, text, timestamptz)`)
+		_, _ = w.admin.Exec(ctx(t), `DROP FUNCTION IF EXISTS prw_raw_close(text, text, text, text, text, timestamptz)`)
 	})
-	if _, err := w.admin.Exec(ctx(t), `GRANT EXECUTE ON FUNCTION prw_raw_close(text, text, text, text, timestamptz) TO outcome_rw`); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `GRANT EXECUTE ON FUNCTION prw_raw_close(text, text, text, text, text, timestamptz) TO outcome_rw`); err != nil {
 		t.Fatal(err)
 	}
 	raw := func(watch, result, incident, event string, at time.Time) error {
-		_, err := w.outA.Exec(ctx(t), `SELECT prw_raw_close($1, $2, NULLIF($3, ''), $4, $5)`, watch, result, incident, event, at)
+		_, err := w.outA.Exec(ctx(t), `SELECT prw_raw_close($1, $2, NULLIF($3, ''), NULLIF($4, ''), $5, $6)`, watch, result, incident, hashFor(result), event, at)
 		return err
 	}
 	after := r1.closes.Add(time.Minute)
@@ -718,7 +811,7 @@ func TestTheWatchAndIncidentColumnsFollowTheDatabaseRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	nullable := map[string]bool{"post_remedy_watch.result": true, "post_remedy_watch.closed_at": true, "post_remedy_watch.incident_id": true, "post_remedy_watch.closed_event_id": true}
+	nullable := map[string]bool{"post_remedy_watch.result": true, "post_remedy_watch.closed_at": true, "post_remedy_watch.incident_id": true, "post_remedy_watch.evidence_hash": true, "post_remedy_watch.closed_event_id": true}
 	cols := 0
 	for rows.Next() {
 		var table, col, typ, null string
