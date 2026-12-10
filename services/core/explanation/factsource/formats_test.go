@@ -20,7 +20,7 @@ func otherCfg() factsource.Config {
 	}
 }
 
-func values(fs []contracts.ExplanationFactsV2FactsItem) map[string]string {
+func values(fs []contracts.ExplanationFactsV3FactsItem) map[string]string {
 	m := map[string]string{}
 	for _, f := range fs {
 		m[f.Kind] = f.ValueMasked

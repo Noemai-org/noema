@@ -45,7 +45,7 @@ func tx(s string) answer.Text {
 	if err != nil {
 		panic(err)
 	}
-	r, err := explanation.Fallback(tpl, contracts.ExplanationFactsV2{Locale: contracts.ExplanationFactsV2LocaleEnNG, OutcomeId: "fin.outcome.test", Classification: "CLASS"})
+	r, err := explanation.Fallback(tpl, contracts.ExplanationFactsV3{Locale: "en-NG", OutcomeId: "fin.outcome.test", Classification: "CLASS"})
 	if err != nil {
 		panic(err)
 	}
