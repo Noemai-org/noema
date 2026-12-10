@@ -946,7 +946,7 @@
       "additionalProperties": false
     },
     "ExposureReleasedPayload": {
-      "description": "The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is one of the two reasons exposure_release accepts: WATCH_CLOSED (the post-remedy watch closed with no late success) or REMEDY_UNDONE (the remedy was undone, CORRECTION_CONFIRMED); a confirmed remedy alone releases nothing (A1113). decision_id, unit and magnitude are the released reservation; used_magnitude and limit_magnitude are the meter after the release. Written by Trust (A1113). No free text.",
+      "description": "The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is one of the three reasons exposure_release accepts: WATCH_CLOSED (the post-remedy watch closed with no late success), REMEDY_UNDONE (the remedy was undone, CORRECTION_CONFIRMED) or GRANT_EXPIRED (A1130: the grant the room was reserved for expired and was never spent; Trust gives the room back at grant expiry, in the transaction that moves the grant to a terminal state, and never for a grant that was spent); a confirmed remedy alone releases nothing (A1113). decision_id, unit and magnitude are the released reservation; used_magnitude and limit_magnitude are the meter after the release. Written by Trust (A1113). No free text.",
       "type": "object",
       "properties": {
         "decision_id": {
@@ -962,11 +962,12 @@
           "maximum": 9007199254740991
         },
         "reason": {
-          "description": "The closed set of exposure_release reasons (migration 0063).",
+          "description": "The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).",
           "type": "string",
           "enum": [
             "WATCH_CLOSED",
-            "REMEDY_UNDONE"
+            "REMEDY_UNDONE",
+            "GRANT_EXPIRED"
           ]
         },
         "used_magnitude": {
@@ -993,7 +994,7 @@
       "additionalProperties": false
     },
     "ExposureRecordedPayload": {
-      "description": "The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. magnitude is the realised exposure, the reserved magnitude of the decision; incident_id is the incident the late success opened; used_magnitude and limit_magnitude are the meter after the call. Written by Trust on Outcome's late-success finding (A1113). No free text.",
+      "description": "The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. magnitude is the EXCESS recorded (A1134): the difference of the realised magnitude over the reservation, or the whole realised magnitude when the reservation was already released, so that nothing realised is ever dropped (a real effect is never refused from the Record); incident_id is the incident the late success opened; used_magnitude and limit_magnitude are the meter after the call. Written by Trust on Outcome's late-success finding (A1113). No free text.",
       "type": "object",
       "properties": {
         "decision_id": {
@@ -1003,7 +1004,7 @@
           "$ref": "#/$defs/ExposureUnit"
         },
         "magnitude": {
-          "description": "The realised exposure of the late success, an integer of 1 to 2^53-1 in the unit.",
+          "description": "The excess recorded, an integer of 1 to 2^53-1 in the unit: the difference over the reservation, or the whole realised magnitude when the reservation was already released (A1134).",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -1070,7 +1071,7 @@
       "additionalProperties": false
     },
     "PostRemedyWatchClosedPayload": {
-      "description": "The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. result is NO_LATE_SUCCESS (Trust may then release the exposure) or LATE_SUCCESS; incident_id is the incident a late success opened, optional, and refused when the result is NO_LATE_SUCCESS. closed_at is the instant the watch closed. Written by Outcome (A1113). No free text, no money.",
+      "description": "The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. result is NO_LATE_SUCCESS (Trust may then release the exposure) or LATE_SUCCESS. A1133 (a consequence of A1129): when the result is LATE_SUCCESS, incident_id (the incident the late success opened) AND evidence_hash (the hash of the verifier's evidence of the late success) are both required; when it is NO_LATE_SUCCESS both are refused, because a close with no late success never names an incident (A1129). closed_at is the instant the watch closed. Written by Outcome (A1113). No free text, no money.",
       "type": "object",
       "properties": {
         "post_remedy_watch_id": {
@@ -1095,7 +1096,12 @@
           ]
         },
         "incident_id": {
+          "description": "The incident the late success opened. Present exactly when the result is LATE_SUCCESS (A1133).",
           "$ref": "#/$defs/IncidentId"
+        },
+        "evidence_hash": {
+          "description": "The hash of the verifier's evidence of the late success: sha256: and 64 lower-case hex digits, the shape the contract uses for the hash of an event payload (common.v1 Hash). Present exactly when the result is LATE_SUCCESS (A1133).",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
         }
       },
       "required": [
@@ -1109,7 +1115,7 @@
       "if": {
         "properties": {
           "result": {
-            "const": "NO_LATE_SUCCESS"
+            "const": "LATE_SUCCESS"
           }
         },
         "required": [
@@ -1117,15 +1123,30 @@
         ]
       },
       "then": {
+        "required": [
+          "incident_id",
+          "evidence_hash"
+        ]
+      },
+      "else": {
         "not": {
-          "required": [
-            "incident_id"
+          "anyOf": [
+            {
+              "required": [
+                "incident_id"
+              ]
+            },
+            {
+              "required": [
+                "evidence_hash"
+              ]
+            }
           ]
         }
       }
     },
     "IncidentOpenedPayload": {
-      "description": "The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. incident_id names it; decision_id and slot_key name the remedy's decision and slot; unit and magnitude are the realised exposure; opened_at is the instant; kind is LATE_SUCCESS, the only kind. The prefix inc is [REC] (PERD 32.3 names none). Written by Outcome (A1113). No free text.",
+      "description": "The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. incident_id names it; decision_id and slot_key name the remedy's decision and slot; unit and magnitude are the realised exposure, and magnitude is the full realised magnitude of the late success, not the excess over the reservation (A1134; the excess is the magnitude of EXPOSURE_RECORDED); opened_at is the instant; kind is LATE_SUCCESS, the only kind. The prefix inc is [REC] (PERD 32.3 names none). Written by Outcome (A1113). No free text.",
       "type": "object",
       "properties": {
         "incident_id": {
@@ -1141,7 +1162,7 @@
           "$ref": "#/$defs/ExposureUnit"
         },
         "magnitude": {
-          "description": "The realised exposure of the late success, an integer of 1 to 2^53-1 in the unit.",
+          "description": "The full realised magnitude of the late success, an integer of 1 to 2^53-1 in the unit (A1134).",
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991
@@ -1166,6 +1187,24 @@
         "magnitude",
         "opened_at",
         "kind"
+      ],
+      "additionalProperties": false
+    },
+    "RevalidationFailedPayload": {
+      "description": "The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-010; INV-03). Minor 4.4 of record-event.v4 (A1139, A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is a code of errors.v4 (a tier refusal is CONNECTOR_TIER_INSUFFICIENT), so the benchmark and the reconstruction view read the refusal from a contract-defined member, never from text; policy_version is the policy version of the grant, where the writer has one. The grant is the event's own object_ref. Written by Execution (A1113). No free text: the earlier free-text detail member is not a member.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "$ref": "https://contracts.noema.invalid/errors.v4.json#/$defs/ErrorCode"
+        },
+        "policy_version": {
+          "description": "The policy version the grant was issued under (decision-grant.v2 policy_version).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        }
+      },
+      "required": [
+        "reason"
       ],
       "additionalProperties": false
     },

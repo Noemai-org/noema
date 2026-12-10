@@ -37,8 +37,8 @@ func payment() factsource.Payment {
 	return factsource.Payment{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "NGN", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "DEBIT", Status: contracts.EnumsV1FactStatusKNOWN}
 }
 
-func byKind(fs []contracts.ExplanationFactsV2FactsItem) map[string]contracts.ExplanationFactsV2FactsItem {
-	m := map[string]contracts.ExplanationFactsV2FactsItem{}
+func byKind(fs []contracts.ExplanationFactsV3FactsItem) map[string]contracts.ExplanationFactsV3FactsItem {
+	m := map[string]contracts.ExplanationFactsV3FactsItem{}
 	for _, f := range fs {
 		m[f.Kind] = f
 	}
@@ -58,7 +58,7 @@ func TestThePaymentFactsAreMaskedAndInTheInventorysWords(t *testing.T) {
 		if m[k].ValueMasked != v {
 			t.Errorf("%s = %q, want %q", k, m[k].ValueMasked, v)
 		}
-		if m[k].FactStatus != contracts.ExplanationFactsV2FactsItemFactStatusKNOWN || m[k].SourceLabel != "ledger" || m[k].FactId == "" || len(m[k].FactId) > 64 {
+		if m[k].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN || m[k].SourceLabel != "ledger" || m[k].FactId == "" || len(m[k].FactId) > 64 {
 			t.Errorf("%s: %+v", k, m[k])
 		}
 	}
@@ -116,7 +116,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	}
 }
 
-func hasUnknown(us []contracts.ExplanationFactsV2UnknownsItem, kind string) bool {
+func hasUnknown(us []contracts.ExplanationFactsV3UnknownsItem, kind string) bool {
 	for _, u := range us {
 		if u.Kind == kind && u.WhyCode != "" && regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(u.WhyCode) {
 			return true
