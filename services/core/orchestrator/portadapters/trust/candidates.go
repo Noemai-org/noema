@@ -459,12 +459,16 @@ func candCheckAnswer(r contracts.CandidatesResponseV2, req contracts.CandidatesR
 
 func candidateOK(c contracts.CandidatesResponseV2Candidate, kind string, permitted map[string][]string) bool {
 	id, found := strings.CutPrefix(string(c.ResourceRef), kind+":")
+	return candIDShape.MatchString(c.CandidateId) && found && candRefIDShape.MatchString(id) && c.AmountMinor >= 0 && c.AmountMinor <= candMaxMinor &&
+		candInstantShape.MatchString(string(c.OccurredAt)) && candCounterpartyRef.MatchString(c.CounterpartyRef) && candMatchOK(c.RecipientMatch) &&
+		candLast4Shape.MatchString(c.AccountLast4) && candEnumsOK(c) && candPermitted(c, permitted)
+}
+
+// candEnumsOK checks the two closed members of a row by name, through the generated enum types (A350): the currency is a code of the one currency table (A1068).
+func candEnumsOK(c contracts.CandidatesResponseV2Candidate) bool {
 	var cur contracts.MoneyV1CurrencyCode
 	var dir contracts.CandidatesResponseV2CandidateDirection
-	return candIDShape.MatchString(c.CandidateId) && found && candRefIDShape.MatchString(id) && c.AmountMinor >= 0 && c.AmountMinor <= candMaxMinor &&
-		json.Unmarshal([]byte(strconv.Quote(string(c.Currency))), &cur) == nil && candInstantShape.MatchString(string(c.OccurredAt)) &&
-		candCounterpartyRef.MatchString(c.CounterpartyRef) && candMatchOK(c.RecipientMatch) && candLast4Shape.MatchString(c.AccountLast4) &&
-		json.Unmarshal([]byte(strconv.Quote(string(c.Direction))), &dir) == nil && candPermitted(c, permitted)
+	return json.Unmarshal([]byte(strconv.Quote(string(c.Currency))), &cur) == nil && json.Unmarshal([]byte(strconv.Quote(string(c.Direction))), &dir) == nil
 }
 
 // candCounterpartyRef is the counterparty reference of candidates-response.v2: `cp_` and an ordinal, never a name (A676).
