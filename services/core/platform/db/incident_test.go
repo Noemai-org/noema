@@ -406,8 +406,7 @@ func TestTheTableRefusesAnIncidentOutsideAnOpenWatch(t *testing.T) {
 // behind the first (no sleep of a fixed length decides it).
 func (w *prwWorld) waitForLockWait(t *testing.T, like string) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
+	for range 3000 { // at most 30 seconds, counted in polls (a test reads no wall clock)
 		var n int
 		if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`, like).Scan(&n); err != nil {
 			t.Fatal(err)
