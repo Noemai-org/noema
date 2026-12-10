@@ -43,3 +43,19 @@ State: PR open (stacked on #1185); step 1 of 3 (contracts, packcheck, fixtures).
 ## Pre-work for the next agent
 - Exact next step: move `evidence/candidates_api/reader.go`, `trust/candidates.go` and `trust/ownership` to request v2 / response v3 (finding A6); then `labeller` reads declared fields; whoever wires the candidates adapter fills `CandidateNode.Permitted` from the pack.
 - Open questions (owner): does the Architect want a candidates v4 pair (CONFLICT block on #1467)?
+
+# Session 2026-12-10 · A1087, A1088, A1097
+
+## Session summary
+- What changed (noema#1467): `pack.v3` gains `archetype_bindings[]` and `outcome_bindings[].subject_variable`; the fintech pack declares both and `units[]`; packcheck holds the A1088 unit rules and refuses malformed pack-declared candidate fields; the base was merged again and `candEnumsOK` restored for its currency-table test.
+- Why: A1087, A1088, A1097. The candidates v4 question is closed by A1097.
+- Risks: none to the running path; no consumer reads the two new members yet.
+- Tests added: `tools/packcheck/test_a1087_pack_v3.py` (18; INV-14, AGENT-15, REQ-CTX-007).
+- Debt entries: none. Regression cases: the same file.
+- Conflicts raised: A6 cannot name the attribute a source value fills without a pack member or a configuration map (CONFLICT block in the PR body).
+
+## Pre-work for the next agent
+- Exact next step: after the Architect picks (recommended: an optional neutral `source` role on a `candidate_features` row), move `evidence/candidates_api/reader.go`, `trust/candidates.go`, `trust/ownership`, `labeller`, `ranker`, `partymatch` and `explanation/factsource` to request v2 / response v3 together, and fill `CandidateNode.Permitted` where the node is built.
+- Open questions (owner): the role mapping (Architect); whether `route_to_internal_owner` and `record_investigation_evidence` need a `subject_variable` (C2); #1185's baseline is 41 counts below the tree it holds (#1185's owner).
+- Files to read first: the CONFLICT block on noema#1467; `contracts/schemas/candidates-response.v3.json`.
+- Do not touch: `services/core/adapters` types (A1052, another owner).
