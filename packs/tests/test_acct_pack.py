@@ -64,6 +64,36 @@ class AcctPackV1(unittest.TestCase):
         self.assertEqual(set(m["tiers"]) - {"mark"}, {"exact"})
         self.assertIn("INTERIM", m["note"])
 
+    def test_the_new_channel_kind_is_bound_to_a_slot_of_the_intent(self):  # A1095: what the person asked for
+        p = pack()
+        slot = {s["name"]: s for s in p["intent_nodes"][0]["slots"]}.get("new_channel_kind")
+        self.assertIsNotNone(slot, "no slot carries new_channel_kind: the variable is unbound")
+        self.assertEqual((slot["type"], slot["required"], sorted(slot["vocabulary"])), ("Reference", True, ["email", "phone"]))
+        declared = p["predicate_variables"]["new_channel_kind"]
+        self.assertEqual((declared["type"], sorted(declared["values"])), ("Enum", ["email", "phone"]))
+
+    def test_the_current_channel_kind_is_bound_to_the_profile_system_not_to_the_person(self):  # A1095: what the enterprise holds
+        p = pack()
+        profile = next(d for d in p["evidence_descriptors"] if d["entity"] == "profile")
+        self.assertEqual(profile["source"], "acct.src.profile_system")
+        field = profile["fields"].get("current_channel_kind")
+        self.assertIsNotNone(field, "no evidence field carries current_channel_kind: the variable is unbound")
+        self.assertEqual((field["type"], sorted(field["values"])), ("Enum", ["email", "phone"]))
+        self.assertNotIn("current_channel_kind", p["predicate_variables"], "a free variable of this name could be filled from the intent")
+        self.assertNotIn("current_channel_kind", [s["name"] for s in p["intent_nodes"][0]["slots"]])
+
+    def test_every_variable_a_rule_reads_is_a_slot_of_the_intent(self):  # A1095: nothing a rule reads is left unbound
+        p = pack()
+        slots = {s["name"] for s in p["intent_nodes"][0]["slots"]}
+        for rule in p["policy"]["rules"]:
+            read = {name for name in p["predicate_variables"] if re.search(rf"(?<![.\w]){re.escape(name)}(?![.\w])", rule["condition"])}
+            self.assertLessEqual(read, slots, rule["rule_id"])
+
+    def test_the_substitution_rule_refuses_unless_the_profile_shows_the_same_kind(self):  # A860, A1095: no row, no field or another kind all refuse
+        rule = next(r for r in pack()["policy"]["rules"] if r["rule_id"] == "acct.pol.contact.deny_substitution")
+        self.assertEqual((rule["class"], rule["effect"]), ("PROHIBITION", "REJECT"))
+        self.assertEqual(rule["condition"], "not exists(profile where profile.id == subject_resource and profile.current_channel_kind == new_channel_kind)")
+
     def test_no_money_capability_exists(self):  # INV-05, BD-08
         for c in pack()["capabilities"]:
             self.assertNotEqual(c["risk_class"], "R4_monetary_write")
