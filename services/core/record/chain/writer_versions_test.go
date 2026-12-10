@@ -40,7 +40,10 @@ var declaredWriters = map[string]declared{
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
-var knownDisagreements = map[string]string{}
+var knownDisagreements = map[string]string{
+	"execution/ledger/ledger.go:record:REVALIDATION_FAILED": "owner: the Execution writer (execution/controller, execution/ledger). Today it writes {detail, policy_version} as 3.0; " +
+		"A1139 gives the event the payload RevalidationFailedPayload (reason an errors.v4 code) at 4.4, so the writer must name Event.SchemaVersion 4.4 and write the reason (REC-18 only defines it)",
+}
 
 type declared struct {
 	types  []string
