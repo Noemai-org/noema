@@ -1,7 +1,5 @@
 # EVD-07 · N2 and N3 built generic inside G1
 
-State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts every task now; the merge order still holds).
-
 State: In review (A5 built: noema#1466; this card carries the start card of noema#1169, moved here on A1084).
 
 # Session 2026-12-04 WAT · EVD-07
