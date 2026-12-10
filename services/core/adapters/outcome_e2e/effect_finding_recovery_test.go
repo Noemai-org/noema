@@ -130,7 +130,7 @@ func efNew(t *testing.T) (*efWorld, string) {
 
 	signers := recordsig.For(t, admin, "effect-finding-e2e", nil, "core-execution", "core-outcome")
 	gen := ids.New(clock.System{}, nil)
-	dispatchedAt := time.Now().UTC().Add(-10 * time.Minute)
+	dispatchedAt := clock.System{}.Now().UTC().Add(-10 * time.Minute)
 	execRec := &chain.Appender{Clock: clock.NewManual(dispatchedAt), IDs: gen, Signers: signers}
 	tx, err := exec.Begin(bg(t))
 	if err != nil {
@@ -160,7 +160,7 @@ func efNew(t *testing.T) (*efWorld, string) {
 func (w *efWorld) request(tenantID, readID string, cap, target string) effectfinding.Request {
 	h, s := int64(60), int64(30)
 	return effectfinding.Request{TenantID: tenantID, CorrelationID: efCorr, ReadID: readID, Capability: cap, TargetRef: target, SubjectRef: target, IdempotencyKey: efKey, ExpectedCommand: efCommand,
-		SlotKey: efSlot, SlotEpoch: 1, DispatchedAt: time.Now().UTC().Add(-10 * time.Minute), SettleWindowSeconds: &s, InFlightHorizonSeconds: &h, WatchDeadline: time.Now().UTC().Add(time.Hour)}
+		SlotKey: efSlot, SlotEpoch: 1, DispatchedAt: clock.System{}.Now().UTC().Add(-10 * time.Minute), SettleWindowSeconds: &s, InFlightHorizonSeconds: &h, WatchDeadline: clock.System{}.Now().UTC().Add(time.Hour)}
 }
 
 // handle runs recovery over the Record as it stands now and returns its action and its alerts.
@@ -176,7 +176,7 @@ func (w *efWorld) handle(t *testing.T, tenantID string) (recovery.Result, []reco
 }
 
 func efAbsent() effectfinding.Answer {
-	return effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: time.Now().UTC()}
+	return effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: clock.System{}.Now().UTC()}
 }
 
 // With no finding on the Record recovery escalates with the ops alert and never retries (INV-37, AGENT-07).
@@ -194,7 +194,7 @@ func TestRecoveryEscalatesWhenNoFindingIsOnTheRecord(t *testing.T) {
 // A proven absence on a real chain is what recovery reads back, field for field, and recovery then authorises a retry (never a dispatch: the caller still needs a new grant, AGENT-08).
 func TestRecoveryReadsWhatTheWriterWroteAndStopsEscalatingOnAProvenAbsence(t *testing.T) {
 	w, tenantID := efNew(t)
-	asOf := time.Now().UTC()
+	asOf := clock.System{}.Now().UTC()
 	res, err := w.writer(effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: asOf}).Record(bg(t), w.request(tenantID, "evr_efind01", efCapability, efTarget))
 	if err != nil || !res.AbsenceProven || res.EventID == "" {
 		t.Fatalf("writer: %+v err %v, want a proven absence", res, err)
@@ -220,8 +220,8 @@ func TestRecoveryReadsWhatTheWriterWroteAndStopsEscalatingOnAProvenAbsence(t *te
 
 // NOT_YET_KNOWN, FOUND and an absence read inside the in-flight horizon are no proof of absence: recovery still escalates (INV-07, INV-28, A945).
 func TestRecoveryStillEscalatesForAnythingButAProvenAbsence(t *testing.T) {
-	notYet := effectfinding.Answer{Kind: effectverify.NotYetKnown, AsOf: time.Now().UTC()}
-	found := effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: efCommand, EffectRef: "eff_synth1", AppliedAt: time.Now().UTC()}}
+	notYet := effectfinding.Answer{Kind: effectverify.NotYetKnown, AsOf: clock.System{}.Now().UTC()}
+	found := effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: efCommand, EffectRef: "eff_synth1", AppliedAt: clock.System{}.Now().UTC()}}
 	for name, a := range map[string]effectfinding.Answer{"NOT_YET_KNOWN": notYet, "FOUND": found} {
 		w, tenantID := efNew(t)
 		res, err := w.writer(a).Record(bg(t), w.request(tenantID, "evr_efind02", efCapability, efTarget))
@@ -236,7 +236,8 @@ func TestRecoveryStillEscalatesForAnythingButAProvenAbsence(t *testing.T) {
 	// An absence read at the moment of the dispatch is inside the horizon: the writer records NOT_YET_KNOWN, never ABSENT_AUTHORITATIVE.
 	w, tenantID := efNew(t)
 	req := w.request(tenantID, "evr_efind03", efCapability, efTarget)
-	req.DispatchedAt = time.Now().UTC().Add(-time.Second)
+	zero, horizon := int64(0), int64(60)
+	req.DispatchedAt, req.SettleWindowSeconds, req.InFlightHorizonSeconds = clock.System{}.Now().UTC().Add(-time.Second), &zero, &horizon
 	if _, err := w.writer(efAbsent()).Record(bg(t), req); err != nil {
 		t.Fatal(err)
 	}

@@ -333,11 +333,13 @@ func TestAnAbsenceIsWrittenOnlyForAnAnswerOfAbsenceReadAfterTheHorizon(t *testin
 // REQ-VER-006: nothing is read or written while the settle window is open.
 func TestNothingIsReadOrWrittenInsideTheSettleWindow(t *testing.T) {
 	r := newRig(t, found(command), nil)
-	r.clk.Advance(settleAt.Add(-time.Nanosecond).Sub(readAt))
-	_, err := r.run(t, request())
+	req := request()
+	req.DispatchedAt = readAt.Add(-time.Second) // the clock cannot run backwards, so the dispatch is moved to leave the clock one second into a window of 30
+	ready := req.DispatchedAt.Add(30 * time.Second)
+	_, err := r.run(t, req)
 	var open *verifier.ErrSettleWindowOpen
-	if !errors.As(err, &open) || !open.ReadyAt.Equal(settleAt) {
-		t.Fatalf("inside the settle window: err %v, want ErrSettleWindowOpen until %v", err, settleAt)
+	if !errors.As(err, &open) || !open.ReadyAt.Equal(ready) {
+		t.Fatalf("inside the settle window: err %v, want ErrSettleWindowOpen until %v", err, ready)
 	}
 	if len(r.rd.asked) != 0 || r.st.finds != 0 {
 		t.Errorf("the reader was asked %d times and the store %d: nothing is read inside the window", len(r.rd.asked), r.st.finds)
@@ -529,10 +531,12 @@ func TestTheFindingIsExactlyTheContractsPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got map[string]any
-	if err := json.Unmarshal(raw, &got); err != nil {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.UseNumber()
+	if err := dec.Decode(&got); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": capability, "target_ref": targetRef, "as_of": "2026-12-09T10:05:00.5Z", "in_flight_horizon_seconds": float64(120)}
+	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": capability, "target_ref": targetRef, "as_of": "2026-12-09T10:05:00.5Z", "in_flight_horizon_seconds": json.Number("120")}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("payload %v, want %v", got, want)
 	}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +63,7 @@ func (r *answerReader) FindEffect(context.Context, effectfinding.Query) (effectf
 }
 
 func absentNow() effectfinding.Answer {
-	return effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: time.Now().UTC()}
+	return effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: clock.System{}.Now().UTC()}
 }
 
 func newFindingRig(t *testing.T, slotState string, failAppend int32) *findingRig {
@@ -88,8 +89,8 @@ func newFindingRig(t *testing.T, slotState string, failAppend int32) *findingRig
 
 func (r *findingRig) request() effectfinding.Request {
 	return effectfinding.Request{TenantID: tenant, CorrelationID: corr, ReadID: fRead, Capability: fCapability, TargetRef: fTarget, SubjectRef: fTarget, IdempotencyKey: fKey,
-		ExpectedCommand: fCommand, SlotKey: fSlot, SlotEpoch: 1, DispatchedAt: time.Now().UTC().Add(-10 * time.Minute), SettleWindowSeconds: i64(30), InFlightHorizonSeconds: i64(60),
-		WatchDeadline: time.Now().UTC().Add(time.Hour)}
+		ExpectedCommand: fCommand, SlotKey: fSlot, SlotEpoch: 1, DispatchedAt: clock.System{}.Now().UTC().Add(-10 * time.Minute), SettleWindowSeconds: i64(30), InFlightHorizonSeconds: i64(60),
+		WatchDeadline: clock.System{}.Now().UTC().Add(time.Hour)}
 }
 
 func (r *findingRig) run(t *testing.T, req effectfinding.Request) (effectfinding.Result, error) {
@@ -119,7 +120,9 @@ func (r *findingRig) events(t *testing.T) []recEvent {
 			t.Fatal(err)
 		}
 		if payload != nil {
-			if err := json.Unmarshal([]byte(*payload), &e.Payload); err != nil {
+			dec := json.NewDecoder(strings.NewReader(*payload))
+			dec.UseNumber() // an integer stays an integer: the canonical form refuses a float
+			if err := dec.Decode(&e.Payload); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -172,7 +175,7 @@ func (r *findingRig) mustVerifyChain(t *testing.T) {
 // the event as its read reference; the chain verifies. REQ-VER-008, INV-37, A1047, A888.
 func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 	r := newFindingRig(t, "UNKNOWN", 0)
-	asOf := time.Now().UTC()
+	asOf := clock.System{}.Now().UTC()
 	r.rd.answer = func() effectfinding.Answer {
 		return effectfinding.Answer{Kind: effectverify.AbsentAuthoritative, AsOf: asOf}
 	}
@@ -188,7 +191,7 @@ func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 	if e.ID != res.EventID || e.WrittenBy != "core-outcome" || e.Actor != "core-outcome" || e.Column != "4.2" || e.Signed != "4.2" || e.ObjectRef != fRead || e.Correlation != corr {
 		t.Errorf("event %+v, want core-outcome, schema_version 4.2 in the column and in the signed body, object_ref %s, correlation %s, id %s", e, fRead, corr, res.EventID)
 	}
-	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": fCapability, "target_ref": fTarget, "as_of": asOf.Format(verifier.TimestampLayout), "in_flight_horizon_seconds": float64(60)}
+	want := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": fCapability, "target_ref": fTarget, "as_of": asOf.Format(verifier.TimestampLayout), "in_flight_horizon_seconds": json.Number("60")}
 	if len(e.Payload) != len(want) {
 		t.Errorf("payload %v, want exactly the five members %v", e.Payload, want)
 	}
@@ -197,7 +200,18 @@ func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 			t.Errorf("payload %s = %v, want %v", k, e.Payload[k], v)
 		}
 	}
-	if h, _, err := chain.PayloadHash(e.Payload); err != nil || h != e.PayloadHash {
+	typed := map[string]any{}
+	for k, v := range e.Payload { // the canonical form takes an integer as an integer
+		if n, ok := v.(json.Number); ok {
+			i, err := n.Int64()
+			if err != nil {
+				t.Fatal(err)
+			}
+			v = i
+		}
+		typed[k] = v
+	}
+	if h, _, err := chain.PayloadHash(typed); err != nil || h != e.PayloadHash {
 		t.Errorf("payload_hash %s, want the hash of the stored payload %s (%v)", e.PayloadHash, h, err)
 	}
 	fs := r.slotFindings(t)
@@ -214,7 +228,7 @@ func TestAnAbsenceIsOnTheRecordAsTheContractsFindingAndOnTheSlot(t *testing.T) {
 func TestAFoundEffectIsOnTheRecordAndConfirmsTheSlotWithoutMovingIt(t *testing.T) {
 	r := newFindingRig(t, "UNKNOWN", 0)
 	r.rd.answer = func() effectfinding.Answer {
-		return effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: fCommand, EffectRef: "eff_synth1", AppliedAt: time.Now().UTC()}}
+		return effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: fCommand, EffectRef: "eff_synth1", AppliedAt: clock.System{}.Now().UTC()}}
 	}
 	res, err := r.run(t, r.request())
 	if err != nil || res.Verdict != verifier.Achieved || res.Answer != effectverify.Found {
@@ -317,10 +331,10 @@ func TestADuplicateDeliveryAppendsNothingTwice(t *testing.T) {
 // A duplicate that raced past the lookup is refused by the database: the slot finding's id is unique, the transaction rolls back, and the store says so. Nothing is appended.
 func TestADuplicateThatRacedPastTheLookupIsRefusedByTheDatabase(t *testing.T) {
 	r := newFindingRig(t, "UNKNOWN", 0)
-	w := effectfinding.Write{TenantID: tenant, CorrelationID: corr, ReadID: fRead, Finding: effectfinding.Finding{Answer: effectverify.AbsentAuthoritative, Capability: fCapability, TargetRef: fTarget, AsOf: time.Now().UTC(), InFlightHorizonSeconds: 60},
-		Slot: &effectfinding.SlotFinding{Key: fSlot, Epoch: 1, State: effectfinding.SlotEffectAbsentConfirmed, AsOf: time.Now().UTC()}}
+	w := effectfinding.Write{TenantID: tenant, CorrelationID: corr, ReadID: fRead, Finding: effectfinding.Finding{Answer: effectverify.AbsentAuthoritative, Capability: fCapability, TargetRef: fTarget, AsOf: clock.System{}.Now().UTC(), InFlightHorizonSeconds: 60},
+		Slot: &effectfinding.SlotFinding{Key: fSlot, Epoch: 1, State: effectfinding.SlotEffectAbsentConfirmed, AsOf: clock.System{}.Now().UTC()}}
 	time.Sleep(20 * time.Millisecond)
-	w.Finding.AsOf, w.Slot.AsOf = time.Now().UTC(), time.Now().UTC()
+	w.Finding.AsOf, w.Slot.AsOf = clock.System{}.Now().UTC(), clock.System{}.Now().UTC()
 	if _, err := r.store.Record(ctx(t), w); err != nil {
 		t.Fatal(err)
 	}
