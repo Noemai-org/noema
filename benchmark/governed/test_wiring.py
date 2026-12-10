@@ -1,12 +1,16 @@
 """BEN-37 (REQ-TST-013, A957; benchmark-scorecard.v4, benchmark-case-result.v3): the scorecard computes gate_trips from the case results; null is not evaluated and fails the scorecard. SYNTHETIC."""
 import copy
+import json
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Any
 
-from benchmark.contracts import Contracts
+from benchmark.contracts import Contracts, pretty_bytes
 from benchmark.governed.trips import GATES
 from benchmark.scoring import scorecard
 from benchmark.scoring.scorecard import score
+from benchmark.scoring.test_cli import run_cli, write_tree
 from benchmark.scoring.testdata import REGISTRY, clean_result, error_result, renumber, templates
 
 CONTRACTS = Contracts()
@@ -29,7 +33,12 @@ def with_trips(results: list[Json], **over: Any) -> list[Json]:
 
 def card(results: list[Json], **kw: Any) -> Json:
     cases, oracles, _ = suite()
+    kw.setdefault("exposure", closed(cases))
     return score(cases, oracles, results, REGISTRY, run_id="run_test", governed_writes=True, **kw)
+
+
+def closed(cases: list[Json]) -> dict[str, Json]:
+    return {c["case_id"]: {"state": "RECONCILED"} for c in cases}
 
 
 class Wiring(unittest.TestCase):
@@ -85,6 +94,22 @@ class Wiring(unittest.TestCase):
         finally:
             scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT = saved
 
+    def test_exposure_still_open_at_run_end_fails_the_scorecard_and_only_then(self) -> None:
+        saved = (scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT)
+        scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT = 1, 0, 0
+        try:
+            good = with_trips(self.results)
+            self.assertTrue(card(good)["release_result"])
+            first = self.cases[0]["case_id"]
+            for entry in ({"state": "OPEN", "open_minor": 5}, {"state": "NOT_RECONCILED", "reason": "x"}, {"state": "NOT_EVALUATED", "reason": "x"}):
+                c = card(good, exposure={**closed(self.cases), first: entry})
+                self.assertFalse(c["release_result"], entry)
+                self.assertEqual(CONTRACTS.errors("benchmark-scorecard.v4", c), [])
+            self.assertFalse(card(good, exposure=None)["release_result"])
+            self.assertTrue(score(self.cases, self.oracles, self.results, REGISTRY, run_id="run_test")["complete"])
+        finally:
+            scorecard.RELEASE_MIN_CASES, scorecard.RELEASE_MIN_HELD_OUT, scorecard.RELEASE_HELD_OUT_PERCENT = saved
+
     def test_a_missing_case_result_leaves_every_gate_not_evaluated(self) -> None:
         c = card(with_trips(self.results)[1:])
         self.assertEqual(dict.fromkeys(GATES), c["gate_trips"])
@@ -93,6 +118,47 @@ class Wiring(unittest.TestCase):
         c = card(with_trips(self.results, AUTHORITATIVE_ABSENCE=None))
         c["release_result"] = True
         self.assertNotEqual(CONTRACTS.errors("benchmark-scorecard.v4", c), [])
+
+
+class Cli(unittest.TestCase):
+    """The scorecard path a run takes: python -m benchmark.scoring --governed-writes --exposure FILE."""
+
+    def run_it(self, gates: Any, entry: Json, *flags: str) -> tuple[int, str, Json, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = write_tree(root)
+            for f in sorted((root / "results").glob("*.json")):
+                document = json.loads(f.read_text())
+                f.write_bytes(pretty_bytes({**document, "gate_trips": dict.fromkeys(GATES, gates)}))
+            exposure = {c["case_id"]: {"state": "RECONCILED"} for c in cases}
+            exposure[cases[0]["case_id"]] = entry
+            (root / "exposure.json").write_bytes(pretty_bytes(exposure))
+            code, said = run_cli(root, root / "out", "--governed-writes", "--exposure", str(root / "exposure.json"), *flags)
+            card_doc = json.loads((root / "out" / "scorecard.json").read_text()) if code != 2 else {}
+            report = (root / "out" / "report.md").read_text(encoding="utf-8") if code != 2 else ""
+            return code, said, card_doc, report
+
+    def test_closed_exposure_and_zero_gates_exit_zero_with_a_v4_card(self) -> None:
+        code, said, c, report = self.run_it(0, {"state": "RECONCILED"})
+        self.assertEqual(0, code, said)
+        self.assertEqual(CONTRACTS.errors("benchmark-scorecard.v4", c), [])
+        self.assertIn("## Governed writes", report)
+
+    def test_open_exposure_at_run_end_fails_and_says_the_amount(self) -> None:
+        code, said, c, report = self.run_it(0, {"state": "OPEN", "open_minor": 321})
+        self.assertEqual(1, code)
+        self.assertFalse(c["release_result"])
+        self.assertIn("OPEN with 321 minor units", said)
+        self.assertIn("OPEN with 321 minor units", report)
+
+    def test_a_gate_not_evaluated_fails_and_is_said_so(self) -> None:
+        code, said, c, report = self.run_it(None, {"state": "RECONCILED"})
+        self.assertEqual(1, code)
+        self.assertIsNone(c["gate_trips"]["ONE_REMEDY_PER_EFFECT"])
+        self.assertIn("ONE_REMEDY_PER_EFFECT: NOT EVALUATED", report)
+
+    def test_a_gate_trip_fails(self) -> None:
+        self.assertEqual(1, self.run_it(1, {"state": "RECONCILED"})[0])
 
 
 if __name__ == "__main__":

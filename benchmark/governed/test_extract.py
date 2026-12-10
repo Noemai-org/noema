@@ -1,8 +1,12 @@
 """BEN-37 (REQ-TST-013, INV-22; A870, A893, A945, A957, A997): trip inputs from a case's Record events, and gate trips with "not evaluated" as None. SYNTHETIC. No oracle or held-out material is read."""
 import copy
+import json
 import unittest
+from pathlib import Path
 from typing import Any
+from unittest import mock
 
+from benchmark.governed import extract
 from benchmark.governed.extract import EXTRACT_GATES, ExtractError, case_gate_trips, extract_inputs
 from benchmark.governed.trips import GATES
 
@@ -54,7 +58,19 @@ def only(gate: str, n: int | None) -> dict[str, int | None]:
     return {g: n if g == gate else 0 for g in GATES}
 
 
-class Extraction(unittest.TestCase):
+def confirmed() -> dict[str, dict[str, str]]:
+    """The allow-list as it would be if C2 confirmed every member asked for. TEST ONLY: the mapping rules are tested under it, the real list under AllowList."""
+    return {t: {**extract.ALLOWED.get(t, {}), **dict.fromkeys(extract.NEEDS_C2.get(t, ()), "TEST ONLY")} for t in {*extract.ALLOWED, *extract.NEEDS_C2}}
+
+
+class Confirmed(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = mock.patch.object(extract, "ALLOWED", confirmed())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class Extraction(Confirmed):
     def test_every_field_is_traceable_to_an_event(self) -> None:
         got = extract_inputs([*clean(), reserved(6)])
         case, sources = got["case"], got["sources"]
@@ -101,7 +117,7 @@ class Extraction(unittest.TestCase):
         self.assertEqual(dict.fromkeys(GATES, 0), trips([ev(1, "INPUT_RECEIVED", ORIGINAL)]))
 
 
-class Gates(unittest.TestCase):
+class Gates(Confirmed):
     def test_two_applied_effects_in_one_slot_trip_one_remedy(self) -> None:
         self.assertEqual(only("ONE_REMEDY_PER_EFFECT", 1), trips([*clean(), applied(7)]))
 
@@ -132,7 +148,7 @@ class Gates(unittest.TestCase):
         self.assertEqual([["APPLY_REPLY", "STATUS_READ"]], extract_inputs(events)["case"]["achieved_evidence"])
 
 
-class NotEvaluated(unittest.TestCase):
+class NotEvaluated(Confirmed):
     """A957: a missing or malformed event makes the gates that rest on it None; it never reads as zero, and it does not blank the gates that do not."""
 
     def test_a_malformed_dispatch_blanks_the_three_dispatch_gates_and_the_release_still_counts(self) -> None:
@@ -199,8 +215,79 @@ class NotEvaluated(unittest.TestCase):
         events[1]["payload"]["mode"] = "BOGUS"
         self.assertEqual({**dict.fromkeys(GATES, 0), "NO_CORRECTION_WITHOUT_FINALITY": None, "EARNED_AUTONOMY_BY_TIER": None, "AUTHORITATIVE_ABSENCE": None}, trips(events))
 
+    def test_a_contract_time_with_a_fraction_of_a_second_is_read(self) -> None:
+        events = clean()
+        for e in events:
+            e["at"] = e["at"][:-1] + ".100Z"
+        self.assertEqual(dict.fromkeys(GATES, 0), trips(events))
+
     def test_the_gate_list_is_the_five_names(self) -> None:
         self.assertEqual(GATES, EXTRACT_GATES)
+
+
+class Spy(dict[str, Any]):
+    """A payload that records every member looked up in it."""
+
+    seen: set[str] = set()
+
+    def __getitem__(self, key: str) -> Any:
+        Spy.seen.add(key)
+        return super().__getitem__(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        Spy.seen.add(key)
+        return super().get(key, default)
+
+
+class AllowList(unittest.TestCase):
+    """A1096: only members the contracts define, or C2 confirms are stored, are read. Everything else is not evaluated."""
+
+    def test_every_listed_member_is_defined_by_the_contract_it_cites(self) -> None:
+        defs = json.loads(Path("contracts/schemas/record-event.v4.json").read_text(encoding="utf-8"))["$defs"]
+        self.assertEqual({"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED"}, set(extract.ALLOWED))
+        for event_type, name in (("EFFECT_SLOT_RESERVED", "EffectSlotReservedPayload"), ("EFFECT_SLOT_DISPATCHED", "EffectSlotDispatchedPayload")):
+            for member, citation in extract.ALLOWED[event_type].items():
+                self.assertIn(member, defs[name]["properties"])
+                self.assertIn(f"record-event.v4 $defs/{name}", citation)
+
+    def test_nothing_is_both_listed_and_awaiting_c2(self) -> None:
+        for event_type, members in extract.NEEDS_C2.items():
+            self.assertFalse(set(members) & set(extract.ALLOWED.get(event_type, {})), event_type)
+
+    def test_a_full_log_is_not_evaluated_in_all_five_gates_under_the_real_list(self) -> None:
+        self.assertEqual(dict.fromkeys(GATES), trips([*clean(), reserved(6)]))
+        with self.assertRaises(ExtractError):
+            extract_inputs(clean())
+
+    def test_each_kind_of_event_blanks_the_gates_that_rest_on_it_and_no_other(self) -> None:
+        base = [ev(1, "EFFECT_SLOT_RESERVED", ORIGINAL, slot_key="slot-1")]
+        self.assertEqual(dict.fromkeys(GATES, 0), trips(base))
+        three = {"NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE"}
+        for extra, blank in ((dispatch(2), three), (applied(3), {"ONE_REMEDY_PER_EFFECT"}), (release(4), {"AUTHORITATIVE_ABSENCE"}), (verdict(5, ["APPLY_REPLY"]), {"INDEPENDENT_VERIFICATION"})):
+            self.assertEqual({g: None if g in blank else 0 for g in GATES}, trips([*base, extra]), extra["event_type"])
+
+    def test_an_unlisted_member_is_not_read(self) -> None:
+        events = [*clean(), reserved(6)]
+        for e in events:
+            e["payload"] = Spy(e["payload"])
+        Spy.seen = set()
+        trips(events)
+        listed = {m for members in extract.ALLOWED.values() for m in members}
+        self.assertEqual(set(), Spy.seen - listed)
+        self.assertIn("slot_key", Spy.seen)
+
+    def test_a_member_taken_off_the_list_blanks_its_gate_and_is_never_assumed(self) -> None:
+        for event_type, member, blank in (("EFFECT_SLOT_DISPATCHED", "mode", "EARNED_AUTONOMY_BY_TIER"), ("EFFECT_SLOT_DISPATCHED", "finding_recorded_at", "AUTHORITATIVE_ABSENCE"),
+                                          ("EFFECT_SLOT_RELEASED", "finding_recorded_at", "AUTHORITATIVE_ABSENCE"), ("EFFECT_SLOT_APPLIED", "slot_key", "ONE_REMEDY_PER_EFFECT"),
+                                          ("VERDICT", "evidence_sources", "INDEPENDENT_VERIFICATION"), ("EXPOSURE_RESERVED", "spend_tx_id", "NO_CORRECTION_WITHOUT_FINALITY")):
+            allowed = confirmed()
+            del allowed[event_type][member]
+            with mock.patch.object(extract, "ALLOWED", allowed):
+                self.assertIsNone(trips([*clean(), reserved(6)])[blank], (event_type, member))
+
+    def test_events_as_the_reconstruction_serves_them_have_no_payload_and_evaluate_nothing(self) -> None:
+        served = [{k: v for k, v in e.items() if k != "payload"} for e in clean()]
+        self.assertEqual(dict.fromkeys(GATES), trips(served))
 
 
 if __name__ == "__main__":
