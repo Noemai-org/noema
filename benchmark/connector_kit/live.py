@@ -148,12 +148,14 @@ class LiveTarget:
 
 
 def _postgres_bin() -> str | None:
-    found = sorted(glob.glob("/usr/lib/postgresql/*/bin"))
+    """`NOEMA_PG_BIN` names the server binaries where they are not in the Debian layout (a developer machine)."""
+    named = os.environ.get("NOEMA_PG_BIN")
+    found = [named] if named else sorted(glob.glob("/usr/lib/postgresql/*/bin"))
     return found[-1] if found else None
 
 
 def missing_tools() -> list[str]:
-    needed = {"go": shutil.which("go"), "psql": shutil.which("psql"), "PostgreSQL server binaries": _postgres_bin()}
+    needed = {"go": shutil.which("go"), "PostgreSQL server binaries": _postgres_bin()}
     return [name for name, found in needed.items() if not found]
 
 
@@ -183,10 +185,12 @@ class LedgerProcess:
         subprocess.run([f"{pg_bin}/pg_ctl", "-D", str(data), "-o", options, "-l", str(self._dir / "pg.log"), "-w", "start"], check=True, stdout=subprocess.DEVNULL)
         self._pg_data = data
         server = f"postgres://postgres@127.0.0.1:{pg_port}/postgres?sslmode=disable"
-        subprocess.run(["psql", server, "-qc", "CREATE DATABASE kit_ledger"], check=True)
-        executable = self._dir / "mock-ledger"
+        subprocess.run([f"{pg_bin}/psql", server, "-qc", "CREATE DATABASE kit_ledger"], check=True)
+        executable = self._dir / ("mock-ledger.exe" if os.name == "nt" else "mock-ledger")
         subprocess.run(["go", "build", "-o", str(executable), "./cmd/mock-ledger"], cwd=ROOT / "synthetic" / "mock_ledger", check=True)
         env = {"PATH": os.environ["PATH"], "MOCK_LEDGER_TENANT_ID": TENANT}
+        if os.name == "nt":
+            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]  # Windows cannot open a socket without it
         dsn = urlsplit(server)._replace(path="/kit_ledger").geturl()
         for name, value in {"READ_CREDENTIAL_FILE": READ, "WRITE_CREDENTIAL_FILE": WRITE, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}.items():
             path = self._dir / name
