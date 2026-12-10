@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_strict, pretty_bytes
+from benchmark.scoring.by_pack import breakdown, render as render_by_pack
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
 from benchmark.scoring.registry import registry_from_pack
 from benchmark.scoring.report import ReportError, render_markdown
@@ -53,7 +54,7 @@ def _load_cases(path: Path, contracts: Contracts) -> tuple[list[Json], list[str]
         except ValueError:
             invalid.append(name)
             continue
-        if contracts.errors("benchmark-case", document):
+        if contracts.errors("benchmark-case.v4", document):
             invalid.append(name)
         else:
             good.append(document)
@@ -139,12 +140,15 @@ def run(args: argparse.Namespace) -> int:
         scored = [c for c in manifest["cases"] if c["case_id"] in known]
         manifest_for_report = {**manifest, "cases": scored, "layer_counts": card["layers"]}
     report = render_markdown(card, manifest_for_report)
+    by_pack = breakdown(cases, card)
+    report = report.rstrip("\n") + "\n\n" + render_by_pack(by_pack)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "scorecard.json").write_bytes(pretty_bytes(card))
     (out / "provenance.json").write_bytes(pretty_bytes(provenance(card, results, repeats, context_digest(cases, oracles, load_strict(Path(args.pack))), _declared_identity(args), understanding_cases_digest(cases))))
     (out / "report.md").write_text(report, encoding="utf-8")
+    (out / "by-pack.json").write_bytes(pretty_bytes(by_pack))
     if args.story_table:
         table = from_run(cases, oracles, results, registry, manifest)
         (out / "story-table.json").write_bytes(pretty_bytes(table))

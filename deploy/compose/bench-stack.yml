@@ -36,6 +36,9 @@ volumes:
   # `core-explainer.ed25519.<n>.key` in a volume of its own. No login job is listed yet: the database refuses the identity `core-explainer` until EL's migration (signing_key and tenant_login.emitter), so the directory stays empty.
   explainer_dsns: {}
   explainer_keys: {}
+  # The connector qualification HMAC key ring (A1024, A1046; EXE-15): `qualification.hmac.1.key`, written once by core-keys-init at mode 0400 owned by the core's user. The core reads it read-only to VERIFY a
+  # qualification record's signature; the ops process (the optional bench-ops.yml overlay) reads it read-only to SIGN one. No other service mounts it.
+  qualification_keys: {}
   # The operator DSN (the superuser's, A527) and the core-trust signing key (A445): each written once by its one-shot at mode 0400 owned by uid 65532. The DSN is read by tenant-init only; the key
   # directory by tenant-init and policy-publish only, read-only. The core mounts neither.
   operator_dsn: {}
@@ -57,6 +60,9 @@ secrets:
     file: ./secrets/core_evidence_ed25519_seed_1
   core_explainer_ed25519_seed_1:
     file: ./secrets/core_explainer_ed25519_seed_1
+  # The connector qualification HMAC key (A1024, A1046). Held by core-keys-init only.
+  core_qualification_hmac_1:
+    file: ./secrets/core_qualification_hmac_1
   # The migration password's private copy (A536): the same value as noema_migrator_password, mode 0400, owned by the host user. Held by the two one-shots that hold the migration password (migrate and
   # tenants-provision), which run as that user; postgres reads the mode-644 original.
   migrator_password_file:
@@ -170,6 +176,10 @@ services:
       NOEMA_EXECUTION_KEY_MAX_ACTIVE: "2"
       NOEMA_OUTCOME_KEY_DIR: /run/outcome-keys
       NOEMA_OUTCOME_KEY_MAX_ACTIVE: "2"
+      # A1024, A1046 (EXE-15), SYNTHETIC bench values, no default in code (AGENT-16): the connector qualification key ring the core VERIFIES with (never signs) and its rotation overlap, 2 as the other rings'; the
+      # Architect confirms the number. netcheck pins both.
+      NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys
+      NOEMA_QUALIFICATION_KEY_MAX_ACTIVE: "2"
       # A714 (interim; docs/decisions/DEC-2026-11-26-architect-rulings-a704-a720.md), bench only, resource limits and timeouts, no default in code (AGENT-16). The events route's eight settings
       # are A658's table; a missing or out-of-range one fails the start. The Execution timeouts are execute 10000 and rollback 5000 (ms); the plan text bound is 256 bytes (A705).
       NOEMA_EVENTS_POLL_MS: "2000"
@@ -202,6 +212,7 @@ services:
       - outcome_dsns:/run/outcome-dsn:ro
       - execution_keys:/run/execution-keys:ro
       - outcome_keys:/run/outcome-keys:ro
+      - qualification_keys:/run/qualification-keys:ro
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
       - explainer_dsns:/run/explainer-dsn:ro
@@ -273,11 +284,11 @@ services:
     cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETUID, SETGID]
     environment:
       CORE_KEYS_SRC: /run/secrets
-      CORE_KEYS_FILES: "core_workflows_ed25519_seed_1=/out/orchestrator/core-workflows.ed25519.1.key core_edge_ed25519_seed_1=/out/edge/core-edge.ed25519.1.key input_hash_key=/out/input-hash/key core_execution_ed25519_seed_1=/out/execution/core-execution.ed25519.1.key core_outcome_ed25519_seed_1=/out/outcome/core-outcome.ed25519.1.key core_evidence_ed25519_seed_1=/out/evidence/core-evidence.ed25519.1.key core_explainer_ed25519_seed_1=/out/explainer/core-explainer.ed25519.1.key"
+      CORE_KEYS_FILES: "core_workflows_ed25519_seed_1=/out/orchestrator/core-workflows.ed25519.1.key core_edge_ed25519_seed_1=/out/edge/core-edge.ed25519.1.key input_hash_key=/out/input-hash/key core_execution_ed25519_seed_1=/out/execution/core-execution.ed25519.1.key core_outcome_ed25519_seed_1=/out/outcome/core-outcome.ed25519.1.key core_evidence_ed25519_seed_1=/out/evidence/core-evidence.ed25519.1.key core_explainer_ed25519_seed_1=/out/explainer/core-explainer.ed25519.1.key core_qualification_hmac_1=/out/qualification/qualification.hmac.1.key"
       CORE_KEYS_UID: "65532"
       CORE_KEYS_GID: "65532"
     command: ["python3", "-I", "/init/init.py"]
-    secrets: [core_workflows_ed25519_seed_1, core_edge_ed25519_seed_1, input_hash_key, core_execution_ed25519_seed_1, core_outcome_ed25519_seed_1, core_evidence_ed25519_seed_1, core_explainer_ed25519_seed_1]
+    secrets: [core_workflows_ed25519_seed_1, core_edge_ed25519_seed_1, input_hash_key, core_execution_ed25519_seed_1, core_outcome_ed25519_seed_1, core_evidence_ed25519_seed_1, core_explainer_ed25519_seed_1, core_qualification_hmac_1]
     volumes:
       - ./core-keys/init.py:/init/init.py:ro
       - orchestrator_keys:/out/orchestrator
@@ -287,6 +298,7 @@ services:
       - outcome_keys:/out/outcome
       - evidence_keys:/out/evidence
       - explainer_keys:/out/explainer
+      - qualification_keys:/out/qualification
   # One-shot, as root, no network (A527): turns the superuser's password secret into the one DSN file tenant-init reads (mode 0400, owner 65532). The migration login's password is not here: it belongs to
   # the migrate one-shot and postgres alone. It prints the file name, never the password. If it fails, tenant-init does not run.
   operator-dsn-init:
