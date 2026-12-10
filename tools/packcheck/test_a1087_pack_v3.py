@@ -119,6 +119,11 @@ class MalformedCandidateField(unittest.TestCase):
     def test_an_unknown_member(self) -> None:
         self.refused(lambda p: self.row(p, "account_last4").update({"mask": False}))
 
+    def test_a_value_the_masked_string_rule_would_refuse_in_every_row(self) -> None:
+        # candidates-response.v3 MaskedString: no run of five digits. A pack that offers such a value declares a field no row can carry.
+        found = problems(lambda p: self.row(p, "direction")["values"].append("ACCT_12345"))
+        self.assertTrue(any("direction" in m and "five digits" in m for m in found), found)
+
     def test_the_same_field_declared_twice(self) -> None:
         found = problems(lambda p: p["candidate_features"].append(copy.deepcopy(self.row(p, "account_last4"))))
         self.assertTrue(any("account_last4" in m and "twice" in m for m in found), found)
