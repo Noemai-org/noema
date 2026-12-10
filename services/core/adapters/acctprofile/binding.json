@@ -1,0 +1,14 @@
+{
+  "kinds": {"acct.customer": "profile"},
+  "commands": {},
+  "entities": {
+    "profile": {
+      "kind": "acct.customer", "id_field": "id",
+      "fields": {
+        "status": {"fact": "status", "values": {"ACTIVE": "ACTIVE", "SUSPENDED": "SUSPENDED"}},
+        "contact_updated": {"fact": "contact_updated", "values": {"NO": "NO", "YES": "YES"}},
+        "current_channel_kind": {"fact": "current_channel_kind", "values": {"EMAIL": "EMAIL", "PHONE": "PHONE"}}
+      }
+    }
+  }
+}

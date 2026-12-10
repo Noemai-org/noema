@@ -18,6 +18,8 @@ Enterprise adapters: one Go interface per logical service, so core powers depend
 - `case.go` (`adapters.Case` interface and shared types `WriteResult`, `TransportClass`, `CaseRecord`, `CaseQuery`, `CasePage`, `ReadError`), `fin.go` (read ports `Transactions`, `Ledger`, `Switch`, `Destination` and `fin.*` payloads, PERD 34.4 [REC]), `tushe_log.go` (neutral types for the transition log and the event feed, delta v1.3, A248/A310).
 - Tests: `fin_test.go`, `tushe_fold_test.go`. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e/README.md).
 
+- A1117 (SYNTHETIC): `native/` is the client for a target that serves `action-connector.v1` itself, driven by a binding file; `gwsyn/` binds the benchmark pack's three commands and its `entry`, `hold` and `record` evidence over `mock_ledger` and `mock_customer`; `acctprofile/` is the read-only `profile` source of the `acct` pack over `mock_customer`. Qualification: `benchmark/connector_kit/test_native_live.py`. Nothing in `cmd/core` composes them.
+
 ## What is not done
 
 - Interfaces for `mock-customer` and `mock-policy`, beneficiary and principal-context reads: their fields are "fixed when the Tushe OpenAPI is frozen" (PERD 34.4); not guessed.
