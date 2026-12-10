@@ -58,7 +58,7 @@ func explainerSettingsFor(t *testing.T) envMap {
 		t.Fatal(err)
 	}
 	return envMap{EnvExplainerDSNDir: dsn, EnvExplainerKeyFile: filepath.Join(keys, "core-explainer.ed25519.1.key"), EnvExplainerKeyMaxActive: "2", EnvExplainerTimeout: "5000",
-		EnvExplainerSourceLabel: "SYNTHETIC bank records", EnvExplainerZone: "Africa/Lagos", EnvExplainerCaseCapability: "test.capability.open_case", EnvCurrencyTableFile: table}
+		EnvExplainerSourceLabel: "SYNTHETIC bank records", EnvExplainerZone: "Africa/Lagos", EnvExplainerCaseCapability: "test.capability.open_case", EnvCurrenciesFile: table}
 }
 
 func explainerInput(t *testing.T, e envMap) explainerIn {
@@ -128,7 +128,7 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 	in.Seams = explainerSeams{}
 	built, gaps, err := buildFrom(t, in)
 	want := []string{}
-	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrencyTableFile} {
+	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrenciesFile} {
 		want = append(want, "explainer: "+n+" missing")
 	}
 	want = append(want, "explainer: pinned templates", "explainer: candidate reader", "explainer: locale source")
@@ -139,7 +139,7 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 
 func TestAPresentButInvalidExplainerSettingStopsTheStartAndNamesItNeverTheValue(t *testing.T) {
 	for setting, value := range map[string]string{EnvExplainerTimeout: "soon", EnvExplainerZone: "Nowhere/Atall", EnvExplainerKeyMaxActive: "zero",
-		EnvExplainerNoWriteOutcome: "Not An Outcome", EnvCurrencyTableFile: "/no/such/table.json"} {
+		EnvExplainerNoWriteOutcome: "Not An Outcome", EnvCurrenciesFile: "/no/such/table.json"} {
 		e := explainerSettingsFor(t)
 		e[setting] = value
 		built, _, err := buildFrom(t, explainerInput(t, e))
