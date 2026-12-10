@@ -32,7 +32,11 @@ func buildReconcilerInput(in trustInputsIn) (intake.Reconciler, error) {
 	}
 	pack := limitsPack{reasons: map[reconcile.Classification]string{}, allowed: *doc.AllowedUnderFreeze}
 	for _, e := range *doc.EscalationReasons {
-		pack.reasons[reconcile.Classification(e.Classification)] = e.ReasonCode
+		c, ok := reconcile.ParseClassification(string(e.Classification)) // a limits file that still names an old classification (A1067) is read as the new name
+		if !ok {
+			return nil, inputsFail("the trust limits name a classification that is not one of the twelve", nil)
+		}
+		pack.reasons[c] = e.ReasonCode
 	}
 	store, err := reconcileradapter.NewStore(reconcileradapter.PoolsOf(in.Pools))
 	if err != nil {

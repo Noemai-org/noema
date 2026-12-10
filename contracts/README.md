@@ -501,6 +501,24 @@ Ruling A437 of the Architect (20 Nov 2026; recorded in `DEC-2026-11-20-architect
 - **Not in this change.** Execution's refusal of a governed write without a slot key (A890), the issuer moving to v2, the Session types in Go and the kill switch payload.
 - **Tests.** `tools/contracts/test_n3_delegation_v2.py`, `platform/crypto/grant_label_v2_test.go`, fixtures `{valid,invalid}/{decision-grant.v2,confirmation-event.v2,intent-object.v4}`.
 
+## enums.v3: the four classification names (PCK-07, neutrality register D1; ruling A1067; AGENT-15; 10 Dec 2026)
+
+`schemas/enums.v3.json` sits beside `enums.v1.json` and `enums.v2.json`, neither of which is edited (`tools/contracts/test_enums_v3.py` pins their bytes).
+
+- **What it is.** `enums.v2` with one list changed: `TransactionClassification` (the closed twelve, PERD 22.3) renames four names, in place and in the same order. The other eight classifications, every other list and its order, and the terminal rules (REQ-STM-002: `SUCCESS_CONFIRMED`, `REJECTED_CONFIRMED` and the confirmed compensation end the question) are unchanged.
+
+  | v1 and v2 name | v3 name |
+  |---|---|
+  | `DEBIT_POSTED_CREDIT_UNCONFIRMED` | `ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED` |
+  | `SETTLEMENT_PENDING` | `FINALITY_PENDING` |
+  | `REVERSAL_PENDING` | `COMPENSATION_PENDING` |
+  | `REVERSED_CONFIRMED` | `COMPENSATION_CONFIRMED` |
+
+- **Who maps what.** Each pack's reconciliation rule set (pack data) maps its own source states onto the twelve. A rule set, a trust-limits routing, an explanation template key or an advice key that still carries an old name is data that stays readable: the core reads each old name as an alias of its new name through one table (`services/core/trust/reconcile/legacy_names.go`, A1067), and writes the old name wherever the merged contract it writes under lists only the old names (see the next bullet).
+- **Not repointed (merged documents keep their version; nothing is migrated).** These schemas still name the old four and need a new version of their own before a producer can write the new names (other owners): `context-snapshot.v1` (its `reconciliation.classification` points at `enums.v1`; the sealed snapshot is the payload of `CONTEXT_SNAPSHOT_SEALED`, so a new event under it would need `context-snapshot.v2`, and `record-event.v5` only if the event payload is listed there), `recon-rule-set.v1` (two references to `enums.v1`; `recon-rule-set.v2`), `trust-limits.v2` and `v3` (the escalation reasons by classification; `trust-limits.v4`), `reconstruction.v3` (`reconstruction.v4`), `benchmark-case.v2` (the benchmark lane), and `pack.v1` and `pack.v2` (the `advice_codes` object has one member per classification, named by the old four; `pack.v3`). `enums.v1` and `enums.v2` keep the old names for the documents written under them. The pack files under `packs/` carry the old names as data (rule set, trust limits, explanation templates, advice) and are other owners' lane.
+- **Migration note.** Additive for what it describes: no document is changed and none is invalid. A document that names an old value stays valid under the schema it was written with; it is not valid against `enums.v3` and a new value is not valid against `enums.v1` or `enums.v2`. Record events already stored keep the old values and stay readable. The drift guard (`tools/contracts/drift.py`) still compares `enums.v1` with the vendored `state-registry.md`; the registry, the SoT and PERD 22.3 carry the new names in the docs repository, and the guard moves to `enums.v3` when the vendored registry does. Generated Go and Pydantic models are regenerated (`make codegen`); no UI entry point reads `enums.v3`.
+- **Tests.** `tools/contracts/test_enums_v3.py`, fixtures `{valid,invalid}/enums.v3`, `services/core/trust/reconcile/legacy_names_test.go`.
+
 ## Sources and gaps
 
 - Read: the earlier `contracts/README.md`, `status/CON-10.md`, `Makefile` targets `contracts-validate`, `codegen` and `codegen-check`, `.github/workflows/contracts.yml`, `.github/CODEOWNERS`, tasks.csv rows CON-01 to CON-12.
