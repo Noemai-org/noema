@@ -1,3 +1,33 @@
+# TRU-19 · N16 pack set per tenant
+
+State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts every task now; the merge order still holds).
+
+# Session 2026-12-04 WAT · TRU-19
+
+## Session summary
+- What changed: this status card, the plan of the task in the form AGENTS §3 step 6 asks for. No code in this commit.
+- Why: A859 (start every task now, build against the contract or pack field as the plan specifies it, stack on the branch that holds an input).
+- Risks, and how they are contained: documents only in this commit; the PR is a draft; it merges after its blockers below.
+- Tests added: none yet. Regression cases: none. Debt entries: none. Conflicts raised: none.
+
+## Plan (the allowlist, the tests first, the faults, the Record events)
+- Files: `services/core/migrations/0054_tenant_pack_set.sql` (Tier 1 migration, number taken here), `services/core/cmd/core` composition, `services/core/orchestrator/portadapters/trustpack`, `services/core/cmd/tenantinit` (the provisioning command is the only writer).
+- Tests first (seen failing before the code): DB tests against the real database (CI-only): a `fin` and an `acct` pack load in one tenant; an unverified pack in the set fails the load; the binding is written by the provisioning command only; another tenant is untouched (RLS); the cross-pack case: a recent contact change recorded by `acct` is readable by the `fin` profile.
+- Faults: an unverified manifest in the set; a pack whose `pack_ref` collides.
+- Record events asserted: `PACK_LOADED` per pack (check it exists in record-event v3; if not, an additive version is a CON-10 matter).
+- Requirement IDs: REQ-TRU-016; SoT: INV-14, INV-12, AGENT-16.
+
+## Blocker and input
+- `pack.v2` and `record-event.v4` (CON-10 part 2, due Sun 13 Dec) for the exact set shape; until then the card builds against the plan row and REQ-TRU-016.
+
+## Pre-work for the next agent
+- Exact next step: write the red tests above against the contract or pack field as the plan specifies it, push the red alone, and push the green 20 minutes later (A770).
+- Open questions (owner): any contract member the plan row does not specify is an [OPEN] entry before it is built (AGENT-02).
+- Files to read first: the PERD REQ blocks REQ-TRU-016; the plan row of TRU-19 in `docs/poc/execution/tasks.csv` in the docs repository.
+- Do not touch: code the G1 path composes, before G1 passes (merge order, A849, A859).
+
+---
+
 # Session 2026-12-05 09:45 WAT · TRU-19
 
 ## Session summary
@@ -54,4 +84,21 @@
 - Exact next step: #1188 merges after #1184, keeping both registry entries (`migrations/README.md`, `tenant_isolation_test.go`); the branch is far behind `main` and merges cleanly against it.
 - Open questions (owner): none.
 - Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-08 13:40 WAT · TRU-19 (noema#1165: SR's P1, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1165. The bindings reader reads `tenant_pack_set_of_login()` (migration 0054 as merged: A920 removed the direct SELECT), and takes no tenant from the caller: the argument is ignored and the tenant is the login's. The branch already carries the current 0054 through `main` (the Steward's merge `c4c130de`), and this PR adds no migration.
+- Why: SR's P1 at `e725d9aa`: against the merged 0054 the reader's direct query is refused by the database. The tests had never applied the migrations (`relation "tenant" does not exist` on a clean run), so they could not have shown it; they now do (`migratedDatabase`).
+- Risks, and how they are contained: a caller that names another tenant now gets its own login's set, not an empty one. The caller (`composePackSet`) passes the session's tenant, so the two agree in production; the test pins that another tenant's set is never returned.
+- Tests added (REQ-TRU-016, INV-12): the three DB tests now run on the migrated schema; red `cdbd0b08` (all three read-through-the-table cases fail with the fixed read-failure text) and `eb332457` (one assertion edited: a login asked for another tenant's set gets its own two bindings, not none).
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the per-ref manifest loader and the PACK_LOADED appender (EL); SR re-reads at the new head.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_packset_pg.go`, `services/core/migrations/0054_tenant_pack_set.sql`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
