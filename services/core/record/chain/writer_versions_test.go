@@ -37,6 +37,8 @@ const (
 var declaredWriters = map[string]declared{
 	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT"},
 		reason: "Ledger.Append passes e.Type of a controller.Event; the controller writes these three (execution/controller/controller.go, Event{Type: ...})"},
+	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
+		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
@@ -48,6 +50,9 @@ var knownDisagreements = map[string]string{
 type declared struct {
 	types  []string
 	reason string
+	// versionFromTable: the writer names its SchemaVersion by calling contracts.EventMinor with its event type, so the version cannot be a constant the walk reads. The walk still holds the types to the table;
+	// the writer's own tests hold the version to it.
+	versionFromTable bool
 }
 
 type writerLit struct {
@@ -96,6 +101,7 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 		types, resolved := w.literalTypes(l)
 		version, versionOK := w.version(l.verExpr, l.pkg, l.file)
 		name := fmt.Sprintf("%s:%d %s", l.file, l.line, l.fn)
+		fromTable := false
 		if !resolved {
 			d, ok := declaredWriters[l.file+":"+l.fn]
 			if !ok {
@@ -103,10 +109,16 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 				continue
 			}
 			types = dedupe(append(types, d.types...))
+			fromTable = d.versionFromTable && l.verExpr != nil
 		}
 		for _, eventType := range types {
 			v := version
 			switch {
+			case fromTable:
+				if _, ok := contracts.EventMinor(eventType); !ok {
+					t.Errorf("%s: event type %q has no entry in contracts/record-event-versions.json", name, eventType)
+				}
+				continue
 			case !versionOK:
 				t.Errorf("%s: %s: the SchemaVersion is not a constant", name, eventType)
 				continue

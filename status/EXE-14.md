@@ -195,3 +195,18 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: compose `Settle` after Outcome's verdict (orchestrator); A1136 changes the events' `schema_version` later; the release path is not built.
 - Do not touch: the migrations; `platform/db/effect_slot*_test.go`.
+
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4 amended, A1136: the events carry the minor of the contract table)
+
+## Session summary
+- What changed (PR link: noema#1486; branch `feat/EXE-14-slot-settle`): `Settler.move` puts `SchemaVersion: contracts.EventMinor(eventType)` on `EFFECT_SLOT_APPLIED` and `EFFECT_SLOT_UNKNOWN` (table: "4.4"; both were written as "4.0"). A type the table lacks is refused with `ErrPayload` before the transaction begins; the append and the slot advance stay in the one transaction. `record/chain/writer_versions_test.go` gains `declared.versionFromTable` and one `declaredWriters` entry for `execution/slotsettle/settle.go:move` (the walk reads constants only; it cannot read a call of `contracts.EventMinor`; it still holds the two types to the table). The `knownDisagreements` entry of REVALIDATION_FAILED is untouched.
+- Why: A1136 (D8; OD-P-187): an event carries the minor version that defines its payload, from one contract table.
+- Risks, and how they are contained: P0 path (execution, Record). No migration, no contract change. The walk entry is a weaker static check for this one writer; its version is held by the package's DB tests, which decode the stored column and the signed body and compare both with `contracts.EventMinor` (a mutant that writes "4.0" fails them).
+- Tests added (REQ-AUD-001, REQ-EXE-009; A1136): `versionIsTheTables` in `TestAFoundFindingUnderAnAchievedVerdictAppliesTheSlotAndWritesItsEvent` and `TestAnUnknownVerdictMovesTheSlotToUnknownAndWritesItsEvent` (replaces the pinned "4.0").
+- Regression cases added: the same, committed red first. Debt entries: none.
+- Conflicts raised: the walker cannot resolve a `contracts.EventMinor` call (see the pull request report); resolved by the `versionFromTable` declaration, to be confirmed by the REC-18 owner.
+
+## Pre-work for the next agent
+- Exact next step: a later change to the walker may resolve `contracts.EventMinor(<type>)` itself; then remove the `versionFromTable` entry.
+- Do not touch: the migrations; `knownDisagreements` of REVALIDATION_FAILED (the Execution ledger owner).

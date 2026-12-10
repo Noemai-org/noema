@@ -1,6 +1,6 @@
 # services/core/execution/slotsettle
 
-Date: 2026-12-10 (amended the same day by A1146) · Status: built (EXE-14 slice 4); not wired into `cmd/core`
+Date: 2026-12-10 (amended the same day by A1146 and A1136) · Status: built (EXE-14 slice 4); not wired into `cmd/core`
 
 ## What this is for
 
@@ -16,6 +16,7 @@ Execution settles its own effect slot when it receives Outcome's verdict (A1113)
 - A DISPATCHED slot goes to APPLIED when Outcome's latest verdict of the receipt of the slot's holding grant is ACHIEVED and a slot finding of this slot and epoch reads EFFECT_CONFIRMED whose event is, on the verified chain, a `core-outcome` finding FOUND of that read id. The event names the finding.
 - A DISPATCHED slot goes to UNKNOWN when that verdict is UNKNOWN (`effect_slot_advance`, DISPATCHED to UNKNOWN, by the holding grant: migration 0049, A944).
 - An UNKNOWN slot is never moved by this package (A1146, under A985). The settler finds it, reads nothing of its evidence, writes nothing and changes nothing, and that is no error: the skip is `SLOT_UNKNOWN`. Only the A985 finding moves it, through the table trigger of migration 0059, which is unchanged. DISPATCHED to UNKNOWN on an UNKNOWN verdict is a move into UNKNOWN, which A1113 keeps; A1146 forbids moves out of it.
+- Each event carries the minor version that defines its payload, taken at run time from `contracts.EventMinor` (the one table, `contracts/record-event-versions.json`, A1136, D8): "4.4" for both events today, in the `schema_version` column and in the signed body. A type the table lacks is refused (`ErrPayload`) before anything is written. The version is never a literal of this package; `record/chain` `TestEveryWriterPutsTheVersionOfTheTable` lists `move` as a writer whose version comes from the table (`versionFromTable`), and `versionIsTheTables` in `settle_test.go` holds both events to it.
 - Nothing else moves a slot, and each skip says why (`Result.Skips`): no verdict, a verdict that settles nothing, no FOUND finding, an absence, contradictory findings, a slot not DISPATCHED, a slot already APPLIED or RELEASED, a slot UNKNOWN. A replay writes nothing twice.
 
 ## What is not done

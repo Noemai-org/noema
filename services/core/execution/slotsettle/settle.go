@@ -237,11 +237,15 @@ func (s *Settler) move(ctx context.Context, correlationID string, sl slotRow, d 
 	if err != nil {
 		return Move{}, false, err
 	}
+	minor, ok := contracts.EventMinor(eventType) // the version that defines the payload, from the one contract table (A1136, D8); a type the table lacks is refused before anything is written
+	if !ok {
+		return Move{}, false, fmt.Errorf("%w: %s has no version in the contract table", ErrPayload, eventType)
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return Move{}, false, fmt.Errorf("slotsettle: begin: %w", err)
 	}
-	stored, err := s.Rec.Append(ctx, tx, chain.Event{TenantID: s.TenantID, CorrelationID: correlationID, WrittenBy: writer, Actor: writer, EventType: eventType, ObjectRef: sl.grant, Payload: payload})
+	stored, err := s.Rec.Append(ctx, tx, chain.Event{TenantID: s.TenantID, CorrelationID: correlationID, WrittenBy: writer, Actor: writer, EventType: eventType, SchemaVersion: minor, ObjectRef: sl.grant, Payload: payload})
 	if err != nil {
 		return Move{}, false, errors.Join(fmt.Errorf("slotsettle: append %s: %w", eventType, err), s.rollback(ctx, tx))
 	}
