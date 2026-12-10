@@ -1,11 +1,14 @@
 """BEN-38 self-test against a running Vellum target (A926, A937, A994; INV-34, INV-37, INV-38): the kit drives the live `mock_ledger` through its own HTTP surfaces. The kit is shown both ways on a real
 target: what the build holds, and what it loses when the midway failure commits a part. Builds the mock and starts a throwaway PostgreSQL. SYNTHETIC."""
+import json
 import os
+import sys
 import unittest
 from datetime import datetime, timezone
 
-from benchmark.connector_kit.kit import qualify
-from benchmark.connector_kit.live import LedgerProcess, missing_tools
+from benchmark.connector_kit import live
+from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported, qualify
+from benchmark.connector_kit.live import LedgerProcess, LiveTarget, missing_tools
 from benchmark.contracts import Contracts
 
 NOW = datetime(2026, 12, 7, 12, 0, 0, tzinfo=timezone.utc)
@@ -13,7 +16,7 @@ COMMAND = "fin.cap.reverse_failed_debit"
 
 
 def run(ledger: LedgerProcess, midway: str) -> dict[str, object]:
-    return qualify(ledger.target(midway), connector_id="vellum_ledger", command=COMMAND, retry_horizon_seconds=3600, valid_days=30, now=NOW)
+    return qualify(ledger.target(midway), connector_id="vellum_ledger", command=COMMAND, retry_horizon_seconds=3600, valid_days=30, now=NOW, synthetic_target=True)
 
 
 class LiveLedger(unittest.TestCase):
@@ -30,13 +33,21 @@ class LiveLedger(unittest.TestCase):
         cls.addClassCleanup(cls.ledger.stop)
         cls.ledger.start()
 
-    def test_every_probe_holds_on_the_reference_ledger(self) -> None:
-        """A996, A1017: retention is measured on the target's advanced clock, and a dispute hold refuses the connector. A1016: what no probe measures is still missing, so the record is tier C."""
+    def test_the_record_carries_only_what_was_measured_on_the_reference_ledger(self) -> None:
+        """A996, A1017, A1031, A1042: every probe holds, the other writers' among them, except the two this target cannot support. Its status read never calls a held dispatch absent, so the in-flight
+        horizon is unmeasured, finality with it, and the record is tier C. Each unmeasured probe carries its reason."""
         result = run(self.ledger, "crash_midway")
         observations, body = result["observations"], result["record"]
         assert isinstance(observations, dict) and isinstance(body, dict)
-        self.assertEqual({"finality": "unmeasured", "other_writers": "unmeasured", "in_flight_horizon": "unmeasured"}, {k: v for k, v in observations.items() if v != "held"})
-        self.assertEqual(("C", ["FINALITY_UNKNOWN", "UNFENCED_OTHER_WRITERS", "NO_AUTHORITATIVE_ABSENCE"], 3601), (body["tier"], body["missing_guarantees"], body["absence_conditions"]["dedup_window_seconds"]))
+        reasons = live.explain(observations)
+        print("\nlive mock_ledger (SYNTHETIC): " + json.dumps({"observations": observations, "reasons": reasons, "tier": body["tier"], "missing_guarantees": body["missing_guarantees"]}), file=sys.stderr)
+        self.assertEqual({"in_flight_horizon": "unmeasured", "finality": "unmeasured"}, {k: v for k, v in observations.items() if v != "held"})
+        self.assertEqual("held", observations["fenced_writers"])
+        self.assertEqual({"in_flight_horizon", "finality"}, set(reasons))
+        self.assertIn("NOT_YET_KNOWN", reasons["in_flight_horizon"])
+        self.assertIn("in-flight horizon", reasons["finality"])
+        self.assertEqual(("C", ["NO_AUTHORITATIVE_ABSENCE", "FINALITY_UNKNOWN"], 3601), (body["tier"], body["missing_guarantees"], body["absence_conditions"]["dedup_window_seconds"]))
+        self.assertEqual(31536000, body["absence_conditions"]["in_flight_horizon_seconds"])  # the longest the record allows, never the declared one
         signed = {**body, "sig": {"key_id": "test-key", "algorithm": "HMAC-SHA256", "value": "0" * 64}}
         self.assertEqual([], [e for e in Contracts().errors("connector-qualification-record.v1", signed) if not e.startswith("sig")])
 
@@ -51,22 +62,33 @@ class LiveLedger(unittest.TestCase):
         self.assertEqual(("NOT_YET_KNOWN", "FOUND"), (during, target.find_effect("k-held-dispatch")["result"]))
 
     def test_a_dispatch_past_the_horizon_on_the_targets_clock_never_lands(self) -> None:
-        """A1031: what a horizon probe needs from the target. The kit has no such probe yet."""
+        """A1031: the dispatch does expire, but the status read says so only after the release. While it is held, past the horizon, the answer is still NOT_YET_KNOWN: that is why the kit cannot measure it."""
         target = self.ledger.target("crash_midway")
         subject = target.new_subject()
         horizon = target.describe()["in_flight_horizon_seconds"]
         target.hold_in_flight(subject, COMMAND, "k-expired-dispatch")
         try:
             target.advance_clock(horizon + 1)
+            held = target.find_effect("k-expired-dispatch")["result"]
         finally:
             target.release_in_flight()
-        self.assertEqual(("ABSENT_AUTHORITATIVE", 0), (target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
+        self.assertEqual(("NOT_YET_KNOWN", "ABSENT_AUTHORITATIVE", 0), (held, target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
 
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]
         assert isinstance(body, dict)
         self.assertIn("NO_ATOMIC_APPLY", body["missing_guarantees"])
         self.assertEqual("C", body["tier"])
+
+class LiveAdapterLimits(unittest.TestCase):
+    """Needs no running target."""
+
+    def test_a_writer_the_bench_cannot_play_is_unsupported(self) -> None:
+        """A1031 (c): the mock has one outside writer, the bench's own. Playing it under another writer's name would count a writer that never ran."""
+        target = LiveTarget("http://127.0.0.1:9", "http://127.0.0.1:9", "crash_midway", "run0")
+        self.assertNotEqual("staff", BENCH_WRITER)
+        with self.assertRaises(Unsupported):
+            target.write_as("staff", "ledger:SYNTHETIC-subject")
 
 
 if __name__ == "__main__":
