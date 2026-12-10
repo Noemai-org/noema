@@ -4,6 +4,7 @@ package outcomee2e_test
 
 import (
 	"context"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"net/url"
 	"os"
 	"os/exec"
@@ -77,7 +78,7 @@ var killPoints = []killPoint{
 // createPlan is the plan step of the first create grant, exactly as trustStandIn.issueCreate records it for n = 1. The child needs it
 // because the plan lives in the Trust stand-in's memory, not in the database.
 func createPlan() controller.PlanStep {
-	return controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: bridge.CapCreateEscalationCase, Registered: true, AdapterExists: true,
+	return controller.PlanStep{PlanHash: hash(3), Step: 1, CapabilityID: tushe.CapCreateEscalationCase, Registered: true, AdapterExists: true,
 		Params:    map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)},
 		KeyFields: controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
 		TimeoutMS: dispatchMS}
@@ -146,7 +147,7 @@ func TestCrashChild(t *testing.T) {
 	}
 	trust := &trustStandIn{pool: trustPool, keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{grant: createPlan()}}
 	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust,
-		Reval: bridge.CaseRevalidator{Case: cases}, Ledger: led, Out: bridge.CaseDispatcher{Case: cases}, IDs: gen}
+		Reval: bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: cases}}, Ledger: led, Out: bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: cases}}, IDs: gen}
 	ctl.Boundary = func(p controller.Point) error {
 		if p == point {
 			_ = syscall.Kill(syscall.Getpid(), syscall.SIGKILL) // no deferred cleanup runs; the server rolls the open transaction back

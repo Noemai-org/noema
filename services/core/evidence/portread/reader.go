@@ -12,6 +12,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 const prefix = "portread: "
@@ -111,7 +112,7 @@ func (r *Reader) configured() error {
 // an item whose status says so (UNAVAILABLE, UNKNOWN or UNAUTHORIZED), and the other ports are still read. An error is returned only for a request or
 // configuration the reader refuses before reading, and for a failure to record (the Record comes first: nothing further is read after it, EC-E16); the
 // items recorded before that failure are returned with the error.
-func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+func (r *Reader) ReadTransaction(ctx context.Context, scope ports.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New(prefix + "the context needs a deadline")
 	}
@@ -176,7 +177,7 @@ func (r *Reader) failed(o layer.Observation, err error) layer.Observation {
 
 // unusable fills in an observation for an answer that carries no usable payload: the source said it could not answer (a server-side failure), or the
 // reader cannot use what arrived (MALFORMED). The adapter's hash is kept when its provenance is well formed; otherwise the read says no bytes were received.
-func (r *Reader) unusable(o layer.Observation, p adapters.Provenance, class layer.ReadClass) layer.Observation {
+func (r *Reader) unusable(o layer.Observation, p ports.Provenance, class layer.ReadClass) layer.Observation {
 	o.Read = layer.Read{Class: class, ReadAt: r.Clock.Now()}
 	if p.Validate() == nil {
 		o.RawHash, o.DataSource, o.Synthetic = p.RawHash, p.DataSource, p.Synthetic
@@ -188,7 +189,7 @@ func (r *Reader) unusable(o layer.Observation, p adapters.Provenance, class laye
 
 // answered fills in an observation for an answer that arrived with a payload: the provenance is the adapter's, and a provenance that cannot back an item
 // makes the read MALFORMED with no payload.
-func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective time.Time, determinate bool, payload map[string]any) layer.Observation {
+func (r *Reader) answered(o layer.Observation, p ports.Provenance, effective time.Time, determinate bool, payload map[string]any) layer.Observation {
 	now := r.Clock.Now()
 	if err := p.Validate(); err != nil {
 		o.Read = layer.Read{Class: layer.ReadMalformed, ReadAt: now}
@@ -202,7 +203,7 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 	return o
 }
 
-func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+func (r *Reader) ledger(ctx context.Context, scope ports.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Ledger.LedgerEntries(cctx, scope, ref)
@@ -245,7 +246,7 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 	return r.answered(o, got.Provenance, latest, determinate, payload)
 }
 
-func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+func (r *Reader) switchRead(ctx context.Context, scope ports.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
@@ -266,7 +267,7 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 		"received_at": rec.ReceivedAt, "raw_payload_hash": rec.RawPayloadHash})
 }
 
-func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+func (r *Reader) destination(ctx context.Context, scope ports.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
@@ -286,11 +287,11 @@ func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref stri
 		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt})
 }
 
-func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.Observation {
+func (r *Reader) unavailable(o layer.Observation, p ports.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadServerError)
 }
 
 // malformed is an answer the port returned but this reader cannot use (a field that does not parse, a reference for another transaction): UNKNOWN.
-func (r *Reader) malformed(o layer.Observation, p adapters.Provenance) layer.Observation {
+func (r *Reader) malformed(o layer.Observation, p ports.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadMalformed)
 }

@@ -3,6 +3,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"testing"
 	"time"
 
@@ -43,20 +44,20 @@ func (r *recorder) FindCases(_ context.Context, q adapters.CaseQuery) (adapters.
 
 func createReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_1", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_abc", Attempt: 1,
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: "TX1", TimeoutMS: 1500,
+		CapabilityID: tushe.CapCreateEscalationCase, TargetRef: "TX1", TimeoutMS: 1500,
 		Params: map[string]any{"transaction_ref": "TX1", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "created_by_intent": "int_01", "epoch": int64(1)}}
 }
 
 func routeReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_2", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_def", Attempt: 1,
-		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"owner_queue": "disputes_l2"},
+		CapabilityID: tushe.CapRouteToInternalOwner, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"owner_queue": "disputes_l2"},
 		ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:case_01", Source: "mock-case", VersionToken: "v7"}}}
 }
 
 // REQ-EXE-002, REQ-ENV-001: create sends the controller's key, the grant's principal and the plan's parameters, once.
 func TestCreateSendsTheKeyThePrincipalAndTheParametersOnce(t *testing.T) {
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "CMP-1", RawCode: "201"}}
-	got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), createReq())
+	got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}.Dispatch(context.Background(), createReq())
 	if got.Class != controller.TransportAck2xx || got.ExternalAck != "CMP-1" || got.RawCode != "201" || got.KeyCollision {
 		t.Fatalf("result %+v", got)
 	}
@@ -73,7 +74,7 @@ func TestCreateSendsTheKeyThePrincipalAndTheParametersOnce(t *testing.T) {
 // REQ-EXE-004: a route is a conditional write; it sends the expected version token from the grant.
 func TestRouteSendsTheExpectedVersionToken(t *testing.T) {
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassVersionConflict, RawCode: "409:VERSION_MISMATCH", CurrentVersionToken: "v8"}}
-	got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), routeReq())
+	got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}.Dispatch(context.Background(), routeReq())
 	if got.Class != controller.TransportVersionConflict || got.RawCode != "409:VERSION_MISMATCH" {
 		t.Fatalf("result %+v", got)
 	}
@@ -85,7 +86,7 @@ func TestRouteSendsTheExpectedVersionToken(t *testing.T) {
 // EC-E06: the key collision flag crosses the bridge, so the controller can raise the security event.
 func TestKeyCollisionCrossesTheBridge(t *testing.T) {
 	r := &recorder{write: adapters.WriteResult{Class: adapters.ClassRejected4xx, RawCode: "409:IDEMPOTENCY_CONFLICT", KeyCollision: true}}
-	if got := (bridge.CaseDispatcher{Case: r}).Dispatch(context.Background(), createReq()); !got.KeyCollision || got.Class != controller.TransportRejected4xx {
+	if got := (bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}).Dispatch(context.Background(), createReq()); !got.KeyCollision || got.Class != controller.TransportRejected4xx {
 		t.Fatalf("result %+v", got)
 	}
 }
@@ -101,7 +102,7 @@ func TestEveryAdapterClassIsAControllerClass(t *testing.T) {
 	for _, c := range []adapters.TransportClass{adapters.ClassAck2xx, adapters.ClassVersionConflict, adapters.ClassDuplicate409, adapters.ClassDuplicateCreate, adapters.ClassRejected4xx,
 		adapters.ClassTimeout, adapters.ClassConnectionReset, adapters.ClassServer5xx, adapters.ClassNoResponse, adapters.ClassDefect} {
 		r := &recorder{write: adapters.WriteResult{Class: c}}
-		got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), createReq())
+		got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}.Dispatch(context.Background(), createReq())
 		if !known[got.Class] || string(got.Class) != string(c) {
 			t.Errorf("adapter class %q became %q", c, got.Class)
 		}
@@ -122,7 +123,7 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 		r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
 		req := createReq()
 		mutate(&req)
-		got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), req)
+		got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}.Dispatch(context.Background(), req)
 		if got.Class != controller.TransportDefect || len(r.creates)+len(r.routes) != 0 {
 			t.Errorf("%s: result %+v, calls %d", name, got, len(r.creates)+len(r.routes))
 		}
@@ -139,7 +140,7 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 		r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
 		req := routeReq()
 		mutate(&req)
-		got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), req)
+		got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: r}}.Dispatch(context.Background(), req)
 		if got.Class != controller.TransportDefect || len(r.creates)+len(r.routes) != 0 {
 			t.Errorf("%s: result %+v, calls %d", name, got, len(r.creates)+len(r.routes))
 		}
@@ -153,7 +154,7 @@ func grant() controller.Grant {
 
 // REQ-EXE-003, US-19: the route's revalidation reads the case fresh and compares status and version token.
 func TestRouteRevalidation(t *testing.T) {
-	step := controller.PlanStep{CapabilityID: bridge.CapRouteToInternalOwner}
+	step := controller.PlanStep{CapabilityID: tushe.CapRouteToInternalOwner}
 	cases := []struct {
 		name    string
 		rec     adapters.CaseRecord
@@ -164,13 +165,13 @@ func TestRouteRevalidation(t *testing.T) {
 	}{
 		{"unchanged", adapters.CaseRecord{Status: "OPEN", VersionToken: "v7"}, nil, true, nil, false},
 		{"already routed, same version", adapters.CaseRecord{Status: "ROUTED", VersionToken: "v7"}, nil, true, nil, false},
-		{"version moved", adapters.CaseRecord{Status: "OPEN", VersionToken: "v8"}, nil, false, []string{bridge.FactCaseVersion}, false},
-		{"status no longer open or routed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v7"}, nil, false, []string{bridge.FactCaseStatus}, false},
-		{"both changed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v9"}, nil, false, []string{bridge.FactCaseStatus, bridge.FactCaseVersion}, false},
+		{"version moved", adapters.CaseRecord{Status: "OPEN", VersionToken: "v8"}, nil, false, []string{tushe.FactCaseVersion}, false},
+		{"status no longer open or routed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v7"}, nil, false, []string{tushe.FactCaseStatus}, false},
+		{"both changed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v9"}, nil, false, []string{tushe.FactCaseStatus, tushe.FactCaseVersion}, false},
 		{"read unavailable", adapters.CaseRecord{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503"}, false, nil, true},
 	}
 	for _, c := range cases {
-		got, err := bridge.CaseRevalidator{Case: &recorder{get: c.rec, getErr: c.err}}.Revalidate(context.Background(), grant(), step)
+		got, err := bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: &recorder{get: c.rec, getErr: c.err}}}.Revalidate(context.Background(), grant(), step)
 		if (err != nil) != c.wantErr || got.Passed != c.passed || len(got.ChangedFacts) != len(c.facts) {
 			t.Errorf("%s: %+v, %v", c.name, got, err)
 			continue
@@ -183,7 +184,7 @@ func TestRouteRevalidation(t *testing.T) {
 	}
 	g := grant()
 	g.TargetVersions = nil
-	if _, err := (bridge.CaseRevalidator{Case: &recorder{}}).Revalidate(context.Background(), g, step); err == nil {
+	if _, err := (bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: &recorder{}}}).Revalidate(context.Background(), g, step); err == nil {
 		t.Error("a conditional write without an expected version revalidated")
 	}
 }
@@ -191,7 +192,7 @@ func TestRouteRevalidation(t *testing.T) {
 // The create's revalidation: the dedupe read is scoped to the principal and transaction, and it never concludes
 // absence from an incomplete page.
 func TestCreateRevalidation(t *testing.T) {
-	step := controller.PlanStep{CapabilityID: bridge.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}}
+	step := controller.PlanStep{CapabilityID: tushe.CapCreateEscalationCase, Params: map[string]any{"transaction_ref": "TX1", "epoch": int64(1)}}
 	open := adapters.CaseRecord{Status: "OPEN", Epoch: 1}
 	for name, c := range map[string]struct {
 		page   adapters.CasePage
@@ -207,7 +208,7 @@ func TestCreateRevalidation(t *testing.T) {
 		"the read failed":               {err: errors.New("unavailable"), isErr: true},
 	} {
 		r := &recorder{page: c.page, findErr: c.err}
-		got, err := bridge.CaseRevalidator{Case: r}.Revalidate(context.Background(), grant(), step)
+		got, err := bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: r}}.Revalidate(context.Background(), grant(), step)
 		if (err != nil) != c.isErr || got.Passed != c.passed {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
@@ -215,7 +216,7 @@ func TestCreateRevalidation(t *testing.T) {
 			t.Errorf("%s: find query %+v", name, r.finds)
 		}
 	}
-	if _, err := (bridge.CaseRevalidator{Case: &recorder{}}).Revalidate(context.Background(), grant(), controller.PlanStep{CapabilityID: "fin.cap.adjust_balance"}); err == nil {
+	if _, err := (bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: &recorder{}}}).Revalidate(context.Background(), grant(), controller.PlanStep{CapabilityID: "fin.cap.adjust_balance"}); err == nil {
 		t.Error("a capability with no mapping revalidated")
 	}
 }
@@ -238,7 +239,7 @@ func TestReadCaseByKey(t *testing.T) {
 		"the read failed":  {err: &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503"}},
 	} {
 		r := &recorder{page: c.page, findErr: c.err}
-		got, err := bridge.CaseReadBack{Case: r}.ReadCaseByKey(context.Background(), "ten_aa", "idk_v1_k")
+		got, err := bridge.KeyReadBack{Reader: tushe.CaseConnector{Case: r}}.ReadCaseByKey(context.Background(), "ten_aa", "idk_v1_k")
 		if (err == nil) != c.ok {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}

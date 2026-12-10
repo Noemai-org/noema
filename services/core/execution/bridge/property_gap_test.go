@@ -11,6 +11,7 @@ package bridge_test
 import (
 	"bytes"
 	"context"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"os"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func loadRegistry(t testing.TB) *registry.Registry {
 	return r
 }
 
-var mapped = map[string]bool{bridge.CapCreateEscalationCase: true, bridge.CapRouteToInternalOwner: true, bridge.CapRecordInvestigationEvidence: true, bridge.CapLogComplaintReference: true}
+var mapped = map[string]bool{tushe.CapCreateEscalationCase: true, tushe.CapRouteToInternalOwner: true, tushe.CapRecordInvestigationEvidence: true, tushe.CapLogComplaintReference: true}
 
 // checkNoPath: whatever shape of request names id, nothing is dispatched to an adapter and nothing is revalidated.
 func checkNoPath(t failer, id string) {
@@ -49,10 +50,11 @@ func checkNoPath(t failer, id string) {
 	for _, withRecords := range []bool{false, true} {
 		for _, shape := range shapes {
 			cr, rr := &recorder{write: ack}, &recordsRecorder{write: ack}
-			d := bridge.CaseDispatcher{Case: cr}
+			conn := tushe.CaseConnector{Case: cr}
 			if withRecords {
-				d.Records = rr
+				conn.Records = rr
 			}
+			d := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: conn}
 			req := shape()
 			req.CapabilityID = id
 			got := d.Dispatch(context.Background(), req)
@@ -63,7 +65,7 @@ func checkNoPath(t failer, id string) {
 			}
 			v := &recorder{get: openCase()}
 			step := controller.PlanStep{CapabilityID: id, Params: req.Params}
-			if rev, err := (bridge.CaseRevalidator{Case: v}).Revalidate(context.Background(), recordGrant(), step); err == nil || rev.Passed || len(v.finds) != 0 {
+			if rev, err := (bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: v}}).Revalidate(context.Background(), recordGrant(), step); err == nil || rev.Passed || len(v.finds) != 0 {
 				t.Fatalf("%q: revalidation gave %+v, %v; want an error (the grant is void) and no read", id, rev, err)
 			}
 		}
@@ -123,7 +125,7 @@ func TestINV08TheAdapterSeesTheRequestsKeyForEveryAttempt(t *testing.T) {
 		key := "idk_v1_" + rapid.StringMatching(`[a-f0-9]{8,64}`).Draw(rt, "key")
 		attempt := rapid.Int64Range(1, 9).Draw(rt, "attempt")
 		cr, rr := &recorder{write: ack}, &recordsRecorder{write: ack}
-		d := bridge.CaseDispatcher{Case: cr, Records: rr}
+		d := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: cr, Records: rr}}
 		for _, shape := range []func() controller.DispatchRequest{createReq, evidenceReq} {
 			req := shape()
 			req.IdempotencyKey, req.Attempt = key, attempt

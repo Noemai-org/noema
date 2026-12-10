@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // ErrRefused marks a subject the adapter will not turn into a transaction reference, and a half setup. The text is fixed and names no value.
@@ -16,7 +16,7 @@ var ErrRefused = errors.New("epochport: this subject or setup is refused")
 
 // Cases is what the adapter needs of evidence/portread.Reader.
 type Cases interface {
-	NextEpoch(ctx context.Context, scope adapters.Scope, transactionRef string) (int, error)
+	NextEpoch(ctx context.Context, scope ports.Scope, transactionRef string) (int, error)
 }
 
 // Setup is the case-list read, the resource kind of a subject and the bound of one read. Every field is required.
@@ -47,5 +47,5 @@ func (e *Epochs) EpochOf(ctx context.Context, tenantID, principalID, subjectRef 
 	}
 	ctx, cancel := context.WithTimeout(ctx, e.s.Timeout)
 	defer cancel()
-	return e.s.Cases.NextEpoch(ctx, adapters.Scope{TenantID: tenantID, PrincipalID: principalID}, id)
+	return e.s.Cases.NextEpoch(ctx, ports.Scope{TenantID: tenantID, PrincipalID: principalID}, id)
 }

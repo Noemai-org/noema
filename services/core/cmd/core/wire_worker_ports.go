@@ -10,6 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/grants/keyfiles"
 	"github.com/Noemai-org/noema/services/core/workflows"
@@ -61,14 +62,22 @@ type RouteDecider interface {
 	DecideRoute(ctx context.Context, d RouteDecision) (RouteDecisionResult, error)
 }
 
-type routeGrantIssuer struct{ trust RouteDecider }
+type routeGrantIssuer struct {
+	trust RouteDecider
+	// capability is the id the pack bound to the ROUTE_WORK_ITEM archetype (A1071, D5). The composition resolves it; this file never names a pack capability id (INV-14).
+	capability string
+}
 
-// newRouteGrantIssuer returns the workflow's RouteGrantIssuer over Trust. It refuses to be built without Trust.
-func newRouteGrantIssuer(d RouteDecider) (workflows.RouteGrantIssuer, error) {
+// newRouteGrantIssuer returns the workflow's RouteGrantIssuer over Trust, deciding the capability the pack bound to ROUTE_WORK_ITEM. It refuses to be built without Trust or without that
+// capability: a route nobody bound is no route (INV-05).
+func newRouteGrantIssuer(d RouteDecider, routeCapability string) (workflows.RouteGrantIssuer, error) {
 	if d == nil {
 		return nil, errors.New("cmd/core: the route grant issuer needs Trust (a RouteDecider)")
 	}
-	return routeGrantIssuer{trust: d}, nil
+	if routeCapability == "" {
+		return nil, errors.New("cmd/core: the route grant issuer needs the capability bound to ROUTE_WORK_ITEM")
+	}
+	return routeGrantIssuer{trust: d, capability: routeCapability}, nil
 }
 
 // IssueRouteGrant asks Trust to decide the route capability for the case and returns the one grant that decision carries. Anything but an ALLOW with a decision and exactly one grant is
@@ -80,7 +89,7 @@ func (i routeGrantIssuer) IssueRouteGrant(ctx context.Context, req workflows.Rou
 		}
 	}
 	res, err := i.trust.DecideRoute(ctx, RouteDecision{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID,
-		OwnerQueue: req.PlannedQueue, CapabilityID: bridge.CapRouteToInternalOwner, DispositionDecisionID: req.DispositionDecisionID})
+		OwnerQueue: req.PlannedQueue, CapabilityID: i.capability, DispositionDecisionID: req.DispositionDecisionID})
 	if err != nil {
 		return "", fmt.Errorf("worker: Trust route decision: %w", err)
 	}
@@ -120,7 +129,7 @@ func loadWorkerGrantKeys(env Env) (*grants.Keys, error) {
 }
 
 // escalateDeps are what the composition supplies: the Execution Controller's own parts (clock, receipt signer, grant source, binder, revalidator, ledger, dispatcher, IDs), the case
-// read-back (bridge.CaseReadBack over the case adapter: cmd may not import adapters, so it is built where that is allowed) and Trust.
+// read-back (bridge.KeyReadBack over the connector's reader: cmd does not name a connector, so it is built where that is allowed) and Trust.
 type escalateDeps struct {
 	Clock    controller.Clock
 	Receipts controller.ReceiptSigner
@@ -132,6 +141,8 @@ type escalateDeps struct {
 	IDs      controller.IDs
 	Reader   workflows.CaseReader
 	Decider  RouteDecider
+	// Bindings is the pack's binding of capability ids to archetypes (A1071, D5); the route capability is the one bound to ROUTE_WORK_ITEM.
+	Bindings ports.Bindings
 }
 
 // buildEscalatePorts builds the three activity ports: the bridge's executor over a Controller whose grant keys come from the key files, the supplied case read-back, and the route
@@ -157,7 +168,8 @@ func buildEscalatePorts(env Env, d escalateDeps) (workerPorts, error) {
 	if err != nil {
 		return workerPorts{}, err
 	}
-	issuer, err := newRouteGrantIssuer(d.Decider)
+	routeCap, _ := d.Bindings.CapabilityOf(ports.RouteWorkItem)
+	issuer, err := newRouteGrantIssuer(d.Decider, routeCap)
 	if err != nil {
 		return workerPorts{}, err
 	}

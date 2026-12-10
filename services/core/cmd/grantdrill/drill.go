@@ -6,6 +6,8 @@ package main
 // presented. The ring in force is whatever the caller gives (the command gives rings loaded from key files, as the core loads them). Everything here is SYNTHETIC; nothing is printed but counts.
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -58,15 +60,45 @@ type issued struct {
 	expires time.Duration
 }
 
+// neutralFixture is the identifiers the drill signs: a pack version, a policy and rule, a source, a capability and a target. They are opaque to the drill, which only proves that the grant key
+// ring signs and verifies them (PCK-07 A1050: the tool holds no pack identifier of any pack, so the identifiers are data in a file of their own).
+//
+//go:embed neutral_fixture.json
+var neutralFixtureJSON []byte
+
+type fixtureIDs struct {
+	PackVersion  string `json:"pack_version"`
+	PolicyID     string `json:"policy_id"`
+	PolicyRuleID string `json:"policy_rule_id"`
+	Source       string `json:"source"`
+	CapabilityID string `json:"capability_id"`
+	TargetRef    string `json:"target_ref"`
+}
+
+func loadFixture() (fixtureIDs, error) {
+	var f fixtureIDs
+	if err := json.Unmarshal(neutralFixtureJSON, &f); err != nil {
+		return f, fmt.Errorf("grantdrill: the identifier fixture is unreadable: %w", err)
+	}
+	if f.PackVersion == "" || f.PolicyID == "" || f.PolicyRuleID == "" || f.Source == "" || f.CapabilityID == "" || f.TargetRef == "" {
+		return f, fmt.Errorf("grantdrill: the identifier fixture lacks a member")
+	}
+	return f, nil
+}
+
 func allowAt(at time.Duration) (decide.Decision, error) {
 	r, _ := decide.Admit(decide.IntentView{Version: 2}).Resolved()
 	d, err := r.Allow(decide.Authority{Technical: decide.Pass, Policy: decide.Pass, Business: decide.Pass})
 	if err != nil {
 		return d, err
 	}
+	fx, err := loadFixture()
+	if err != nil {
+		return d, err
+	}
 	evaluated := epoch.Add(at).Unix()
-	return d.WithBasis(decide.Basis{PackVersion: "fin.pack@1.0.0", PolicyRules: []decide.PolicyRuleVersion{{RuleID: "fin.pol.default.permit_case_writes", PolicyID: "fin.pol", Version: "3.1"}},
-		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: evaluated - 30, Source: "fin.src.ledger", AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: evaluated})
+	return d.WithBasis(decide.Basis{PackVersion: fx.PackVersion, PolicyRules: []decide.PolicyRuleVersion{{RuleID: fx.PolicyRuleID, PolicyID: fx.PolicyID, Version: "3.1"}},
+		EvidenceSnapshotID: "snap_01", EvidenceFreshness: []decide.Freshness{{EvidenceID: "ev_1", EffectiveAt: evaluated - 30, Source: fx.Source, AgeSeconds: 30, EffectiveLimitSeconds: 300, LimitSetBy: decide.LimitBySource}}, EvaluatedAt: evaluated})
 }
 
 func sum(c string) contracts.CommonV1Hash {
@@ -74,13 +106,17 @@ func sum(c string) contracts.CommonV1Hash {
 }
 
 func step() (grants.Step, error) {
-	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, "fin.cap.create_escalation_case", "fin.transaction:TX88213")
+	fx, err := loadFixture()
+	if err != nil {
+		return grants.Step{}, err
+	}
+	permit, err := reconcile.NewFreezeGate(nil).PermitTarget(false, fx.CapabilityID, fx.TargetRef)
 	if err != nil {
 		return grants.Step{}, err
 	}
 	return grants.Step{Permission: permit, TenantID: "ten_aa", CorrelationID: "corr_ABC123", DecisionID: "dec_01", PrincipalID: "usr_88213", IntentHash: sum("1"),
-		CapabilityID: "fin.cap.create_escalation_case", TargetRef: "fin.transaction:TX88213", ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
-		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: "fin.transaction:TX88213", Source: "fin.src.ledger", VersionToken: "v7"}}}, nil
+		CapabilityID: fx.CapabilityID, TargetRef: fx.TargetRef, ParamsHash: sum("2"), EvidenceSetHash: sum("3"), PlanHash: sum("4"), PlanStep: 1,
+		TargetVersions: []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(fx.TargetRef), Source: contracts.CommonV1PackId(fx.Source), VersionToken: "v7"}}}, nil
 }
 
 func issue(keys *grants.Keys, at time.Duration, seed int64) (contracts.DecisionGrantV1, error) {

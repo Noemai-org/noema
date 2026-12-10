@@ -9,10 +9,10 @@ package outcomee2e_test
 import (
 	"encoding/json"
 	"errors"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"os"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
@@ -79,7 +79,7 @@ func TestTheRealUS06ChainReconstructsFromTheRecordAlone(t *testing.T) {
 		t.Fatalf("the chain that the real emitters wrote does not reconstruct: %v", err)
 	}
 	act := r.items("ACTION")
-	if len(act) != 1 || act[0]["capability_id"] != bridge.CapCreateEscalationCase || act[0]["execution_state"] != "OUTCOME_UNKNOWN" || act[0]["attempt"] != float64(1) {
+	if len(act) != 1 || act[0]["capability_id"] != tushe.CapCreateEscalationCase || act[0]["execution_state"] != "OUTCOME_UNKNOWN" || act[0]["attempt"] != float64(1) {
 		t.Fatalf("ACTION %v, want the create_escalation_case dispatch, attempt 1, OUTCOME_UNKNOWN", act)
 	}
 	ver := r.items("VERIFICATION")

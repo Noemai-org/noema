@@ -6,7 +6,7 @@ import (
 	"net"
 	"strings"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // ClassifyError maps the error of an adapter read to the ReadClass the status function understands (PERD §21.1, REQ-CTX-002). A nil error
@@ -16,7 +16,7 @@ func ClassifyError(err error) ReadClass {
 	if err == nil {
 		return ReadOK
 	}
-	var re *adapters.ReadError
+	var re *ports.ReadError
 	if !errors.As(err, &re) || re == nil {
 		// errors.As is true for a typed nil *ReadError, which carries no failure to read: it is an error nobody foresaw, MALFORMED, never a panic.
 		// A deadline that expires inside a call, or a network timeout the adapter did not wrap, means the source could not be read in time:
@@ -28,7 +28,7 @@ func ClassifyError(err error) ReadClass {
 		return ReadMalformed
 	}
 	switch re.Failure {
-	case adapters.ReadUnavailable:
+	case ports.ReadUnavailable:
 		switch {
 		case strings.HasPrefix(re.RawCode, "TIMEOUT"):
 			return ReadTimeout
@@ -37,23 +37,23 @@ func ClassifyError(err error) ReadClass {
 		default:
 			return ReadServerError
 		}
-	case adapters.ReadNotFound:
+	case ports.ReadNotFound:
 		return ReadNotFound
-	case adapters.ReadUnauthorized:
+	case ports.ReadUnauthorized:
 		return ReadOutOfScope
 	default: // INVALID, MALFORMED and any failure added later
 		return ReadMalformed
 	}
 }
 
-// BodyOf says what the response bytes of a failed read were: the hash the adapter recorded for the bytes it received (adapters.ReadError.RawHash), or noBytes when none
+// BodyOf says what the response bytes of a failed read were: the hash the adapter recorded for the bytes it received (ports.ReadError.RawHash), or noBytes when none
 // arrived (a timeout, a reset, a deadline that expired inside a call, an error the adapter did not produce). A nil error has neither. It is the pair the Builder needs for
 // a failed read: exactly one of a body hash and an explicit no-bytes.
 func BodyOf(err error) (rawHash string, noBytes bool) {
 	if err == nil {
 		return "", false
 	}
-	var re *adapters.ReadError
+	var re *ports.ReadError
 	if errors.As(err, &re) && re != nil && re.RawHash != "" {
 		return re.RawHash, false
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // MaxCandidates is the most candidates one answer holds: the maxItems of candidates-response.v2 (REQ-CTX-006). It is the contract's number, not a setting.
@@ -132,9 +133,9 @@ func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV1) (co
 }
 
 // query checks the request and builds the search. No window, no read (REQ-AMB-002).
-func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQuery, adapters.Scope, error) {
-	bad := func() (adapters.TransactionQuery, adapters.Scope, error) {
-		return adapters.TransactionQuery{}, adapters.Scope{}, refuse(ErrRequest, nil)
+func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQuery, ports.Scope, error) {
+	bad := func() (adapters.TransactionQuery, ports.Scope, error) {
+		return adapters.TransactionQuery{}, ports.Scope{}, refuse(ErrRequest, nil)
 	}
 	if !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) || !correlRe.MatchString(string(req.CorrelationId)) ||
 		req.ResourceKind != r.cfg.ResourceKind {
@@ -167,7 +168,7 @@ func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQu
 	if err := q.Validate(); err != nil {
 		return bad()
 	}
-	return q, adapters.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
+	return q, ports.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
 }
 
 // shape turns the rows into candidates, newest first, ties on the candidate id, and numbers the counterparties in that order. A name is used for two things inside this function and for nothing

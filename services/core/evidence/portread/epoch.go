@@ -14,6 +14,7 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // statusClosed is the status of a case verified closed in the case system (PERD 28.2). The case system's own word, never a Noema state.
@@ -24,7 +25,7 @@ var ErrEpochUnknown = errors.New(prefix + "the case list gives no usable epoch")
 
 // NextEpoch reads the transaction's case list once, in the session's scope, and returns the logical resolution epoch of a new intent about it. It records nothing. An error that is
 // not ErrEpochUnknown is a request or configuration the reader refuses before reading.
-func (r *Reader) NextEpoch(ctx context.Context, scope adapters.Scope, transactionRef string) (int, error) {
+func (r *Reader) NextEpoch(ctx context.Context, scope ports.Scope, transactionRef string) (int, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return 0, errors.New(prefix + "the context needs a deadline")
 	}

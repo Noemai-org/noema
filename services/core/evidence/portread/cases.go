@@ -21,6 +21,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // CaseSources are the two list sources of a case read: the case list and the complaint list, as the pack's evidence descriptors give them. They may name the same source id; the
@@ -52,7 +53,7 @@ func (r *Reader) casesConfigured() error {
 // the complaint list is recorded as an explicit UNKNOWN item with no payload and no bytes, never left out and never an empty "none" (A473, interim, relayed, recorded in docs#216, not yet
 // merged; INV-19). An empty list marked complete from a source that answered is "no cases": no complaint is read and no complaint item is recorded. An error is returned only for a request or configuration the reader refuses before reading, and for a failure to record (nothing further is read after it, EC-E16); the items
 // recorded before that failure are returned with the error.
-func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+func (r *Reader) ReadCases(ctx context.Context, scope ports.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New(prefix + "the context needs a deadline")
 	}
@@ -87,7 +88,7 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 		if noCases {
 			return items, nil
 		}
-		item, err = r.Rec.Record(ctx, r.malformed(base(r.CaseSources.Complaint), adapters.Provenance{})) // no provenance: no bytes were received for this list
+		item, err = r.Rec.Record(ctx, r.malformed(base(r.CaseSources.Complaint), ports.Provenance{})) // no provenance: no bytes were received for this list
 		if err != nil {
 			return items, fmt.Errorf("%srecord: %w", prefix, err)
 		}
@@ -101,8 +102,8 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 }
 
 // pageSound is what every page must satisfy: its marker agrees with its cursor (complete has none, incomplete has one) and its provenance can back an item.
-func (r *Reader) pageProvenance(rawHash string) adapters.Provenance {
-	return adapters.Provenance{RawHash: rawHash, DataSource: r.DataSource, Synthetic: r.Synthetic}
+func (r *Reader) pageProvenance(rawHash string) ports.Provenance {
+	return ports.Provenance{RawHash: rawHash, DataSource: r.DataSource, Synthetic: r.Synthetic}
 }
 
 func markerAgrees(complete bool, nextCursor string) bool { return complete == (nextCursor == "") }
@@ -120,7 +121,7 @@ func (r *Reader) sized(payload map[string]any) bool {
 
 // caseList reads and records-ready the case list. It returns the ids of the cases only when the list is usable and marked complete and has at least one case; noCases is true only
 // for a usable list marked complete with no case in it (the source answered: there are no cases).
-func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
+func (r *Reader) caseList(ctx context.Context, scope ports.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: ref})
@@ -165,7 +166,7 @@ func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string,
 }
 
 // complaintList reads the complaints of each case (one read per case, in case-id order) and merges them into one list that is complete only if every read was.
-func (r *Reader) complaintList(ctx context.Context, scope adapters.Scope, caseIDs []string, o layer.Observation) layer.Observation {
+func (r *Reader) complaintList(ctx context.Context, scope ports.Scope, caseIDs []string, o layer.Observation) layer.Observation {
 	rows := []any{}
 	complete := true
 	var latest time.Time
@@ -220,7 +221,7 @@ func laterOf(a time.Time, others ...time.Time) time.Time {
 	return a
 }
 
-func (r *Reader) readComplaints(ctx context.Context, scope adapters.Scope, caseID string) (adapters.ComplaintPage, error) {
+func (r *Reader) readComplaints(ctx context.Context, scope ports.Scope, caseID string) (adapters.ComplaintPage, error) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	return r.CaseRecords.FindComplaints(cctx, adapters.RecordQuery{TenantID: scope.TenantID, CaseID: caseID})

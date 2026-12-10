@@ -3,6 +3,8 @@ package adapters
 import (
 	"context"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
 // This file is the interface of the logical service mock-case (PERD 34.1, 34.4; REQ-ENV-001, REQ-EXE-007,
@@ -14,25 +16,22 @@ import (
 // Nothing here can move money, close or resolve a case, change a priority, an SLA or a clock, or reach the
 // truth or control endpoints: there is no method for any of them (BD-08, REQ-ENV-002).
 
-// TransportClass is what an adapter saw on the wire for one write, before Execution classifies it (PERD 27.1,
-// E10). The string values are the ones of execution/controller.TransportClass; a test in that package keeps
-// the two lists identical, because adapters must not import execution.
-type TransportClass string
+// TransportClass is what an adapter saw on the wire for one write, before Execution classifies it (PERD 27.1, E10). It is the generic vocabulary of ports (A1052); the aliases keep the
+// connectors' own code reading as it did.
+type TransportClass = ports.TransportClass
 
 // Every class a write adapter can report.
 const (
-	ClassAck2xx          TransportClass = "ACK_2XX"
-	ClassVersionConflict TransportClass = "VERSION_CONFLICT_409_412"
-	ClassDuplicate409    TransportClass = "DUPLICATE_409_SAME_KEY"
-	// ClassDuplicateCreate: the target refused a create conditional on absence because it already holds a case for the
-	// subject and epoch under another key (mock-case: 412 PRECONDITION_FAILED). Same string as the error code DUPLICATE_CREATE.
-	ClassDuplicateCreate TransportClass = "DUPLICATE_CREATE"
-	ClassRejected4xx     TransportClass = "REJECTED_4XX"
-	ClassTimeout         TransportClass = "TIMEOUT"
-	ClassConnectionReset TransportClass = "CONNECTION_RESET"
-	ClassServer5xx       TransportClass = "SERVER_5XX"
-	ClassNoResponse      TransportClass = "NO_RESPONSE"
-	ClassDefect          TransportClass = "ADAPTER_NON_RETRYABLE_DEFECT"
+	ClassAck2xx          = ports.ClassAck2xx
+	ClassVersionConflict = ports.ClassVersionConflict
+	ClassDuplicate409    = ports.ClassDuplicate409
+	ClassDuplicateCreate = ports.ClassDuplicateCreate
+	ClassRejected4xx     = ports.ClassRejected4xx
+	ClassTimeout         = ports.ClassTimeout
+	ClassConnectionReset = ports.ClassConnectionReset
+	ClassServer5xx       = ports.ClassServer5xx
+	ClassNoResponse      = ports.ClassNoResponse
+	ClassDefect          = ports.ClassDefect
 )
 
 // WriteResult is the adapter's report of one write. It never decides what the write meant: Execution
@@ -132,32 +131,20 @@ type CasePage struct {
 	RawHash string
 }
 
-// ReadFailure is why a read produced no usable answer. UNKNOWN and UNAVAILABLE are real answers
-// (PERD 34.4): the caller maps them to an evidence status and never to "does not exist".
-type ReadFailure string
+// ReadFailure and ReadError are the generic read vocabulary of ports (A1052).
+type (
+	ReadFailure = ports.ReadFailure
+	ReadError   = ports.ReadError
+)
 
 // Every read failure.
 const (
-	ReadUnavailable  ReadFailure = "UNAVAILABLE"  // timeout, reset, 5xx, 429, no response
-	ReadNotFound     ReadFailure = "NOT_FOUND"    // 404: the id is not in this tenant's scope
-	ReadInvalid      ReadFailure = "INVALID"      // 400: the adapter or its caller built a bad query
-	ReadUnauthorized ReadFailure = "UNAUTHORIZED" // 401 or 403: the adapter's credential or scope is wrong
-	ReadMalformed    ReadFailure = "MALFORMED"    // a 2xx body the adapter cannot read: schema drift is UNKNOWN
+	ReadUnavailable  = ports.ReadUnavailable
+	ReadNotFound     = ports.ReadNotFound
+	ReadInvalid      = ports.ReadInvalid
+	ReadUnauthorized = ports.ReadUnauthorized
+	ReadMalformed    = ports.ReadMalformed
 )
-
-// ReadError is returned by the read methods. It carries no response body and no credential.
-type ReadError struct {
-	Failure    ReadFailure
-	RawCode    string
-	RetryAfter time.Duration
-	// RawHash is "sha256:" and the hex SHA-256 of the response bytes the adapter received, set wherever it has them (a non-2xx body, a malformed
-	// 2xx body). It is empty only when no bytes arrived (a timeout, a reset, no response). The Evidence Layer needs it to hash an error read.
-	RawHash string
-}
-
-func (e *ReadError) Error() string {
-	return "case read failed: " + string(e.Failure) + " (" + e.RawCode + ")"
-}
 
 // Case is the logical service mock-case as the core sees it.
 type Case interface {

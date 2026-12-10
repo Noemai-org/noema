@@ -7,11 +7,13 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 )
 
 func TestRouteIssuerPassesTheDispositionOfTheRequestToTrust(t *testing.T) {
 	d := &deciderFake{result: allowOne()}
-	iss, err := newRouteGrantIssuer(d)
+	iss, err := newRouteGrantIssuer(d, tushe.CapRouteToInternalOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +31,7 @@ func TestRouteIssuerPassesTheDispositionOfTheRequestToTrust(t *testing.T) {
 
 func TestRouteIssuerPassesNoDispositionWhenTheRequestHasNone(t *testing.T) {
 	d := &deciderFake{result: allowOne()}
-	iss, err := newRouteGrantIssuer(d)
+	iss, err := newRouteGrantIssuer(d, tushe.CapRouteToInternalOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

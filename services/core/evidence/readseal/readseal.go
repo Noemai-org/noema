@@ -11,11 +11,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -26,7 +26,7 @@ type Intents interface {
 
 // Transactions reads one transaction through the read ports and records the evidence; portread.Reader is the real one.
 type Transactions interface {
-	ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+	ReadTransaction(ctx context.Context, scope ports.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
 // Classified is the state reconciliation of one evidence set, as the snapshot records it.
@@ -129,7 +129,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	items, err := a.Transactions.ReadTransaction(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+	items, err := a.Transactions.ReadTransaction(ctx, ports.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
