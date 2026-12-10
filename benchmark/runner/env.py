@@ -34,8 +34,11 @@ class SessionProvider(Protocol):
 
 
 class WebhookSender(Protocol):
-    """Delivers one webhook event of a case to the environment (A667): `event` is one of `drivers.WEBHOOKS`. It raises when the delivery did not happen; the runner turns that into an ERROR,
-    never a skipped event. The transport behind it (a control endpoint of the environment, or a signed delivery to the relay) is not built here: it is the environment owner's to define."""
+    """Delivers one webhook event of a case to the environment (A667): `event` is one of `kinds`, a subset of `drivers.WEBHOOKS`. It raises when the event did not happen as it must (a genuine
+    delivery not accepted, a forged one not refused); the runner turns that into an ERROR, never a skipped event."""
+
+    @property
+    def kinds(self) -> frozenset[str]: ...
 
     def deliver(self, case_id: str, event: str) -> None: ...
 
@@ -154,4 +157,6 @@ class RunEnv:
     now: Callable[[], float] = time.monotonic
     costs: CostFiles = field(default_factory=lambda: CostFiles(None))  # the model service's bench cost files; none configured means cost is not available
     correlations: dict[str, str] = field(default_factory=dict)  # case id -> the correlation id of its conversation; written to correlations.json for the evidence probes (noema#436)
+    target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
+    refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

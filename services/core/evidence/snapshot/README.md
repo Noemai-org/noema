@@ -1,29 +1,59 @@
-# evidence/snapshot
+# services/core/evidence/snapshot
 
-**What it does.** The sealed context snapshot of REQ-CTX-004: an immutable set of evidence IDs and the hash over their (evidence_id, payload_hash) pairs. Adding evidence creates a new snapshot. Trust never issues a grant over an empty set (INV-17).
+Date: 2026-12-06 · Status: built and tested; sealer and nightly recompute exist, the job schedule and alert do not
 
-**REQs.** REQ-CTX-004, INV-17, INV-11, REQ-SEC-004, REQ-AUD-001. DEC-2026-10-16 C1 (the hash), D9 (the nightly recompute login).
+## What this is for
+
+A sealed context snapshot is an immutable set of evidence IDs plus a hash over their (evidence ID, payload hash) pairs. Trust decides over a snapshot, and a grant is never issued over an empty set (INV-17). This package computes the hashes, seals a snapshot with its Record event in one transaction, and recomputes every stored hash as a read-only check. The confirmation binding also takes its evidence component from here.
+
+## Tasks and requirements
+
+- EVD-03 – Sealed context snapshots and evidence_set_hash – Done (tasks.csv)
+- TRU-07 – Confirmation contract (the content hash and facts digest serve its binding) – In progress, blocked=true
+- REC-08 – Authenticated Record writers (cited in code) – Done
+- PERD REQs: REQ-CTX-004 (primary), REQ-AUD-001, REQ-SEC-004, REQ-TRU-009. SoT: INV-17, INV-11, INV-21, INV-25. Decisions: DEC-2026-10-16 C1 (the hash), D9 (the nightly recompute login).
+
+## What is done
 
 | File | What |
 |---|---|
-| `hash.go` | `SetHash`: sort by the UTF-8 bytes of evidence_id, `LP(id) LP(hash)`, SHA-256, `sha256:` prefix. Checked against `contracts/fixtures/golden_vectors.json` (SYNTHETIC) |
-| `content_hash.go` | `ContentHash` (A365, refined; A435): `sha256:` and the SHA-256 of the domain tag `noema.evidence_content_set.v3` and the sorted, distinct (source, source record ID, facts digest, status) entries, `LP` framed (the status is the item's fact status as the Reconciler gives it; entries that differ only in status are two entries). No evidence ID and no raw payload hash in it, so a re-read of unchanged facts under new IDs gives the same value; this is what a confirmation binds as its evidence component (the contract field is still named `evidence_set_hash`; in Go it is the content digest, `ConfirmationBindingEvidenceHash`). It is not the snapshot's own set hash (`SetHash`), which the Decision Record and the grant keep. Empty set or an unbindable item (no source, record ID or status, or a facts digest outside the Hash form): `ErrContentHashInput` |
-| `facts_digest.go` | `FactsDigest` (A365, refined): `sha256:` and the SHA-256 of `LP("noema.evidence_item_facts.v1") LP(n facts)` and, per fact in bytewise order of entity, `LP(entity) LP(status) LP(n fields)` and per field in bytewise order of name `LP(name) LP(kind) LP(text)`. A value is typed (enum, string, reference, boolean, integer, timestamp, duration) with canonical text (an int64 in base 10 with no leading zero, `true` or `false`): no float, no second spelling. Pure: no payload, no ID, no time. Bad input: `ErrFactsInput` |
-| `seal.go` | `Sealer.Seal(ctx, tx, Input)`: in the caller's transaction, which must come from the tenant's Trust login, it appends `CONTEXT_SNAPSHOT_SEALED` (written by `core-trust`, payload = the context-snapshot.v1 document) and stores the row. `ErrEmptySet` for no evidence. On any error the caller rolls back and neither the event nor the row stands |
-| `recompute.go` | `Recompute(ctx, pool)`: pool must log in as `evidence_verify` (else `ErrWrongLogin`); reads every snapshot and its items in one read-only repeatable-read transaction; `OK`, `MISMATCH` or `MISSING_EVIDENCE` per snapshot. Output: tenant, snapshot, status, stored and recomputed hash; nothing else |
+| `hash.go` | `SetHash`: sort by UTF-8 bytes of evidence ID, length-prefixed pairs, SHA-256, `sha256:` prefix; checked against `contracts/fixtures/golden_vectors.json` |
+| `content_hash.go` | `ContentHash` (A365, A435): hash of the sorted, distinct (source, source record ID, facts digest, status) entries under a domain tag; what a confirmation binds as its evidence component |
+| `facts_digest.go` | `FactsDigest` (A365): typed, canonical facts per entity; no float, no second spelling |
+| `seal.go` | `Sealer.Seal(ctx, tx, Input)`: appends `CONTEXT_SNAPSHOT_SEALED` (written by `core-trust`) and stores the row in the caller's transaction; `ErrEmptySet` for no evidence |
+| `recompute.go` | `Recompute(ctx, pool)`: must log in as `evidence_verify` (else `ErrWrongLogin`); returns `OK`, `MISMATCH` or `MISSING_EVIDENCE` per snapshot |
 
-**Two checks, not one.** The database recomputes the hash on every insert (migration 0020), so a runtime login cannot store a hash it did not compute; `Recompute` catches what the database cannot see at insert time, such as a hash or an item changed afterwards by someone with the right to disable triggers. A MISMATCH is a finding for the operator; this package changes nothing and stops no tenant.
+The database recomputes the hash on every insert (migration 0020: `evidence_set_hash_of`, the insert-only `context_snapshot` table, a `SECURITY DEFINER` guard trigger and the `evidence_verify` grants); `Recompute` catches later tampering the database cannot see at insert. Tests: `db_test.go` (grants), `seal_test.go`, vector tests; mutation checks in `status/EVD-03.md`.
 
-**Not built.** The job's schedule and the operator alert (OPS), the event for a failed recompute, and the Trust call site (TRU) that supplies the reconciliation. `Input.Classification` is the reconciliation's classification string as given; the set of classifications is not defined here.
+## What is not done
 
-**Database objects of migration 0020** (EVD-03 slice 2; the number is the Repo Steward's, on the ledger at noema#183; this table lives here because no pull request edits `migrations/README.md`, A145).
+- The job's schedule and the operator alert (OPS), the event for a failed recompute, and the Trust call site that supplies the classification (`Input.Classification` is taken as given).
+- The ID shape of classifications is the Reconciler's contract (PERD 22.3), not checked here.
 
-| Object | Rule |
-|---|---|
-| `evidence_set_hash_of(ids, hashes)` | the golden-vector construction in SQL (sorted by the UTF-8 bytes of the id, `LP(id) LP(hash)`, SHA-256); errors on an empty or repeated id, a bad hash, arrays of unequal length; `EXECUTE` for `trust_rw` alone |
-| `context_snapshot` | insert-only (triggers); at least one evidence id; the empty-set hash is never stored; written by the tenant's own Trust login (`trust_rw` holds SELECT and INSERT), forced row-level security on `tenant_id = evidence_login_tenant()` (A6, A136) |
-| `context_snapshot_guard()` | `SECURITY DEFINER` insert trigger: the login is a Trust login of `NEW.tenant_id` (`session_user`), the ids are non-NULL, sorted and unique, every id names an evidence item of that tenant, and the stored hash equals the hash the database computes from those items' payload hashes |
-| `evidence_item_definer_read` policy | `FOR SELECT TO CURRENT_USER USING (tenant_id = evidence_login_tenant())`: the guard is `SECURITY DEFINER` and `evidence_item` forces row-level security, which binds the owner; without a policy for the owner a non-superuser migration login (Compose) sees no evidence and refuses every snapshot. `TestEverySecurityDefinerFunctionThatReadsAForcedTableHasAPolicyForItsOwner` pins the class and `test_init.sh` seals one snapshot as the non-superuser migrator |
-| `evidence_verify` (created in `init.sh`, not here) | a LOGIN role in no group; `USAGE` on the schema, `SELECT` on `context_snapshot` and `evidence_item` only, and one `FOR SELECT ... USING (true)` policy on each table; no payload table, no Record, no function |
+## Blockers and constraints
 
-**Tests.** `go test ./evidence/snapshot/` from `services/core/`. `db_test.go` pins the table, the guard and the exact grants of `evidence_verify`; `seal_test.go` the sealer and the recompute. Written first; the mutation checks are in `status/EVD-03.md`.
+- Protected path (CODEOWNERS), Tier 1. A MISMATCH is a finding for the operator; this package changes nothing and stops no tenant.
+- The contract field `evidence_set_hash` is, in the confirmation binding, the content digest here (`ConfirmationBindingEvidenceHash`), not `SetHash`.
+
+## What it needs
+
+OPS for a schedule and alert; the `evidence_verify` login created in `deploy/compose/postgres/init.sh`.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `evidence/readseal`, `reconciler` | use the seal and `FactsDigest` | [../readseal](../readseal/README.md) |
+| `trust/recorder`, `orchestrator/portadapters/trust` | call sites | [../../trust/recorder](../../trust/recorder/) |
+| `record/chain` | event append | [../../record/chain](../../record/chain/README.md) |
+| Migrations | 0020 | [../../migrations](../../migrations/README.md) |
+| Golden vectors | shared fixture | [../../../../contracts/fixtures/golden_vectors.json](../../../../contracts/fixtures/golden_vectors.json) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./evidence/snapshot/`. Needs PostgreSQL for `db_test.go` and `seal_test.go`.
+
+## Sources and gaps
+
+Read: old README, file headers, `status/EVD-03.md` (name only), tasks.csv. Not recorded: schedule of the nightly recompute.
