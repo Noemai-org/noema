@@ -74,3 +74,8 @@
 - Observed on the running `mock_ledger` (SYNTHETIC, Windows, PostgreSQL 17): held: atomic, dedup, dedup_retention, cross_account_key, payload_binding, read_your_writes, per_original, fenced_writers, independent_verification, authoritative_absence. Unmeasured: in_flight_horizon, finality. Tier C: NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN.
 - Why unmeasured: `FindEffect` answers NOT_YET_KNOWN while an apply with the key is in the process, whatever the clock says; the dispatch expires only once released.
 - Next (V, target side, if tier A is wanted): a held dispatch past the horizon is dropped and reads ABSENT_AUTHORITATIVE while still held.
+
+# Session 2026-12-10 · BEN-38 · A1112 (BO)
+
+- A1112: "The kit qualifies at tier C: accepted as measured." `python -m benchmark.connector_kit.live --out FILE` writes the measured result; noema#1461 reads it. No tier input exists.
+- Tests: `LiveAdapterLimits.test_the_writer_of_the_result_takes_no_tier`, `LiveLedger.test_the_measured_result_is_written_for_the_report_as_it_was_measured`.

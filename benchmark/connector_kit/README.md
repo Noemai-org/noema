@@ -6,6 +6,8 @@ Cross-account key probe (A885, from IL's `cross_account_reuse`): a key used on o
 
 `live.LiveTarget` is the kit's `Target` over the running Vellum `mock_ledger` (runtime surface for the connector, bench surface for the harness). `test_live.py` is the self-test: it builds the mock and starts a throwaway PostgreSQL. It advances the mock's SYNTHETIC clock and uses its dispute hold and outside writer (A1017, A1031). Every probe holds except the in-flight horizon and finality, which are unmeasured: the mock answers `NOT_YET_KNOWN` for a held dispatch until it is released. The record is tier C (`NO_AUTHORITATIVE_ABSENCE`, `FINALITY_UNKNOWN`), and `live.explain` gives the reason for each. Without `go` and the PostgreSQL server binaries (`psql` among them; `NOEMA_PG_BIN` names their directory outside the Debian layout) it is skipped on a developer machine and fails in CI.
 
+`python -m benchmark.connector_kit.live --out kit.json` writes that result as measured; the scorecard reads it with `--qualification kit.json` (A1112). There is no way to pass a tier.
+
 No signing and no signature check. Run: `python -m unittest benchmark.connector_kit.test_kit benchmark.connector_kit.test_live`. SYNTHETIC.
 
 ## Measured, not declared (A996)

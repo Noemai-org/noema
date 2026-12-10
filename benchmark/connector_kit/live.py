@@ -1,5 +1,8 @@
 """BEN-38: the kit's `Target` over the running Vellum `mock_ledger` (A926, A937, A994), and the process that runs it for the self-test. The adapter uses the target's runtime surface for the connector's
-operations and its bench surface for the harness's controls and own view; it reads no target database. SYNTHETIC: the credentials below are invented and open only this throwaway process."""
+operations and its bench surface for the harness's controls and own view; it reads no target database. SYNTHETIC: the credentials below are invented and open only this throwaway process.
+
+`python -m benchmark.connector_kit.live --out FILE` qualifies a throwaway `mock_ledger` and writes the kit's result (record, observations, notes, reasons) as measured, for the scorecard's `--qualification` (A1112). It takes no tier."""
+import argparse
 import glob
 import hashlib
 import json
@@ -12,11 +15,12 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported
+from benchmark.connector_kit.kit import BENCH_WRITER, Unsupported, qualify
 
 Json = dict[str, Any]
 
@@ -24,6 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 READ, WRITE, BENCH = "SYNTHETIC-read-credential", "SYNTHETIC-write-credential", "SYNTHETIC-bench-credential"
 TENANT = "ten_synthetic01"
 HOLD_MS = 8000  # the mock's longest hold
+CONNECTOR, COMMAND = "vellum_ledger", "fin.cap.reverse_failed_debit"  # what the self-test qualifies
+RETRY_HORIZON_SECONDS, VALID_DAYS = 3600, 30  # the self-test's SYNTHETIC run settings
 IN_FLIGHT_SETTLE = 0.5  # seconds for a dispatched request to reach the mock before the probe reads; a read that comes too early fails the probe, never passes it
 UNEXPLAINED = ("_version", "hold", "outside_edit")  # members a hold or another writer changes, not a correction
 # Why a probe does not hold on `mock_ledger`, for the limits that are known. `test_live.py` observes the first one on the running target.
@@ -235,3 +241,25 @@ class LedgerProcess:
         if self._pg_data is not None and pg_bin is not None:
             subprocess.run([f"{pg_bin}/pg_ctl", "-D", str(self._pg_data), "-m", "immediate", "stop"], check=False, stdout=subprocess.DEVNULL)
         self._tmp.cleanup()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m benchmark.connector_kit.live")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args(argv)
+    missing = missing_tools()
+    if missing:
+        parser.error(f"not run: no {', '.join(missing)} here")
+    ledger = LedgerProcess()
+    try:
+        ledger.start()
+        result = qualify(ledger.target("crash_midway"), connector_id=CONNECTOR, command=COMMAND, retry_horizon_seconds=RETRY_HORIZON_SECONDS, valid_days=VALID_DAYS,
+                         now=datetime.now(timezone.utc), synthetic_target=True)
+    finally:
+        ledger.stop()
+    Path(args.out).write_text(json.dumps({**result, "reasons": explain(result["observations"])}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
