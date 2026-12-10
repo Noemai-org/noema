@@ -25,6 +25,7 @@ from noema_model.evidence.attributes import (
     AttributeValue,
     CandidateAttributes,
     Equals,
+    Filter,
     PackCandidate,
     Range,
     Text,
@@ -44,7 +45,7 @@ from noema_model.understanding.pipeline.types import (
     CandidateScopeError,
     CandidateSourceError,
 )
-from noema_model.understanding.resolution import Candidate
+from noema_model.understanding.resolution import Candidate, RankingConfig
 
 PATH = "/internal/v1/evidence/candidates"
 SCHEMA_VERSION = "1.0"  # the contract's own version (candidates-*.v1.json), not a setting
@@ -155,11 +156,12 @@ def _candidate(raw: Any) -> Candidate:
     )
     if not all(checks):
         raise CandidateResponseInvalid("a candidate field does not match the contract")
-    return Candidate(
-        candidate_id=raw["candidate_id"], resource_ref=raw["resource_ref"], amount_minor=raw["amount_minor"],
-        currency=raw["currency"], occurred_at=_instant(raw["occurred_at"]), counterparty_display=display,
-        account_last4=raw["account_last4"], direction=raw["direction"], beneficiary_alias_match=alias,
-    )
+    fields: dict[str, str | int | bool] = {
+        "amount_minor": raw["amount_minor"], "currency": raw["currency"], "counterparty": display, "account_last4": raw["account_last4"], "direction": raw["direction"],
+    }
+    if alias is not None:
+        fields["known_party"] = alias
+    return Candidate(raw["candidate_id"], raw["resource_ref"], _instant(raw["occurred_at"]), fields)
 
 
 def _no_constants(token: str) -> Any:
@@ -344,6 +346,26 @@ def parse_response_v3(body: bytes, *, tenant_id: str, correlation_id: str, attri
     return candidates
 
 
+def attribute_query(query: CandidateQuery, ranking: RankingConfig) -> AttributeQuery:
+    """The pipeline's query as filters keyed by the candidate fields the pack's declared features read: the magnitude range on the tolerance
+    feature's field (with the unit it was said in), the window on the temporal one's, the party text on the alias one's. A part of the query the pack
+    declares no feature for is not sent: the pack, not this file, says what a candidate is searched by."""
+    filters: dict[str, Filter] = {}
+    tolerance, temporal, alias = ranking.feature_of_kind("tolerance"), ranking.feature_of_kind("temporal"), ranking.feature_of_kind("alias")
+    if tolerance is not None and query.amount_range is not None:
+        filters[tolerance.field] = Range(query.amount_range[0], query.amount_range[1], query.currency)
+    if temporal is not None and query.time_window is not None:
+        filters[temporal.field] = Window(query.time_window[0], query.time_window[1])
+    if alias is not None and query.counterparty_surface is not None:  # None means nobody was named; "" is not the same thing
+        filters[alias.field] = Text(query.counterparty_surface)
+    return AttributeQuery(query.correlation_id, query.principal_ref, query.tenant_id, query.resource_kind, filters)
+
+
+def candidate_of(candidate: PackCandidate) -> Candidate:
+    """What the ranking reads of a pack-driven answer: the id, the reference, the time and each attribute's value by the pack's key."""
+    return Candidate(candidate.candidate_id, candidate.resource_ref, candidate.occurred_at, {key: value.value for key, value in candidate.attributes.items()})
+
+
 class EvidenceClientConfig:
     """Endpoint, deadline and size cap, from data. Nothing is defaulted."""
 
@@ -368,11 +390,20 @@ class EvidenceClientConfig:
 class EvidenceClient:
     """Implements the pipeline's CandidateSource over the contract."""
 
-    def __init__(self, config: EvidenceClientConfig, transport: EvidenceTransport) -> None:
+    def __init__(
+        self, config: EvidenceClientConfig, transport: EvidenceTransport, *, ranking: RankingConfig | None = None, candidates: CandidateAttributes | None = None
+    ) -> None:
         self._config = config
         self._transport = transport
+        self._ranking = ranking
+        self._candidates = candidates
 
     async def fetch(self, query: CandidateQuery) -> tuple[Candidate, ...]:
+        """With the pack's ranking and attribute table (the pipeline's case) the call is the pack-driven one (v2 request, v3 answer); without them it is
+        the v1 call, which the frozen v1 contract still defines."""
+        if self._ranking is not None and self._candidates is not None:
+            found = await self.fetch_by_attributes(attribute_query(query, self._ranking), self._candidates)
+            return tuple(candidate_of(c) for c in found)
         correlation_id = query.correlation_id
         request = build_request(query)
         response = await self._transport.post(
@@ -409,4 +440,6 @@ class EvidenceClient:
         raise CandidateSourceError(f"the evidence API answered HTTP {response.status}")
 
 
-__all__ = ("CandidateResponseInvalid", "EvidenceClient", "EvidenceClientConfig", "build_request", "build_request_v2", "parse_response", "parse_response_v3")
+__all__ = (
+    "CandidateResponseInvalid", "EvidenceClient", "EvidenceClientConfig", "attribute_query", "build_request", "build_request_v2", "candidate_of", "parse_response", "parse_response_v3",
+)

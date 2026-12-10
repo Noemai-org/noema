@@ -26,7 +26,7 @@ FEATURES: list[dict[str, Any]] = [
 ]
 CANDIDATE_FEATURES: list[dict[str, Any]] = [
     {"key": "amount_minor", "value_type": "INTEGER", "filter": "RANGE"},
-    {"key": "currency", "value_type": "STRING", "filter": "EQUALS", "values": ["NGN"]},
+    {"key": "currency", "value_type": "STRING"},
     {"key": "occurred_at", "value_type": "STRING", "filter": "WINDOW"},
     {"key": "counterparty", "value_type": "STRING", "filter": "TEXT"},
     {"key": "account_last4", "value_type": "STRING"},

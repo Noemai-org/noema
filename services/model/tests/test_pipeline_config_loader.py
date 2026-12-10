@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from noema_model.platform.config import ConfigError
-from noema_model.understanding.compiler.packconfig import load_pipeline_config
+from noema_model.understanding.compiler.packconfig import load_candidate_attributes, load_pipeline_config
 from noema_model.understanding.pipeline import NodeCatalogue
 from noema_model.understanding.resolution import PartyMatcher, ResolutionState
 from tests.support_candidates import load_pack, matcher_file
@@ -161,12 +161,12 @@ def test_a_limit_that_is_missing_or_not_a_positive_integer_is_refused(limit: Any
 @pytest.mark.parametrize("ref", ["../fintech_v1.json", "/etc/passwd", "fintech/../../fintech_v1.json", "", "fintech/lexicons/missing.json"])
 def test_a_matcher_reference_that_leaves_the_pack_folder_or_names_no_file_is_refused(ref: str) -> None:
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": ref})))
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": ref})))
 
 
 def test_a_candidate_node_with_no_matcher_reference_is_refused() -> None:
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].pop("matcher_ref")))
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].pop("matcher_ref")))
 
 
 def test_a_matcher_file_that_is_a_symlink_out_of_the_pack_folder_is_refused(tmp_path: Path) -> None:
@@ -176,14 +176,14 @@ def test_a_matcher_file_that_is_a_symlink_out_of_the_pack_folder_is_refused(tmp_
     outside.write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
     (pack_dir / "lex" / "m.json").symlink_to(outside)
     with pytest.raises(ConfigError):
-        load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": "lex/m.json"})), pack_dir)
+        load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir)
 
 
 def test_a_matcher_file_inside_the_pack_folder_is_accepted(tmp_path: Path) -> None:
     pack_dir = tmp_path / "pack"
     (pack_dir / "lex").mkdir(parents=True)
     (pack_dir / "lex" / "m.json").write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
-    assert load(variant(lambda p: node(p)["disambiguation"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
+    assert load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
 
 
 def test_a_pack_with_two_candidate_nodes_is_refused() -> None:
@@ -205,8 +205,9 @@ def test_a_margin_or_a_limit_inside_the_ranking_block_is_refused_so_there_is_one
 def test_the_pack_v3_declarations_reach_the_pipeline_config() -> None:
     """PCK-07 (A1049, A1051): the candidate fields, the declared features and the party matcher come from the pack, nothing from code."""
     config = load()
-    assert config.candidates is not None and {"amount_minor", "occurred_at", "counterparty"} <= set(config.candidates.attributes)
-    assert config.candidates.features == frozenset(f.id for f in config.ranking.features)
+    candidates = load_candidate_attributes(PACK, config.ranking)
+    assert {"amount_minor", "occurred_at", "counterparty"} <= set(candidates.attributes)
+    assert candidates.features == frozenset(f.id for f in config.ranking.features)
     assert [f.kind for f in config.ranking.features] == ["tolerance", "alias", "temporal", "exact", "categorical"]
 
 
