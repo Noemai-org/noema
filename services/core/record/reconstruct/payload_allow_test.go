@@ -219,13 +219,15 @@ func TestTheAllowListEqualsTheContractDefinitionsOfEveryEventType(t *testing.T) 
 			if !strings.Contains(def["description"].(string), et) {
 				t.Errorf("%s: the description of %s does not name the event type", et, f.def)
 			}
-			// The one conditional rule of a payload (PostRemedyWatchClosedPayload: an incident is refused when the watch ended with no late success).
+			// The one conditional rule of a payload (PostRemedyWatchClosedPayload, A1133): with the result LATE_SUCCESS the incident and the evidence hash are required, otherwise both are refused.
 			var want []forbid
 			if cond, ok := def["if"].(map[string]any); ok {
 				when := keysOf(cond["properties"].(map[string]any))[0]
 				value := cond["properties"].(map[string]any)[when].(map[string]any)["const"].(string)
-				for _, r := range def["then"].(map[string]any)["not"].(map[string]any)["required"].([]any) {
-					want = append(want, forbid{member: r.(string), when: when, value: value})
+				for _, alt := range def["else"].(map[string]any)["not"].(map[string]any)["anyOf"].([]any) {
+					for _, r := range alt.(map[string]any)["required"].([]any) {
+						want = append(want, forbid{member: r.(string), when: when, value: value})
+					}
 				}
 			}
 			if !reflect.DeepEqual(f.forbid, want) && !(len(f.forbid) == 0 && len(want) == 0) {
@@ -273,8 +275,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 20 {
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 20", n)
+	if n := len(payloadAllow); n != 21 {
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 21", n)
 	}
 }
 
@@ -345,16 +347,17 @@ func validPayloads() map[string]map[string]any {
 		"POST_REMEDY_WATCH_OPENED": {"post_remedy_watch_id": "prw_synth0001", "decision_id": "dec_synth0001", "slot_key": slotKeyA, "grant_id": "grt_synth0001",
 			"opens_at": tsA, "closes_at": tsB},
 		"POST_REMEDY_WATCH_CLOSED": {"post_remedy_watch_id": "prw_synth0001", "decision_id": "dec_synth0001", "slot_key": slotKeyA, "closed_at": tsB, "result": "LATE_SUCCESS",
-			"incident_id": "inc_synth0001"},
+			"incident_id": "inc_synth0001", "evidence_hash": digestA},
 		"INCIDENT_OPENED": {"incident_id": "inc_synth0001", "decision_id": "dec_synth0001", "slot_key": slotKeyA, "unit": "synth.unit.points", "magnitude": jn("500"),
 			"opened_at": tsB, "kind": "LATE_SUCCESS"},
-		"DISPATCH_ATTEMPTED": {"idempotency_key": idemKey, "attempt": jn("1"), "params_hash": digestA, "capability": capA, "target_ref": refA},
-		"GRANT_SPENT":        {"grant_id": "grt_synth0001", "idempotency_key": idemKey, "attempt": jn("1")},
-		"RECEIPT":            {"receipt_id": "rcp_synth0001", "grant_id": "grt_synth0001", "attempt": jn("1"), "idempotency_key": idemKey},
-		"VERIFICATION_READ":  {"receipt_id": "rcp_synth0001", "verdict_id": "ver_synth0001", "attempt": jn("1"), "page": jn("1"), "status": "OK", "read_at": tsA},
-		"VERDICT":            {"reason": "PREDICATE_TRUE", "verification_id": "vrf_synth0001", "verdict": verdictDoc()},
-		"WATCH_CREATED":      {"watch_id": "wat_synth0001", "verdict_id": "ver_synth0001", "next_check_at": tsA, "deadline_at": tsB},
-		"RECOVERY_REQUESTED": {"recovery_request_id": "rrq_synth0001", "verdict_id": "ver_synth0001", "reason": "PREDICATE_FALSE"},
+		"DISPATCH_ATTEMPTED":  {"idempotency_key": idemKey, "attempt": jn("1"), "params_hash": digestA, "capability": capA, "target_ref": refA},
+		"GRANT_SPENT":         {"grant_id": "grt_synth0001", "idempotency_key": idemKey, "attempt": jn("1")},
+		"RECEIPT":             {"receipt_id": "rcp_synth0001", "grant_id": "grt_synth0001", "attempt": jn("1"), "idempotency_key": idemKey},
+		"VERIFICATION_READ":   {"receipt_id": "rcp_synth0001", "verdict_id": "ver_synth0001", "attempt": jn("1"), "page": jn("1"), "status": "OK", "read_at": tsA},
+		"VERDICT":             {"reason": "PREDICATE_TRUE", "verification_id": "vrf_synth0001", "verdict": verdictDoc()},
+		"WATCH_CREATED":       {"watch_id": "wat_synth0001", "verdict_id": "ver_synth0001", "next_check_at": tsA, "deadline_at": tsB},
+		"RECOVERY_REQUESTED":  {"recovery_request_id": "rrq_synth0001", "verdict_id": "ver_synth0001", "reason": "PREDICATE_FALSE"},
+		"REVALIDATION_FAILED": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "synth.policy@1.0"},
 	}
 }
 
@@ -472,7 +475,11 @@ func TestAMemberOfTheWrongShapeIsDroppedAndNeverMasked(t *testing.T) {
 		{"a required member of the verdict document that is missing", "VERDICT", func(m map[string]any) map[string]any {
 			return with(m, "verdict", without(verdictDoc(), "verified_at"))
 		}, true, 1, "verdict", nil},
-		{"an optional member of the wrong shape", "POST_REMEDY_WATCH_CLOSED", func(m map[string]any) map[string]any { return with(m, "incident_id", "inc_?") }, false, 1, "incident_id", nil},
+		{"an optional member of the wrong shape", "REVALIDATION_FAILED", func(m map[string]any) map[string]any { return with(m, "policy_version", "v1") }, false, 1, "policy_version", nil},
+		{"a member required by the late success that is of the wrong shape", "POST_REMEDY_WATCH_CLOSED", func(m map[string]any) map[string]any { return with(m, "incident_id", "inc_?") }, true, 1, "incident_id", nil},
+		{"an evidence hash that is not a digest", "POST_REMEDY_WATCH_CLOSED", func(m map[string]any) map[string]any { return with(m, "evidence_hash", "sha256:xyz") }, true, 1, "evidence_hash", nil},
+		{"a release reason outside its enum", "EXPOSURE_RELEASED", func(m map[string]any) map[string]any { return with(m, "reason", "EXPIRED") }, true, 1, "reason", nil},
+		{"a refusal reason that is not a code of errors.v4", "REVALIDATION_FAILED", func(m map[string]any) map[string]any { return with(m, "reason", "QUALIFICATION_MISSING") }, true, 1, "reason", nil},
 		{"a required member that is absent", "RECEIPT", func(m map[string]any) map[string]any { return without(m, "idempotency_key") }, true, 0, "idempotency_key", nil},
 		{"a unit that is neither a currency code nor a pack unit", "EXPOSURE_RESERVED", func(m map[string]any) map[string]any { return with(m, "unit", "points") }, true, 1, "unit", nil},
 		{"a null where a string is defined", "GRANT_SPENT", func(m map[string]any) map[string]any { return with(m, "grant_id", nil) }, true, 1, "grant_id", nil},
@@ -525,19 +532,83 @@ func TestNoServedStringHoldsARunOfMoreThanFourDigitsUnlessItIsTypedValue(t *test
 	}
 }
 
-// PostRemedyWatchClosedPayload: an incident is refused when the watch ended with no late success (the contract's if/then), so the view never serves the pair.
-func TestAWatchThatClosedWithNoLateSuccessNeverServesAnIncident(t *testing.T) {
+// PostRemedyWatchClosedPayload (A1133, A1129): the contract's if/then/else. A watch that closed with no late success never serves an incident or an evidence hash; one that closed with a
+// late success serves both and is unservable without either.
+func TestAWatchThatClosedWithNoLateSuccessNeverServesAnIncidentOrAnEvidenceHash(t *testing.T) {
 	stored := with(validPayloads()["POST_REMEDY_WATCH_CLOSED"], "result", "NO_LATE_SUCCESS")
 	out, _ := servePayload("POST_REMEDY_WATCH_CLOSED", stored)
-	if out.omitted || out.payload == nil || out.dropped != 1 {
+	if out.omitted || out.payload == nil || out.dropped != 2 {
 		t.Fatalf("%+v", out)
 	}
-	if _, ok := out.payload["incident_id"]; ok || out.payload["result"] != "NO_LATE_SUCCESS" {
+	for _, name := range []string{"incident_id", "evidence_hash"} {
+		if _, ok := out.payload[name]; ok {
+			t.Errorf("served %s beside NO_LATE_SUCCESS: %v", name, out.payload)
+		}
+	}
+	if out.payload["result"] != "NO_LATE_SUCCESS" {
 		t.Errorf("served %v", out.payload)
 	}
-	out, _ = servePayload("POST_REMEDY_WATCH_CLOSED", without(stored, "incident_id"))
+	out, _ = servePayload("POST_REMEDY_WATCH_CLOSED", without(stored, "incident_id", "evidence_hash"))
 	if out.omitted || out.dropped != 0 || out.payload["result"] != "NO_LATE_SUCCESS" {
 		t.Errorf("%+v", out)
+	}
+	out, _ = servePayload("POST_REMEDY_WATCH_CLOSED", without(stored, "incident_id"))
+	if out.omitted || out.dropped != 1 {
+		t.Errorf("one of the two stored: %+v", out)
+	}
+}
+
+func TestAWatchThatClosedWithALateSuccessServesBothMembersAndIsUnservableWithoutEither(t *testing.T) {
+	full := validPayloads()["POST_REMEDY_WATCH_CLOSED"]
+	out, _ := servePayload("POST_REMEDY_WATCH_CLOSED", full)
+	if out.omitted || out.dropped != 0 || out.payload["incident_id"] != "inc_synth0001" || out.payload["evidence_hash"] != digestA {
+		t.Fatalf("%+v", out)
+	}
+	for _, missing := range []string{"incident_id", "evidence_hash"} {
+		out, _ = servePayload("POST_REMEDY_WATCH_CLOSED", without(full, missing))
+		if !out.omitted || out.payload != nil {
+			t.Errorf("a late success with no %s was served: %+v", missing, out)
+		}
+	}
+}
+
+// A1130: the third release trigger (a grant that expired unspent) is a member of the enum, and a reason of none of the three is not served.
+func TestAnExposureReleasedForAnExpiredGrantIsServed(t *testing.T) {
+	for _, reason := range []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"} {
+		out, _ := servePayload("EXPOSURE_RELEASED", with(validPayloads()["EXPOSURE_RELEASED"], "reason", reason))
+		if out.omitted || out.dropped != 0 || out.payload["reason"] != reason {
+			t.Errorf("%s: %+v", reason, out)
+		}
+	}
+}
+
+// A1139: the refusal reason of a failed revalidation is served as the code of errors.v4 the contract defines, for every code of that enum; text is never a member.
+func TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4(t *testing.T) {
+	s := loadSchemas(t)
+	var codes []string
+	for _, c := range s.file(t, "errors.v4.json")["$defs"].(map[string]any)["ErrorCode"].(map[string]any)["enum"].([]any) {
+		codes = append(codes, c.(string))
+	}
+	if len(codes) == 0 {
+		t.Fatal("errors.v4 holds no error code")
+	}
+	for _, code := range codes {
+		out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": code})
+		if out.omitted || out.dropped != 0 || out.payload["reason"] != code {
+			t.Errorf("%s: %+v", code, out)
+		}
+	}
+	out, _ := servePayload("REVALIDATION_FAILED", with(validPayloads()["REVALIDATION_FAILED"], "detail", "a fact changed", "changed_facts", []any{"x"}))
+	if out.omitted || out.dropped != 0 {
+		t.Fatalf("%+v", out)
+	}
+	for _, name := range []string{"detail", "changed_facts"} {
+		if _, ok := out.payload[name]; ok {
+			t.Errorf("served %s, which the contract does not define", name)
+		}
+	}
+	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"policy_version": "synth.policy@1.0"}); !out.omitted {
+		t.Errorf("a failed revalidation with no reason was served: %+v", out)
 	}
 }
 

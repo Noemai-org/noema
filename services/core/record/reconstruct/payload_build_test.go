@@ -64,20 +64,20 @@ func memChain(t *testing.T, tenantID, corr string, evs []memEvent) []chain.Row {
 	return rows
 }
 
-// payloadGovernedStory is one event of every type that has a contract-defined payload (twenty), beside events that have none, in the order the writers would write them.
+// payloadGovernedStory is one event of every type that has a contract-defined payload (twenty-one), beside events that have none, in the order the writers would write them.
 func payloadGovernedStory() []memEvent {
 	p := validPayloads()
 	by := map[string]string{"EFFECT_SLOT_RESERVED": "core-execution", "EFFECT_SLOT_DISPATCHED": "core-execution", "EFFECT_SLOT_APPLIED": "core-execution", "EFFECT_SLOT_UNKNOWN": "core-execution",
 		"EFFECT_SLOT_RELEASED": "core-trust", "CONNECTOR_QUALIFIED": "core-execution", "WORK_ORDER_ISSUED": "core-execution", "EXPOSURE_RESERVED": "core-trust", "EXPOSURE_RELEASED": "core-trust",
 		"EXPOSURE_RECORDED": "core-trust", "POST_REMEDY_WATCH_OPENED": "core-outcome", "POST_REMEDY_WATCH_CLOSED": "core-outcome", "INCIDENT_OPENED": "core-outcome",
 		"DISPATCH_ATTEMPTED": "core-execution", "GRANT_SPENT": "core-execution", "RECEIPT": "core-execution", "VERIFICATION_READ": "core-outcome", "VERDICT": "core-outcome",
-		"WATCH_CREATED": "core-outcome", "RECOVERY_REQUESTED": "core-outcome"}
+		"WATCH_CREATED": "core-outcome", "RECOVERY_REQUESTED": "core-outcome", "REVALIDATION_FAILED": "core-execution"}
 	ref := map[string]string{"EFFECT_SLOT_RESERVED": "grt_synth0001", "EFFECT_SLOT_DISPATCHED": "grt_synth0001", "EFFECT_SLOT_APPLIED": "grt_synth0001", "EFFECT_SLOT_UNKNOWN": "grt_synth0001",
 		"EFFECT_SLOT_RELEASED": "grt_synth0002", "CONNECTOR_QUALIFIED": "con_synthcore", "WORK_ORDER_ISSUED": "grt_synth0002", "EXPOSURE_RESERVED": "dec_synth0001", "EXPOSURE_RELEASED": "dec_synth0001",
 		"EXPOSURE_RECORDED": "dec_synth0001", "POST_REMEDY_WATCH_OPENED": "prw_synth0001", "POST_REMEDY_WATCH_CLOSED": "prw_synth0001", "INCIDENT_OPENED": "inc_synth0001",
 		"DISPATCH_ATTEMPTED": "grt_synth0001", "GRANT_SPENT": "grt_synth0001", "RECEIPT": "grt_synth0001", "VERIFICATION_READ": "ver_synth0001", "VERDICT": "ver_synth0001",
-		"WATCH_CREATED": "wat_synth0001", "RECOVERY_REQUESTED": "rrq_synth0001"}
-	order := []string{"CONNECTOR_QUALIFIED", "EXPOSURE_RESERVED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "VERIFICATION_READ", "VERDICT",
+		"WATCH_CREATED": "wat_synth0001", "RECOVERY_REQUESTED": "rrq_synth0001", "REVALIDATION_FAILED": "grt_synth0001"}
+	order := []string{"CONNECTOR_QUALIFIED", "EXPOSURE_RESERVED", "REVALIDATION_FAILED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT", "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "VERIFICATION_READ", "VERDICT",
 		"WATCH_CREATED", "RECOVERY_REQUESTED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_RELEASED", "WORK_ORDER_ISSUED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
 		"INCIDENT_OPENED", "EXPOSURE_RECORDED", "EXPOSURE_RELEASED"}
 	var out []memEvent
@@ -280,8 +280,8 @@ func TestTheCountsAreOfMembersAndPayloadsNeverOfValues(t *testing.T) {
 	}
 	rows := memChain(t, "ten_synth01", "corr_gov00001", story)
 	res := served(t, rows, "ten_synth01", "corr_gov00001", Options{Payloads: true})
-	if res.Omitted != 1 || res.Dropped != 2 { // the dispatch (its member), the watch's incident (an optional member that the contract refuses beside NO_LATE_SUCCESS)
-		t.Errorf("omitted %d dropped %d, want 1 and 2", res.Omitted, res.Dropped)
+	if res.Omitted != 1 || res.Dropped != 3 { // the dispatch (its member), the watch's incident and evidence hash (members that the contract refuses beside NO_LATE_SUCCESS)
+		t.Errorf("omitted %d dropped %d, want 1 and 3", res.Omitted, res.Dropped)
 	}
 	if bytes.Contains(res.Body, []byte("0123456789012345")) {
 		t.Errorf("the body carries the dropped value")
