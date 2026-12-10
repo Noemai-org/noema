@@ -44,6 +44,20 @@ class G1StackWorkflow(unittest.TestCase):
         self.assertIn("$(MAKE) bench-tokens", recipe.group(1))
         self.assertIn("BENCH_MAX_BODY_BYTES is required", recipe.group(1))
 
+    def test_the_audit_token_is_one_more_token_from_the_existing_key_and_never_a_second_bench_tokens(self) -> None:
+        """A1123: the audit token is issued with the key and the binary `make bench-up` already made, with one audit role; the recipe never runs `bench-tokens` again, which rewrites core.env and runner-args."""
+        makefile = (WORKFLOW.parents[2] / "Makefile").read_text()
+        recipe = re.search(r"(?ms)^bench-audit-token:\n(.*?)(?=^\S)", makefile)
+        assert recipe
+        body = recipe.group(1)
+        self.assertNotIn("bench-tokens", body.replace("synthetic-idp", ""), "the audit token never re-runs bench-tokens")
+        self.assertNotIn("bench_tokens.sh", body)
+        self.assertRegex(body, r"synthetic-idp\"? issue")
+        self.assertRegex(body, r"-role audit\b")
+        self.assertNotRegex(body, r"-role (customer|ops|approver)\b")
+        self.assertIn("private.pem", body)
+        self.assertIn("mv -f", body)
+
     def test_the_body_limit_is_a_required_input_with_no_default_and_is_validated(self) -> None:
         block = re.search(r"(?ms)^      max_body_bytes:\n(.*?)(?=^permissions:|^      [a-z_]+:\n)", self.text)
         assert block
@@ -402,10 +416,13 @@ class G1StackWorkflow(unittest.TestCase):
         show = re.search(r"(?ms)- name: Show the run output \(only if the leak scan is clean\)\n.*?        run: \|\n(.*?)(?=^      - )", self.text)
         assert show
         script = "\n".join(line[10:] for line in show.group(1).splitlines())
-        def run(scan: str, mode: str, status: str = "success") -> str:
+        def run(scan: str, mode: str, status: str = "success", runner_log: str = "") -> str:
             with tempfile.TemporaryDirectory() as tmp:
                 logs = Path(tmp, "benchmark", "out", "service-logs")
                 logs.mkdir(parents=True)
+                joblog = Path(tmp, "benchmark", "out", "joblog")
+                joblog.mkdir(parents=True)
+                (joblog / "runner.log").write_text(runner_log, encoding="utf-8")
                 (logs / "core.log").write_text("".join(f"core line {i}\n" for i in range(500)), encoding="utf-8")
                 (logs / "model.log").write_text("model line\n", encoding="utf-8")
                 r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True, text=True, check=False, env={"PATH": os.environ["PATH"], "SCAN": scan, "MODE": mode, "JOB_STATUS": status})
@@ -420,6 +437,11 @@ class G1StackWorkflow(unittest.TestCase):
         self.assertNotIn("core line", run("0", "full"), "a full run that has not failed shows no service log")
         self.assertIn("core line 499", run("0", "full", "failure"), "a failed full run shows the tail of the core's log (A1104)")
         self.assertNotIn("core line", run("2", "full", "failure"), "a scan that did not pass shows nothing, failed or not")
+        # A1124: at this step the job's status still reads "success" (the Result step that fails it comes later), so the run's own words decide: INCOMPLETE, or a case that errored.
+        self.assertIn("core line 499", run("0", "full", "success", "INCOMPLETE: 0 of 6 cases completed, 6 errors\n"), "an INCOMPLETE run shows the tail whatever the job status")
+        self.assertIn("core line 499", run("0", "full", "success", "error x5: API_REFUSED: HTTP 404\n"), "a run with an errored case shows the tail")
+        self.assertNotIn("core line", run("0", "full", "success", "COMPLETE: 6 of 6 cases completed, 0 errors\n"), "a complete run shows none")
+        self.assertNotIn("core line", run("2", "full", "success", "INCOMPLETE: 0 of 6\n"), "a scan that did not pass shows nothing")
 
     def test_a_captured_service_log_is_not_scanned_with_the_model_access_log_on(self) -> None:
         # Codex P1 on noema#591: uvicorn's access line carries the client's ephemeral port, five digits, on every request and on the health check every three seconds, so a captured model

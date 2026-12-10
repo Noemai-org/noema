@@ -88,7 +88,8 @@ def load_graphs(pack: dict, base: Path) -> tuple[dict[str, dict], list[Problem]]
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
-    errs = validate.validator_for("pack", schemas, registry).iter_errors(pack)
+    name = "pack.v2" if str(pack.get("schema_version", "")).startswith("2.") else "pack"  # a pack declares the contract major it is written to (PCK-06, A922)
+    errs = validate.validator_for(name, schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 

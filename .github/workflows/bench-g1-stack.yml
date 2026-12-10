@@ -266,10 +266,12 @@ jobs:
           collected=0
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
-          mkdir -p benchmark/out/service-logs
+          mkdir -p benchmark/out/service-logs benchmark/out/joblog
+          # A1123: what /readyz says at the end of the run, whatever the mode: its reasons are fixed text with no value, so a gap that unmounts a route (a 404 on every start) is named in the job log.
+          $compose exec -T bench-runner python -c 'import http.client as h; c = h.HTTPConnection("core", 8080, timeout=5); c.request("GET", "/readyz"); r = c.getresponse(); print(r.status); print(r.read(4096).decode("utf-8", "replace"))' >> benchmark/out/joblog/readyzfinal.log 2>&1
           for svc in core model hostility-proxy standin; do
             # A service whose log could not be collected leaves an empty file that the scan would pass: the failure is recorded and the Result step fails on it (Codex P2 on noema#591).
-            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1 # A1124: always, before bench-down, whatever the job status
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
           done
           # A stack-check whose start failed before the run step never made the two collector files, and the scan refuses a file it is told to read and cannot find (exit 2): the service logs were then not
@@ -419,7 +421,13 @@ jobs:
             for f in benchmark/out/joblog/*.log; do [ -f "$f" ] && { echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; }; done
             # A stack-check, or a run that has failed, has no other place to say why: the last 300 lines of the core's own log, from the file the scan has just read (the job-log scan reads it
             # again here; the lines went through the core's redactor). A full run that has not failed shows none (A1104: the 503 of run 48566282076 left no reason in the job log).
-            { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && [ -s benchmark/out/service-logs/core.log ] && { echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; }
+            # A1124: the job's own status is still "success" here (the Result step that fails it comes later), so the test is the run's own words: INCOMPLETE, or a case that errored.
+            need_tail=0
+            { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && need_tail=1
+            grep -qE '^(INCOMPLETE|error x[0-9]+:)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
+            if [ "$need_tail" = 1 ]; then
+              if [ -s benchmark/out/service-logs/core.log ]; then echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; else echo "core.log was not collected or is empty: see service-logs/core.err"; fi
+            fi
             true
           else
             echo "The run output is not shown: the leak scan did not pass (exit ${SCAN:-missing}); the files are in the artifact only if it did."

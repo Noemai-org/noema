@@ -36,7 +36,7 @@ func vEnv(t *testing.T, over map[string]string) Env {
 	}
 	m := map[string]string{
 		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_RUNTIME_TOKEN_FILE": tok,
-		EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
+		EnvExplainerCaseCapability: "fin.cap.create_escalation_case", EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
 		if v == "" {
@@ -204,7 +204,11 @@ func TestTheReceiptKeysAreTheExecutionRingsPublicKeys(t *testing.T) {
 
 // INV-14: the pack's bindings give the outcome definition, the subject variable (the one SUBJECT source), the sources and the retry safety; the core names no capability.
 func TestThePacksBindingsGiveTheOutcomeDefinitionTheSubjectVariableAndTheSources(t *testing.T) {
-	o, err := newPackOutcomes(wpPackBytes(t))
+	p, err := wpPack(t)(Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := newPackOutcomes(p.PackBytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,4 +246,44 @@ func wpPackBytes(t *testing.T) []byte {
 		t.Fatal(err)
 	}
 	return p.PackBytes()
+}
+
+// A1125, OUT-07: the entity the case reader serves is the one the outcome bound to the case capability reads, and only when it reads exactly one. A capability with no bound outcome, an unset
+// capability, and an outcome that reads no entity or several are a typed refusal (ErrTargetEntity or a named gap); the first binding is never taken.
+func TestTheTargetEntityIsTheOneEntityOfTheCaseCapabilitysBoundOutcome(t *testing.T) {
+	p, err := wpPack(t)(Env{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := newPackOutcomes(p.PackBytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := o.targetEntityOf("fin.cap.create_escalation_case")
+	if err != nil || got != "case" {
+		t.Fatalf("entity %q, err %v; want case", got, err)
+	}
+	if other, err := o.targetEntityOf("fin.cap.record_investigation_evidence"); err != nil || other == got {
+		t.Errorf("another capability's outcome gave %q (%v); the entity follows the capability, not the first binding", other, err)
+	}
+	for _, c := range []string{"", "fin.cap.not_bound"} {
+		if e, err := o.targetEntityOf(c); !errors.Is(err, ErrTargetEntity) || e != "" {
+			t.Errorf("capability %q gave %q, %v; want ErrTargetEntity", c, e, err)
+		}
+	}
+	o.entities["fin.cap.two"] = []string{"case", "attachment"}
+	if _, err := o.targetEntityOf("fin.cap.two"); !errors.Is(err, ErrTargetEntity) {
+		t.Errorf("an outcome that reads two entities gave %v; want ErrTargetEntity", err)
+	}
+}
+
+func TestAnUnsetCaseCapabilityIsANamedGapAndAnUnboundOneIsTheTypedRefusal(t *testing.T) {
+	_, gaps, err := completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, ""), vIn(t, "ten_aa"), writePathSeams{})
+	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], EnvExplainerCaseCapability) {
+		t.Fatalf("gaps %v, err %v; want the capability setting named", gaps, err)
+	}
+	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, "fin.cap.not_bound"), vIn(t, "ten_aa"), writePathSeams{})
+	if !errors.Is(err, ErrTargetEntity) {
+		t.Fatalf("err %v; want ErrTargetEntity", err)
+	}
 }

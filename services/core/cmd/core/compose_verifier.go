@@ -83,6 +83,9 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if given == 0 {
 		return s, nil, nil
 	}
+	if env.Getenv(EnvExplainerCaseCapability) == "" {
+		gaps = append(gaps, "execution: "+EnvExplainerCaseCapability+" missing") // the capability whose bound outcome names the entity the case reader serves (A1125)
+	}
 	reader, caseGaps, err := caseread.Build(env.Getenv)
 	if err != nil {
 		return s, nil, err
@@ -155,6 +158,10 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 	if err != nil {
 		return nil, err
 	}
+	targetEntity, err := outcomes.targetEntityOf(env.Getenv(EnvExplainerCaseCapability))
+	if err != nil {
+		return nil, err
+	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
 	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: outcomes, IDs: in.IDs})
 	if requests == nil {
@@ -164,7 +171,7 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
 	for tenant, pool := range in.Parts.OutcomePools {
 		v, err := outcomeverifier.New(outcomeverifier.Config{
-			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: outcomes.targetEntity,
+			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: targetEntity,
 			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
 			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
 			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
@@ -249,9 +256,21 @@ type packOutcomes struct {
 	scope    ip.Scope
 	defs     map[string]predicate.Definition
 	bindings map[string]outcomeBinding
-	// targetEntity is the evidence entity the target reader serves: the one the first bound outcome's success predicate reads (`<entity> where ...`), in the pack's binding order. The verifier
-	// serves one entity (OUT-01); an outcome that reads another does not compile against its scope and is refused there. The core names none (INV-14, OUT-07).
-	targetEntity string
+	// entities is, for each capability, the distinct evidence entities its bound outcome's success predicate reads with `<entity> where ...`. The verifier serves one entity (OUT-01): which
+	// one is asked of a capability (targetEntityOf), never taken from the first binding. The core names none (INV-14, OUT-07; A1125).
+	entities map[string][]string
+}
+
+// ErrTargetEntity is the typed refusal of a target entity that cannot be named: the capability has no bound outcome, or its outcome's predicate reads no entity or several (A1125).
+var ErrTargetEntity = errors.New("cmd/core: the case capability's bound outcome does not read exactly one evidence entity")
+
+// targetEntityOf is the one evidence entity the outcome bound to the capability reads. Zero or several is ErrTargetEntity; no entity is ever picked as "the first".
+func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
+	got := o.entities[capabilityID]
+	if len(got) != 1 {
+		return "", ErrTargetEntity
+	}
+	return got[0], nil
 }
 
 type outcomeBinding struct {
@@ -284,7 +303,7 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
 	}
-	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}}
+	o := &packOutcomes{scope: pk.Scope, defs: pk.Definitions, bindings: map[string]outcomeBinding{}, entities: map[string][]string{}}
 	for _, b := range doc.Bindings {
 		if _, dup := o.bindings[b.CapabilityID]; dup {
 			return nil, errors.New("cmd/core: the pack binds one capability's outcome twice")
@@ -298,31 +317,32 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 			}
 		}
 		o.bindings[b.CapabilityID] = b
-		if o.targetEntity == "" {
-			o.targetEntity = entityOf(doc.Definitions, b.OutcomeID, o.scope)
-		}
+		o.entities[b.CapabilityID] = entitiesOf(doc.Definitions, b.OutcomeID, o.scope)
 	}
 	return o, nil
 }
 
 var whereEntity = regexp.MustCompile(`\b([a-z][a-z0-9_]*) where\b`)
 
-// entityOf is the first entity of the scope that the success predicate of the outcome reads with `<entity> where`; none when it reads no entity.
-func entityOf(defs []struct {
+// entitiesOf is the distinct entities of the scope that the success predicate of the outcome reads with `<entity> where`, in the order they appear; none when it reads none.
+func entitiesOf(defs []struct {
 	OutcomeID string `json:"outcome_id"`
 	Predicate string `json:"success_predicate"`
-}, outcomeID string, scope ip.Scope) string {
+}, outcomeID string, scope ip.Scope) []string {
+	var out []string
+	seen := map[string]bool{}
 	for _, d := range defs {
 		if d.OutcomeID != outcomeID {
 			continue
 		}
 		for _, m := range whereEntity.FindAllStringSubmatch(d.Predicate, -1) {
-			if _, ok := scope.Entities[m[1]]; ok {
-				return m[1]
+			if _, ok := scope.Entities[m[1]]; ok && !seen[m[1]] {
+				seen[m[1]] = true
+				out = append(out, m[1])
 			}
 		}
 	}
-	return ""
+	return out
 }
 
 func sourceOf(s string) (request.Source, error) {
