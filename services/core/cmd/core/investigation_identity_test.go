@@ -19,7 +19,7 @@ func TestTheInvestigationRouteIgnoresATenantOrPrincipalTheRequestNames(t *testin
 	fr := &fakeReader{state: "EVALUATING", found: true}
 	h := invAPI(t, iss, fr)
 	req := httptest.NewRequest(http.MethodGet, "/v1/investigations/"+invID+"?tenant=ten_zz&tenant_id=ten_zz&principal=prn_other&principal_id=prn_other", nil)
-	req.Header.Set("Authorization", bearer(iss, session.RoleCustomer, invTenant))
+	req.Header.Set("Authorization", bearer(iss, session.RoleEndUser, invTenant))
 	req.Header.Set("X-Tenant-ID", "ten_zz")
 	req.Header.Set("X-Principal-ID", "prn_other")
 	rec := httptest.NewRecorder()

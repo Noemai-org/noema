@@ -6,7 +6,7 @@
 // check failed. Time comes from platform/clock only (INV-21).
 //
 // The contract is the Architect's ruling A1 (D7 of DEC-2026-11-05, docs#115): issuer `noema-poc-idp`, exact match; claims `sub`, `aud`,
-// `exp`, `iat`, `iss`, `tenant_id` and `roles`, all required; exactly one role from customer, ops, approver, audit; ES256 only, with a
+// `exp`, `iat`, `iss`, `tenant_id` and `roles`, all required; exactly one role from the four of ruling A1 (RoleEndUser, ops, approver, audit); ES256 only, with a
 // `kid` from the configured set and no other header member than alg, kid and typ; a lifetime ceiling of 15 minutes. There is no `jti`, so a
 // stolen token works until `exp`: a named residual risk at that lifetime (A1 item 8). See status/EDG-01.md.
 package session
@@ -34,14 +34,17 @@ var ErrInvalid = errors.New("session: invalid token")
 type Role string
 
 const (
-	RoleCustomer Role = "customer"
+	// RoleEndUser is the role of the person an enterprise's service acts for (ruling A1072; INV-14). Its wire value is still the one of ruling A1: it is what a token's roles claim
+	// carries, what the pack's trust profiles and capability tables list as a role, and what migration 0036's CHECK on investigation.principal_role allows. It moves only with
+	// all three, in a follow-up of A1072 (a pack change and a new migration); until then no code outside this constant spells it.
+	RoleEndUser  Role = "customer"
 	RoleOps      Role = "ops"
 	RoleApprover Role = "approver"
 	RoleAudit    Role = "audit"
 )
 
 func knownRole(r Role) bool {
-	return r == RoleCustomer || r == RoleOps || r == RoleApprover || r == RoleAudit
+	return r == RoleEndUser || r == RoleOps || r == RoleApprover || r == RoleAudit
 }
 
 // Issuer is the one issuer the core accepts (ruling A1). A token's `iss` must equal it exactly.
@@ -59,7 +62,7 @@ type Principal struct {
 	Tenant string
 	Role   Role // exactly one (ruling A1)
 	// The three fields the Intent Object's principal needs besides the ID (ruling A149). They come from the verified session and from nothing else (INV-12).
-	PrincipalType string // from the single role: customer, operator (ops), auditor (audit), approver
+	PrincipalType string // from the single role: end_user, operator (ops), auditor (audit), approver (A1072)
 	AssertedBy    string // the verified issuer
 	AuthnRef      string // "ses_" and 32 hex characters of a hash of the token's kid, sub and iat; never the token
 	IssuedAt      time.Time
@@ -208,8 +211,9 @@ func (v *Verifier) Verify(token string) (Principal, error) {
 		PrincipalType: principalTypes[role], AssertedBy: c.Iss, AuthnRef: authnRef(h.Kid, c.Sub, *c.Iat)}, nil
 }
 
-// principalTypes maps the single role of a session to the principal kind of the Intent Object (ruling A149; ops is operator, audit is auditor).
-var principalTypes = map[Role]string{RoleCustomer: "customer", RoleOps: "operator", RoleAudit: "auditor", RoleApprover: "approver"}
+// principalTypes maps the single role of a session to the principal kind of the Intent Object (ruling A149; end user is end_user, ops is operator, audit is auditor; ruling A1072). The Record
+// stores the end user's kind under its v1..v4 name: that mapping is record/chain's StoredKind, applied where an actor is written or compared, never here.
+var principalTypes = map[Role]string{RoleEndUser: "end_user", RoleOps: "operator", RoleAudit: "auditor", RoleApprover: "approver"}
 
 // authnRef is a reference to the session, not the token: SHA-256 of the JSON array [kid, sub, iat] (one unambiguous spelling, no separator that a sub could
 // contain), as "ses_" and the first 32 hex characters, which is the shape of a SessionId in contracts/schemas/common.v1.json. It carries 128 bits.

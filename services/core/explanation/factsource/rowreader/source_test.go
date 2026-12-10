@@ -39,11 +39,14 @@ var (
 )
 
 func factsCfg() factsource.Config {
-	return factsource.Config{Exponents: map[string]int{"NGN": 2}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
+	return factsource.Config{Units: map[string]factsource.Unit{"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}},
+		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
+		Kinds:   factsource.Kinds{Amount: "payment.amount", Suffix: "account", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
 }
 
 func cfg() rowreader.Config {
-	return rowreader.Config{Facts: factsCfg(), Label: "case system", CaseCapability: caseCap, QueueParam: "owner_queue"}
+	return rowreader.Config{Facts: factsCfg(), Label: "case system", CaseCapability: caseCap, QueueParam: "owner_queue",
+		Locales: []string{"en-NG", "pcm", "yo", "ha", "ig"}}
 }
 
 // caseExec is the case receipt of the decision, acknowledged and verified.
@@ -76,26 +79,26 @@ type paymentsFake struct {
 	gotRef contracts.CommonV1ResourceRef
 }
 
-func (p *paymentsFake) PaymentFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+func (p *paymentsFake) PaymentFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	p.calls++
 	p.gotTen, p.gotRef = tenantID, ref
 	if p.err != nil {
 		return nil, nil, p.err
 	}
-	f := func(kind, v string) contracts.ExplanationFactsV2FactsItem {
-		return contracts.ExplanationFactsV2FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
+	f := func(kind, v string) contracts.ExplanationFactsV3FactsItem {
+		return contracts.ExplanationFactsV3FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
 	}
-	return []contracts.ExplanationFactsV2FactsItem{f("payment.amount", "NGN 20,000"), f("account", "ending 4321"), f("payment.time", "10:42 on 12 Nov")}, nil, nil
+	return []contracts.ExplanationFactsV3FactsItem{f("payment.amount", "NGN 20,000"), f("account", "ending 4321"), f("payment.time", "10:42 on 12 Nov")}, nil, nil
 }
 
 type localesFake struct {
-	loc   contracts.ExplanationFactsV2Locale
+	loc   string
 	err   error
 	calls int
 	gotC  string
 }
 
-func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, correlationID string) (contracts.ExplanationFactsV2Locale, error) {
+func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, correlationID string) (string, error) {
 	l.calls++
 	l.gotC = correlationID
 	return l.loc, l.err
@@ -114,7 +117,7 @@ func newWorld(t *testing.T, rows rowreader.Rows, edit ...func(*rowreader.Config)
 	for _, e := range edit {
 		e(&c)
 	}
-	w := &world{r: &readerFake{rows: rows}, p: &paymentsFake{}, l: &localesFake{loc: contracts.ExplanationFactsV2LocaleEnNG}}
+	w := &world{r: &readerFake{rows: rows}, p: &paymentsFake{}, l: &localesFake{loc: "en-NG"}}
 	s, err := rowreader.NewSource(c, w.r, w.p, w.l, clock.NewManual(now))
 	if err != nil {
 		t.Fatalf("NewSource: %v", err)
@@ -123,7 +126,7 @@ func newWorld(t *testing.T, rows rowreader.Rows, edit ...func(*rowreader.Config)
 	return w
 }
 
-func (w *world) facts(t *testing.T) contracts.ExplanationFactsV2 {
+func (w *world) facts(t *testing.T) contracts.ExplanationFactsV3 {
 	t.Helper()
 	f, err := w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	if err != nil {
@@ -132,21 +135,21 @@ func (w *world) facts(t *testing.T) contracts.ExplanationFactsV2 {
 	return f
 }
 
-func byKind(f contracts.ExplanationFactsV2) map[string]contracts.ExplanationFactsV2FactsItem {
-	m := map[string]contracts.ExplanationFactsV2FactsItem{}
+func byKind(f contracts.ExplanationFactsV3) map[string]contracts.ExplanationFactsV3FactsItem {
+	m := map[string]contracts.ExplanationFactsV3FactsItem{}
 	for _, x := range f.Facts {
 		m[x.Kind] = x
 	}
 	return m
 }
 
-func unknownOf(f contracts.ExplanationFactsV2, kind string) (contracts.ExplanationFactsV2UnknownsItem, bool) {
+func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.ExplanationFactsV3UnknownsItem, bool) {
 	for _, u := range f.Unknowns {
 		if u.Kind == kind {
 			return u, true
 		}
 	}
-	return contracts.ExplanationFactsV2UnknownsItem{}, false
+	return contracts.ExplanationFactsV3UnknownsItem{}, false
 }
 
 // The whole answer of a verified case: the case reference (year dropped, masked), the payment facts of the seam, the pack's outcome from the verdict, the sealed classification, the
@@ -154,11 +157,11 @@ func unknownOf(f contracts.ExplanationFactsV2, kind string) (contracts.Explanati
 func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 	w := newWorld(t, goodRows())
 	f := w.facts(t)
-	if f.SchemaVersion != "2.0" || f.CorrelationId != corr || f.Locale != contracts.ExplanationFactsV2LocaleEnNG || string(f.OutcomeId) != caseOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
+	if f.SchemaVersion != "3.0" || f.CorrelationId != corr || f.Locale != "en-NG" || string(f.OutcomeId) != caseOut || f.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
 		t.Fatalf("envelope %+v", f)
 	}
 	got := byKind(f)
-	if got["case.ref"].ValueMasked != "CMP-0001" || got["case.ref"].SourceLabel != "case system" || got["case.ref"].FactStatus != contracts.ExplanationFactsV2FactsItemFactStatusKNOWN ||
+	if got["case.ref"].ValueMasked != "CMP-0001" || got["case.ref"].SourceLabel != "case system" || got["case.ref"].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN ||
 		string(got["case.ref"].AsOf) != "2026-11-12T09:50:00Z" {
 		t.Errorf("case.ref = %+v", got["case.ref"])
 	}
@@ -290,7 +293,7 @@ func TestNoCaseReceiptIsUnknownsAndTwoAreAmbiguous(t *testing.T) {
 	}
 }
 
-func unknownKinds(f contracts.ExplanationFactsV2, kinds ...string) []string {
+func unknownKinds(f contracts.ExplanationFactsV3, kinds ...string) []string {
 	var out []string
 	for _, k := range kinds {
 		if _, ok := unknownOf(f, k); ok {
@@ -303,7 +306,7 @@ func unknownKinds(f contracts.ExplanationFactsV2, kinds ...string) []string {
 // The outcome is the pack's outcome of the verdict of the decision's own grant. A decision with no verdict has none (ErrNoVerdict); two outcomes are ambiguous; the same outcome twice is
 // one; and the verdict of another decision's grant of the investigation never names the outcome.
 func TestTheOutcomeComesFromTheDecisionsOwnVerdicts(t *testing.T) {
-	ask := func(rows rowreader.Rows) (contracts.ExplanationFactsV2, error) {
+	ask := func(rows rowreader.Rows) (contracts.ExplanationFactsV3, error) {
 		return newWorld(t, rows).s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	}
 	none := goodRows()
@@ -360,8 +363,8 @@ func TestThePaymentSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
 // The locale is the conversation's, from a seam the composition fills; an error or a locale outside the five is an error and no fact.
 func TestTheLocaleComesFromTheSeamAndFailsClosed(t *testing.T) {
 	w := newWorld(t, goodRows())
-	w.l.loc = contracts.ExplanationFactsV2LocaleYo
-	if got := w.facts(t).Locale; got != contracts.ExplanationFactsV2LocaleYo {
+	w.l.loc = "yo"
+	if got := w.facts(t).Locale; got != "yo" {
 		t.Errorf("locale %q", got)
 	}
 	for name, edit := range map[string]func(*localesFake){"error": func(l *localesFake) { l.err = errors.New("no session") }, "empty": func(l *localesFake) { l.loc = "" }, "unknown": func(l *localesFake) { l.loc = "fr" }} {
@@ -370,6 +373,31 @@ func TestTheLocaleComesFromTheSeamAndFailsClosed(t *testing.T) {
 		f, err := bad.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 		if !errors.Is(err, rowreader.ErrLocale) || len(f.Facts) != 0 {
 			t.Errorf("%s: %+v %v", name, f, err)
+		}
+	}
+}
+
+// The allowed locales are the pack's (A1070): a tag the pack lists is explained whatever it is, and a tag it does not list is refused, however well formed.
+func TestTheAllowedLocalesAreThePacks(t *testing.T) {
+	w := newWorld(t, goodRows(), func(c *rowreader.Config) { c.Locales = []string{"sw-KE"} })
+	w.l.loc = "sw-KE"
+	if got := w.facts(t).Locale; got != "sw-KE" {
+		t.Errorf("locale %q", got)
+	}
+	w.l.loc = "en-NG"
+	if _, err := w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision); !errors.Is(err, rowreader.ErrLocale) {
+		t.Errorf("a locale the pack does not list: %v", err)
+	}
+}
+
+// No allowed set, or a tag that is not a language tag or is listed twice, is a configuration error: no locale is defaulted (AGENT-16).
+func TestAnUnusableLocaleSetIsRefused(t *testing.T) {
+	for name, set := range map[string][]string{"none": nil, "empty": {}, "blank": {""}, "not a tag": {"english"}, "underscore": {"en_GB"}, "newline": {"en\n"}, "twice": {"en", "en"}} {
+		c := cfg()
+		c.Locales = set
+		w := newWorld(t, goodRows())
+		if _, err := rowreader.NewSource(c, w.r, w.p, w.l, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -483,7 +511,13 @@ func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
 			c.Facts.Zone = nil
 		},
 		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
-			c.Facts.Exponents = nil
+			c.Facts.Units = nil
+		},
+		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+			c.Facts.Formats = factsource.Formats{}
+		},
+		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+			c.Facts.Kinds = factsource.Kinds{}
 		},
 	} {
 		c, r, p, l, k := good()
@@ -522,7 +556,7 @@ func noWriteRows() rowreader.Rows {
 	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "SUCCESS_CONFIRMED", SubjectRef: string(txnRef), DecisionOutcome: string(contracts.EnumsV1DecisionOutcomeALLOW)}
 }
 
-func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV2, error) {
+func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV3, error) {
 	t.Helper()
 	return w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 }

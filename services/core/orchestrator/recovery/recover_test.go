@@ -621,7 +621,7 @@ func TestNoRequestDerivedValueReachesEitherPath(t *testing.T) {
 		if outcomeOf(rep, invID) != recovery.Resumed {
 			t.Fatalf("report %+v", rep)
 		}
-		want := orchestrator.Session{TenantID: tenantA, PrincipalID: w.rows[invID].principal, Role: "customer", AuthnRef: authnRef, PrincipalType: "customer", AssertedBy: issuer}
+		want := orchestrator.Session{TenantID: tenantA, PrincipalID: w.rows[invID].principal, Role: "customer", AuthnRef: authnRef, PrincipalType: "end_user", AssertedBy: issuer}
 		for port, ss := range w.sessions {
 			for _, s := range ss {
 				if s != want {

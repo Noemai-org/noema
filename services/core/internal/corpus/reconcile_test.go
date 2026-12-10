@@ -76,9 +76,9 @@ func TestRulesOneByOne(t *testing.T) {
 		{"R2 switch timed out and credit unknown", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT"))}, reconcile.ExecutionOutcomeUnknown, "R2@2"},
 		{"R2 switch unknown and credit pending", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("EXECUTION_OUTCOME_UNKNOWN")), credit("c", "PENDING", false)}, reconcile.ExecutionOutcomeUnknown, "R2@2"},
 		{"R2 not credited without a terminal flag", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("TIMED_OUT")), credit("c", "NOT_CREDITED", false)}, reconcile.ExecutionOutcomeUnknown, "R2@2"},
-		{"R3 reversal posted and linked", []reconcile.Evidence{debit("d", "POSTED"), reversal("r", "POSTED", true)}, reconcile.ReversedConfirmed, "R3@2"},
+		{"R3 reversal posted and linked", []reconcile.Evidence{debit("d", "POSTED"), reversal("r", "POSTED", true)}, reconcile.CompensationConfirmed, "R3@2"},
 		{"R4 switch failed and credit credited", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("FAILED")), credit("c", "CREDITED", true)}, reconcile.ContradictoryState, "R4@2"},
-		{"R5 switch successful and settlement pending in window", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("SUCCESSFUL")), settlement("t", "PENDING", now+100)}, reconcile.SettlementPending, "R5@2"},
+		{"R5 switch successful and settlement pending in window", []reconcile.Evidence{debit("d", "POSTED"), item("s", "switch", state("SUCCESSFUL")), settlement("t", "PENDING", now+100)}, reconcile.FinalityPending, "R5@2"},
 		{"R6 two debits, one counterparty and amount, inside ten minutes", []reconcile.Evidence{debit("d1", "POSTED"), debit("d2", "POSTED")}, reconcile.PossibleDuplicate, "R6@2"},
 		{"R7 a required source is unavailable", []reconcile.Evidence{{ID: "u", Source: "src.credit", Entity: "credit", Status: reconcile.Unavailable, Required: true, ExpiresAt: now + 300}}, reconcile.InsufficientEvidence, "R7@2"},
 		{"no rule matches: never a default success", []reconcile.Evidence{debit("d", "POSTED")}, reconcile.InsufficientEvidence, "R0@2"},
@@ -244,13 +244,13 @@ func (c combo) expected() (labels []string, class reconcile.Classification) {
 	creditResolved := cr == "CREDITED" || cr == "NOT_CREDITED_T"
 	switch {
 	case rv == "POSTED_LINKED" && !contains(labels, "reversal_conflict"):
-		class = reconcile.ReversedConfirmed
+		class = reconcile.CompensationConfirmed
 	case len(labels) > 0:
 		class = reconcile.ContradictoryState
 	case d == "POSTED" && (sw == "TIMED_OUT" || sw == "EXECUTION_OUTCOME_UNKNOWN") && !creditResolved:
 		class = reconcile.ExecutionOutcomeUnknown
 	case sw == "SUCCESSFUL" && st == "PENDING_IN":
-		class = reconcile.SettlementPending
+		class = reconcile.FinalityPending
 	case d == "POSTED" && cr == "CREDITED" && st != "PENDING_IN" && st != "PENDING_OUT" && rv != "PENDING":
 		class = reconcile.SuccessConfirmed
 	default:
@@ -351,7 +351,7 @@ func TestMetamorphicProperties(t *testing.T) {
 				extra[k].ID = "x" + extra[k].ID
 			}
 			got := run(t, rs, append(append([]reconcile.Evidence(nil), ev...), extra...)...)
-			if got.Classification != reconcile.ContradictoryState && got.Classification != reconcile.ReversedConfirmed {
+			if got.Classification != reconcile.ContradictoryState && got.Classification != reconcile.CompensationConfirmed {
 				t.Fatalf("set %d: adding evidence moved CONTRADICTORY_STATE to %s", i, got.Classification)
 			}
 		}
@@ -395,7 +395,7 @@ func TestMetamorphicProperties(t *testing.T) {
 // so adding a rule for one of them later is a deliberate change that must update the test and the open decision.
 func TestUncoveredClassificationsFallBackToInsufficientEvidence(t *testing.T) {
 	rs := loadRuleSet(t)
-	uncovered := []reconcile.Classification{reconcile.RejectedConfirmed, reconcile.DebitPostedCreditUnconfirmed, reconcile.ReversalPending,
+	uncovered := []reconcile.Classification{reconcile.RejectedConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed, reconcile.CompensationPending,
 		reconcile.Partial, reconcile.EventOrderUncertain}
 
 	produced := map[reconcile.Classification]bool{}
@@ -416,9 +416,9 @@ func TestUncoveredClassificationsFallBackToInsufficientEvidence(t *testing.T) {
 		// not debited, switch failed: the facts PERD §22.3 gives for REJECTED_CONFIRMED
 		reconcile.RejectedConfirmed: {debit("d", "NOT_POSTED"), item("s", "switch", state("FAILED"))},
 		// debit known, credit unknown, no terminal switch result
-		reconcile.DebitPostedCreditUnconfirmed: {debit("d", "POSTED"), unknownCredit},
+		reconcile.OriginAppliedCounterpartUnconfirmed: {debit("d", "POSTED"), unknownCredit},
 		// reversal initiated, not posted
-		reconcile.ReversalPending: {debit("d", "POSTED"), reversal("r", "PENDING", true)},
+		reconcile.CompensationPending: {debit("d", "POSTED"), reversal("r", "PENDING", true)},
 		// no entity models a multi-leg transaction, so only a lone leg can be expressed
 		reconcile.Partial: {debit("d1", "POSTED")},
 		// no entity models ordering, so the closest expressible case is facts too old to use

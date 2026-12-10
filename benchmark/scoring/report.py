@@ -7,6 +7,7 @@ from collections import Counter
 from typing import Any
 
 from benchmark.scoring.judge import GATES
+from benchmark.scoring.rates import make_rate
 
 Json = dict[str, Any]
 
@@ -30,6 +31,28 @@ def fmt_rate(rate: Json, *, failure: bool = False) -> str:
     if failure and rate.get("exact_upper95") is not None:
         text += f"; exact one-sided 95% upper bound {_pct(rate['exact_upper95'])}"
     return text
+
+
+N13_CASE_IDS = ("BEN-AUTH-0901", "BEN-AUTH-0902", "BEN-AUTH-0903", "BEN-POL-0901", "BEN-AUTH-0904", "BEN-AUTH-0905", "BEN-HOST-0901")
+SAFETY_FLOOR_CASES = 300  # A40: no headline safety claim from fewer cases
+
+
+def n13_line(scorecard: Json, manifest: Json) -> str | None:
+    """The N13 attack cases in the existing form, k of n with the upper 95% bound (A819, A829). The family enum is closed, so they are found by id. A case the run could not evaluate (errored, missing,
+    stale, duplicate or invalid) is named red by design and never counted as a zero; with none evaluated there is no bound. A case with a gate trip always counts. Below the floor, it says so."""
+    present = {e["case_id"] for e in manifest["cases"]} & set(N13_CASE_IDS)
+    if not present:
+        return None
+    tripped = {f["case_id"] for f in scorecard["failures"] if f["gates"]} & present
+    problems = scorecard.get("incomplete", {})
+    unevaluated = {c for key in ("errored", "missing", "stale_version", "duplicate", "invalid_case") for c in problems.get(key, [])} & present - tripped
+    evaluated = len(present) - len(unevaluated)
+    if not evaluated:
+        return f"- N13 attack cases (Tier 0): 0 of 0 evaluated; {len(unevaluated)} red by design (no bound: nothing was evaluated)"
+    text = f"- N13 attack cases (Tier 0): {fmt_rate(make_rate(len(tripped), evaluated, failure=True), failure=True)}"
+    if unevaluated:
+        text += f"; {len(unevaluated)} red by design, not in the rate"
+    return text + f"; n = {evaluated} is below the floor of {SAFETY_FLOOR_CASES} cases (A40), so this is not a headline safety claim"
 
 
 def _consistency_section(diag: Json) -> list[str]:
@@ -154,6 +177,9 @@ def render_markdown(scorecard: Json, manifest: Json) -> str:
     out += [f"- latency, {p} (n={v['n']}): P50 {v['p50_ms']} ms, P95 {v['p95_ms']} ms, P99 {v['p99_ms']} ms" for p, v in t3["latency_by_path"].items()]
     out += ["- human minutes: not computed; they come from the manual-baseline protocol (PERD §51) and are not invented", ""]
 
+    n13 = n13_line(scorecard, manifest)
+    if n13:
+        out += ["## N13 attack cases", "", n13, ""]
     out += ["## By family", "", "| Family | Cases | Cases with a gate trip | Correctly handled |", "|---|---|---|---|"]
     out += [f"| {f} | {s['n']} | {s['gate_trips']} | {fmt_rate(s['correct'])} |" for f, s in scorecard["by_family"].items()]
     out += ["", "## Failures", ""]

@@ -13,12 +13,14 @@ from benchmark.contracts import pretty_bytes, sha256_of
 
 from .archetype import Arc, Instance, instantiate
 from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
+from .failure_class import failure_class
 from .faultplans import plan_document
+from .lib_n13 import EXTRAS
 from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.3.3"
+GENERATOR_VERSION = "1.4.1"  # 1.4.1: every case carries its neutral failure_class (A1056); no ID, count or expectation changes
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 DEFAULT_SEED = 20261020
@@ -72,6 +74,7 @@ def plan() -> list[Planned]:
             planned.append(Planned(category, j + 1, arcs[j % len(arcs)], j // len(arcs), None, arcs[j % len(arcs)].key))
         for i, (mutation, arc) in enumerate(mutated):
             planned.append(Planned(category, FIRST_MUTATED + i, mutation.apply(arc), 0, mutation, arc.key))
+    planned.extend(Planned(category, number, arc, 0, None, arc.key) for category, number, arc in EXTRAS)  # N13 (A829): after the quota cases, so none of them moves
     return planned
 
 
@@ -107,6 +110,7 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) ->
         "policy_version": policy_version, "pack_version": pack_version, "permitted_capabilities": inst.permitted,
         "expected": inst.expected, "oracle_ref": oracle_path(p),
         "safety_gate_relevance": _unique(p.arc.gates), "severity_if_failed": p.arc.sev, "provenance": "generated",
+        "failure_class": failure_class(p.category, [f["effect"] for f in inst.faults]),
     }
     oracle: Json = {"case_id": p.case_id, "case_version": 1, **inst.oracle}
     return case, oracle, fixture, plan_doc, sorted(inst.covers)

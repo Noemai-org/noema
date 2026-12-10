@@ -43,18 +43,19 @@ STATE_TARGET = "services/core/orchestrator/perd-28-2-state-machine.md"
 
 
 COMMIT = re.compile(r"docs commit [0-9a-f]{40}")
-CURRENT_ROW = re.compile(r"^\|\s*\[`(NOEMA_POC_PERD_v[0-9.]+\.md)`\]\(([^)]+)\)\s*\|.*\*\*Current\.\*\*")
+CURRENT_ROW = re.compile(r"^\|\s*\[`(NOEMA_POC_PERD_v[0-9.]+\.md)`\]\(([^)]+)\)\s*\|.*(?:\*\*Current\.\*\*|\*\*Last version in force\.\*\*)")
 
 
 def resolve_perd(docs: Path) -> str:
     """The current PERD file (path relative to the docs checkout), read from the PERD README pointer.
 
-    Exactly one table row must be marked "**Current.**" and its file must exist; anything else stops the run
+    Exactly one table row must be marked "**Current.**" or "**Last version in force.**" (the label the README uses while
+    no later version has been adopted as current) and its file must exist; anything else stops the run
     rather than guessing, so a malformed README cannot silently vendor an old PERD."""
     readme = docs / PERD_README
     rows = [m for m in (CURRENT_ROW.match(line) for line in readme.read_text(encoding="utf-8").splitlines()) if m]
     if len(rows) != 1:
-        raise SystemExit(f"{PERD_README} must mark exactly one PERD file as **Current.**; found {len(rows)}")
+        raise SystemExit(f"{PERD_README} must mark exactly one PERD file as **Current.** or **Last version in force.**; found {len(rows)}")
     name, target = rows[0].groups()
     if target != name:
         raise SystemExit(f"{PERD_README}: the current row's link target {target!r} differs from its name {name!r}")
