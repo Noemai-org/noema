@@ -35,7 +35,7 @@ func TestTheFollowUpResolverOfATenantIsWholeAndAnUnknownTenantHasNone(t *testing
 
 func TestAFollowUpOnAnotherPrincipalsInvestigationIsNotFoundAndRecordsASecurityEvent(t *testing.T) {
 	u := newUndWorld(t, nil)
-	if code := u.as(t, session.RoleCustomer, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
+	if code := u.as(t, session.RoleEndUser, "ten_aa", "usr_88213"); code != http.StatusNoContent || u.probe.err != nil {
 		t.Fatalf("the first turn: %d, %v", code, u.probe.err)
 	}
 	r, err := u.parts.ResumeResolver("ten_aa")

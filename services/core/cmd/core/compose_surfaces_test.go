@@ -139,7 +139,7 @@ func TestTheEventsRouteIsMountedOnlyWithItsHandlerForCustomers(t *testing.T) {
 		}
 	}
 	routes := apiRoutes(Components{Events: &events.Handler{}}, nil)
-	if len(routes) != 1 || routes[0].Pattern != events.Route || len(routes[0].Roles) != 1 || routes[0].Roles[0] != rolesCustomer[0] {
+	if len(routes) != 1 || routes[0].Pattern != events.Route || len(routes[0].Roles) != 1 || routes[0].Roles[0] != rolesEndUser[0] {
 		t.Fatalf("routes %+v; want the events route for customers", routes)
 	}
 }

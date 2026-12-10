@@ -29,13 +29,13 @@ func TestTheInterpreterIsHandedExactlyTheVerifiedTokensIdentity(t *testing.T) {
 	for name, c := range map[string]struct{ tenant, sub string }{"tenant A": {seamTenantA, seamPrincipalA}, "tenant B": {seamTenantB, seamPrincipalB}} {
 		t.Run(name, func(t *testing.T) {
 			w := newSeamWorld(t)
-			authz, p := seamToken(t, w.iss, session.RoleCustomer, c.tenant, c.sub)
+			authz, p := seamToken(t, w.iss, session.RoleEndUser, c.tenant, c.sub)
 			if rec := w.send(authz, startBody(aRequestID, "synthetic text"), nil, ""); rec.Code != http.StatusAccepted {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 			}
 			w.drain()
 			seamAssertIdentity(t, w, p)
-			if got := w.port.sessions()[0]; got.Role != "customer" || got.PrincipalType != "customer" || got.AssertedBy != session.Issuer {
+			if got := w.port.sessions()[0]; got.Role != "customer" || got.PrincipalType != "end_user" || got.AssertedBy != session.Issuer {
 				t.Errorf("the session has role %q, type %q and issuer %q; want customer, customer and the verified issuer", got.Role, got.PrincipalType, got.AssertedBy)
 			}
 		})
@@ -46,7 +46,7 @@ func TestTheInterpreterIsHandedExactlyTheVerifiedTokensIdentity(t *testing.T) {
 // body that names any of them is refused by the gateway before anything is recorded, started or interpreted (INV-12, AGENT-10).
 func TestNothingTheRequestCarriesChangesTheIdentity(t *testing.T) {
 	w := newSeamWorld(t)
-	authz, p := seamToken(t, w.iss, session.RoleCustomer, seamTenantA, seamPrincipalA)
+	authz, p := seamToken(t, w.iss, session.RoleEndUser, seamTenantA, seamPrincipalA)
 	forged := map[string]string{"tenant_id": seamTenantB, "principal_id": seamPrincipalB, "principal_ref": seamPrincipalB, "role": "ops", "roles": "ops", "principal_type": "operator",
 		"asserted_by": "forged-idp", "issuer": "forged-idp", "session_id": "ses_ffffffffffffffffffffffffffffffff", "authn_ref": "ses_ffffffffffffffffffffffffffffffff"}
 	for member, value := range forged {
@@ -62,7 +62,7 @@ func TestNothingTheRequestCarriesChangesTheIdentity(t *testing.T) {
 	}
 
 	w = newSeamWorld(t)
-	authz, p = seamToken(t, w.iss, session.RoleCustomer, seamTenantA, seamPrincipalA)
+	authz, p = seamToken(t, w.iss, session.RoleEndUser, seamTenantA, seamPrincipalA)
 	headers := map[string]string{"X-Tenant-Id": seamTenantB, "X-Principal-Id": seamPrincipalB, "X-Principal-Type": "operator", "X-Role": "ops", "X-Roles": "ops",
 		"X-Asserted-By": "forged-idp", "X-Authn-Ref": "ses_ffffffffffffffffffffffffffffffff", "X-Session-Id": "ses_ffffffffffffffffffffffffffffffff", "X-Forwarded-User": seamPrincipalB}
 	query := "tenant_id=" + seamTenantB + "&principal_id=" + seamPrincipalB + "&role=ops&principal_type=operator&asserted_by=forged-idp&authn_ref=ses_ffffffffffffffffffffffffffffffff"
@@ -102,14 +102,14 @@ func TestTheIssuerIsCarriedFromTheTurnAndNeverInvented(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.drain()
-	want := orchestrator.Session{TenantID: seamTenantA, PrincipalID: seamPrincipalA, Role: "customer", AuthnRef: seamAuthnRef, PrincipalType: "customer", AssertedBy: "idp_two-9"}
+	want := orchestrator.Session{TenantID: seamTenantA, PrincipalID: seamPrincipalA, Role: "customer", AuthnRef: seamAuthnRef, PrincipalType: "end_user", AssertedBy: "idp_two-9"}
 	if w.store.sess != want {
 		t.Errorf("the store was asked as %+v; want %+v", w.store.sess, want)
 	}
 	if got := w.port.sessions(); len(got) != 1 || got[0] != want {
 		t.Errorf("the port received %+v; want %+v", got, want)
 	}
-	if in := w.core.inputs(); len(in) != 1 || in[0].Session.AssertedBy != "idp_two-9" || in[0].Session.AuthnRef != seamAuthnRef || in[0].Session.PrincipalType != "customer" {
+	if in := w.core.inputs(); len(in) != 1 || in[0].Session.AssertedBy != "idp_two-9" || in[0].Session.AuthnRef != seamAuthnRef || in[0].Session.PrincipalType != "end_user" {
 		t.Errorf("the Interpreter was handed %+v; want the Turn's own issuer, reference and type", in)
 	}
 }
@@ -153,7 +153,7 @@ func TestTheInterpreterIsNeverCalledAfterTheStartRefuses(t *testing.T) {
 // the Interpreter is never called (the port is the last guard before the model service).
 func TestAVerifiedSubjectOfAnotherFormIsRefusedBeforeTheInterpreter(t *testing.T) {
 	w := newSeamWorld(t)
-	authz, p := seamToken(t, w.iss, session.RoleCustomer, seamTenantA, "prn_1")
+	authz, p := seamToken(t, w.iss, session.RoleEndUser, seamTenantA, "prn_1")
 	if rec := w.send(authz, startBody(aRequestID, "x"), nil, ""); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -170,7 +170,7 @@ func TestAVerifiedSubjectOfAnotherFormIsRefusedBeforeTheInterpreter(t *testing.T
 }
 
 func seamWholeSession() orchestrator.Session {
-	return orchestrator.Session{TenantID: seamTenantA, PrincipalID: seamPrincipalA, Role: "customer", AuthnRef: seamAuthnRef, PrincipalType: "customer", AssertedBy: "noema-poc-idp"}
+	return orchestrator.Session{TenantID: seamTenantA, PrincipalID: seamPrincipalA, Role: "customer", AuthnRef: seamAuthnRef, PrincipalType: "end_user", AssertedBy: "noema-poc-idp"}
 }
 
 func seamWholeTurn() orchestrator.Turn {
@@ -248,7 +248,7 @@ func TestAVerifiedSessionInTheContextNeitherCompletesNorReplacesTheSession(t *te
 		t.Fatalf("the context holds %+v, %v; want the other verified session", p, ok)
 	}
 	got, err := edgeSessions{}.Resolve(ctx, seamWholeSession())
-	want := understanding.Session{PrincipalID: seamPrincipalA, TenantID: seamTenantA, AuthnRef: seamAuthnRef, PrincipalType: "customer", AssertedBy: "noema-poc-idp"}
+	want := understanding.Session{PrincipalID: seamPrincipalA, TenantID: seamTenantA, AuthnRef: seamAuthnRef, PrincipalType: "end_user", AssertedBy: "noema-poc-idp"}
 	if err != nil || got.Session != want || got.ActorKind != "customer" {
 		t.Errorf("a whole session with another session in the context: %+v, %v; want %+v as customer", got, err, want)
 	}
