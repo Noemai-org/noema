@@ -108,3 +108,30 @@ func (b Bindings) Capabilities() []string {
 	sort.Strings(ids)
 	return ids
 }
+
+// ClassEntry is one `capability_classes` entry of integration-contract.v3: a capability id and its consequence class.
+type ClassEntry struct {
+	CapabilityID string
+	Class        ConsequenceClass
+}
+
+// ClassTable reads the `capability_classes` of an integration contract into a table. It refuses an empty id, an id listed twice (the schema cannot express uniqueness by member), and a class
+// that is not one of the three (A1073). An id the table does not hold has the empty class, which is not callable: a capability with no class is prohibited.
+func ClassTable(entries []ClassEntry) (map[string]ConsequenceClass, error) {
+	t := make(map[string]ConsequenceClass, len(entries))
+	for _, e := range entries {
+		switch e.Class {
+		case TransfersValue, OriginatesValueTransfer, NoValueTransfer:
+		default:
+			return nil, fmt.Errorf("%w: a class is not one of the three", ErrBindingRefused)
+		}
+		if e.CapabilityID == "" {
+			return nil, fmt.Errorf("%w: an empty capability id", ErrBindingRefused)
+		}
+		if _, dup := t[e.CapabilityID]; dup {
+			return nil, fmt.Errorf("%w: a capability listed twice", ErrBindingRefused)
+		}
+		t[e.CapabilityID] = e.Class
+	}
+	return t, nil
+}

@@ -7,7 +7,7 @@
 **Built.**
 - `retry.go`: the table of activities and how each retries (write: one attempt; read: bounded attempts with backoff), and `options.go`, which turns it into Temporal options. A scanner test holds every `MaximumAttempts` in the core to the rule.
 - `escalate.go` and `activities.go`: the workflow `EscalateCase` for the graph `fin.graph.escalate` (create the case, read it back by the receipt's idempotency key, ask Trust for a route grant bound to the version token read back, route). It stops at the first write that is not acknowledged; nothing further is written and Temporal never retries a write. Its end state is `AWAITING_VERIFICATION`, never "succeeded": that word belongs to Outcome.
-- The activities call three ports: `GrantExecutor` (implemented over the controller by `execution/bridge.GrantExecutor`), `CaseReader` (over the case adapter, `execution/bridge.CaseReadBack`) and `RouteGrantIssuer` (Trust: not built; tests supply a stand-in that signs with a synthetic key).
+- The activities call three ports: `GrantExecutor` (implemented over the controller by `execution/bridge.GrantExecutor`), `CaseReader` (over the connector's reader, `execution/bridge.KeyReadBack`) and `RouteGrantIssuer` (Trust: not built; tests supply a stand-in that signs with a synthetic key).
 
 **Not built.** Outcome watches, confirmation expiry, recovery and callback delivery workflows (OUT-03); the worker process and its registration in `cmd/core`; running against the Temporal server of the Compose stack. The tests use the Temporal SDK's in-process test environment.
 

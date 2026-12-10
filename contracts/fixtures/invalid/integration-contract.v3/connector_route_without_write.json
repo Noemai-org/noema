@@ -1,0 +1,118 @@
+{
+  "schema_version": "3.0",
+  "partner": "fin",
+  "obligations": [
+    "EMBED_OVERLAY",
+    "RUN_LISTENER",
+    "ISSUE_SCOPED_CREDENTIALS"
+  ],
+  "overlay": {
+    "passes_existing_session_token": true,
+    "sandboxed_context": true
+  },
+  "listener": {
+    "signature_header": "Noema-Signature",
+    "deduplicates_by": "event_id",
+    "signed_events": [
+      "confirmation.recorded",
+      "case.created",
+      "outcome.updated"
+    ]
+  },
+  "signature": {
+    "algorithm": "HMAC-SHA-256",
+    "signed_payload": "timestamp, a dot, then the body",
+    "delivery": "AT_LEAST_ONCE"
+  },
+  "credentials": [
+    {
+      "kind": "READ",
+      "sources": [
+        "fin.src.core_ledger",
+        "fin.src.switch",
+        "fin.src.settlement",
+        "fin.src.beneficiary",
+        "fin.src.case_system"
+      ],
+      "scoped_per_request_to_authenticated_principal": true
+    },
+    {
+      "kind": "CASE_MANAGEMENT",
+      "allowed_capabilities": [
+        "fin.cap.create_escalation_case",
+        "fin.cap.route_to_internal_owner",
+        "fin.cap.log_complaint_reference",
+        "fin.cap.record_investigation_evidence"
+      ],
+      "can_move_money": false
+    }
+  ],
+  "capability_classes": [
+    {
+      "capability_id": "fin.cap.create_escalation_case",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.route_to_internal_owner",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.log_complaint_reference",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.record_investigation_evidence",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.lookup_transaction",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.lookup_account",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.lookup_transaction_history",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.query_switch_status",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.query_settlement_status",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.lookup_beneficiary",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.reconcile_transaction_state",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.evaluate_sla_status",
+      "consequence_class": "NO_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.transfer_funds",
+      "consequence_class": "ORIGINATES_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.initiate_refund",
+      "consequence_class": "ORIGINATES_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.adjust_balance",
+      "consequence_class": "ORIGINATES_VALUE_TRANSFER"
+    },
+    {
+      "capability_id": "fin.cap.reverse_transaction",
+      "consequence_class": "ORIGINATES_VALUE_TRANSFER"
+    }
+  ],
+  "resolution_message": "noema.resolution",
+  "connector_route": "DECLARATIVE_MAPPING"
+}

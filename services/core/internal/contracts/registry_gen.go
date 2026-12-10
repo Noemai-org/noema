@@ -226,6 +226,7 @@ var Types = map[string]func() any{
 	"inbound-event.v1":                                 func() any { return new(InboundEventV1) },
 	"integration-contract.v1":                          func() any { return new(IntegrationContractV1) },
 	"integration-contract.v2":                          func() any { return new(IntegrationContractV2) },
+	"integration-contract.v3":                          func() any { return new(IntegrationContractV3) },
 	"intent-node.v1":                                   func() any { return new(IntentNodeV1) },
 	"intent-object.v1":                                 func() any { return new(IntentObjectV1) },
 	"intent-object.v2":                                 func() any { return new(IntentObjectV2) },

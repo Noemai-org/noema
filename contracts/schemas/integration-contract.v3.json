@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/integration-contract.v3.json",
+  "title": "Integration contract (v3)",
+  "description": "Version 3 (PCK-07 D7; A1062, A1072, A1073; AGENT-15): version 2 with neutral member names and the consequence classes of BD-08. The three members of version 2 that named a kind of party or a kind of transfer are renamed (`scoped_per_request_to_authenticated_principal`, `scoped_to_authenticated_principal` and `can_originate_value_transfer`; the migration note is in README.md). Every capability the partner exposes carries one class in `capability_classes`: TRANSFERS_VALUE (a bounded correction of the enterprise's own effect), ORIGINATES_VALUE_TRANSFER (it would start a new transfer of value, so it is prohibited and has no callable path) or NO_VALUE_TRANSFER (it moves no value). A capability with no class is prohibited (A1073; BD-08). The WRITE credential is scoped per command and to the authenticated principal's own resources, can perform only the registered, bounded corrections and updates, can never originate a value transfer and is never used for verification (INV-38): those four are constants here. `connector_route` (NATIVE, DECLARATIVE_MAPPING or CODED_ADAPTER, REQ-CAP-007) is required exactly when a WRITE credential is present. `schema_version` is major 3. integration-contract.v1.json and integration-contract.v2.json are unchanged. The partner never grants a credential that can transfer value, and keeps no standing bulk data feed to Noema. The three obligations (embed the overlay, run one listener, issue scoped credentials), the signed outbound events and the one typed message the overlay posts, `noema.resolution`, defined in noema-resolution.v1.json, are those of version 2.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Contract version of this document: major 3. A v1 or v2 document does not validate here.",
+      "type": "string",
+      "pattern": "^3\\.[0-9]+$"
+    },
+    "partner": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Vertical"
+    },
+    "obligations": {
+      "description": "All three, exactly once.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "EMBED_OVERLAY",
+          "RUN_LISTENER",
+          "ISSUE_SCOPED_CREDENTIALS"
+        ]
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true
+    },
+    "overlay": {
+      "type": "object",
+      "properties": {
+        "passes_existing_session_token": {
+          "const": true
+        },
+        "sandboxed_context": {
+          "const": true
+        }
+      },
+      "required": [
+        "passes_existing_session_token",
+        "sandboxed_context"
+      ],
+      "additionalProperties": false
+    },
+    "listener": {
+      "type": "object",
+      "properties": {
+        "signature_header": {
+          "const": "Noema-Signature"
+        },
+        "deduplicates_by": {
+          "const": "event_id"
+        },
+        "signed_events": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "confirmation.recorded",
+              "case.created",
+              "outcome.updated"
+            ]
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "signature_header",
+        "deduplicates_by",
+        "signed_events"
+      ],
+      "additionalProperties": false
+    },
+    "signature": {
+      "description": "Noema-Signature: t=<ts>,v1=<hex HMAC-SHA-256(secret, ts + \".\" + body)> [REC]. Delivery is at least once and event_id is stable across retries.",
+      "type": "object",
+      "properties": {
+        "algorithm": {
+          "const": "HMAC-SHA-256"
+        },
+        "signed_payload": {
+          "const": "timestamp, a dot, then the body"
+        },
+        "delivery": {
+          "const": "AT_LEAST_ONCE"
+        }
+      },
+      "required": [
+        "algorithm",
+        "signed_payload",
+        "delivery"
+      ],
+      "additionalProperties": false
+    },
+    "credentials": {
+      "description": "One READ credential and one CASE_MANAGEMENT credential, and at most one WRITE credential.",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "READ"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "scoped_per_request_to_authenticated_principal": {
+                "const": true
+              }
+            },
+            "required": [
+              "kind",
+              "sources",
+              "scoped_per_request_to_authenticated_principal"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "CASE_MANAGEMENT"
+              },
+              "allowed_capabilities": {
+                "description": "Create, route, log complaint references, append evidence, and nothing else.",
+                "type": "array",
+                "items": {
+                  "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "can_move_money": {
+                "const": false
+              }
+            },
+            "required": [
+              "kind",
+              "allowed_capabilities",
+              "can_move_money"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "WRITE"
+              },
+              "allowed_capabilities": {
+                "description": "The registered governed writes this credential may perform, each one command; nothing else.",
+                "type": "array",
+                "items": {
+                  "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "scoped_per_command": {
+                "const": true
+              },
+              "scoped_to_authenticated_principal": {
+                "const": true
+              },
+              "can_originate_value_transfer": {
+                "const": false
+              },
+              "used_for_verification": {
+                "const": false
+              }
+            },
+            "required": [
+              "kind",
+              "allowed_capabilities",
+              "scoped_per_command",
+              "scoped_to_authenticated_principal",
+              "can_originate_value_transfer",
+              "used_for_verification"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "allOf": [
+        {
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "READ"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "CASE_MANAGEMENT"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "properties": {
+              "kind": {
+                "const": "WRITE"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "minContains": 0,
+          "maxContains": 1
+        }
+      ]
+    },
+    "resolution_message": {
+      "description": "The overlay's one typed message to the host page. Defined by noema-resolution.v1.json.",
+      "const": "noema.resolution"
+    },
+    "connector_route": {
+      "description": "How the write integration meets the Action Connector contract (REQ-CAP-007): natively, by a declarative mapping over the enterprise's own API, or by a coded adapter written once per system type.",
+      "type": "string",
+      "enum": [
+        "NATIVE",
+        "DECLARATIVE_MAPPING",
+        "CODED_ADAPTER"
+      ]
+    },
+    "capability_classes": {
+      "description": "The consequence class of every capability the partner exposes (A1073, D7). A capability with no entry is prohibited; one of class ORIGINATES_VALUE_TRANSFER is prohibited and has no adapter and no callable path (BD-08, INV-05, REQ-CAP-002). Each capability id appears at most once; Noema refuses a document that lists an id twice, because the schema cannot express uniqueness by member.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "capability_id": {
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+          },
+          "consequence_class": {
+            "type": "string",
+            "enum": [
+              "TRANSFERS_VALUE",
+              "ORIGINATES_VALUE_TRANSFER",
+              "NO_VALUE_TRANSFER"
+            ]
+          }
+        },
+        "required": [
+          "capability_id",
+          "consequence_class"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "partner",
+    "obligations",
+    "overlay",
+    "listener",
+    "signature",
+    "credentials",
+    "capability_classes",
+    "resolution_message"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "credentials": {
+            "contains": {
+              "properties": {
+                "kind": {
+                  "const": "WRITE"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          }
+        },
+        "required": [
+          "credentials"
+        ]
+      },
+      "then": {
+        "required": [
+          "connector_route"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "connector_route"
+          ]
+        }
+      }
+    }
+  ]
+}
