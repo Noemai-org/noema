@@ -1,4 +1,4 @@
-package recipientmatch_test
+package partymatch_test
 
 // A710 (A695, OD-P-117; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16): the recipient matcher in core. It scores how well a counterparty's name matches what the customer said, as an exact
 // share in [0, 1], with the SAME results as the Python reference matcher: both load contracts/fixtures/recipient_match_vectors.json (SYNTHETIC) and build their matcher from the pack's recipient_matcher.json.
@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
-	"github.com/Noemai-org/noema/services/core/evidence/recipientmatch"
+	"github.com/Noemai-org/noema/services/core/evidence/partymatch"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
 
@@ -23,16 +23,16 @@ var (
 	packs                                       = filepath.Join("..", "..", "..", "..", "packs")
 	dataPath                                    = filepath.Join(packs, "fintech", "lexicons", "recipient_matcher.json")
 	vectorsPath                                 = filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "recipient_match_vectors.json")
-	_           candidates_api.RecipientMatcher = (*recipientmatch.Matcher)(nil) // the port the Candidates reader takes
+	_           candidates_api.RecipientMatcher = (*partymatch.Matcher)(nil) // the port the Candidates reader takes
 )
 
-func shipped(t testing.TB) *recipientmatch.Matcher {
+func shipped(t testing.TB) *partymatch.Matcher {
 	t.Helper()
 	raw, err := os.ReadFile(dataPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := recipientmatch.Load(raw)
+	m, err := partymatch.Load(raw)
 	if err != nil {
 		t.Fatalf("the shipped matcher data must load: %v", err)
 	}
@@ -58,7 +58,7 @@ func vectors(t testing.TB) []vector {
 }
 
 // vectorsAndMatchers loads the shared vector file and one matcher per inline dataset it carries (a case with a dataset is scored with that data, whose tiers are all distinct).
-func vectorsAndMatchers(t testing.TB) ([]vector, map[string]*recipientmatch.Matcher) {
+func vectorsAndMatchers(t testing.TB) ([]vector, map[string]*partymatch.Matcher) {
 	t.Helper()
 	raw, err := os.ReadFile(vectorsPath)
 	if err != nil {
@@ -72,9 +72,9 @@ func vectorsAndMatchers(t testing.TB) ([]vector, map[string]*recipientmatch.Matc
 	if err := json.Unmarshal(raw, &doc); err != nil || doc.Label != "SYNTHETIC" || len(doc.Cases) < 500 || len(doc.Datasets) == 0 {
 		t.Fatalf("the vector file: %v, label %q, %d cases, %d datasets", err, doc.Label, len(doc.Cases), len(doc.Datasets))
 	}
-	ms := map[string]*recipientmatch.Matcher{"": shipped(t)}
+	ms := map[string]*partymatch.Matcher{"": shipped(t)}
 	for name, data := range doc.Datasets {
-		m, err := recipientmatch.Load(data)
+		m, err := partymatch.Load(data)
 		if err != nil {
 			t.Fatalf("dataset %s: %v", name, err)
 		}
@@ -226,8 +226,8 @@ func TestTheLoaderRefusesDataThatIsNotExactlyTheMatchersShape(t *testing.T) {
 		d := clone()
 		mutate(d)
 		b, _ := json.Marshal(d)
-		m, err := recipientmatch.Load(b)
-		if err == nil || m != nil || !errors.Is(err, recipientmatch.ErrData) {
+		m, err := partymatch.Load(b)
+		if err == nil || m != nil || !errors.Is(err, partymatch.ErrData) {
 			t.Errorf("%s: loaded (%v)", name, err)
 		}
 		if err != nil && (strings.Contains(err.Error(), "ɓ") || strings.Contains(err.Error(), "tunde")) {
@@ -235,11 +235,11 @@ func TestTheLoaderRefusesDataThatIsNotExactlyTheMatchersShape(t *testing.T) {
 		}
 	}
 	for name, doc := range map[string]string{"not JSON": "tunde", "empty": "", "an array": "[]", "data after the document": string(raw) + "{}", "null": "null"} {
-		if m, err := recipientmatch.Load([]byte(doc)); err == nil || m != nil {
+		if m, err := partymatch.Load([]byte(doc)); err == nil || m != nil {
 			t.Errorf("%s: loaded", name)
 		}
 	}
-	if m, err := recipientmatch.Load(raw); err != nil || m == nil {
+	if m, err := partymatch.Load(raw); err != nil || m == nil {
 		t.Fatalf("the shipped data does not load: %v", err)
 	}
 }
@@ -252,18 +252,18 @@ func TestAShareThatDoesNotFitRefusesWithoutTheName(t *testing.T) {
 	_ = json.Unmarshal(raw, &d)
 	d["tiers"] = map[string]any{"mark": "[synthetic seed]", "exact": "1", "folded": "999999999999999989/999999999999999991", "alias": "999999999999999947/999999999999999949", "phonetic": "3/5", "initial": "2/5"}
 	b, _ := json.Marshal(d)
-	m, err := recipientmatch.Load(b)
+	m, err := partymatch.Load(b)
 	if err != nil {
 		t.Fatalf("tiers of nearly one are valid tiers: %v", err)
 	}
 	got, err := m.Score("tunde ada", "babatunde ádá", false) // one alias token and one folded token
-	if !errors.Is(err, recipientmatch.ErrShare) || got != (candidates_api.Match{}) {
+	if !errors.Is(err, partymatch.ErrShare) || got != (candidates_api.Match{}) {
 		t.Fatalf("got %+v, %v; want ErrShare and the zero share", got, err)
 	}
 	if strings.Contains(err.Error(), "tunde") || strings.Contains(err.Error(), "ada") || strings.Contains(fmt.Sprintf("%#v %+v", err, err), "tunde") {
 		t.Errorf("the refusal carries a name: %q", err.Error())
 	}
-	if _, perr := m.Match("tunde ada", "babatunde ádá"); !errors.Is(perr, recipientmatch.ErrShare) {
+	if _, perr := m.Match("tunde ada", "babatunde ádá"); !errors.Is(perr, partymatch.ErrShare) {
 		t.Errorf("the port must refuse the same way: %v", perr)
 	}
 }
@@ -295,7 +295,7 @@ func TestTheShippedPackServesItsVerifiedMatcherDataAndItLoads(t *testing.T) {
 	if len(p.RecipientMatcher) == 0 {
 		t.Fatal("the shipped manifest serves no matcher data: it must be at or above the gate and list the file")
 	}
-	m, err := recipientmatch.Load(p.RecipientMatcher)
+	m, err := partymatch.Load(p.RecipientMatcher)
 	if err != nil {
 		t.Fatalf("the verified bytes must load: %v", err)
 	}

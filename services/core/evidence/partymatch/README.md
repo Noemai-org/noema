@@ -1,10 +1,10 @@
-# services/core/evidence/recipientmatch
+# services/core/evidence/partymatch
 
-Date: 2026-12-06 · Status: built and parity-tested; no caller outside tests yet
+Date: 2026-12-10 · Status: built and parity-tested; no caller outside tests yet. Renamed from `evidence/recipientmatch` (PCK-07, A1050): package, directory and imports only; the `RecipientMatcher` port name, the pack kind `recipient_matcher` and the fixture `recipient_match_vectors.json` keep their names until the pack.v3 `party_matcher` work moves them.
 
 ## What this is for
 
-When a customer says "send to Tunde", core needs a number for how well a stored counterparty name matches the spoken one. `Matcher.Match(surface, name)` returns that as an exact fraction in [0, 1], computed from pack data with no model. It is the matcher the Candidates reader takes through its `RecipientMatcher` port. It must give the same answer as the Python reference in the model service.
+When a person says "send to Tunde", core needs a number for how well a stored counterparty name matches the spoken one. `Matcher.Match(surface, name)` returns that as an exact fraction in [0, 1], computed from pack data with no model. It is the matcher the Candidates reader takes through its `RecipientMatcher` port. It must give the same answer as the Python reference in the model service.
 
 ## Tasks and requirements
 
@@ -45,7 +45,7 @@ EL composition; the Architect on the `phonetic` member; the pack file pinned by 
 
 ## How to run its tests
 
-`cd services/core && go test ./evidence/recipientmatch/`.
+`cd services/core && go test ./evidence/partymatch/`.
 
 ## Sources and gaps
 

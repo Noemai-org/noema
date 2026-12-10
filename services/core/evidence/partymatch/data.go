@@ -1,4 +1,4 @@
-package recipientmatch
+package partymatch
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 )
 
 // ErrData is returned for matcher data that is not exactly the shape the matcher reads. Its text is fixed: it names no member and carries no value.
-var ErrData = errors.New("recipientmatch: the matcher data is not usable")
+var ErrData = errors.New("partymatch: the matcher data is not usable")
 
 // acceptedMarks are the only marks an entry may carry: every entry is a synthetic seed or has been reviewed by a native speaker (the reference matcher's rule).
 var acceptedMarks = map[string]bool{"[synthetic seed]": true, "[native-speaker reviewed]": true}

@@ -1,4 +1,4 @@
-// Package recipientmatch is the recipient matcher of core (A710; A695 and OD-P-117 approve its dependency and its manifest kind; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16).
+// Package partymatch is the party matcher of core (A710; A695 and OD-P-117 approve its dependency and its manifest kind; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16).
 //
 // It scores how well a counterparty's name matches what the customer said, as an exact share in [0, 1], and returns only the share: the Candidates read takes it through its port
 // (candidates_api.RecipientMatcher), so no name leaves core (A676). It reproduces the Python reference matcher exactly: the same tokens, the same tiers (exact, folded, alias, phonetic, initial), the
@@ -13,4 +13,4 @@
 // May import: the standard library, golang.org/x/text (unicode normalisation and case folding), evidence/candidates_api (the port's own Match type).
 //
 // Must never: read a file, the clock or the network; return, log or put in an error any part of a name; hold a default for a number.
-package recipientmatch
+package partymatch
