@@ -352,7 +352,7 @@ func (w *dbWorld) source(t *testing.T) *rowreader.Source {
 	t.Helper()
 	c := cfg()
 	c.NoWriteOutcome = noWriteOut
-	l := &localesFake{loc: contracts.ExplanationFactsV2LocaleEnNG}
+	l := &localesFake{loc: "en-NG"}
 	s, err := rowreader.NewSource(c, w.reader, &paymentsFake{}, l, clock.NewManual(now))
 	if err != nil {
 		t.Fatal(err)
