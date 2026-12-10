@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func caseExec() rowreader.Execution {
 }
 
 func goodRows() rowreader.Rows {
-	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Executions: []rowreader.Execution{caseExec()}}
+	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Detected: []string{"pcm", "en-NG"}, Executions: []rowreader.Execution{caseExec()}}
 }
 
 type readerFake struct {
@@ -70,15 +71,15 @@ func (r *readerFake) Read(_ context.Context, tenantID, decisionID string) (rowre
 }
 
 type paymentsFake struct {
-	err    error
-	calls  int
-	gotTen string
-	gotRef contracts.CommonV1ResourceRef
+	err      error
+	calls    int
+	gotScope factsource.Scope
+	gotRef   contracts.CommonV1ResourceRef
 }
 
-func (p *paymentsFake) PaymentFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+func (p *paymentsFake) PaymentFacts(_ context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
 	p.calls++
-	p.gotTen, p.gotRef = tenantID, ref
+	p.gotScope, p.gotRef = scope, ref
 	if p.err != nil {
 		return nil, nil, p.err
 	}
@@ -92,12 +93,12 @@ type localesFake struct {
 	loc   contracts.ExplanationFactsV2Locale
 	err   error
 	calls int
-	gotC  string
+	gotD  []string
 }
 
-func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, correlationID string) (contracts.ExplanationFactsV2Locale, error) {
+func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, detected []string) (contracts.ExplanationFactsV2Locale, error) {
 	l.calls++
-	l.gotC = correlationID
+	l.gotD = detected
 	return l.loc, l.err
 }
 
@@ -178,8 +179,8 @@ func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 			t.Errorf("no unknown for %s", k)
 		}
 	}
-	if w.r.gotTen != tenantA || w.r.gotDec != decision || w.p.gotTen != tenantA || w.p.gotRef != txnRef || w.l.gotC != corr {
-		t.Errorf("the seams were asked for %q %q, %q %q, %q", w.r.gotTen, w.r.gotDec, w.p.gotTen, w.p.gotRef, w.l.gotC)
+	if w.r.gotTen != tenantA || w.r.gotDec != decision || w.p.gotScope != (factsource.Scope{TenantID: tenantA, PrincipalID: principal, CorrelationID: corr}) || w.p.gotRef != txnRef || !slices.Equal(w.l.gotD, []string{"pcm", "en-NG"}) {
+		t.Errorf("the seams were asked for %q %q, %v %q, %q", w.r.gotTen, w.r.gotDec, w.p.gotScope, w.p.gotRef, w.l.gotD)
 	}
 	if f.Facts == nil || f.Unknowns == nil || f.Actions == nil || f.Advice == nil || f.NextSteps == nil {
 		t.Errorf("a required array is nil: %+v", f)

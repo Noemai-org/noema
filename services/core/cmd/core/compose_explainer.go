@@ -35,7 +35,6 @@ const (
 	EnvExplainerCaseCapability = "NOEMA_EXPLAINER_CASE_CAPABILITY"
 	EnvExplainerQueueParam     = "NOEMA_EXPLAINER_QUEUE_PARAM"
 	EnvExplainerNoWriteOutcome = "NOEMA_EXPLAINER_NO_WRITE_OUTCOME"
-	EnvCurrencyTableFile       = "NOEMA_CURRENCY_TABLE_FILE"
 )
 
 // explainerIdentity is the explainer's own Record identity (A787): it signs and writes EXPLANATION_RENDERED and EXPLANATION_BLOCKED.
@@ -90,7 +89,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		}
 		return in.Env.Getenv(name)
 	}
-	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrencyTableFile}
+	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrenciesFile}
 	asked := get(EnvExplainerQueueParam) != "" || get(EnvExplainerNoWriteOutcome) != ""
 	for _, n := range required {
 		asked = asked || get(n) != ""
@@ -145,7 +144,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
-	exponents, err := explainerCurrencyExponents(in.Env, get(EnvCurrencyTableFile))
+	exponents, err := explainerCurrencyExponents(in.Env, get(EnvCurrenciesFile))
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -206,11 +205,11 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 // explainerCurrencyExponents reads the one versioned table of minor-unit exponents (contracts/currencies.json). Core code never hard-codes one.
 func explainerCurrencyExponents(env Env, path string) (map[string]int, error) {
 	if env.ReadFile == nil {
-		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrencyTableFile)
+		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrenciesFile)
 	}
 	raw, err := env.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrencyTableFile)
+		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrenciesFile)
 	}
 	var doc struct {
 		Currencies map[string]struct {
@@ -218,12 +217,12 @@ func explainerCurrencyExponents(env Env, path string) (map[string]int, error) {
 		} `json:"currencies"`
 	}
 	if json.Unmarshal(raw, &doc) != nil || len(doc.Currencies) == 0 {
-		return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrencyTableFile)
+		return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrenciesFile)
 	}
 	out := make(map[string]int, len(doc.Currencies))
 	for code, c := range doc.Currencies {
 		if c.Exponent == nil || *c.Exponent < 0 {
-			return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrencyTableFile)
+			return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrenciesFile)
 		}
 		out[code] = *c.Exponent
 	}
@@ -236,7 +235,6 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}
-	var err error
 	if d.Pack != nil {
 		pack, err := d.Pack(env)
 		if err != nil && !errors.Is(err, errPackNotConfigured) {
@@ -246,8 +244,20 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 			in.Pack = pack.PackBytes()
 		}
 	}
-	if in.Seams, err = completeExplainerSeams(env, clk, ids, in.Pack, d.Verified, in.Seams); err != nil {
-		return nil, nil, func() {}, err
+	// The two seams that read the pack and the stand-in source are filled here when nothing gave them (A1046, A1047): a tenant-scoped candidates read, and the locale source over the loaded templates.
+	if in.Seams.Candidates == nil && in.Pack != nil && d.Verified != nil {
+		verified, err := d.Verified(env)
+		if err != nil && !errors.Is(err, errPackNotConfigured) {
+			return nil, nil, func() {}, fmt.Errorf("cmd/core: the pack: %w", err)
+		}
+		if in.Seams.Candidates, err = explainerCandidates(env, clk, verified, in.Pack); err != nil {
+			return nil, nil, func() {}, err
+		}
+	}
+	if in.Seams.Locales == nil && in.Seams.Templates != nil && in.Pack != nil {
+		if templates, _, err := in.Seams.Templates(env); err == nil { // an unusable template set is named by buildExplainer
+			in.Seams.Locales = explainerLocales(templates, in.Pack)
+		}
 	}
 	ex, gaps, closer, err := buildExplainer(ctx, in)
 	if closer == nil {

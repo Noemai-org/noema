@@ -34,17 +34,17 @@ func rfPack(t *testing.T) []byte {
 
 func TestTheCaseIdComesFromTheQuestionAndTheCaseRowsFromTheSource(t *testing.T) {
 	src := &srcFake{set: FactSet{Entities: map[string][]predicate.Row{"case": {}}}}
-	r, err := NewRunnableFacts(rfPack(t), func(context.Context, string, string) ([]string, error) {
+	r, err := NewGraphFacts(rfPack(t), func(context.Context, string, string) ([]string, error) {
 		return []string{"exists(case where case.id == case_id)"}, nil
 	}, src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := r.FactsOf(context.Background(), intake.RunnableQuery{TenantID: "ten_aa", IntentNode: "n", Facts: map[string]string{"case_id": "c1"}})
+	_, env, err := r.Read(context.Background(), intake.RunnableQuery{TenantID: "ten_aa", IntentNode: "n", Facts: map[string]string{"case_id": "c1"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := f.Env().Variables["case_id"]; v.S != "c1" {
+	if v := env.Variables["case_id"]; v.S != "c1" {
 		t.Errorf("case_id %+v", v)
 	}
 	if len(src.need.Variables) != 0 || len(src.need.Entities) != 1 || src.need.Entities[0] != "case" {
@@ -54,10 +54,10 @@ func TestTheCaseIdComesFromTheQuestionAndTheCaseRowsFromTheSource(t *testing.T) 
 
 func TestAnEntityTheSourceCannotReadRefusesTheQuestion(t *testing.T) {
 	src := &srcFake{err: errors.New("no source")}
-	r, _ := NewRunnableFacts(rfPack(t), func(context.Context, string, string) ([]string, error) {
+	r, _ := NewGraphFacts(rfPack(t), func(context.Context, string, string) ([]string, error) {
 		return []string{"exists(case where case.id == case_id)"}, nil
 	}, src)
-	if _, err := r.FactsOf(context.Background(), intake.RunnableQuery{TenantID: "ten_aa", IntentNode: "n", Facts: map[string]string{"case_id": "c1"}}); err == nil {
+	if _, _, err := r.Read(context.Background(), intake.RunnableQuery{TenantID: "ten_aa", IntentNode: "n", Facts: map[string]string{"case_id": "c1"}}); err == nil {
 		t.Error("an unreadable entity gave facts")
 	}
 }

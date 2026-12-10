@@ -3,6 +3,7 @@
 Exit 0: every case completed. 1: the run is incomplete (an ERROR or an excluded case). 2: an input is unusable, or an argument names the held-out set.
 3: not run, no access (a required part of the environment is missing); the run manifest says which and nothing was faked."""
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -174,6 +175,20 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"not run: {summary['not_run_reason']}")
         print(f"{counts['total']} cases were not run; nothing was faked. The run manifest is {args.out / 'run-manifest.json'}")
         return 3
+    refusals: dict[str, int] = {}
+    for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
+        key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
+        refusals[key] = refusals.get(key, 0) + 1
+    if refusals:
+        print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    reasons: dict[str, int] = {}
+    for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+        if result.get("status") == "ERROR":
+            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:160]}"  # the case's own error text, which never carries a token or a body (run.py)
+            reasons[key] = reasons.get(key, 0) + 1
+    for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
+        print(f"error x{n}: {key}")
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 
