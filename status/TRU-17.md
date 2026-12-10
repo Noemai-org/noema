@@ -168,3 +168,31 @@ Decision required from: Architect
 - Open questions (owner): more than one reservation per decision (Architect); narrowing Execution's grant-status policy (Architect); the number of the migration at merge (Steward, A34).
 - Files to read first: `services/core/migrations/0065_exposure_grant_expiry.sql` (the header), `services/core/trust/exposure/README.md`, `services/core/trust/exposure/expiry.go`.
 - Do not touch: migrations 0052, 0061, 0063, `execution/ledger/spend.go`.
+
+# Session 2026-12-10 23:35 WAT · TRU-17 (A1138: the end-to-end test of Outcome's events to Trust's release decision)
+
+State: In progress (written by a sub-agent of C2; unreviewed work until C2 verifies it and the pull request is read). Branch `test/TRU-17-outcome-to-trust-release`: the head of #1490 (OUT-06 slice 3, with #1487's migration 0064) merged with #1488 (TRU-17, migration 0065) and the integration branch. The merge built and vetted as it was; no fix to it was needed.
+
+## Session summary
+- What changed (no PR opened by this session): a new test-only package `services/core/adapters/exposure_e2e/` (no production code) with six scenario tests, a powers test and a boundary test; its README; a row in `adapters/README.md`. Nothing under `trust/`, `outcome/`, `migrations/` or `contracts/` is touched.
+- Why: A1138 ("Outcome's events lead Trust's driver to release or keep the room, through the Record only"); REQ-TRU-014, REQ-VER-007, REQ-AUD-001; INV-37, INV-32, INV-11, INV-12, INV-21.
+- Risks, and how they are contained: a test-only package under `adapters/`, where the import lint allows both powers (`outcome_e2e` does the same). It imports `trust/exposure`, `outcome/postremedy`, `outcome/store` and `outcome/effectfinding` in test files only; a test asserts neither production package reaches the other or this package, directly or through its imports. The two powers share only `internal/contracts`, `record/` and `platform/`.
+- Tests added (REQ, INV, US or EC IDs): `TestA1138NoLateSuccessReleasesTheRoomThroughTheRecordOnly`, `TestA1138ALateSuccessAfterTheWatchOpenedReleasesNothingAndRecordsTheExcess` (two cases), `TestA1147aTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtAtOnceAndTrustNeverReleases`, `TestA1129AMistakenNoLateSuccessCloseWithAnIncidentIsRefusedByTheDatabaseAndByTrustsRecheck`, `TestA1130AnUnspentExpiredGrantIsReleasedByTrustAndASpentGrantsReservationIsNot`, `TestA1138ReplaysOfOutcomesOpenersAndTrustsDriverWriteNothingTwice`, `TestA1138TheTwoPowersMeetOnlyInTheRecord`, `TestNeitherProductionPackageImportsTheOtherNorTheE2EPackage`, `TestNoFileOfEitherPackageNamesTheOtherPowerOrThisPackage`, `TestThisPackageHasNoProductionCode`.
+- Regression cases added: none beyond the tests; no defect was found in the merged code of #1488 or #1490.
+- Red: none. The package did not exist, and every scenario passed on its first run once the harness compiled (the failures seen on the way were this harness's own: a second login of one name, an expectation of the Record's order, a clock advanced past the database's own now()). The tests were checked by four hand mutants of the production code, each reverted and none committed: the Driver's re-check of the Record removed (killed by the A1129 test), a LATE_SUCCESS close released instead of recorded (killed by scenarios 2, 3 and 6), a first read that finds the original not closing the watch (killed by scenarios 3 and 6), a replayed release reported as a release again (killed by scenario 6).
+- Debt entries: none.
+- Conflicts raised: one, below.
+
+CONFLICT DETECTED
+Affected IDs: A1138 (the brief's scenario 3), A985, A1146, A1147 (a); REQ-VER-007, REQ-EXE-009; INV-37
+Statements in conflict: the brief says the A985 path is "effect finding on the remedy's slot settling UNKNOWN -> APPLIED, then the finding store's watch opener" vs the merged code, where `FindingStore.write` records the EFFECT_CONFIRMED finding (`effect_slot_record_effect_finding`) and opens the watch, and nothing in non-test Go calls `effect_slot_settle`, so the slot stays UNKNOWN
+Evidence: `services/core/outcome/store/finding.go` (`write`: no settle call); `status/OUT-06.md` lines 64 and 114 ("A FOUND finding does not settle the slot"); `services/core/outcome/README.md` line 41; `status/EXE-14.md` line 134 ("no caller exists yet"); `services/core/migrations/0059_effect_slot_findings_move_unknown.sql` (`effect_slot_settle`, Outcome login only). Observed in this session: after the A985 finding the remedy's epoch 2 reads UNKNOWN.
+Proposed alternatives: (1) leave as is: scenario 3 asserts the EFFECT_CONFIRMED finding row, the ACHIEVED verdict, the watch and its incident and close, and that the slot is not released; the APPLIED move is another task's (the settle call and the EFFECT_SLOT_APPLIED writer); (2) a later PR adds the settle call to the finding store and this test then asserts APPLIED
+Safer reading applied meanwhile (AGENT-20): (1); the test calls no settle function and asserts nothing about APPLIED
+Decision required from: Architect (whose task owns the call of `effect_slot_settle`)
+
+## Pre-work for the next agent
+- Exact next step: C2 reads the diff and opens the pull request (this session opened none); when the settle call lands, change the slot assertion of the A1147 test to APPLIED.
+- Open questions (owner): who calls `effect_slot_settle` (Architect); whether the verdict store's opener (A1132) needs its own end-to-end case through the verifier's receipt world (C2).
+- Files to read first: `services/core/adapters/exposure_e2e/README.md`, `world_test.go`, `scenarios_test.go`.
+- Do not touch: `trust/`, `outcome/`, migrations 0063 to 0065 (other branches own them); `tools/ci/go_shard_weights.json` (a package not listed counts 2 seconds).

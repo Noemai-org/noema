@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: case adapter and read ports built; two client folder
 
 ## What this is for
 
-Enterprise adapters: one Go interface per logical service, so core powers depend on interfaces only and an adapter can be replaced by a stub (REQ-ENV-001, REQ-NFR-006). The POC target is the synthetic enterprise (the Tushe environment plus the `mock-case` service). This folder holds the interfaces and shared vocabulary; `synthetic_tushe/` holds the clients; `outcome_e2e/` holds end-to-end tests only.
+Enterprise adapters: one Go interface per logical service, so core powers depend on interfaces only and an adapter can be replaced by a stub (REQ-ENV-001, REQ-NFR-006). The POC target is the synthetic enterprise (the Tushe environment plus the `mock-case` service). This folder holds the interfaces and shared vocabulary; `synthetic_tushe/` holds the clients; `outcome_e2e/` and `exposure_e2e/` hold end-to-end tests only.
 
 ## Tasks and requirements
 
@@ -16,7 +16,7 @@ Enterprise adapters: one Go interface per logical service, so core powers depend
 ## What is done
 
 - `case.go` (`adapters.Case` interface and shared types `WriteResult`, `TransportClass`, `CaseRecord`, `CaseQuery`, `CasePage`, `ReadError`), `fin.go` (read ports `Transactions`, `Ledger`, `Switch`, `Destination` and `fin.*` payloads, PERD 34.4 [REC]), `tushe_log.go` (neutral types for the transition log and the event feed, delta v1.3, A248/A310).
-- Tests: `fin_test.go`, `tushe_fold_test.go`. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e/README.md).
+- Tests: `fin_test.go`, `tushe_fold_test.go`. Children: [`synthetic_tushe`](synthetic_tushe/README.md), [`outcome_e2e`](outcome_e2e/README.md), [`exposure_e2e`](exposure_e2e/README.md).
 
 ## What is not done
 
@@ -39,6 +39,7 @@ Enterprise adapters: one Go interface per logical service, so core powers depend
 |---|---|---|
 | synthetic_tushe | clients of the synthetic enterprise | [services/core/adapters/synthetic_tushe](synthetic_tushe) |
 | outcome_e2e | end-to-end tests | [services/core/adapters/outcome_e2e](outcome_e2e) |
+| exposure_e2e | end-to-end test of Outcome's watch events leading Trust's driver, through the Record only (A1138) | [services/core/adapters/exposure_e2e](exposure_e2e) |
 | execution | calls the case interface | [services/core/execution](../execution) |
 | evidence | calls the read ports | [services/core/evidence](../evidence) |
 | synthetic | the synthetic enterprise | [synthetic](../../../synthetic) |
