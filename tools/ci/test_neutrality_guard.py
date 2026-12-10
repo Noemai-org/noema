@@ -177,6 +177,12 @@ class Terms(unittest.TestCase):
         self.assertIn("term", [k for k, _ in found(tree({"services/core/adapters/fin.go": 'package adapters\n\n// a payment\n'}))])
         self.assertIn("term", [k for k, _ in found(tree({"services/core/trust/adapters/acme/a.go": 'package acme\n\n// a payment\n'}))])
 
+    def test_an_exempt_file_loses_its_term_findings_only_and_only_that_file(self) -> None:
+        cfg = {**TERM_CONFIG, "exempt_files": {"services/core/migrations/0001_a.sql": "merged, forward-only"}}
+        files = {"services/core/migrations/0001_a.sql": "-- debit side\nSELECT 1;\n", "services/core/migrations/0002_b.sql": "-- debit side\nSELECT 1;\n"}
+        got = found(tree(files), cfg)
+        self.assertEqual(got, [("term", "services/core/migrations/0002_b.sql")])
+
     def test_generated_files_are_not_scanned_their_contract_is(self) -> None:
         self.assertEqual(found(tree({"services/core/internal/contracts/a_gen.go": 'package contracts\n\n// payment\n', "services/model/noema_model/contracts/a.py": "# payment\n"})), [])
 

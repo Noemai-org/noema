@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
@@ -27,6 +28,8 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
+	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
@@ -120,6 +123,18 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
+	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
+	if step.GovernedWrite {
+		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		switch {
+		case errors.Is(err, errTierUnbound):
+			return c.void(ctx, g, VoidBindingMismatch)
+		case err != nil:
+			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
+		case v.Action != connector.ActionDispatch:
+			return c.voidTier(ctx, g, VoidBindingMismatch, v)
+		}
+	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
 	stepParams, err := c.stepParams(step)
 	if err != nil {
@@ -147,6 +162,19 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 		}
 		return c.void(ctx, g, VoidStateChanged)
+	}
+	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	if step.GovernedWrite {
+		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		if err != nil {
+			return c.void(ctx, g, VoidRevalidationFailed)
+		}
+		if v.Action != connector.ActionDispatch {
+			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: tierFactPrefix + string(v.Reason), PolicyVersion: g.PolicyVersion}); err != nil {
+				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+			}
+			return c.voidTier(ctx, g, VoidStateChanged, v)
+		}
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
 		return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -199,7 +227,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	case spend.SlotAnswer != "":
 		return Outcome{SlotHeld: spend.SlotAnswer}, nil // A888, INV-37: the slot is not free; nothing was written, nothing is dispatched, and the grant stays ISSUED
 	case !spend.Spent:
-		return Outcome{}, errors.New(errPrefix + "the ledger neither spent nor refused the grant")
+		return Outcome{}, errors.New(errPrefix + "the grant store neither spent nor refused the grant")
 	}
 	if err := c.at(PointAfterSpend); err != nil {
 		return Outcome{}, err

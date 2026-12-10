@@ -63,7 +63,7 @@ func (e *readError) Unwrap() []error { return []error{ErrRead, e.cause} }
 
 // MovementFacts makes the amount, suffix and time facts of the resolved transaction. No item is three unknowns and no fact (only KNOWN fills a slot, A155; an AMBIGUOUS item is
 // not KNOWN). An item of another tenant or another resource (an empty tenant or resource included), a reader error and a bad request are typed errors with no fact.
-func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	if tenantID == "" || ref == "" {
 		return nil, nil, ErrBadRequest
 	}
@@ -89,7 +89,7 @@ func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref
 }
 
 // CaseFacts is the three case kinds as unknowns (A556): nothing here reads a case receipt, a plan or an SLA event, so nothing is invented.
-func (s *MovementSource) CaseFacts(asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+func (s *MovementSource) CaseFacts(asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	return Case(s.cfg, CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}, asOf, label)
 }
 

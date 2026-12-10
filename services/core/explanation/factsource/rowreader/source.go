@@ -19,7 +19,7 @@ var (
 	ErrBadRequest = errors.New("rowreader: the request has no tenant, no principal or no decision")
 	// ErrRead is returned when a seam or the reader failed in a way that is not one of the typed refusals. The cause is reachable with errors.Is and never printed.
 	ErrRead = errors.New("rowreader: a source could not answer")
-	// ErrLocale is returned when the locale seam fails or names a locale outside the five.
+	// ErrLocale is returned when the locale seam fails or names a locale the pack does not list.
 	ErrLocale = errors.New("rowreader: the locale could not be determined")
 	// ErrNoVerdict is returned for a decision none of whose own grants has a verdict: there is no outcome to explain.
 	ErrNoVerdict = errors.New("rowreader: the decision has no verdict")
@@ -38,6 +38,9 @@ type Config struct {
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
 	// default (AGENT-16); a nil map gives no advice. A class not listed gets none.
 	Advice map[string][]string
+	// Locales is the set of language tags the pack allows an explanation in (A1070). It is pack data with no default: an empty set, a tag that is not a BCP-47 tag or a tag listed twice
+	// is refused.
+	Locales []string
 }
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
@@ -47,12 +50,12 @@ type RowsReader interface {
 
 // Movements gives the movement facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
 type Movements interface {
-	MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error)
+	MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error)
 }
 
 // Locales gives the locale of the conversation the explanation answers; the composition fills it. No locale is defaulted.
 type Locales interface {
-	Locale(ctx context.Context, s explanation.Subject, correlationID string) (contracts.ExplanationFactsV2Locale, error)
+	Locale(ctx context.Context, s explanation.Subject, correlationID string) (string, error)
 }
 
 // Source implements explanation.FactsSource over a RowsReader.
@@ -63,6 +66,7 @@ type Source struct {
 	locales   Locales
 	clk       clock.Clock
 	advice    map[string][]string
+	allowed   map[string]bool
 }
 
 var _ explanation.FactsSource = (*Source)(nil)
@@ -79,11 +83,32 @@ func NewSource(cfg Config, reader RowsReader, movements Movements, locales Local
 	if err != nil {
 		return nil, err
 	}
-	return &Source{cfg: cfg, reader: reader, movements: movements, locales: locales, clk: clk, advice: advice}, nil
+	allowed, err := localesOf(cfg.Locales)
+	if err != nil {
+		return nil, err
+	}
+	return &Source{cfg: cfg, reader: reader, movements: movements, locales: locales, clk: clk, advice: advice, allowed: allowed}, nil
 }
 
+// localesOf validates the pack's allowed locales and returns a private set.
+func localesOf(in []string) (map[string]bool, error) {
+	if len(in) == 0 {
+		return nil, ErrConfig
+	}
+	out := make(map[string]bool, len(in))
+	for _, tag := range in {
+		if len(tag) > maxLocale || !localeRe.MatchString(tag) || out[tag] {
+			return nil, ErrConfig
+		}
+		out[tag] = true
+	}
+	return out, nil
+}
+
+const maxLocale = 35 // explanation-facts.v3 locale
+
 // adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
-// code is listed once (explanation-facts.v2: advice items are unique codes).
+// code is listed once (explanation-facts.v3: advice items are unique codes).
 func adviceOf(in map[string][]string) (map[string][]string, error) {
 	out := make(map[string][]string, len(in))
 	for class, codes := range in {
@@ -103,6 +128,7 @@ func adviceOf(in map[string][]string) (map[string][]string, error) {
 }
 
 var (
+	localeRe         = regexp.MustCompile(`\A[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*\z`) // explanation-facts.v3 locale
 	outcomeRe        = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
 	classificationRe = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 )
@@ -120,55 +146,47 @@ func passThrough(err error) error {
 }
 
 // Facts reads the rows of the decision and builds its facts. Any refusal is an error and no fact: the Explainer then records nothing.
-func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV2, error) {
+func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
 	if s == nil {
-		return contracts.ExplanationFactsV2{}, ErrConfig
+		return contracts.ExplanationFactsV3{}, ErrConfig
 	}
 	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
-		return contracts.ExplanationFactsV2{}, ErrBadRequest
+		return contracts.ExplanationFactsV3{}, ErrBadRequest
 	}
 	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, passThrough(err)
+		return contracts.ExplanationFactsV3{}, passThrough(err)
 	}
 	if rows.DecisionID != decisionID || rows.CorrelationID == "" {
-		return contracts.ExplanationFactsV2{}, ErrMismatch
+		return contracts.ExplanationFactsV3{}, ErrMismatch
 	}
 	if !classificationRe.MatchString(rows.Classification) {
-		return contracts.ExplanationFactsV2{}, ErrNoClassification
+		return contracts.ExplanationFactsV3{}, ErrNoClassification
 	}
 	outcome, err := s.outcomeOf(rows)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	row, err := s.caseRow(rows)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	asOf := s.clk.Now()
 	facts, unknowns, err := s.movement(ctx, sub.TenantID, rows.SubjectRef)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	loc, err := s.locales.Locale(ctx, sub, rows.CorrelationID)
-	if err != nil || !validLocale(loc) {
-		return contracts.ExplanationFactsV2{}, wrapped(ErrLocale, err)
+	if err != nil || !s.allowed[loc] {
+		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
 	}
 	cf, cu := factsource.Case(s.cfg.Facts, row, asOf, s.cfg.Label)
-	return contracts.ExplanationFactsV2{
-		SchemaVersion: "2.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
+	return contracts.ExplanationFactsV3{
+		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
-		Actions: []contracts.ExplanationFactsV2ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV2NextStepsItem{},
+		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: rows.Classification,
 	}, nil
-}
-
-func validLocale(l contracts.ExplanationFactsV2Locale) bool {
-	switch l {
-	case contracts.ExplanationFactsV2LocaleEnNG, contracts.ExplanationFactsV2LocalePcm, contracts.ExplanationFactsV2LocaleYo, contracts.ExplanationFactsV2LocaleHa, contracts.ExplanationFactsV2LocaleIg:
-		return true
-	}
-	return false
 }
 
 // outcomeOf is the outcome to explain, chosen the same way every time (A727): the verdict row of the decision's own grants wins when there is one; with none, the Decision Record alone
@@ -263,11 +281,11 @@ func (s *Source) queue(e *Execution) string {
 }
 
 // movement asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
-func (s *Source) movement(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
-	facts, unknowns := []contracts.ExplanationFactsV2FactsItem{}, []contracts.ExplanationFactsV2UnknownsItem{}
+func (s *Source) movement(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+	facts, unknowns := []contracts.ExplanationFactsV3FactsItem{}, []contracts.ExplanationFactsV3UnknownsItem{}
 	if subject == "" {
 		for _, k := range s.cfg.Facts.Kinds.Subject() {
-			unknowns = append(unknowns, contracts.ExplanationFactsV2UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
+			unknowns = append(unknowns, contracts.ExplanationFactsV3UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
 		}
 		return facts, unknowns, nil
 	}

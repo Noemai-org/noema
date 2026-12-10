@@ -17,7 +17,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/internal/sigfixture"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
@@ -352,7 +351,7 @@ func (w *dbWorld) source(t *testing.T) *rowreader.Source {
 	t.Helper()
 	c := cfg()
 	c.NoWriteOutcome = noWriteOut
-	l := &localesFake{loc: contracts.ExplanationFactsV2LocaleEnNG}
+	l := &localesFake{loc: "en-NG"}
 	s, err := rowreader.NewSource(c, w.reader, &movementsFake{}, l, clock.NewManual(now))
 	if err != nil {
 		t.Fatal(err)

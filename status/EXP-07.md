@@ -48,3 +48,7 @@ All data is SYNTHETIC. State: the code slice in `explanation/factsource` is done
 - Open questions (Architect): the suffix word and kinds; whether words in a locale's date or time are wanted (a token for literals).
 - Files to read first: `services/core/explanation/factsource/frompack.go`.
 - Do not touch: `contracts/` (C2, noema#1174).
+
+## 10 Dec 2026, Voice Engineer (V): explanation-facts.v3 (PCK-07 · E, A1079; noema#1471)
+- What changed: `explanation-facts.v3` (locale is a BCP-47 pattern); generated Go and Pydantic types; the Go explanation packages and the row reader use v3; the row reader takes the pack's allowed locales in `Config.Locales`. v2 is not edited.
+- Not done: nothing constructs the row reader outside tests yet; whoever composes it passes the pack's `understanding.locales[].code` as `Config.Locales`.

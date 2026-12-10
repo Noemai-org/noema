@@ -154,6 +154,9 @@ jobs:
           # the committed baseline may not exceed the merge base's; a base with no baseline file (the PR that introduces it) has nothing to compare with
           git show "${RANGE_BASE}:tools/ci/neutrality_baseline.json" > "${RUNNER_TEMP}/base_baseline.json" 2>/dev/null || rm -f "${RUNNER_TEMP}/base_baseline.json"
           python3 -I tools/ci/neutrality_guard.py --base-baseline "${RUNNER_TEMP}/base_baseline.json"
+      - name: core-frozen-diff's own tests (TST-07)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_core_frozen_diff.py
       - name: Vellum profile workflow tests (ENV-23)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_vellum_profile_workflow.py

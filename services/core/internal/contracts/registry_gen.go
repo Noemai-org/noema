@@ -336,6 +336,7 @@ var Types = map[string]func() any{
 	"execution-receipt.v1":                                                              func() any { return new(ExecutionReceiptV1) },
 	"explanation-facts.v1":                                                              func() any { return new(ExplanationFactsV1) },
 	"explanation-facts.v2":                                                              func() any { return new(ExplanationFactsV2) },
+	"explanation-facts.v3":                                                              func() any { return new(ExplanationFactsV3) },
 	"inbound-event.v1":                                                                  func() any { return new(InboundEventV1) },
 	"integration-contract.v1":                                                           func() any { return new(IntegrationContractV1) },
 	"integration-contract.v2":                                                           func() any { return new(IntegrationContractV2) },
