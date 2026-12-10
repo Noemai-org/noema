@@ -7,8 +7,16 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, TypeAlias
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1TenantId, CommonV1Timestamp
+from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp
 from .common_v2 import CommonV2SlotKey
+
+class RecordEventV5EffectFindingPayloadFindingAnswer(StrEnum):
+    """RecordEventV5EffectFindingPayloadFindingAnswer Source: record-event.v5.json#$defs/EffectFindingPayload/properties/finding_answer"""
+
+    FOUND = 'FOUND'
+    ABSENT_AUTHORITATIVE = 'ABSENT_AUTHORITATIVE'
+    NOT_YET_KNOWN = 'NOT_YET_KNOWN'
+
 
 class RecordEventV5EffectSlotDispatchedPayload(ContractModel):
     """A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n... Source: record-event.v5.json#$defs/EffectSlotDispatchedPayload"""
@@ -178,6 +186,17 @@ class RecordEventV5SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
 
 
+class RecordEventV5EffectFindingPayload(ContractModel):
+    """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v5.json#$defs/EffectFindingPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    finding_answer: RecordEventV5EffectFindingPayloadFindingAnswer
+    capability: CommonV1PackId
+    target_ref: CommonV1ResourceRef
+    as_of: CommonV1Timestamp
+    in_flight_horizon_seconds: Annotated[int, Field(ge=0)]
+
+
 class RecordEventV5RecordEvent(ContractModel):
     """RecordEventV5RecordEvent Source: record-event.v5.json#$defs/RecordEvent"""
 
@@ -205,6 +224,7 @@ class RecordEventV5RecordEvent(ContractModel):
 RecordEventV5: TypeAlias = RecordEventV5RecordEvent
 
 
+RecordEventV5EffectFindingPayload.model_rebuild()
 RecordEventV5EffectSlotDispatchedPayload.model_rebuild()
 RecordEventV5EffectSlotReservedPayload.model_rebuild()
 RecordEventV5RecordEvent.model_rebuild()

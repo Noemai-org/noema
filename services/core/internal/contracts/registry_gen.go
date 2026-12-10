@@ -519,6 +519,8 @@ var Types = map[string]func() any{
 	"record-event.v4#RecordEventType":                                func() any { return new(RecordEventV4RecordEventType) },
 	"record-event.v4#SecurityKind":                                   func() any { return new(RecordEventV4SecurityKind) },
 	"record-event.v5":                                                func() any { return new(RecordEventV5) },
+	"record-event.v5#EffectFindingPayload":                           func() any { return new(RecordEventV5EffectFindingPayload) },
+	"record-event.v5#EffectFindingPayload/properties/finding_answer": func() any { return new(RecordEventV5EffectFindingPayloadFindingAnswer) },
 	"record-event.v5#EffectSlotDispatchedPayload":                    func() any { return new(RecordEventV5EffectSlotDispatchedPayload) },
 	"record-event.v5#EffectSlotReservedPayload":                      func() any { return new(RecordEventV5EffectSlotReservedPayload) },
 	"record-event.v5#Emitter":                                        func() any { return new(RecordEventV5Emitter) },

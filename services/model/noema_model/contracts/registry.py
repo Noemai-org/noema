@@ -626,6 +626,8 @@ TYPES: dict[str, Any] = {
     "record-event.v4#RecordEventType": record_event_v4.RecordEventV4RecordEventType,
     "record-event.v4#SecurityKind": record_event_v4.RecordEventV4SecurityKind,
     "record-event.v5": record_event_v5.RecordEventV5,
+    "record-event.v5#EffectFindingPayload": record_event_v5.RecordEventV5EffectFindingPayload,
+    "record-event.v5#EffectFindingPayload/properties/finding_answer": record_event_v5.RecordEventV5EffectFindingPayloadFindingAnswer,
     "record-event.v5#EffectSlotDispatchedPayload": record_event_v5.RecordEventV5EffectSlotDispatchedPayload,
     "record-event.v5#EffectSlotReservedPayload": record_event_v5.RecordEventV5EffectSlotReservedPayload,
     "record-event.v5#Emitter": record_event_v5.RecordEventV5Emitter,
