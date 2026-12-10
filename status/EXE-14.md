@@ -162,3 +162,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: C1 queues the `delegation_ref` pattern check as a CON-09 follow-up (A1013): the generated types do not validate string patterns, so a malformed `delegation_ref` loads. The release flow test and the slot's Record events (record-event.v4, A983) remain.
 - Do not touch: the slot key (A851); the signing label per major.
+
+# Session 2026-12-10 14:10 WAT · EXE-14 (A1086: the production slot-key derivation)
+
+## Session summary
+- What changed (PR link: noema#1472): `platform/slotkey.Derive(family, subjectRef)` forms the key of an effect slot from the slot family the descriptor declares and the evidence-resolved subject reference, and from nothing else; `trust/grants` gains `Issuer.IssueV2` (a decision-grant.v2 carrying the derived `slot_key` and the `slot_epoch`, signed over the v2 label) and `Keys.VerifyV2`. `Issue` is unchanged in behaviour: its checks moved into a shared `begin`.
+- Why: A1086. Before this, nothing in Go formed a slot key: grants arrived with `slot_key` already set (the finding on BO's TST-01 property test, noema#1465).
+- Risks, and how they are contained: Trust path (Tier 1). The v1 path is the same code in the same order and its tests are untouched. No caller in `cmd/core` yet, so no grant of major 2 is issued in production by this change; Execution still reads the key off the grant and does not recompute it (a later slice may make it compare, with a test per refusal).
+- Tests added (REQ-EXE-009, REQ-CAP-006, INV-31, INV-03): `platform/slotkey/slotkey_test.go` (the form, determinism, injectivity, refusals, the 200-character bound), `trust/grants/issue_v2_test.go` (the key and epoch on the grant, two capabilities share a key, the signature covers the slot and is not a v1 signature, a slot that is not whole or a non-ALLOW decision is refused).
+- Regression cases added: the same, committed red first (1000ff68).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: BO's noema#1465 replaces its `slotKeyFor` with `slotkey.Derive(family, subjectRef)` (import `github.com/Noemai-org/noema/services/core/platform/slotkey`; same form `family:subject`). The composition (TRU-15 slot slice) calls `Issuer.IssueV2` with the descriptor's `governed_write.slot_key.family` and the intent's resolved subject reference.
+- Do not touch: the signing label per major; the v1 `Issue` path.

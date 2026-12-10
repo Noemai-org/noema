@@ -47,6 +47,7 @@ const (
 	maxKeys    = keysTwo
 	nonceBytes = aes.BlockSize // 128 bits from a CSPRNG (REQ-TRU-008)
 	schemaV    = "1.0"
+	schemaV2   = "2.0"
 	timeLayout = "2006-01-02T15:04:05Z"
 )
 
@@ -171,44 +172,62 @@ type Step struct {
 	ConfirmationEventID string               // optional: the confirmation this grant follows
 }
 
-// Issue builds, signs and returns the grant for one write plan step of an ALLOW decision. It issues nothing for any other outcome or for
-// a decision without a complete basis, and it checks the result against the grant contract before returning it.
-func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, error) {
+// parts is what Issue and IssueV2 build a grant from: the decision's basis, the bound policy, a fresh grant ID and nonce, and the validity window.
+type parts struct {
+	basis             decide.Basis
+	policy, grantID   string
+	nonce             string
+	notBefore, expiry string
+}
+
+// begin checks a decision and a step and draws the grant ID and the nonce. It is the whole of what v1 and v2 share: the same refusals, in the same order.
+func (i *Issuer) begin(d decide.Decision, s Step) (parts, error) {
 	if d.Outcome() != decide.Allow || !d.HasCompleteBasis() {
-		return contracts.DecisionGrantV1{}, ErrNotAllow
+		return parts{}, ErrNotAllow
 	}
 	basis := d.Basis()
 	if err := s.check(); err != nil {
-		return contracts.DecisionGrantV1{}, err
+		return parts{}, err
 	}
 	if !s.Permission.Valid() || s.Permission.Capability() != s.CapabilityID || s.Permission.Target() != s.TargetRef {
-		return contracts.DecisionGrantV1{}, ErrNoPermission
+		return parts{}, ErrNoPermission
 	}
 	if !shapes["policy"].MatchString(basis.PackVersion) {
-		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: pack version", ErrStep)
+		return parts{}, fmt.Errorf("%w: pack version", ErrStep)
 	}
 	policy, ok := boundPolicy(basis, s.PolicyID)
 	if !ok || s.PlanStep < 0 || !shapes["policy"].MatchString(policy) {
-		return contracts.DecisionGrantV1{}, fmt.Errorf("%w: policy version or plan step", ErrStep)
+		return parts{}, fmt.Errorf("%w: policy version or plan step", ErrStep)
 	}
 	grantID, err := i.ids.ID("grt")
 	if err != nil {
-		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: grant ID: %w", err)
+		return parts{}, fmt.Errorf("grants: grant ID: %w", err)
 	}
 	var n [nonceBytes]byte
 	if _, err := io.ReadFull(i.entropy, n[:]); err != nil {
-		return contracts.DecisionGrantV1{}, fmt.Errorf("grants: nonce: %w", err)
+		return parts{}, fmt.Errorf("grants: nonce: %w", err)
 	}
 	at := time.Unix(basis.EvaluatedAt, 0).UTC()
+	return parts{basis: basis, policy: policy, grantID: grantID, nonce: "n_" + hex.EncodeToString(n[:]),
+		notBefore: at.Format(timeLayout), expiry: at.Add(i.validity).Format(timeLayout)}, nil
+}
+
+// Issue builds, signs and returns the grant for one write plan step of an ALLOW decision. It issues nothing for any other outcome or for
+// a decision without a complete basis, and it checks the result against the grant contract before returning it.
+func (i *Issuer) Issue(d decide.Decision, s Step) (contracts.DecisionGrantV1, error) {
+	p, err := i.begin(d, s)
+	if err != nil {
+		return contracts.DecisionGrantV1{}, err
+	}
 	g := contracts.DecisionGrantV1{
 		SchemaVersion: schemaV, TenantId: contracts.CommonV1TenantId(s.TenantID), CorrelationId: contracts.CommonV1CorrelationId(s.CorrelationID),
-		GrantId: contracts.CommonV1GrantId(grantID), DecisionId: contracts.CommonV1DecisionId(s.DecisionID), PrincipalId: contracts.CommonV1PrincipalId(s.PrincipalID),
+		GrantId: contracts.CommonV1GrantId(p.grantID), DecisionId: contracts.CommonV1DecisionId(s.DecisionID), PrincipalId: contracts.CommonV1PrincipalId(s.PrincipalID),
 		IntentHash: s.IntentHash, CapabilityId: contracts.CommonV1PackId(s.CapabilityID), TargetRef: contracts.CommonV1ResourceRef(s.TargetRef),
 		ParamsHash: s.ParamsHash, EvidenceSetHash: s.EvidenceSetHash, PlanHash: s.PlanHash, PlanStep: s.PlanStep,
 		TargetVersions: append([]contracts.DecisionGrantV1TargetVersionsItem{}, s.TargetVersions...),
-		PolicyVersion:  policy, PackVersion: basis.PackVersion,
-		NotBefore: contracts.CommonV1Timestamp(at.Format(timeLayout)), ExpiresAt: contracts.CommonV1Timestamp(at.Add(i.validity).Format(timeLayout)),
-		Nonce: "n_" + hex.EncodeToString(n[:]), SingleUse: true,
+		PolicyVersion:  p.policy, PackVersion: p.basis.PackVersion,
+		NotBefore: contracts.CommonV1Timestamp(p.notBefore), ExpiresAt: contracts.CommonV1Timestamp(p.expiry),
+		Nonce: p.nonce, SingleUse: true,
 	}
 	if s.ConfirmationEventID != "" {
 		c := contracts.CommonV1ConfirmationEventId(s.ConfirmationEventID)

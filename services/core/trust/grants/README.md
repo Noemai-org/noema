@@ -16,8 +16,9 @@ A Decision Grant is the signed permission that lets Execution write once. This i
 ## What is done
 
 - `Keys` (`NewKeys`, `Verify`, `VerifyBytes`) and `Issuer` (`NewIssuer`, `Issue`) in `grants.go`.
+- `Issuer.IssueV2` and `Keys.VerifyV2` in `issue_v2.go` (A1086): a decision-grant.v2 that carries the slot key platform/slotkey forms from the descriptor's slot family and the evidence-resolved subject reference, and the slot epoch; signed over the v2 label. Nothing in `cmd/core` calls it yet (the slot slice of TRU-15, A890).
 - `SignRecord`, `VerifyRecord`, `VerifyRecordAt` and `BoundPolicy` in `record.go`.
-- Tests: `grants_test.go`, `record_null_basis_test.go`, `rotation_drill_test.go`.
+- Tests: `grants_test.go`, `record_null_basis_test.go`, `rotation_drill_test.go`, `issue_v2_test.go`.
 - A frozen target needs a `reconcile.Permission`; the grant refuses a non-ALLOW decision (`doc.go`).
 
 ## What is not done
@@ -42,6 +43,7 @@ A Decision Grant is the signed permission that lets Execution write once. This i
 | Folder or component | Relationship | Link |
 |---|---|---|
 | grants/keyfiles | loads the key ring | [services/core/trust/grants/keyfiles/README.md](keyfiles/README.md) |
+| platform/slotkey | forms the slot key `IssueV2` binds (A1086) | [services/core/platform/slotkey/README.md](../../platform/slotkey/README.md) |
 | trust/recorder | calls Issue inside the decision transaction | [services/core/trust/recorder/README.md](../recorder/README.md) |
 | execution/controller | verifies grants at spend | [services/core/execution/controller/README.md](../../execution/controller/README.md) |
 | cmd/grantdrill | key rotation drill | [services/core/cmd/grantdrill/README.md](../../cmd/grantdrill/README.md) |
