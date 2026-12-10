@@ -23,6 +23,8 @@ Outcome independently decides whether an action achieved what it claimed. After 
 
 ## What is done
 
+- OUT-07 / A7 (PCK-07): the verifier reads through `TargetReader` and names no case term; the entity it serves comes from `Config.TargetEntity`. The stored by-subject read kind keeps its value `BY_TRANSACTION`, because events already in the Record carry it.
+
 - `verifier` (verify by key, settle window, read budget, fail closed), `request` (builds the verification request), `predicate` (binds success predicates to the pack), `receiptsig` (checks a receipt's signature) and `store` (Postgres, as the `outcome_rw` role) have Go code and tests.
 - The verifier fails closed on the receipt's signature (a Founder decision of 4 Nov 2026, as recorded in the earlier README): only a VALID receipt goes on; `NOT_CHECKED` can never give ACHIEVED.
 - A crash-point hook `verifier.Config.Boundary` exists for the crash harness (TST-05, ruling A40).
