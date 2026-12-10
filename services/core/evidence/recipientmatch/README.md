@@ -1,18 +1,52 @@
-# evidence/recipientmatch
+# services/core/evidence/recipientmatch
 
-Date: 2026-11-26 · Owner: Core Engineer 2 (C2) · Task: EVD-04 (the Go recipient matcher) · Orders A710, A695 and OD-P-117 (interim) · All data is SYNTHETIC.
+Date: 2026-12-06 · Status: built and parity-tested; no caller outside tests yet
 
-**What it does.** `Load(data)` builds a `Matcher` from the pack's recipient matcher data, and `Matcher.Match(surface, name)` is the recipient match the Candidates reader takes through its port (`evidence/candidates_api`, `RecipientMatcher`): an exact share `{numerator, denominator}` in [0, 1], in lowest terms, computed in core from the request's `counterparty_surface` and the counterparty's name. Only the share leaves (A676). `Score(query, name, phonetic)` is the same with the voice path's tier switchable.
+## What this is for
 
-**REQs.** REQ-AMB-003 (the composed recipient matcher), REQ-CTX-006. **SoT.** INV-01 (no model), INV-14 (no name knowledge in code), INV-21 (exact, replayable), AGENT-13 (no name in an error), AGENT-16 (no default for a number).
+When a customer says "send to Tunde", core needs a number for how well a stored counterparty name matches the spoken one. `Matcher.Match(surface, name)` returns that as an exact fraction in [0, 1], computed from pack data with no model. It is the matcher the Candidates reader takes through its `RecipientMatcher` port. It must give the same answer as the Python reference in the model service.
 
-**Parity is the acceptance.** It reproduces the Python reference matcher (`services/model/noema_model/understanding/resolution/matcher.py`) exactly: NFC, case folding, NFKD, nonspacing marks dropped, the pack's folding map; tokens are letter and mark runs with apostrophes kept, at most eight; each pair of tokens scores its best tier (exact, folded, alias, phonetic, initial); the total is the best one-to-one assignment (a query token may stay unmatched) divided by the number of query tokens, in exact fractions (`math/big`). `contracts/fixtures/recipient_match_vectors.json` holds 644 SYNTHETIC cases, built from the shipped data and from a second inline dataset whose five tier scores are all different; the Python test (`services/model/tests/test_matcher_vectors.py`) and `matcher_test.go` both load it and must give the same fraction for every case. The expected values come from the Python reference (the authority).
+## Tasks and requirements
 
-**Data.** The matcher's whole name knowledge is `packs/fintech/lexicons/recipient_matcher.json`: tiers, folding map, nickname and spelling-variant tables, phonetic rules. It is pack data under the manifest pin (kind `recipient_matcher`, required from manifest version 5; `platform/packload` returns the verified bytes as `Pack.RecipientMatcher`, and the matcher is built from those bytes, never from a second read). The loader refuses a file that is not exactly that shape (`ErrData`, fixed text): an unmarked entry, an unknown member, a tier that is a float, zero, above one or rises from exact to initial, a bad folding key, a variant of one spelling, a phonetic rule from nothing.
+- EVD-04 – Principal-scoped candidate API (the Go matcher) – Backlog, blocked=true (tasks.csv); code is on main
+- Orders A710, A695 and OD-P-117 (interim) are cited.
+- PERD REQs: REQ-AMB-003, REQ-CTX-006. SoT: INV-01 (no model), INV-14 (no name knowledge in code), INV-21 (exact, replayable); AGENT-13, AGENT-16.
 
-**Not here.**
-- **The phonetic tier through the port.** The Candidates request has no `phonetic` member, so the port scores with the tier off: for that tier it reports no match. `Score` implements the tier and the vectors test it on and off. Switching it on from a request is a contract question for the Architect (a new optional member of `candidates-request`).
-- **Wiring.** The composition builds the reader and passes this matcher (EL's). No v1 consumer is touched.
-- A share whose numerator or denominator does not fit an `int64` is `ErrShare` (fixed text): the shipped tiers are small; the bound is for other data.
+## What is done
 
-**Tests.** `go test ./evidence/recipientmatch/` from `services/core/`. Hand mutants cover each tier, each folding step, the token cut, the assignment, the phonetic key and the loader's refusals.
+- `Load(data)` builds a `Matcher` from `packs/fintech/lexicons/recipient_matcher.json` (pack data, kind `recipient_matcher`, required from manifest version 5; `platform/packload` returns the verified bytes). The loader refuses a file of any other shape (`ErrData`).
+- `Match` and `Score(query, name, phonetic)` normalise (NFC, case folding, NFKD, marks dropped, the pack's folding map), split into at most eight tokens, score each pair at its best tier (exact, folded, alias, phonetic, initial) and take the best one-to-one assignment over the number of query tokens, in exact fractions (`math/big`).
+- Parity is the acceptance: `contracts/fixtures/recipient_match_vectors.json` holds 644 synthetic cases; `matcher_test.go` and the Python test `services/model/tests/test_matcher_vectors.py` must both give the same fraction. The old README says the expected values come from the Python reference.
+- A share that does not fit an `int64` is `ErrShare`.
+
+## What is not done
+
+- The phonetic tier through the port: the Candidates request has no `phonetic` member, so the port scores with it off. Adding one is a contract question for the Architect.
+- No composition builds the reader with this matcher; no non-test importer found.
+
+## Blockers and constraints
+
+- Protected path (CODEOWNERS), Tier 1. No default for a number (AGENT-16); no name in an error.
+- A change to the algorithm needs the Python reference and the vectors changed together.
+
+## What it needs
+
+EL composition; the Architect on the `phonetic` member; the pack file pinned by the manifest.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `evidence/candidates_api` | takes this matcher through a port | [../candidates_api](../candidates_api/README.md) |
+| Model service reference | Python matcher it must equal | [../../../model](../../../model/) |
+| Pack data | matcher file | [../../../../packs/fintech/lexicons](../../../../packs/fintech/lexicons/README.md) |
+| Vectors | shared fixture | [../../../../contracts/fixtures/recipient_match_vectors.json](../../../../contracts/fixtures/recipient_match_vectors.json) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./evidence/recipientmatch/`.
+
+## Sources and gaps
+
+Read: old README, `data.go`/`matcher.go` file list, fixture listing, tasks.csv. Not recorded: that the Python test passes today.

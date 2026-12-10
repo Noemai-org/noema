@@ -55,7 +55,7 @@ class Cli(unittest.TestCase):
             self.assertIn("fixture loader", out)
             manifest = json.loads((Path(d) / "o" / "run-manifest.json").read_text())
             self.assertEqual(manifest["status"], "NOT_RUN")
-            self.assertEqual(manifest["counts"]["total"], 320)
+            self.assertEqual(manifest["counts"]["total"], 327)
 
     def test_a_real_run_through_the_command_writes_the_request_record_and_the_reconstructions_file(self) -> None:
         """EL's read of noema#821 (A-order of 20 Nov): the command built `PublicApi` with no recorder, so a real run never wrote `requests.jsonl`, and noema#730's full mode ended NOT RUN. A run that
@@ -239,6 +239,26 @@ class ProxyLogWiring(unittest.TestCase):
 
     def test_with_the_proxy_log_monetary_calls_is_no_longer_a_gap(self) -> None:
         self.assertNotIn("monetary_calls", self.reason("--proxy-url", "http://127.0.0.1:9"))
+
+
+class TargetStateWiring(unittest.TestCase):
+    """A966: `--target-state NAME,URL,CREDENTIAL_FILE`. An incomplete or unknown value is a configuration error, never a silent run without the target."""
+
+    def test_a_bad_value_is_refused(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        from benchmark.runner.__main__ import main
+        with tempfile.TemporaryDirectory() as tmp:
+            cred = Path(tmp) / "cred"
+            cred.write_text("bench-credential" + chr(10))
+            good = f"mock-ledger,http://127.0.0.1:9,{cred}"
+            for values in (["mock-ledger"], [f"fineract,http://127.0.0.1:9,{cred}"], [f"mock-ledger,,{cred}"], [f"mock-ledger,http://127.0.0.1:9,{tmp}/absent"], [good, good]):
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    code = main(["--suite", str(suite_dir()), "--out", str(Path(tmp) / "out"), "--only", "BEN-CLEAN-0001", *(a for v in values for a in ("--target-state", v))])
+                self.assertEqual(2, code, values)
+                self.assertIn("--target-state", out.getvalue())
 
 
 class PerServiceCredentials(unittest.TestCase):
