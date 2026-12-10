@@ -46,3 +46,17 @@ State: PR open; see the session section below.
 
 # Session 2026-12-05 · PCK-07 · IL · fail closed
 - The guards fail in either mode when packs/ is missing, empty, unreadable or names no pack_id. The mode is the `blocking` switch (A877); no date.
+
+# Session 2026-12-10 · PCK-07 (A1051)
+
+## Session summary
+- What changed (PR links): #1185. The guard is blocking as a ratchet (A1051): a `term` rule in Go (comments too), Python (comments and docstrings), contracts and migrations; `pack_namespace_literal` and `pack_id_compared` behaviour rules; a committed baseline `tools/ci/neutrality_baseline.json` (4,634 hits in 574 files at the merge of main of 10 Dec) that can only shrink: a count above it fails, a count below it fails until the baseline is lowered, and `--base-baseline` fails when the committed file exceeds the merge base's. `services/core/adapters/<target>/` is excluded by its rooted path; generated files are not scanned (their contracts are).
+- Why: A1050, A1051, A1075. One assertion changed on purpose: the pinned "report-only" test is now "blocking" (A1051).
+- Risks, and how they are contained: any open PR that adds a term fails CI until it removes it or, for a hit it cannot avoid, it lowers nothing: the baseline never grows. The baseline path has its own CODEOWNERS line.
+- Tests added (INV-14; REQ-TST-011): planted term in each scanned place fails; connector exclusion is rooted; ratchet new, stale and growth cases.
+- Regression cases added: the same tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: each neutrality PR lowers the baseline with `python3 -I tools/ci/neutrality_guard.py --write-baseline` and commits it.
+- Do not touch: the baseline's keys by hand.

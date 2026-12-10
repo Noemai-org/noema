@@ -14,13 +14,25 @@ guarded the same way, and a word that no pack uses is never a finding. A finding
 Comments, docstrings, tests, `testdata` and generated files are not code. The mode is a switch in the config (`blocking`, A877): false prints and exits 0, true makes a finding exit 1. The pull request that fixes
 the last finding turns it on; no date does. In either mode the run fails when the packs cannot be read. The zero-diff check (a pack-only change shows no diff under `services/`) is `core_frozen_diff.py` (TST-07), not this file.
 
-Usage: neutrality_guard.py [--root DIR] [--config FILE]
+A1051 adds a ratchet. The guard is blocking: every finding is counted per file and kind in a committed baseline (`neutrality_baseline.json`). A run fails when a file has more of a
+kind than its baseline (a new hit), and also when it has fewer (the baseline is stale: lower it with `--write-baseline`, which refuses to raise any count). The baseline can only shrink;
+`--base-baseline FILE` compares it with the merge base's copy and fails on growth. Three rules read text rather than the packs:
+
+  term                   a term of the config (`terms`, `other_industry_terms`) in Go (comments too), Python (comments and docstrings too), a contract or a migration, test files included
+  pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
+  pack_id_compared       a pack id compared with ==, != or `case` in core or model code
+
+Connector directories (`connector_roots`, each subdirectory of them, rooted) and generated files are excluded; the contracts they come from are scanned.
+
+Usage: neutrality_guard.py [--root DIR] [--config FILE] [--baseline FILE] [--write-baseline] [--base-baseline FILE]
 """
 import argparse
 import ast
+import io
 import json
 import re
 import sys
+import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -101,6 +113,69 @@ def vocabulary(root: Path) -> Vocabulary:
         raise PacksUnreadable("no pack file names a pack_id")
     ids = {s for d in docs for s in _strings(d) if ID_RE.match(s) and s.split(".", 1)[0] in pack_ids}
     return Vocabulary(frozenset(ids), frozenset(pack_ids))
+
+
+NAMESPACE_LITERAL = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*\.(cap|pol|src)\.[A-Za-z0-9_.-]+$")
+GENERATED_DIRS = ("services/model/noema_model/contracts/",)
+
+
+def _is_generated(rel: str) -> bool:
+    return rel.endswith("_gen.go") or rel.startswith(GENERATED_DIRS)
+
+
+def _in_connector(rel: str, config: dict) -> bool:
+    """Excluded by rooted path: services/core/adapters/<target>/..., not a file of the port layer and not any other folder named adapters."""
+    for root in config.get("connector_roots", []):
+        root = root.strip("/") + "/"
+        if rel.startswith(root) and "/" in rel[len(root):]:
+            return True
+    return False
+
+
+def _term_regex(config: dict):
+    parts = []
+    for term in list(config.get("terms", [])) + list(config.get("other_industry_terms", [])):
+        if term.endswith("."):
+            parts.append(r"(?<![A-Za-z0-9_])" + re.escape(term))
+        elif term.isupper():
+            parts.append(r"(?<![A-Za-z0-9_])" + re.escape(term) + r"(?![A-Za-z0-9_])")
+        else:
+            parts.append(r"(?<![A-Za-z0-9_])(?i:" + re.escape(term) + r")")
+    return re.compile("|".join(parts)) if parts else None
+
+
+def _term_findings(text: str, rel: str, rx):
+    out = []
+    if rx is None:
+        return out
+    for n, line in enumerate(text.splitlines(), 1):
+        for m in rx.finditer(line):
+            out.append(Finding("term", rel, n, m.group(0).lower().rstrip(".") if not m.group(0).isupper() else m.group(0)))
+    return out
+
+
+def _go_comparisons(text: str, pack_ids):
+    """(line, id) of a pack id compared with ==, != or case."""
+    out = []
+    for m in re.finditer(r'(==|!=|\bcase\b)\s*"([^"\n]*)"|"([^"\n]*)"\s*(==|!=)', text):
+        value = m.group(2) if m.group(2) is not None else m.group(3)
+        if value in pack_ids:
+            out.append((text.count("\n", 0, m.start()) + 1, value))
+    return out
+
+
+def _py_comparisons(text: str, pack_ids):
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    out = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Compare) and any(isinstance(o, (ast.Eq, ast.NotEq)) for o in n.ops):
+            for part in [n.left, *n.comparators]:
+                if isinstance(part, ast.Constant) and isinstance(part.value, str) and part.value in pack_ids:
+                    out.append((n.lineno, part.value))
+    return out
 
 
 def _is_code_path(rel: str) -> bool:
@@ -206,19 +281,32 @@ def scan(root: Path, config: dict) -> list:
     findings = []
     layer = [l.strip("/") for l in config.get("l3_layer", [])]
     allowed = tuple(a.strip("/") for a in config.get("l3_may_be_imported_from", []))
+    rx = _term_regex(config)
     for p, rel in _walk_files(root, config.get("go_roots", []), ".go"):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        if not _is_generated(rel) and not _in_connector(rel, config):
+            findings += _term_findings(text, rel, rx)
+            if _is_code_path(rel):  # tests are code for the term rule (A1050, through the baseline) but not for the behaviour rules, which stay as PCK-07 defined them
+                findings += [Finding("pack_namespace_literal", rel, ln, "a <pack>.cap., .pol. or .src. literal") for ln, v in _go_literals(text) if NAMESPACE_LITERAL.match(v) and not vocab.has(v)]
+                findings += [Finding("pack_id_compared", rel, ln, "a pack id compared in core code") for ln, _ in _go_comparisons(text, vocab.pack_ids)]
         if not _is_code_path(rel):
             continue
-        text = p.read_text(encoding="utf-8", errors="replace")
         findings += _group(_go_literals(text), rel, vocab)
         if not rel.startswith(allowed):
             for imp in _go_imports(text):
                 if any(f"/{l}/" in imp or imp.endswith(f"/{l}") for l in layer):
                     findings.append(Finding("forbidden_import", rel, 1, f"imports the connector layer ({imp.rsplit('/', 1)[-1]})"))
     for p, rel in _walk_files(root, config.get("py_roots", []), ".py"):
+        text = p.read_text(encoding="utf-8", errors="replace")
+        if not _is_generated(rel) and not _in_connector(rel, config):
+            findings += _term_findings(text, rel, rx)
+            if _is_code_path(rel):
+                findings += [Finding("pack_namespace_literal", rel, ln, "a <pack>.cap., .pol. or .src. literal") for ln, v in _py_literals(text) if NAMESPACE_LITERAL.match(v) and not vocab.has(v)]
+                findings += [Finding("pack_id_compared", rel, ln, "a pack id compared in model code") for ln, _ in _py_comparisons(text, vocab.pack_ids)]
         if _is_code_path(rel):
-            findings += _group(_py_literals(p.read_text(encoding="utf-8", errors="replace")), rel, vocab)
+            findings += _group(_py_literals(text), rel, vocab)
     for p, rel in _walk_files(root, config.get("schema_roots", []), ".json"):
+        findings += _term_findings(p.read_text(encoding="utf-8", errors="replace"), rel, rx)
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except ValueError:
@@ -238,6 +326,7 @@ def scan(root: Path, config: dict) -> list:
 
         walk(doc)
     for p, rel in _walk_files(root, config.get("sql_roots", []), ".sql"):
+        findings += _term_findings(p.read_text(encoding="utf-8", errors="replace"), rel, rx)
         for m in re.finditer(r"\bIN\s*\(([^)]*)\)", p.read_text(encoding="utf-8", errors="replace"), re.I):
             if sum(1 for s in re.findall(r"'([^']*)'", m.group(1)) if vocab.has(s)) >= 2:
                 findings.append(Finding("domain_enum", rel, 1, "an IN list of pack identifiers"))
@@ -248,6 +337,34 @@ def scan(root: Path, config: dict) -> list:
             if p.is_file() and p.suffix.lower() in CODE_SUFFIXES and not rel.startswith("packs/tests/"):
                 findings.append(Finding("pack_code", rel, 1, "an executable file in a pack"))
     return sorted(findings, key=lambda f: (f.kind, f.path, f.line))
+
+
+def baseline_of(findings) -> dict:
+    """{path: {"kind:detail": count}}, the shape of the committed baseline. Lines are not kept: an edit that moves a hit must not move the baseline."""
+    out: dict = {}
+    for f in findings:
+        key = f.kind if f.kind != "term" else f"term:{f.detail}"
+        out.setdefault(f.path, {})
+        out[f.path][key] = out[f.path].get(key, 0) + 1
+    return {p: dict(sorted(v.items())) for p, v in sorted(out.items())}
+
+
+def ratchet(now: dict, baseline: dict):
+    """(new, stale): a count above its baseline (or a file or kind the baseline does not hold) is new; a count below it is stale, so the baseline must be lowered."""
+    new, stale = [], []
+    for path in sorted(set(now) | set(baseline)):
+        for key in sorted(set(now.get(path, {})) | set(baseline.get(path, {}))):
+            have, allowed = now.get(path, {}).get(key, 0), baseline.get(path, {}).get(key, 0)
+            if have > allowed:
+                new.append(f"{path}: {key} {have} > baseline {allowed}")
+            elif have < allowed:
+                stale.append(f"{path}: {key} {have} < baseline {allowed}")
+    return new, stale
+
+
+def growth(candidate: dict, old: dict) -> list:
+    """What makes `candidate` larger than `old`: the baseline can only shrink."""
+    return [f"{path}: {key} {n} > {old.get(path, {}).get(key, 0)}" for path, kinds in sorted(candidate.items()) for key, n in sorted(kinds.items()) if n > old.get(path, {}).get(key, 0)]
 
 
 def mode(config: dict) -> str:
@@ -261,24 +378,55 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     ap.add_argument("--config", type=Path)
+    ap.add_argument("--baseline", type=Path)
+    ap.add_argument("--write-baseline", action="store_true")
+    ap.add_argument("--base-baseline", type=Path, help="the merge base's baseline: the committed one may not exceed it")
     args = ap.parse_args(argv)
     config = json.loads((args.config or args.root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+    baseline_path = args.baseline or args.root / "tools" / "ci" / "neutrality_baseline.json"
     m = mode(config)
     try:
         found = scan(args.root, config)
     except PacksUnreadable as e:
         print(f"neutrality-guard FAIL: {e}; the guard cannot judge the tree (mode {m})")
         return 1
+    now = baseline_of(found)
     counts = {}
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
     print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
-    for f in found:
+    old = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
+    if args.write_baseline:
+        if baseline_path.is_file() and (grew := growth(now, old)):
+            print("neutrality-guard FAIL: the baseline can only shrink; these counts are above it:")
+            print("\n".join("  " + g for g in grew[:50]))
+            return 1
+        baseline_path.write_text(json.dumps(now, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"neutrality-guard: baseline written, {sum(sum(v.values()) for v in now.values())} hits in {len(now)} files")
+        return 0
+    rc = 0
+    if args.base_baseline is not None and args.base_baseline.is_file():
+        base = json.loads(args.base_baseline.read_text(encoding="utf-8"))
+        if grew := growth(old, base):
+            print("neutrality-guard FAIL: the committed baseline is above the merge base's; it can only shrink:")
+            print("\n".join("  " + g for g in grew[:50]))
+            rc = 1
+    if m == "blocking":
+        new, stale = ratchet(now, old)
+        for n in new[:100]:
+            print(f"  NEW {n}")
+        for s in stale[:100]:
+            print(f"  STALE {s}")
+        if new:
+            print(f"neutrality-guard FAIL: {len(new)} counts above the baseline (INV-14, A1051)")
+            rc = 1
+        if stale:
+            print(f"neutrality-guard FAIL: {len(stale)} counts below the baseline: run `python3 -I tools/ci/neutrality_guard.py --write-baseline` and commit it (it can only shrink)")
+            rc = 1
+        return rc
+    for f in found[:200]:
         print(f"  {f.kind}: {f.path}:{f.line}: {f.detail}")
-    if found and m == "blocking":
-        print("neutrality-guard FAIL: a blocking guard has findings (INV-14)")
-        return 1
-    return 0
+    return rc
 
 
 if __name__ == "__main__":

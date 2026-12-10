@@ -199,11 +199,12 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		return nil, nil, fmt.Errorf("ops: %s: the admin signing keys cannot be loaded", EnvKeyDir)
 	}
 	gen := ids.New(clk, nil)
-	sw := &controlplane.Switch{Logins: ps, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}, Timeout: s.switchTimeout}
+	app := &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}
+	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
-		Clock: clk, Switch: sw, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
+		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
 	})
 	if err != nil {

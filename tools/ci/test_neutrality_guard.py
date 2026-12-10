@@ -90,10 +90,12 @@ class Mode(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ng.mode({k: v for k, v in CONFIG.items() if k != "blocking"} | bad)
 
-    def test_the_committed_guard_is_report_only_until_the_last_fix_flips_it(self) -> None:
+    def test_the_committed_guard_is_blocking_as_a_ratchet_from_a1051(self) -> None:
+        # A1051 replaces "report-only until the last fix flips it": the guard is blocking now, and the committed baseline holds every current hit.
         config = json.loads((Path(__file__).resolve().parent / "neutrality_guard.json").read_text(encoding="utf-8"))
-        self.assertIs(config["blocking"], False)
+        self.assertIs(config["blocking"], True)
         self.assertNotIn("blocking_from", config)
+        self.assertTrue((Path(__file__).resolve().parent / "neutrality_baseline.json").is_file())
 
     # N10 (PCK-07): the rotation drill names no pack; it loads a neutral fixture.
     def test_the_grant_drill_holds_no_pack_identifier(self) -> None:

@@ -67,6 +67,9 @@ jobs:
       - name: Dependency pins
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_pins.py
+      - name: Netcheck rule of the vellum targets (ENV-23, ENV-24, ENV-25)
+        if: github.event.action != 'edited'
+        run: python3 -I deploy/compose/netcheck/test_vellum.py
       - name: Environment references
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_env_refs.py
@@ -128,6 +131,9 @@ jobs:
       - name: No committed rapid counterexample file (A798)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_no_rapid_files.py
+      - name: A CONFLICT DETECTED block carries every field (AGT-01, REQ-AGT-003; A973)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_pr_conflict.py
       - name: Rapid-file check tests
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_check_no_rapid_files.py
@@ -140,9 +146,17 @@ jobs:
       - name: Neutrality guards' own tests (PCK-07)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_neutrality_guard.py
-      - name: Neutrality guards, report-only until the switch in tools/ci/neutrality_guard.json is on (PCK-07, INV-14)
+      - name: Neutrality guards, blocking, as a ratchet against tools/ci/neutrality_baseline.json (PCK-07, INV-14, A1051)
         if: github.event.action != 'edited'
-        run: python3 -I tools/ci/neutrality_guard.py
+        env:
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # the committed baseline may not exceed the merge base's; a base with no baseline file (the PR that introduces it) has nothing to compare with
+          git show "${RANGE_BASE}:tools/ci/neutrality_baseline.json" > "${RUNNER_TEMP}/base_baseline.json" 2>/dev/null || rm -f "${RUNNER_TEMP}/base_baseline.json"
+          python3 -I tools/ci/neutrality_guard.py --base-baseline "${RUNNER_TEMP}/base_baseline.json"
+      - name: Vellum profile workflow tests (ENV-23)
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_vellum_profile_workflow.py
       - name: Administrator credential absent from workflows (SEC-02)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/check_no_admin_in_workflows.py

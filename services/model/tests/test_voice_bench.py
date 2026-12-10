@@ -37,7 +37,7 @@ def frames(seconds: float, rate: int = 16000) -> tuple[AudioChunk, ...]:
 
 
 def utterance(seconds: float = 8.0, *, origin: AudioOrigin | None = AudioOrigin.SYNTHETIC, label: str = "pcm-01") -> Utterance:
-    return Utterance(label=label, locale=Locale.PCM, frames=frames(seconds), origin=origin)  # type: ignore[arg-type]
+    return Utterance(label=label, locale=Locale("pcm"), frames=frames(seconds), origin=origin)  # type: ignore[arg-type]
 
 
 class Stt:
@@ -64,7 +64,7 @@ class Stt:
             raise ProviderError(ProviderFailure.UNAVAILABLE)
         self.clock.now += self.stt_ms
         yield PartialTranscript(0, "ok")
-        yield FinalTranscript("send it", (TokenConfidence("send", None), TokenConfidence("it", None)), None, Locale.PCM, "pinned-1")
+        yield FinalTranscript("send it", (TokenConfidence("send", None), TokenConfidence("it", None)), None, Locale("pcm"), "pinned-1")
 
 
 class Tts:
