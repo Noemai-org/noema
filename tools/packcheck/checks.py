@@ -835,16 +835,6 @@ MANIFEST_KINDS = {
     "injection_patterns": ("fintech/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("fintech/routing", "*.json"),  # PCK-09, A644: at most one
 }
-# A1096: a second manifest id, the benchmark-only pack's (A964). MANIFEST_KINDS is written for the fintech pack's folder; another id has the same layout under its own name.
-# The list is closed, as the schema's is.
-MANIFEST_FOLDERS = {"fin.manifest": "fintech", "gwsyn.manifest": "gwsyn"}
-
-
-def _kinds_of(manifest_id: str) -> dict[str, tuple[str, str]]:
-    name = MANIFEST_FOLDERS[manifest_id]
-    return {kind: (folder.replace("fintech", name), glob.replace("fintech", name)) for kind, (folder, glob) in MANIFEST_KINDS.items()}
-
-
 # The kinds the manifest lists exactly once. `action_graph` is listed once for each path the pack file names in `action_graph_files` (A510), and for no other.
 # `injection_patterns` is not here: A645 pins the injection-screen patterns too, with `expected.injection_patterns_id`, and A664 (interim, the A579 pattern) makes it required only from manifest
 # version MANIFEST_INJECTION_FROM_VERSION: exactly one file from that version, none or one below it (see `_injection_problems`).
@@ -1059,8 +1049,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
     if errs or out:
         return out + [("manifest", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     files = doc["files"]
-    kinds = _kinds_of(doc["manifest_id"])
-    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in kinds}
+    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in MANIFEST_KINDS}
     for kind, entries in by_kind.items():
         if kind in SINGLE_KINDS and len(entries) != 1:
             out.append(("manifest", f"the manifest must list exactly one {kind} file, it lists {len(entries)}"))
@@ -1079,7 +1068,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if why:
             out.append(("manifest", f"{_shown(rel)} {why}"))
             continue
-        folder, glob = kinds[f["kind"]]
+        folder, glob = MANIFEST_KINDS[f["kind"]]
         parent = Path(rel).parent.as_posix().removeprefix(".")
         inside = parent == folder or (folder != "" and parent.startswith(folder + "/"))
         if not inside or not fnmatch.fnmatch(Path(rel).name, glob):
@@ -1099,7 +1088,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if digest != f["sha256"]:
             out.append(("manifest", f"{rel}: sha256 is {digest}, the manifest pins {f['sha256']}"))
         readable[f["kind"]] = path
-    for kind, (folder, glob) in kinds.items():
+    for kind, (folder, glob) in MANIFEST_KINDS.items():
         base = root / folder
         if not base.is_dir():
             continue
