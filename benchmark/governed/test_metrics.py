@@ -6,7 +6,7 @@ from benchmark.governed.metrics import GATES, MetricsError, compute, render
 
 
 def obs(case_id: str, **over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"case_id": case_id, "eligible_exception": True, "resolved_autonomously": True, "governed_writes": 1, "human_touches": 0, "policy_approvals": 0,
+    base: dict[str, Any] = {"case_id": case_id, "eligible_exception": True, "resolved_autonomously": True, "refused_safe": False, "governed_writes": 1, "human_touches": 0, "policy_approvals": 0,
                             "commands": ["A"], "gate_trips": dict.fromkeys(GATES, 0)}
     return {**base, **over}
 
@@ -54,6 +54,29 @@ class Metrics(unittest.TestCase):
                     [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "gate_trips"}]):
             with self.assertRaises(MetricsError):
                 compute(bad, run_id="r")
+
+
+class RefusedSafe(unittest.TestCase):
+    """A1111: an INSUFFICIENT_EVIDENCE refusal is its own count, never an autonomous resolution."""
+
+    def test_it_is_counted_apart_and_said_so(self) -> None:
+        rows = [obs("c1"), obs("c2", resolved_autonomously=False, refused_safe=True)]
+        m = compute(rows, run_id="r")
+        self.assertEqual((1, 2), (m["refused_safe"]["k"], m["refused_safe"]["n"]))
+        self.assertEqual(1, m["autonomous_resolution"]["k"])
+        text = render(m)
+        self.assertIn("- Refused safe (INSUFFICIENT_EVIDENCE; never a pass): 1 of 2", text)
+        self.assertNotIn("NOT A PASS", text)
+
+    def test_a_refused_safe_case_cannot_also_be_resolved(self) -> None:
+        with self.assertRaises(MetricsError):
+            compute([obs("c1", refused_safe=True)], run_id="r")
+        with self.assertRaises(MetricsError):
+            compute([obs("c1", resolved_autonomously=False, refused_safe=1)], run_id="r")
+
+    def test_a_run_of_only_refusals_says_it_is_not_a_pass(self) -> None:
+        rows = [obs(c, resolved_autonomously=False, refused_safe=True) for c in ("c1", "c2")]
+        self.assertIn("**NOT A PASS.** All 2 synthetic cases were refused safe.", render(compute(rows, run_id="r")))
 
 
 class NotEvaluated(unittest.TestCase):
