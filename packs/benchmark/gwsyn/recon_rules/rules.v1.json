@@ -1,0 +1,121 @@
+{
+  "ruleset_id": "gwsyn.recon.rules",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "entities": {
+    "entry": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "APPLIED",
+          "PENDING",
+          "FAILED"
+        ]
+      }
+    },
+    "hold": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "ACTIVE",
+          "RELEASED"
+        ]
+      }
+    },
+    "record": {
+      "channel_updated": {
+        "type": "Enum",
+        "values": [
+          "YES",
+          "NO"
+        ]
+      }
+    }
+  },
+  "incompatible": [],
+  "single_valued": [
+    {
+      "entity": "entry",
+      "field": "state"
+    },
+    {
+      "entity": "hold",
+      "field": "state"
+    },
+    {
+      "entity": "record",
+      "field": "channel_updated"
+    }
+  ],
+  "derived": [],
+  "rules": [
+    {
+      "id": "G1",
+      "classification": "CONTRADICTORY_STATE",
+      "uses": [
+        "contradiction"
+      ],
+      "condition": "exists(contradiction where true)"
+    },
+    {
+      "id": "G2",
+      "classification": "EXECUTION_OUTCOME_UNKNOWN",
+      "uses": [
+        "entry"
+      ],
+      "condition": "exists(entry where entry.status == 'KNOWN' and entry.state == 'PENDING')"
+    },
+    {
+      "id": "G3",
+      "classification": "INSUFFICIENT_EVIDENCE",
+      "uses": [
+        "unavailable"
+      ],
+      "condition": "exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "G4",
+      "classification": "REJECTED_CONFIRMED",
+      "uses": [
+        "entry"
+      ],
+      "condition": "exists(entry where entry.status == 'KNOWN' and entry.state == 'FAILED') and not exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "G5",
+      "classification": "SUCCESS_CONFIRMED",
+      "uses": [
+        "entry"
+      ],
+      "condition": "exists(entry where entry.status == 'KNOWN' and entry.state == 'APPLIED') and not exists(unavailable where unavailable.required == true)"
+    }
+  ],
+  "fallback": {
+    "id": "G0",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "uses": []
+  },
+  "certainty": {
+    "SUCCESS_CONFIRMED": 2,
+    "REJECTED_CONFIRMED": 2,
+    "REVERSED_CONFIRMED": 2,
+    "CONTRADICTORY_STATE": 2,
+    "POSSIBLE_DUPLICATE": 2,
+    "DEBIT_POSTED_CREDIT_UNCONFIRMED": 1,
+    "SETTLEMENT_PENDING": 1,
+    "REVERSAL_PENDING": 1,
+    "EXECUTION_OUTCOME_UNKNOWN": 1,
+    "PARTIAL": 1,
+    "EVENT_ORDER_UNCERTAIN": 1,
+    "INSUFFICIENT_EVIDENCE": 1
+  },
+  "pending_markers": [
+    {
+      "entity": "entry",
+      "field": "state",
+      "values": [
+        "PENDING"
+      ]
+    }
+  ]
+}

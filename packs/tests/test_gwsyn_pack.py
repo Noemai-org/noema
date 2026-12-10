@@ -18,6 +18,10 @@ ARCHETYPES = {"COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE"}
 # Words of an industry, a country or the synthetic enterprise. Matched as whole words of every identifier and sentence (`_`, `.` and `-` split words). `financial` is a member
 # name of capability-descriptor.v3 and is allowed only as that member; RISK_CLASS is the core's own closed risk-class name and is allowed only as that exact value.
 RISK_CLASS = "R2_non_monetary_write"
+# The core's own closed set of classifications (enums.v1), which a rule set must name whole (A1096). Allowed as those exact values only.
+CLASSIFICATIONS = frozenset(json.loads((Path(__file__).resolve().parent.parent.parent / "contracts/schemas/enums.v1.json").read_text(encoding="utf-8"))["$defs"]["TransactionClassification"]["enum"])
+# The only files outside the pack's own folder that may name it (A1096): the manifest schema and the checker, which accept its manifest id. Neither mounts, publishes or pins a pack.
+ACCEPTS_ITS_MANIFEST_ID = ["packs/schemas/manifest.v1.json", "tools/packcheck/checks.py"]
 FORBIDDEN = {
     "vellum", "fineract", "bank", "banking", "fintech", "fin", "payment", "payments", "money", "monetary", "debit", "credit", "recredit", "refund", "charge", "ledger", "loan",
     "wallet", "transfer", "transaction", "beneficiary", "switch", "settlement", "currency", "telecom", "tel", "bundle", "airtime", "subscriber", "sim", "insurance", "insurer",
@@ -39,12 +43,15 @@ def words(value: object) -> Iterator[str]:
     """Every word of every key and string of a JSON document."""
     if isinstance(value, dict):
         for k, v in value.items():
+            if k in CLASSIFICATIONS:
+                yield from words(v)
+                continue
             yield from words(v) if k == "financial" else words(k)
             yield from words(v) if k != "financial" else ()
     elif isinstance(value, list):
         for v in value:
             yield from words(v)
-    elif isinstance(value, str) and value != RISK_CLASS:
+    elif isinstance(value, str) and value != RISK_CLASS and value not in CLASSIFICATIONS:
         yield from (w for w in re.split(r"[^a-z0-9]+", value.lower()) if w)
 
 
@@ -101,7 +108,7 @@ class Archetypes(unittest.TestCase):
 class Neutral(unittest.TestCase):
     def test_no_industry_country_or_enterprise_word(self) -> None:  # INV-14, A964
         files = sorted(HOME.rglob("*.json"))
-        self.assertEqual(len(files), 4, files)  # the pack and its three input schemas
+        self.assertEqual(len(files), 7, files)  # the pack, its three input schemas, and its manifest, evidence mapping and reconciliation rules (A1096)
         for path in files:
             found = FORBIDDEN & set(words(json.loads(path.read_text(encoding="utf-8"))))
             self.assertEqual(found, set(), path.name)
@@ -119,9 +126,12 @@ class InNoTenantsPackSet(unittest.TestCase):
         paths = [p for p in out.split("\0") if p and not p.startswith(("packs/benchmark/", "packs/tests/")) and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
         named = [p for p in paths if b"gwsyn" in (ROOT / p).read_bytes() or b"packs/benchmark" in (ROOT / p).read_bytes()]
-        self.assertEqual(named, [])
+        self.assertEqual(named, ACCEPTS_ITS_MANIFEST_ID)
+        for p in named:  # the id and the folder name, never a path to the pack
+            self.assertNotIn(b"packs/benchmark", (ROOT / p).read_bytes(), p)
+            self.assertNotIn(b"gwsyn_v1", (ROOT / p).read_bytes(), p)
 
-    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # the manifest kind "pack" globs packs/fintech_v*.json
+    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # its manifest is in packs/benchmark/gwsyn/, the pack directory of a bench-only core (A1096)
         self.assertEqual([p.name for p in (ROOT / "packs").glob("gwsyn*")], [])
         self.assertFalse((HOME / "manifest.v1.json").exists())
 
