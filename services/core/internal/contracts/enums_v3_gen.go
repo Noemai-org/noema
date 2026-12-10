@@ -167,7 +167,7 @@ func (e *EnumsV3ConfirmationTerminalState) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV3ConsequenceLevel is generated from enums.v3.json#$defs/ConsequenceLevel.
-// SoT §43.8, for financial, customer, regulatory, access and operational.
+// SoT §43.8, for the financial, end-user, regulatory, access and operational.
 type EnumsV3ConsequenceLevel string
 
 const (
@@ -369,7 +369,7 @@ func (e *EnumsV3FactStatus) UnmarshalJSON(b []byte) error {
 }
 
 // EnumsV3Finality is generated from enums.v3.json#$defs/Finality.
-// A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.
+// A870, INV-32. A source's declaration of how final its completion is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.
 type EnumsV3Finality string
 
 const (

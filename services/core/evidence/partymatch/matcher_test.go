@@ -1,6 +1,6 @@
 package partymatch_test
 
-// A710 (A695, OD-P-117; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16): the recipient matcher in core. It scores how well a counterparty's name matches what the customer said, as an exact
+// A710 (A695, OD-P-117; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16): the recipient matcher in core. It scores how well a counterparty's name matches what the end user said, as an exact
 // share in [0, 1], with the SAME results as the Python reference matcher: both load contracts/fixtures/recipient_match_vectors.json (SYNTHETIC) and build their matcher from the pack's party_matcher.json.
 // Only the share leaves; no name is in an error.
 
