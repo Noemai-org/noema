@@ -129,16 +129,20 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None)
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
     token = env.sessions.token_for(principal["principal_id"], principal["roles"])
 
     env.control.reset()
+    if env.proxy is not None:
+        env.proxy.reset()
     env.fixtures.load(lc.fixture)
     if split.mock_case:
         env.control.load_plan(split.mock_case)
+    if split.proxy is not None and env.proxy is not None:
+        env.proxy.load_plan(split.proxy)
     baseline = env.oracle.baseline()
 
     before, after = split_events(case)
