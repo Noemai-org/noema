@@ -16,7 +16,7 @@ SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
 V4 = SCHEMAS["record-event.v4.json"]
 NEW_DEFS = ["EffectSlotDispatchedPayload", "EffectSlotReservedPayload"]
-LATER_DEFS = ["EffectFindingPayload"]  # minor 4.2 (A1047; test_con10_record_event_v42.py): a later minor adds its own definitions; the 4.0 pin below leaves them out and nothing else
+LATER_DEFS = ["EffectFindingPayload", "ConnectorQualifiedPayload", "WorkOrderIssuedPayload"]  # minor 4.2 (A1047; test_con10_record_event_v42.py), minor 4.3 (A1090; test_rec16_record_event_v43.py): a later minor adds its own definitions; the 4.0 pin below leaves them out and nothing else
 # The JSON of record-event.v4 (4.0) without its description: sorted keys, no spaces, ASCII escapes (json.dumps defaults). Computed from the file of main before 4.1 (noema#1203).
 V4_0_DIGEST = "08c76378f168e46b6d65247a335bdb435deca373f7b4554151eaef9b095f3bcd"
 MEMBERS = {"slot_key", "slot_epoch", "grant_id", "capability_id"}

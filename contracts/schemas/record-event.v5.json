@@ -730,6 +730,86 @@
         "in_flight_horizon_seconds"
       ],
       "additionalProperties": false
+    },
+    "ConnectorQualifiedPayload": {
+      "description": "The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4 (the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating). The event names the record and does not copy it: connector_id, command, tier, qualified_at and valid_until are the record's own members (connector-qualification-record.v1), and qualification_hash is the SHA-256 of the signed record as the registry loaded it, so the Record shows which qualification a write relied on and a reader can fetch the record by its hash. No absence condition, missing guarantee, attestation or signature is carried.",
+      "type": "object",
+      "properties": {
+        "connector_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+        },
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{1,63}$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "qualified_at": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "valid_until": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "qualification_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "connector_id",
+        "command",
+        "tier",
+        "qualified_at",
+        "valid_until",
+        "qualification_hash"
+      ],
+      "additionalProperties": false
+    },
+    "WorkOrderIssuedPayload": {
+      "description": "The payload of a WORK_ORDER_ISSUED event: a tier-C command, which is never dispatched, issued as a work order for a person to carry out and for the outcome to be verified independently (A1090, A1101; PERD REQ-EXE-010; INV-34). Minor 4.3 of record-event.v4 (the payload is not part of the hashed event body, only its hash is). It names what the work order is for and nothing it says: grant_id, capability_id, connector_id and the effect slot (slot_key and slot_epoch, as in decision-grant.v2) so a reconstruction shows the remedy that was handed off; tier is C. No instruction text, assignee, amount or currency is carried (no free text, AGENT-09; no money, INV-05); the work order's own contract is defined by no ruling and is an [OPEN] entry.",
+      "type": "object",
+      "properties": {
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "connector_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+        },
+        "tier": {
+          "type": "string",
+          "enum": [
+            "C"
+          ]
+        },
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "slot_epoch": {
+          "description": "The epoch of the effect slot, an integer of at least 1 (migration 0049).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "grant_id",
+        "capability_id",
+        "connector_id",
+        "tier",
+        "slot_key",
+        "slot_epoch"
+      ],
+      "additionalProperties": false
     }
   }
 }

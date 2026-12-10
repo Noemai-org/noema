@@ -35,5 +35,16 @@
   "lower_case_type.json": "enum",
   "major_three.json": "pattern",
   "missing_actor.json": "required",
-  "unknown_new_type.json": "enum"
+  "unknown_new_type.json": "enum",
+  "ConnectorQualifiedPayload__unknown_tier.json": "enum",
+  "ConnectorQualifiedPayload__hash_not_a_digest.json": "pattern",
+  "ConnectorQualifiedPayload__valid_until_not_an_instant.json": "pattern",
+  "ConnectorQualifiedPayload__command_upper_case.json": "pattern",
+  "ConnectorQualifiedPayload__unknown_member.json": "additionalProperties",
+  "ConnectorQualifiedPayload__no_hash.json": "required",
+  "WorkOrderIssuedPayload__tier_a.json": "enum",
+  "WorkOrderIssuedPayload__epoch_zero.json": "minimum",
+  "WorkOrderIssuedPayload__slot_key_with_space.json": "pattern",
+  "WorkOrderIssuedPayload__unknown_member.json": "additionalProperties",
+  "WorkOrderIssuedPayload__no_slot_key.json": "required"
 }

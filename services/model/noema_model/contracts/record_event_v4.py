@@ -10,6 +10,14 @@ from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp
 from .common_v2 import CommonV2SlotKey
 
+class RecordEventV4ConnectorQualifiedPayloadTier(StrEnum):
+    """RecordEventV4ConnectorQualifiedPayloadTier Source: record-event.v4.json#$defs/ConnectorQualifiedPayload/properties/tier"""
+
+    A = 'A'
+    B = 'B'
+    C = 'C'
+
+
 class RecordEventV4EffectFindingPayloadFindingAnswer(StrEnum):
     """RecordEventV4EffectFindingPayloadFindingAnswer Source: record-event.v4.json#$defs/EffectFindingPayload/properties/finding_answer"""
 
@@ -192,6 +200,24 @@ class RecordEventV4SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
 
 
+class RecordEventV4WorkOrderIssuedPayloadTier(StrEnum):
+    """RecordEventV4WorkOrderIssuedPayloadTier Source: record-event.v4.json#$defs/WorkOrderIssuedPayload/properties/tier"""
+
+    C = 'C'
+
+
+class RecordEventV4ConnectorQualifiedPayload(ContractModel):
+    """The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4... Source: record-event.v4.json#$defs/ConnectorQualifiedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    connector_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{1,63}\\Z')]
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    tier: RecordEventV4ConnectorQualifiedPayloadTier
+    qualified_at: CommonV1Timestamp
+    valid_until: CommonV1Timestamp
+    qualification_hash: CommonV1Hash
+
+
 class RecordEventV4EffectFindingPayload(ContractModel):
     """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v4.json#$defs/EffectFindingPayload"""
 
@@ -225,11 +251,25 @@ class RecordEventV4RecordEvent(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['kind', 'reason'])
 
 
+class RecordEventV4WorkOrderIssuedPayload(ContractModel):
+    """The payload of a WORK_ORDER_ISSUED event: a tier-C command, which is never dispatched, issued as a work order for a person to carry out and for the outcome to be verified independently (A1090, A1101; PERD REQ-EXE-010;... Source: record-event.v4.json#$defs/WorkOrderIssuedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+    connector_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{1,63}\\Z')]
+    tier: RecordEventV4WorkOrderIssuedPayloadTier
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
 # RecordEventV4. Source: record-event.v4.json
 RecordEventV4: TypeAlias = RecordEventV4RecordEvent
 
 
+RecordEventV4ConnectorQualifiedPayload.model_rebuild()
 RecordEventV4EffectFindingPayload.model_rebuild()
 RecordEventV4EffectSlotDispatchedPayload.model_rebuild()
 RecordEventV4EffectSlotReservedPayload.model_rebuild()
 RecordEventV4RecordEvent.model_rebuild()
+RecordEventV4WorkOrderIssuedPayload.model_rebuild()
