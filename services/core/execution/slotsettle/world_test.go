@@ -157,7 +157,7 @@ func (tn *tenantWorld) verdict(t *testing.T, corr, receipt string, verdict contr
 	id := fmt.Sprintf("ver_%s%d", tn.id[len(tn.id)-4:], tn.n)
 	tn.append(t, tn.out, chain.Event{TenantID: tn.id, CorrelationID: corr, WrittenBy: "core-outcome", Actor: "core-outcome", EventType: "VERDICT", ObjectRef: id,
 		Payload: map[string]any{"verdict": map[string]any{"schema_version": "1.0", "verdict_id": id, "receipt_id": receipt, "verdict": string(verdict), "evidence_reads": []string{},
-			"predicate_result": nil, "verified_at": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), "sig": map[string]any{"key_id": "k", "value": "v"}},
+			"predicate_result": nil, "verified_at": clock.System{}.Now().Format("2006-01-02T15:04:05.000Z"), "sig": map[string]any{"key_id": "k", "value": "v"}},
 			"reason": "PREDICATE_TRUE", "receipt_signature": "aa", "verification_id": "vfy_" + id[4:]}})
 	return id
 }
@@ -174,7 +174,7 @@ func (tn *tenantWorld) finding(t *testing.T, s slot, corr string, answer contrac
 	}
 	st, err := tn.w.appender(tn.w.signers).Append(ctx(t), tx, chain.Event{TenantID: tn.id, CorrelationID: corr, WrittenBy: "core-outcome", Actor: "core-outcome", EventType: "VERIFICATION_READ", ObjectRef: readID,
 		SchemaVersion: "4.2", Payload: contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: capability, TargetRef: target,
-			AsOf: contracts.CommonV1Timestamp(time.Now().UTC().Format("2006-01-02T15:04:05.000Z")), InFlightHorizonSeconds: 60}})
+			AsOf: contracts.CommonV1Timestamp(clock.System{}.Now().Format("2006-01-02T15:04:05.000Z")), InFlightHorizonSeconds: 60}})
 	if err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatalf("append finding: %v", err)

@@ -162,3 +162,19 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: C1 queues the `delegation_ref` pattern check as a CON-09 follow-up (A1013): the generated types do not validate string patterns, so a malformed `delegation_ref` loads. The release flow test and the slot's Record events (record-event.v4, A983) remain.
 - Do not touch: the slot key (A851); the signing label per major.
+
+
+# Session 2026-12-10 UTC · EXE-14 (slice 4, A1113: Execution settles its own slot from Outcome's verdict)
+
+## Session summary
+- What changed (PR link: to be opened by C2; branch `feat/EXE-14-slot-settle` on `integ/rec18-writer-out06`): new package `execution/slotsettle`. `Settler.Settle(ctx, correlation)` reads the tenant's verified chain, finds Outcome's `VERDICT` (served members, bound to the slot's holding grant through the `RECEIPT` of the same correlation) and the `VERIFICATION_READ` findings, and moves a DISPATCHED slot with `effect_slot_advance`: to APPLIED on an ACHIEVED verdict plus a FOUND finding of the slot (`EFFECT_SLOT_APPLIED`, naming the finding), to UNKNOWN on a UNKNOWN verdict (`EFFECT_SLOT_UNKNOWN`). The event is appended first and the move made in the same transaction, as the tenant's execution login. A replay, a lost race, silence, NOT_YET_KNOWN, an absence and contradictory findings write nothing.
+- Why: A1113 (Execution writes both events when it receives Outcome's verdict and settles its own slot); A985, A944; INV-37, INV-38.
+- Risks, and how they are contained: P0 path (execution, Record events). No migration, no contract change, no new dependency. Execution calls only `effect_slot_advance` (a boundary test refuses any other slot function in the package). Deviations from the brief, disclosed: (1) `effect_slot_settle` is not used: it is EXECUTE for `outcome_rw` only and refuses any state but UNKNOWN, so a DISPATCHED slot goes to APPLIED by the holder's advance, which 0049 and A944 allow; (2) the brief said `effect_slot_advance` refuses UNKNOWN for the holder: it allows DISPATCHED to UNKNOWN and refuses every arrow out of UNKNOWN (test `TestEffectSlotAdvanceIsByTheHoldingGrantAndAlongTheThreeArrowsOnly`, unchanged); (3) APPLIED needs both the ACHIEVED verdict and the FOUND finding (the safer reading).
+- Tests added (REQ-EXE-009, REQ-VER-006, INV-37, INV-38, INV-11, A985): `execution/slotsettle/settle_test.go`, `boundary_test.go`.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none (decisions needed are in the hand-off report).
+
+## Pre-work for the next agent
+- Exact next step: compose `Settle` after Outcome's verdict (orchestrator, after G1); decide who settles an UNKNOWN slot on a FOUND finding (only `outcome_rw` may call `effect_slot_settle` today); the release path (`effect_slot_release`) is not built.
+- Open questions (Architect): is a FOUND finding without an ACHIEVED verdict enough for APPLIED? Should the two events carry minor 4.4 rather than 4.0 in `schema_version`?
+- Files to read first: `services/core/execution/slotsettle/README.md`, `migrations/0049_effect_slot.sql`, `migrations/0059_effect_slot_findings_move_unknown.sql`.
+- Do not touch: the migrations; `platform/db/effect_slot*_test.go`.

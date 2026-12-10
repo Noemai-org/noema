@@ -444,3 +444,30 @@ func TestAnUnwiredSettlerOrABadRequestDoesNothing(t *testing.T) {
 		t.Errorf("a context with no deadline: %v, want ErrRequest", err)
 	}
 }
+
+// Only Outcome's own events are Outcome's output (INV-38): a VERDICT that another emitter wrote is no verdict, and a slot finding whose event the verified Record does not hold is no finding.
+func TestOnlyOutcomesOwnEventsCount(t *testing.T) {
+	w := newWorld(t)
+	a := w.tenant(t, "ten_ssa1")
+
+	s := a.newSlot(t)
+	a.receipt(t, s)
+	a.finding(t, s, s.Corr, answerFound)
+	a.append(t, a.exec, chain.Event{TenantID: a.id, CorrelationID: s.Corr, WrittenBy: "core-execution", Actor: "core-execution", EventType: "VERDICT", ObjectRef: "ver_ssfake1",
+		Payload: map[string]any{"verdict": map[string]any{"verdict_id": "ver_ssfake1", "receipt_id": s.Receipt, "verdict": "ACHIEVED", "evidence_reads": []string{}, "predicate_result": nil, "verified_at": "2026-12-10T10:00:00.000Z"},
+			"reason": "PREDICATE_TRUE", "verification_id": "vfy_ssfake1"}})
+	if res, err := a.settler().Settle(ctx(t), s.Corr); err != nil || len(res.Moves) != 0 || a.state(t, s) != "DISPATCHED" {
+		t.Fatalf("an ACHIEVED verdict written by Execution itself: %+v, %v, state %s; want nothing moved", res, err, a.state(t, s))
+	}
+
+	u := a.newSlot(t)
+	a.receipt(t, u)
+	if _, err := a.out.Exec(ctx(t), `SELECT effect_slot_record_effect_finding('evr_ssnone1', $1, 1, 'EFFECT_CONFIRMED', now(), 'recev_notonthechain')`, u.Key); err != nil {
+		t.Fatal(err)
+	}
+	a.verdict(t, u.Corr, u.Receipt, contracts.EnumsV3VerdictACHIEVED)
+	res, err := a.settler().Settle(ctx(t), u.Corr)
+	if err != nil || len(res.Moves) != 0 || len(res.Skips) != 1 || res.Skips[0].Reason != slotsettle.ReasonNoFoundFinding || a.state(t, u) != "DISPATCHED" {
+		t.Fatalf("a slot finding with no event on the Record: %+v, %v, state %s; want nothing moved", res, err, a.state(t, u))
+	}
+}

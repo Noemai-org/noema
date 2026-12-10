@@ -1,0 +1,38 @@
+# services/core/execution/slotsettle
+
+Date: 2026-12-10 · Status: built (EXE-14 slice 4); not wired into `cmd/core`
+
+## What this is for
+
+Execution settles its own effect slot when it receives Outcome's verdict (A1113). The package reads the tenant's verified Record for one correlation, finds Outcome's `VERDICT` and its `VERIFICATION_READ` findings, and moves the slot with the holder's own function, writing the `EFFECT_SLOT_APPLIED` or `EFFECT_SLOT_UNKNOWN` event (record-event.v4 minor 4.4, emitter `core-execution`) in the same transaction. It imports neither Outcome nor Trust: the hand-off is the Record.
+
+## Tasks and requirements
+
+- EXE-14 – the effect slot. REQ-EXE-009, REQ-VER-006. SoT: INV-37, INV-38, INV-11, AGENT-07, AGENT-21. Rulings: A1113, A985, A944, A1114.
+
+## What is done
+
+- `Settler.Settle(ctx, correlationID)` in `settle.go`; the reading of the Record in `facts.go`.
+- A DISPATCHED slot goes to APPLIED when Outcome's latest verdict of the receipt of the slot's holding grant is ACHIEVED and a slot finding of this slot and epoch reads EFFECT_CONFIRMED whose event is, on the verified chain, a `core-outcome` finding FOUND of that read id. The event names the finding.
+- A DISPATCHED slot goes to UNKNOWN when that verdict is UNKNOWN (`effect_slot_advance`, DISPATCHED to UNKNOWN, by the holding grant: migration 0049, A944).
+- Nothing else moves a slot, and each skip says why (`Result.Skips`): no verdict, a verdict that settles nothing, no FOUND finding, an absence, contradictory findings, a slot not DISPATCHED. A replay writes nothing twice.
+
+## What is not done
+
+- An UNKNOWN slot with a FOUND finding is never moved here: only the Outcome login's own settle function does (A985, migration 0059), and Execution has no grant on it. The skip is `NEEDS_OUTCOME_SETTLE`. Moving it from Execution would need a migration and a ruling.
+- An absence never settles a slot, and no release is built: a release needs a new decision, a new grant and the release function, in the new grant's spend transaction.
+- No caller: nothing in `cmd/core` or the orchestrator calls `Settle`. It needs the tenant's execution login, the tenant's `record_read` login and the Record appender in the composition.
+- A FOUND finding without a verdict settles nothing (the safer reading of A1113; "when Execution receives Outcome's verdict").
+
+## Blockers and constraints
+
+- The import rules in `execution/doc.go`; the boundary tests in `boundary_test.go` hold them, and hold that the package names none of the slot functions that are Outcome's or a release's.
+- No threshold, TTL or budget is read or set here.
+
+## What it needs
+
+- A composition that calls `Settle` after Outcome's verdict (orchestrator, after G1).
+
+## Tests
+
+`go test ./execution/slotsettle` from `services/core` (a PostgreSQL through `internal/testpg`).
