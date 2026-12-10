@@ -5,6 +5,7 @@ package slotsettle_test
 
 import (
 	"encoding/json"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -96,6 +97,89 @@ func TestThePayloadsAreTheClosedObjectsOfMinor44(t *testing.T) {
 		d := doc.Defs[def]
 		if len(d.Properties) != n || d.Additional {
 			t.Errorf("%s has %d members (closed %v), want %d closed", def, len(d.Properties), !d.Additional, n)
+		}
+	}
+}
+
+// The one slot function Execution calls is effect_slot_advance, and the one place it is called is move, which reads the slot again after the append and goes on only for a DISPATCHED slot, to APPLIED or
+// to UNKNOWN. The package has no word for any other source state of a move, no constant that moves a slot into RELEASED, and no call of the Outcome login's settle (A1146 under A985, A944; migrations
+// 0049, 0059, 0062). An UNKNOWN slot is moved only by the A985 finding through the table trigger.
+func TestTheOnlySlotFunctionCalledIsTheHoldersAdvanceFromDispatched(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	fs := token.NewFileSet()
+	fnRe := regexp.MustCompile(`effect_slot_(advance|settle|record|release|reserve)[a-z_]*`)
+	callers := map[string]bool{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		af, err := parser.ParseFile(fs, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src, _ := os.ReadFile(f)
+		for _, m := range fnRe.FindAll(src, -1) {
+			if string(m) != "effect_slot_advance" {
+				t.Errorf("%s names %s: the only slot function the package calls is effect_slot_advance", f, m)
+			}
+		}
+		for _, d := range af.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			calls := false
+			ast.Inspect(fd, func(n ast.Node) bool {
+				if bl, ok := n.(*ast.BasicLit); ok && strings.Contains(bl.Value, "effect_slot_advance") {
+					calls = true
+				}
+				return true
+			})
+			if !calls {
+				continue
+			}
+			callers[fd.Name.Name] = true
+			guarded := false
+			ast.Inspect(fd, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.Ident:
+					if x.Name == "stateUnknown" || x.Name == "ToUnknown" {
+						t.Errorf("%s calls effect_slot_advance and names %s: no advance has an UNKNOWN source", fd.Name.Name, x.Name)
+					}
+				case *ast.BinaryExpr:
+					if l, ok := x.X.(*ast.Ident); ok && l.Name == "state" && x.Op == token.NEQ {
+						if r, ok := x.Y.(*ast.Ident); ok && r.Name == "stateDispatched" {
+							guarded = true
+						}
+					}
+				}
+				return true
+			})
+			if !guarded {
+				t.Errorf("%s calls effect_slot_advance without the guard `state != stateDispatched` on the slot read after the append", fd.Name.Name)
+			}
+		}
+	}
+	if len(callers) != 1 || !callers["move"] {
+		t.Errorf("effect_slot_advance is called from %v, want the function move alone", callers)
+	}
+}
+
+// The skip reason that once said "an UNKNOWN slot needs Outcome's settle" is gone, with every word that names it: Execution does not tell Outcome what to do (A1135 as settled by A1146).
+func TestTheSkipReasonThatNamedAnOutcomeSettleIsGone(t *testing.T) {
+	words := []string{"NEEDS_OUTCOME" + "_SETTLE", "NeedsOutcome" + "Settle"}
+	for _, pat := range []string{"*.go", "*.md", filepath.Join("..", "README.md"), filepath.Join("..", "..", "..", "..", "status", "EXE-14.md")} {
+		files, _ := filepath.Glob(pat)
+		for _, f := range files {
+			src, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, w := range words {
+				if strings.Contains(string(src), w) {
+					t.Errorf("%s still names %s", f, w)
+				}
+			}
 		}
 	}
 }

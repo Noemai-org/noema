@@ -7,6 +7,7 @@ package slotsettle_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"sort"
 	"sync"
@@ -358,31 +359,106 @@ func TestAnAbsenceDoesNotSettleTheSlot(t *testing.T) {
 	}
 }
 
-// An UNKNOWN slot is never moved by its holder (A985): Execution cannot take it to APPLIED on a FOUND finding, since only the Outcome login's effect_slot_settle may, and it says so. The advance the
-// holder has still refuses every arrow out of UNKNOWN.
-func TestAnUnknownSlotIsNotMovedByExecution(t *testing.T) {
+// snapshot is everything a settler could change about an UNKNOWN slot and its tenant: the slot row, as the administrator reads it, and the tenant's chain (its length and its head hash).
+func snapshot(t *testing.T, a *tenantWorld, s slot) string {
+	t.Helper()
+	var row string
+	if err := a.w.admin.QueryRow(ctx(t), `SELECT to_jsonb(e)::text FROM effect_slot e WHERE tenant_id = $1 AND slot_key = $2 AND slot_epoch = 1`, a.id, s.Key).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	rows := a.rows(t)
+	return fmt.Sprintf("%s|%d|%s", row, len(rows), rows[len(rows)-1].Hash)
+}
+
+// An UNKNOWN slot is never moved by Execution, whatever Outcome has said since (EXE-14, A1146 under A985, A944, A1113; INV-37). It is moved only by the A985 finding, through the table trigger of
+// migration 0059. The settler finds it, writes nothing and changes nothing, and that is no error: not the slot, not the chain, not a skip that names a settle Execution cannot make.
+func TestAnUnknownSlotIsNeverMovedWrittenOrFlaggedByExecution(t *testing.T) {
+	type scenario struct {
+		name  string
+		setup func(a *tenantWorld, s slot)
+	}
+	for _, sc := range []scenario{
+		{"a FOUND finding under an ACHIEVED verdict", func(a *tenantWorld, s slot) {
+			a.finding(t, s, s.Corr, answerFound)
+			a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictACHIEVED)
+		}},
+		{"a later UNKNOWN verdict", func(a *tenantWorld, s slot) {
+			a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictUNKNOWN)
+		}},
+		{"an absence finding under a NOT_ACHIEVED verdict", func(a *tenantWorld, s slot) {
+			a.finding(t, s, s.Corr, answerAbsent)
+			a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictNOTACHIEVED)
+		}},
+		{"a FOUND finding and no later verdict", func(a *tenantWorld, s slot) {
+			a.finding(t, s, s.Corr, answerFound)
+		}},
+	} {
+		t.Run(sc.name, func(t *testing.T) {
+			w := newWorld(t)
+			a := w.tenant(t, "ten_ssa1")
+			s := a.newSlot(t)
+			a.receipt(t, s)
+			a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictUNKNOWN)
+			if res, err := a.settler().Settle(ctx(t), s.Corr); err != nil || len(res.Moves) != 1 || a.state(t, s) != "UNKNOWN" {
+				t.Fatalf("the unknown verdict: %+v, %v, state %s", res, err, a.state(t, s))
+			}
+			time.Sleep(30 * time.Millisecond)
+			sc.setup(a, s)
+			before := snapshot(t, a, s)
+			res, err := a.settler().Settle(ctx(t), s.Corr)
+			if err != nil || len(res.Moves) != 0 {
+				t.Fatalf("an UNKNOWN slot: %+v, %v; want no move and no error", res, err)
+			}
+			if len(res.Skips) != 1 || string(res.Skips[0].Reason) != "SLOT_UNKNOWN" {
+				t.Fatalf("an UNKNOWN slot: skips %+v; want the one skip SLOT_UNKNOWN", res.Skips)
+			}
+			if after := snapshot(t, a, s); after != before {
+				t.Fatalf("the settler changed an UNKNOWN slot or its chain:\nbefore %s\nafter  %s", before, after)
+			}
+			if st := a.state(t, s); st != "UNKNOWN" || a.events(t, slotsettle.EventApplied, s.Corr) != 0 || a.slotEvents(t, s.Corr) != 1 {
+				t.Fatalf("the slot is %s with %d APPLIED events and %d slot events, want UNKNOWN, none and the first UNKNOWN event only", st, a.events(t, slotsettle.EventApplied, s.Corr), a.slotEvents(t, s.Corr))
+			}
+			for _, to := range []string{"APPLIED", "RELEASED", "DISPATCHED"} {
+				if _, err := a.exec.Exec(ctx(t), `SELECT effect_slot_advance($1, 1, $2, $3)`, s.Key, to, s.Grant); err == nil {
+					t.Fatalf("the holder advanced an UNKNOWN slot to %s", to)
+				}
+			}
+			chainVerifies(t, a)
+		})
+	}
+}
+
+// APPLIED needs all three: a DISPATCHED slot, a FOUND finding of the slot, and Outcome's verdict ACHIEVED (A1135 as settled by A1146; A985, INV-37). Any other verdict, however many FOUND findings
+// stand beside it, never applies the slot; a verdict that is ACHIEVED with no FOUND finding never applies it; an APPLIED slot is not applied twice.
+func TestAppliedOnlyOnADispatchedSlotWithAFoundFindingUnderAnAchievedVerdict(t *testing.T) {
 	w := newWorld(t)
 	a := w.tenant(t, "ten_ssa1")
-	s := a.newSlot(t)
-	a.receipt(t, s)
-	a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictUNKNOWN)
-	if res, err := a.settler().Settle(ctx(t), s.Corr); err != nil || len(res.Moves) != 1 || a.state(t, s) != "UNKNOWN" {
-		t.Fatalf("the unknown verdict: %+v, %v, state %s", res, err, a.state(t, s))
-	}
-	time.Sleep(30 * time.Millisecond)
-	a.finding(t, s, s.Corr, answerFound)
-	a.verdict(t, s.Corr, s.Receipt, contracts.EnumsV3VerdictACHIEVED)
-	res, err := a.settler().Settle(ctx(t), s.Corr)
-	if err != nil || len(res.Moves) != 0 || len(res.Skips) != 1 || res.Skips[0].Reason != slotsettle.ReasonNeedsOutcomeSettle {
-		t.Fatalf("a FOUND finding on an UNKNOWN slot: %+v, %v; want nothing moved and the Outcome settle named", res, err)
-	}
-	if st := a.state(t, s); st != "UNKNOWN" || a.events(t, slotsettle.EventApplied, s.Corr) != 0 {
-		t.Fatalf("the slot is %s with %d APPLIED events, want UNKNOWN and none", st, a.events(t, slotsettle.EventApplied, s.Corr))
-	}
-	for _, to := range []string{"APPLIED", "RELEASED", "DISPATCHED"} {
-		if _, err := a.exec.Exec(ctx(t), `SELECT effect_slot_advance($1, 1, $2, $3)`, s.Key, to, s.Grant); err == nil {
-			t.Fatalf("the holder advanced an UNKNOWN slot to %s", to)
+	for _, v := range []contracts.EnumsV3Verdict{contracts.EnumsV3VerdictNOTACHIEVED, contracts.EnumsV3VerdictPARTIALLYACHIEVED, contracts.EnumsV3VerdictPENDINGEXTERNAL, contracts.EnumsV3VerdictCOMPENSATED} {
+		s := a.newSlot(t)
+		a.receipt(t, s)
+		a.finding(t, s, s.Corr, answerFound)
+		a.verdict(t, s.Corr, s.Receipt, v)
+		res, err := a.settler().Settle(ctx(t), s.Corr)
+		if err != nil || len(res.Moves) != 0 || a.state(t, s) != "DISPATCHED" || a.slotEvents(t, s.Corr) != 0 {
+			t.Fatalf("FOUND under %s: %+v, %v, state %s, %d events; want nothing moved", v, res, err, a.state(t, s), a.slotEvents(t, s.Corr))
 		}
+	}
+	n := a.newSlot(t)
+	a.receipt(t, n)
+	a.verdict(t, n.Corr, n.Receipt, contracts.EnumsV3VerdictACHIEVED)
+	if res, err := a.settler().Settle(ctx(t), n.Corr); err != nil || len(res.Moves) != 0 || a.state(t, n) != "DISPATCHED" {
+		t.Fatalf("ACHIEVED with no FOUND finding: %+v, %v, state %s; want nothing moved", res, err, a.state(t, n))
+	}
+	ok := a.newSlot(t)
+	a.receipt(t, ok)
+	a.finding(t, ok, ok.Corr, answerFound)
+	a.verdict(t, ok.Corr, ok.Receipt, contracts.EnumsV3VerdictACHIEVED)
+	res, err := a.settler().Settle(ctx(t), ok.Corr)
+	if err != nil || len(res.Moves) != 1 || res.Moves[0].To != slotsettle.ToApplied || a.state(t, ok) != "APPLIED" || a.events(t, slotsettle.EventApplied, ok.Corr) != 1 {
+		t.Fatalf("FOUND under ACHIEVED on a DISPATCHED slot: %+v, %v, state %s; want the one move to APPLIED", res, err, a.state(t, ok))
+	}
+	if res, err := a.settler().Settle(ctx(t), ok.Corr); err != nil || len(res.Moves) != 0 || a.events(t, slotsettle.EventApplied, ok.Corr) != 1 {
+		t.Fatalf("an APPLIED slot, settled again: %+v, %v; want nothing moved and one event", res, err)
 	}
 }
 
