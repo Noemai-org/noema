@@ -97,7 +97,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 		}
 		return graphConditions(g), nil
 	}
-	facts, err := intakeadapters.NewRunnableFacts(pack.PackBytes(), conditions, c.PolicyFacts)
+	facts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), conditions, c.PolicyFacts)
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the worker: the runnable facts: %w", err)
 	}
@@ -109,7 +109,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
 	}
-	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: facts}}}
+	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: runnableport.FactsAdapter{Graph: facts}}}}
 	routeCap, _ := casesource.Bindings().CapabilityOf(ports.RouteWorkItem)
 	issuer, err := newRouteGrantIssuer(routeDecider{decider}, routeCap)
 	if err != nil {

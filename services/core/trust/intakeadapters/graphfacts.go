@@ -10,7 +10,6 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -20,15 +19,16 @@ const evidencePacketVariable = "evidence_packet_hash"
 // Conditions gives every predicate of the intent node's action graph: node preconditions and edge conditions.
 type Conditions func(ctx context.Context, tenantID, intentNode string) ([]string, error)
 
-// RunnableFacts is the facts side of the runnable port.
-type RunnableFacts struct {
+// GraphFacts reads the facts of a runnable question. It is the Trust side of the runnable port: it names no orchestrator type, and the orchestrator's adapter (runnableport.FactsAdapter)
+// wraps its answer (A1081).
+type GraphFacts struct {
 	scope      predicate.Scope
 	conditions Conditions
 	source     FactSource
 }
 
-// NewRunnableFacts reads the pack's vocabulary and builds the reader. No pack, no conditions or no source is ErrPack.
-func NewRunnableFacts(pack []byte, conditions Conditions, source FactSource) (*RunnableFacts, error) {
+// NewGraphFacts reads the pack's vocabulary and builds the reader. No pack, no conditions or no source is ErrPack.
+func NewGraphFacts(pack []byte, conditions Conditions, source FactSource) (*GraphFacts, error) {
 	if conditions == nil || source == nil {
 		return nil, fmt.Errorf("%w: the runnable facts need the graph's conditions and a fact source", ErrPack)
 	}
@@ -40,25 +40,17 @@ func NewRunnableFacts(pack []byte, conditions Conditions, source FactSource) (*R
 	if err != nil {
 		return nil, err
 	}
-	return &RunnableFacts{scope: vocab.Scope, conditions: conditions, source: source}, nil
+	return &GraphFacts{scope: vocab.Scope, conditions: conditions, source: source}, nil
 }
 
-type runnableFacts struct {
-	scope predicate.Scope
-	env   predicate.Env
-}
-
-func (f runnableFacts) Scope() predicate.Scope { return f.scope }
-func (f runnableFacts) Env() predicate.Env     { return f.env }
-
-// FactsOf gives the facts of one runnable question.
-func (r *RunnableFacts) FactsOf(ctx context.Context, q intake.RunnableQuery) (runnable.Facts, error) {
+// Read gives the vocabulary scope and the checked environment of one runnable question.
+func (r *GraphFacts) Read(ctx context.Context, q intake.RunnableQuery) (predicate.Scope, predicate.Env, error) {
 	if r == nil {
-		return nil, fmt.Errorf("%w: no runnable facts", ErrFacts)
+		return predicate.Scope{}, predicate.Env{}, fmt.Errorf("%w: no runnable facts", ErrFacts)
 	}
 	conds, err := r.conditions(ctx, q.TenantID, q.IntentNode)
 	if err != nil {
-		return nil, err
+		return predicate.Scope{}, predicate.Env{}, err
 	}
 	var vars, ents []string
 	for _, c := range conds {
@@ -84,7 +76,7 @@ func (r *RunnableFacts) FactsOf(ctx context.Context, q intake.RunnableQuery) (ru
 	if len(need.Variables) > 0 || len(need.Entities) > 0 {
 		got, err := r.source.PolicyFacts(ctx, intake.PolicyQuery{TenantID: q.TenantID, IntentID: q.IntentID, IntentVersion: q.IntentVersion, IntentNode: q.IntentNode, SnapshotID: q.SnapshotID}, need)
 		if err != nil {
-			return nil, err
+			return predicate.Scope{}, predicate.Env{}, err
 		}
 		for k, v := range got.Variables {
 			given.Variables[k] = v
@@ -96,7 +88,7 @@ func (r *RunnableFacts) FactsOf(ctx context.Context, q intake.RunnableQuery) (ru
 	all := FactNeed{Variables: sortedUnique(vars), Entities: sortedUnique(ents)}
 	env, err := checkFacts(given, all, r.scope)
 	if err != nil {
-		return nil, err
+		return predicate.Scope{}, predicate.Env{}, err
 	}
-	return runnableFacts{scope: r.scope, env: env}, nil
+	return r.scope, env, nil
 }

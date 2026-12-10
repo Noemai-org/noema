@@ -44,7 +44,7 @@ func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string)
 	if !ok || d.Limits == nil || d.Limits.TimeoutMs <= 0 {
 		return planStepFacts{}, errStepFacts
 	}
-	out := planStepFacts{AdapterExists: d.AdapterBinding != nil, TimeoutMS: d.Limits.TimeoutMs,
+	out := planStepFacts{AdapterExists: d.AdapterBinding != nil && !d.Prohibited, TimeoutMS: d.Limits.TimeoutMs,
 		Conditional: d.ConcurrencyControl != nil && *d.ConcurrencyControl == contracts.EnumsV1ConcurrencyControlCONDITIONALWRITE}
 	if d.GovernedWrite != nil {
 		g := *d.GovernedWrite
