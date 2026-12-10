@@ -5,7 +5,7 @@ import ast
 import json
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -14,6 +14,7 @@ from noema_model.providers.llm.base import ProviderError, ProviderFailure
 from noema_model.understanding.pipeline import (
     NormalisedSlots,
     Outcome,
+    QuantityReading,
     build_query,
     propose_binding,
     run_pipeline,
@@ -98,7 +99,7 @@ def test_an_uncertain_amount_widens_the_search_by_the_pack_tolerance_rounded_up(
     wide = fin_slots(2_000_001, "NGN", True, WINDOW, "Tunde", "OUTGOING")
     query = build_query(make_input(), wide, None, CONFIG)
     assert query.amount_range == (2_000_001 - 20_001, 2_000_001 + 20_001)
-    exact = build_query(make_input(), replace(wide, slots={**wide.slots, "amount": replace(wide.slots["amount"], uncertain=False)}), None, CONFIG)
+    exact = build_query(make_input(), replace(wide, slots={**wide.slots, "amount": replace(cast(QuantityReading, wide.slots["amount"]), uncertain=False)}), None, CONFIG)
     assert exact.amount_range == (2_000_001, 2_000_001)
     none = build_query(make_input(), fin_slots(), None, CONFIG)
     assert (none.amount_range, none.time_window) == (None, None)
