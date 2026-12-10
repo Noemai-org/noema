@@ -1,4 +1,4 @@
-"""The speech provider capability matrix, read from capability_matrix.json (VOI-01, REQ-VOI-002, REQ-INT-006).
+"""The speech provider capability matrix, read from deploy/speech/capability_matrix.json (VOI-01, REQ-VOI-002, REQ-INT-006).
 
 The matrix is data: a provider's locales, TTS coverage, latency and retention terms are never written in code (AGENT-16).
 Nothing is defaulted. A missing cell, an unknown key or an unknown value is a ConfigError and the service does not start,
@@ -13,6 +13,7 @@ from typing import Any
 
 from noema_model.platform.config import (
     ConfigError,
+    config_dir,
     reject_unknown,
     require_bool,
     require_int,
@@ -22,7 +23,7 @@ from noema_model.platform.config import (
 from noema_model.providers.speech.base import Locale, PipelineMode, ProviderCapabilities, Support
 from noema_model.providers.speech.locales import LOCALES
 
-MATRIX_PATH = Path(__file__).with_name("capability_matrix.json")
+MATRIX_PATH = config_dir("deploy", "speech", "capability_matrix.json")
 _TOP_KEYS = frozenset({"matrix_version", "as_of", "basis", "providers"})
 _PROVIDER_KEYS = frozenset(
     {"name", "mode", "streaming_asr", "asr_locales", "tts_locales", "latency_ms_p95", "retention_terms",

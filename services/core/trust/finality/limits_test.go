@@ -19,17 +19,17 @@ const major int64 = 100
 
 func a873() finality.Limits {
 	return finality.Limits{
-		Currency:                  "NGN",
-		ApprovalAboveMinor:        1_000_000 * major,
-		ApprovalValiditySeconds:   15 * 60,
-		StepUpMaxAgeSeconds:       5 * 60,
-		PrincipalRemediesPerDay:   3,
-		PrincipalValuePerDayMinor: 5_000_000 * major,
-		TenantValuePerDayMinor:    50_000_000 * major,
+		Unit:                     "NGN",
+		ApprovalAbove:            1_000_000 * major,
+		ApprovalValiditySeconds:  15 * 60,
+		StepUpMaxAgeSeconds:      5 * 60,
+		PrincipalRemediesPerDay:  3,
+		PrincipalMagnitudePerDay: 5_000_000 * major,
+		TenantMagnitudePerDay:    50_000_000 * major,
 	}
 }
 
-func inCur(minor int64) finality.Amount { return finality.Amount{Minor: minor, Currency: "NGN"} }
+func inCur(minor int64) finality.Magnitude { return finality.Magnitude{Value: minor, Unit: "NGN"} }
 
 // The annex's boundary (§8): a remedy of exactly the threshold is autonomous, one unit above it is CONFIRM.
 func TestApprovalIsRequiredStrictlyAboveTheThreshold(t *testing.T) {
@@ -57,9 +57,9 @@ func TestThePrincipalsDailyLimitsAreInclusive(t *testing.T) {
 	}{
 		{finality.Usage{PrincipalRemedies: 2}, 100 * major, true},
 		{finality.Usage{PrincipalRemedies: 3}, 100 * major, false},
-		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * major}, 1_000_000 * major, true},
-		{finality.Usage{PrincipalRemedies: 0, PrincipalValueMinor: 4_000_000 * major}, 1_000_000*major + 1, false},
-		{finality.Usage{PrincipalRemedies: 1, PrincipalValueMinor: 5_000_000 * major}, 1, false},
+		{finality.Usage{PrincipalRemedies: 0, PrincipalMagnitude: 4_000_000 * major}, 1_000_000 * major, true},
+		{finality.Usage{PrincipalRemedies: 0, PrincipalMagnitude: 4_000_000 * major}, 1_000_000*major + 1, false},
+		{finality.Usage{PrincipalRemedies: 1, PrincipalMagnitude: 5_000_000 * major}, 1, false},
 	} {
 		a, err := finality.Admit(l, c.u, inCur(c.amount))
 		if err != nil || a.Allowed != c.allowed || (!c.allowed && a.Reason != finality.ReasonRateLimited) {
@@ -71,10 +71,10 @@ func TestThePrincipalsDailyLimitsAreInclusive(t *testing.T) {
 // FD-5: 50,000,000 major a day per tenant; the limit itself is allowed.
 func TestTheTenantsDailyValueIsInclusive(t *testing.T) {
 	l := a873()
-	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * major}, inCur(1_000_000*major)); err != nil || !a.Allowed {
+	if a, err := finality.Admit(l, finality.Usage{TenantMagnitude: 49_000_000 * major}, inCur(1_000_000*major)); err != nil || !a.Allowed {
 		t.Fatalf("at the limit: %+v, %v", a, err)
 	}
-	if a, err := finality.Admit(l, finality.Usage{TenantValueMinor: 49_000_000 * major}, inCur(1_000_000*major+1)); err != nil || a.Allowed || a.Reason != finality.ReasonRateLimited {
+	if a, err := finality.Admit(l, finality.Usage{TenantMagnitude: 49_000_000 * major}, inCur(1_000_000*major+1)); err != nil || a.Allowed || a.Reason != finality.ReasonRateLimited {
 		t.Fatalf("one unit over: %+v, %v", a, err)
 	}
 }
@@ -85,14 +85,14 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 		t.Fatalf("the zero Limits: %v", err)
 	}
 	broken := map[string]func(*finality.Limits){
-		"currency":     func(l *finality.Limits) { l.Currency = "" },
-		"approval":     func(l *finality.Limits) { l.ApprovalAboveMinor = 0 },
+		"currency":     func(l *finality.Limits) { l.Unit = "" },
+		"approval":     func(l *finality.Limits) { l.ApprovalAbove = 0 },
 		"validity":     func(l *finality.Limits) { l.ApprovalValiditySeconds = 0 },
 		"step up":      func(l *finality.Limits) { l.StepUpMaxAgeSeconds = 0 },
 		"remedies":     func(l *finality.Limits) { l.PrincipalRemediesPerDay = 0 },
-		"principal":    func(l *finality.Limits) { l.PrincipalValuePerDayMinor = 0 },
-		"tenant":       func(l *finality.Limits) { l.TenantValuePerDayMinor = 0 },
-		"negative":     func(l *finality.Limits) { l.ApprovalAboveMinor = -1 },
+		"principal":    func(l *finality.Limits) { l.PrincipalMagnitudePerDay = 0 },
+		"tenant":       func(l *finality.Limits) { l.TenantMagnitudePerDay = 0 },
+		"negative":     func(l *finality.Limits) { l.ApprovalAbove = -1 },
 		"validity neg": func(l *finality.Limits) { l.ApprovalValiditySeconds = -1 },
 	}
 	for name, f := range broken {
@@ -104,14 +104,14 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		u finality.Usage
-		r finality.Amount
+		r finality.Magnitude
 		e error
 	}{
-		"other currency":  {finality.Usage{}, finality.Amount{Minor: 100, Currency: "USD"}, finality.ErrCurrency},
-		"zero remedy":     {finality.Usage{}, inCur(0), finality.ErrAmount},
-		"negative remedy": {finality.Usage{}, inCur(-1), finality.ErrAmount},
-		"negative usage":  {finality.Usage{PrincipalRemedies: -1}, inCur(100), finality.ErrAmount},
-		"negative value":  {finality.Usage{TenantValueMinor: -1}, inCur(100), finality.ErrAmount},
+		"other currency":  {finality.Usage{}, finality.Magnitude{Value: 100, Unit: "USD"}, finality.ErrUnit},
+		"zero remedy":     {finality.Usage{}, inCur(0), finality.ErrMagnitude},
+		"negative remedy": {finality.Usage{}, inCur(-1), finality.ErrMagnitude},
+		"negative usage":  {finality.Usage{PrincipalRemedies: -1}, inCur(100), finality.ErrMagnitude},
+		"negative value":  {finality.Usage{TenantMagnitude: -1}, inCur(100), finality.ErrMagnitude},
 	} {
 		if a, err := finality.Admit(a873(), c.u, c.r); !errors.Is(err, c.e) || a.Allowed {
 			t.Errorf("%s: %+v, %v; want %v", name, a, err, c.e)
@@ -121,11 +121,11 @@ func TestAnythingThatIsNotAWholeSetOfLimitsAdmitsNothing(t *testing.T) {
 
 // A usage near the top of int64 must not wrap into an admission.
 func TestNoUsageWrapsIntoAnAdmission(t *testing.T) {
-	a, err := finality.Admit(a873(), finality.Usage{TenantValueMinor: math.MaxInt64 - 10}, inCur(100))
+	a, err := finality.Admit(a873(), finality.Usage{TenantMagnitude: math.MaxInt64 - 10}, inCur(100))
 	if err != nil || a.Allowed {
 		t.Fatalf("%+v, %v", a, err)
 	}
-	a, err = finality.Admit(a873(), finality.Usage{PrincipalValueMinor: math.MaxInt64 - 10}, inCur(100))
+	a, err = finality.Admit(a873(), finality.Usage{PrincipalMagnitude: math.MaxInt64 - 10}, inCur(100))
 	if err != nil || a.Allowed {
 		t.Fatalf("%+v, %v", a, err)
 	}
@@ -159,23 +159,46 @@ func TestAnAdmittedRemedyNeverTakesAnyLimitPastItself(t *testing.T) {
 	l := a873()
 	rapid.Check(t, func(t *rapid.T) {
 		u := finality.Usage{
-			PrincipalRemedies:   rapid.Int64Range(0, 6).Draw(t, "n"),
-			PrincipalValueMinor: rapid.Int64Range(0, 6_000_000*major).Draw(t, "pv"),
-			TenantValueMinor:    rapid.Int64Range(0, 60_000_000*major).Draw(t, "tv"),
+			PrincipalRemedies:  rapid.Int64Range(0, 6).Draw(t, "n"),
+			PrincipalMagnitude: rapid.Int64Range(0, 6_000_000*major).Draw(t, "pv"),
+			TenantMagnitude:    rapid.Int64Range(0, 60_000_000*major).Draw(t, "tv"),
 		}
 		r := rapid.Int64Range(1, 3_000_000*major).Draw(t, "r")
 		a, err := finality.Admit(l, u, inCur(r))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if a.Allowed && (u.PrincipalRemedies+1 > l.PrincipalRemediesPerDay || u.PrincipalValueMinor+r > l.PrincipalValuePerDayMinor || u.TenantValueMinor+r > l.TenantValuePerDayMinor) {
+		if a.Allowed && (u.PrincipalRemedies+1 > l.PrincipalRemediesPerDay || u.PrincipalMagnitude+r > l.PrincipalMagnitudePerDay || u.TenantMagnitude+r > l.TenantMagnitudePerDay) {
 			t.Fatalf("admitted %d past a limit with %+v", r, u)
 		}
-		if !a.Allowed && u.PrincipalRemedies+1 <= l.PrincipalRemediesPerDay && u.PrincipalValueMinor+r <= l.PrincipalValuePerDayMinor && u.TenantValueMinor+r <= l.TenantValuePerDayMinor {
+		if !a.Allowed && u.PrincipalRemedies+1 <= l.PrincipalRemediesPerDay && u.PrincipalMagnitude+r <= l.PrincipalMagnitudePerDay && u.TenantMagnitude+r <= l.TenantMagnitudePerDay {
 			t.Fatalf("refused %d inside every limit with %+v", r, u)
 		}
 		if a.Allowed != (a.Reason == "") {
 			t.Fatalf("a reason on an admitted remedy or none on a refused one: %+v", a)
 		}
 	})
+}
+
+// A1069 (D3), REQ-TRU-014, INV-32: the limits are one set in one unit, whatever the unit is; a remedy in another unit is refused with ErrUnit and admits nothing, and the thresholds
+// bite exactly where they did (inclusive; strictly above the threshold confirms).
+func TestTheLimitsHoldInAnyDeclaredUnit(t *testing.T) {
+	const seats = "tst.unit.seats"
+	l := a873()
+	l.Unit = seats
+	in := func(v int64) finality.Magnitude { return finality.Magnitude{Value: v, Unit: seats} }
+	for _, c := range []struct {
+		v       int64
+		confirm bool
+	}{{1_000_000 * major, false}, {1_000_000*major + 1, true}} {
+		if a, err := finality.Admit(l, finality.Usage{}, in(c.v)); err != nil || !a.Allowed || a.Confirm != c.confirm {
+			t.Errorf("%d: %+v, %v; want allowed, confirm %v", c.v, a, err, c.confirm)
+		}
+	}
+	if a, err := finality.Admit(l, finality.Usage{}, finality.Magnitude{Value: 1, Unit: "tst.unit.hours"}); !errors.Is(err, finality.ErrUnit) || a.Allowed {
+		t.Errorf("another unit: %+v, %v; want ErrUnit and nothing admitted", a, err)
+	}
+	if a, err := finality.Admit(l, finality.Usage{TenantMagnitude: 50_000_000 * major}, in(1)); err != nil || a.Allowed || a.Reason != finality.ReasonRateLimited {
+		t.Errorf("tenant limit reached: %+v, %v; want RATE_LIMITED", a, err)
+	}
 }

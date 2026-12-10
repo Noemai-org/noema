@@ -32,13 +32,13 @@ Date: 2026-12-06 · Status: built and tested library; no endpoint and no composi
 
 ## What it needs
 
-`evidence/recipientmatch` wired as the matcher; EL's endpoint; the Trust adapter moving to v2.
+`evidence/partymatch` wired as the matcher; EL's endpoint; the Trust adapter moving to v2.
 
 ## Works with
 
 | Folder or component | Relationship | Link |
 |---|---|---|
-| `evidence/recipientmatch` | the matcher (imports this package) | [../recipientmatch](../recipientmatch/README.md) |
+| `evidence/partymatch` | the matcher (imports this package) | [../partymatch](../partymatch/README.md) |
 | `adapters` | the candidate search | [../../adapters](../../adapters/) |
 | Contracts | candidates request and response | [../../../../contracts/schemas](../../../../contracts/schemas/) |
 | CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
