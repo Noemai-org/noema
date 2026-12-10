@@ -34,20 +34,22 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from noema_model.voice.latency import nearest_rank_percentile
+from noema_model.voice.parameters import PARAMETERS
 from noema_model.voice.study_config import STUDY
 
-F5_MIN_CORRECTNESS = 0.90  # Founder decision F5, 8 Nov 2026
-F5_MIN_CORRECTNESS_LOWER = 0.80  # F5: the lower end of the exact 95% interval
-F5_MIN_SESSIONS_PER_LOCALE = 30  # F5
-F5_MIN_LOCALE_CORRECTNESS = 0.80  # Founder decision on noema#349, 10 Nov 2026: each locale's own rate (24 of 30)
-FIELD_MIN_SESSIONS = 240  # the same decision: 120 in Pidgin plus 30 in each of en-NG, Yoruba, Hausa and Igbo (PERD §45.4 said 100)
-PERD_MIN_PIDGIN_SHARE = 0.5  # PERD §45.4 / REQ-VOI-005 test plan: at least 50% in Pidgin
-PERD_MAX_P95_MS = 2500  # PERD §45.4 / REQ-VOI-005: P95 at most 2.5 s
+# The values are benchmark config (benchmark/voice/parameters.json, A1070); each is pinned by the tests.
+F5_MIN_CORRECTNESS = PARAMETERS.min_correctness  # Founder decision F5, 8 Nov 2026
+F5_MIN_CORRECTNESS_LOWER = PARAMETERS.min_correctness_lower  # F5: the lower end of the exact 95% interval
+F5_MIN_SESSIONS_PER_LOCALE = PARAMETERS.min_sessions_per_locale  # F5
+F5_MIN_LOCALE_CORRECTNESS = PARAMETERS.min_locale_correctness  # Founder decision on noema#349, 10 Nov 2026: each locale's own rate
+FIELD_MIN_SESSIONS = PARAMETERS.min_sessions  # the same decision (PERD §45.4 said 100)
+PERD_MIN_PIDGIN_SHARE = PARAMETERS.min_pidgin_share  # PERD §45.4 / REQ-VOI-005 test plan
+PERD_MAX_P95_MS = PARAMETERS.max_p95_ms  # PERD §45.4 / REQ-VOI-005
 
 _PERCENTILE = 0.95
 _CONFIDENCE = 0.95
 _PIDGIN_LOCALE = STUDY.pidgin_locale
-REQUIRED_LOCALES: tuple[str, ...] = STUDY.locales  # study_config.json; not an argument (Codex P1 on #230)
+REQUIRED_LOCALES: tuple[str, ...] = STUDY.locales  # benchmark/voice/study_config.json; not an argument (Codex P1 on #230)
 _BISECTION_STEPS = 100
 _METHOD = (
     "nearest-rank P95; distribution-free 95% interval from order statistics; "
