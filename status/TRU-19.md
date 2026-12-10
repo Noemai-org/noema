@@ -1,0 +1,85 @@
+# TRU-19 · N16 pack set per tenant
+
+State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts every task now; the merge order still holds).
+
+# Session 2026-12-04 WAT · TRU-19
+
+## Session summary
+- What changed: this status card, the plan of the task in the form AGENTS §3 step 6 asks for. No code in this commit.
+- Why: A859 (start every task now, build against the contract or pack field as the plan specifies it, stack on the branch that holds an input).
+- Risks, and how they are contained: documents only in this commit; the PR is a draft; it merges after its blockers below.
+- Tests added: none yet. Regression cases: none. Debt entries: none. Conflicts raised: none.
+
+## Plan (the allowlist, the tests first, the faults, the Record events)
+- Files: `services/core/migrations/0054_tenant_pack_set.sql` (Tier 1 migration, number taken here), `services/core/cmd/core` composition, `services/core/orchestrator/portadapters/trustpack`, `services/core/cmd/tenantinit` (the provisioning command is the only writer).
+- Tests first (seen failing before the code): DB tests against the real database (CI-only): a `fin` and an `acct` pack load in one tenant; an unverified pack in the set fails the load; the binding is written by the provisioning command only; another tenant is untouched (RLS); the cross-pack case: a recent contact change recorded by `acct` is readable by the `fin` profile.
+- Faults: an unverified manifest in the set; a pack whose `pack_ref` collides.
+- Record events asserted: `PACK_LOADED` per pack (check it exists in record-event v3; if not, an additive version is a CON-10 matter).
+- Requirement IDs: REQ-TRU-016; SoT: INV-14, INV-12, AGENT-16.
+
+## Blocker and input
+- `pack.v2` and `record-event.v4` (CON-10 part 2, due Sun 13 Dec) for the exact set shape; until then the card builds against the plan row and REQ-TRU-016.
+
+## Pre-work for the next agent
+- Exact next step: write the red tests above against the contract or pack field as the plan specifies it, push the red alone, and push the green 20 minutes later (A770).
+- Open questions (owner): any contract member the plan row does not specify is an [OPEN] entry before it is built (AGENT-02).
+- Files to read first: the PERD REQ blocks REQ-TRU-016; the plan row of TRU-19 in `docs/poc/execution/tasks.csv` in the docs repository.
+- Do not touch: code the G1 path composes, before G1 passes (merge order, A849, A859).
+
+# Session 2026-12-05 09:45 WAT · TRU-19
+
+## Session summary
+- What changed (PR noema#1188): `trust/packset` (`Resolve`, `Set`), migration `0054_tenant_pack_set.sql` (`tenant_pack_set`, `bind_tenant_pack`), README paragraphs, tests. Red `51aa4229` is the two test files alone and failed (no non-test Go file; relation and function missing); the green adds the package and the migration and two assertions the mutants asked for (the returned signals are copies; `bound_by` is the calling login).
+- Why: REQ-TRU-016; two packs must run in one tenant, each verified, keyed by pack_ref, with no cross-pack leakage.
+- Risks, and how they are contained: additive migration, no role created, no existing table touched; the number 0054 is a claim (A34). Packs that are not bound are never loaded; an unverified pack fails the whole load; no default set. The database holds shape and hash only; verification stays in the loader.
+- Tests added (REQ-TRU-016, REQ-SEC-004, REQ-AUD-001, INV-14, INV-16): 8 packset tests and 4 database tests; 15 of 15 hand mutants of `packset.go` killed (the first run left two: a redundant duplicate-ref check, removed, and an uncovered copy of the signals, now tested); 12 of 15 hand mutants of the SQL killed (the first run left `bound_by`, now asserted), the three survivors are redundant layers (the primary key beside the vertical key; the INSERT grant beside the missing INSERT policy; the `bound_by <> ''` check beside the function that always writes `session_user`).
+- Regression cases added: the unverified, ambiguous, malformed and leakage tables.
+- Debt entries: none. Conflicts raised: none (the noema copy of AGENTS.md carries stale dates, see noema#1179; the docs original wins).
+
+## Pre-work for the next agent
+- Exact next step (EL, composition): read the bindings as the tenant's Trust login, load each pack with `platform/packload`, build `packset.Verified`, call `Resolve`, append `PACK_LOADED` for each of `Loaded()`, and add the cross-pack evidence case with a second pack.
+- Open questions (Founders): the shared risk-signal vocabulary; how a binding is retired (insert-only today).
+- Files to read first: `trust/packset/README.md`, `migrations/0054_tenant_pack_set.sql`, `cmd/core/compose.go` (one verified pack today).
+- Do not touch: `platform/packload` (the loader is unchanged).
+
+# Session 2026-12-05 13:20 WAT · TRU-19 (CI fix)
+
+## Session summary
+- What changed (PR noema#1188): the green head `49ee38e5` failed `TestEveryTenantTableForcesRowSecurityWithAPolicyBoundToTheLoginsTenant`: 0054's insert policy `tenant_pack_set_provision` (`WITH CHECK (true)`) is not bound to a login's tenant. Reproduced locally first, then removed the policy (a provisioning write names any tenant and cannot be bound; the migrating role is a superuser, as the migrations README states, and is not subject to row security; a migrating role that is not one is refused, which fails closed). The guard test is untouched.
+- Why: the failing guard is the red; my earlier local run named only my own tests and missed it.
+- Tests added: none (the existing guard is the regression case). Debt: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Lesson proposed for AGENTS section 15: before pushing a migration, run `go test -run TestEveryTenantTable ./platform/db` as well as the new tests.
+
+
+# Session 2026-12-06 06:40 WAT · TRU-19 (A920: the non-superuser migrator)
+
+## Session summary
+- What changed (PR noema#1188): SR's P1 and C2's independent migration read (A906): `bind_tenant_pack` failed with 42501 when the migrating role is not a superuser (`init.sh` creates `noema_migration_login` NOSUPERUSER), because the forced policy admitted no insert. Red `1fae76d7`: `platform/db/migrator_nonsuper_test.go` migrates a database as such a login (a member of `noema_migrator`, no superuser, no CREATEROLE, no BYPASSRLS) and calls `bind_tenant_pack`; the first assertion is the 42501. Every migration up to 0054 already applied as that login (the first test passes and stays as a guard). Green: `tenant_pack_set` becomes a registry table like `tenant_login` (no row security, no privilege for any power role; `registryTables` and `powerReadOnlyTables` name it) and Trust reads its own tenant's rows through `tenant_pack_set_of_login()` (SECURITY DEFINER, no tenant argument, filtered on the tenant of `session_user`, EXECUTE for `trust_rw`).
+- Why: A920 (6 Dec 2026): a statement that needs superuser rights is not allowed; every migration runs as the non-superuser migrator.
+- Risks, and how they are contained: the table loses forced row security. The guard that every tenant table forces it exempts only `registryTables`, and the entry says why; the existing loop over `powerReadOnlyTables` refuses any privilege for any power role on the table; the reader takes no tenant argument. 0054 is not merged, so it is edited in place (not after merge). The assertion `relrowsecurity and relforcerowsecurity` in `TestBindingsAreInsertOnlyAndTenantScoped` is replaced by the no-privilege assertion for six roles, because the property it pinned (forced row security) no longer exists by design; this is stated in the PR.
+- Tests added (REQ-TRU-016, REQ-SEC-004, REQ-AUD-001): `TestEveryMigrationAppliesAsTheNonSuperuserMigrationLogin`, `TestBindTenantPackWorksForTheNonSuperuserMigrationLogin` (binds as the login and reads as Trust through the reader).
+- Regression cases added: the two above. Debt entries: `nonSuperMigrated` is also needed by #1184 (0052); it is duplicated there under another name until this PR merges, then deduplicated. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the composition reads bindings with `SELECT ... FROM tenant_pack_set_of_login()` as Trust's login; it never selects from the table.
+- Files to read first: `migrations/0054_tenant_pack_set.sql`, `platform/db/migrator_nonsuper_test.go`.
+- Do not touch: the guard `TestEveryTenantTable...` beyond the `registryTables` entry.
+
+# Session 2026-12-07 18:35 WAT · TRU-19 (A1011: negative grant tests)
+
+## Session summary
+- What changed (PR noema#1188): one test-only push, `TestNoRoleButTheOwnerBindsAPackAndOnlyTrustReadsTheSet` in `platform/db/tenant_pack_set_test.go`. For `bind_tenant_pack` (owner only) and `tenant_pack_set_of_login` (`trust_rw` only) it asks `has_function_privilege` for `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_append`, `record_read`, `record_verify`, `record_emitter`, `evidence_verify` and PUBLIC; it asks `has_table_privilege` for the same list on the table.
+- Why: A1011 and C2's findings 2 and 7: only two roles were tried, so a GRANT to `outcome_rw`, `orchestrator_rw` or `evidence_rw` would have passed every test.
+- Risks, and how they are contained: test only, no migration touched. The test passes on the unchanged 0054 (nothing to fix), so no red was possible; instead five hand mutants (a GRANT of `bind_tenant_pack` to `outcome_rw`, of the reader to `record_verify` and to PUBLIC, of SELECT on the table to `evidence_verify` and to PUBLIC) each fail it, and the migration was restored after each.
+- Tests added (REQ-TRU-016, REQ-SEC-004): the one above.
+- Regression cases added: the same.
+- Debt entries: the binding-change debt entry is filed in the `docs` register in its own pull request (A1011: "a changed binding is a new row with a later epoch, never an update; it comes after G1"). The migration is unchanged and A1011 adds none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: #1188 merges after #1184, keeping both registry entries (`migrations/README.md`, `tenant_isolation_test.go`); the branch is far behind `main` and merges cleanly against it.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.

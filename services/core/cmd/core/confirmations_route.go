@@ -110,7 +110,7 @@ func decodeConfirmationAnswer(body []byte) (ConfirmationAnswer, error) {
 	return ConfirmationAnswer{}, errConfirmationAnswer
 }
 
-// confirmationRoute is the route. Roles: approver and customer (a customer answers only a SELF request, below); ops and audit never reach the handler.
+// confirmationRoute is the route. Roles: approver and end user (an end user answers only a SELF request, below); ops and audit never reach the handler.
 func confirmationRoute(c confirmationRouteConfig) edge.Route {
 	decode := c.Decode
 	if decode == nil {
@@ -171,7 +171,7 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 		// The binding is compared by the fresh evaluation, not here: the request's own binding stands in so only the reply, the approver and the time are judged. Identity and roles are the session's.
 		res, err := confirm.Resolve(req, confirm.Event{RequestID: ans.RequestID, ApproverID: p.ID, ApproverRoles: []string{string(p.Role)}, Response: ans.Response, At: req.ExpiresAt}, req.Binding) // At: expiry was judged by the database above, so the event is never late here
 		if err == nil && p.Role != session.RoleApprover && req.Requirement != "SELF" {
-			res = confirm.NotEligible // a customer session answers only a request that asks for the requester themselves
+			res = confirm.NotEligible // an end-user session answers only a request that asks for the requester themselves
 		}
 		switch {
 		case err != nil:
@@ -219,4 +219,4 @@ func confirmationRoute(c confirmationRouteConfig) edge.Route {
 	})}
 }
 
-var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleCustomer}
+var rolesConfirmers = []session.Role{session.RoleApprover, session.RoleEndUser}

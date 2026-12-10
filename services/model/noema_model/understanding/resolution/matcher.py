@@ -159,7 +159,7 @@ class RecipientMatcher:
         return Fraction(0)
 
     def score(self, query: str | None, display: str, *, phonetic: bool) -> Fraction:
-        """The Recipient feature in [0, 1]: how well `display` matches what the customer said. 0 for no query."""
+        """The Recipient feature in [0, 1]: how well `display` matches what the user said. 0 for no query."""
         if not query:
             return Fraction(0)
         q_tokens, c_tokens = self._tokens(query), self._tokens(display)

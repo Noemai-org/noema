@@ -1,5 +1,5 @@
 // Command ops is the ops process of the tenant kill switch control plane (EXE-06; REQ-EXE-008, REQ-OPS-002, REQ-SEC-006; rulings A699, A710, A775). It is the only process that holds
-// the tenants' admin emitter logins (A699): it builds one pool per tenant from the files of NOEMA_OPS_DSN_DIR, the admin signing ring from NOEMA_OPS_KEY_DIR, and serves the two routes
+// the tenants' admin emitter logins (A699): it builds one pool per tenant from the files of NOEMA_OPS_DSN_DIR, the admin signing ring from NOEMA_OPS_KEY_DIR, and serves the routes
 // of opslistener on NOEMA_OPS_LISTEN_ADDR over mutual TLS. Every setting is required and has no default (AGENT-16). An error names the setting and never a value or a path.
 package main
 
@@ -21,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/cmd/ops/opslistener"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig/sign"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
@@ -38,6 +40,10 @@ const (
 	// EnvKeyDir and EnvKeyMaxActive are the directory of the admin signing keys (admin.ed25519.<n>.key) and how many may be mounted at once.
 	EnvKeyDir       = "NOEMA_OPS_KEY_DIR"
 	EnvKeyMaxActive = "NOEMA_OPS_KEY_MAX_ACTIVE"
+	// The connector qualification signing ring (A1024, A1046): the directory of the HMAC keys (qualification.hmac.<n>.key) and how many may be mounted at once. The ops process alone signs; the core
+	// holds the same ring to verify (qualsig). Both are required and neither has a default; the names are qualsig's.
+	EnvQualificationKeyDir       = qualsig.EnvKeyDir
+	EnvQualificationKeyMaxActive = qualsig.EnvKeyMaxActive
 	// EnvSwitchTimeoutMS bounds one kill switch change; the four below bound a client of the listener (headers, the whole request, an idle connection) and its header size.
 	EnvSwitchTimeoutMS = "NOEMA_OPS_SWITCH_TIMEOUT_MS"
 	EnvHeaderTimeoutMS = "NOEMA_OPS_HEADER_TIMEOUT_MS"
@@ -71,6 +77,8 @@ type settings struct {
 	listen                                   string
 	dsnDir, keyDir                           string
 	keyMaxActive                             int
+	qualDir                                  string
+	qualMaxActive                            int
 	cert, key, ca                            string
 	switchTimeout, header, read, idle, write time.Duration
 	maxCertValidity                          time.Duration
@@ -90,7 +98,7 @@ func millis(env Env, name string) (time.Duration, error) {
 func loadSettings(env Env) (settings, error) {
 	var s settings
 	var missing []string
-	for _, name := range []string{EnvListenAddr, EnvDSNDir, EnvKeyDir, EnvKeyMaxActive, opslistener.EnvServerCertFile, opslistener.EnvServerKeyFile, opslistener.EnvClientCAFile,
+	for _, name := range []string{EnvListenAddr, EnvDSNDir, EnvKeyDir, EnvKeyMaxActive, EnvQualificationKeyDir, EnvQualificationKeyMaxActive, opslistener.EnvServerCertFile, opslistener.EnvServerKeyFile, opslistener.EnvClientCAFile,
 		EnvSwitchTimeoutMS, EnvHeaderTimeoutMS, EnvReadTimeoutMS, EnvIdleTimeoutMS, EnvMaxHeaderBytes, EnvWriteTimeoutMS, EnvMaxCertValidityHours} {
 		if env.Getenv(name) == "" {
 			missing = append(missing, name)
@@ -107,6 +115,9 @@ func loadSettings(env Env) (settings, error) {
 		return settings{}, fmt.Errorf("ops: %s must be a whole number from 1 to 999", EnvKeyMaxActive)
 	}
 	s.keyMaxActive, _ = strconv.Atoi(env.Getenv(EnvKeyMaxActive))
+	if !overlapRe.MatchString(env.Getenv(EnvQualificationKeyMaxActive)) {
+		return settings{}, fmt.Errorf("ops: %s must be a whole number from 1 to 999", EnvQualificationKeyMaxActive)
+	}
 	for _, t := range []struct {
 		name string
 		to   *time.Duration
@@ -126,6 +137,8 @@ func loadSettings(env Env) (settings, error) {
 	}
 	s.maxCertValidity = time.Duration(hours) * time.Hour
 	s.listen, s.dsnDir, s.keyDir = env.Getenv(EnvListenAddr), env.Getenv(EnvDSNDir), env.Getenv(EnvKeyDir)
+	s.qualDir = env.Getenv(EnvQualificationKeyDir)
+	s.qualMaxActive, _ = strconv.Atoi(env.Getenv(EnvQualificationKeyMaxActive))
 	s.cert, s.key, s.ca = env.Getenv(opslistener.EnvServerCertFile), env.Getenv(opslistener.EnvServerKeyFile), env.Getenv(opslistener.EnvClientCAFile)
 	return s, nil
 }
@@ -198,12 +211,19 @@ func build(ctx context.Context, env Env, clk clock.Clock, s settings) (*opsliste
 		closePools()
 		return nil, nil, fmt.Errorf("ops: %s: the admin signing keys cannot be loaded", EnvKeyDir)
 	}
+	qualSigner, err := sign.Load(s.qualDir, s.qualMaxActive)
+	if err != nil {
+		closePools()
+		return nil, nil, fmt.Errorf("ops: %s: the qualification signing keys cannot be loaded", EnvQualificationKeyDir)
+	}
 	gen := ids.New(clk, nil)
-	sw := &controlplane.Switch{Logins: ps, Appender: &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}, Timeout: s.switchTimeout}
+	app := &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{adminIdentity: ring}}
+	sw := &controlplane.Switch{Logins: ps, Appender: app, Timeout: s.switchTimeout}
 	l, err := opslistener.New(opslistener.Config{
 		ServerCertFile: s.cert, ServerKeyFile: s.key, ClientCAFile: s.ca,
 		ReadFile: os.ReadFile, ReadSecret: func(p string) ([]byte, error) { return keyfiles.ReadFile(p, secretFileMaxBytes) },
-		Clock: clk, Switch: sw, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
+		Clock: clk, Switch: sw, Brakes: sw, Freezes: freezeResolver{Logins: ps, Appender: app, Timeout: s.switchTimeout},
+		Qualifications: &qualificationProvisioner{Logins: ps, Signer: qualSigner, Clock: clk, Timeout: s.switchTimeout}, CorrelationIDs: func() (string, error) { return gen.ID("corr") },
 		HeaderTimeout: s.header, ReadTimeout: s.read, WriteTimeout: s.write, IdleTimeout: s.idle, MaxHeaderBytes: s.maxHeaderBytes, MaxCertValidity: s.maxCertValidity,
 	})
 	if err != nil {

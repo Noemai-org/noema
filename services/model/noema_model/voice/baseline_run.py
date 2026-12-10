@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from noema_model.platform.clock import SystemClock
 from noema_model.providers.speech.base import AudioChunk, AudioCodec, Locale, PipelineMode, ProviderCapabilities, SpeechProvider, StreamRequest, Support
 from noema_model.providers.speech.errors import ProviderError, ProviderFailure
+from noema_model.providers.speech.locales import LOCALES
 from noema_model.providers.speech.intron_connect import websocket_connector
 from noema_model.providers.speech.intron_key import KeyFileError, key_reader
 from noema_model.providers.speech.intron_stt import Connect, IntronSpeechToText
@@ -315,7 +316,7 @@ def _request(locale: Locale) -> StreamRequest:
 
 
 class ReportFile:
-    """The report file. It is created once, owner-only and never over an existing file, as an empty placeholder that reserves the path (so an existing report refuses the run before any credit is
+    """The report file. It is created once, owner-only and never over an existing file, as an empty placeholder that reserves the path (so an existing report refuses the run before any quota is
     spent). Every `write` builds the whole new document in a temporary file beside it, flushes it to disk, and renames it over the path: the path therefore always holds either the placeholder or a
     complete report, never a half-written one, whatever crashes (SR on #824). The placeholder's descriptor stays open so that its identity (device and inode) cannot be reused by another file."""
 
@@ -448,7 +449,7 @@ def _check_key(argv: Sequence[str], environ: Mapping[str, str], make_connector: 
         settings, _, wire = load_settings(Path(args["settings"]))
         if not pinned_to(args["base_url"], wire.allowed_hosts):
             return _fail("the base address is not on the allowlist of the settings file")
-        url = stt_url(args["base_url"], Locale.EN_NG)
+        url = stt_url(args["base_url"], Locale(LOCALES[0]))  # any configured locale would do: nothing is sent
     except (RunnerConfigError, ValueError):
         return _fail("the settings file or the base address is not valid")
     connect = make_connector(open_timeout_s=wire.open_timeout_s, close_timeout_s=settings.close_s, ping_interval_s=wire.ping_interval_s, ping_timeout_s=wire.ping_timeout_s,
@@ -500,7 +501,7 @@ def main(
     except (RunnerConfigError, StoreError) as error:
         return _fail(str(error))
     try:
-        report_file = ReportFile.create(report_path)  # before any connection: an existing report refuses the run, so no credit is spent for a report that cannot be kept
+        report_file = ReportFile.create(report_path)  # before any connection: an existing report refuses the run, so no provider quota is spent for a report that cannot be kept
     except RunnerConfigError as error:
         return _fail(str(error))
     try:

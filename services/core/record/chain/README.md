@@ -1,27 +1,61 @@
-# record/chain
+# services/core/record/chain
 
-**What it does.** Appends events to the per-tenant hash chain inside the caller's transaction, and verifies a chain from genesis.
+Date: 2026-12-06 · Status: built and tested library, the writer and the verifier of the per-tenant hash chain
 
-**REQs.** REQ-AUD-001 (append-only, hash-chained; an append failure fails the enclosing transaction, EC-E16). `Verify` is what REC-05 and REC-06 will run nightly and in CI, and what reconstruction (REC-03) runs before it serves anything. It reads the chain through `record_read_chain` (migration `0003`), the one read path into the Record, so the caller needs `record_read` and no privilege on the tables; `ReadChain` and `VerifyRows` let a caller verify and then serve the same rows.
+## What this is for
 
-**How it works.**
-- `Appender.Append(ctx, tx, Event)` calls `record_lock_head_t` (locks the tenant's chain-head row, so appends are serialised per tenant), computes `hash = SHA-256(prev_hash || JCS(event without hash))` (PERD §32.1) and inserts through `record_insert_t`, which refuses an event that does not extend the head it locked. Neither function has a tenant argument: the database takes the tenant from the login the connection authenticated as (migration `0004`, DEBT-04), so `tx` must come from a pool that logs in as the event's tenant, and an event whose body names another tenant is refused. No power holds any privilege on the Record tables (`services/core/migrations/README.md`).
-- The first event of a tenant's chain has `prev_hash = SHA-256("noema:genesis:" || tenant_id)` (PERD §32.1), written in the contract's `sha256:<hex>` form.
-- The event carries the SoT §43.6 fields, the PERD v1.17 §32.1 additions (`seq`, `payload_hash`, `actor`) and, on `SECURITY_EVENT` and `GRANT_VOIDED`, `kind` and `reason`. The object the event refers to or details is `Payload`: its canonical hash is `payload_hash`, and the object itself is stored in `record_event.payload`, outside the hash, so `Verify` can check one against the other.
-- IDs, tenant, correlation and object reference are checked against the contract patterns before they reach the database. `WrittenBy` (the emitter) must be one the core may append as (`Emitters()`); `Actor` (the principal, required) is `<kind>:<id>` with a kind of `PrincipalKinds()` or, when no authenticated person caused the event, the emitter's own identity. **The sets come from one table**, `actors.json` (embedded): the 17 emitters of PERD v1.17 §32.1 (each with the section that names it and a scope), the two logical services that are not emitters, and the six principal kinds. The contract lists all 17 emitters; the core accepts the 16 whose scope is `RUNTIME` and refuses the one the table does not mark as written by the core (the benchmark runner's identity; the core never appends as it). The writer and the verifier keep no list of their own; `types_test.go` and `tools/contracts/test_record_event_v3.py` fail if the table, the schema and the PERD-typed sets differ. `admin` is both an emitter (the control plane's own identity) and a principal kind (a signed-in administrator); the rules and tests keep the two meanings apart. A payload holds integers only (within 2^53-1): a fraction, an exponent form or a larger integer is an error and no hash is computed; `-0` is written `0`.
+This package appends one event to a tenant's chain inside the caller's database transaction, and verifies a chain from its first event. Every other part of the core that writes a Record event (Trust, Execution, Outcome, the orchestrator, the explainer, the input gateway) goes through `Appender`. The verifier, the reconstruction, the export and the bundle all call `VerifyRows` before they trust a row.
 
-**Contract.** The events are `contracts/schemas/record-event.v3.json` (DEC-2026-10-27-actor-and-payload-hash, PERD v1.17 §32.1): `schema_version` "3.0", `seq`, `payload_hash`, the emitter and the principal, the tenant-scoped genesis hash. `record-event.v1.json` and `record-event.v2.json` are not edited and are not written. The closed sets (event types of PERD §32.2, security kinds, nine grant-void reasons, provider-failover reasons) are in `types.go`; a test requires them to equal the schema's enums, and the writer rejects an unknown member before it reaches the database. `Verify` also rejects an event whose `schema_version` is not "3.0", whose emitter or principal is outside the sets, whose `actor` column differs from the hashed event, or whose stored payload cannot be hashed (a non-integer number).
+## Tasks and requirements
 
-**Tests.** `go test ./record/chain/...` from `services/core/`. `property_test.go` holds the REC-01 chain property tests, written with `pgregory.net/rapid` (a test-only dependency, DEC-2026-11-03): for any interleaving of valid events across tenants, some rolled back, every chain is contiguous, extends its predecessor and verifies; any one of nine kinds of tampering at any event is found, with the right break kind at the right event; a U+0000 in a payload fails the append and leaves no gap. `TestTruncatingTheTailIsNotDetectedByTheChainAlone` records a known limit: a chain that loses its newest events still verifies, and only anchoring (REC-07) closes it. Run more cases with `go test ./record/chain -rapid.checks=1000`; a failing case prints its seed (`-rapid.seed`) and is replayed with it. The other tests: the golden vectors of `contracts/fixtures/golden_vectors.json` (family `record_event_chain_vectors_v3`, written by `tools/record_chain_ref_v3.py`, a Python reference written from PERD v1.17 §32.1; the `payload_hash_vectors` family was produced by the independent Node implementation `tools/payload_hash_independent.js`) replayed with and without the database, contiguity and tenant isolation, concurrent writers, a failed append rolling the action back, the stale-head refusal, eight kinds of tampering each detected with its break kind, the appending role's lack of UPDATE/DELETE, and refusal of events outside the contract. They need PostgreSQL server binaries or `NOEMA_TEST_DATABASE_URL`.
+- REC-01 – Record append: canonical JSON (JCS), hash chain per tenant – Done (tasks.csv)
+- REC-08 – Authenticated Record writers (each power signs each event) – Done
+- REC-05, REC-06 – chain verification, nightly and in CI (this package's `Verify` is what they run) – In progress / Ready
+- REC-07 – anchoring (closes the tail-truncation gap noted below) – Backlog, blocked=true
+- PERD REQs cited in code: REQ-AUD-001 (primary), REQ-AUD-006. SoT: INV-10, INV-11, DEBT-03 and DEBT-04 (debt entries, not tasks).
+- A787 (core-explainer emitter) is a ruling, not a task ID.
 
-## `core-explainer` (A787)
+## What is done
 
-The explainer's own emitter, in `actors.json` (scope RUNTIME) and in `record-event.v3` (the `Emitter` enum and the actor/written_by pairing rule), as `core-evidence` is. It is provisioned as `core-evidence` is (A536 two-holder design, `MAX_ACTIVE` 2). Names for IL to provision:
+- `Appender.Append(ctx, tx, Event)` locks the tenant's chain head (`record_lock_head_t`), computes `hash = SHA-256(prev_hash || JCS(event without hash))` and inserts through `record_insert_t`. Neither function has a tenant argument: the database takes the tenant from the login (migration 0004, DEBT-04).
+- The first event's `prev_hash` is `SHA-256("noema:genesis:" || tenant_id)`.
+- Events follow `contracts/schemas/record-event.v3.json`. Closed sets (event types, security kinds, grant-void reasons) live in `types.go`; a test requires them to equal the schema enums.
+- `actors.json` (embedded) is the one table of emitters and principal kinds: 18 emitters (17 `RUNTIME`, plus the benchmark runner, which the core refuses to append as), 2 non-emitter services and 6 principal kinds. It includes `core-explainer` (A787); migration 0046 provisions it.
+- `principal_kind.go` (PCK-07, A1072): `KindEndUser` (`end_user`) is the core's name for an end user; `StoredKind` and `KindOfStored` are the one mapping to and from the name a v1..v4 event stores (`actors.json` and record-event.v3 still list it). Writers of an actor and readers that compare one go through it; a record-event v5 follow-up retires it.
+- `Verify` and `VerifyRows` recompute every hash from genesis, check the projection columns, the schema version, the emitter and principal sets and the stored payload hash. `ReadChain` reads through `record_read_chain_t`.
+- A payload holds integers only (up to 2^53-1); fractions and exponents are refused and no hash is computed.
+- Tests: rapid property tests (tampering of nine kinds is found), golden vectors from `contracts/fixtures/golden_vectors.json`, concurrent writers, tenant isolation, signed events, payload guard.
 
-| What | Name |
-|---|---|
-| Signing key file(s) | `core-explainer.ed25519.<n>.key`, mode 0400, in a volume of their own (the bench: `/run/explainer-keys/core-explainer.ed25519.1.key`) |
-| Per-tenant login files | one regular file per tenant, named by the tenant ID, mode 0400, holding that tenant's explainer login DSN (the bench: `/run/explainer-dsn/<tenant_id>`) |
-| Settings of the core | `NOEMA_EXPLAINER_DSN_DIR`, `NOEMA_EXPLAINER_KEY_FILE`, `NOEMA_EXPLAINER_KEY_MAX_ACTIVE` (bench `2`), all required with the explainer, no defaults |
+## What is not done
 
-**Not in this PR (needs a forward-only migration, a Tier 1 path):** the database refuses a key of an identity that is not in its list (`signing_key`, migration 0013) and binds a login to an emitter through `tenant_login.emitter`; `core-explainer` must be added to both before a key or a login can be provisioned. `recordsig.Identities` gains it with that migration, not before (its test registers a key for every identity).
+- Tail truncation is not detected by the chain alone (`TestTruncatingTheTailIsNotDetectedByTheChainAlone`); only anchoring ([../anchor](../anchor/)) closes it, and the anchor is not yet run by any command.
+- REC-10 (the append guard refusing long digit runs) is Backlog in tasks.csv; the code already calls `payloadguard` from this package, and `status/REC-01-append-guard.md` exists. See section 10.
+
+## Blockers and constraints
+
+- Protected path `/services/core/record/` (CODEOWNERS, both founders), Tier 1.
+- INV-11: a chain that does not verify must be refused by every reader. EC-E16: an append failure fails the enclosing transaction.
+- `record-event.v1` and `v2` are not edited and not written. Contract changes follow AGENT-15.
+- Imports limited to `platform/*`, `internal/contracts` (`../doc.go`).
+
+## What it needs
+
+PostgreSQL with the pgsodium-backed migrations for the database tests; a per-tenant login for the caller's pool.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/verify`, `reconstruct`, `export`, `bundle`, `admission`, `keyannounce`, `anchor` | read or append through this package | [../](../README.md) |
+| `trust/recorder`, `execution/*`, `outcome/store`, `inputgateway`, `explanation/recorder` | append events | [../../trust/recorder](../../trust/recorder/) |
+| Migrations | functions and roles | [../../migrations](../../migrations/README.md) |
+| Contracts | record event schema, golden vectors | [../../../../contracts](../../../../contracts/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./record/chain/...`. More property cases: `go test ./record/chain -rapid.checks=1000`. Needs PostgreSQL binaries or `NOEMA_TEST_DATABASE_URL`.
+
+## Sources and gaps
+
+Read: old README, `chain.go`, `actors.json`, `doc.go`, migration 0046 header, status REC-01, tasks.csv. The old README said migration for `core-explainer` was "not in this PR"; migration 0046 now exists, so that note is removed. The old note on provisioning names (key file, DSN directory, `NOEMA_EXPLAINER_*` settings) is dropped here; see `status/` and `cmd/core`. Not recorded: whether REC-10 is Done.

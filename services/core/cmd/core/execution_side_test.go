@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualstore"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -41,6 +42,13 @@ func (sideStub) Progress(context.Context, orchestrator.Session, string, string) 
 	return orchestrator.Progress{}, nil
 }
 
+// sideQuals is the qualification verifier seam: it verifies nothing (a stand-in for the key ring, SYNTHETIC).
+type sideQuals struct{}
+
+func (sideQuals) Verify(*contracts.ConnectorQualificationRecordV1) error {
+	return errors.New("synthetic: verifies nothing")
+}
+
 // sideParams is a policy that binds nothing: the seam is given, the receipts carry no step_params.
 type sideParams struct{}
 
@@ -49,7 +57,7 @@ func (sideParams) Bound(string) (map[string]controller.ParamHandling, error) { r
 func sideSeams() executionSeams {
 	clk := clock.NewManual(time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC))
 	st := sideStub{}
-	return executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: st, Dispatcher: st, Revalidator: st, Intents: st, Plans: st, StepParams: sideParams{}, Verifier: st, Bindings: st}
+	return executionSeams{Clock: clk, IDs: ids.New(clk, nil), Keys: st, QualKeys: sideQuals{}, Dispatcher: st, Revalidator: st, Intents: st, Plans: st, StepParams: sideParams{}, Verifier: st, Bindings: st}
 }
 
 func sideEnv(d execDirs, extra envMap) Env {
@@ -106,6 +114,23 @@ func TestACompleteExecutionSideIsOneControllerForEachTenantOnThatTenantsOwnLogin
 	}
 }
 
+// EXE-15 (REQ-EXE-010, REQ-SEC-004; INV-03, INV-33, INV-34; A1024, A1046): each Controller reads the qualification record over its own tenant's execution login, and verifies it with the one key
+// ring the composition holds. The Controller's tier gate has no other way to learn a tier.
+func TestEachControllerReadsQualificationsOverItsOwnTenantsLoginAndTheRing(t *testing.T) {
+	d, parts := sideParts(t, "ten_aa", "ten_bb")
+	s := sideSeams()
+	side, err := buildExecutionSide(sideEnv(d, nil), parts, s)
+	if err != nil || side == nil || len(side.Controllers) != 2 {
+		t.Fatalf("side %+v, err %v", side, err)
+	}
+	for _, tenant := range []string{"ten_aa", "ten_bb"} {
+		r, ok := side.Controllers[tenant].Quals.(*qualstore.Reader)
+		if !ok || r.Pool != parts.ExecutionPools[tenant] || r.Verifier != s.QualKeys {
+			t.Errorf("%s: qualifier %#v is not a reader over this tenant's pool and the ring", tenant, side.Controllers[tenant].Quals)
+		}
+	}
+}
+
 func TestAMissingPartBuildsNoExecutorAndIsOneFixedGapLine(t *testing.T) { // a Controller that cannot do everything dispatches nothing
 	d, parts := sideParts(t, "ten_aa")
 	for name, c := range map[string]struct {
@@ -116,6 +141,7 @@ func TestAMissingPartBuildsNoExecutorAndIsOneFixedGapLine(t *testing.T) { // a C
 		"clock":               {func(s *executionSeams) { s.Clock = nil }, nil, "execution: clock missing"},
 		"ids":                 {func(s *executionSeams) { s.IDs = nil }, nil, "execution: ids missing"},
 		"grant keys":          {func(s *executionSeams) { s.Keys = nil }, nil, "execution: grant keys missing"},
+		"qualification keys":  {func(s *executionSeams) { s.QualKeys = nil }, nil, "execution: qualification keys missing"},
 		"dispatcher":          {func(s *executionSeams) { s.Dispatcher = nil }, nil, "execution: dispatcher missing"},
 		"revalidator":         {func(s *executionSeams) { s.Revalidator = nil }, nil, "execution: revalidator missing"},
 		"intent source":       {func(s *executionSeams) { s.Intents = nil }, nil, "execution: intent source missing"},

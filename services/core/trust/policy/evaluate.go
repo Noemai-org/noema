@@ -160,6 +160,13 @@ func (s Set) Evaluate(policyID string, req Request) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: rule %s of %s@%s: %w", ErrCondition, c.r.id, c.v.policyID, c.v.version, err)
 		}
+		// A1095, INV-16: a variable the rule reads and the caller did not give is not null. The language reads it as null, which makes a prohibition such as `a != b` false and lets a
+		// PERMIT beside it win, so an answer computed over a missing variable is never used.
+		for _, name := range c.r.cond.Variables() {
+			if _, given := env.Variables[name]; !given {
+				return Result{}, fmt.Errorf("%w: rule %s of %s@%s: the variable %s was not given", ErrCondition, c.r.id, c.v.policyID, c.v.version, name)
+			}
+		}
 		if !hit {
 			continue
 		}
