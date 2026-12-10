@@ -86,6 +86,7 @@ def load_graphs(pack: dict, base: Path) -> tuple[dict[str, dict], list[Problem]]
 
 
 CURRENCY_CODE = re.compile(r"[A-Z]{3}")
+FIVE_DIGITS = re.compile(r"[0-9]{5}")
 
 
 def check_schema(pack: dict) -> list[Problem]:
@@ -749,9 +750,13 @@ def check_units(pack: dict) -> list[Problem]:
 
 
 def check_candidate_fields(pack: dict) -> list[Problem]:
-    """A1097: each candidate field is declared once. The schema holds the shape of a row."""
-    keys = [r["key"] for r in pack.get("candidate_features") or []]
-    return [("candidate_features", f"{key}: the field is declared twice") for key in sorted({k for k in keys if keys.count(k) > 1})]
+    """A1097: each candidate field is declared once, and no declared value has a run of five digits, which the masked string of candidates-response.v3 refuses in every row (REQ-CTX-007).
+    The schema holds the rest of a row's shape."""
+    rows = pack.get("candidate_features") or []
+    keys = [r["key"] for r in rows]
+    out = [("candidate_features", f"{key}: the field is declared twice") for key in sorted({k for k in keys if keys.count(k) > 1})]
+    out += [("candidate_features", f"{r['key']}: a declared value has a run of five digits, which a masked row cannot carry") for r in rows if any(FIVE_DIGITS.search(v) for v in r.get("values") or [])]
+    return out
 
 
 def check_understanding(pack: dict, pack_dir: Path, conformance: bool = False) -> list[Problem]:
