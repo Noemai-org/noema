@@ -1,1 +1,0 @@
-PEER = "services/core"

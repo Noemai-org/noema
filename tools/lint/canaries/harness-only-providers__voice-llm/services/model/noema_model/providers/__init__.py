@@ -1,1 +1,0 @@
-"""Stand-in providers package."""
