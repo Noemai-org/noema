@@ -390,12 +390,13 @@ func (t *RecordEventV5ExposureReleasedPayload) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV5ExposureReleasedPayloadReason is generated from record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason.
-// The closed set of exposure_release reasons (migration 0063).
+// The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).
 type RecordEventV5ExposureReleasedPayloadReason string
 
 const (
 	RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED  RecordEventV5ExposureReleasedPayloadReason = "WATCH_CLOSED"
 	RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE RecordEventV5ExposureReleasedPayloadReason = "REMEDY_UNDONE"
+	RecordEventV5ExposureReleasedPayloadReasonGRANTEXPIRED RecordEventV5ExposureReleasedPayloadReason = "GRANT_EXPIRED"
 )
 
 func (e *RecordEventV5ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) error {
@@ -404,7 +405,7 @@ func (e *RecordEventV5ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) err
 		return fmt.Errorf("contracts: RecordEventV5ExposureReleasedPayloadReason: %w", err)
 	}
 	switch v := RecordEventV5ExposureReleasedPayloadReason(s); v {
-	case RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE:
+	case RecordEventV5ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV5ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV5ExposureReleasedPayloadReasonGRANTEXPIRED:
 		*e = v
 		return nil
 	}
@@ -595,9 +596,10 @@ type RecordEventV5PostRemedyWatchClosedPayload struct {
 	ClosedAt          CommonV1Timestamp                               `json:"closed_at"`
 	Result            RecordEventV5PostRemedyWatchClosedPayloadResult `json:"result"`
 	IncidentId        *RecordEventV5IncidentId                        `json:"incident_id,omitempty"`
+	EvidenceHash      *CommonV1Hash                                   `json:"evidence_hash,omitempty"`
 }
 
-var RecordEventV5PostRemedyWatchClosedPayloadShape = objectShape{name: "RecordEventV5PostRemedyWatchClosedPayload", props: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true}, required: []string{"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result"}, nonNull: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true}, closed: true}
+var RecordEventV5PostRemedyWatchClosedPayloadShape = objectShape{name: "RecordEventV5PostRemedyWatchClosedPayload", props: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true, "evidence_hash": true}, required: []string{"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result"}, nonNull: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true, "evidence_hash": true}, closed: true}
 
 func (t *RecordEventV5PostRemedyWatchClosedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV5PostRemedyWatchClosedPayloadShape.check(b)
@@ -964,6 +966,30 @@ func (t RecordEventV5RecoveryRequestedServedPayload) MarshalJSON() ([]byte, erro
 		m[k] = x
 	}
 	return json.Marshal(m)
+}
+
+// RecordEventV5RevalidationFailedPayload is generated from record-event.v5.json#$defs/RevalidationFailedPayload.
+// The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-...
+type RecordEventV5RevalidationFailedPayload struct {
+	Reason        ErrorsV4ErrorCode `json:"reason"`
+	PolicyVersion *string           `json:"policy_version,omitempty"`
+}
+
+var RecordEventV5RevalidationFailedPayloadShape = objectShape{name: "RecordEventV5RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true}, closed: true}
+
+func (t *RecordEventV5RevalidationFailedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV5RevalidationFailedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV5RevalidationFailedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV5RevalidationFailedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV5RevalidationFailedPayload(a)
+	return nil
 }
 
 // RecordEventV5SecurityKind is generated from record-event.v5.json#$defs/SecurityKind.
