@@ -18,10 +18,14 @@ from noema_model.understanding.pipeline import (
     FlagSpec,
     LocaleOption,
     NodeCatalogue,
+    AmountFilter,
     NormalisedSlots,
+    PartyReading,
     PipelineConfig,
     PipelineInput,
     Proposal,
+    QuantityReading,
+    WindowReading,
 )
 from noema_model.understanding.resolution import Candidate, RankingConfig, RecipientMatcher, ResolutionState
 from tests.support import ManualClock, make_config, raw_config
@@ -33,6 +37,7 @@ PACK = json.loads((ROOT / "packs" / "fintech_v1.json").read_text(encoding="utf-8
 MATCHER = RecipientMatcher.from_file(ROOT / "packs" / "fintech" / "lexicons" / "recipient_matcher.json")
 NODE = "fin.payments.exception.investigate"
 OUT_OF_SCOPE = "fin.meta.out_of_scope"
+FIN_CATALOGUE = NodeCatalogue.from_pack(PACK, out_of_scope_node=OUT_OF_SCOPE)
 T0 = datetime(2026, 10, 21, 8, 0, tzinfo=UTC)
 WINDOW = (T0 - timedelta(hours=3), T0 + timedelta(hours=4))
 VERSION = "model-alpha-2026-01-01"
@@ -141,13 +146,42 @@ def make_input(text: str = "Wetin happen to the 20k wey I send Tunde this mornin
     return PipelineInput(**{**base, **over})
 
 
+def fin_slots(
+    amount_minor: int | None = None, currency: str | None = None, amount_uncertain: bool = False,
+    window: tuple[datetime, datetime] | None = None, counterparty_surface: str | None = None, expected_direction: str | None = None,
+) -> NormalisedSlots:
+    """The fin pack's reading as a slot map keyed by the pack's own slot names (`amount`, `when`, `counterparty`)."""
+    slots: dict[str, Any] = {}
+    if amount_minor is not None and currency is not None:
+        slots["amount"] = QuantityReading(amount_minor, currency, amount_uncertain)
+    if window is not None:
+        slots["when"] = WindowReading(window[0], window[1])
+    if counterparty_surface is not None:
+        slots["counterparty"] = PartyReading(counterparty_surface)
+    return NormalisedSlots(slots, expected_direction)
+
+
+def fin_query(**over: Any) -> CandidateQuery:
+    """A candidate query from the contract's filter members: the amount range with its unit, the time window and the counterparty surface."""
+    base: dict[str, Any] = dict(correlation_id="corr_test", principal_ref="usr_session", tenant_id="ten_test", resource_kind=None,
+                                amount_range=None, currency=None, time_window=None, counterparty_surface=None)
+    base.update(over)
+    filters: dict[str, Any] = {}
+    if base["amount_range"] is not None and base["currency"] is not None:
+        filters["amount"] = AmountFilter(base["amount_range"][0], base["amount_range"][1], base["currency"])
+    if base["time_window"] is not None:
+        filters["when"] = WindowReading(base["time_window"][0], base["time_window"][1])
+    if base["counterparty_surface"] is not None:
+        filters["counterparty"] = PartyReading(base["counterparty_surface"])
+    return CandidateQuery(base["correlation_id"], base["principal_ref"], base["tenant_id"], base["resource_kind"], filters)
+
+
 def normaliser(inp: PipelineInput, proposal: Proposal) -> NormalisedSlots:
     """A stand-in for the deterministic lexicon (UND-05): reads the model's proposed values for this test's fixtures."""
     amount = proposal.mentions.get("amount")
-    return NormalisedSlots(
+    return fin_slots(
         amount_minor=2_000_000 if amount and amount.present else None,
         currency="NGN" if amount and amount.present else None,
-        amount_uncertain=False,
         window=WINDOW,
         counterparty_surface=(proposal.mentions["counterparty"].surface_form or None) if "counterparty" in proposal.mentions else None,
         expected_direction="OUTGOING",

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -35,8 +37,9 @@ type writePathIn struct {
 	IDs        chain.IDSource
 	Parts      *executionParts // nil: the Execution side is not configured
 	Components Components
-	Keys       KeyLoader  // the grant key loader (INV-29); nil is a gap
-	Pack       PackSource // the one source of the verified pack (A548)
+	Keys       KeyLoader     // the grant key loader (INV-29); nil is a gap
+	QualKeys   QualKeyLoader // the connector qualification key loader (A1024): the verifying ring; nil is a gap
+	Pack       PackSource    // the one source of the verified pack (A548)
 	Seams      writePathSeams
 }
 
@@ -75,6 +78,13 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if keys != nil {
 		s.Keys = grantKeyVerifier{keys: keys}
 	}
+	qv, err := writePathQualKeys(in)
+	if err != nil {
+		return nil, err
+	}
+	if qv != nil {
+		s.QualKeys = qv
+	}
 	policy, err := writePathStepParams(in)
 	if err != nil {
 		return nil, err
@@ -103,6 +113,36 @@ func writePathKeys(in writePathIn) (*grants.Keys, error) {
 		return nil, errors.New("cmd/core: " + EnvGrantKeyDir + ": the grant keys cannot be loaded")
 	}
 	return k, nil
+}
+
+// QualKeyLoader loads the connector qualification key ring from a directory and returns its verifying half (qualsig.Load). Its errors never hold key material.
+type QualKeyLoader func(dir string, maxActive int) (connector.SignatureVerifier, error)
+
+// loadQualificationKeys is the production QualKeyLoader (A1024, INV-29). A nil *qualsig.Verifier is never returned as a verifier: a failed load is an error and no ring.
+func loadQualificationKeys(dir string, maxActive int) (connector.SignatureVerifier, error) {
+	v, err := qualsig.Load(dir, maxActive)
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+// writePathQualKeys loads the qualification ring through the loader when both settings are given; an absent one is a gap, and a present one that is invalid is the error (A1024; no default,
+// AGENT-16). The error names the setting and never a value, a path or a key.
+func writePathQualKeys(in writePathIn) (connector.SignatureVerifier, error) {
+	dir, overlap := in.Env.Getenv(qualsig.EnvKeyDir), in.Env.Getenv(qualsig.EnvKeyMaxActive)
+	if dir == "" || overlap == "" || in.QualKeys == nil {
+		return nil, nil
+	}
+	n, err := parseKeyOverlap(qualsig.EnvKeyMaxActive, overlap)
+	if err != nil {
+		return nil, err
+	}
+	v, err := in.QualKeys(dir, n)
+	if err != nil || v == nil {
+		return nil, errors.New("cmd/core: " + qualsig.EnvKeyDir + ": the qualification keys cannot be loaded")
+	}
+	return v, nil
 }
 
 // writePathStepParams reads the step param policy from the verified pack (A774). No pack is a gap; a pack whose bindings are unreadable is the error.

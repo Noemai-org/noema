@@ -6,11 +6,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -32,11 +35,11 @@ func wpIn(t *testing.T, tenants ...string) writePathIn {
 	t.Helper()
 	d, parts := sideParts(t, tenants...)
 	clk := clock.NewManual(time.Date(2026, 11, 29, 9, 0, 0, 0, time.UTC))
-	return writePathIn{Env: sideEnv(d, nil), Clock: clk, IDs: ids.New(clk, nil), Parts: parts, Keys: (&loaded{}).load, Pack: wpPack(t)}
+	return writePathIn{Env: sideEnv(d, nil), Clock: clk, IDs: ids.New(clk, nil), Parts: parts, Keys: (&loaded{}).load, QualKeys: (&qualLoaded{}).load, Pack: wpPack(t)}
 }
 
 func wpEnv(in writePathIn) writePathIn {
-	e := envMap{EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "1"}
+	e := envMap{EnvGrantKeyDir: "/synthetic/grant-keys", EnvGrantKeyMaxActive: "1", qualsig.EnvKeyDir: "/synthetic/qualification-keys", qualsig.EnvKeyMaxActive: "2"}
 	base := in.Env
 	in.Env = Env{Getenv: func(n string) string {
 		if v := e[n]; v != "" {
@@ -107,6 +110,69 @@ func TestTheGrantKeysComeFromTheLoaderOrAreANamedGap(t *testing.T) {
 	in.Keys = l.load
 	if _, err := buildWritePath(context.Background(), in); err != nil || l.calls != 1 || l.dir != "/synthetic/grant-keys" || l.maxActive != 1 {
 		t.Errorf("loader called %d times with %q and %d, err %v; want once with the settings", l.calls, l.dir, l.maxActive, err)
+	}
+}
+
+// qualLoaded is the qualification key loader seam (the production one is qualsig.Load): it records what it was asked and gives a verifier that verifies nothing.
+type qualLoaded struct {
+	dir       string
+	maxActive int
+	calls     int
+	err       error
+}
+
+func (l *qualLoaded) load(dir string, maxActive int) (connector.SignatureVerifier, error) {
+	l.dir, l.maxActive = dir, maxActive
+	l.calls++
+	if l.err != nil {
+		return nil, l.err
+	}
+	return sideQuals{}, nil
+}
+
+// EXE-15 (REQ-OPS-006, REQ-SEC-005; INV-34, AGENT-16; A1024): the qualification key ring is loaded through the loader from the two settings, or it is the named gap. An invalid overlap is an error
+// that names the setting and not the value, and a ring that cannot be loaded is an error that names the directory setting and no path or key.
+func TestTheQualificationKeysComeFromTheLoaderOrAreANamedGap(t *testing.T) {
+	w, err := buildWritePath(context.Background(), wpIn(t, "ten_aa"))
+	if err != nil || !strings.Contains(gapsOf(w), "execution: qualification keys missing") {
+		t.Fatalf("no key settings: gaps %q, err %v; want the qualification keys named", gapsOf(w), err)
+	}
+	half := wpEnv(wpIn(t, "ten_aa"))
+	base := half.Env
+	half.Env = Env{Getenv: func(n string) string {
+		if n == qualsig.EnvKeyMaxActive {
+			return ""
+		}
+		return base.Getenv(n)
+	}, ReadFile: base.ReadFile, ReadDir: base.ReadDir}
+	if w, err := buildWritePath(context.Background(), half); err != nil || !strings.Contains(gapsOf(w), "execution: qualification keys missing") {
+		t.Errorf("one setting only: gaps %q, err %v; want the gap, no default", gapsOf(w), err)
+	}
+	l := &qualLoaded{}
+	in := wpEnv(wpIn(t, "ten_aa"))
+	in.QualKeys = l.load
+	w, err = buildWritePath(context.Background(), in)
+	if err != nil || l.calls != 1 || l.dir != "/synthetic/qualification-keys" || l.maxActive != 2 || strings.Contains(gapsOf(w), "qualification keys") {
+		t.Errorf("loader called %d times with %q and %d, err %v, gaps %q; want once with the settings and no gap", l.calls, l.dir, l.maxActive, err, gapsOf(w))
+	}
+}
+
+func TestAnInvalidOrUnloadableQualificationRingIsAnErrorThatNamesTheSettingOnly(t *testing.T) { // AGENT-13
+	in := wpEnv(wpIn(t, "ten_aa"))
+	base := in.Env
+	in.Env = Env{Getenv: func(n string) string {
+		if n == qualsig.EnvKeyMaxActive {
+			return "secret-looking-value"
+		}
+		return base.Getenv(n)
+	}, ReadFile: base.ReadFile, ReadDir: base.ReadDir}
+	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvKeyMaxActive) || strings.Contains(err.Error(), "secret-looking-value") {
+		t.Errorf("an invalid overlap: %v; want it to name the setting and not the value", err)
+	}
+	in = wpEnv(wpIn(t, "ten_aa"))
+	in.QualKeys = (&qualLoaded{err: errors.New("open /run/keys/qualification.hmac.1.key: bad secret deadbeef")}).load
+	if _, err := buildWritePath(context.Background(), in); err == nil || !strings.Contains(err.Error(), qualsig.EnvKeyDir) || strings.Contains(err.Error(), "deadbeef") || strings.Contains(err.Error(), "/run/keys") {
+		t.Errorf("an unloadable ring: %v; want the setting named and no path or key", err)
 	}
 }
 
