@@ -316,7 +316,7 @@ def _request(locale: Locale) -> StreamRequest:
 
 
 class ReportFile:
-    """The report file. It is created once, owner-only and never over an existing file, as an empty placeholder that reserves the path (so an existing report refuses the run before any credit is
+    """The report file. It is created once, owner-only and never over an existing file, as an empty placeholder that reserves the path (so an existing report refuses the run before any quota is
     spent). Every `write` builds the whole new document in a temporary file beside it, flushes it to disk, and renames it over the path: the path therefore always holds either the placeholder or a
     complete report, never a half-written one, whatever crashes (SR on #824). The placeholder's descriptor stays open so that its identity (device and inode) cannot be reused by another file."""
 
@@ -501,7 +501,7 @@ def main(
     except (RunnerConfigError, StoreError) as error:
         return _fail(str(error))
     try:
-        report_file = ReportFile.create(report_path)  # before any connection: an existing report refuses the run, so no credit is spent for a report that cannot be kept
+        report_file = ReportFile.create(report_path)  # before any connection: an existing report refuses the run, so no provider quota is spent for a report that cannot be kept
     except RunnerConfigError as error:
         return _fail(str(error))
     try:

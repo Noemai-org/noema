@@ -15,11 +15,13 @@ from fractions import Fraction
 from noema_model.harness import CallRecord, Harness, HarnessRejection
 from noema_model.understanding.pipeline import steps
 from noema_model.understanding.pipeline.types import (
+    AmountFilter,
     CandidateQuery,
     CandidateRequestInvalid,
     CandidateScopeError,
     CandidateSource,
     CandidateSourceError,
+    Filter,
     Gate,
     InputInvalidReason,
     MentionProposal,
@@ -30,7 +32,9 @@ from noema_model.understanding.pipeline.types import (
     PipelineInput,
     PipelineResult,
     Proposal,
+    QuantityReading,
     ScreenStage,
+    WindowReading,
 )
 from noema_model.understanding.resolution import Candidate, Context, Resolution, Target, rank
 
@@ -61,25 +65,24 @@ def _rejected(rejection: HarnessRejection, calls: list[CallRecord]) -> PipelineR
 def build_query(inp: PipelineInput, normalised: NormalisedSlots, resource_kind: str | None, config: PipelineConfig) -> CandidateQuery:
     """REQ-AMB-002: the time window widened by the pack tolerance, and the amount exact, or widened when uncertain."""
     tolerance = timedelta(seconds=config.ranking.time_tolerance_seconds)
-    window = None
-    if normalised.window is not None:
-        window = (normalised.window[0] - tolerance, normalised.window[1] + tolerance)
-    amount_range = None
-    if normalised.amount_minor is not None:
-        delta = 0
-        if normalised.amount_uncertain:
-            wide = Fraction(normalised.amount_minor) * config.ranking.amount_tolerance_ratio
-            delta = -(-wide.numerator // wide.denominator)  # rounded up, so the search is never narrower than the ramp
-        amount_range = (max(0, normalised.amount_minor - delta), normalised.amount_minor + delta)
+    filters: dict[str, Filter] = {}
+    for name, reading in normalised.slots.items():  # one filter per slot the lexicon read, under the pack's own slot name
+        if isinstance(reading, QuantityReading):
+            delta = 0
+            if reading.uncertain:
+                wide = Fraction(reading.value) * config.ranking.amount_tolerance_ratio
+                delta = -(-wide.numerator // wide.denominator)  # rounded up, so the search is never narrower than the ramp
+            filters[name] = AmountFilter(max(0, reading.value - delta), reading.value + delta, reading.unit)
+        elif isinstance(reading, WindowReading):
+            filters[name] = WindowReading(reading.start - tolerance, reading.end + tolerance)
+        else:
+            filters[name] = reading
     return CandidateQuery(
         correlation_id=inp.correlation_id,
         principal_ref=inp.principal_ref,
         tenant_id=inp.tenant_id,
         resource_kind=resource_kind,
-        amount_range=amount_range,
-        currency=normalised.currency,
-        time_window=window,
-        counterparty_surface=normalised.counterparty_surface,
+        filters=filters,
     )
 
 
@@ -177,7 +180,7 @@ async def run_pipeline(
     query = build_query(inp, normalised, search.resource_kind, config)
     if query.time_window is None:
         # A535 (interim): no default window and no refusal (AGENT-16). The Evidence read needs a window (REQ-CTX-006), so with none nothing is read and there is no resolution; the
-        # proposal carries the resource slot UNRESOLVED and the time slot as the lexicon read it, and Trust asks the customer (CLARIFY). NO_TRANSACTION_MATCH (REQ-AMB-002) stays for a search that ran and came back empty.
+        # proposal carries the resource slot UNRESOLVED and the time slot as the lexicon read it, and Trust asks the user (CLARIFY). NO_TRANSACTION_MATCH (REQ-AMB-002) stays for a search that ran and came back empty.
         return PipelineResult(Outcome.PROPOSED, proposal, normalised, proposal.ambiguity_flags, (), None, None, signals, tuple(calls))
     try:
         candidates = await source.fetch(query)
