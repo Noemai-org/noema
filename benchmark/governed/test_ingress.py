@@ -107,11 +107,12 @@ class Refusal(unittest.TestCase):
         for needle in ("EXE-15", "OUT-06", "gwsyn.cap", "manifest", "#1166", "#1186"):
             self.assertIn(needle, text)
 
-    def test_the_manifest_is_named_as_missing_because_gwsyn_has_none(self) -> None:  # A1109
+    def test_the_loader_is_named_as_missing_and_gwsyns_manifest_as_present(self) -> None:  # A1141
         text = "\n".join(missing_pieces(None))
-        self.assertIn("a way for the loader to read gwsyn's evidence mapping and rules", text)
-        self.assertNotIn("gwsyn/manifest.v1.json", text)
-        self.assertFalse((Path(__file__).resolve().parents[2] / "packs/benchmark/gwsyn/manifest.v1.json").exists())
+        self.assertIn("gwsyn/manifest.v1.json", text)
+        self.assertIn("NOEMA_PACK_SET_ROOT", text)
+        self.assertNotIn("gwsyn has none", text)
+        self.assertTrue((Path(__file__).resolve().parents[2] / "packs/benchmark/gwsyn/manifest.v1.json").is_file())
 
     def test_with_an_observer_that_exists_nothing_about_the_observer_is_missing(self) -> None:
         self.assertFalse([m for m in missing_pieces(observer) if "observer" in m])
