@@ -249,8 +249,8 @@ func TestT10AsksTheReconcilerAboutTheTenantAndTheSealedSnapshot(t *testing.T) {
 
 // A classification that names a settled, understood state and that the pack maps to nothing lets the evaluation go on.
 func TestT10GoesOnWhenThePackMapsNothingToASettledClassification(t *testing.T) {
-	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.ReversedConfirmed, reconcile.DebitPostedCreditUnconfirmed,
-		reconcile.SettlementPending, reconcile.ReversalPending} {
+	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.CompensationConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed,
+		reconcile.FinalityPending, reconcile.CompensationPending} {
 		f := &fake{rec: Reconciliation{Classification: c}}
 		_, trace := run(t, newEv(t, f), decide.T10Reconciliation)
 		wentOn(t, string(c), trace, decide.T10Reconciliation)

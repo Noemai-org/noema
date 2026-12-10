@@ -141,16 +141,16 @@ func TestOnlyTrustCallsTheMeterAndNobodyButTheOwnerProvisions(t *testing.T) {
 }
 
 // exposureLockKey is the advisory lock the three functions take, named here so that a test can hold it from a session of its own.
-func exposureLockKey(tenant, currency string) string { return "exposure:" + tenant + ":" + currency }
+func exposureLockKey(tenant, unit string) string { return "exposure:" + tenant + ":" + unit }
 
 // holdExposureLock takes the tenant and currency's advisory lock in a session of the test's own and returns the call that gives it back.
-func (w *cfWorld) holdExposureLock(t *testing.T, tenant, currency string) (unlock func()) {
+func (w *cfWorld) holdExposureLock(t *testing.T, tenant, unit string) (unlock func()) {
 	t.Helper()
 	conn, err := w.admin.Acquire(ctx(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(ctx(t), `SELECT pg_advisory_lock(hashtextextended($1, 0))`, exposureLockKey(tenant, currency)); err != nil {
+	if _, err := conn.Exec(ctx(t), `SELECT pg_advisory_lock(hashtextextended($1, 0))`, exposureLockKey(tenant, unit)); err != nil {
 		conn.Release()
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func (w *cfWorld) holdExposureLock(t *testing.T, tenant, currency string) (unloc
 			return
 		}
 		done = true
-		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, exposureLockKey(tenant, currency))
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, exposureLockKey(tenant, unit))
 		conn.Release()
 	}
 	t.Cleanup(unlock)
@@ -209,7 +209,7 @@ func TestExposureReserveDecidesOnTheMeterAfterItHasTheLock(t *testing.T) {
 	res := make(chan error, 1)
 	go func() { _, _, err := w.reserveAs("ten_a", "NGN", 500, "dec_b"); res <- err }()
 	w.waitBlockedOnTheLock(t, "exposure_reserve")
-	if _, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, currency, amount_minor) VALUES ('ten_a', 'dec_c', 'NGN', 400)`); err != nil {
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO exposure_entry (tenant_id, decision_id, unit, magnitude) VALUES ('ten_a', 'dec_c', 'NGN', 400)`); err != nil {
 		t.Fatal(err)
 	}
 	unlock()

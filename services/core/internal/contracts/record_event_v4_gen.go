@@ -7,6 +7,55 @@ import (
 	"fmt"
 )
 
+// RecordEventV4EffectFindingPayload is generated from record-event.v4.json#$defs/EffectFindingPayload.
+// The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no...
+type RecordEventV4EffectFindingPayload struct {
+	FindingAnswer          RecordEventV4EffectFindingPayloadFindingAnswer `json:"finding_answer"`
+	Capability             CommonV1PackId                                 `json:"capability"`
+	TargetRef              CommonV1ResourceRef                            `json:"target_ref"`
+	AsOf                   CommonV1Timestamp                              `json:"as_of"`
+	InFlightHorizonSeconds int64                                          `json:"in_flight_horizon_seconds"`
+}
+
+var RecordEventV4EffectFindingPayloadShape = objectShape{name: "RecordEventV4EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, closed: true}
+
+func (t *RecordEventV4EffectFindingPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectFindingPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectFindingPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectFindingPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectFindingPayload(a)
+	return nil
+}
+
+// RecordEventV4EffectFindingPayloadFindingAnswer is generated from record-event.v4.json#$defs/EffectFindingPayload/properties/finding_answer.
+type RecordEventV4EffectFindingPayloadFindingAnswer string
+
+const (
+	RecordEventV4EffectFindingPayloadFindingAnswerFOUND               RecordEventV4EffectFindingPayloadFindingAnswer = "FOUND"
+	RecordEventV4EffectFindingPayloadFindingAnswerABSENTAUTHORITATIVE RecordEventV4EffectFindingPayloadFindingAnswer = "ABSENT_AUTHORITATIVE"
+	RecordEventV4EffectFindingPayloadFindingAnswerNOTYETKNOWN         RecordEventV4EffectFindingPayloadFindingAnswer = "NOT_YET_KNOWN"
+)
+
+func (e *RecordEventV4EffectFindingPayloadFindingAnswer) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectFindingPayloadFindingAnswer: %w", err)
+	}
+	switch v := RecordEventV4EffectFindingPayloadFindingAnswer(s); v {
+	case RecordEventV4EffectFindingPayloadFindingAnswerFOUND, RecordEventV4EffectFindingPayloadFindingAnswerABSENTAUTHORITATIVE, RecordEventV4EffectFindingPayloadFindingAnswerNOTYETKNOWN:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4EffectFindingPayloadFindingAnswer: %q is not one of its values", s)
+}
+
 // RecordEventV4EffectSlotDispatchedPayload is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload.
 // A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n...
 type RecordEventV4EffectSlotDispatchedPayload struct {

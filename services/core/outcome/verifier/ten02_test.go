@@ -56,7 +56,7 @@ func ten02Scenarios() []ten02Scenario {
 			Reads: "BY_KEY/1/1/OK/0;BY_TRANSACTION/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
 		{"acknowledged but absent", func(w *world) { absent(w); w.store.receipt.State = "ACKNOWLEDGED" }, ten02Outcome{Verdict: verifier.NotAchieved,
 			Reason: verifier.ReasonPostconditionUnchecked, Predicate: "false", Reads: "BY_KEY/1/1/OK/0;BY_TRANSACTION/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
-		{"incomplete page", func(w *world) { w.read.byKey = []step{{page: verifier.CasePage{Complete: false}}} }, ten02Outcome{Verdict: verifier.Unknown,
+		{"incomplete page", func(w *world) { w.read.byKey = []step{{page: verifier.TargetPage{Complete: false}}} }, ten02Outcome{Verdict: verifier.Unknown,
 			Reason: verifier.ReasonIncompleteRead, Predicate: "nil", Reads: "BY_KEY/1/1/OK/0", Recovery: true, VerifiedAt: verifiedAt}},
 		{"malformed read", func(w *world) { w.read.byKey = []step{{err: &verifier.ReadError{Kind: verifier.ReadMalformed}}} }, ten02Outcome{Verdict: verifier.Unknown,
 			Reason: verifier.ReasonMalformedRead, Predicate: "nil", Reads: "BY_KEY/1/1/MALFORMED/0", Recovery: true, VerifiedAt: verifiedAt}},

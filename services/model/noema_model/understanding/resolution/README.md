@@ -59,7 +59,7 @@ Pack data: the party matcher file the pack names, the pack's `candidate_features
 | Pipeline | classifies and proposes | [services/model/noema_model/understanding/pipeline/README.md](../pipeline/README.md) |
 | Pack matcher data | party matcher aliases and tiers | the file named by the pack's `disambiguation.party_matcher.matcher_ref` |
 | Packs | data the service reads (never imports as code) | [packs/README.md](../../../../../packs/README.md) |
-| Core matcher | the Go twin that shares vectors | [services/core/evidence/recipientmatch/README.md](../../../../core/evidence/recipientmatch/README.md) |
+| Core matcher | the Go twin that shares vectors | [services/core/evidence/partymatch/README.md](../../../../core/evidence/partymatch/README.md) |
 | CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../../.github/workflows/model.yml) |
 
 ## How to run its tests
