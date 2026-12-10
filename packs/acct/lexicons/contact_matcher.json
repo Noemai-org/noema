@@ -1,0 +1,10 @@
+{
+  "matcher_id": "acct.matcher.contact",
+  "version": "1.0.0",
+  "mark": "[synthetic seed]",
+  "note": "INTERIM (A981). Exact-match matcher for the account node: a candidate matches only when its value equals the stated value, so no fold, alias, phonetic or initial tier exists. Weights are equal and the numbers are placeholders, not tuned values (AGENT-16). A tie, or more than one candidate, goes to clarification.",
+  "tiers": {
+    "mark": "[synthetic seed]",
+    "exact": "1"
+  }
+}
