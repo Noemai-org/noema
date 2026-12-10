@@ -20,8 +20,6 @@ ARCHETYPES = {"COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE"}
 RISK_CLASS = "R2_non_monetary_write"
 # The core's own closed set of classifications (enums.v1), which a rule set must name whole (A1096). Allowed as those exact values only.
 CLASSIFICATIONS = frozenset(json.loads((Path(__file__).resolve().parent.parent.parent / "contracts/schemas/enums.v1.json").read_text(encoding="utf-8"))["$defs"]["TransactionClassification"]["enum"])
-# The only files outside the pack's own folder that may name it (A1096): the manifest schema and the checker, which accept its manifest id. Neither mounts, publishes or pins a pack.
-ACCEPTS_ITS_MANIFEST_ID = ["packs/schemas/manifest.v1.json", "tools/packcheck/checks.py"]
 FORBIDDEN = {
     "vellum", "fineract", "bank", "banking", "fintech", "fin", "payment", "payments", "money", "monetary", "debit", "credit", "recredit", "refund", "charge", "ledger", "loan",
     "wallet", "transfer", "transaction", "beneficiary", "switch", "settlement", "currency", "telecom", "tel", "bundle", "airtime", "subscriber", "sim", "insurance", "insurer",
@@ -108,7 +106,7 @@ class Archetypes(unittest.TestCase):
 class Neutral(unittest.TestCase):
     def test_no_industry_country_or_enterprise_word(self) -> None:  # INV-14, A964
         files = sorted(HOME.rglob("*.json"))
-        self.assertEqual(len(files), 7, files)  # the pack, its three input schemas, and its manifest, evidence mapping and reconciliation rules (A1096)
+        self.assertEqual(len(files), 6, files)  # the pack, its three input schemas, and its evidence mapping and reconciliation rules (A1096)
         for path in files:
             found = FORBIDDEN & set(words(json.loads(path.read_text(encoding="utf-8"))))
             self.assertEqual(found, set(), path.name)
@@ -126,14 +124,10 @@ class InNoTenantsPackSet(unittest.TestCase):
         paths = [p for p in out.split("\0") if p and not p.startswith(("packs/benchmark/", "packs/tests/")) and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
         named = [p for p in paths if b"gwsyn" in (ROOT / p).read_bytes() or b"packs/benchmark" in (ROOT / p).read_bytes()]
-        self.assertEqual(named, ACCEPTS_ITS_MANIFEST_ID)
-        for p in named:  # the id and the folder name, never a path to the pack
-            self.assertNotIn(b"packs/benchmark", (ROOT / p).read_bytes(), p)
-            self.assertNotIn(b"gwsyn_v1", (ROOT / p).read_bytes(), p)
+        self.assertEqual(named, [])
 
-    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # its manifest is in packs/benchmark/gwsyn/, the pack directory of a bench-only core (A1096)
+    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # A964
         self.assertEqual([p.name for p in (ROOT / "packs").glob("gwsyn*")], [])
-        self.assertFalse((HOME / "manifest.v1.json").exists())
 
 
 class PackCheck(unittest.TestCase):
