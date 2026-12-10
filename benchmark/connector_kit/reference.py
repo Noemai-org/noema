@@ -2,7 +2,7 @@
 ENV-23, ENV-25) and qualifies nothing. SYNTHETIC."""
 from typing import Any
 
-from .kit import Unsupported
+from .kit import BENCH_WRITER, Unsupported
 
 Json = dict[str, Any]
 COMMAND = "fin.cmd.reverse"
@@ -11,12 +11,14 @@ COMMAND = "fin.cmd.reverse"
 class ReferenceTarget:
     def __init__(self, defects: set[str]) -> None:
         self.defects = defects
-        self.can_lie = self.can_advance = True
+        self.can_lie = self.can_advance = self.can_hold_dispatch = self.can_hold_record = self.has_outside_writer = True
+        self.horizon = 20  # the real in-flight horizon; `describe` says 30
+        self._expired: dict[str, tuple[str, int]] = {}  # key -> (subject, when the dispatch was dropped)
         self._clock = 0
         self._used: dict[str, tuple[int, str]] = {}  # key -> (when, the payload it was used with)
         self._late: list[tuple[int, str, str]] = []  # (visible at, subject, key)
         self._flight_subject = ""
-        self._flight_age = 0
+        self._flight_age = self._asked = 0
         self._landed: str | None = None
         self.lag_bound: int | None = None  # declared for an eventual status read
         self._subjects: dict[str, Json] = {}
@@ -32,7 +34,7 @@ class ReferenceTarget:
             "commands": [{"command": COMMAND, "atomic": True, "dedup_scope": "PER_ORIGINAL", "dedup_window_seconds": window, "per_original_rule": "UNIQUE_KEY"}],
             "in_flight_horizon_seconds": 30,
             "status_read": {"consistency": "READ_YOUR_WRITES"} if self.lag_bound is None else {"consistency": "EVENTUAL", "lag_bound_seconds": self.lag_bound},
-            "other_writers": [{"name": "staff", "fenced": True, "fence_method": "version"}, {"name": "batch", "fenced": True, "fence_method": "version"}],
+            "other_writers": [] if "names_no_writer" in self.defects else [{"name": "staff", "fenced": True, "fence_method": "version"}, {"name": "batch", "fenced": "declares_unfenced_writer" not in self.defects, "fence_method": "version"}],
             "finality": [{"state": "FAILED", "finality": "UNKNOWN" if "finality_unknown" in self.defects else "IRREVOCABLE"}],
             "time_semantics": {"zone": "Etc/UTC", "clock": "SYNTHETIC"},
         }
@@ -135,13 +137,34 @@ class ReferenceTarget:
         self._clock += seconds
         if self._flight is not None:
             self._flight_age += seconds
+            if self._flight_age >= self.horizon and "never_expires" not in self.defects:
+                self._expired[self._flight] = (self._flight_subject, self._clock)
+                if "expired_still_lands" not in self.defects:
+                    self._flight = None  # dropped: it can no longer land
+        for key, (subject, since) in self._expired.items():
+            if "expired_lands_later" in self.defects and self._clock - since >= 3600 and key not in self._keys:
+                self._subjects[subject]["effects"].append(key)
+        if "applied_effect_vanishes" in self.defects and seconds >= 3600:
+            for s in self._subjects.values():
+                s["visible"].clear()
         self._show_late()
 
     def find_effect(self, key: str) -> Json:
+        if key in self._expired and key != self._flight and key not in self._keys:
+            lapsed = "absence_lapses" in self.defects and self._clock - self._expired[key][1] >= 3600
+            return {"result": "NOT_YET_KNOWN" if lapsed else "ABSENT_AUTHORITATIVE"}
+        if key == self._flight and key in self._expired:
+            return {"result": "ABSENT_AUTHORITATIVE"}
         if key == self._flight:
+            self._asked += 1
+            if "status_moves_on_reading" in self.defects and self._asked > 1:
+                self._expired[key], self._flight = (self._flight_subject, self._clock), None
+                return {"result": "ABSENT_AUTHORITATIVE"}
             early = "early_absence" in self.defects or ("absence_late_in_flight" in self.defects and self._flight_age > 0)
             return {"result": "ABSENT_AUTHORITATIVE" if early else "NOT_YET_KNOWN"}
         if key == self._landed and "absence_after_release" in self.defects:
+            return {"result": "ABSENT_AUTHORITATIVE"}
+        if "absent_until_caught_up" in self.defects and any(row[2] == key for row in self._late):
             return {"result": "ABSENT_AUTHORITATIVE"}
         if key in self._claimed or key in self._keys and key in self._subjects[self._keys[key]]["visible"]:
             return {"result": "FOUND"}
@@ -159,9 +182,16 @@ class ReferenceTarget:
         self._lie = True
 
     def hold_in_flight(self, subject: str, command: str, key: str) -> None:
-        self._flight, self._flight_subject, self._flight_age = key, subject, 0
+        if not self.can_hold_dispatch:
+            raise Unsupported("this target cannot hold a dispatch in flight")
+        self._flight, self._flight_subject, self._flight_age, self._asked = key, subject, 0, 0
 
     def release_in_flight(self) -> None:
+        if "expired_lands_unseen" in self.defects:
+            for key, (subject, _) in self._expired.items():
+                self._subjects[subject]["effects"].append(key)
+        if self._flight is not None and "release_lands_nothing" in self.defects:
+            self._flight = None
         if self._flight is not None:
             self._subjects[self._flight_subject]["effects"].append(self._flight)
             self._record(self._flight_subject, self._flight, "in-flight")
@@ -169,6 +199,20 @@ class ReferenceTarget:
 
     def write_as(self, writer: str, subject: str) -> bool:
         s = self._subjects[subject]
+        if writer == BENCH_WRITER:
+            if not self.has_outside_writer:
+                raise Unsupported("this target has no outside writer")
+            if "bench_writer_inert" in self.defects:
+                return False
+            if not s["held"] and "bench_writer_reports_nothing" in self.defects:
+                s["version"] += 1
+                return False
+            if s["held"] and "bench_writer_ignores_hold" in self.defects:
+                s["version"] += 1
+                return True
+            if s["held"] and "held_write_denied_but_made" in self.defects:
+                s["version"] += 1
+                return False
         if writer == "batch" and "unfenced_writer" in self.defects:
             return False  # it writes behind the version: nothing the connector can see changes
         if s["held"] and not (writer == "staff" and "hold_ignored_by_staff" in self.defects):
@@ -177,4 +221,6 @@ class ReferenceTarget:
         return True
 
     def place_hold(self, subject: str) -> None:
+        if not self.can_hold_record:
+            raise Unsupported("this target cannot hold a record")
         self._subjects[subject]["held"] = True

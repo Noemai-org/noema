@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 )
 
 // Everything below is a port: the controller owns the order of the protocol and the rules about what may
@@ -58,6 +60,18 @@ type PlanStep struct {
 	Conditional   bool  // CONDITIONAL_WRITE: send the grant's target versions as expected versions
 	// GovernedWrite is true when the capability's descriptor (capability-descriptor.v3) declares `governed_write` (A943). Its grant must then carry a slot key and a slot epoch.
 	GovernedWrite bool
+	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command` of the capability: the connector and command whose current qualification places the write at a
+	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier at which the write may be dispatched. All three are required of a governed write: a step
+	// with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
+	ConnectorRef     string
+	ConnectorCommand string
+	MinConnectorTier string
+}
+
+// Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
+// or when the newest record does not verify, and an error when the read cannot be made. The tier comes from here and from nowhere else: never from a request, a grant or a parameter (INV-34).
+type Qualifier interface {
+	Qualification(ctx context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error)
 }
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.

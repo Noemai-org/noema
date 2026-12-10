@@ -240,24 +240,24 @@ func TestTheProductionBuildServesAnInvestigationToItsOwnerAndToNoOneElse(t *test
 	if c.Investigations == nil {
 		t.Fatal("the investigation reader is not among the components built from the orchestrator's settings")
 	}
-	own := getInv(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), wireInvA1)
+	own := getInv(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), wireInvA1)
 	if own.Code != http.StatusOK || strings.TrimSpace(own.Body.String()) != `{"schema_version":"1.0","state":"working"}` {
 		t.Fatalf("the owner: %d %s", own.Code, own.Body.String())
 	}
-	if rec := getInv(h, bearerAs(iss, session.RoleCustomer, "ten_bb", "prn_1"), wireInvB1); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"needs_confirmation"`) {
+	if rec := getInv(h, bearerAs(iss, session.RoleEndUser, "ten_bb", "prn_1"), wireInvB1); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"needs_confirmation"`) {
 		t.Errorf("tenant B's owner: %d %s", rec.Code, rec.Body.String())
 	}
 	// INV-12: a principal named in the query or a header is not the caller.
 	req := httptest.NewRequest(http.MethodGet, "/v1/investigations/"+wireInvA1+"?principal_id=prn_1&principal_ref=prn_1", nil)
-	req.Header.Set("Authorization", bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_3"))
+	req.Header.Set("Authorization", bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_3"))
 	req.Header.Set("X-Principal-Id", "prn_1")
 	spoof := httptest.NewRecorder()
 	h.ServeHTTP(spoof, req)
 	notFound := map[string]*httptest.ResponseRecorder{
-		"another principal's":     getInv(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_3"), wireInvA1),
-		"another tenant's":        getInv(h, bearerAs(iss, session.RoleCustomer, "ten_bb", "prn_1"), wireInvA1),
-		"absent":                  getInv(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), wireInvNo),
-		"a row with no principal": getInv(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), wireInvLg),
+		"another principal's":     getInv(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_3"), wireInvA1),
+		"another tenant's":        getInv(h, bearerAs(iss, session.RoleEndUser, "ten_bb", "prn_1"), wireInvA1),
+		"absent":                  getInv(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), wireInvNo),
+		"a row with no principal": getInv(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), wireInvLg),
 		"another principal's, but the request names the owner": spoof,
 	}
 	var want string
@@ -302,7 +302,7 @@ func TestTheProductionBuildAnswers503WhenTheDatabaseCannotBeReached(t *testing.T
 	iss := edgetest.NewIssuer(t)
 	_, h, closer := w.prod(t, iss)
 	closer() // the pools are closed
-	rec := getInv(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), wireInvA1)
+	rec := getInv(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), wireInvA1)
 	code, corr := errBody(t, rec)
 	if rec.Code != http.StatusServiceUnavailable || code != "DEPENDENCY_UNAVAILABLE" || corr == "corr_NONE" || strings.Contains(rec.Body.String(), "postgres") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
@@ -326,7 +326,7 @@ func TestTheProductionRouteTableAndWhoMayCallEachRoute(t *testing.T) {
 	if len(roles) != 2 {
 		t.Errorf("routes %v; want exactly the reconstruction and the investigation routes", roles)
 	}
-	if got := roles["GET /v1/investigations/{id}"]; len(got) != 1 || got[0] != session.RoleCustomer {
+	if got := roles["GET /v1/investigations/{id}"]; len(got) != 1 || got[0] != session.RoleEndUser {
 		t.Errorf("the investigation route is for %v; want the customer only", got)
 	}
 	var recon []session.Role
@@ -355,7 +355,7 @@ func TestTheReconstructionRouteIsReachedByAuditAndNoOneElseInTheProductionBuild(
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "DEPENDENCY_UNAVAILABLE") {
 		t.Errorf("audit: %d %s; want the handler's own answer, 503 DEPENDENCY_UNAVAILABLE (A434)", rec.Code, rec.Body.String())
 	}
-	for _, role := range []session.Role{session.RoleOps, session.RoleCustomer, session.RoleApprover} {
+	for _, role := range []session.Role{session.RoleOps, session.RoleEndUser, session.RoleApprover} {
 		rec := call(h, path, bearerAs(iss, role, "ten_cc", "prn_9"))
 		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "NOT_FOUND_OR_NOT_AUTHORIZED") {
 			t.Errorf("%s: %d %s; want the role gate's 404", role, rec.Code, rec.Body.String())

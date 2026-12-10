@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "clarification_id": "clr_01HZZZ2A",
+  "request_id": "clr_01HZZZ2A",
+  "question": "When did it happen?",
+  "slot_type": "TimeRef",
+  "accepted_input": "TEXT"
+}

@@ -1,13 +1,13 @@
 """The deterministic lexicon and the normaliser that reads it (UND-05; REQ-INT-003; INV-14, INV-21; AGENT-16, AGENT-25).
 
-`Lexicon` is pack data (`packs/fintech/lexicons/fin.lex.en_ng.json`, loaded, never imported as code, SoT §51): the currency, the multiplier words (`k`, `thousand`), the relative-time phrases with
+`Lexicon` is pack data (a lexicon file of the pack, loaded, never imported as code, SoT §51): the currency, the multiplier words (`k`, `thousand`), the relative-time phrases with
 their windows, and the direction words. Every entry is a `[synthetic seed]`: invented for the POC, not reviewed by a native speaker (OQ-12); the loader refuses an entry without the mark, and
 the values move only through a benchmark run and a founder decision (AGENT-16). No industry or country word is in this code. All numbers are integers, so the same file means the same thing on
 every machine (INV-21).
 
 `Normaliser` is the pipeline's `Normalise` seam, built per request with the request's reference instant (the canonical input's `received_at`, the core's own clock, so replay gives the same
-window). Its values win over a model's (REQ-INT-003) and nothing is invented: an amount, a time or a name that the customer's own words do not hold is left unread, never taken from the
-model. It reads digits ("20k", "20,000", "20 thousand naira") and, from UND-06 slice 1 (ruling A634), numeral words ("twenty thousand naira", "one hundred and fifty thousand"): a sequence of words that does
+window). Its values win over a model's (REQ-INT-003) and nothing is invented: an amount, a time or a name that the user's own words do not hold is left unread, never taken from the
+model. It reads digits ("20k", "20,000", "20 thousand" with a unit word) and, from UND-06 slice 1 (ruling A634), numeral words ("twenty thousand" with a unit word, "one hundred and fifty thousand"): a sequence of words that does
 not make one number (wrong order, a repeated or ascending scale, a dangling joiner, an unknown word) is left unread, never repaired (INV-02). A word that marks an amount as uncertain ("about 20k") sets
 `amount_uncertain`, and a direction may be a phrase of up to three words ("sent me" is money received, EC-A20).
 """
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from noema_model.platform.config import ConfigError, reject_unknown, require_mapping, require_str
-from noema_model.understanding.pipeline import NormalisedSlots, PipelineInput, Proposal
+from noema_model.understanding.pipeline import NodeCatalogue, NormalisedSlots, PartyReading, PipelineInput, Proposal, QuantityReading, WindowReading
 
 logger = logging.getLogger(__name__)
 SKIPPED_CODE = "LEXICON_REF_WITHOUT_FILE"
@@ -117,7 +117,7 @@ class Lexicon:
         _marked(currency, "lexicon.currency")
         code = require_str(currency, "code", "lexicon.currency")
         if not _CODE.fullmatch(code):
-            raise ConfigError("lexicon.currency.code: expected a three-letter code such as NGN")
+            raise ConfigError("lexicon.currency.code: expected a three-letter upper-case code")
         words = currency.get("words")
         if not isinstance(words, list) or not words or len(set(words)) != len(words):
             raise ConfigError("lexicon.currency.words: expected a list of distinct words")
@@ -270,44 +270,53 @@ def _squash(text: str) -> str:
 
 
 class Normaliser:
-    """The `Normalise` seam for one request: `Normaliser(lexicon, received_at).normalise` is what `run_pipeline` is given."""
+    """The `Normalise` seam for one request: `Normaliser(lexicon, received_at, catalogue).normalise` is what `run_pipeline` is given. Each slot the proposed node declares, of a
+    type the lexicon reads, is read from its own mention under its own name (A1064): the names and the order are the pack's, and a node may declare any number of them."""
 
-    def __init__(self, lexicon: Lexicon, now: datetime) -> None:
+    def __init__(self, lexicon: Lexicon, now: datetime, catalogue: NodeCatalogue) -> None:
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("the reference instant needs a time zone")
         self._lexicon = lexicon
+        self._catalogue = catalogue
         self._zone = timezone(timedelta(minutes=lexicon.utc_offset_minutes))
         self._today: date = now.astimezone(self._zone).date()
 
     def normalise(self, inp: PipelineInput, proposal: Proposal) -> NormalisedSlots:
         text = _squash(inp.text)
-        amount, uncertain = self._amount(proposal, text)
-        return NormalisedSlots(
-            amount_minor=amount,
-            currency=self._lexicon.currency_code if amount is not None else None,
-            amount_uncertain=uncertain and amount is not None,
-            window=self._window(proposal, text),
-            counterparty_surface=self._counterparty(proposal, text),
-            expected_direction=self._direction(text),
-        )
+        node = self._catalogue.nodes.get(proposal.intent_node) if proposal.intent_node is not None else None
+        readings: dict[str, Any] = {}
+        for slot in node.slots if node is not None else ():
+            if slot.slot_type == "Quantity":
+                amount, uncertain = self._amount(proposal, text, slot.name)
+                if amount is not None:
+                    readings[slot.name] = QuantityReading(amount, self._lexicon.currency_code, uncertain)
+            elif slot.slot_type == "TimeRef":
+                window = self._window(proposal, text, slot.name)
+                if window is not None:
+                    readings[slot.name] = WindowReading(window[0], window[1])
+            elif slot.slot_type == "Party":
+                surface = self._counterparty(proposal, text, slot.name)
+                if surface is not None:
+                    readings[slot.name] = PartyReading(surface)
+        return NormalisedSlots(readings, self._direction(text))
 
     @staticmethod
     def _said(proposal: Proposal, name: str, text: str) -> str | None:
-        """The model's quote for a slot, only if the model says it is present and the customer's own words hold it. Anything else is unread (nothing is invented)."""
+        """The model's quote for a slot, only if the model says it is present and the user's own words hold it. Anything else is unread (nothing is invented)."""
         mention = proposal.mentions.get(name)
         if mention is None or not mention.present:
             return None
         surface = _squash(mention.surface_form)
         return surface if surface and len(surface) <= MAX_SURFACE and surface in text else None
 
-    def _amount(self, proposal: Proposal, text: str) -> tuple[int | None, bool]:
-        """The amount in minor units and whether the customer said it was not exact. Digits first, then numeral words; anything else is unread (INV-02)."""
-        surface = self._said(proposal, "amount", text)
+    def _amount(self, proposal: Proposal, text: str, name: str) -> tuple[int | None, bool]:
+        """The amount in minor units and whether the user said it was not exact. Digits first, then numeral words; anything else is unread (INV-02)."""
+        surface = self._said(proposal, name, text)
         if not surface:
             return None, False
         tokens = surface.split()
         uncertain = False
-        while tokens and tokens[0] in self._lexicon.uncertain_words:  # "roughly 20k": the marker is the customer's, the amount is what follows
+        while tokens and tokens[0] in self._lexicon.uncertain_words:  # "roughly 20k": the marker is the user's, the amount is what follows
             tokens, uncertain = tokens[1:], True
         core = " ".join(tokens)
         if not core:
@@ -388,7 +397,7 @@ class Normaliser:
         return Fraction(total) if total > 0 else None
 
     def _marked_uncertain(self, core: str, text: str) -> bool:
-        """The customer's own word just before the amount ("I sent about 20k") marks it as not exact. Any place the amount is written counts, so a doubt anywhere widens the search, never narrows it."""
+        """The user's own word just before the amount ("I sent about 20k") marks it as not exact. Any place the amount is written counts, so a doubt anywhere widens the search, never narrows it."""
         start = text.find(core)
         while start != -1:
             before = _PRECEDING_WORD.search(text[:start])
@@ -397,8 +406,8 @@ class Normaliser:
             start = text.find(core, start + 1)
         return False
 
-    def _window(self, proposal: Proposal, text: str) -> tuple[datetime, datetime] | None:
-        surface = self._said(proposal, "when", text)
+    def _window(self, proposal: Proposal, text: str, name: str) -> tuple[datetime, datetime] | None:
+        surface = self._said(proposal, name, text)
         phrase = self._lexicon.times.get(surface) if surface else None
         if phrase is None:
             return None
@@ -406,7 +415,7 @@ class Normaliser:
         return midnight + timedelta(minutes=phrase.start_minute), midnight + timedelta(minutes=phrase.end_minute)
 
     def _direction(self, text: str) -> str | None:
-        """The one direction the customer's words give, or nothing. A phrase wins over its own words ("sent me" is money received, EC-A20, not "sent": money sent), longest first."""
+        """The one direction the user's words give, or nothing. A phrase wins over its own words ("sent me" is money received, EC-A20, not "sent": money sent), longest first."""
         words = _LETTERS.findall(text)
         found: set[str] = set()
         index = 0
@@ -422,9 +431,9 @@ class Normaliser:
         return next(iter(found)) if len(found) == 1 else None
 
     @staticmethod
-    def _counterparty(proposal: Proposal, text: str) -> str | None:
-        said = Normaliser._said(proposal, "counterparty", text)
-        return proposal.mentions["counterparty"].surface_form.strip() if said else None
+    def _counterparty(proposal: Proposal, text: str, name: str) -> str | None:
+        said = Normaliser._said(proposal, name, text)
+        return proposal.mentions[name].surface_form.strip() if said else None
 
 
 __all__ = ("Lexicon", "Normaliser", "RelativeTime", "MARK", "load_pack_lexicons", "merge_lexicons")

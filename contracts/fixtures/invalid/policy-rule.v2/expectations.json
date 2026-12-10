@@ -1,0 +1,11 @@
+{
+  "control_refs_empty.json": "minItems",
+  "control_refs_too_many.json": "maxItems",
+  "control_refs_repeated.json": "uniqueItems",
+  "control_ref_empty.json": "minLength",
+  "control_ref_too_long.json": "maxLength",
+  "control_ref_with_newline.json": "pattern",
+  "control_ref_not_a_string.json": "type",
+  "control_refs_not_a_list.json": "type",
+  "unknown_member_next_to_control_refs.json": "additionalProperties"
+}

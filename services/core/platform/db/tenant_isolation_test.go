@@ -15,7 +15,7 @@ import (
 // here any more: migration 0030 (noema#716) forces row-level security on it with a policy bound to the login's tenant, so it is held to the same rule as every tenant table.
 var registryTables = map[string]string{
 	"tenant_login":      "the map from a login to its tenant and power; read only by the SECURITY DEFINER *_login_tenant functions",
-	"exposure_envelope": "the per-tenant, per-currency limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
+	"exposure_envelope": "the per-tenant, per-unit limit of the exposure meter (A920): written by provision_exposure_envelope(), read through exposure_read() and exposure_reserve(), all SECURITY DEFINER; no power role holds a privilege on it",
 	"tenant_pack_set":   "the packs a tenant is bound to (A920): written by bind_tenant_pack() and read by tenant_pack_set_of_login(), both SECURITY DEFINER; no power role holds a privilege on it",
 }
 
