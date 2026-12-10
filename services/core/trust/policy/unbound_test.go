@@ -18,10 +18,10 @@ func guarded(t *testing.T) policy.Set {
 		Variables: map[string]predicate.Type{"new_kind": predicate.String, "current_kind": predicate.String, "subject_resource": predicate.Reference},
 	}
 	v := must(policy.Parse(doc("p", "1",
-		rule("p.permit", "DEFAULT", "PERMIT", "a", "true", "p.reason.ok", ""),
-		rule("p.deny_change", "PROHIBITION", "REJECT", "a", "new_kind != current_kind", "p.reason.change", ""),
-		rule("p.owned", "PROHIBITION", "REJECT", "b", "exists(record where record.owner == subject_resource)", "p.reason.owned", ""),
-		rule("p.permit_b", "DEFAULT", "PERMIT", "b", "true", "p.reason.ok", ""),
+		rule("p.permit", "DEFAULT", "PERMIT", "a", "true", "p.reason.ok", "AT_DECISION"),
+		rule("p.deny_change", "PROHIBITION", "REJECT", "a", "new_kind != current_kind", "p.reason.change", "AT_DECISION"),
+		rule("p.owned", "PROHIBITION", "REJECT", "b", "exists(record where record.owner == subject_resource)", "p.reason.owned", "AT_DECISION"),
+		rule("p.permit_b", "DEFAULT", "PERMIT", "b", "true", "p.reason.ok", "AT_DECISION"),
 	), policy.Vocabulary{Scope: sc, Targets: []string{"a", "b"}}))
 	return must(policy.NewSet(must(v.WithMeta(policy.Meta{Status: policy.Active, EffectiveFrom: 1, PublishedAt: 1}))))
 }
