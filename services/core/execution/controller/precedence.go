@@ -8,7 +8,7 @@ import (
 // FactReversal is the changed fact a revalidation names when the target's reversal has been observed (REQ-RES-004).
 const FactReversal = "reversal_observed"
 
-// ReversalReader reports whether the target's reversal is observed: a fresh reconciliation of the target classifies it REVERSED_CONFIRMED. An error means the read could not be made.
+// ReversalReader reports whether the target's reversal is observed: a fresh reconciliation of the target classifies it COMPENSATION_CONFIRMED. An error means the read could not be made.
 // The implementation is the composition's (it reads through Trust's reconciler); this package names no classification.
 type ReversalReader interface {
 	Reversed(ctx context.Context, tenantID, targetRef string) (bool, error)
