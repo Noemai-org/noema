@@ -395,6 +395,57 @@ func TestNoPathChangesAWatchWithoutARecordEvent(t *testing.T) {
 	}
 }
 
+// REQ-AUD-001, INV-37 (SR's condition 3): the rule is on the table, not only in the three functions. A writer that skips them (a future function, a mistake) still meets the guard trigger: here a
+// test-only SECURITY DEFINER function of the administrator (a superuser, which row security does not bind) updates the table as a mapped Outcome login's session, and every close that breaks
+// the rule is refused while the one that keeps it goes through.
+func TestTheGuardRefusesAWriterThatSkipsTheFunctions(t *testing.T) {
+	w := newPRWWorld(t)
+	r1, r2 := w.remedy(t, 1), w.remedy(t, 2)
+	w.mustOpen(t, r1)
+	w.mustOpen(t, r2)
+	if _, err := w.admin.Exec(ctx(t), `CREATE FUNCTION prw_raw_close(p_watch text, p_result text, p_incident text, p_event text, p_at timestamptz) RETURNS void LANGUAGE sql SECURITY DEFINER AS
+		$$ UPDATE post_remedy_watch SET state = 'CLOSED', result = p_result, incident_id = p_incident, closed_event_id = p_event, closed_at = p_at WHERE post_remedy_watch_id = p_watch $$`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_, _ = w.admin.Exec(ctx(t), `DROP FUNCTION IF EXISTS prw_raw_close(text, text, text, text, timestamptz)`)
+	})
+	if _, err := w.admin.Exec(ctx(t), `GRANT EXECUTE ON FUNCTION prw_raw_close(text, text, text, text, timestamptz) TO outcome_rw`); err != nil {
+		t.Fatal(err)
+	}
+	raw := func(watch, result, incident, event string, at time.Time) error {
+		_, err := w.outA.Exec(ctx(t), `SELECT prw_raw_close($1, $2, NULLIF($3, ''), $4, $5)`, watch, result, incident, event, at)
+		return err
+	}
+	after := r1.closes.Add(time.Minute)
+	good := w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", after)
+	wrongType := w.event(t, w.outA, "ten_a", "core-outcome", "INCIDENT_OPENED", after)
+	wrongEmitter := w.event(t, w.execA, "ten_a", "core-execution", "POST_REMEDY_WATCH_CLOSED", after)
+	early := w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r1.closes.Add(-time.Minute))
+	for name, err := range map[string]error{
+		"a closing instant that is not the event's":     raw(r1.watch, "NO_LATE_SUCCESS", "", good, after.Add(time.Second)),
+		"an event of another type":                      raw(r1.watch, "NO_LATE_SUCCESS", "", wrongType, after),
+		"an event of another emitter":                   raw(r1.watch, "NO_LATE_SUCCESS", "", wrongEmitter, after),
+		"no late success before the window is over":     raw(r1.watch, "NO_LATE_SUCCESS", "", early, r1.closes.Add(-time.Minute)),
+		"an event that is not in the chain":             raw(r1.watch, "NO_LATE_SUCCESS", "", "recev_made_up", after),
+		"the opening event":                             raw(r1.watch, "NO_LATE_SUCCESS", "", r1.opened, r1.opens),
+		"a late success with no incident":               raw(r1.watch, "LATE_SUCCESS", "", good, after),
+		"a late success naming an incident that is not": raw(r1.watch, "LATE_SUCCESS", "inc_none", good, after),
+	} {
+		if err == nil {
+			t.Fatalf("%s: the close went through", name)
+		}
+		wantState(t, err, "23")
+		w.mustStayOpen(t, r1.watch)
+	}
+	if err := raw(r1.watch, "NO_LATE_SUCCESS", "", good, after); err != nil {
+		t.Fatalf("a close that keeps the rule, written by a path that is not the function: %v", err)
+	}
+	// the same event, a second watch: refused (an event closes one watch)
+	wantSQLState(t, raw(r2.watch, "NO_LATE_SUCCESS", "", good, after), "23505")
+	w.mustStayOpen(t, r2.watch)
+}
+
 // REQ-SEC-004, INV-11, INV-12, AGENT-22 (the four powers stay separate; Outcome never gets trust_rw): only the tenant's Outcome login calls the writers and the readers. Trust's and Execution's
 // logins, every other power, an Outcome login that no tenant is mapped to, and a role that holds nothing are refused with 42501, and no row is written.
 func TestOnlyTheTenantsOutcomeLoginCallsTheWatchFunctions(t *testing.T) {
@@ -491,8 +542,7 @@ func TestNoRoleHoldsAPrivilegeOnTheWatchOrIncidentTables(t *testing.T) {
 	}
 }
 
-// REQ-SEC-004, INV-12: row-level security is FORCEd, so the owner is held to it too. Acting as noema_migrator (the owner, which the non-superuser migration login may become, as in the
-// deployment) with no tenant mapped, a statement reads none of a tenant's rows that a mapped login wrote and inserts none, where the superuser (which row security does not bind) reads them.
+// REQ-SEC-004, INV-12: row-level security is FORCEd, so the owner is held to it too. The non-superuser migration login owns the tables it created (as in the deployment), and with no tenant mapped, a statement reads none of a tenant's rows that a mapped login wrote and inserts none, where the superuser (which row security does not bind) reads them.
 func TestTheOwnerOfTheWatchAndIncidentTablesIsHeldToRowSecurity(t *testing.T) {
 	admin, mig, dsn := exposureNonSuperMigrated(t)
 	w := newPRWWorldOn(t, admin, dsn)
@@ -507,9 +557,6 @@ func TestTheOwnerOfTheWatchAndIncidentTablesIsHeldToRowSecurity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx(t)) }()
-	if _, err := tx.Exec(ctx(t), `SET LOCAL ROLE noema_migrator`); err != nil {
-		t.Fatal(err)
-	}
 	var hidden int
 	if err := tx.QueryRow(ctx(t), `SELECT (SELECT count(*) FROM post_remedy_watch) + (SELECT count(*) FROM incident)`).Scan(&hidden); err != nil || hidden != 0 {
 		t.Fatalf("the owner reads %d rows with no tenant mapped (%v), want 0: row security is not forced", hidden, err)
@@ -547,14 +594,14 @@ func TestATenantBLoginTouchesNothingOfTenantAsWatches(t *testing.T) {
 	}
 	w.mustStayOpen(t, r.watch)
 	// tenant B's own remedy opens a watch of the same id, for itself, and the two never meet
-	if _, err := w.reserve(t, w.execB, "slot_r1", "syn.cap.undo", "lk_b", "grt_b1", "dec_b1"); err != nil {
+	if _, err := w.reserve(t, w.execB, "slot_b1", "syn.cap.undo", "lk_b", "grt_b1", "dec_b1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.advance(w.execB, t, "slot_r1", 1, "DISPATCHED"); err != nil {
+	if err := w.advance(w.execB, t, "slot_b1", 1, "DISPATCHED"); err != nil {
 		t.Fatal(err)
 	}
 	opened := w.event(t, w.outB, "ten_b", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase)
-	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_r1', 1, 'grt_b1', $2, $3, $4)`, r.watch, r.opens, r.closes, opened); err != nil {
+	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_b1', 1, 'grt_b1', $2, $3, $4)`, r.watch, r.opens, r.closes, opened); err != nil {
 		t.Fatalf("tenant B's own watch of the same id: %v", err)
 	}
 	if err := w.outA.QueryRow(ctx(t), `SELECT count(*) FROM post_remedy_watch_list_open(100)`).Scan(&n); err != nil || n != 1 {
@@ -628,7 +675,7 @@ func TestTheWatchAndIncidentTablesHaveTheirNamedIndexesAndAlwaysOnTriggers(t *te
 				t.Errorf("%s: the index %s is not named for its table", table, n)
 			}
 		}
-		trg, err := pool.Query(ctx(t), `SELECT tgname, tgenabled FROM pg_trigger WHERE tgrelid = ('public.' || $1)::regclass AND NOT tgisinternal`, table)
+		trg, err := pool.Query(ctx(t), `SELECT tgname, tgenabled::text FROM pg_trigger WHERE tgrelid = ('public.' || $1)::regclass AND NOT tgisinternal`, table)
 		if err != nil {
 			t.Fatal(err)
 		}
