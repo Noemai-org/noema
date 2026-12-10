@@ -33,3 +33,13 @@ State: PR open (stacked on #1185); step 1 of 3 (contracts, packcheck, fixtures).
 ## Not done
 - The fintech pack is not moved. Moving it in this step would break every reader that decodes it as pack.v1 (the core pack loader and the model's pack config) and the v1 manifest check's pack-file glob (`fintech_v*.json`), so it moves in the same change as those readers.
 - Core and model code.
+
+# Session 2026-12-10 · merge of the core and model work
+
+## Session summary
+- What changed (PR links): #1467 now holds `feat/PCK-07-candidates-core` (fin pack at pack.v3, `candidaterank` and `ranker` over declared features, `party_matcher`) and `feat/PCK-07-candidates-model` (model resolution over declared fields, request v2 / response v3). Neutrality baseline 4634 to 4615.
+- Risks: one assertion was removed in `test_ranking.py` (a five-digit `account_last4` must raise): the model's `Candidate` no longer has that field. A reviewer accepts this or says where the check lives.
+
+## Pre-work for the next agent
+- Exact next step: move `evidence/candidates_api/reader.go`, `trust/candidates.go` and `trust/ownership` to request v2 / response v3 (finding A6); then `labeller` reads declared fields; whoever wires the candidates adapter fills `CandidateNode.Permitted` from the pack.
+- Open questions (owner): does the Architect want a candidates v4 pair (CONFLICT block on #1467)?

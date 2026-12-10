@@ -173,7 +173,7 @@ def test_a_matcher_file_that_is_a_symlink_out_of_the_pack_folder_is_refused(tmp_
     pack_dir = tmp_path / "pack"
     (pack_dir / "lex").mkdir(parents=True)
     outside = tmp_path / "outside.json"
-    outside.write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
+    outside.write_text((PACK_DIR / "fintech" / "lexicons" / "party_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
     (pack_dir / "lex" / "m.json").symlink_to(outside)
     with pytest.raises(ConfigError):
         load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir)
@@ -182,7 +182,7 @@ def test_a_matcher_file_that_is_a_symlink_out_of_the_pack_folder_is_refused(tmp_
 def test_a_matcher_file_inside_the_pack_folder_is_accepted(tmp_path: Path) -> None:
     pack_dir = tmp_path / "pack"
     (pack_dir / "lex").mkdir(parents=True)
-    (pack_dir / "lex" / "m.json").write_text((PACK_DIR / "fintech" / "lexicons" / "recipient_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
+    (pack_dir / "lex" / "m.json").write_text((PACK_DIR / "fintech" / "lexicons" / "party_matcher.json").read_text(encoding="utf-8"), encoding="utf-8")
     assert load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
 
 
