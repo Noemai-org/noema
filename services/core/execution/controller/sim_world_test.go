@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -44,6 +45,9 @@ type Dispatch struct {
 	RecordedFirst bool
 	AtSeq         int
 }
+
+// QualRead is one read of a connector's qualification, as the tier gate made it (EXE-15).
+type QualRead struct{ Tenant, Connector, Command string }
 
 type idemRecord struct {
 	Key      string
@@ -91,6 +95,12 @@ type World struct {
 	GovernedWrite bool
 	SlotAnswer    string
 	SpendCmds     []controller.SpendCommand
+	// Qual is what the signed qualification record gives now (nil: no qualification); QualErr makes the read fail; QualReads are the reads made (EXE-15, REQ-EXE-010). MinTier is the minimum connector
+	// tier of the governed write's descriptor; empty reads as "A".
+	Qual      *connector.Qualification
+	QualErr   error
+	QualReads []QualRead
+	MinTier   string
 
 	// Ledger state.
 	spentGrants map[string]bool
@@ -150,9 +160,31 @@ func PlanParams() map[string]any {
 
 // PlanFor is the stored plan step every grant of the simulation names.
 func (w *World) PlanFor() controller.PlanStep {
-	return controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
+	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
 		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+	if w.GovernedWrite {
+		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
+	}
+	return step
+}
+
+func tierOrA(v string) string {
+	if v == "" {
+		return "A"
+	}
+	return v
+}
+
+// Qualification implements controller.Qualifier: the latest signed record's qualification, as the Postgres reader gives it, or nil.
+func (w *World) Qualification(_ context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.QualReads = append(w.QualReads, QualRead{Tenant: tenantID, Connector: connectorRef, Command: command})
+	if w.QualErr != nil {
+		return nil, w.QualErr
+	}
+	return w.Qual, nil
 }
 
 // IssueGrant stands in for Trust: it signs a fresh grant for the plan. n makes the grant ID and nonce unique.

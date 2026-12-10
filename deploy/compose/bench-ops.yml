@@ -110,6 +110,8 @@ services:
         condition: service_completed_successfully
       ops-tls-init:
         condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     environment:
@@ -117,6 +119,9 @@ services:
       NOEMA_OPS_LISTEN_ADDR: "0.0.0.0:8443"
       NOEMA_OPS_KEY_DIR: /run/ops-keys
       NOEMA_OPS_KEY_MAX_ACTIVE: "2"
+      # A1024, A1046 (EXE-15), SYNTHETIC bench values: the connector qualification HMAC ring the ops process SIGNS with (the core verifies with the same ring), the same directory and overlap the bench core is pinned to.
+      NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys
+      NOEMA_QUALIFICATION_KEY_MAX_ACTIVE: "2"
       NOEMA_OPS_DSN_DIR: /run/ops-dsn
       # A782 (the Architect's values, resource limits only): the switch, header, read and idle timeouts in ms and the header bound in bytes; no default in code (AGENT-16).
       NOEMA_OPS_SWITCH_TIMEOUT_MS: "5000"
@@ -133,6 +138,7 @@ services:
     volumes:
       - ops_admin_emitter_dsns:/run/ops-dsn:ro
       - ops_admin_keys:/run/ops-keys:ro
+      - qualification_keys:/run/qualification-keys:ro
       - ./secrets/tls/ops.crt:/run/ops-tls/ops.crt:ro
       - ops_tls_key:/run/ops-tls-key:ro
       - ./secrets/tls/operator-ca.crt:/run/ops-tls/operator-ca.crt:ro

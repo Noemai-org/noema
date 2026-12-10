@@ -113,3 +113,5 @@ Declare which model the results are of with `--pinned-kind`, `--pinned-provider`
 `make bench-test` runs unit, property and CLI tests and `mypy --strict`. Each gate has a canary that must trip it; the
 properties cover purity, input-order independence, "one violation adds exactly one to its gate and lowers no other",
 "Tier 0 is never compensated" and "no report without Tier 0". `NOEMA_PROPERTY_PROFILE=deep` runs ten times the examples.
+
+**Per pack and failure class (A1056).** `by_pack.py` counts the cases and the correctly handled cases per pack, per failure class and per pack and class. The pack is read from the case (`pack_version`), the class from `failure_class`; a case with neither is under an explicit `unassigned` line and is never dropped. The CLI appends the table to `report.md` and writes `by-pack.json`. No threshold. The scorecard contract is unchanged.
