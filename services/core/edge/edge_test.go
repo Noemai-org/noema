@@ -67,8 +67,8 @@ func newRig(t *testing.T) rig {
 		w.WriteHeader(http.StatusOK)
 	})
 	h, err := edge.Protected(edge.Options{Verifier: newVerifier(t, iss, clk), IDs: ids.New(clk, nil), MaxBody: maxBody, Routes: []edge.Route{
-		{Pattern: "POST /v1/investigations", Roles: []session.Role{session.RoleCustomer}, Handler: handler},
-		{Pattern: "GET /v1/investigations", Roles: []session.Role{session.RoleCustomer, session.RoleOps}, Handler: handler},
+		{Pattern: "POST /v1/investigations", Roles: []session.Role{session.RoleEndUser}, Handler: handler},
+		{Pattern: "GET /v1/investigations", Roles: []session.Role{session.RoleEndUser, session.RoleOps}, Handler: handler},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestNoSessionIs401AndTheHandlerDoesNotRun(t *testing.T) {
 // REQ-SEC-001, REQ-API-002: every bad token is the same 401 SESSION_INVALID, and the handler does not run.
 func TestBadTokensAre401SessionInvalid(t *testing.T) {
 	r := newRig(t)
-	good := edgetest.Good(epoch, session.RoleCustomer)
+	good := edgetest.Good(epoch, session.RoleEndUser)
 	mut := func(f func(*edgetest.Claims)) string { c := good; f(&c); return r.token(c) }
 	cases := map[string]string{
 		"garbage": "not-a-token",
@@ -183,7 +183,7 @@ func TestAWrongRoleIs404AndTheHandlerDoesNotRun(t *testing.T) {
 // Ruling A1 (deny by default): a path or method no route registers is 404 for a session and 401 without one, so a route's existence is not revealed.
 func TestAnUnregisteredRouteIsDeniedByDefault(t *testing.T) {
 	r := newRig(t)
-	tok := r.token(edgetest.Good(epoch, session.RoleCustomer))
+	tok := r.token(edgetest.Good(epoch, session.RoleEndUser))
 	for _, c := range []struct{ method, path string }{{http.MethodGet, "/v1/nothing"}, {http.MethodDelete, "/v1/investigations"}, {http.MethodGet, "/v1/"}} {
 		rec := r.do(c.method, c.path, tok, "")
 		if rec.Code != http.StatusNotFound || code(t, rec) != "NOT_FOUND_OR_NOT_AUTHORIZED" {
@@ -202,7 +202,7 @@ func TestAnUnregisteredRouteIsDeniedByDefault(t *testing.T) {
 // INV-12, AGENT-10: a body that names an identity is 400 INPUT_INVALID and the handler does not run.
 func TestABodyNamingAnIdentityIs400(t *testing.T) {
 	r := newRig(t)
-	tok := r.token(edgetest.Good(epoch, session.RoleCustomer))
+	tok := r.token(edgetest.Good(epoch, session.RoleEndUser))
 	for _, b := range []string{`{"principal_id":"prn_2"}`, `{"a":{"Tenant_ID":"tnt_b"}}`, `[{"role":"ops"}]`, `{"a":1} {"b":2}`, `not json`} {
 		rec := r.do(http.MethodPost, "/v1/investigations", tok, b)
 		if rec.Code != http.StatusBadRequest || code(t, rec) != "INPUT_INVALID" {
@@ -233,7 +233,7 @@ func TestTheSessionAndRoleAreCheckedBeforeTheBody(t *testing.T) {
 // An accepted body reaches the handler unchanged; one over the limit is refused.
 func TestAnAcceptedBodyIsUnchangedAndAnOversizeOneIsRefused(t *testing.T) {
 	r := newRig(t)
-	tok := r.token(edgetest.Good(epoch, session.RoleCustomer))
+	tok := r.token(edgetest.Good(epoch, session.RoleEndUser))
 	ok := `{"case_ref":"c1","amount":{"minor":100,"currency":"NGN"}}`
 	if rec := r.do(http.MethodPost, "/v1/investigations", tok, ok); rec.Code != http.StatusOK || *r.body != ok {
 		t.Fatalf("got %d, body seen %q", rec.Code, *r.body)
@@ -247,7 +247,7 @@ func TestAnAcceptedBodyIsUnchangedAndAnOversizeOneIsRefused(t *testing.T) {
 // Time comes from the injected clock (INV-21): a session that has expired on that clock is refused.
 func TestExpiryFollowsTheInjectedClock(t *testing.T) {
 	r := newRig(t)
-	tok := r.token(edgetest.Good(epoch, session.RoleCustomer))
+	tok := r.token(edgetest.Good(epoch, session.RoleEndUser))
 	if rec := r.do(http.MethodGet, "/v1/investigations", tok, ""); rec.Code != http.StatusOK {
 		t.Fatalf("fresh session: %d", rec.Code)
 	}

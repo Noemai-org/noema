@@ -24,3 +24,19 @@ State: PR open; see the session section below.
 - Neutrality guard (noema#1185's script and baseline), `services/model`: 53 files / 283 hits before, 44 / 250 after.
 - Not done: prompt strings that still say "customer" (changing them changes model behaviour and the recordings); resolution features and `account_last4` from the pack (a contract field); `explanation-facts.v3` (separate PR, A1079); the acct pack run (after noema#1170 merges).
 - Next: shrink the baseline once noema#1185 merges.
+
+# Session 2026-12-10 11:00 WAT · PCK-07 (C2 neutrality PR: A2, A8/D1, B, C, D)
+
+## Session summary
+- What changed (PR links): the PR of branch `feat/PCK-07-neutrality-c2`, stacked on #1183 (A7). A2: `anchor.LoadConfig(data, packID)` takes the pack id from the caller. A8/D1: `enums.v3` and the four classification names in `trust/reconcile`, with one alias table for the old names. B: `MaskAccountNumbers` becomes `MaskIdentifiers`; the session principal kind is `end_user` with one Record mapping (`record/chain/principal_kind.go`); `evidence/recipientmatch` becomes `evidence/partymatch`; finality and exposure are a magnitude in a unit. C: migration 0063 adds `unit` to the exposure tables. D: `record-event.v5`, `scorecard-view.v2`, and characterization tests that pin the currency gates to `contracts/currencies.json`.
+- Why: A1048 to A1077 (DEC-2026-12-09-horizontal-neutrality); register rows A2, A8, B, C, D; no behaviour change.
+- Risks, and how they are contained: the write paths still emit the old stored names where a merged contract lists only them (`StoredName`, `StoredKind`), so no hashed byte changes. 0063 drops and recreates five SQL functions with neutral names (an independent role reads it, A685); an upgrade test seeds rows at 0062 and checks every one after 0063.
+- Tests added (INV-14, REQ-STM-002, REQ-EXE-009, REQ-AUD-001): see the PR body.
+- Regression cases added: the alias, `StoredName`, `StoredKind` and 0063 upgrade tests.
+- Debt entries: none. Conflicts raised: five, in the PR body (v5 signing label; the currency source of truth, A905 against A1068; the write path held at old names; the role wire value `customer`; `scoped_to_authenticated_customer`).
+
+## Pre-work for the next agent
+- Exact next step: renumber 0063 to the next free number at merge time (file name, migrations README, the test pin); retarget the PR to `main` after #1183 merges.
+- Open questions (Architect): the five conflicts; the owners of `context-snapshot.v2`, `recon-rule-set.v2`, `trust-limits.v4`, `reconstruction.v4`, `pack.v3`, `integration-contract.v3`, and of the `actors.json` mock names.
+- Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
+- Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.

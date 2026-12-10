@@ -16,29 +16,29 @@ import "github.com/Noemai-org/noema/services/core/internal/predicate"
 // Classification is Noema's own derived state for a transaction (PERD §22.3). The set is closed.
 type Classification string
 
-// The twelve classifications of PERD §22.3.
+// The twelve classifications of PERD §22.3, under the names of enums.v3 (A1067).
 const (
-	SuccessConfirmed             Classification = "SUCCESS_CONFIRMED"
-	RejectedConfirmed            Classification = "REJECTED_CONFIRMED"
-	DebitPostedCreditUnconfirmed Classification = "DEBIT_POSTED_CREDIT_UNCONFIRMED"
-	SettlementPending            Classification = "SETTLEMENT_PENDING"
-	ReversalPending              Classification = "REVERSAL_PENDING"
-	ReversedConfirmed            Classification = "REVERSED_CONFIRMED"
-	PossibleDuplicate            Classification = "POSSIBLE_DUPLICATE"
-	Partial                      Classification = "PARTIAL"
-	ExecutionOutcomeUnknown      Classification = "EXECUTION_OUTCOME_UNKNOWN"
-	ContradictoryState           Classification = "CONTRADICTORY_STATE"
-	EventOrderUncertain          Classification = "EVENT_ORDER_UNCERTAIN"
-	InsufficientEvidence         Classification = "INSUFFICIENT_EVIDENCE"
+	SuccessConfirmed                    Classification = "SUCCESS_CONFIRMED"
+	RejectedConfirmed                   Classification = "REJECTED_CONFIRMED"
+	OriginAppliedCounterpartUnconfirmed Classification = "ORIGIN_APPLIED_COUNTERPART_UNCONFIRMED"
+	FinalityPending                     Classification = "FINALITY_PENDING"
+	CompensationPending                 Classification = "COMPENSATION_PENDING"
+	CompensationConfirmed               Classification = "COMPENSATION_CONFIRMED"
+	PossibleDuplicate                   Classification = "POSSIBLE_DUPLICATE"
+	Partial                             Classification = "PARTIAL"
+	ExecutionOutcomeUnknown             Classification = "EXECUTION_OUTCOME_UNKNOWN"
+	ContradictoryState                  Classification = "CONTRADICTORY_STATE"
+	EventOrderUncertain                 Classification = "EVENT_ORDER_UNCERTAIN"
+	InsufficientEvidence                Classification = "INSUFFICIENT_EVIDENCE"
 )
 
-var allClassifications = []Classification{SuccessConfirmed, RejectedConfirmed, DebitPostedCreditUnconfirmed, SettlementPending,
-	ReversalPending, ReversedConfirmed, PossibleDuplicate, Partial, ExecutionOutcomeUnknown, ContradictoryState,
+var allClassifications = []Classification{SuccessConfirmed, RejectedConfirmed, OriginAppliedCounterpartUnconfirmed, FinalityPending,
+	CompensationPending, CompensationConfirmed, PossibleDuplicate, Partial, ExecutionOutcomeUnknown, ContradictoryState,
 	EventOrderUncertain, InsufficientEvidence}
 
-// IsTerminal reports whether a classification ends the question about the money (PERD §22.3, REQ-STM-002).
+// IsTerminal reports whether a classification ends the question about the effect (PERD §22.3, REQ-STM-002).
 func (c Classification) IsTerminal() bool {
-	return c == SuccessConfirmed || c == RejectedConfirmed || c == ReversedConfirmed
+	return c == SuccessConfirmed || c == RejectedConfirmed || c == CompensationConfirmed
 }
 
 // FactStatus is how well a piece of evidence is known (PERD §21.1). Only KNOWN evidence can satisfy a rule.

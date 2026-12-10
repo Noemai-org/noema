@@ -5,7 +5,7 @@
 // May import: the standard library, trust/lattice.
 //
 // Must never: read a clock (the caller passes the dates it holds; there is no "now"), name a pack classification, hold a window, an envelope or a threshold (they are Founder data in the pack,
-// AGENT-16, FD-18), cache the meter, treat elapsed time as finality, or return a number out of the reserved amount that would take the meter past its limit.
+// AGENT-16, FD-18), cache the meter, treat elapsed time as finality, or return a number out of the reserved magnitude that would take the meter past its limit.
 package finality
 
 import (
@@ -28,18 +28,19 @@ const (
 	Reject   Disposition = "REJECT"   // the effect is confirmed or a correction already exists
 )
 
-// Amount is a remedy's amount: integer minor units and a currency (M1, M3).
-type Amount struct {
-	Minor    int64
-	Currency string
+// Magnitude is a bounded integer in a unit the pack declares (A1069, D3; M1, M3). A currency's minor unit is one kind of unit; items, hours and seats are others. The core never assumes a
+// unit is money: it compares units for equality and nothing else.
+type Magnitude struct {
+	Value int64
+	Unit  string
 }
 
-// Meter is the tenant's exposure meter as read in the spend transaction, never cached. Declared is true when the pack declares an envelope for the tenant (the table reads the declaration,
+// Meter is the tenant's exposure meter for one unit, as read in the spend transaction, never cached (it is keyed by tenant and unit). Declared is true when the pack declares an envelope for the tenant (the table reads the declaration,
 // never a number of its own); with none declared the meter is not consulted. Readable is false when a declared envelope's row could not be read.
 type Meter struct {
 	Declared bool
 	Readable bool
-	Currency string
+	Unit     string
 	Used     int64
 	Limit    int64
 }
@@ -50,17 +51,17 @@ type Input struct {
 	Declaration lattice.Declaration
 	EffectAt    time.Time
 	ReadAt      time.Time
-	Remedy      Amount
+	Remedy      Magnitude
 	Meter       Meter
 }
 
-// Result is the table's answer. Reserve is the amount the spend transaction must add to the meter; it is non-zero only where the pack declares an envelope and an eligible remedy fits it (A893: every remedy reserves, whatever its finality).
+// Result is the table's answer. Reserve is the magnitude the spend transaction must add to the meter; it is non-zero only where the pack declares an envelope and an eligible remedy fits it (A893: every remedy reserves, whatever its finality).
 type Result struct {
 	Disposition Disposition
 	Reason      string // ReasonFinalityNotEstablished, or empty (the other reason codes are the caller's, §32.2)
 	Watch       bool   // wait with a watch and a deadline
 	Contain     bool   // contain the target
-	Reserve     int64
+	Reserve     int64  // in the unit of the meter and of the remedy
 }
 
 // Decide applies the table. It fails closed: a state it does not know escalates, and nothing else is eligible than a confirmed absence.
@@ -107,8 +108,8 @@ func absence(in Input) Result {
 		return notEstablished
 	}
 	r, m := in.Remedy, in.Meter
-	if m.Readable && m.Currency != "" && m.Currency == r.Currency && r.Minor > 0 && m.Used >= 0 && m.Limit >= 0 && r.Minor <= m.Limit-m.Used {
-		return Result{Disposition: Eligible, Reserve: r.Minor}
+	if m.Readable && m.Unit != "" && m.Unit == r.Unit && r.Value > 0 && m.Used >= 0 && m.Limit >= 0 && r.Value <= m.Limit-m.Used {
+		return Result{Disposition: Eligible, Reserve: r.Value}
 	}
 	if final {
 		return Result{Disposition: Escalate} // absence is final but the declared envelope has no room: a person decides; the reason code is the caller's

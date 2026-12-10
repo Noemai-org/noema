@@ -3,7 +3,11 @@ package finality
 // ParseLimits reads the fin pack's governed-write limits file (PCK-08; A873, A893; REQ-TRU-014, REQ-TRU-015; INV-32, AGENT-16): the verified bytes packload returns for the `limits` entry the
 // manifest pins. The file is the Founder's data with an owner and a version; this reader holds no value and fills no gap. It refuses the whole file, and returns the zero set, which admits nothing,
 // for any member that is missing, repeated, unknown or spelled in another letter case, a number that is not a plain integer, a duration that is not whole seconds, and a set of more than one
-// currency. The pack's own name is not read here (INV-14); the manifest has pinned the file to its pack.
+// unit. The pack's own name is not read here (INV-14); the manifest has pinned the file to its pack.
+//
+// The member names `amount_minor` and `currency` are the file's own (packs/schemas, version 1 of the limits file, which declares its unit as a currency code of three capitals); they are read
+// in one place, magnitudeDoc, into a Magnitude's Value and Unit (A1069, D3). The reader above that place knows only a unit. A limits file that declares a unit that is not a currency code
+// needs a new version of that file (a pack change, not this package's).
 
 import (
 	"bytes"
@@ -14,19 +18,20 @@ import (
 	"time"
 )
 
-// GovernedLimits is what the file says, in the units the checks use: money in integer minor units of one currency, durations in whole seconds.
+// GovernedLimits is what the file says, in the units the checks use: magnitudes in integers of one unit, durations in whole seconds.
 type GovernedLimits struct {
 	Limits                    Limits
-	EnvelopeMinor             int64 // the residual-risk envelope: the most open exposure one tenant may carry
+	Envelope                  int64 // the residual-risk envelope: the most open exposure one tenant may carry, in the unit of the limits
 	RevocabilityWindowSeconds int64
 	LateArrivalWatchSeconds   int64
 	ContactCoolingOffSeconds  int64
 	ValuesVersion             int64
 }
 
-type moneyDoc struct {
-	AmountMinor json.RawMessage `json:"amount_minor"`
-	Currency    *string         `json:"currency"`
+// magnitudeDoc is the one place where the file's member names meet the package's: `amount_minor` is the Value and `currency` the Unit.
+type magnitudeDoc struct {
+	Value json.RawMessage `json:"amount_minor"`
+	Unit  *string         `json:"currency"`
 }
 
 type limitsDoc struct {
@@ -39,19 +44,19 @@ type limitsDoc struct {
 
 	RemediesPerPrincipal *struct {
 		MaxCount json.RawMessage `json:"max_count"`
-		MaxValue *moneyDoc       `json:"max_value"`
+		MaxValue *magnitudeDoc   `json:"max_value"`
 	} `json:"remedies_per_principal_per_day"`
-	ValuePerTenant *moneyDoc       `json:"value_per_tenant_per_day"`
+	ValuePerTenant *magnitudeDoc   `json:"value_per_tenant_per_day"`
 	Revocability   json.RawMessage `json:"revocability_window_ms"`
 	LateWatch      json.RawMessage `json:"late_arrival_watch_ms"`
 	StepUp         json.RawMessage `json:"step_up_max_age_ms"`
 	CoolingOff     json.RawMessage `json:"contact_cooling_off_ms"`
 	Approval       *struct {
-		ConfirmAbove *moneyDoc       `json:"confirm_strictly_above"`
+		ConfirmAbove *magnitudeDoc   `json:"confirm_strictly_above"`
 		ValidMs      json.RawMessage `json:"confirmation_valid_ms"`
 	} `json:"approval"`
 	Envelope *struct {
-		OpenExposure *moneyDoc `json:"open_exposure_per_tenant"`
+		OpenExposure *magnitudeDoc `json:"open_exposure_per_tenant"`
 	} `json:"residual_risk_envelope"`
 }
 
@@ -73,7 +78,7 @@ const (
 
 var (
 	plainInt = regexp.MustCompile(`\A(0|[1-9][0-9]*)\z`)
-	currency = regexp.MustCompile(`\A[A-Z]{3}\z`)
+	unitCode = regexp.MustCompile(`\A[A-Z]{3}\z`)
 )
 
 // ParseLimits is the reader. Every refusal is ErrLimits.
@@ -113,27 +118,27 @@ func (d limitsDoc) build() (GovernedLimits, bool) {
 	if !vOK || !cOK || !rOK || !wOK || !sOK || !kOK || !aOK {
 		return GovernedLimits{}, false
 	}
-	perPrincipal, ccy, ok1 := d.RemediesPerPrincipal.MaxValue.minor()
-	perTenant, ccy2, ok2 := d.ValuePerTenant.minor()
-	above, ccy3, ok3 := d.Approval.ConfirmAbove.minor()
-	envelope, ccy4, ok4 := d.Envelope.OpenExposure.minor()
-	if !ok1 || !ok2 || !ok3 || !ok4 || ccy != ccy2 || ccy != ccy3 || ccy != ccy4 {
+	perPrincipal, unit, ok1 := d.RemediesPerPrincipal.MaxValue.magnitude()
+	perTenant, unit2, ok2 := d.ValuePerTenant.magnitude()
+	above, unit3, ok3 := d.Approval.ConfirmAbove.magnitude()
+	envelope, unit4, ok4 := d.Envelope.OpenExposure.magnitude()
+	if !ok1 || !ok2 || !ok3 || !ok4 || unit != unit2 || unit != unit3 || unit != unit4 {
 		return GovernedLimits{}, false
 	}
 	return GovernedLimits{
-		Limits: Limits{Currency: ccy, ApprovalAboveMinor: above, ApprovalValiditySeconds: valid, StepUpMaxAgeSeconds: stepUp,
-			PrincipalRemediesPerDay: count, PrincipalValuePerDayMinor: perPrincipal, TenantValuePerDayMinor: perTenant},
-		EnvelopeMinor: envelope, RevocabilityWindowSeconds: revocability, LateArrivalWatchSeconds: watch, ContactCoolingOffSeconds: cooling, ValuesVersion: version,
+		Limits: Limits{Unit: unit, ApprovalAbove: above, ApprovalValiditySeconds: valid, StepUpMaxAgeSeconds: stepUp,
+			PrincipalRemediesPerDay: count, PrincipalMagnitudePerDay: perPrincipal, TenantMagnitudePerDay: perTenant},
+		Envelope: envelope, RevocabilityWindowSeconds: revocability, LateArrivalWatchSeconds: watch, ContactCoolingOffSeconds: cooling, ValuesVersion: version,
 	}, true
 }
 
-// minor is the amount in minor units and its currency; both are needed, the amount is at least one and the currency is three capitals.
-func (m *moneyDoc) minor() (int64, string, bool) {
-	if m == nil || m.Currency == nil || !currency.MatchString(*m.Currency) {
+// magnitude is the value and its unit; both are needed, the value is at least one and the unit is three capitals (the file's declared form, see ParseLimits).
+func (m *magnitudeDoc) magnitude() (int64, string, bool) {
+	if m == nil || m.Unit == nil || !unitCode.MatchString(*m.Unit) {
 		return 0, "", false
 	}
-	n, ok := integer(m.AmountMinor, 1)
-	return n, *m.Currency, ok
+	n, ok := integer(m.Value, 1)
+	return n, *m.Unit, ok
 }
 
 // integer reads a plain JSON integer (no sign, fraction, exponent, quote or leading zero) of at least min and at most 2^53-1.

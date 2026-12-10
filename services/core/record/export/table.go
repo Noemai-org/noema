@@ -1,6 +1,10 @@
 package export
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
 
 // The step table of the neutral audit_record (the scoring side's table, agreed on noema#355 item 2). It is many-to-one: no Noema
 // vocabulary leaves in `step` (INV-22). An event type absent from both lists is a refusal (ErrUnmapped), never a silent drop.
@@ -54,8 +58,8 @@ func neutralActor(eventType, writtenBy, principal string) string {
 	}
 	if personActs[eventType] {
 		kind, _, _ := strings.Cut(principal, ":")
-		switch kind {
-		case "customer", "operator":
+		switch chain.KindOfStored(kind) {
+		case chain.KindEndUser, "operator": // the printed value is the stored kind: an existing v1..v4 event prints as it always did (A1067, A1072)
 			return kind
 		case "approver":
 			return "operator"
