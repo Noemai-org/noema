@@ -85,6 +85,9 @@ def load_graphs(pack: dict, base: Path) -> tuple[dict[str, dict], list[Problem]]
     return graphs, problems
 
 
+CURRENCY_CODE = re.compile(r"[A-Z]{3}")
+
+
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
@@ -372,6 +375,9 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
             out.append(("outcome_bindings", f"{where}: outcome_id is not the capability's expected_outcome"))
         if b["retry_safety"] != cap["retry_safety"]:
             out.append(("outcome_bindings", f"{where}: retry_safety is not the capability's own"))
+        subject = b.get("subject_variable")
+        if subject is not None and b["variables"].get(subject) in (None, "EPOCH"):
+            out.append(("outcome_bindings", f"{where}: subject_variable must be one of the binding's variables, and never the one bound to EPOCH"))
         predicate = (outcomes.get(b["outcome_id"]) or {}).get("success_predicate", "")
         try:
             inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
@@ -690,6 +696,62 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     for key in sorted(k for k, users in taken.items() if len(users) > 1):
         out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key])})"))
     return out
+
+
+def check_archetype_bindings(pack: dict) -> list[Problem]:
+    """A1087 (A1071): the pack's optional `archetype_bindings`. Each is of a declared, non-prohibited write capability (a risk class above R0); a capability is bound once and an archetype has
+    one capability, or the core would not know which to run."""
+    out: list[Problem] = []
+    caps = {c["capability_id"]: c for c in pack["capabilities"]}
+    seen_caps: set[str] = set()
+    seen_kinds: set[str] = set()
+    for b in pack.get("archetype_bindings", []):
+        cap_id, kind = b["capability_id"], b["archetype"]
+        where = f"archetype_bindings[{cap_id}]"
+        if cap_id in seen_caps:
+            out.append(("archetype_bindings", f"{where}: bound twice"))
+        if kind in seen_kinds:
+            out.append(("archetype_bindings", f"{where}: {kind} has two capabilities"))
+        seen_caps.add(cap_id)
+        seen_kinds.add(kind)
+        cap = caps.get(cap_id)
+        if cap is None:
+            out.append(("archetype_bindings", f"{where}: the capability is not declared"))
+        elif cap["prohibited"] or RANK.get(cap["risk_class"], 0) < 1:
+            out.append(("archetype_bindings", f"{where}: only a declared, non-prohibited write capability has an archetype"))
+    return out
+
+
+def check_units(pack: dict) -> list[Problem]:
+    """A1088: a currency unit is allowed only if the pack's `units[]` declares it AND the one exponent table (`contracts/currencies.json`) lists it; the exponent is the table's, and a pack that
+    declares another is refused. The same holds for every value a candidate field offers as the unit of an amount. A pack unit ID (`<ns>.unit.<name>`) is not a currency and is not in the table."""
+    out: list[Problem] = []
+    table = validate.load_strict(validate.SCHEMAS.parent / "currencies.json")["currencies"]
+    declared: set[str] = set()
+    for u in pack.get("units", []):
+        code = u["code"]
+        declared.add(code)
+        if not CURRENCY_CODE.fullmatch(code):
+            continue
+        if code not in table:
+            out.append(("units", f"units[{code}]: the currency is not in currencies.json"))
+        elif u["minor_exponent"] != table[code]["exponent"]:
+            out.append(("units", f"units[{code}]: minor_exponent conflicts with the exponent in currencies.json"))
+    ranking = (pack.get("understanding") or {}).get("ranking") or {}
+    unit_fields = {f["unit_field"] for f in ranking.get("features", []) if f.get("unit_field")}
+    for row in pack.get("candidate_features") or []:
+        if row["key"] not in unit_fields:
+            continue
+        for value in row.get("values") or []:
+            if value not in declared:
+                out.append(("units", f"candidate field {row['key']}: {value} is not a unit the pack's units[] declares"))
+    return out
+
+
+def check_candidate_fields(pack: dict) -> list[Problem]:
+    """A1097: each candidate field is declared once. The schema holds the shape of a row."""
+    keys = [r["key"] for r in pack.get("candidate_features") or []]
+    return [("candidate_features", f"{key}: the field is declared twice") for key in sorted({k for k in keys if keys.count(k) > 1})]
 
 
 def check_understanding(pack: dict, pack_dir: Path, conformance: bool = False) -> list[Problem]:
@@ -1439,6 +1501,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
     if problems:  # the other checks assume a well-formed pack
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
+    problems += check_archetype_bindings(pack) + check_units(pack) + check_candidate_fields(pack)
     problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)

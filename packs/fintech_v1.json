@@ -1784,6 +1784,12 @@
       }
     }
   ],
+  "archetype_bindings": [
+    {"capability_id": "fin.cap.create_escalation_case", "archetype": "CREATE_WORK_ITEM"},
+    {"capability_id": "fin.cap.route_to_internal_owner", "archetype": "ROUTE_WORK_ITEM"},
+    {"capability_id": "fin.cap.record_investigation_evidence", "archetype": "APPEND_EVIDENCE"},
+    {"capability_id": "fin.cap.log_complaint_reference", "archetype": "LOG_REFERENCE"}
+  ],
   "evidence_sources": [
     {
       "source_id": "fin.src.core_ledger",
@@ -2381,6 +2387,7 @@
     {
       "capability_id": "fin.cap.create_escalation_case",
       "outcome_id": "fin.outcome.exception.case_opened",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "intent_id": "INTENT_ID"
@@ -2408,6 +2415,7 @@
     {
       "capability_id": "fin.cap.log_complaint_reference",
       "outcome_id": "fin.outcome.exception.complaint_logged",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "logical_resolution_epoch": "EPOCH"
@@ -2441,6 +2449,9 @@
       "DO_NOT_RESEND"
     ]
   },
+  "units": [
+    {"code": "NGN", "minor_exponent": 2, "display_patterns": ["{major}.{minor} NGN"]}
+  ],
   "candidate_features": [
     {
       "key": "amount_minor",

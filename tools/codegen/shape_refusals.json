@@ -447,6 +447,8 @@
  "pack.v2/locale_format_without_number.json": "required",
  "pack.v2/units_unknown_member.json": "additionalProperties",
  "pack.v2/units_without_exponent.json": "required",
+ "pack.v3/archetype_binding_without_capability.json": "required",
+ "pack.v3/archetype_unknown.json": "enum",
  "pack.v3/feature_kind_unknown.json": "enum",
  "pack.v3/feature_unknown_member.json": "additionalProperties",
  "pack.v3/feature_weight_a_number.json": "type",

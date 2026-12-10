@@ -17,14 +17,15 @@ type PackV3ExactNumber string
 
 // PackV3OutcomeBinding is generated from pack.v3.json#$defs/OutcomeBinding.
 type PackV3OutcomeBinding struct {
-	CapabilityId CommonV1PackId                                  `json:"capability_id"`
-	OutcomeId    CommonV1PackId                                  `json:"outcome_id"`
-	Variables    map[string]string                               `json:"variables"`
-	Disclosure   *map[string]PackV3OutcomeBindingDisclosureValue `json:"disclosure,omitempty"`
-	RetrySafety  EnumsV1RetrySafety                              `json:"retry_safety"`
+	CapabilityId    CommonV1PackId                                  `json:"capability_id"`
+	OutcomeId       CommonV1PackId                                  `json:"outcome_id"`
+	Variables       map[string]string                               `json:"variables"`
+	Disclosure      *map[string]PackV3OutcomeBindingDisclosureValue `json:"disclosure,omitempty"`
+	RetrySafety     EnumsV1RetrySafety                              `json:"retry_safety"`
+	SubjectVariable *string                                         `json:"subject_variable,omitempty"`
 }
 
-var PackV3OutcomeBindingShape = objectShape{name: "PackV3OutcomeBinding", props: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true}, required: []string{"capability_id", "outcome_id", "variables", "retry_safety"}, nonNull: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true}, closed: true}
+var PackV3OutcomeBindingShape = objectShape{name: "PackV3OutcomeBinding", props: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true, "subject_variable": true}, required: []string{"capability_id", "outcome_id", "variables", "retry_safety"}, nonNull: map[string]bool{"capability_id": true, "outcome_id": true, "variables": true, "disclosure": true, "retry_safety": true, "subject_variable": true}, closed: true}
 
 func (t *PackV3OutcomeBinding) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3OutcomeBindingShape.check(b)
@@ -298,6 +299,52 @@ func (t *PackV3UnderstandingStateFlags) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// PackV3ArchetypeBindingsItem is generated from pack.v3.json#/properties/archetype_bindings/items.
+type PackV3ArchetypeBindingsItem struct {
+	CapabilityId CommonV1PackId                       `json:"capability_id"`
+	Archetype    PackV3ArchetypeBindingsItemArchetype `json:"archetype"`
+}
+
+var PackV3ArchetypeBindingsItemShape = objectShape{name: "PackV3ArchetypeBindingsItem", props: map[string]bool{"capability_id": true, "archetype": true}, required: []string{"capability_id", "archetype"}, nonNull: map[string]bool{"capability_id": true, "archetype": true}, closed: true}
+
+func (t *PackV3ArchetypeBindingsItem) UnmarshalJSON(b []byte) error {
+	raw, err := PackV3ArchetypeBindingsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias PackV3ArchetypeBindingsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: PackV3ArchetypeBindingsItem: %w", err)
+	}
+	_ = raw
+	*t = PackV3ArchetypeBindingsItem(a)
+	return nil
+}
+
+// PackV3ArchetypeBindingsItemArchetype is generated from pack.v3.json#/properties/archetype_bindings/items/properties/archetype.
+type PackV3ArchetypeBindingsItemArchetype string
+
+const (
+	PackV3ArchetypeBindingsItemArchetypeCREATEWORKITEM PackV3ArchetypeBindingsItemArchetype = "CREATE_WORK_ITEM"
+	PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM  PackV3ArchetypeBindingsItemArchetype = "ROUTE_WORK_ITEM"
+	PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE PackV3ArchetypeBindingsItemArchetype = "APPEND_EVIDENCE"
+	PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE   PackV3ArchetypeBindingsItemArchetype = "LOG_REFERENCE"
+)
+
+func (e *PackV3ArchetypeBindingsItemArchetype) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV3ArchetypeBindingsItemArchetype: %w", err)
+	}
+	switch v := PackV3ArchetypeBindingsItemArchetype(s); v {
+	case PackV3ArchetypeBindingsItemArchetypeCREATEWORKITEM, PackV3ArchetypeBindingsItemArchetypeROUTEWORKITEM, PackV3ArchetypeBindingsItemArchetypeAPPENDEVIDENCE, PackV3ArchetypeBindingsItemArchetypeLOGREFERENCE:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV3ArchetypeBindingsItemArchetype: %q is not one of its values", s)
+}
+
 // PackV3CandidateFeaturesItem is generated from pack.v3.json#/properties/candidate_features/items.
 type PackV3CandidateFeaturesItem struct {
 	Key       string                               `json:"key"`
@@ -518,6 +565,7 @@ type PackV3 struct {
 	TrustProfiles       []TrustProfileV1                          `json:"trust_profiles"`
 	OutcomeDefinitions  []OutcomeDefinitionV1                     `json:"outcome_definitions"`
 	Capabilities        []CapabilityDescriptorV3                  `json:"capabilities"`
+	ArchetypeBindings   *[]PackV3ArchetypeBindingsItem            `json:"archetype_bindings,omitempty"`
 	EvidenceSources     []EvidenceSourceV1                        `json:"evidence_sources"`
 	Policy              PackV3Policy                              `json:"policy"`
 	Clocks              []ClockV1                                 `json:"clocks"`
@@ -536,7 +584,7 @@ type PackV3 struct {
 	LocaleFormats       *[]PackV3LocaleFormatsItem                `json:"locale_formats,omitempty"`
 }
 
-var PackV3Shape = objectShape{name: "PackV3", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, closed: true}
+var PackV3Shape = objectShape{name: "PackV3", props: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, required: []string{"schema_version", "pack_id", "pack_version", "name", "intent_nodes", "trust_profiles", "outcome_definitions", "capabilities", "evidence_sources", "policy", "clocks", "reason_catalogue"}, nonNull: map[string]bool{"schema_version": true, "pack_id": true, "pack_version": true, "name": true, "tenant_zone": true, "intent_nodes": true, "trust_profiles": true, "outcome_definitions": true, "capabilities": true, "archetype_bindings": true, "evidence_sources": true, "policy": true, "clocks": true, "reason_catalogue": true, "case_reasons": true, "action_graph_files": true, "routing_allowlist": true, "handoff_routes": true, "evidence_descriptors": true, "predicate_variables": true, "understanding": true, "outcome_bindings": true, "explanation_advice": true, "units": true, "candidate_features": true, "locale_formats": true}, closed: true}
 
 func (t *PackV3) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3Shape.check(b)

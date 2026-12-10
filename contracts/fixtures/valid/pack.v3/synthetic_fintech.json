@@ -506,5 +506,22 @@
         "assertion_threshold_bp": 9000
       }
     ]
-  }
+  },
+  "archetype_bindings": [
+    {
+      "capability_id": "fin.cap.create_escalation_case",
+      "archetype": "CREATE_WORK_ITEM"
+    }
+  ],
+  "outcome_bindings": [
+    {
+      "capability_id": "fin.cap.create_escalation_case",
+      "outcome_id": "fin.outcome.exception.case_opened",
+      "variables": {
+        "subject_resource": "SUBJECT"
+      },
+      "subject_variable": "subject_resource",
+      "retry_safety": "QUERYABLE_BY_KEY"
+    }
+  ]
 }

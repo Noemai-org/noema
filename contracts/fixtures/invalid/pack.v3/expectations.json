@@ -15,5 +15,9 @@
   "alias_with_ratio.json": "not",
   "exact_with_unit_field.json": "not",
   "categorical_with_seconds.json": "not",
-  "node_with_the_v1_matcher_ref.json": "additionalProperties"
+  "node_with_the_v1_matcher_ref.json": "additionalProperties",
+  "archetype_unknown.json": "enum",
+  "archetype_bindings_empty.json": "minItems",
+  "archetype_binding_without_capability.json": "required",
+  "subject_variable_not_a_name.json": "pattern"
 }

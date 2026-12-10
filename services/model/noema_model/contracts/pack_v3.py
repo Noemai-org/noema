@@ -78,6 +78,15 @@ class PackV3UnderstandingStateFlags(ContractModel):
     too_many_candidates_: Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]*\\Z')] = Field(alias='TOO_MANY_CANDIDATES')
 
 
+class PackV3ArchetypeBindingsItemArchetype(StrEnum):
+    """PackV3ArchetypeBindingsItemArchetype Source: pack.v3.json#/properties/archetype_bindings/items/properties/archetype"""
+
+    CREATE_WORK_ITEM = 'CREATE_WORK_ITEM'
+    ROUTE_WORK_ITEM = 'ROUTE_WORK_ITEM'
+    APPEND_EVIDENCE = 'APPEND_EVIDENCE'
+    LOG_REFERENCE = 'LOG_REFERENCE'
+
+
 class PackV3CandidateFeaturesItemFilter(StrEnum):
     """PackV3CandidateFeaturesItemFilter Source: pack.v3.json#/properties/candidate_features/items/properties/filter"""
 
@@ -151,7 +160,8 @@ class PackV3OutcomeBinding(ContractModel):
     variables: dict[str, Annotated[str, StringConstraints(pattern='\\A(INTENT_ID|SUBJECT|EPOCH|PLAN_PARAM:[a-z][a-z0-9_]*)\\Z')]]
     disclosure: dict[str, PackV3OutcomeBindingDisclosureValue] | None = Field(default=None)
     retry_safety: EnumsV1RetrySafety
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['disclosure'])
+    subject_variable: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['disclosure', 'subject_variable'])
 
 
 class PackV3UnderstandingRankingFeaturesItem(ContractModel):
@@ -166,6 +176,14 @@ class PackV3UnderstandingRankingFeaturesItem(ContractModel):
     tolerance_seconds: Annotated[int, Field(ge=0)] | None = Field(default=None)
     unit_field: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['tolerance_ratio', 'tolerance_seconds', 'unit_field'])
+
+
+class PackV3ArchetypeBindingsItem(ContractModel):
+    """PackV3ArchetypeBindingsItem Source: pack.v3.json#/properties/archetype_bindings/items"""
+
+    model_config = ConfigDict(extra="forbid")
+    capability_id: CommonV1PackId
+    archetype: PackV3ArchetypeBindingsItemArchetype
 
 
 class PackV3CandidateFeaturesItem(ContractModel):
@@ -216,6 +234,7 @@ class PackV3(ContractModel):
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
     capabilities: list[CapabilityDescriptorV3]
+    archetype_bindings: Annotated[list[PackV3ArchetypeBindingsItem], Field(min_length=1, max_length=4)] | None = Field(default=None)
     evidence_sources: list[EvidenceSourceV1]
     policy: PackV3Policy
     clocks: list[ClockV1]
@@ -232,7 +251,7 @@ class PackV3(ContractModel):
     units: Annotated[list[PackV3UnitsItem], Field(min_length=1)] | None = Field(default=None)
     candidate_features: Annotated[list[PackV3CandidateFeaturesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
     locale_formats: list[PackV3LocaleFormatsItem] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
 PackV3OutcomeBinding.model_rebuild()
@@ -243,6 +262,7 @@ PackV3UnderstandingRanking.model_rebuild()
 PackV3UnderstandingRankingFeaturesItem.model_rebuild()
 PackV3UnderstandingSlotGatesItem.model_rebuild()
 PackV3UnderstandingStateFlags.model_rebuild()
+PackV3ArchetypeBindingsItem.model_rebuild()
 PackV3CandidateFeaturesItem.model_rebuild()
 PackV3CaseReasonsItem.model_rebuild()
 PackV3HandoffRoutesItem.model_rebuild()

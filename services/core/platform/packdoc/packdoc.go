@@ -71,8 +71,14 @@ func decodeV3(raw []byte) (contracts.PackV1, error) {
 	if err := strict(raw, &top); err != nil {
 		return contracts.PackV1{}, err
 	}
-	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats"} {
+	// `archetype_bindings` and an outcome binding's `subject_variable` (A1087) are read from the pack's own bytes by whoever uses them; the view has neither.
+	for _, name := range []string{"understanding", "candidate_features", "units", "locale_formats", "archetype_bindings"} {
 		delete(top, name)
+	}
+	if _, ok := top["outcome_bindings"]; ok {
+		if err := each(top, "outcome_bindings", viewOutcomeBinding); err != nil {
+			return contracts.PackV1{}, err
+		}
 	}
 	top["schema_version"] = json.RawMessage(`"1.0"`)
 	if err := each(top, "capabilities", viewCapability); err != nil {
@@ -108,6 +114,11 @@ func each(top object, name string, rewrite func(object) error) error {
 		return refusal{err.Error()}
 	}
 	top[name] = out
+	return nil
+}
+
+func viewOutcomeBinding(b object) error {
+	delete(b, "subject_variable")
 	return nil
 }
 
