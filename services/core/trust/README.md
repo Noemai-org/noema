@@ -59,6 +59,7 @@ Trust is the part of the core that decides whether one specific action on one sp
 | clocks | clock status evaluation and routing | [services/core/trust/clocks/README.md](clocks/README.md) |
 | confirm | confirmation binding and resolution | [services/core/trust/confirm/README.md](confirm/README.md) |
 | decide | the decision type, gate order and basis | [services/core/trust/decide/README.md](decide/README.md) |
+| exposure | writes EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED as core-trust; reads Outcome's watch close from the Record (TRU-17, A1113) | [services/core/trust/exposure/README.md](exposure/README.md) |
 | grants | builds and signs Decision Grants | [services/core/trust/grants/README.md](grants/README.md) |
 | grants/keyfiles | loads the grant HMAC key ring from files | [services/core/trust/grants/keyfiles/README.md](grants/keyfiles/README.md) |
 | intake | the T1 to T15 evaluation service | [services/core/trust/intake/README.md](intake/README.md) |
