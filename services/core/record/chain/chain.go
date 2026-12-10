@@ -44,7 +44,9 @@ type Event struct {
 	Kind          string // SECURITY_EVENT only
 	Reason        string // GRANT_VOIDED and PROVIDER_FAILOVER only
 	ObjectRef     string // names an object, never a free-text claim
-	SchemaVersion string // (stub: the red run)
+	// SchemaVersion is the record-event contract version the event is written with: empty for "3.0" (a type of record-event.v3) or "4.0" (a type only v4 has), or a
+	// record-event.v4 minor such as "4.2" (REC-16, A1090). It is signed into the body, so it cannot be changed afterwards (A1089).
+	SchemaVersion string
 	// Payload is the object the event refers to or details it; its canonical hash goes into payload_hash and the
 	// object itself is stored beside the event, outside the hash, so the verifier can check one against the other.
 	Payload any
@@ -102,6 +104,9 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	if err := validate(ev); err != nil {
 		return Stored{}, err
 	}
+	if err := checkVersion(ev); err != nil {
+		return Stored{}, err
+	}
 	payloadHash, payloadJSON, err := payloadOf(ev.Payload)
 	if err != nil {
 		return Stored{}, err
@@ -142,7 +147,7 @@ func (a *Appender) Append(ctx context.Context, tx pgx.Tx, ev Event) (Stored, err
 	}
 	if _, err := tx.Exec(ctx, `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)`,
 		id, seq+1, prev, hash, ev.WrittenBy, ev.EventType, ev.ObjectRef, payloadHash, ev.CorrelationID, at,
-		SchemaVersion, ev.Actor, string(bodyJSON), payloadJSON, keyID, sig, signed); err != nil {
+		versionOf(ev), ev.Actor, string(bodyJSON), payloadJSON, keyID, sig, signed); err != nil {
 		return Stored{}, fmt.Errorf("%sinsert: %w", errPrefix, err)
 	}
 	return Stored{EventID: id, Seq: seq + 1, PrevHash: prev, Hash: hash}, nil
@@ -164,10 +169,10 @@ func Hash(prevHash string, body map[string]any) (string, error) {
 	return hashPrefix + hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// Body is the event as it is hashed and stored: every field of record-event.v3.json except `hash`.
+// Body is the event as it is hashed and stored: every field of record-event.v3.json or v4 (the version the event carries) except `hash`.
 func Body(ev Event, id string, seq int64, prev, payloadHash string, at time.Time) map[string]any {
 	body := map[string]any{
-		"schema_version": SchemaVersion,
+		"schema_version": versionOf(ev),
 		"tenant_id":      ev.TenantID,
 		"correlation_id": ev.CorrelationID,
 		"event_id":       id,
@@ -224,7 +229,7 @@ func validate(ev Event) error {
 		return errors.New(errPrefix + "actor is required")
 	case !validActor(ev.Actor, ev.WrittenBy):
 		return fmt.Errorf("%sactor %q is neither <kind>:<id> with a principal kind nor the emitter's own identity %q (PERD v1.17 section 32.1)", errPrefix, ev.Actor, ev.WrittenBy)
-	case !eventTypes[ev.EventType]:
+	case !eventTypesV4[ev.EventType]:
 		return fmt.Errorf("%sevent_type %q is not a Record event type (PERD 32.2)", errPrefix, ev.EventType)
 	case ev.Kind != "" && !securityKinds[ev.Kind]:
 		return fmt.Errorf("%skind %q is not a security kind", errPrefix, ev.Kind)

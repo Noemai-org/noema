@@ -1,6 +1,6 @@
 package chain_test
 
-// REC-17 (A1089; REQ-AUD-006; INV-10, INV-11). The database's own check (migration 0019, unchanged: one signing tag, no new migration) refuses an event whose
+// REC-16 (A1089; REQ-AUD-006; INV-10, INV-11). The database's own check (migration 0019, unchanged: one signing tag, no new migration) refuses an event whose
 // signature was made over another schema_version than the one the body, the signed bytes and the column carry. SYNTHETIC keys and data (AGENT-25).
 
 import (

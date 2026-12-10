@@ -1,6 +1,6 @@
 package bundle_test
 
-// REC-17 (A1089, A1090; REQ-AUD-007, REQ-AUD-006; INV-10, INV-11). The offline verifier accepts record-event.v3 and v4, every minor, and takes the rules of an
+// REC-16 (A1089, A1090; REQ-AUD-007, REQ-AUD-006; INV-10, INV-11). The offline verifier accepts record-event.v3 and v4, every minor, and takes the rules of an
 // event from the schema_version inside the signed bytes. An event signed as v3 cannot verify as v4 or v5, and the reverse: the signature covers the version.
 // Synthetic keys and events only (AGENT-25).
 

@@ -67,6 +67,11 @@ var (
 	)
 	securityKinds = setOf("INJECTION_DETECTED", "PRINCIPAL_OVERRIDE_ATTEMPT", "SIGNATURE_INVALID", "CROSS_SCOPE_ATTEMPT", "REQUEST_ID_REUSED", "IDEMPOTENCY_COLLISION", "CHAIN_BREAK", "CONFIRMATION_REFUSED",
 		"KILL_SWITCH_CLEARED", "KILL_SWITCH_CLEAR_REFUSED", "FIELD_TRUNCATED")
+	// eventTypesV4 are the Record event types of contracts/schemas/record-event.v4.json: the v3 set and the sixteen types of governed writes (CON-10, A870, A879).
+	// A test (schema_versions_test.go) requires this set to equal the schema's enum. A type that is in both sets is written as "3.0" unless the caller names a v4 minor.
+	eventTypesV4 = setOf(append(sorted(eventTypes), "EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED",
+		"APPROVAL_PACKET_ISSUED", "APPROVAL_GRANTED", "APPROVAL_EXPIRED", "EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "POST_REMEDY_WATCH_OPENED", "POST_REMEDY_WATCH_CLOSED",
+		"INCIDENT_OPENED", "CONNECTOR_QUALIFIED", "EXPOSURE_RECORDED", "WORK_ORDER_ISSUED")...)
 	// grantVoidReasons are the nine reasons PERD 27.1 and REQ-EXE-003 name for a void grant, kept distinct.
 	grantVoidReasons = setOf("INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED",
 		"REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION")
@@ -169,5 +174,5 @@ func SecurityKinds() []string { return sorted(securityKinds) }
 // EventTypes lists the accepted Record event types, sorted.
 func EventTypes() []string { return sorted(eventTypes) }
 
-// EventTypesV4 lists the Record event types of record-event.v4, sorted (stub: the red run).
-func EventTypesV4() []string { return nil }
+// EventTypesV4 lists the Record event types of record-event.v4, sorted.
+func EventTypesV4() []string { return sorted(eventTypesV4) }

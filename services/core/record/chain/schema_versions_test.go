@@ -1,6 +1,6 @@
 package chain_test
 
-// REC-17 (A1090, A1089; REQ-AUD-001, REQ-AUD-006; INV-10, INV-11). The chain writer and the chain verifier accept record-event.v4, every minor, beside v3, and
+// REC-16 (A1090, A1089; REQ-AUD-001, REQ-AUD-006; INV-10, INV-11). The chain writer and the chain verifier accept record-event.v4, every minor, beside v3, and
 // choose the rules of an event from the schema_version inside the signed bytes, never from the column alone. v3 history is unchanged: an event of a v3 type is
 // still written as "3.0". All keys and data are SYNTHETIC (AGENT-25).
 
@@ -139,23 +139,30 @@ func TestTheWriterAcceptsV4AndKeepsV3(t *testing.T) {
 	w.append(t, base("VERIFICATION_READ", "4.2", 3))
 	w.append(t, base("WORK_ORDER_ISSUED", "4.3", 4))
 	w.append(t, base("GRANT_SPENT", "3.0", 5))
-	rows, err := chain.ReadChain(ctx(t), w.pool(tenant))
+	rs, err := w.admin.Query(ctx(t), `SELECT seq, schema_version, body::text FROM record_event WHERE tenant_id = $1 ORDER BY seq`, tenant)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer rs.Close()
 	var got []string
-	for _, r := range rows {
-		got = append(got, r.SchemaVersion)
-		var body map[string]any
-		if err := json.Unmarshal([]byte(r.Body), &body); err != nil || body["schema_version"] != r.SchemaVersion {
-			t.Fatalf("seq %d: the body says %v, the column %s (%v)", r.Seq, body["schema_version"], r.SchemaVersion, err)
+	for rs.Next() {
+		var seq int64
+		var column, raw string
+		if err := rs.Scan(&seq, &column, &raw); err != nil {
+			t.Fatal(err)
 		}
+		var body map[string]any
+		if err := json.Unmarshal([]byte(raw), &body); err != nil || body["schema_version"] != column {
+			t.Fatalf("seq %d: the body says %v, the column %s (%v)", seq, body["schema_version"], column, err)
+		}
+		got = append(got, column)
 	}
+	rs.Close()
 	if want := []string{"3.0", "4.0", "4.2", "4.3", "3.0"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("stored versions %v, want %v", got, want)
 	}
-	if n, err := chain.VerifyRows(tenant, rows); err != nil || n != 5 {
-		t.Fatalf("VerifyRows = %d, %v; want 5, nil", n, err)
+	if n, err := chain.Verify(ctx(t), w.admin, tenant); err != nil || n != 5 {
+		t.Fatalf("Verify = %d, %v; want 5, nil", n, err)
 	}
 
 	refused := []struct{ name, typ, version string }{
