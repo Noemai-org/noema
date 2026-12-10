@@ -168,6 +168,17 @@ func TestOpenWatchReplayWritesNothingTwice(t *testing.T) {
 	if _, err := w.writerA().OpenWatch(ctx(t), moved); !errors.Is(err, postremedy.ErrConflict) {
 		t.Errorf("a watch of the same decision that opens at another instant: %v, want ErrConflict", err)
 	}
+	for name, mutate := range map[string]func(*postremedy.OpenRequest){
+		"another grant":    func(q *postremedy.OpenRequest) { q.GrantID = "grt_other1" },
+		"another slot key": func(q *postremedy.OpenRequest) { q.SlotKey = "ex.record|rec_other" },
+		"another epoch":    func(q *postremedy.OpenRequest) { q.SlotEpoch = 3 },
+	} {
+		q := r.openRequest(base)
+		mutate(&q)
+		if res, err := w.writerA().OpenWatch(ctx(t), q); !errors.Is(err, postremedy.ErrConflict) || res != (postremedy.OpenResult{}) {
+			t.Errorf("a watch of the same decision with %s: %+v %v, want ErrConflict", name, res, err)
+		}
+	}
 	w.held(t, 1, 1, 0)
 	w.verifies(t, tenantA)
 }

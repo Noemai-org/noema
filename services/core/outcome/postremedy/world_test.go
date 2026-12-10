@@ -241,17 +241,15 @@ func (w *world) reserveExposure(t *testing.T, r remedy, u string, magnitude int6
 	return st.EventID
 }
 
-// findingOf plants a find_effect finding as Outcome's writer of findings leaves it: a VERIFICATION_READ (4.2) of core-outcome on the Record with the answer, and the slot finding naming that event. It is
-// planted through the admin login for the slot finding: the database's own writer refuses a finding for a released epoch (migration 0059), which is where a late success of the original lands, so no
-// function can write it yet (status/OUT-06.md, slice 3). It returns the event's id.
-func (w *world) findingOf(t *testing.T, pool *pgxpool.Pool, tenant, findingID, slot string, epoch int, state string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
+// appendFinding appends a VERIFICATION_READ (4.2) as the emitter on the pool's login, with the finding's id as its object_ref, and returns the event's id. The slot finding is not written here.
+func (w *world) appendFinding(t *testing.T, pool *pgxpool.Pool, tenant, emitter, findingID string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
 	t.Helper()
 	tx, err := pool.BeginTx(ctx(t), pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx(t)) }()
-	st, err := w.seed.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-outcome", Actor: "core-outcome", EventType: "VERIFICATION_READ", ObjectRef: findingID, SchemaVersion: "4.2",
+	st, err := w.seed.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: "VERIFICATION_READ", ObjectRef: findingID, SchemaVersion: "4.2",
 		Payload: contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: "ex.cap.write_record", TargetRef: "ex.record:rec_synth1", AsOf: contracts.CommonV1Timestamp(w.clk.Now().Format("2006-01-02T15:04:05.000Z")), InFlightHorizonSeconds: 60}})
 	if err != nil {
 		t.Fatalf("VERIFICATION_READ: %v", err)
@@ -259,9 +257,23 @@ func (w *world) findingOf(t *testing.T, pool *pgxpool.Pool, tenant, findingID, s
 	if err := tx.Commit(ctx(t)); err != nil {
 		t.Fatal(err)
 	}
-	w.exec(t, w.admin, `INSERT INTO effect_slot_finding (tenant_id, finding_id, slot_key, slot_epoch, as_of, read_ref, effect_state) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		tenant, findingID, slot, epoch, w.clk.Now(), st.EventID, state)
 	return st.EventID
+}
+
+// findingOf plants a find_effect finding as Outcome's writer of findings leaves it: a VERIFICATION_READ (4.2) of core-outcome on the Record with the answer, and the slot finding naming that event. The
+// slot finding is planted through the admin login: the database's own writer refuses a finding for a released epoch (migration 0059), which is where a late success of the original lands, so no
+// function can write it yet (status/OUT-06.md, slice 3). It returns the event's id.
+func (w *world) findingOf(t *testing.T, pool *pgxpool.Pool, tenant, findingID, slot string, epoch int, state string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
+	t.Helper()
+	ev := w.appendFinding(t, pool, tenant, "core-outcome", findingID, answer)
+	w.plantRow(t, tenant, findingID, slot, epoch, ev, state)
+	return ev
+}
+
+func (w *world) plantRow(t *testing.T, tenant, findingID, slot string, epoch int, event, state string) {
+	t.Helper()
+	w.exec(t, w.admin, `INSERT INTO effect_slot_finding (tenant_id, finding_id, slot_key, slot_epoch, as_of, read_ref, effect_state) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		tenant, findingID, slot, epoch, w.clk.Now(), event, state)
 }
 
 // late is the finding that says the original of remedy r exists: found at epoch 1, the original's, after the remedy was dispatched.

@@ -72,3 +72,29 @@ Smaller decisions, taken on the safer reading and open for review: (a) the write
 - Files to read first: `outcome/effectfinding/README.md`, `outcome/effectfinding/writer.go`, `outcome/store/finding.go`, `execution/recovery/findings.go`.
 - Do not touch: `execution/recovery`, the migrations 0049 to 0063, `record-event.v4.json`.
 
+
+
+# Session 2026-12-10 · OUT-06 · slice 3 (A1113 Outcome row)
+
+## Session summary
+- What changed (PR links): branch `feat/OUT-06-watch-incident-emitters` (the integration branch `integ/rec18-writer-out06` merged with `feat/OUT-07-watch-incident-tables`, migration 0064). The PR is C2's to open; its base is the integration branch. New package `outcome/postremedy`: `Writer.OpenWatch` appends `POST_REMEDY_WATCH_OPENED` and calls `post_remedy_watch_open` in one transaction; `Writer.CloseWatch` closes with `NO_LATE_SUCCESS` (only at or after `closes_at`, and with no slot finding that says the original exists) or `LATE_SUCCESS` (appends `INCIDENT_OPENED`, calls `incident_open`, appends `POST_REMEDY_WATCH_CLOSED` naming the incident, calls `post_remedy_watch_close`, all in one transaction). All events are written as `core-outcome`, record-event.v4 minor 4.4. The verdict compose-and-store part of the A1113 row already exists (`outcome/store.RecordVerdict`) and is not rebuilt.
+- Why: A1113 (Outcome row), A1115, A893; REQ-VER-007, REQ-AUD-001, REQ-SEC-004; INV-37, INV-11, INV-12, INV-38; AGENT-08, AGENT-16; EC-E16, PERD 32.4.
+- Risks, and how they are contained: a P0 path (Outcome, Record). The window has no default (a nil or zero window is `ErrNoWindow`). Time is read once from the injected clock per call and pinned into every event and check. A failed append or table call leaves nothing (real-chain tests, a forced append failure at each step). A replay writes nothing twice (an open of the same decision, a close of a closed watch); two simultaneous closers write one close. A late success is proven from the database and the verified Record, never from the caller's word. The package imports no Trust, Execution, adapter, provider, workflow or orchestrator package and writes no table directly (a boundary test). It does not import `trust/exposure` and calls no exposure function.
+- Tests added (REQ-VER-007, REQ-AUD-001, INV-37, INV-11, INV-12, INV-38, EC-E16): `outcome/postremedy/open_test.go`, `close_test.go`, `boundary_test.go`, `magnitude_test.go`, on a real migrated database over a real signed chain. 32 hand mutants of the package were run; all were killed.
+- Regression cases added: none for a defect. Debt entries: none. Conflicts raised: six (below).
+
+## What is not done, and the conflicts that stop it
+1. **What opens a watch is not decided, and nothing is composed.** `OpenWatch` takes the decision, slot key, epoch, grant, `opens_at` and the window from its caller. The likely trigger is a remedy grant dispatched while the original's slot is UNKNOWN. `cmd/core` is not touched. Decision needed (Architect): the trigger, the owner of the window (the pack), and the composition.
+2. **What closes an incident has no event** (`status/OUT-07.md`). An incident stays OPEN and its room stays taken. This writer does not close incidents.
+3. **No function can write the finding that proves a late success.** With 0049, 0059 and 0062, `effect_slot_record_effect_finding` refuses a finding for a RELEASED epoch, and A1026 refuses a release after any confirmation, so the finding "the original exists" at an epoch below the remedy's cannot be written. Safer reading in `CloseWatch`: it requires a slot finding row (same slot key, epoch below the remedy's, `EFFECT_CONFIRMED`, `read_ref` equal to the event named) and the verified Record's `VERIFICATION_READ` of `core-outcome` with the finding id as `object_ref` and the answer `FOUND`. The tests plant the row as the database owner. Decision needed (Architect): where a late finding is recorded.
+4. **Realised exposure above the reserved magnitude.** The incident's unit and magnitude must equal Trust's `EXPOSURE_RESERVED` of the remedy's decision on the verified Record; any other is `ErrNotReserved`. Trust's `exposure_record_late` keeps the reserved magnitude. Decision needed (Architect): what a realised magnitude above the reservation does.
+5. **schema_version 4.4 against 4.0.** The events are written as "4.4", the minor that defines their payloads; the chain writer accepts any 4.x. The 4.4 minor is [REC] (OD-P-184).
+6. **Binding of the watch id in the event.** `object_ref` is the watch id (`prw_`) or the incident id (`inc_`); Trust reads the payload, not `object_ref`. A replay of `OpenWatch` is found through the verified Record (a full chain read, as `FindingStore.Find` does) because migration 0064 has no by-decision reader. Migration number 0064 is a claim (A34) and may be renumbered by the later PR.
+
+Not built: the sweeper that finds due watches, durable watches (OUT-03), and any Trust hand-off beyond the Record. Not verified: an end-to-end read by Trust's real driver (not imported); only the payload shapes were matched through the generated strict types.
+
+## Pre-work for the next agent
+- Exact next step: decide items 1 to 4 (Architect). Then compose the writer (the trigger, the window from the pack, the sweeper for due watches), and read the three events with Trust's `exposure` driver in one end-to-end test.
+- Open questions (owner): items 1 to 6 above (Architect).
+- Files to read first: `outcome/postremedy/README.md`, `outcome/postremedy/close.go`, `outcome/postremedy/record.go`, `migrations/0064_post_remedy_watch_and_incident.sql`, `status/OUT-07.md`.
+- Do not touch: the migrations 0049 to 0064, `record-event.v4.json`, `trust/exposure`.

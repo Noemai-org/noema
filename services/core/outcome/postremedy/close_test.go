@@ -184,6 +184,10 @@ func TestCloseWithALateSuccessNeedsTheFindingOfThisSlotsOriginal(t *testing.T) {
 	otherSlotEv := w.findingOf(t, w.outA, tenantA, "evr_forge05", "ex.record|rec_other", 1, "EFFECT_CONFIRMED", found)
 	ownEpochEv := w.findingOf(t, w.outA, tenantA, "evr_forge06", r.slot, 2, "EFFECT_CONFIRMED", found)
 	bEv := w.findingOf(t, w.outB, tenantB, "evr_forge07", r.slot, 1, "EFFECT_CONFIRMED", found)
+	// a second event of the same read that the slot finding does not name, and a FOUND event that another power wrote under the finding's id
+	twin := w.appendFinding(t, w.outA, tenantA, "core-outcome", late.FindingID, found)
+	foreign := w.appendFinding(t, w.trustA, tenantA, "core-trust", "evr_forge08", found)
+	w.plantRow(t, tenantA, "evr_forge08", r.slot, 1, foreign, "EFFECT_CONFIRMED")
 	for name, l := range map[string]postremedy.LateSuccess{
 		"a finding that does not exist":                             {FindingID: "evr_nothere1", FindingEventID: late.FindingEventID, Unit: unit, Magnitude: 5},
 		"an event that does not exist":                              {FindingID: late.FindingID, FindingEventID: "recev_nothere1", Unit: unit, Magnitude: 5},
@@ -195,6 +199,8 @@ func TestCloseWithALateSuccessNeedsTheFindingOfThisSlotsOriginal(t *testing.T) {
 		"a finding of another slot":                                 {FindingID: "evr_forge05", FindingEventID: otherSlotEv, Unit: unit, Magnitude: 5},
 		"a finding at the remedy's own epoch":                       {FindingID: "evr_forge06", FindingEventID: ownEpochEv, Unit: unit, Magnitude: 5},
 		"another tenant's finding":                                  {FindingID: "evr_forge07", FindingEventID: bEv, Unit: unit, Magnitude: 5},
+		"another event of the same read":                            {FindingID: late.FindingID, FindingEventID: twin, Unit: unit, Magnitude: 5},
+		"a finding event another power wrote":                       {FindingID: "evr_forge08", FindingEventID: foreign, Unit: unit, Magnitude: 5},
 		"no finding named":                                          {Unit: unit, Magnitude: 5},
 	} {
 		l := l
@@ -413,4 +419,47 @@ func TestCloseOnAnotherPowersLoginWritesNothing(t *testing.T) {
 	if _, err := w.writerA().CloseWatch(ctx(t), closeReq(o, nil)); err != nil {
 		t.Fatalf("control: %v", err)
 	}
+}
+
+// INV-21, INV-37: time comes from the writer's own injected clock and from nothing else. The appender's clock is not the writer's: every event carries the writer's instant, and the instant is taken
+// to the millisecond, so the close, the payload and the row agree on it.
+func TestTheEventsCarryTheWritersInstantNotTheAppenders(t *testing.T) {
+	w, _, o := watched(t)
+	w.clk.Advance(time.Hour + 400*time.Microsecond)
+	wr := w.writerA()
+	skewed := *wr.Rec
+	skewed.Clock = fixedAt(base.Add(99 * time.Hour))
+	wr.Rec = &skewed
+	res, err := wr.CloseWatch(ctx(t), closeReq(o, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := base.Add(time.Hour)
+	evs := w.events(t, tenantA, "POST_REMEDY_WATCH_CLOSED")
+	if len(evs) != 1 || !evs[0].At.Equal(want) || !res.ClosedAt.Equal(want) {
+		t.Fatalf("closing event %+v, result %v: want the writer's instant to the millisecond, %v", evs, res.ClosedAt, want)
+	}
+	if row := w.watchRow(t, o.WatchID); row.ClosedAt == nil || !row.ClosedAt.Equal(want) {
+		t.Errorf("row closed at %v, want %v", row.ClosedAt, want)
+	}
+}
+
+type fixedAt time.Time
+
+func (f fixedAt) Now() time.Time { return time.Time(f) }
+
+// INV-37, REQ-AUD-001: the Record is believed only when it verifies from genesis. A reader that serves another tenant's chain (whose first event does not follow this tenant's genesis) is refused for the
+// open and for the close, and nothing is written.
+func TestARecordThatDoesNotVerifyIsNotBelieved(t *testing.T) {
+	w, r, o, late := lateWatched(t)
+	w.findingOf(t, w.outB, tenantB, "evr_chainb", r.slot, 1, "EFFECT_CONFIRMED", contracts.RecordEventV4EffectFindingPayloadFindingAnswerFOUND) // tenant B's chain is not empty
+	wr := w.writer(w.outA, w.readB, 0)
+	if _, err := wr.CloseWatch(ctx(t), closeReq(o, &late)); !errors.Is(err, postremedy.ErrUnreadableRecord) {
+		t.Errorf("close on a chain that does not verify: %v, want ErrUnreadableRecord", err)
+	}
+	r2 := w.remedy(t, 2)
+	if _, err := wr.OpenWatch(ctx(t), r2.openRequest(base)); !errors.Is(err, postremedy.ErrUnreadableRecord) {
+		t.Errorf("open on a chain that does not verify: %v, want ErrUnreadableRecord", err)
+	}
+	w.held(t, 1, 1, 0)
 }

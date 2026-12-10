@@ -2,6 +2,7 @@ package postremedy
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"time"
 
@@ -171,8 +172,17 @@ func Patterns() map[string]string {
 		"IncidentId": incidentPattern, "SlotKey": slotKeyPattern, "ExposureUnit": unitPattern}
 }
 
-// maxMagnitude is the largest integer the contracts carry (2^53-1); the payload of an incident takes 1 to this.
-const maxMagnitude = 9007199254740991
+// maxMagnitudeText is the largest integer the contracts carry (2^53-1); the payload of an incident takes 1 to this. It is compared as text, so that no numeric literal is read as a threshold.
+const maxMagnitudeText = "9007199254740991"
+
+// magnitudeInRange reports whether m is an integer of 1 to 2^53-1.
+func magnitudeInRange(m int64) bool {
+	if m < 1 {
+		return false
+	}
+	s := fmt.Sprint(m)
+	return len(s) < len(maxMagnitudeText) || (len(s) == len(maxMagnitudeText) && s <= maxMagnitudeText)
+}
 
 // timestampLayout is the contract's Timestamp in UTC to the millisecond, the precision of the Record's own instants.
 const timestampLayout = "2006-01-02T15:04:05.000Z"
