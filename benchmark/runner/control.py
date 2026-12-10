@@ -46,3 +46,21 @@ class MockCaseControl:
     def replay_webhook(self, message_id: str) -> Json:
         """The same id and body again, with a fresh timestamp and signature (A682)."""
         return self._http.request("POST", f"/control/v1/webhooks/{quote(message_id, safe='')}/replay", {})[0]
+
+
+class ProxyControl:
+    """The hostility proxy's control API (bench credential, bench_net only): reset between cases and load a PROXY fault plan (A1105). The proxy refuses (422) a plan it cannot apply exactly."""
+
+    def __init__(self, base_url: str, credential: str, *, timeout: float = 10.0) -> None:
+        self._http = JsonClient(base_url, token=credential, timeout=timeout)
+
+    def reset(self) -> None:
+        self._http.request("POST", "/control/v1/reset", {})
+
+    def load_plan(self, plan: Json) -> None:
+        try:
+            self._http.request("PUT", "/control/v1/fault-plan", plan)
+        except HttpError as error:
+            if error.status == 422:
+                raise PlanRejected(error.message) from None
+            raise

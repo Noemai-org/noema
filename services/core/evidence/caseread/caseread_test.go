@@ -69,7 +69,7 @@ func TestAPageKeepsItsItemsItsCursorAndItsCompletenessMarker(t *testing.T) {
 		CreatedByIntent: "int_01", Epoch: 2, Reference: "ref_must_not_travel", Priority: "P1", VersionToken: "v1", ReasonCode: "R"}}}}
 	got, err := caseread.Reader{Cases: s}.FindRecords(context.Background(), verifier.TargetQuery{TenantID: "ten_aa", PrincipalID: "prn_01"})
 	want := verifier.TargetPage{Complete: false, NextCursor: "c2", Items: []verifier.TargetRecord{{ID: "case_01", TenantID: "ten_aa", PrincipalID: "prn_01", IdempotencyKey: "idem_01",
-		SubjectRef: "txn_01", Status: "OPEN", CreatedByIntent: "int_01", Epoch: 2, Attributes: map[string]string{"owner_queue": "queue_a"}}}}
+		SubjectRef: "txn_01", Status: "OPEN", Attributes: map[string]string{"owner_queue": "queue_a"}, CreatedByIntent: "int_01", Epoch: 2}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("page %+v, err %v; want %+v", got, err, want)
 	}

@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 
 const runDir = resolve(process.cwd(), process.env.NOEMA_UI_E2E_RUN_DIR ?? "../benchmark/out/run");
-const auditTokenFile = resolve(process.cwd(), process.env.NOEMA_UI_E2E_AUDIT_TOKEN_FILE ?? "../benchmark/out/idp/tokens/usr_g1_audit");
+const auditTokenFile = resolve(process.cwd(), process.env.NOEMA_UI_E2E_AUDIT_TOKEN_FILE ?? "../benchmark/out/idp/tokens/usr_g1audit");
 const cases = ["BEN-CLEAN-0001", "BEN-TMO-0001"];
 const sectionKinds = [
   "WHO", "REQUEST", "AMBIGUITY", "RESOLUTION", "OBSERVED_STATE", "POLICY",

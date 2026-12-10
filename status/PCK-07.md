@@ -57,17 +57,16 @@ State: PR open; see the session sections below (the neutrality session of 2026-1
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
 
-# Session 2026-12-10 18:05 WAT · PCK-07 (merge of main into #1464, A1122 item 3)
+# Session 2026-12-10 18:05 WAT · PCK-07 (merges into #1464, A1122 item 3)
 
 ## Session summary
-- What changed (PR links): noemai-org/noema#1464 merged `origin/main` (c119ef2c4) with a merge commit, no rebase. The 42 MB `services/core/core` binary that came in with #1466 (STM-01 `22198efd`) is removed; the PR is squash-merge only.
-- Why: main moved the verifier to `TargetReader` (OUT-07) and the explanation facts to pack-sourced units, formats and `string` locales (PCK-07 · E).
-- What the merge changed in code: `evidence/caseread` implements `verifier.TargetReader` and names its entity (`caseread.Entity`), which `cmd/core` gives the verifier as `TargetEntity` (the core names none; the verifier refuses a pack whose scope lacks it). The explainer composition takes units and the locale formats from pack.v2 (`units`, `locale_formats`); the fact kinds and the suffix word have no pack member yet, so they are a named gap (`explainer: fact kinds and suffix word`) until a `Words` seam or the pack.v3 binding gives them (AGENT-16).
-- Risks, and how they are contained: the production pack (schema 1.0) has no `units` or `locale_formats`, so the explainer is a named gap in /readyz (`explainer: pack units and locale formats`), never a default.
-- Tests added (REQ, INV, US or EC IDs): updated `TestTheExplainerIsBuiltWhenEveryInputIsGiven`, `TestEveryMissingInputIsNamedAndNothingStandsInForIt`, the caseread query/page tests (REQ-VER-001, INV-19, INV-14).
+- What changed (PR links): noema#1464 merged `origin/main` (c119ef2c4) at `d08a3d898`, then its base `feat/EVD-07-source-reader` (#1466, `3144c9f2a`), each with a merge commit and no rebase. The 42 MB `services/core/core` binary that came with #1466 (STM-01 `22198efd`) was removed in the first merge; the PR is squash-merge only.
+- Why: main moved the verifier to `TargetReader` (OUT-07) and the explanation facts to pack-sourced units, formats and `string` locales (PCK-07 · E). #1466 made the same adaptations on its side (the verifier's `targetEntity` from the pack, the explainer's `Facts` seam), so where both sides changed one file the base's version was kept; mine was dropped.
+- Risks, and how they are contained: `core-frozen-diff` is red on the A1053 scope rule (this PR adds a connector file and changes the core); the comment on the PR gives the options. `pr-base-guard` is red as expected for a stacked PR.
+- Tests added (REQ, INV, US or EC IDs): none new in the merges.
 - Debt entries: none. Conflicts raised: none.
 
 ## Pre-work for the next agent
-- Exact next step: after #1467 (pack.v3) merges, bind the fact kinds and the suffix word from the pack and drop the `Words` seam; after #1466 merges, move caseread under `adapters/<target>/` (A1085).
-- Files to read first: `cmd/core/compose_explainer.go`, `cmd/core/compose_verifier.go`, `evidence/caseread/caseread.go`.
+- Exact next step: after #1466 merges, retarget #1464 to `main`; after #1467 (pack.v3) merges, bind the archetype from the pack and drop the fixture bindings.
+- Files to read first: `cmd/core/compose_verifier.go`, `cmd/core/compose_explainer.go`.
 - Do not touch: record-event v4 (#1474).

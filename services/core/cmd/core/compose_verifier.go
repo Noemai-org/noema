@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -163,7 +164,7 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
 	for tenant, pool := range in.Parts.OutcomePools {
 		v, err := outcomeverifier.New(outcomeverifier.Config{
-			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: caseread.Entity,
+			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: outcomes.targetEntity,
 			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
 			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
 			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
@@ -248,6 +249,9 @@ type packOutcomes struct {
 	scope    ip.Scope
 	defs     map[string]predicate.Definition
 	bindings map[string]outcomeBinding
+	// targetEntity is the evidence entity the target reader serves: the one the first bound outcome's success predicate reads (`<entity> where ...`), in the pack's binding order. The verifier
+	// serves one entity (OUT-01); an outcome that reads another does not compile against its scope and is refused there. The core names none (INV-14, OUT-07).
+	targetEntity string
 }
 
 type outcomeBinding struct {
@@ -271,7 +275,11 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 		return nil, errors.New("cmd/core: the pack's outcome definitions cannot be read")
 	}
 	var doc struct {
-		Bindings []outcomeBinding `json:"outcome_bindings"`
+		Bindings    []outcomeBinding `json:"outcome_bindings"`
+		Definitions []struct {
+			OutcomeID string `json:"outcome_id"`
+			Predicate string `json:"success_predicate"`
+		} `json:"outcome_definitions"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, errors.New("cmd/core: the pack's outcome bindings cannot be read")
@@ -290,8 +298,31 @@ func newPackOutcomes(raw []byte) (*packOutcomes, error) {
 			}
 		}
 		o.bindings[b.CapabilityID] = b
+		if o.targetEntity == "" {
+			o.targetEntity = entityOf(doc.Definitions, b.OutcomeID, o.scope)
+		}
 	}
 	return o, nil
+}
+
+var whereEntity = regexp.MustCompile(`\b([a-z][a-z0-9_]*) where\b`)
+
+// entityOf is the first entity of the scope that the success predicate of the outcome reads with `<entity> where`; none when it reads no entity.
+func entityOf(defs []struct {
+	OutcomeID string `json:"outcome_id"`
+	Predicate string `json:"success_predicate"`
+}, outcomeID string, scope ip.Scope) string {
+	for _, d := range defs {
+		if d.OutcomeID != outcomeID {
+			continue
+		}
+		for _, m := range whereEntity.FindAllStringSubmatch(d.Predicate, -1) {
+			if _, ok := scope.Entities[m[1]]; ok {
+				return m[1]
+			}
+		}
+	}
+	return ""
 }
 
 func sourceOf(s string) (request.Source, error) {

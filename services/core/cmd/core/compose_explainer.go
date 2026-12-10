@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,7 +19,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
 	explrecorder "github.com/Noemai-org/noema/services/core/explanation/recorder"
-	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
@@ -48,10 +46,11 @@ type explainerSeams struct {
 	Templates func(Env) (explanation.Templates, map[string][]string, error)
 	// Candidates reads the candidate item of the resolved transaction (the payment facts' source).
 	Candidates factsource.CandidateReader
+	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
+	// nothing supplies it and the explainer is a named gap until a pack and a ruling do.
+	Facts func(pack []byte, zone *time.Location) (factsource.Config, error)
 	// Locales gives the locale of the conversation an explanation answers; no rule for it is ruled.
 	Locales rowreader.Locales
-	// Words gives the fact kinds and the suffix word. No pack.v2 member carries them (factsource/formats.go), so without this seam they are a named gap and nothing is defaulted (AGENT-16).
-	Words func(Env) (factsource.Kinds, string, error)
 }
 
 // explainerIn is what buildExplainer needs from the rest of the composition.
@@ -136,9 +135,6 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if !hasAdvice {
 		gaps = append(gaps, "explainer: pack advice")
 	}
-	if _, ok := packFormats(in.Pack); !ok && hasAdvice {
-		gaps = append(gaps, "explainer: pack units and locale formats")
-	}
 	if in.Seams.Templates == nil {
 		gaps = append(gaps, "explainer: pinned templates")
 	}
@@ -148,19 +144,19 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if in.Seams.Locales == nil {
 		gaps = append(gaps, "explainer: locale source")
 	}
-	if in.Seams.Words == nil {
-		gaps = append(gaps, "explainer: fact kinds and suffix word")
+	if in.Seams.Facts == nil {
+		gaps = append(gaps, "explainer: the pack's fact kinds, units and locale formats (EXP-07; no pack member holds the kinds yet)")
 	}
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
+	fcfg, err := in.Seams.Facts(in.Pack, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
+	if err != nil {
+		return nil, nil, nil, errors.New("cmd/core: the pack's fact kinds, units or locale formats cannot be used")
+	}
 	templates, forbidden, err := in.Seams.Templates(in.Env)
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the explanation templates cannot be loaded")
-	}
-	fcfg, err := explainerFacts(in, templates, zone)
-	if err != nil {
-		return nil, nil, nil, err
 	}
 	ring, err := signing.LoadRing(explainerIdentity, filepath.Dir(get(EnvExplainerKeyFile)), signing.Options{MaxActive: overlap})
 	if err != nil {
@@ -209,52 +205,6 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 		return nil, false
 	}
 	return doc.Advice, true
-}
-
-// packFormats reads the two pack members the facts take: the units and the locale formats. A pack with either one absent or empty gives none (a named gap, never a default).
-type packFormatMembers struct {
-	Units         []contracts.PackV2UnitsItem         `json:"units"`
-	LocaleFormats []contracts.PackV2LocaleFormatsItem `json:"locale_formats"`
-}
-
-func packFormats(pack []byte) (packFormatMembers, bool) {
-	var doc packFormatMembers
-	if json.Unmarshal(pack, &doc) != nil || len(doc.Units) == 0 || len(doc.LocaleFormats) == 0 {
-		return doc, false
-	}
-	return doc, true
-}
-
-// explainerFacts builds the facts configuration from the verified pack: the units and the formats of its default locale are the pack's (pack.v2 `units` and `locale_formats`), and the
-// kinds and the suffix word come from the Words seam. A pack or seam that gives an unusable one is an error that names no value.
-func explainerFacts(in explainerIn, templates explanation.Templates, zone *time.Location) (factsource.Config, error) {
-	bad := errors.New("cmd/core: the pack's units, formats or fact words cannot be used by the explainer")
-	p, ok := packFormats(in.Pack)
-	if !ok {
-		return factsource.Config{}, bad
-	}
-	locale, ok := firstLocaleOfPack(in.Pack)
-	if !ok || !slices.Contains(templates.Locales(), locale) {
-		return factsource.Config{}, bad
-	}
-	units, err := factsource.UnitsFromPack(p.Units)
-	if err != nil {
-		return factsource.Config{}, bad
-	}
-	formats, err := factsource.FormatsFromPack(locale, p.LocaleFormats)
-	if err != nil {
-		return factsource.Config{}, bad
-	}
-	kinds, suffix, err := in.Seams.Words(in.Env)
-	if err != nil {
-		return factsource.Config{}, bad
-	}
-	formats.Suffix = suffix
-	cfg := factsource.Config{Units: units, Formats: formats, Kinds: kinds, Zone: zone, OwnerQueues: map[string]string{}}
-	if cfg.Validate() != nil {
-		return factsource.Config{}, bad
-	}
-	return cfg, nil
 }
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.

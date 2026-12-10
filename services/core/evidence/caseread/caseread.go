@@ -19,11 +19,8 @@ const (
 	EnvRuntimeTokenFile = "NOEMA_CASE_RUNTIME_TOKEN_FILE"
 )
 
-// Entity is the evidence entity this reader serves, as a pack's evidence descriptors name it: the verifier is given it as its target entity and refuses a pack whose scope has no such entity.
-// The core names no entity; the reader of a target does (INV-14, A1085).
-const Entity = "case"
-
-// Reader implements verifier.TargetReader over the case adapter. Of the adapter it uses only the find: it holds no way to write and none to read one case.
+// Reader implements verifier.TargetReader over the case adapter. Of the adapter it uses only the find: it holds no way to write and none to read one case. It is the connector's adapter, so it is
+// where a case becomes a generic target record and the owner queue becomes an attribute (OUT-07, A7).
 type Reader struct {
 	Cases adapters.Case
 }
@@ -32,8 +29,7 @@ var _ verifier.TargetReader = Reader{}
 
 // FindRecords passes the query as asked, with no page size of its own (the adapter's default stands; AGENT-16), and returns the page with its items, its cursor and its completeness marker. A failed read is a
 // *verifier.ReadError of one of its three kinds, never an empty complete page (INV-19): an unavailable target is UNAVAILABLE, a body that cannot be read is MALFORMED, and a query or a credential the target
-// refuses is REFUSED. Anything that is not an adapter read failure (a cancelled context, a reset) is UNAVAILABLE. The case's own fields become the generic record's: the transaction reference is the subject
-// and the owner queue is an attribute named as the pack names it (OUT-07, A7).
+// refuses is REFUSED. Anything that is not an adapter read failure (a cancelled context, a reset) is UNAVAILABLE.
 func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifier.TargetPage, error) {
 	if r.Cases == nil {
 		return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadRefused}
@@ -44,8 +40,12 @@ func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 	}
 	out := verifier.TargetPage{Complete: page.Complete, NextCursor: page.NextCursor, Items: make([]verifier.TargetRecord, 0, len(page.Items))}
 	for _, c := range page.Items {
-		out.Items = append(out.Items, verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, SubjectRef: c.TransactionRef,
-			Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch, Attributes: map[string]string{"owner_queue": c.OwnerQueue}})
+		rec := verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, SubjectRef: c.TransactionRef,
+			Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch}
+		if c.OwnerQueue != "" {
+			rec.Attributes = map[string]string{"owner_queue": c.OwnerQueue}
+		}
+		out.Items = append(out.Items, rec)
 	}
 	return out, nil
 }

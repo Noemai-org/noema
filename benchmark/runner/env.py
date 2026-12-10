@@ -11,7 +11,7 @@ from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
 
 from .api import PublicApi
-from .control import MockCaseControl
+from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 
 Json = dict[str, Any]
@@ -146,6 +146,7 @@ class RunEnv:
     fixtures: FixtureLoader
     sessions: SessionProvider
     run_id: str
+    proxy: ProxyControl | None = None  # the hostility proxy's control API (A1105); none: a fault that only the proxy can apply makes the case an ERROR
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
