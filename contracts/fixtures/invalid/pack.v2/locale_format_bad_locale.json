@@ -369,7 +369,7 @@
   ],
   "locale_formats": [
     {
-      "locale": "EN",
+      "locale": "en\n",
       "date": "d",
       "time": "t",
       "number": "n"

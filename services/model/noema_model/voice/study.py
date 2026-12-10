@@ -12,12 +12,12 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from noema_model.providers.speech.base import Locale
+from noema_model.voice.study_config import STUDY
 
 SLOTS = ("amount", "counterparty", "time")
 MIN_SUBSET_SESSIONS = 50  # VOI-06: "first half (at least 50 sessions)"; plan row, not a threshold of this module
 RESOLVER_ROLE = "native_speaker_tester"
-_LOCALES = frozenset(locale.value for locale in Locale)
+_LOCALES = frozenset(STUDY.locales)
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +161,6 @@ def subset_report(sessions: Sequence[AnnotatedSession], register: Mapping[str, S
         n_unusable=sum(1 for s in sessions if isinstance(s, AnnotatedSession) and s.unusable_by_bystander is True),
         n_usable=n_usable,
         n_other_locale=sum(1 for s in sessions if not (isinstance(s, AnnotatedSession) and _locale_ok(s.locale))),
-        per_locale=tuple((locale.value, per_locale.get(locale.value, 0)) for locale in Locale),
+        per_locale=tuple((locale, per_locale.get(locale, 0)) for locale in STUDY.locales),
         problems=tuple(problems),
     )
