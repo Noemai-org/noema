@@ -29,9 +29,9 @@ func values(fs []contracts.ExplanationFactsV2FactsItem) map[string]string {
 }
 
 func TestTheKindsAndTheWordsAreTheCallersData(t *testing.T) {
-	p := payment()
+	p := movement()
 	p.Currency, p.AmountMinor = "XTS", 1234050
-	facts, unknowns := factsource.PaymentFacts(otherCfg(), p, asOf, "ledger")
+	facts, unknowns := factsource.MovementFacts(otherCfg(), p, asOf, "source system")
 	want := map[string]string{"order.total": "12.34,050 XTS", "order.holder": "xx4321", "order.placed": "Nov 12 at 10h42"}
 	got := values(facts)
 	if len(unknowns) != 0 || len(got) != len(want) {
@@ -43,11 +43,11 @@ func TestTheKindsAndTheWordsAreTheCallersData(t *testing.T) {
 		}
 	}
 	p.AmountMinor = 7000
-	facts, _ = factsource.PaymentFacts(otherCfg(), p, asOf, "ledger")
+	facts, _ = factsource.MovementFacts(otherCfg(), p, asOf, "source system")
 	if v := values(facts)["order.total"]; v != "7 XTS" {
 		t.Errorf("whole amount = %q", v)
 	}
-	cf, cu := factsource.Case(otherCfg(), factsource.CaseRow{ExternalAck: "T-1", OwnerQueue: "Q", CommittedBy: payment().OccurredAt, Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
+	cf, cu := factsource.Case(otherCfg(), factsource.CaseRow{ExternalAck: "T-1", OwnerQueue: "Q", CommittedBy: movement().OccurredAt, Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
 	if got := values(cf); len(cu) != 0 || got["ticket.ref"] != "T-1" || got["ticket.team"] != "Desk" || got["ticket.due"] != "Nov 12 at 10h42" {
 		t.Errorf("case %v %+v", got, cu)
 	}
@@ -56,9 +56,9 @@ func TestTheKindsAndTheWordsAreTheCallersData(t *testing.T) {
 // A pattern that would drop or change a figure, or a time layout that does not tell instants apart, makes no fact: the amount is never shown wrong (INV-13).
 func TestAMissingOrLossyFormatGivesNoFactAndNoSource(t *testing.T) {
 	unit := func(u factsource.Unit) func(*factsource.Config) {
-		return func(c *factsource.Config) { c.Units = map[string]factsource.Unit{"NGN": u} }
+		return func(c *factsource.Config) { c.Units = map[string]factsource.Unit{"XTA": u} }
 	}
-	good := factsource.Unit{MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}
+	good := factsource.Unit{MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}
 	pat := func(frac, whole string) func(*factsource.Config) {
 		u := good
 		u.Pattern, u.WholePattern = frac, whole
@@ -71,34 +71,34 @@ func TestAMissingOrLossyFormatGivesNoFactAndNoSource(t *testing.T) {
 		edit func(*factsource.Config)
 		kind string
 	}{
-		"no units":                {func(c *factsource.Config) { c.Units = nil }, "payment.amount"},
-		"no pattern":              {pat("", "NGN {major}"), "payment.amount"},
-		"no whole pattern":        {pat("NGN {major}.{minor}", ""), "payment.amount"},
-		"the minor part dropped":  {pat("NGN {major}", "NGN {major}"), "payment.amount"},
-		"the parts joined":        {pat("NGN {major}{minor}", "NGN {major}"), "payment.amount"},
-		"a digit in the words":    {pat("NGN {major}.{minor}", "NGN {major}0"), "payment.amount"},
-		"no unit mark":            {pat("{major}.{minor}", "{major}"), "payment.amount"},
-		"an unknown placeholder":  {pat("NGN {major}.{minor} {x}", "NGN {major}"), "payment.amount"},
-		"no group separator":      {f(func(v *factsource.Formats) { v.GroupSeparator = "" }), "payment.amount"},
-		"a digit as separator":    {f(func(v *factsource.Formats) { v.GroupSeparator = "0" }), "payment.amount"},
-		"no group size":           {f(func(v *factsource.Formats) { v.GroupSize = 0 }), "payment.amount"},
+		"no units":                {func(c *factsource.Config) { c.Units = nil }, "item.amount"},
+		"no pattern":              {pat("", "XTA {major}"), "item.amount"},
+		"no whole pattern":        {pat("XTA {major}.{minor}", ""), "item.amount"},
+		"the minor part dropped":  {pat("XTA {major}", "XTA {major}"), "item.amount"},
+		"the parts joined":        {pat("XTA {major}{minor}", "XTA {major}"), "item.amount"},
+		"a digit in the words":    {pat("XTA {major}.{minor}", "XTA {major}0"), "item.amount"},
+		"no unit mark":            {pat("{major}.{minor}", "{major}"), "item.amount"},
+		"an unknown placeholder":  {pat("XTA {major}.{minor} {x}", "XTA {major}"), "item.amount"},
+		"no group separator":      {f(func(v *factsource.Formats) { v.GroupSeparator = "" }), "item.amount"},
+		"a digit as separator":    {f(func(v *factsource.Formats) { v.GroupSeparator = "0" }), "item.amount"},
+		"no group size":           {f(func(v *factsource.Formats) { v.GroupSize = 0 }), "item.amount"},
 		"no suffix words":         {f(func(v *factsource.Formats) { v.Suffix = "" }), "account"},
 		"a suffix with no digits": {f(func(v *factsource.Formats) { v.Suffix = "ending" }), "account"},
 		"a digit in the suffix":   {f(func(v *factsource.Formats) { v.Suffix = "ending 9{digits}" }), "account"},
-		"no time layout":          {f(func(v *factsource.Formats) { v.Time = "" }), "payment.time"},
-		"a layout with no date":   {f(func(v *factsource.Formats) { v.Time = "15:04" }), "payment.time"},
-		"a layout with no time":   {f(func(v *factsource.Formats) { v.Time = "2 Jan" }), "payment.time"},
-		"twelve hours unmarked":   {f(func(v *factsource.Formats) { v.Time = "3:04 on 2 Jan" }), "payment.time"},
-		"other year with no year": {f(func(v *factsource.Formats) { v.TimeOtherYear = "15:04 on 2 Jan" }), "payment.time"},
+		"no time layout":          {f(func(v *factsource.Formats) { v.Time = "" }), "item.time"},
+		"a layout with no date":   {f(func(v *factsource.Formats) { v.Time = "15:04" }), "item.time"},
+		"a layout with no time":   {f(func(v *factsource.Formats) { v.Time = "2 Jan" }), "item.time"},
+		"twelve hours unmarked":   {f(func(v *factsource.Formats) { v.Time = "3:04 on 2 Jan" }), "item.time"},
+		"other year with no year": {f(func(v *factsource.Formats) { v.TimeOtherYear = "15:04 on 2 Jan" }), "item.time"},
 	} {
 		c := cfg
 		tc.edit(&c)
-		facts, unknowns := factsource.PaymentFacts(c, payment(), asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "source system")
 		if _, has := byKind(facts)[tc.kind]; has || !hasUnknown(unknowns, tc.kind) {
 			t.Errorf("%s: facts %v unknowns %+v", name, values(facts), unknowns)
 		}
-		if _, err := factsource.NewPaymentSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
-			t.Errorf("%s: NewPaymentSource error %v", name, err)
+		if _, err := factsource.NewMovementSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
+			t.Errorf("%s: NewMovementSource error %v", name, err)
 		}
 	}
 }
@@ -114,13 +114,13 @@ func TestNoKindIsBuiltIn(t *testing.T) {
 	} {
 		c := cfg
 		edit(&c.Kinds)
-		facts, unknowns := factsource.PaymentFacts(c, payment(), asOf, "ledger")
+		facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "source system")
 		cf, cu := factsource.Case(c, factsource.CaseRow{ExternalAck: "T-1", Status: contracts.EnumsV1FactStatusKNOWN}, asOf, "case system")
 		if len(facts)+len(unknowns)+len(cf)+len(cu) != 0 {
 			t.Errorf("%s: %v %v %v %v", name, facts, unknowns, cf, cu)
 		}
-		if _, err := factsource.NewPaymentSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
-			t.Errorf("%s: NewPaymentSource error %v", name, err)
+		if _, err := factsource.NewMovementSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
+			t.Errorf("%s: NewMovementSource error %v", name, err)
 		}
 	}
 }
