@@ -278,6 +278,20 @@
       "items": {
         "type": "object",
         "properties": {
+          "source_role": {
+            "description": "A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role.",
+            "type": "string",
+            "enum": [
+              "QUANTITY_MINOR",
+              "UNIT",
+              "OCCURRED_AT",
+              "DIRECTION",
+              "PARTY_NAME",
+              "PARTY_KNOWN",
+              "PARTY_ORDINAL",
+              "CONTAINER_SUFFIX"
+            ]
+          },
           "key": {
             "description": "A lower-case key, as AttributeKey of candidates-request.v2 and Key of candidates-response.v3.",
             "type": "string",

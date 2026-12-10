@@ -755,6 +755,8 @@ def check_candidate_fields(pack: dict) -> list[Problem]:
     rows = pack.get("candidate_features") or []
     keys = [r["key"] for r in rows]
     out = [("candidate_features", f"{key}: the field is declared twice") for key in sorted({k for k in keys if keys.count(k) > 1})]
+    roles = [r["source_role"] for r in rows if "source_role" in r]  # A1108: a source value goes to one field
+    out += [("candidate_features", f"source_role {role}: two fields take the same role") for role in sorted({x for x in roles if roles.count(x) > 1})]
     out += [("candidate_features", f"{r['key']}: a declared value has a run of five digits, which a masked row cannot carry") for r in rows if any(FIVE_DIGITS.search(v) for v in r.get("values") or [])]
     return out
 

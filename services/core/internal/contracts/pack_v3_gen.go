@@ -347,13 +347,14 @@ func (e *PackV3ArchetypeBindingsItemArchetype) UnmarshalJSON(b []byte) error {
 
 // PackV3CandidateFeaturesItem is generated from pack.v3.json#/properties/candidate_features/items.
 type PackV3CandidateFeaturesItem struct {
-	Key       string                               `json:"key"`
-	ValueType PackV3CandidateFeaturesItemValueType `json:"value_type"`
-	Filter    *PackV3CandidateFeaturesItemFilter   `json:"filter,omitempty"`
-	Values    *[]string                            `json:"values,omitempty"`
+	SourceRole *PackV3CandidateFeaturesItemSourceRole `json:"source_role,omitempty"`
+	Key        string                                 `json:"key"`
+	ValueType  PackV3CandidateFeaturesItemValueType   `json:"value_type"`
+	Filter     *PackV3CandidateFeaturesItemFilter     `json:"filter,omitempty"`
+	Values     *[]string                              `json:"values,omitempty"`
 }
 
-var PackV3CandidateFeaturesItemShape = objectShape{name: "PackV3CandidateFeaturesItem", props: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, required: []string{"key", "value_type"}, nonNull: map[string]bool{"key": true, "value_type": true, "filter": true, "values": true}, closed: true}
+var PackV3CandidateFeaturesItemShape = objectShape{name: "PackV3CandidateFeaturesItem", props: map[string]bool{"source_role": true, "key": true, "value_type": true, "filter": true, "values": true}, required: []string{"key", "value_type"}, nonNull: map[string]bool{"source_role": true, "key": true, "value_type": true, "filter": true, "values": true}, closed: true}
 
 func (t *PackV3CandidateFeaturesItem) UnmarshalJSON(b []byte) error {
 	raw, err := PackV3CandidateFeaturesItemShape.check(b)
@@ -391,6 +392,34 @@ func (e *PackV3CandidateFeaturesItemFilter) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: PackV3CandidateFeaturesItemFilter: %q is not one of its values", s)
+}
+
+// PackV3CandidateFeaturesItemSourceRole is generated from pack.v3.json#/properties/candidate_features/items/properties/source_role.
+// A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role.
+type PackV3CandidateFeaturesItemSourceRole string
+
+const (
+	PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR   PackV3CandidateFeaturesItemSourceRole = "QUANTITY_MINOR"
+	PackV3CandidateFeaturesItemSourceRoleUNIT            PackV3CandidateFeaturesItemSourceRole = "UNIT"
+	PackV3CandidateFeaturesItemSourceRoleOCCURREDAT      PackV3CandidateFeaturesItemSourceRole = "OCCURRED_AT"
+	PackV3CandidateFeaturesItemSourceRoleDIRECTION       PackV3CandidateFeaturesItemSourceRole = "DIRECTION"
+	PackV3CandidateFeaturesItemSourceRolePARTYNAME       PackV3CandidateFeaturesItemSourceRole = "PARTY_NAME"
+	PackV3CandidateFeaturesItemSourceRolePARTYKNOWN      PackV3CandidateFeaturesItemSourceRole = "PARTY_KNOWN"
+	PackV3CandidateFeaturesItemSourceRolePARTYORDINAL    PackV3CandidateFeaturesItemSourceRole = "PARTY_ORDINAL"
+	PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX PackV3CandidateFeaturesItemSourceRole = "CONTAINER_SUFFIX"
+)
+
+func (e *PackV3CandidateFeaturesItemSourceRole) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: PackV3CandidateFeaturesItemSourceRole: %w", err)
+	}
+	switch v := PackV3CandidateFeaturesItemSourceRole(s); v {
+	case PackV3CandidateFeaturesItemSourceRoleQUANTITYMINOR, PackV3CandidateFeaturesItemSourceRoleUNIT, PackV3CandidateFeaturesItemSourceRoleOCCURREDAT, PackV3CandidateFeaturesItemSourceRoleDIRECTION, PackV3CandidateFeaturesItemSourceRolePARTYNAME, PackV3CandidateFeaturesItemSourceRolePARTYKNOWN, PackV3CandidateFeaturesItemSourceRolePARTYORDINAL, PackV3CandidateFeaturesItemSourceRoleCONTAINERSUFFIX:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: PackV3CandidateFeaturesItemSourceRole: %q is not one of its values", s)
 }
 
 // PackV3CandidateFeaturesItemValueType is generated from pack.v3.json#/properties/candidate_features/items/properties/value_type.

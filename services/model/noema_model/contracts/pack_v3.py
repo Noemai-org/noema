@@ -96,6 +96,19 @@ class PackV3CandidateFeaturesItemFilter(StrEnum):
     EQUALS = 'EQUALS'
 
 
+class PackV3CandidateFeaturesItemSourceRole(StrEnum):
+    """A1108: which role of the core's SourceReader port fills this field. A closed, neutral list that the port defines. Optional: a field with none is not filled from a source record. No two rows take one role. Source: pack.v3.json#/properties/candidate_features/items/properties/source_role"""
+
+    QUANTITY_MINOR = 'QUANTITY_MINOR'
+    UNIT = 'UNIT'
+    OCCURRED_AT = 'OCCURRED_AT'
+    DIRECTION = 'DIRECTION'
+    PARTY_NAME = 'PARTY_NAME'
+    PARTY_KNOWN = 'PARTY_KNOWN'
+    PARTY_ORDINAL = 'PARTY_ORDINAL'
+    CONTAINER_SUFFIX = 'CONTAINER_SUFFIX'
+
+
 class PackV3CandidateFeaturesItemValueType(StrEnum):
     """PackV3CandidateFeaturesItemValueType Source: pack.v3.json#/properties/candidate_features/items/properties/value_type"""
 
@@ -190,11 +203,12 @@ class PackV3CandidateFeaturesItem(ContractModel):
     """PackV3CandidateFeaturesItem Source: pack.v3.json#/properties/candidate_features/items"""
 
     model_config = ConfigDict(extra="forbid")
+    source_role: PackV3CandidateFeaturesItemSourceRole | None = Field(default=None)
     key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]
     value_type: PackV3CandidateFeaturesItemValueType
     filter: PackV3CandidateFeaturesItemFilter | None = Field(default=None)
     values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')]], Field(min_length=1)] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'values'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'source_role', 'values'])
 
 
 class PackV3UnderstandingRanking(ContractModel):

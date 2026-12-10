@@ -2455,11 +2455,13 @@
   "candidate_features": [
     {
       "key": "amount_minor",
+      "source_role": "QUANTITY_MINOR",
       "value_type": "INTEGER",
       "filter": "RANGE"
     },
     {
       "key": "currency",
+      "source_role": "UNIT",
       "value_type": "STRING",
       "filter": "EQUALS",
       "values": [
@@ -2468,20 +2470,24 @@
     },
     {
       "key": "occurred_at",
+      "source_role": "OCCURRED_AT",
       "value_type": "STRING",
       "filter": "WINDOW"
     },
     {
       "key": "counterparty",
+      "source_role": "PARTY_NAME",
       "value_type": "STRING",
       "filter": "TEXT"
     },
     {
       "key": "known_party",
+      "source_role": "PARTY_KNOWN",
       "value_type": "BOOLEAN"
     },
     {
       "key": "direction",
+      "source_role": "DIRECTION",
       "value_type": "STRING",
       "filter": "EQUALS",
       "values": [
@@ -2491,10 +2497,12 @@
     },
     {
       "key": "account_last4",
+      "source_role": "CONTAINER_SUFFIX",
       "value_type": "STRING"
     },
     {
       "key": "counterparty_ordinal",
+      "source_role": "PARTY_ORDINAL",
       "value_type": "STRING"
     }
   ]
