@@ -4,6 +4,7 @@ package verifier_test
 // other verdict the request is ignored and the Write carries none, so a store that trusts the Write can never open a watch for a verdict that is not ACHIEVED. SYNTHETIC data only (AGENT-25).
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ func TestAnAchievedVerdictCarriesTheRequestedWatchToTheStore(t *testing.T) {
 	w := newWorld(t, func(w *world) { w.req.RemedyWatch = theRemedyWatch() })
 	res, wr := w.decided(t)
 	want(t, res, verifier.Achieved, verifier.ReasonPredicateTrue)
-	if wr.RemedyWatch == nil || *wr.RemedyWatch.FirstRead != *theRemedyWatch().FirstRead || wr.RemedyWatch.DecisionID != "dec_synth1" || wr.RemedyWatch.SlotEpoch != 2 {
+	if !reflect.DeepEqual(wr.RemedyWatch, theRemedyWatch()) {
 		t.Fatalf("the Write carries the watch %+v, want the one requested", wr.RemedyWatch)
 	}
 }

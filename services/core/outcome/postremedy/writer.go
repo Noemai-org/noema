@@ -40,14 +40,24 @@ func (w *Writer) pinned(now time.Time) *chain.Appender {
 	return &a
 }
 
-// append writes one of the three events as core-outcome in the caller's transaction. A refusal is ErrRecord: the caller rolls back and nothing else was written.
-func (w *Writer) append(ctx context.Context, tx pgx.Tx, now time.Time, tenantID, correlationID, eventType, objectRef string, payload any) (string, error) {
-	st, err := w.pinned(now).Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: Emitter, Actor: Emitter, EventType: eventType, ObjectRef: objectRef,
-		SchemaVersion: SchemaVersion, Payload: payload})
-	if err != nil {
-		return "", fmt.Errorf("%w: %s: %w", ErrRecord, eventType, err)
+// appendEvent writes one of the four events as core-outcome in the caller's transaction, at the schema version the contract's table gives its type (A1136): the type is looked up when the event is
+// written and no version stands in the code. A type the table does not list is refused (ErrConfig) before anything is appended. A refused append is ErrRecord: the caller rolls back and nothing else was
+// written. It returns the event's id and the payload hash the chain row carries.
+func (w *Writer) appendEvent(ctx context.Context, tx pgx.Tx, now time.Time, tenantID, correlationID, eventType, objectRef string, payload any) (string, string, error) {
+	version, listed := contracts.EventMinor(eventType)
+	if !listed {
+		return "", "", fmt.Errorf("%w: the contract's table lists no version for %s", ErrConfig, eventType)
 	}
-	return st.EventID, nil
+	hash, _, err := chain.PayloadHash(payload)
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %s: %w", ErrRecord, eventType, err)
+	}
+	st, err := w.pinned(now).Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: correlationID, WrittenBy: Emitter, Actor: Emitter, EventType: eventType, ObjectRef: objectRef,
+		SchemaVersion: version, Payload: payload})
+	if err != nil {
+		return "", "", fmt.Errorf("%w: %s: %w", ErrRecord, eventType, err)
+	}
+	return st.EventID, hash, nil
 }
 
 // rollback rolls the transaction back on a context detached from the caller's cancellation but with a deadline of its own, so that a stalled database cannot hold the connection.
@@ -71,8 +81,9 @@ type instants struct{ opens, closes time.Time }
 // maxSeconds is the largest number of seconds a Duration holds.
 const maxSeconds = math.MaxInt64 / int64(time.Second)
 
-// validate checks an open request before anything is read or written. The window is checked last and apart: it is pack data and its absence is its own fault.
-func (r OpenRequest) validate() (instants, error) {
+// validate checks an open request before anything is read or written. The window is checked after the members and apart: it is pack data and its absence is its own fault, and so is the absence of
+// the first read. now is the writer's clock for this call: a first read cannot be as of a later instant.
+func (r OpenRequest) validate(now time.Time) (instants, error) {
 	var problem string
 	switch {
 	case !tenantRe.MatchString(r.TenantID):
@@ -89,6 +100,8 @@ func (r OpenRequest) validate() (instants, error) {
 		problem = "the grant"
 	case r.OpensAt.IsZero():
 		problem = "the opening instant"
+	case r.FirstRead != nil:
+		problem = r.FirstRead.problem(now)
 	}
 	if problem != "" {
 		return instants{}, fmt.Errorf("%w: %s", ErrRequest, problem)
@@ -99,23 +112,50 @@ func (r OpenRequest) validate() (instants, error) {
 	if *r.WindowSeconds > maxSeconds {
 		return instants{}, fmt.Errorf("%w: the window", ErrRequest)
 	}
+	if r.FirstRead == nil {
+		return instants{}, ErrNoFirstRead
+	}
 	opens := r.OpensAt.UTC().Truncate(time.Millisecond)
 	return instants{opens: opens, closes: opens.Add(time.Duration(*r.WindowSeconds) * time.Second)}, nil
 }
 
-// OpenWatch opens the watch of one remedy: in one transaction on Outcome's own login it appends POST_REMEDY_WATCH_OPENED and then calls post_remedy_watch_open, which binds the row to that event. In order:
+// problem names the first member of the first read that is missing or malformed, or is empty when it is well formed. A found original carries the effect it realised and any other answer carries none.
+func (f FirstRead) problem(now time.Time) string {
+	switch {
+	case !correlationRe.MatchString(f.CorrelationID):
+		return "the first read's correlation"
+	case f.Answer != AnswerFound && f.Answer != AnswerAbsentAuthoritative && f.Answer != AnswerNotYetKnown:
+		return "the first read's answer"
+	case !packIDRe.MatchString(f.Capability):
+		return "the first read's capability"
+	case !resourceRefRe.MatchString(f.TargetRef):
+		return "the first read's target"
+	case f.AsOf.IsZero() || f.AsOf.UTC().Truncate(time.Millisecond).After(now):
+		return "the first read's instant"
+	case f.InFlightHorizonSeconds == nil || *f.InFlightHorizonSeconds < 0:
+		return "the first read's in-flight horizon"
+	case f.Answer == AnswerFound && (!unitRe.MatchString(f.Unit) || !magnitudeInRange(f.Magnitude)):
+		return "the first read's effect"
+	case f.Answer != AnswerFound && (f.Unit != "" || f.Magnitude != 0):
+		return "the first read's effect (only a found original has one)"
+	}
+	return ""
+}
+
+// OpenWatch opens the watch of one remedy in a transaction of its own (OpenIn in the caller's transaction is the form Outcome's stores use). In order:
 //
-//  1. the request is well formed and the window is present (ErrRequest, ErrNoWindow): no default exists for it;
+//  1. the request is well formed, the window is present and the first read of the original is present (ErrRequest, ErrNoWindow, ErrNoFirstRead): no default exists for either;
 //  2. the Record holds no watch of the decision yet: if it holds one, the same watch is a replay and writes nothing, another one is ErrConflict;
-//  3. the event and the row are written, the event first. A refused append is ErrRecord; a refusal of the slot (the key and epoch exist, were dispatched and are held by this decision and grant) is
-//     ErrRefused. Either leaves no event and no row.
+//  3. the events and the row are written, each event first: POST_REMEDY_WATCH_OPENED and post_remedy_watch_open, then the first read of the original; and when that read found the original, INCIDENT_OPENED
+//     and the close with LATE_SUCCESS, all in this one transaction (A1147). A refused append is ErrRecord; a refusal of the slot (the key and epoch exist, were dispatched and are held by this
+//     decision and grant) is ErrRefused. Either leaves no event and no row.
 //
 // A result is returned only when what it says is on the Record; any error returns an empty result.
 func (w *Writer) OpenWatch(ctx context.Context, r OpenRequest) (OpenResult, error) {
 	if err := w.ready(ctx); err != nil {
 		return OpenResult{}, err
 	}
-	in, err := r.validate()
+	in, err := r.validate(w.now())
 	if err != nil {
 		return OpenResult{}, err
 	}
@@ -126,7 +166,7 @@ func (w *Writer) OpenWatch(ctx context.Context, r OpenRequest) (OpenResult, erro
 	if err != nil {
 		return OpenResult{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
-	res, err := w.openIn(ctx, tx, r, in)
+	res, err := w.openIn(ctx, tx, w.now(), r, in)
 	if err != nil {
 		err = w.fail(ctx, tx, err)
 		if isDecisionKey(err) {
@@ -143,8 +183,26 @@ func (w *Writer) OpenWatch(ctx context.Context, r OpenRequest) (OpenResult, erro
 	return res, nil
 }
 
-// openIn writes the event and the row in the caller's transaction, in that order.
-func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, r OpenRequest, in instants) (OpenResult, error) {
+// OpenIn opens the watch of one remedy in the caller's transaction and commits nothing: the caller's own writes and the watch are one transaction, which is how Outcome opens the watch of a remedy in the
+// transaction that stores the remedy's ACHIEVED verdict (A1132) or its finding (A1147). The transaction must be READ COMMITTED on Outcome's own login. It writes what OpenWatch writes, in the same
+// order; a replay of a watch that is on the verified Record writes nothing and returns it. On any error the caller rolls its transaction back: nothing of this call is left.
+func (w *Writer) OpenIn(ctx context.Context, tx pgx.Tx, r OpenRequest) (OpenResult, error) {
+	if err := w.ready(ctx); err != nil {
+		return OpenResult{}, err
+	}
+	now := w.now()
+	in, err := r.validate(now)
+	if err != nil {
+		return OpenResult{}, err
+	}
+	if res, ok, err := w.openedAlready(ctx, r, in); err != nil || ok {
+		return res, err
+	}
+	return w.openIn(ctx, tx, now, r, in)
+}
+
+// openIn writes the events and the rows in the caller's transaction, in order: the opening event and the row, the first read of the original, and for a found original the incident and the close.
+func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenRequest, in instants) (OpenResult, error) {
 	id, err := w.IDs.ID("prw")
 	if err != nil {
 		return OpenResult{}, fmt.Errorf("%sthe watch id: %w", errPrefix, err)
@@ -152,7 +210,7 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, r OpenRequest, in instan
 	payload := contracts.RecordEventV4PostRemedyWatchOpenedPayload{PostRemedyWatchId: contracts.RecordEventV4PostRemedyWatchId(id), DecisionId: contracts.CommonV1DecisionId(r.DecisionID),
 		SlotKey: contracts.CommonV2SlotKey(r.SlotKey), GrantId: contracts.CommonV1GrantId(r.GrantID), OpensAt: contracts.CommonV1Timestamp(in.opens.Format(timestampLayout)),
 		ClosesAt: contracts.CommonV1Timestamp(in.closes.Format(timestampLayout))}
-	eventID, err := w.append(ctx, tx, w.now(), r.TenantID, r.CorrelationID, EventWatchOpened, id, payload)
+	eventID, _, err := w.appendEvent(ctx, tx, now, r.TenantID, r.CorrelationID, EventWatchOpened, id, payload)
 	if err != nil {
 		return OpenResult{}, err
 	}
@@ -160,7 +218,41 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, r OpenRequest, in instan
 		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, in.opens, in.closes, eventID); err != nil {
 		return OpenResult{}, refusal(err)
 	}
-	return OpenResult{WatchID: id, EventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}, nil
+	res := OpenResult{WatchID: id, EventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}
+	readID, readEventID, readHash, err := w.firstReadIn(ctx, tx, now, r)
+	if err != nil {
+		return OpenResult{}, err
+	}
+	res.FirstReadID, res.FirstReadEventID = readID, readEventID
+	if r.FirstRead.Answer != AnswerFound {
+		return res, nil
+	}
+	// the original landed before the watch opened: the incident opens at once and the watch closes with a late success, so that no later step can give the room back
+	row := watchRow{WatchID: id, DecisionID: r.DecisionID, SlotKey: r.SlotKey, SlotEpoch: int32(r.SlotEpoch), GrantID: r.GrantID, State: stateOpen, OpenedEventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}
+	late := CloseRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WatchID: id, Late: &LateSuccess{FindingID: readID, FindingEventID: readEventID, Unit: r.FirstRead.Unit, Magnitude: r.FirstRead.Magnitude}}
+	closed, err := w.closeIn(ctx, tx, late, row, now, lateProof{unit: r.FirstRead.Unit, magnitude: r.FirstRead.Magnitude, hash: readHash})
+	if err != nil {
+		return OpenResult{}, err
+	}
+	res.Closed = &closed
+	return res, nil
+}
+
+// firstReadIn writes the first read of the original as a VERIFICATION_READ of core-outcome, under the original's correlation, and returns its object_ref, its event id and the payload hash its chain row
+// carries. It writes no slot finding: the original's epoch is released and the database refuses a finding on it (A1133).
+func (w *Writer) firstReadIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenRequest) (readID, eventID, hash string, err error) {
+	f := r.FirstRead
+	readID, err = w.IDs.ID(prefixRead)
+	if err != nil {
+		return "", "", "", fmt.Errorf("%sthe first read's id: %w", errPrefix, err)
+	}
+	payload := contracts.RecordEventV4EffectFindingPayload{FindingAnswer: contracts.RecordEventV4EffectFindingPayloadFindingAnswer(f.Answer), Capability: contracts.CommonV1PackId(f.Capability),
+		TargetRef: contracts.CommonV1ResourceRef(f.TargetRef), AsOf: contracts.CommonV1Timestamp(f.AsOf.UTC().Truncate(time.Millisecond).Format(timestampLayout)), InFlightHorizonSeconds: *f.InFlightHorizonSeconds}
+	eventID, hash, err = w.appendEvent(ctx, tx, now, r.TenantID, f.CorrelationID, EventRead, readID, payload)
+	if err != nil {
+		return "", "", "", err
+	}
+	return readID, eventID, hash, nil
 }
 
 // openedAlready answers a request whose decision has a watch on the verified Record: the same watch is returned as a replay, another one is ErrConflict. ok is false when the Record holds none.
@@ -194,7 +286,7 @@ type watchRow struct {
 	WatchID, DecisionID, SlotKey, GrantID, State, OpenedEventID string
 	SlotEpoch                                                   int32
 	OpensAt, ClosesAt                                           time.Time
-	Result, IncidentID, ClosedEventID                           *string
+	Result, IncidentID, ClosedEventID, EvidenceHash             *string
 	ClosedAt                                                    *time.Time
 }
 
@@ -216,9 +308,9 @@ type queryRower interface {
 
 func readWatchFrom(ctx context.Context, q queryRower, id string) (watchRow, bool, error) {
 	var r watchRow
-	err := q.QueryRow(ctx, `SELECT post_remedy_watch_id, decision_id, slot_key, slot_epoch, grant_id, opens_at, closes_at, state, result, closed_at, incident_id, opened_event_id, closed_event_id
+	err := q.QueryRow(ctx, `SELECT post_remedy_watch_id, decision_id, slot_key, slot_epoch, grant_id, opens_at, closes_at, state, result, closed_at, incident_id, opened_event_id, closed_event_id, evidence_hash
 		FROM post_remedy_watch_read($1)`, id).
-		Scan(&r.WatchID, &r.DecisionID, &r.SlotKey, &r.SlotEpoch, &r.GrantID, &r.OpensAt, &r.ClosesAt, &r.State, &r.Result, &r.ClosedAt, &r.IncidentID, &r.OpenedEventID, &r.ClosedEventID)
+		Scan(&r.WatchID, &r.DecisionID, &r.SlotKey, &r.SlotEpoch, &r.GrantID, &r.OpensAt, &r.ClosesAt, &r.State, &r.Result, &r.ClosedAt, &r.IncidentID, &r.OpenedEventID, &r.ClosedEventID, &r.EvidenceHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return watchRow{}, false, nil
 	}

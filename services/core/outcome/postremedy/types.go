@@ -14,16 +14,21 @@ import (
 
 const errPrefix = "postremedy: "
 
-// SchemaVersion is the record-event.v4 minor whose payloads these three events carry (A1114, REC-18; [REC] until a decision record adopts it, OD-P-184). The chain writer takes any v4 minor, and a
-// 4.0 event of these types would carry no payload definition.
-const SchemaVersion = "4.4"
-
 // The Record event types Outcome writes here, and the emitter that writes them (A1113).
 const (
 	EventWatchOpened    = "POST_REMEDY_WATCH_OPENED"
 	EventWatchClosed    = "POST_REMEDY_WATCH_CLOSED"
 	EventIncidentOpened = "INCIDENT_OPENED"
-	Emitter             = "core-outcome"
+	// EventRead is the type of the first read of the original that a watch takes when it opens (record-event.v4 EffectFindingPayload).
+	EventRead = "VERIFICATION_READ"
+	Emitter   = "core-outcome"
+)
+
+// The answers of a find_effect read of the original (record-event.v4 EffectFindingPayload, finding_answer). Only a FOUND answer is a late success; the others leave the watch open.
+const (
+	AnswerFound               = "FOUND"
+	AnswerAbsentAuthoritative = "ABSENT_AUTHORITATIVE"
+	AnswerNotYetKnown         = "NOT_YET_KNOWN"
 )
 
 // IDSource makes the prefixed ULIDs of PERD 32.3 (the repository's generator, platform/ids).
@@ -45,8 +50,29 @@ type Writer struct {
 	RollbackTimeout time.Duration
 }
 
-// OpenRequest opens the watch of one remedy. Every member comes from the caller: the remedy's decision, its slot and grant, the instant it was dispatched and the window. The window is the pack's or the
-// connector's qualification record's and has no default (AGENT-16).
+// FirstRead is the answer of find_effect for the ORIGINAL's key, taken by the composition when the remedy reached ACHIEVED and given to the watch as it opens (A1147). The writer believes nothing in it
+// beyond its shape: it is written on the Record as a VERIFICATION_READ of core-outcome, and when it says FOUND the original's late success is already a fact, so the incident opens at once and the
+// watch closes LATE_SUCCESS with the hash of this read, in the same transaction; the room is then never given back. There is no default: a watch with no first read is refused (ErrNoFirstRead).
+type FirstRead struct {
+	// CorrelationID is the original's correlation: the read is of the original's write.
+	CorrelationID string
+	// Answer is one of the three answers above.
+	Answer string
+	// Capability and TargetRef name the original's write as its DISPATCH_ATTEMPTED event does.
+	Capability string
+	TargetRef  string
+	// AsOf is the instant the answer holds for. It may not be later than the writer's clock.
+	AsOf time.Time
+	// InFlightHorizonSeconds is the connector's in-flight horizon (its qualification record). nil is missing, and missing is a fault.
+	InFlightHorizonSeconds *int64
+	// Unit and Magnitude are the effect the original realised, integer minor units of the unit (1 to 2^53-1): required with FOUND and refused with any other answer. Outcome records the full
+	// magnitude whether or not a reservation exists (A1134).
+	Unit      string
+	Magnitude int64
+}
+
+// OpenRequest opens the watch of one remedy. Every member comes from the caller: the remedy's decision, its slot and grant, the instant it was dispatched, the window and the first read of the original.
+// The window is the pack's or the connector's qualification record's and has no default (AGENT-16).
 type OpenRequest struct {
 	TenantID      string
 	CorrelationID string
@@ -57,20 +83,43 @@ type OpenRequest struct {
 	OpensAt       time.Time
 	// WindowSeconds is the length of the watch. nil, zero and negative are faults (ErrNoWindow).
 	WindowSeconds *int64
+	// FirstRead is required (ErrNoFirstRead): the watch never opens blind.
+	FirstRead *FirstRead
 }
 
-// OpenResult is the watch as the Record holds it. Replayed is true when the watch was already open for the decision and nothing was written.
+// OpenResult is the watch as the Record holds it. Replayed is true when the watch was already open for the decision and nothing was written. FirstReadID and FirstReadEventID name the first read that was
+// written with the watch, and Closed is set when that read found the original and the watch closed in the same transaction with LATE_SUCCESS.
 type OpenResult struct {
-	WatchID  string
-	EventID  string
-	OpensAt  time.Time
-	ClosesAt time.Time
-	Replayed bool
+	WatchID          string
+	EventID          string
+	OpensAt          time.Time
+	ClosesAt         time.Time
+	Replayed         bool
+	FirstReadID      string
+	FirstReadEventID string
+	Closed           *CloseResult
 }
 
-// LateSuccess is the proof of a late success and the exposure it realised. The finding is named, never carried: FindingID is the read id of the VERIFICATION_READ and FindingEventID that event's id (the
-// result of effectfinding's Writer). The writer reads both from the verified Record and from the slot finding, and believes nothing in this struct but the two names. Unit and Magnitude are the realised
-// exposure in integer minor units of the unit; they must be the exposure Trust reserved for the remedy's decision (EXPOSURE_RESERVED on the Record), never a figure made up here.
+// IncidentRequest opens the incident of one remedy's watch. Unit and Magnitude are the effect the original realised, as the caller read it: integer minor units of the unit, 1 to 2^53-1. They are
+// recorded in full whether or not an exposure was reserved, and whether it was released since (A1134).
+type IncidentRequest struct {
+	TenantID      string
+	CorrelationID string
+	WatchID       string
+	Unit          string
+	Magnitude     int64
+}
+
+// IncidentResult is the incident as the Record holds it.
+type IncidentResult struct {
+	IncidentID string
+	EventID    string
+	OpenedAt   time.Time
+}
+
+// LateSuccess is the proof of a late success and the effect it realised. The finding is named, never carried: FindingID is the object_ref of the VERIFICATION_READ and FindingEventID that event's id. The
+// writer reads the event from the verified Record and believes nothing in this struct but the two names. Unit and Magnitude are the realised effect in integer minor units of the unit (1 to 2^53-1), as
+// the caller read it; they are recorded in full (A1134).
 type LateSuccess struct {
 	FindingID      string
 	FindingEventID string
@@ -78,8 +127,8 @@ type LateSuccess struct {
 	Magnitude      int64
 }
 
-// CloseRequest closes a watch. Late nil closes it with NO_LATE_SUCCESS, which is allowed only when the window is over and no finding says the original exists; Late set closes it with LATE_SUCCESS and
-// opens the incident. CorrelationID is the remedy's.
+// CloseRequest closes a watch. Late nil closes it with NO_LATE_SUCCESS, which is allowed only when the window is over, no finding says the original exists and no incident exists on the watch; Late set
+// opens the incident and closes it with LATE_SUCCESS. CorrelationID is the remedy's.
 type CloseRequest struct {
 	TenantID      string
 	CorrelationID string
@@ -93,14 +142,15 @@ const (
 	LateSuccessed = "LATE_SUCCESS"
 )
 
-// CloseResult is how the watch ended. Replayed is true when the watch was closed already: nothing was written, and the other members are the first close's. IncidentID and IncidentEventID are set for
-// LATE_SUCCESS.
+// CloseResult is how the watch ended. Replayed is true when the watch was closed already: nothing was written, and the other members are the first close's. IncidentID, IncidentEventID and EvidenceHash
+// are set for LATE_SUCCESS; the hash is the payload_hash of the chain row of the VERIFICATION_READ the late success rests on (A1133).
 type CloseResult struct {
 	WatchID         string
 	Result          string
 	EventID         string
 	IncidentID      string
 	IncidentEventID string
+	EvidenceHash    string
 	ClosedAt        time.Time
 	Replayed        bool
 }
@@ -121,8 +171,12 @@ var (
 	ErrLateSuccessFound = errors.New(errPrefix + "a finding says the original effect exists, so the watch cannot close with no late success")
 	// ErrNoLateSuccess: the named finding does not prove a late success of this watch's slot.
 	ErrNoLateSuccess = errors.New(errPrefix + "the named finding does not prove a late success of this watch")
-	// ErrNotReserved: the unit or the magnitude is not the exposure Trust reserved for the remedy.
-	ErrNotReserved = errors.New(errPrefix + "the unit and the magnitude are not the exposure reserved for the remedy")
+	// ErrIncidentOnWatch: NO_LATE_SUCCESS is asked of a watch that has an incident. The watch closes with LATE_SUCCESS or stays open (A1129).
+	ErrIncidentOnWatch = errors.New(errPrefix + "the watch has an incident, so it cannot close with no late success")
+	// ErrNotOpen: an incident is asked of a watch that is not open (it closed, or closed meanwhile).
+	ErrNotOpen = errors.New(errPrefix + "the watch is not open")
+	// ErrNoFirstRead: a watch is asked to open with no first read of the original. There is no default for it (A1147).
+	ErrNoFirstRead = errors.New(errPrefix + "the watch has no first read of the original: there is no default for it")
 	// ErrConflict: the decision has a watch already, and it is not this request's.
 	ErrConflict = errors.New(errPrefix + "the decision has a watch already, with other members")
 	// ErrClosedDifferently: the watch closed already, with another result than the one asked for.
@@ -151,6 +205,8 @@ const (
 	unitPattern        = `^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`
 	findingPattern     = `^[a-z]{2,6}_[0-9A-Za-z_]{2,64}$`
 	eventIDPattern     = `^recev_[0-9A-Za-z_]{2,64}$`
+	packIDPattern      = `^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`
+	resourceRefPattern = `^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}$`
 )
 
 var (
@@ -164,12 +220,14 @@ var (
 	unitRe        = regexp.MustCompile(unitPattern)
 	findingRe     = regexp.MustCompile(findingPattern)
 	eventIDRe     = regexp.MustCompile(eventIDPattern)
+	packIDRe      = regexp.MustCompile(packIDPattern)
+	resourceRefRe = regexp.MustCompile(resourceRefPattern)
 )
 
 // Patterns are the patterns the writer checks itself, by the name of the contract's definition.
 func Patterns() map[string]string {
 	return map[string]string{"TenantId": tenantPattern, "CorrelationId": correlationPattern, "DecisionId": decisionPattern, "GrantId": grantPattern, "PostRemedyWatchId": watchPattern,
-		"IncidentId": incidentPattern, "SlotKey": slotKeyPattern, "ExposureUnit": unitPattern}
+		"IncidentId": incidentPattern, "SlotKey": slotKeyPattern, "ExposureUnit": unitPattern, "PackId": packIDPattern, "ResourceRef": resourceRefPattern}
 }
 
 // maxMagnitudeText is the largest integer the contracts carry (2^53-1); the payload of an incident takes 1 to this. It is compared as text, so that no numeric literal is read as a threshold.

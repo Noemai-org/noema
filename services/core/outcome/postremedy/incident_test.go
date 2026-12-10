@@ -41,14 +41,18 @@ func (w *world) openIncident(t testing.TB, o postremedy.OpenResult) (postremedy.
 // waitUntilBlocked waits until some other session of the database waits for a lock: the two transactions of a test are then really interleaved, and the second one is behind the first.
 func (w *world) waitUntilBlocked(t testing.TB) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
+	c, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for {
 		if w.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0 {
 			return
 		}
-		time.Sleep(20 * time.Millisecond)
+		select {
+		case <-c.Done():
+			t.Fatal("the second transaction never waited for the first: the interleaving was not real")
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
-	t.Fatal("the second transaction never waited for the first: the interleaving was not real")
 }
 
 // A1129, INV-37: closing a watch with no late success is refused when an incident exists on it, whatever the clock says: by the writer (ErrIncidentOnWatch), and by the database when the writer's own

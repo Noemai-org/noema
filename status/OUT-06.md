@@ -98,3 +98,28 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Open questions (owner): items 1 to 6 above (Architect).
 - Files to read first: `outcome/postremedy/README.md`, `outcome/postremedy/close.go`, `outcome/postremedy/record.go`, `migrations/0064_post_remedy_watch_and_incident.sql`, `status/OUT-07.md`.
 - Do not touch: the migrations 0049 to 0064, `record-event.v4.json`, `trust/exposure`.
+
+
+# Session 2026-12-10 · OUT-06 · slice 3 round 3 (A1129, A1132, A1133, A1134, A1147; Outcome side)
+
+## Session summary
+- What changed (PR links): branch `feat/OUT-06-watch-incident-emitters` (merged `integ/rec18-writer-out06` and the final 0064 of `feat/OUT-07-watch-incident-tables`); the PR is C2's to open. `outcome/postremedy`: `OpenIncident` is its own exported operation, run in the transaction that closes the watch with LATE_SUCCESS (A1129); `CloseWatch` NO_LATE_SUCCESS is refused with `ErrIncidentOnWatch` when the verified Record holds an incident, and the database refuses it too (an incident and such a close that race never both commit); the LATE_SUCCESS close writes `evidence_hash`, the `payload_hash` of the verified chain row of the read it rests on, and no slot finding row is written or required (A1133); `ErrNotReserved` and the check against Trust's reservation are gone: the incident records the full realised magnitude (A1134); `OpenIn` writes the watch in the caller's transaction, with a required `FirstRead` (no default): when it finds the original the incident opens at once and the watch closes LATE_SUCCESS in the same transaction (A1147). `outcome/store`: `Store.Watcher` opens the watch after the VERDICT event of an ACHIEVED verdict, never for another verdict (A1132); `FindingStore.Watcher` opens it after a FOUND finding that made the remedy ACHIEVED (A1147, A985 path). `verifier.RemedyWatch`/`OriginalRead` (mirror types: the verifier cannot import postremedy), `effectfinding.Request.RemedyWatch`.
+- Why: the rulings above; REQ-VER-006, REQ-VER-007, REQ-AUD-001; INV-37, INV-11, INV-38, INV-14; EC-E16, PERD 32.4.
+- Risks, and how they are contained: a P0 path (Outcome, Record). A watch that fails to open fails the verdict or finding that carries it (one transaction; tested at every append and with a refused database call). The store opens a watch for an ACHIEVED verdict only, decided by the store from the verdict, not from the Write alone (every other verdict value is tested). A store asked for a watch with no Watcher stores nothing. No contract, no migration (0049, 0059, 0062, 0064 untouched) and no other power's code is changed. The events take their schema_version from `contracts.EventMinor(type)`; `record/chain/writer_versions_test.go` declares the writer.
+- Tests added (REQ-VER-006, REQ-VER-007, REQ-AUD-001, INV-37, INV-38, EC-E16): `postremedy/first_read_test.go`, `incident_test.go`, `close_test.go`, `boundary_test.go`; `store/remedy_watch_test.go`; `verifier/remedy_watch_test.go`; `effectfinding/remedy_watch_test.go`; `record/chain/writer_versions_test.go`.
+- Regression cases added: the required A1147 (a) test, `TestTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtByTheFirstReadAndTheRoomIsNeverReleased` (store) and `TestAFirstReadThatFindsTheOriginalOpensTheIncidentAtOnceAndTheRoomIsNeverReleased` (postremedy). Debt entries: none.
+- Conflicts raised: see the report to C2 (below).
+
+## Findings and gaps
+1. **Where the remedy's verdict becomes ACHIEVED on the A985 path.** `effectfinding.Writer.Record` (`effectfinding/writer.go`, the `effectverify.Decide` call) computes ACHIEVED for a FOUND finding whose effect is the expected command. It stores no verdict row. No non-test Go on this branch calls `effect_slot_settle` (UNKNOWN to APPLIED); only migrations and database tests do. So the slot stays UNKNOWN after the finding, and the watch is opened in the finding's transaction (`FindingStore.write`, after the slot finding). The DB accepts a watch on an UNKNOWN or APPLIED slot. The settle call itself is outside this task.
+2. **Not wired.** `cmd/core` is out of scope: nothing builds `Store.Watcher` or `FindingStore.Watcher`, and nothing supplies `verifier.Request.RemedyWatch` or `effectfinding.Request.RemedyWatch` (the first read of the original, the window from the pack, the remedy's slot, grant and decision). Those callers are NOT wired.
+3. **The binding of a late read to the original's slot is the Record alone.** `EffectFindingPayload` has no slot reference; the late read is bound by tenant, `core-outcome`, FOUND, the finding's id and its position after the watch's opening. A forged FOUND could only keep the room taken, never release it.
+4. **A safer-reading addition:** a late read from BEFORE the watch opened is refused (`ErrNoLateSuccess`); the first read the watch itself writes is the evidence when it finds the original.
+5. **(c) The release of an absent remedy's room is not ruled and nothing here does it (OD-P-188).**
+6. `record/chain/writer_versions_test.go`: a `versionFromTable` flag on the declared writers, in the EXE-14 style; EXE-14's own hunk (not merged) may conflict textually on merge.
+
+## Pre-work for the next agent
+- Exact next step: compose the stores in `cmd/core` (the watcher on Outcome's login, the first read of the original taken with `FindEffect` for the original's key, the pack's window); name the event that closes an incident (OUT-07); settle the slot on a FOUND finding (A985).
+- Open questions (owner): items 1 to 3 above (Architect).
+- Files to read first: `outcome/postremedy/README.md`, `outcome/store/remedy_watch.go`, `outcome/store/remedy_watch_test.go`.
+- Do not touch: the migrations 0049 to 0064, `record-event.v4.json`, `trust/exposure`.

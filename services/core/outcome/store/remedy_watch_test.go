@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
 	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
@@ -22,12 +23,15 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 const (
 	origCorr = "corr_original1"
 	rUnit    = "ex.unit.items"
+	// the remedy's decision: a decision id of the contract's shape (the world's own, dec_<grant>, has an underscore the contract's DecisionId does not allow)
+	rDecision = "dec_remedyone"
 )
 
 // remedyWatch is the watch the composition asks Outcome to open for the remedy of the slot of makeRemedySlot: its decision, slot and grant, the window, and the first read of the original, whose
@@ -37,16 +41,19 @@ func remedyWatch(now time.Time, answer string, magnitude int64) *verifier.Remedy
 	if answer == postremedy.AnswerFound {
 		read.Unit, read.Magnitude = rUnit, magnitude
 	}
-	return &verifier.RemedyWatch{DecisionID: "dec_" + grantID, SlotKey: fSlot, SlotEpoch: 1, GrantID: fGrant, OpensAt: now, WindowSeconds: i64(3600), FirstRead: read}
+	return &verifier.RemedyWatch{DecisionID: rDecision, SlotKey: fSlot, SlotEpoch: 1, GrantID: fGrant, OpensAt: now, WindowSeconds: i64(3600), FirstRead: read}
 }
 
 // makeRemedySlot reserves the slot of the remedy's decision with the grant fGrant and advances it to the state; the remedy's watch is of this slot.
 func (w *world) makeRemedySlot(t *testing.T, exec *pgxpool.Pool, state string) {
 	t.Helper()
+	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_record (decision_id, tenant_id, json, outcome, intent_hash, policy_versions_json, sig_key_id, sig_value) VALUES ($2::text, $1, jsonb_build_object('decision_id', $2::text, 'tenant_id', $1::text, 'outcome', 'ALLOW', 'sig', jsonb_build_object('key_id', 'k', 'value', 's')) || `+testpg.BoundFieldsSQL+`, 'ALLOW', 'sha256:' || repeat('0', 64), '[]', 'k', 's')`, tenant, rDecision); err != nil {
+		t.Fatalf("decision of the remedy: %v", err)
+	}
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 		SELECT $1, $2, d.decision_id, 'n_' || $1, jsonb_build_object('decision_id', d.decision_id, 'tenant_id', $2::text, 'capability_id', $4::text, 'target_ref', $5::text, 'correlation_id', $6::text, 'slot_key', $7::text) || `+testpg.GrantBoundSQL+`,
 		'pol_1', '1', now() + interval '1 hour', 'k1', 'aa' FROM decision_record d WHERE d.tenant_id = $2 AND d.decision_id = $3`,
-		fGrant, tenant, "dec_"+grantID, fCapability, fTarget, corr, fSlot); err != nil {
+		fGrant, tenant, rDecision, fCapability, fTarget, corr, fSlot); err != nil {
 		t.Fatalf("grant of the slot: %v", err)
 	}
 	tx, err := exec.Begin(ctx(t))
@@ -57,7 +64,7 @@ func (w *world) makeRemedySlot(t *testing.T, exec *pgxpool.Pool, state string) {
 	if _, err := tx.Exec(ctx(t), `INSERT INTO grant_spend (grant_id, tenant_id, nonce, idempotency_key, attempt, spent_at) SELECT grant_id, tenant_id, nonce, 'idk_' || grant_id, 1, now() FROM decision_grant WHERE grant_id = $1`, fGrant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx(t), `SELECT * FROM effect_slot_reserve($1, $2, $3, $4, $5)`, fSlot, fCapability, "lk_synth1", fGrant, "dec_"+grantID); err != nil {
+	if _, err := tx.Exec(ctx(t), `SELECT * FROM effect_slot_reserve($1, $2, $3, $4, $5)`, fSlot, fCapability, "lk_synth1", fGrant, rDecision); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx(t)); err != nil {
@@ -72,19 +79,42 @@ func (w *world) makeRemedySlot(t *testing.T, exec *pgxpool.Pool, state string) {
 }
 
 // watcherOn is the post-remedy writer on Outcome's own login, with the same appender and clock as the store that uses it.
-func (w *world) watcherOn(t *testing.T, rec *chain.Appender, gen postremedy.IDSource, clk clock.Clock) *postremedy.Writer {
+func (w *world) watcherOn(t *testing.T, reader chain.Queryer, rec *chain.Appender, gen postremedy.IDSource, clk clock.Clock) *postremedy.Writer {
 	t.Helper()
-	reader := testpg.TenantLogin(t, w.admin, w.dsn, "record_read", tenant)
 	return &postremedy.Writer{Pool: w.outcome(t), Reader: reader, Rec: rec, Clock: clk, IDs: gen, RollbackTimeout: 5 * time.Second}
 }
 
-// remedyFlow is a verdict flow whose store has a watcher and whose slot is the remedy's, dispatched.
+// newRemedyFlow is a verdict flow whose store has a watcher and whose slot is the remedy's, dispatched.
 func newRemedyFlow(t *testing.T, failAppend int32) *flow {
 	t.Helper()
 	f := newFlow(t, verifier.AuthValid, failAppend)
 	f.makeRemedySlot(t, testpg.TenantLogin(t, f.admin, f.dsn, "execution_rw", tenant), "DISPATCHED")
-	f.st.Watcher = f.watcherOn(t, f.st.Rec, f.st.IDs, f.clk)
+	f.st.Watcher = f.watcherOn(t, testpg.TenantLogin(t, f.admin, f.dsn, "record_read", tenant), f.st.Rec, f.st.IDs, f.clk)
 	return f
+}
+
+// newRemedyRig is a finding rig whose slot is the remedy's (in the given state) and whose store has a watcher.
+func newRemedyRig(t *testing.T, slotState string, failAppend int32) *findingRig {
+	t.Helper()
+	w := newWorld(t)
+	exec := testpg.TenantLogin(t, w.admin, w.dsn, "execution_rw", tenant)
+	reader := testpg.TenantLogin(t, w.admin, w.dsn, "record_read", tenant)
+	gen := ids.New(clock.System{}, nil)
+	var recIDs chain.IDSource = gen
+	if failAppend > 0 {
+		recIDs = &failingIDs{inner: gen, n: failAppend}
+	}
+	rec := &chain.Appender{Clock: clock.System{}, IDs: recIDs, Signers: recordsig.For(t, w.admin, "finding", nil, "core-outcome")}
+	fs := &store.FindingStore{Pool: w.outcome(t), Reader: reader, Rec: rec, RollbackTimeout: 5 * time.Second}
+	rd := &answerReader{answer: absentNow}
+	wr, err := effectfinding.New(effectfinding.Config{Clock: clock.System{}, Reader: rd, Store: fs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs.Watcher = w.watcherOn(t, reader, rec, gen, clock.System{})
+	r := &findingRig{world: w, exec: exec, store: fs, writer: wr, rd: rd, ids: gen}
+	w.makeRemedySlot(t, exec, slotState)
+	return r
 }
 
 func (w *world) remedyEvents(t testing.TB) []string {
@@ -121,7 +151,7 @@ func TestAnAchievedRemedyVerdictOpensItsWatchInTheSameTransaction(t *testing.T) 
 	if err := f.admin.QueryRow(ctx(t), `SELECT xmin::text FROM outcome_verdict WHERE verdict_id = $1`, res.VerdictID).Scan(&verdictXmin); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.admin.QueryRow(ctx(t), `SELECT xmin::text FROM post_remedy_watch WHERE decision_id = $1 AND state = 'OPEN'`, "dec_"+grantID).Scan(&watchXmin); err != nil {
+	if err := f.admin.QueryRow(ctx(t), `SELECT xmin::text FROM post_remedy_watch WHERE decision_id = $1 AND state = 'OPEN'`, rDecision).Scan(&watchXmin); err != nil {
 		t.Fatalf("the watch: %v", err)
 	}
 	if err := f.admin.QueryRow(ctx(t), `SELECT xmin::text FROM record_event WHERE event_type = 'POST_REMEDY_WATCH_OPENED'`).Scan(&eventXmin); err != nil {
@@ -252,12 +282,6 @@ func TestAStoreWithNoWatcherStoresNoVerdictThatAsksForAWatch(t *testing.T) {
 
 // ---- A1147: the remedy reaches ACHIEVED late, through an A985 finding ----
 
-// wireWatcher gives the finding store the post-remedy writer, on the rig's own login and appender.
-func (r *findingRig) wireWatcher(t *testing.T) {
-	t.Helper()
-	r.store.Watcher = r.watcherOn(t, r.store.Rec, r.ids, clock.System{})
-}
-
 func (r *findingRig) foundByTheRemedy() {
 	r.rd.answer = func() effectfinding.Answer {
 		return effectfinding.Answer{Kind: effectverify.Found, Effect: &effectfinding.Effect{Command: fCommand, EffectRef: "eff_synth1", AppliedAt: clock.System{}.Now().UTC()}}
@@ -275,8 +299,7 @@ func (r *findingRig) types(t testing.TB) []string { return r.remedyEvents(t) }
 // A1147 (a of the ruling's first paragraph), A1132: the remedy slot is UNKNOWN. When the A985 finding says the remedy's effect exists (EFFECT_CONFIRMED, FOUND) its verdict is ACHIEVED, and Outcome opens the
 // watch then, in the same transaction as that finding: the finding's event and its slot finding, then the watch and its first read. The first read finds the original absent, so the watch stays OPEN.
 func TestARemedyThatReachesAchievedLateThroughAFindingOpensItsWatchThen(t *testing.T) {
-	r := newFindingRig(t, "UNKNOWN", 0)
-	r.wireWatcher(t)
+	r := newRemedyRig(t, "UNKNOWN", 0)
 	r.foundByTheRemedy()
 	res, err := r.run(t, r.lateRequest(postremedy.AnswerAbsentAuthoritative, 0))
 	if err != nil || res.Verdict != verifier.Achieved || res.Answer != effectverify.Found {
@@ -302,8 +325,7 @@ func TestARemedyThatReachesAchievedLateThroughAFindingOpensItsWatchThen(t *testi
 // and its first read finds the original, so INCIDENT_OPENED is written and the watch closes LATE_SUCCESS with the hash of that read, in the same transaction. Trust's release path reads only the Record:
 // the Record holds no NO_LATE_SUCCESS close, the database refuses one, the writer refuses one. No slot finding is written for the original, whose epoch is released (A1133).
 func TestTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtByTheFirstReadAndTheRoomIsNeverReleased(t *testing.T) {
-	r := newFindingRig(t, "UNKNOWN", 0)
-	r.wireWatcher(t)
+	r := newRemedyRig(t, "UNKNOWN", 0)
 	r.foundByTheRemedy()
 	res, err := r.run(t, r.lateRequest(postremedy.AnswerFound, 8))
 	if err != nil || res.Verdict != verifier.Achieved {
@@ -333,20 +355,20 @@ func TestTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtByTheFirstReadAndTheR
 		t.Errorf("slot findings %+v: want only the remedy's own, none written for the original (A1133)", fs)
 	}
 	// the Record is what Trust reads: no close with no late success is on it
-	rows, err := r.admin.Query(ctx(t), `SELECT payload::text FROM record_event WHERE event_type = 'POST_REMEDY_WATCH_CLOSED'`)
+	rows, err := r.admin.Query(ctx(t), `SELECT payload->>'result' FROM record_event WHERE event_type = 'POST_REMEDY_WATCH_CLOSED'`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
 	closes := 0
 	for rows.Next() {
-		var p string
-		if err := rows.Scan(&p); err != nil {
+		var res string
+		if err := rows.Scan(&res); err != nil {
 			t.Fatal(err)
 		}
 		closes++
-		if !strings.Contains(p, `"result":"LATE_SUCCESS"`) || strings.Contains(p, "NO_LATE_SUCCESS") {
-			t.Errorf("a close on the Record that is not a late success: %s", p)
+		if res != "LATE_SUCCESS" {
+			t.Errorf("a close on the Record that is not a late success: %s", res)
 		}
 	}
 	if closes != 1 {
@@ -372,8 +394,7 @@ func TestTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtByTheFirstReadAndTheR
 // A1147 (b): the remedy settled absent (EFFECT_ABSENT_CONFIRMED) leaves only the original's effect, so there is no double effect: no watch opens and no incident, even when the composition supplied the
 // watch. The finding is written as before.
 func TestARemedySettledAbsentOpensNoWatchAndNoIncident(t *testing.T) {
-	r := newFindingRig(t, "UNKNOWN", 0)
-	r.wireWatcher(t)
+	r := newRemedyRig(t, "UNKNOWN", 0)
 	res, err := r.run(t, r.lateRequest(postremedy.AnswerFound, 5)) // the default reader answers ABSENT_AUTHORITATIVE
 	if err != nil || res.Verdict != verifier.NotAchieved || !res.AbsenceProven {
 		t.Fatalf("%+v %v", res, err)
@@ -395,8 +416,7 @@ func TestAFindingThatIsNotAnAchievedVerdictOpensNoWatch(t *testing.T) {
 		"NOT_YET_KNOWN (PENDING_EXTERNAL)":        {Kind: effectverify.NotYetKnown},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newFindingRig(t, "UNKNOWN", 0)
-			r.wireWatcher(t)
+			r := newRemedyRig(t, "UNKNOWN", 0)
 			answer := answer
 			r.rd.answer = func() effectfinding.Answer { return answer }
 			res, err := r.run(t, r.lateRequest(postremedy.AnswerFound, 5))
@@ -431,8 +451,7 @@ func TestAFailedWatchOpenLeavesNoFindingEither(t *testing.T) {
 		}
 	}
 	t.Run("the database refuses the watch", func(t *testing.T) {
-		r := newFindingRig(t, "UNKNOWN", 0)
-		r.wireWatcher(t)
+		r := newRemedyRig(t, "UNKNOWN", 0)
 		r.foundByTheRemedy()
 		q := r.lateRequest(postremedy.AnswerAbsentAuthoritative, 0)
 		q.RemedyWatch.GrantID = "grt_notthis1"
@@ -443,8 +462,7 @@ func TestAFailedWatchOpenLeavesNoFindingEither(t *testing.T) {
 	})
 	for n := int32(1); n <= 4; n++ { // the finding, the watch's opening, its first read, and for a found original the incident
 		t.Run(fmt.Sprintf("append %d is refused", n), func(t *testing.T) {
-			r := newFindingRig(t, "UNKNOWN", n)
-			r.wireWatcher(t)
+			r := newRemedyRig(t, "UNKNOWN", n)
 			r.foundByTheRemedy()
 			if res, err := r.run(t, r.lateRequest(postremedy.AnswerFound, 5)); err == nil {
 				t.Fatalf("a refused append returned a result: %+v", res)
@@ -453,11 +471,30 @@ func TestAFailedWatchOpenLeavesNoFindingEither(t *testing.T) {
 		})
 	}
 	t.Run("no watcher", func(t *testing.T) {
-		r := newFindingRig(t, "UNKNOWN", 0)
+		r := newRemedyRig(t, "UNKNOWN", 0)
+		r.store.Watcher = nil
 		r.foundByTheRemedy()
 		if res, err := r.run(t, r.lateRequest(postremedy.AnswerAbsentAuthoritative, 0)); err == nil {
 			t.Fatalf("a finding that asks for a watch was stored by a store with no watcher: %+v", res)
 		}
 		check(t, r)
 	})
+}
+
+// A1147, A1132: the finding store opens a watch for a FOUND finding only. A finding of any other answer that is handed a watch (the finding writer never does) is stored alone, and the watch is not opened.
+func TestTheFindingStoreOpensNoWatchForAFindingThatIsNotFound(t *testing.T) {
+	r := newRemedyRig(t, "UNKNOWN", 0)
+	now := clock.System{}.Now().UTC().Truncate(time.Millisecond)
+	_, err := r.store.Record(ctx(t), effectfinding.Write{TenantID: tenant, CorrelationID: corr, ReadID: fRead,
+		Finding: effectfinding.Finding{Answer: effectverify.AbsentAuthoritative, Capability: fCapability, TargetRef: fTarget, AsOf: now, InFlightHorizonSeconds: 60},
+		Slot:    &effectfinding.SlotFinding{Key: fSlot, Epoch: 1, State: effectfinding.SlotEffectAbsentConfirmed, AsOf: now}, Watch: remedyWatch(now, postremedy.AnswerFound, 5)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := r.count(t, `SELECT count(*) FROM post_remedy_watch`) + r.count(t, `SELECT count(*) FROM incident`); n != 0 {
+		t.Errorf("%d watches and incidents for an absence", n)
+	}
+	if got := r.types(t); !eq(got, []string{"VERIFICATION_READ"}) {
+		t.Errorf("events %v, want the finding alone", got)
+	}
 }

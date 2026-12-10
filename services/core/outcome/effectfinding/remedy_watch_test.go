@@ -5,6 +5,7 @@ package effectfinding_test
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestAFoundFindingThatIsAchievedCarriesTheWatchToTheStore(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	w := r.oneWrite(t, "a found remedy")
-	if w.Watch == nil || w.Watch.DecisionID != "dec_synth1" || *w.Watch.FirstRead != *theWatch().FirstRead {
+	if !reflect.DeepEqual(w.Watch, theWatch()) {
 		t.Errorf("the Write carries the watch %+v, want the one requested", w.Watch)
 	}
 }

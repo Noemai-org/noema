@@ -14,6 +14,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
 	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
+	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
@@ -33,6 +34,9 @@ type FindingStore struct {
 	Rec    *chain.Appender
 	// RollbackTimeout bounds the rollback after a failed write. It must be positive and is the deployment owner's to set (REQ-AGT-005): a store without one refuses to write.
 	RollbackTimeout time.Duration
+	// Watcher opens the post-remedy watch of a remedy that reached ACHIEVED with this FOUND finding, in the finding's own transaction (A1147). It must share this store's pool and Record appender. A
+	// finding that asks for a watch is refused, with nothing written, when it is nil.
+	Watcher *postremedy.Writer
 }
 
 var _ effectfinding.Store = (*FindingStore)(nil)
@@ -99,6 +103,9 @@ func (s *FindingStore) Record(ctx context.Context, w effectfinding.Write) (effec
 	if w.Slot != nil && (w.Slot.Epoch < 1 || w.Slot.Epoch > math.MaxInt32) {
 		return effectfinding.Recorded{}, fmt.Errorf("%sthe slot epoch is out of range", errPrefix)
 	}
+	if wantsFindingWatch(w) && s.Watcher == nil {
+		return effectfinding.Recorded{}, errNoWatcher
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return effectfinding.Recorded{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
@@ -131,5 +138,17 @@ func (s *FindingStore) write(ctx context.Context, tx pgx.Tx, w effectfinding.Wri
 			return effectfinding.Recorded{}, fmt.Errorf("%sthe slot finding: %w", errPrefix, err)
 		}
 	}
+	if wantsFindingWatch(w) {
+		// the remedy reached ACHIEVED with this finding: its watch opens now, in this transaction, after the finding and its slot finding (A1147)
+		if err := openWatch(ctx, tx, s.Watcher, w.TenantID, w.CorrelationID, w.Watch); err != nil {
+			return effectfinding.Recorded{}, err
+		}
+	}
 	return effectfinding.Recorded{EventID: stored.EventID, Answer: w.Finding.Answer}, nil
+}
+
+// wantsFindingWatch reports whether a finding is stored with a watch: only a FOUND finding that asked for one. The finding writer sets it only for an ACHIEVED verdict, and the store opens none for an
+// answer that is not FOUND, whatever it is handed.
+func wantsFindingWatch(w effectfinding.Write) bool {
+	return w.Watch != nil && w.Finding.Answer == effectverify.Found
 }

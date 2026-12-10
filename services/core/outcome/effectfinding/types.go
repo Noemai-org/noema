@@ -78,6 +78,9 @@ type Request struct {
 	// WatchDeadline is the end of the watch a NOT_YET_KNOWN answer waits in (INV-28). MaxAge is the pack's freshness limit; zero declares none.
 	WatchDeadline time.Time
 	MaxAge        time.Duration
+	// RemedyWatch asks that the post-remedy watch of this write be opened if, and only if, this read makes the write's verdict ACHIEVED with a FOUND finding of its own effect (A1147: the remedy reaches
+	// ACHIEVED late). The writer hands it to its Store with that finding and with no other, and opens nothing itself. Its slot must be this request's. nil asks for none.
+	RemedyWatch *verifier.RemedyWatch
 }
 
 // Result is what a read decided. Answer is the finding written on the Record, empty when the read gave no usable answer and nothing was written. A replayed read returns the finding the first delivery wrote
@@ -124,6 +127,9 @@ type Write struct {
 	ReadID        string
 	Finding       Finding
 	Slot          *SlotFinding
+	// Watch is set only for a FOUND finding whose verdict is ACHIEVED and whose request asked for it: the Store opens the watch in the same transaction as the finding and rolls the finding back with
+	// it if the watch cannot open (A1147, EC-E16).
+	Watch *verifier.RemedyWatch
 }
 
 // Recorded is a finding as the Record holds it.

@@ -27,6 +27,9 @@ func refusal(err error) error {
 			return fmt.Errorf("%w (SQLSTATE %s)", ErrNoTenant, pe.Code)
 		case sqlMalformed:
 			return fmt.Errorf("%w (SQLSTATE %s)", ErrMalformed, pe.Code)
+		case sqlUnique:
+			// the cause is kept: isDecisionKey reads the constraint of a lost race
+			return fmt.Errorf("%w (SQLSTATE %s): %w", ErrConflict, pe.Code, err)
 		}
 	}
 	return fmt.Errorf("%sthe database refused the call: %w", errPrefix, err)

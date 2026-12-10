@@ -9,13 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-const (
-	emitterTrust       = "core-trust"
-	eventReserved      = "EXPOSURE_RESERVED"
-	eventVerifiedRead  = "VERIFICATION_READ"
-	answerFound        = "FOUND"
-	slotEffectConfirmd = "EFFECT_CONFIRMED"
-)
+const slotEffectConfirmd = "EFFECT_CONFIRMED"
 
 // verifiedRows reads the tenant's whole chain through the Record read login and verifies it from genesis before anything on it is believed (the same read as outcome/store.FindingStore.Find).
 func (w *Writer) verifiedRows(ctx context.Context, tenantID string) ([]chain.Row, error) {
@@ -58,34 +52,48 @@ func openedFor(rows []chain.Row, tenantID, decisionID string) (watchID string, f
 	return "", false, nil
 }
 
-// reservedFor reads the exposure Trust reserved for a decision from the Record: its EXPOSURE_RESERVED, written by core-trust. found is false when the Record holds none.
-func reservedFor(rows []chain.Row, tenantID, decisionID string) (u string, magnitude int64, found bool, err error) {
+// incidentFor reports whether the Record holds an INCIDENT_OPENED that Outcome wrote for a decision: the incident the room is kept for, which Trust reads from the Record and nothing else. An event of
+// that type and emitter that is not the contract's payload is an error of its own, never skipped.
+func incidentFor(rows []chain.Row, tenantID, decisionID string) (bool, error) {
 	for _, r := range rows {
-		if r.EventType != eventReserved || r.WrittenBy != emitterTrust || r.ObjectRef != decisionID {
+		if r.EventType != EventIncidentOpened || r.WrittenBy != Emitter {
 			continue
 		}
-		var p contracts.RecordEventV4ExposureReservedPayload
-		if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &p) != nil || bodyTenant(r) != tenantID || string(p.DecisionId) != decisionID {
-			return "", 0, false, fmt.Errorf("%sthe event %s is not this decision's reservation", errPrefix, r.EventID)
+		var p contracts.RecordEventV4IncidentOpenedPayload
+		if r.Payload == nil || json.Unmarshal([]byte(*r.Payload), &p) != nil || bodyTenant(r) != tenantID {
+			return false, fmt.Errorf("%sthe event %s is not an incident of this tenant's", errPrefix, r.EventID)
 		}
-		return string(p.Unit), p.Magnitude, true, nil
+		if string(p.DecisionId) == decisionID {
+			return true, nil
+		}
 	}
-	return "", 0, false, nil
+	return false, nil
 }
 
-// isFoundFinding reports whether the Record holds, under this event id, a VERIFICATION_READ that core-outcome wrote for this tenant, whose object_ref is the finding's id and whose payload says FOUND.
-func isFoundFinding(rows []chain.Row, tenantID, eventID, findingID string) bool {
+// lateEvidence checks the read a late success rests on against the verified Record and returns the payload_hash of its chain row, which is the evidence hash the close carries (A1133). The row must be a
+// VERIFICATION_READ that core-outcome wrote for this tenant, under the event id the caller names, with the finding's id as its object_ref, whose payload says FOUND, and it must come after the event
+// that opened the watch: a read from before the watch is not the watch's evidence. ok is false for anything else, and nothing in the caller's request is believed beyond the two names.
+func lateEvidence(rows []chain.Row, tenantID, eventID, findingID, openedEventID string) (hash string, ok bool) {
+	var openedSeq int64
+	for _, r := range rows {
+		if r.EventID == openedEventID {
+			openedSeq = r.Seq
+		}
+	}
 	for _, r := range rows {
 		if r.EventID != eventID {
 			continue
 		}
-		if r.EventType != eventVerifiedRead || r.WrittenBy != Emitter || r.ObjectRef != findingID || bodyTenant(r) != tenantID || r.Payload == nil {
-			return false
+		if openedSeq == 0 || r.Seq <= openedSeq || r.EventType != EventRead || r.WrittenBy != Emitter || r.ObjectRef != findingID || bodyTenant(r) != tenantID || r.Payload == nil {
+			return "", false
 		}
 		var p struct {
 			Answer string `json:"finding_answer"`
 		}
-		return json.Unmarshal([]byte(*r.Payload), &p) == nil && p.Answer == answerFound
+		if json.Unmarshal([]byte(*r.Payload), &p) != nil || p.Answer != AnswerFound {
+			return "", false
+		}
+		return r.PayloadHash, true
 	}
-	return false
+	return "", false
 }

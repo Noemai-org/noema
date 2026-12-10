@@ -308,3 +308,32 @@ func TestEveryEventCarriesTheVersionOfTheContractTable(t *testing.T) {
 		t.Errorf("saw %v, want all four event types", seen)
 	}
 }
+
+// INV-37, AGENT-08 (the transactional form): OpenIn of a decision whose watch is on the verified Record writes nothing and returns that watch as a replay, so a redelivery that reaches a store's own
+// transaction cannot open a second one.
+func TestOpenInOfAWatchThatIsOnTheRecordWritesNothingAndReturnsIt(t *testing.T) {
+	w := newWorld(t)
+	r := w.remedy(t, 1)
+	q := r.openRequest(w.clk.Now())
+	first, err := w.writerA().OpenWatch(ctx(t), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(w.events(t, tenantA, allThree[0], readType, allThree[1], allThree[2]))
+	tx, err := w.outA.BeginTx(ctx(t), pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := w.writerA().OpenIn(ctx(t), tx, q)
+	if err != nil || !again.Replayed || again.WatchID != first.WatchID {
+		_ = tx.Rollback(ctx(t))
+		t.Fatalf("OpenIn of an open watch: %+v %v, want the first watch %s, replayed", again, err, first.WatchID)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	if after := len(w.events(t, tenantA, allThree[0], readType, allThree[1], allThree[2])); after != before {
+		t.Errorf("%d events after the replay, %d before", after, before)
+	}
+	w.held(t, 1, 1, 0)
+}

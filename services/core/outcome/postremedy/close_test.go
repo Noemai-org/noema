@@ -487,7 +487,7 @@ func (f fixedAt) Now() time.Time { return time.Time(f) }
 // INV-37, REQ-AUD-001: the Record is believed only when it verifies from genesis. A reader that serves another tenant's chain (whose first event does not follow this tenant's genesis) is refused for the
 // open and for the close, and nothing is written.
 func TestARecordThatDoesNotVerifyIsNotBelieved(t *testing.T) {
-	w, r, o, late := lateWatched(t)
+	w, _, o, late := lateWatched(t)
 	w.findingOf(t, w.outB, tenantB, "evr_chainb", contracts.RecordEventV4EffectFindingPayloadFindingAnswerFOUND) // tenant B's chain is not empty
 	wr := w.writer(w.outA, w.readB, 0)
 	if _, err := wr.CloseWatch(ctx(t), closeReq(o, &late)); !errors.Is(err, postremedy.ErrUnreadableRecord) {
