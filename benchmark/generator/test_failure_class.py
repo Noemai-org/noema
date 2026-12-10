@@ -93,7 +93,7 @@ class Table(unittest.TestCase):
         by_class = Counter(c["failure_class"] for c in suite().cases.values())
         for cls in CLASSES:
             self.assertEqual(by_class[cls], sum(n for (pack, c), n in counts.items() if c == cls), cls)
-        self.assertEqual({"fintech_v1"}, {pack for pack, _ in counts})
+        self.assertEqual({"fin"}, {pack for pack, _ in counts})
 
     def test_a_case_without_a_pack_or_a_class_is_reported_not_dropped(self) -> None:
         cases = [{"pack_version": "alpha@1.0.0", "failure_class": "AMBIGUITY"}, {"failure_class": "VERIFICATION"}, {"pack_version": "alpha@1.0.0"}, {}]
@@ -102,6 +102,9 @@ class Table(unittest.TestCase):
         text = render(counts)
         self.assertIn(f"{PACK_UNASSIGNED}", text)
         self.assertIn("total 4", text)
+
+    def test_an_empty_pack_name_is_unassigned_and_the_pack_is_the_part_before_the_at_sign(self) -> None:
+        self.assertEqual({(PACK_UNASSIGNED, "AMBIGUITY"): 1, ("alpha", "AMBIGUITY"): 1}, table([{"pack_version": "@1.0.0", "failure_class": "AMBIGUITY"}, {"pack_version": "alpha@2.0.1", "failure_class": "AMBIGUITY"}]))
 
     def test_the_text_has_every_class_for_every_pack_with_zeros(self) -> None:
         text = render(table([{"pack_version": "alpha@1.0.0", "failure_class": "AMBIGUITY"}]))

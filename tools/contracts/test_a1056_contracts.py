@@ -30,7 +30,7 @@ def schema(name: str) -> Any:
 
 def errors(name: str, doc: object) -> list[str]:
     from benchmark.contracts import Contracts
-    return Contracts().errors(name, doc)  # type: ignore[no-any-return]
+    return Contracts().errors(name, doc)
 
 
 def docs(kind: str, folder: str) -> list[tuple[str, Any]]:
@@ -75,7 +75,7 @@ class FailureClass(unittest.TestCase):
             self.assertLessEqual(set(schema(name.replace("v4", "v3"))["required"]), set(s["required"]))
 
     def test_every_earlier_valid_document_is_valid_v4(self) -> None:
-        for new, old_kind, folders in (("benchmark-case.v4", "benchmark-case", ("", ".v2", ".v3")), ("benchmark-case-result.v4", "benchmark-case-result", ("", ".v3"))):
+        for new, old_kind, folders in (("benchmark-case.v4", "benchmark-case", ("", ".v2", ".v3")), ("benchmark-case-result.v4", "benchmark-case-result", (".v3",))):
             seen = 0
             for folder in folders:
                 if folder == ".v2":

@@ -2,12 +2,13 @@
 
 SYNTHETIC. Seen failing first: no `by_pack` module."""
 import unittest
+from typing import Any
 
 from benchmark.scoring.by_pack import UNASSIGNED, breakdown, render
 
 
-def case(case_id: str, pack: str | None, cls: str | None) -> dict:
-    doc: dict = {"case_id": case_id}
+def case(case_id: str, pack: str | None, cls: str | None) -> dict[str, Any]:
+    doc: dict[str, Any] = {"case_id": case_id}
     if pack is not None:
         doc["pack_version"] = f"{pack}@1.0.0"
     if cls is not None:
@@ -23,7 +24,7 @@ CARD = {"failures": [{"case_id": "BEN-A-0002"}, {"case_id": "BEN-A-0006"}], "inc
 class Breakdown(unittest.TestCase):
     def test_every_case_is_in_exactly_one_pack_by_class_cell(self) -> None:
         b = breakdown(CASES, CARD)
-        self.assertEqual(7, sum(c["n"] for c in b["cells"].values()))
+        self.assertEqual(7, sum(slot["n"] for row in b["cells"].values() for slot in row.values()))
         self.assertEqual(7, b["n"])
 
     def test_counts_and_correct_per_pack_and_class(self) -> None:
@@ -47,6 +48,13 @@ class Breakdown(unittest.TestCase):
 
     def test_a_card_without_incomplete_is_read_as_complete(self) -> None:
         self.assertEqual(1, breakdown([CASES[0]], {"failures": []})["by_pack"]["alpha"]["correct"])
+
+    def test_unassigned_is_listed_last_and_an_empty_pack_name_is_unassigned(self) -> None:
+        b = breakdown([case("BEN-A-0001", "zeta", "VERIFICATION"), {"case_id": "BEN-A-0002", "pack_version": "@1.0.0"}, case("BEN-A-0003", "alpha", None)], {"failures": []})
+        self.assertEqual(["alpha", "zeta", UNASSIGNED], list(b["by_pack"]))
+        self.assertEqual(["alpha", "zeta", UNASSIGNED], list(b["cells"]))
+        self.assertEqual(["VERIFICATION", UNASSIGNED], list(b["by_class"]))
+
 
     def test_no_cases_is_an_empty_breakdown(self) -> None:
         b = breakdown([], CARD)
