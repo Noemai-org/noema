@@ -137,5 +137,100 @@ class FailClosed(unittest.TestCase):
                 self.assertEqual(self.run_on(root, blocking), 1, f"{name} blocking={blocking}")
 
 
+TERM_CONFIG = {**CONFIG, "terms": ["ledger", "debit", "credit", "fin.", "NGN", "beneficiary", "customer", "payment", "refund", "reversal", "settlement", "dispute", "loan"],
+               "other_industry_terms": ["patient", "shipment"], "connector_roots": ["services/core/adapters"]}
+
+
+def found(root: Path, config: dict = TERM_CONFIG) -> list[tuple[str, str]]:
+    return sorted((f.kind, f.path) for f in ng.scan(root, config))
+
+
+class Terms(unittest.TestCase):
+    """A1051: the term rule reads comments too, in Go and Python, and in contracts and migrations; the connector directories are excluded by their rooted path."""
+
+    def test_a_planted_term_fails_in_every_scanned_place(self) -> None:
+        planted = {
+            "go code": {"services/core/x/x.go": 'package x\n\nvar ledgerRows int\n'},
+            "go comment": {"services/core/x/x.go": 'package x\n\n// refund the customer\nfunc F() {}\n'},
+            "go block comment": {"services/core/x/x.go": 'package x\n\n/* a dispute */\nfunc F() {}\n'},
+            "go string": {"services/core/x/x.go": 'package x\n\nvar c = "NGN"\n'},
+            "python code": {"services/model/m.py": "payment = 1\n"},
+            "python comment": {"services/model/m.py": "# a loan\nx = 1\n"},
+            "python docstring": {"services/model/m.py": '"""the beneficiary"""\n'},
+            "contract": {"contracts/schemas/a.v1.json": json.dumps({"description": "the settlement date"})},
+            "migration": {"services/core/migrations/0001_a.sql": "-- debit side\nSELECT 1;\n"},
+            "a pack-namespaced term": {"services/core/x/x.go": 'package x\n\n// see fin.cap.x\n'},
+            "other industry": {"services/core/x/x.go": 'package x\n\n// the patient\n'},
+            "a test file": {"services/core/x/x_test.go": 'package x\n\nvar a = "credit"\n'},
+        }
+        for name, files in planted.items():
+            with self.subTest(name):
+                self.assertIn("term", [k for k, _ in found(tree(files))])
+
+    def test_a_neutral_tree_and_a_word_that_only_contains_a_term_are_clean(self) -> None:
+        self.assertEqual(found(tree({"services/core/x/x.go": 'package x\n\n// the credential and the define of finite items\nvar a = 1\n', "services/model/m.py": "# subject and magnitude\nx = 1\n"})), [])
+
+    def test_a_connector_directory_is_excluded_by_its_rooted_path_only(self) -> None:
+        self.assertEqual(found(tree({"services/core/adapters/acme/a.go": 'package acme\n\n// a payment and a ledger\n'})), [])
+        self.assertIn("term", [k for k, _ in found(tree({"services/core/adapters/fin.go": 'package adapters\n\n// a payment\n'}))])
+        self.assertIn("term", [k for k, _ in found(tree({"services/core/trust/adapters/acme/a.go": 'package acme\n\n// a payment\n'}))])
+
+    def test_generated_files_are_not_scanned_their_contract_is(self) -> None:
+        self.assertEqual(found(tree({"services/core/internal/contracts/a_gen.go": 'package contracts\n\n// payment\n', "services/model/noema_model/contracts/a.py": "# payment\n"})), [])
+
+    def test_a_pack_namespaced_literal_and_a_pack_id_comparison_are_behaviour_findings(self) -> None:
+        self.assertIn("pack_namespace_literal", [k for k, _ in found(tree({"services/core/x/x.go": 'package x\n\nvar c = "yet.cap.go"\n'}))])
+        self.assertIn("pack_namespace_literal", [k for k, _ in found(tree({"services/model/m.py": 'C = "yet.pol.limit"\n'}))])
+        self.assertIn("pack_namespace_literal", [k for k, _ in found(tree({"services/core/x/x.go": 'package x\n\nvar c = "q.src.feed"\n'}))])
+        self.assertIn("pack_id_compared", [k for k, _ in found(tree({"services/core/x/x.go": 'package x\n\nfunc F(id string) bool { return id == "zed" }\n'}))])
+        self.assertIn("pack_id_compared", [k for k, _ in found(tree({"services/model/m.py": 'def f(p):\n    return p == "zed"\n'}))])
+        self.assertNotIn("pack_namespace_literal", [k for k, _ in found(tree({"services/core/adapters/acme/a.go": 'package acme\n\nvar c = "yet.cap.go"\n'}))])
+
+
+class Ratchet(unittest.TestCase):
+    def counts(self, files: dict[str, str]) -> dict:
+        return ng.baseline_of(ng.scan(tree(files), TERM_CONFIG))
+
+    def test_a_tree_equal_to_its_baseline_passes_a_new_hit_fails_and_a_cleared_hit_must_lower_the_baseline(self) -> None:
+        base = self.counts({"services/core/x/x.go": 'package x\n\n// payment\n'})
+        self.assertEqual(ng.ratchet(base, base), ([], []))
+        more = self.counts({"services/core/x/x.go": 'package x\n\n// payment payment\n'})
+        self.assertTrue(ng.ratchet(more, base)[0])
+        other = self.counts({"services/core/y/y.go": 'package y\n\n// payment\n'})
+        self.assertTrue(ng.ratchet(other, base)[0])
+        fewer = self.counts({"services/core/x/x.go": 'package x\n'})
+        self.assertEqual(ng.ratchet(fewer, base)[0], [])
+        self.assertTrue(ng.ratchet(fewer, base)[1])
+
+    def test_a_baseline_may_only_shrink(self) -> None:
+        old = {"a.go": {"term:payment": 3}, "b.go": {"term:loan": 1}}
+        self.assertEqual(ng.growth({"a.go": {"term:payment": 2}}, old), [])
+        self.assertTrue(ng.growth({"a.go": {"term:payment": 4}, "b.go": {"term:loan": 1}}, old))
+        self.assertTrue(ng.growth({**old, "c.go": {"term:loan": 1}}, old))
+
+    def test_the_blocking_run_fails_on_a_new_hit_and_on_a_stale_baseline_and_passes_when_equal(self) -> None:
+        import contextlib
+        import io
+        root = tree({"services/core/x/x.go": 'package x\n\n// payment\n'})
+        cfg, bl = root / "cfg.json", root / "base.json"
+        cfg.write_text(json.dumps({**TERM_CONFIG, "blocking": True}), encoding="utf-8")
+
+        def run(*extra: str) -> int:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return ng.main(["--root", str(root), "--config", str(cfg), "--baseline", str(bl), *extra])
+
+        bl.write_text(json.dumps(ng.baseline_of(ng.scan(root, TERM_CONFIG))), encoding="utf-8")
+        self.assertEqual(run(), 0)
+        (root / "services/core/x/y.go").write_text("package x\n\n// a loan\n", encoding="utf-8")
+        self.assertEqual(run(), 1)
+        (root / "services/core/x/y.go").unlink()
+        (root / "services/core/x/x.go").write_text("package x\n", encoding="utf-8")
+        self.assertEqual(run(), 1)
+        self.assertEqual(run("--write-baseline"), 0)
+        self.assertEqual(run(), 0)
+        (root / "services/core/x/x.go").write_text("package x\n\n// payment\n", encoding="utf-8")
+        self.assertEqual(run("--write-baseline"), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
