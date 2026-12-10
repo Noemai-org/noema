@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
 )
 
@@ -45,7 +46,7 @@ func TestThePackageImportsNoOtherPowerAdapterProviderOrWorkflow(t *testing.T) {
 		}
 		for _, im := range af.Imports {
 			p := strings.Trim(im.Path.Value, `"`)
-			for _, banned := range []string{"/trust", "/execution", "/adapters", "/orchestrator", "temporal", "/providers", "/model", "/evidence", "/internal/testpg", "/internal/recordsig", "/outcome/effectfinding"} {
+			for _, banned := range []string{"/trust", "/execution", "/adapters", "/orchestrator", "temporal", "/providers", "/model", "/evidence", "/internal/testpg", "/internal/recordsig", "/outcome/effectfinding", "/outcome/effectverify", "/outcome/verifier", "/outcome/store"} {
 				if strings.Contains(p, banned) {
 					t.Errorf("%s imports %s: this package reaches Trust, Execution, a workflow or a provider only through the Record (SoT 51, INV-38)", f, p)
 				}
@@ -120,6 +121,7 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 	want := map[string]string{
 		"TenantId": pattern(c1["TenantId"]), "CorrelationId": pattern(c1["CorrelationId"]), "DecisionId": pattern(c1["DecisionId"]), "GrantId": pattern(c1["GrantId"]),
 		"PostRemedyWatchId": pattern(rec["PostRemedyWatchId"]), "IncidentId": pattern(rec["IncidentId"]), "SlotKey": pattern(c2["SlotKey"]),
+		"PackId": pattern(c1["PackId"]), "ResourceRef": pattern(c1["ResourceRef"]),
 		"ExposureUnit": "^(" + strings.TrimSuffix(strings.TrimPrefix(pattern(money["CurrencyCode"]), "^"), "$") + "|" + strings.TrimSuffix(strings.TrimPrefix(pattern(money["PackUnit"]), "^"), "$") + ")$",
 	}
 	got := postremedy.Patterns()
@@ -136,12 +138,37 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 	}
 }
 
-// A1114: the schema version these events carry is the minor that defines their payloads, and it is a version the chain writes.
-func TestTheSchemaVersionIsTheMinorThatDefinesThePayloads(t *testing.T) {
-	if postremedy.SchemaVersion != "4.4" {
-		t.Errorf("schema version %q, want 4.4 (A1114: record-event.v4 minor 4.4 defines these payloads)", postremedy.SchemaVersion)
+// A1136 (D8), A1114: the schema version of every event this package writes is the minor the contract's table gives its type, looked up when the event is written, and no literal minor stands in the
+// code. The three events are those of record-event.v4 minor 4.4 and the first read is the finding of minor 4.2, as the table says.
+func TestTheSchemaVersionIsTheContractsTableAndNoLiteral(t *testing.T) {
+	for eventType, want := range map[string]string{postremedy.EventWatchOpened: "4.4", postremedy.EventWatchClosed: "4.4", postremedy.EventIncidentOpened: "4.4", postremedy.EventRead: "4.2"} {
+		if got, ok := contracts.EventMinor(eventType); !ok || got != want {
+			t.Errorf("the table gives %s the minor %q (%v), the test expects %q", eventType, got, ok, want)
+		}
+	}
+	literal := regexp.MustCompile(`"4\.[0-9]"`)
+	var all string
+	for f, src := range sources(t) {
+		all += src
+		if m := literal.FindString(src); m != "" {
+			t.Errorf("%s holds the literal version %s: take it from contracts.EventMinor (A1136)", f, m)
+		}
+	}
+	if !strings.Contains(all, "contracts.EventMinor(") {
+		t.Error("the package never reads contracts.EventMinor")
 	}
 	if postremedy.Emitter != "core-outcome" || postremedy.EventWatchOpened != "POST_REMEDY_WATCH_OPENED" || postremedy.EventWatchClosed != "POST_REMEDY_WATCH_CLOSED" || postremedy.EventIncidentOpened != "INCIDENT_OPENED" {
 		t.Errorf("event names or emitter wrong: %s %s %s %s", postremedy.Emitter, postremedy.EventWatchOpened, postremedy.EventWatchClosed, postremedy.EventIncidentOpened)
+	}
+}
+
+// A1134: a real effect is never refused from the Record, so the package asks Trust's reservation nothing: no reservation is read, and the typed error that said "not reserved" is gone.
+func TestThePackageNeverReadsTrustsReservation(t *testing.T) {
+	for f, src := range sources(t) {
+		for _, banned := range []string{"ErrNotReserved", "EXPOSURE_RESERVED", "reservedFor", "core-trust", "emitterTrust"} {
+			if strings.Contains(src, banned) {
+				t.Errorf("%s names %q: the incident records the full realised magnitude and needs no reservation (A1134)", f, banned)
+			}
+		}
 	}
 }

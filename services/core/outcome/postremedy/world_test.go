@@ -49,6 +49,8 @@ func ctx(t testing.TB) context.Context {
 
 func i64(n int64) *int64 { return &n }
 
+func ptr[T any](v T) *T { return &v }
+
 // failingIDs makes the Record's event id source fail on the n-th event id: the append then fails, which is the fault of EC-E16.
 type failingIDs struct {
 	inner chain.IDSource
@@ -120,8 +122,31 @@ type remedy struct {
 	absent             string
 }
 
+// openRequest is the request to open the remedy's watch with a first read of the original that found it absent (A1147: the first read is required and has no default).
 func (r remedy) openRequest(opens time.Time) postremedy.OpenRequest {
-	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, OpensAt: opens, WindowSeconds: i64(windowSecs)}
+	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, OpensAt: opens, WindowSeconds: i64(windowSecs),
+		FirstRead: absentRead()}
+}
+
+// lateOpenRequest is openRequest whose first read found the original: its late success happened before the watch opened (A1147 (a)). The realised magnitude and unit are the caller's.
+func (r remedy) lateOpenRequest(opens time.Time, u string, magnitude int64) postremedy.OpenRequest {
+	q := r.openRequest(opens)
+	q.FirstRead = foundRead(u, magnitude)
+	return q
+}
+
+const corrOrig = "corr_original1"
+
+// absentRead is a first read of the original that is believed to say ABSENT_AUTHORITATIVE, as of the world's first instant.
+func absentRead() *postremedy.FirstRead {
+	return &postremedy.FirstRead{CorrelationID: corrOrig, Answer: postremedy.AnswerAbsentAuthoritative, Capability: "ex.cap.write_record", TargetRef: "ex.record:rec_synth1", AsOf: base, InFlightHorizonSeconds: i64(60)}
+}
+
+// foundRead is a first read of the original that found it, with the exposure it realised.
+func foundRead(u string, magnitude int64) *postremedy.FirstRead {
+	f := absentRead()
+	f.Answer, f.Unit, f.Magnitude = postremedy.AnswerFound, u, magnitude
+	return f
 }
 
 func (w *world) exec(t testing.TB, pool *pgxpool.Pool, q string, args ...any) {
@@ -260,28 +285,87 @@ func (w *world) appendFinding(t *testing.T, pool *pgxpool.Pool, tenant, emitter,
 	return st.EventID
 }
 
-// findingOf plants a find_effect finding as Outcome's writer of findings leaves it: a VERIFICATION_READ (4.2) of core-outcome on the Record with the answer, and the slot finding naming that event. The
-// slot finding is planted through the admin login: the database's own writer refuses a finding for a released epoch (migration 0059), which is where a late success of the original lands, so no
-// function can write it yet (status/OUT-06.md, slice 3). It returns the event's id.
-func (w *world) findingOf(t *testing.T, pool *pgxpool.Pool, tenant, findingID, slot string, epoch int, state string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
+// appendOther appends an event of the emitter that is not a VERIFICATION_READ, with the read's id as its object_ref: an event named as a finding that is none.
+func (w *world) appendOther(t *testing.T, pool *pgxpool.Pool, tenant, emitter, objectRef string) string {
 	t.Helper()
-	ev := w.appendFinding(t, pool, tenant, "core-outcome", findingID, answer)
-	w.plantRow(t, tenant, findingID, slot, epoch, ev, state)
-	return ev
+	tx, err := pool.BeginTx(ctx(t), pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	st, err := w.seed.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: emitter, Actor: emitter, EventType: "WATCH_CREATED", ObjectRef: objectRef,
+		Payload: map[string]any{"watch_id": objectRef}})
+	if err != nil {
+		t.Fatalf("WATCH_CREATED: %v", err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
+	return st.EventID
 }
 
+// appendIn appends an event of core-outcome inside the caller's transaction, as a caller that is in the middle of its own work would: the event whose fate the writer's must share.
+func (w *world) appendIn(t *testing.T, tx pgx.Tx, objectRef string) string {
+	t.Helper()
+	st, err := w.seed.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "core-outcome", Actor: "core-outcome", EventType: "WATCH_CREATED", ObjectRef: objectRef,
+		Payload: map[string]any{"watch_id": objectRef}})
+	if err != nil {
+		t.Fatalf("the caller's event: %v", err)
+	}
+	return st.EventID
+}
+
+// releaseExposure gives the remedy's reservation back as Trust does, through the meter function: the room is then free, and a late success realises an effect with no reservation held.
+func (w *world) releaseExposure(t *testing.T, r remedy) {
+	t.Helper()
+	w.exec(t, w.trustA, `SELECT * FROM exposure_release($1, 'REMEDY_UNDONE')`, r.dec)
+}
+
+// findingOf appends a find_effect finding as Outcome's writer of findings leaves it on the Record: a VERIFICATION_READ (4.2) of core-outcome with the answer. No slot finding row is written (A1133: no
+// finding row is ever written against a released epoch, and none is required). It returns the event's id.
+func (w *world) findingOf(t *testing.T, pool *pgxpool.Pool, tenant, findingID string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
+	t.Helper()
+	return w.appendFinding(t, pool, tenant, "core-outcome", findingID, answer)
+}
+
+// plantRow plants a slot finding row through the admin login. The database's own writer refuses a finding for a released epoch (migration 0059); the row is planted only to show that the writer
+// still refuses to give back the room when one says the original exists.
 func (w *world) plantRow(t *testing.T, tenant, findingID, slot string, epoch int, event, state string) {
 	t.Helper()
 	w.exec(t, w.admin, `INSERT INTO effect_slot_finding (tenant_id, finding_id, slot_key, slot_epoch, as_of, read_ref, effect_state) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		tenant, findingID, slot, epoch, w.clk.Now(), event, state)
 }
 
-// late is the finding that says the original of remedy r exists: found at epoch 1, the original's, after the remedy was dispatched.
+// plantedFinding is findingOf with the slot finding row planted beside it, as the writer of findings leaves a finding of a slot that is not yet released.
+func (w *world) plantedFinding(t *testing.T, pool *pgxpool.Pool, tenant, findingID, slot string, epoch int, state string, answer contracts.RecordEventV4EffectFindingPayloadFindingAnswer) string {
+	t.Helper()
+	ev := w.findingOf(t, pool, tenant, findingID, answer)
+	w.plantRow(t, tenant, findingID, slot, epoch, ev, state)
+	return ev
+}
+
+// late is the finding that says the original of remedy r exists: a FOUND read on the Record, taken after the watch opened. The exposure it realised is 5 of the unit.
 func (w *world) late(t *testing.T, r remedy) postremedy.LateSuccess {
 	t.Helper()
 	id := fmt.Sprintf("evr_late%d", r.n)
-	ev := w.findingOf(t, w.outA, tenantA, id, r.slot, 1, "EFFECT_CONFIRMED", contracts.RecordEventV4EffectFindingPayloadFindingAnswerFOUND)
+	ev := w.findingOf(t, w.outA, tenantA, id, contracts.RecordEventV4EffectFindingPayloadFindingAnswerFOUND)
 	return postremedy.LateSuccess{FindingID: id, FindingEventID: ev, Unit: unit, Magnitude: 5}
+}
+
+// payloadHash is the payload_hash column of an event's chain row: the SHA-256 of the RFC 8785 form of its payload, the contract's Hash (A1133: the evidence_hash of a late success).
+func (w *world) payloadHash(t testing.TB, eventID string) string {
+	t.Helper()
+	var h string
+	if err := w.admin.QueryRow(ctx(t), `SELECT payload_hash FROM record_event WHERE event_id = $1`, eventID).Scan(&h); err != nil {
+		t.Fatalf("payload hash of %s: %v", eventID, err)
+	}
+	return h
+}
+
+// slotFindings counts the slot finding rows of the tenant: the writer under test writes none (A1133).
+func (w *world) slotFindings(t testing.TB) int {
+	t.Helper()
+	return w.count(t, `SELECT count(*) FROM effect_slot_finding`)
 }
 
 // open opens the watch of the remedy at the manual clock's instant.
@@ -356,18 +440,18 @@ func (w *world) verifies(t testing.TB, tenant string) {
 }
 
 type watchRow struct {
-	State, Result, Incident, OpenedEvent, ClosedEvent string
-	Epoch                                             int
-	Opens, Closes                                     time.Time
-	ClosedAt                                          *time.Time
-	Xmin                                              string
+	State, Result, Incident, OpenedEvent, ClosedEvent, EvidenceHash string
+	Epoch                                                           int
+	Opens, Closes                                                   time.Time
+	ClosedAt                                                        *time.Time
+	Xmin                                                            string
 }
 
 func (w *world) watchRow(t testing.TB, id string) watchRow {
 	t.Helper()
 	var r watchRow
-	if err := w.admin.QueryRow(ctx(t), `SELECT state, coalesce(result, ''), coalesce(incident_id, ''), opened_event_id, coalesce(closed_event_id, ''), slot_epoch, opens_at, closes_at, closed_at, xmin::text
-		FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, id).Scan(&r.State, &r.Result, &r.Incident, &r.OpenedEvent, &r.ClosedEvent, &r.Epoch, &r.Opens, &r.Closes, &r.ClosedAt, &r.Xmin); err != nil {
+	if err := w.admin.QueryRow(ctx(t), `SELECT state, coalesce(result, ''), coalesce(incident_id, ''), opened_event_id, coalesce(closed_event_id, ''), coalesce(evidence_hash, ''), slot_epoch, opens_at, closes_at, closed_at, xmin::text
+		FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, id).Scan(&r.State, &r.Result, &r.Incident, &r.OpenedEvent, &r.ClosedEvent, &r.EvidenceHash, &r.Epoch, &r.Opens, &r.Closes, &r.ClosedAt, &r.Xmin); err != nil {
 		t.Fatalf("read watch %s: %v", id, err)
 	}
 	return r
