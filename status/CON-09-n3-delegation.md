@@ -15,3 +15,20 @@
 - Open questions (Founders): the three `ActorKind` values are C1's proposal (OD-P-151), decided by approval; the `intent-object.v4` label form (above).
 - Files to read first: `contracts/README.md` (the N3 section), `tools/contracts/test_n3_delegation_v2.py`.
 - Do not touch: `decision-grant.v1`, `confirmation-event.v1`, `intent-object.v3`, `common.v1`, `enums.v1` (pinned).
+
+# Session 2026-12-06 06:00 WAT · CON-09
+
+## Session summary
+- What changed (PR links): noema#1323 re-opens the branch of noema#1163 onto `main` (A941; #1163 merged into `feat/CON-10-governed-writes-lists` after that branch had merged). Main merged in. `platform/crypto` gains `IntentObjectLabelV4` and `IntentObjectV4SigningMessage` (SR's finding), with `intent_label_v4_test.go`.
+- Why: A941, A919 (the label follows the decision-record form).
+- Risks, and how they are contained: nothing signs an intent object yet, so no caller changes; the cross-version test proves no object label verifies as another.
+- Tests added (REQ, INV, US or EC IDs): REQ-TRU-008, INV-03, INV-12: three tests in `intent_label_v4_test.go`.
+- Regression cases added: the cross-label test.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: noema#1175 and noema#1179 keep this branch as their base; merge this PR first.
+- Open questions (owner): none.
+- Files to read first: `services/core/platform/crypto/crypto.go`.
+- Do not touch: the pinned v1, v2 and v3 contracts.

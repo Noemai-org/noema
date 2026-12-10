@@ -1,0 +1,111 @@
+package standinsource
+
+// A1000, A935 (REQ-EVD-001, REQ-STM-001; INV-12, AGENT-16): Adapter wires readseal.Adapter from the stand-in source, the pack's sources and the given parts, and refuses to build with any part
+// missing. SYNTHETIC.
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
+)
+
+type fIntents struct{}
+
+func (fIntents) Get(context.Context, string, int) (intentstore.Admitted, error) {
+	return intentstore.Admitted{}, nil
+}
+
+type fReconciler struct{}
+
+func (fReconciler) Classify(context.Context, string, []layer.Item) (readseal.Classified, error) {
+	return readseal.Classified{}, nil
+}
+
+type fSealer struct{}
+
+func (fSealer) Seal(context.Context, pgx.Tx, snapshot.Input) (snapshot.Sealed, error) {
+	return snapshot.Sealed{}, nil
+}
+
+type fTx struct{}
+
+func (fTx) Begin(context.Context) (pgx.Tx, error) { return nil, nil }
+
+type fRec struct{}
+
+func (fRec) Record(context.Context, layer.Observation) (layer.Item, error) { return layer.Item{}, nil }
+
+func fullParts() Parts {
+	return Parts{Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
+		ReadTimeout: 2 * time.Second, SealTimeout: 3 * time.Second}
+}
+
+func theSource() *Source {
+	return &Source{Client: &synthetic_tushe.StandinClient{}, TenantID: "ten_aa"}
+}
+
+func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { // A1000
+	src, p := theSource(), fullParts()
+	a, err := src.Adapter(p)
+	if err != nil || a == nil {
+		t.Fatalf("adapter %v, err %v", a, err)
+	}
+	if a.TenantID != "ten_aa" || a.TransactionSlot != "slot_one" || a.ResourceKind != "acme.thing" || a.Timeout != 3*time.Second {
+		t.Errorf("tenant %q slot %q kind %q timeout %v", a.TenantID, a.TransactionSlot, a.ResourceKind, a.Timeout)
+	}
+	if a.Intents != p.Intents || a.Reconciler != p.Reconciler || a.Sealer != p.Sealer || a.Tx != p.Tx {
+		t.Error("a given part was replaced")
+	}
+	r, ok := a.Transactions.(*portread.Reader)
+	if !ok || r == nil {
+		t.Fatalf("Transactions is %T; want *portread.Reader", a.Transactions)
+	}
+	want, _ := SourcesFor(p.Pack, p.Roles)
+	if !slices.Equal(r.Sources, want) || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
+		t.Errorf("reader %+v", r)
+	}
+	if r.Reads == nil {
+		t.Error("the reader has no source reader")
+	}
+}
+
+func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing.T) { // A1000, AGENT-16
+	cases := map[string]func(*Parts){
+		"no pack":         func(p *Parts) { p.Pack = nil },
+		"no intents":      func(p *Parts) { p.Intents = nil },
+		"no reconciler":   func(p *Parts) { p.Reconciler = nil },
+		"no sealer":       func(p *Parts) { p.Sealer = nil },
+		"no tx":           func(p *Parts) { p.Tx = nil },
+		"no recorder":     func(p *Parts) { p.Rec = nil },
+		"no clock":        func(p *Parts) { p.Clock = nil },
+		"no read timeout": func(p *Parts) { p.ReadTimeout = 0 },
+		"no seal timeout": func(p *Parts) { p.SealTimeout = -time.Second },
+		"no slot":         func(p *Parts) { p.Roles.TransactionSlot = "" },
+		"an unknown role": func(p *Parts) { p.Roles.Switch = "acme.src.absent" },
+	}
+	for name, mutate := range cases {
+		p := fullParts()
+		mutate(&p)
+		if a, err := theSource().Adapter(p); err == nil || a != nil {
+			t.Errorf("%s: adapter %v, err %v; want neither", name, a, err)
+		}
+	}
+	var none *Source
+	if a, err := none.Adapter(fullParts()); err == nil || a != nil {
+		t.Errorf("no source: adapter %v, err %v", a, err)
+	}
+	if a, err := (&Source{TenantID: "ten_aa"}).Adapter(fullParts()); err == nil || a != nil {
+		t.Errorf("no client: adapter %v, err %v", a, err)
+	}
+}

@@ -94,7 +94,7 @@ type Ownership struct {
 var _ intake.Ownership = Ownership{}
 
 const (
-	// schemaVersion is the version of both candidate contracts. windowFrom and windowTo are the earliest and the latest instants of common.v1 Timestamp: the whole history.
+	// schemaVersion is the version of the request contract (the answer is candidates-response.v2). windowFrom and windowTo are the earliest and the latest instants of common.v1 Timestamp: the whole history.
 	schemaVersion = "1.0"
 	windowFrom    = "0001-01-01T00:00:00Z"
 	windowTo      = "9999-12-31T23:59:59Z"
@@ -114,8 +114,8 @@ var (
 	kindShape      = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*\z`)
 	refIDShape     = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,64}\z`)
 	last4Shape     = regexp.MustCompile(`\A[0-9]{4}\z`)
-	// versionShape is the answer's schema version: this adapter implements major 1, so a later minor of 1 is accepted (additive by the contract's rule) and any other major is refused.
-	versionShape = regexp.MustCompile(`\A1\.[0-9]+\z`)
+	// versionShape is the answer's schema version: this adapter implements major 2, so a later minor of 2 is accepted (additive by the contract's rule) and any other major is refused.
+	versionShape = regexp.MustCompile(`\A2\.[0-9]+\z`)
 	instantShape = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
 )
 

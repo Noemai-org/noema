@@ -1,76 +1,34 @@
-// Package ports holds the generic ports of the core (A1052; INV-14, REQ-NFR-006): the vocabulary a read or a write across the connector boundary is made of, the three ports
-// (ActionConnector, TargetRecordReader, SourceReader) and the four neutral archetypes (A1071). It names no industry, no country and no pack id. The connectors under `adapters/<target>/`
+// Package ports holds the generic ports of the core (A1052; INV-14, REQ-NFR-006): the vocabulary a read or a write across the connector boundary is made of, the two ports
+// (ActionConnector, TargetRecordReader; the source read is platform/sourceread's SourceReader, A1083) and the four neutral archetypes (A1071). It names no industry, no country and no pack id. The connectors under `adapters/<target>/`
 // implement the ports; Execution and Evidence depend on this package and never on a connector.
 //
-// May import: the standard library only. Must never: import a connector, a power (trust, execution, outcome, record) or the contracts.
+// May import: the standard library and platform/sourceread. Must never: import a connector, a power (trust, execution, outcome, record) or the contracts.
 package ports
 
 import (
 	"context"
-	"regexp"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
-// Scope says whose data a read may reach. PrincipalID comes from the authenticated session only, never from model output or user text (INV-12, AGENT-10).
-type Scope struct {
-	TenantID    string
-	PrincipalID string
-}
-
-// Validate refuses a scope that would reach nothing in particular.
-func (s Scope) Validate() error {
-	if s.TenantID == "" || s.PrincipalID == "" {
-		return &ReadError{Failure: ReadInvalid, RawCode: "FIN:SCOPE_INCOMPLETE"}
-	}
-	return nil
-}
-
-// Provenance is what the Evidence Layer needs next to a decoded answer: the SHA-256 of the exact bytes the adapter received (layer.Observation.RawHash), and the label the source put on
-// its data, passed through so the Record shows it (AGENT-25).
-type Provenance struct {
-	RawHash    string // "sha256:" and 64 lower-case hex digits
-	DataSource string
-	Synthetic  bool
-}
-
-var rawHashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
-// Validate refuses a provenance that cannot back an evidence item: no wire hash, or data that is not labelled synthetic.
-func (p Provenance) Validate() error {
-	if !rawHashPattern.MatchString(p.RawHash) {
-		return &ReadError{Failure: ReadMalformed, RawCode: "FIN:provenance.raw_hash"}
-	}
-	if p.DataSource == "" || !p.Synthetic {
-		return &ReadError{Failure: ReadMalformed, RawCode: "FIN:provenance.label"}
-	}
-	return nil
-}
-
-// ReadFailure is why a read produced no usable answer. UNKNOWN and UNAVAILABLE are real answers (PERD 34.4): the caller maps them to an evidence status and never to "does not exist".
-type ReadFailure string
+// Scope, Provenance, ReadFailure and ReadError are the read vocabulary of platform/sourceread (EVD-07, A5, A1083): one definition for the Evidence Layer and the connectors. The aliases let a
+// connector name them from this package without a second copy.
+type (
+	Scope       = sourceread.Scope
+	Provenance  = sourceread.Provenance
+	ReadFailure = sourceread.ReadFailure
+	ReadError   = sourceread.ReadError
+)
 
 // Every read failure.
 const (
-	ReadUnavailable  ReadFailure = "UNAVAILABLE"  // timeout, reset, 5xx, 429, no response
-	ReadNotFound     ReadFailure = "NOT_FOUND"    // 404: the id is not in this tenant's scope
-	ReadInvalid      ReadFailure = "INVALID"      // 400: the adapter or its caller built a bad query
-	ReadUnauthorized ReadFailure = "UNAUTHORIZED" // 401 or 403: the adapter's credential or scope is wrong
-	ReadMalformed    ReadFailure = "MALFORMED"    // a 2xx body the adapter cannot read: schema drift is UNKNOWN
+	ReadUnavailable  = sourceread.ReadUnavailable
+	ReadNotFound     = sourceread.ReadNotFound
+	ReadInvalid      = sourceread.ReadInvalid
+	ReadUnauthorized = sourceread.ReadUnauthorized
+	ReadMalformed    = sourceread.ReadMalformed
 )
-
-// ReadError is returned by the read methods. It carries no response body and no credential.
-type ReadError struct {
-	Failure    ReadFailure
-	RawCode    string
-	RetryAfter time.Duration
-	// RawHash is "sha256:" and the hex SHA-256 of the response bytes the adapter received, set wherever it has them (a non-2xx body, a malformed 2xx body). It is empty only when no bytes
-	// arrived (a timeout, a reset, no response). The Evidence Layer needs it to hash an error read.
-	RawHash string
-}
-
-func (e *ReadError) Error() string {
-	return "case read failed: " + string(e.Failure) + " (" + e.RawCode + ")"
-}
 
 // TransportClass is what a connector saw on the wire for one write, before Execution classifies it (PERD 27.1, E10). The string values are the ones of
 // execution/controller.TransportClass; a test in that package keeps the two lists identical, because a connector must not import execution.
@@ -168,33 +126,4 @@ type TargetRecordReader interface {
 	Revalidate(ctx context.Context, req RevalidationRequest) (Revalidation, error)
 	// FindByKey reads the records an idempotency key created.
 	FindByKey(ctx context.Context, tenantID, idempotencyKey string) (TargetPage, error)
-}
-
-// SourceRequest is one read of a source the pack declares: the source id, the scope, the subject and a query. There is no global search.
-type SourceRequest struct {
-	Source     string
-	Scope      Scope
-	SubjectRef string
-	Query      map[string]string
-}
-
-// SourceRecord is one piece of evidence a source returned, with the provenance of the bytes it came from.
-type SourceRecord struct {
-	Ref        string
-	Fields     map[string]string
-	Provenance Provenance
-}
-
-// SourcePage is a page of source records with the explicit completeness marker, as TargetPage.
-type SourcePage struct {
-	Items      []SourceRecord
-	Complete   bool
-	NextCursor string
-	Provenance Provenance
-}
-
-// SourceReader reads the source records of a subject (A1052). The evidence topology is the sources the pack declares: the Evidence Layer asks for a source by its id and never by a
-// connector's type. UNKNOWN and UNAVAILABLE are real answers: a failed read is a *ReadError.
-type SourceReader interface {
-	ReadSource(ctx context.Context, req SourceRequest) (SourcePage, error)
 }

@@ -1,0 +1,61 @@
+# services/core/cmd/core
+
+Date: 2026-12-06 · Status: the core service binary: health routes plus a large composition root; readiness depends on which components are configured
+
+## What this is for
+
+This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz` and mounts the protected `/v1/` API; `compose.go` and the `compose_*.go` and `wire_*.go` files are the only place where the components other folders build (Trust, Execution, Outcome, Record reader, Evidence, the model-service client, the Temporal worker) are plugged together. It holds no product logic. A component that is not configured is named in `/readyz` and the process does not serve half a slice. Docker health checks run the binary with `-healthcheck`.
+
+## Tasks and requirements
+
+- EDG-01 – Core edge: synthetic IdP, session check, routes – In progress, blocked=true (tasks.csv); EDG-02 – events route – In progress, blocked
+- STM-01 – Investigation projection, guarded commands, main composition – Done; STM-04 – the core's Temporal worker – In progress, blocked
+- UND-04 – Schema gate – Done; TRU-10 – action decision linkage – In progress; TRU-12 – Mode 2-compatible Trust interface – In progress; INP-01 – Conversation continuity – Backlog; AMB-03 – Answer binding – Backlog, blocked; REC-03 – Reconstruction endpoint – Done; TRU-05 – Decision Records and grants – Done; PLT-01 – skeleton – Done
+- SEC-09 – cited 11 times; DEBT-04, DEBT-46 – debt register ids, not in tasks.csv. STM-05, STM-06 are cited in code and were not looked up.
+- PERD: REQ-STM-001, REQ-API-001, REQ-SEC-004, REQ-TRU-009, REQ-EXE-006, REQ-OPS-003, REQ-VER-004. SoT: INV-12, INV-21, INV-30.
+
+## What is done
+
+- Routes (each mounted only when its component is wired): `POST /v1/conversations` (Input Gateway), `POST /v1/conversations/{conversation_ref}/messages` (slot answer, A786), `GET /v1/conversations/{conversation_ref}/events` (server-sent events), `POST /v1/confirmations/{confirmation_request_id}`, `GET /v1/investigations/{id}`, and the Record reconstruction route.
+- Composition: pack loading and Trust limits, Trust adapters from the verified pack, injection screen, recorder, write path, surfaces, Temporal worker settings (a missing worker setting is a named gap, not fatal, A486).
+- 101 test files in this folder, including `main_compose_*` and route tests.
+
+## What is not done
+
+- Trust adapters whose data source is not built are named in `/readyz` as `trust.<Name>` (`UnbuiltAdaptersError`).
+- `platform/candidaterank` and `evidence/recipientmatch` are composed through `compose_candidates.go` (trust.Candidates and trust.Ownership over the stand-in read, A935); the telemetry tracer middleware is not mounted.
+- Several STM-01 slices wait on other tasks: see `status/STM-01-*.md` (for example the payload reader's screen, `portread` composition).
+
+## Blockers and constraints
+
+- Every setting is required with no default (AGENT-16); an error names the setting, never a value. Identity comes only from the verified session (INV-12). The Record comes first (PERD 32.4).
+- `cmd/core` is not a protected path in CODEOWNERS, but its composition is the Engineering Lead's by convention (`compose.go` header).
+- No industry term in this folder (INV-14).
+
+## What it needs
+
+PostgreSQL logins per tenant, the pack directory and manifest, session and signing-key settings, the model-service address, Temporal; each named in `compose.go` and `wire_*.go`. Compose wiring: IL.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Edge, Input Gateway | HTTP edge and ingress | [edge](../../edge/), [inputgateway](../../inputgateway/) |
+| Orchestrator, Trust, Execution, Outcome, Record, Evidence | composed components | [orchestrator](../../orchestrator/), [trust](../../trust/), [execution](../../execution/), [outcome](../../outcome/), [record](../../record/), [evidence](../../evidence/) |
+| Understanding client | model service | [understanding](../../understanding/), [services/model](../../../model/) |
+| Workflows | Temporal worker | [workflows](../../workflows/) |
+| Platform | clock, ids, redaction, packload, trustlimits | [platform](../../platform/) |
+| Image and stack | Dockerfile, Compose | [Dockerfile](../../Dockerfile), [deploy/compose](../../../../deploy/compose/) |
+| CI | `core` workflow; `bench-g1-stack` | [core.yml](../../../../.github/workflows/core.yml), [bench-g1-stack.yml](../../../../.github/workflows/bench-g1-stack.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./cmd/core/...`. Some tests need PostgreSQL with pgsodium and run in CI only (per `status/STM-01-*.md`).
+
+## Sources and gaps
+
+Read: `main.go`, `compose.go` header and `Components`, route greps, `wire_trust_adapters.go` header, `status/STM-01-main-composition.md`, git log. Not established: the complete current list of unbuilt adapters (it is computed at run time); the old services/core README said `/readyz` is always 503, which is no longer a fixed rule.
+
+## The explainer (EXP-01; A155, A787)
+
+`compose_explainer.go` builds `explanation.NewExplainer` from the row reader over the tenants' Trust logins, the payment facts and a recorder over the tenants' `core-explainer` logins. No setting has a default. With none of them it adds no line to `/readyz`; with some it names each missing input after "explainer". Settings: `NOEMA_EXPLAINER_DSN_DIR`, `NOEMA_EXPLAINER_KEY_FILE`, `NOEMA_EXPLAINER_KEY_MAX_ACTIVE` (A787), `NOEMA_EXPLAINER_TIMEOUT_MS`, `NOEMA_EXPLAINER_SOURCE_LABEL`, `NOEMA_EXPLAINER_ZONE`, `NOEMA_EXPLAINER_CASE_CAPABILITY`, `NOEMA_CURRENCY_TABLE_FILE`, and optionally `NOEMA_EXPLAINER_QUEUE_PARAM` and `NOEMA_EXPLAINER_NO_WRITE_OUTCOME`. It also needs the Trust logins, `NOEMA_EVIDENCE_TRANSACTION_SLOT` and the pack's `explanation_advice`. Seams with no real source yet: the pinned templates, the candidate reader and the locale rule.

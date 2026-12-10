@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/ports"
 )
 
@@ -131,19 +132,19 @@ type CasePage struct {
 	RawHash string
 }
 
-// ReadFailure and ReadError are the generic read vocabulary of ports (A1052).
+// ReadFailure and ReadError are platform/sourceread's (EVD-07, A5); the names stay here for the adapters.
 type (
-	ReadFailure = ports.ReadFailure
-	ReadError   = ports.ReadError
+	ReadFailure = sourceread.ReadFailure
+	ReadError   = sourceread.ReadError
 )
 
 // Every read failure.
 const (
-	ReadUnavailable  = ports.ReadUnavailable
-	ReadNotFound     = ports.ReadNotFound
-	ReadInvalid      = ports.ReadInvalid
-	ReadUnauthorized = ports.ReadUnauthorized
-	ReadMalformed    = ports.ReadMalformed
+	ReadUnavailable  = sourceread.ReadUnavailable
+	ReadNotFound     = sourceread.ReadNotFound
+	ReadInvalid      = sourceread.ReadInvalid
+	ReadUnauthorized = sourceread.ReadUnauthorized
+	ReadMalformed    = sourceread.ReadMalformed
 )
 
 // Case is the logical service mock-case as the core sees it.

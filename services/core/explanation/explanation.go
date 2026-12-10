@@ -44,12 +44,25 @@ func (t Templates) WithMaskingLimits(l masking.Limits) Templates {
 
 // LoadTemplates reads <dir>/<locale>.json for each locale. A missing file, a file that is not a JSON object of strings, or an empty text is an error.
 func LoadTemplates(dir string, locales []string) (Templates, error) {
-	t := Templates{byLocale: map[string]map[string]entry{}}
+	raws := make(map[string][]byte, len(locales))
 	for _, loc := range locales {
 		raw, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf(templatePath, loc))) // #nosec G304 -- the directory is configuration
 		if err != nil {
 			return Templates{}, fmt.Errorf("explanation: template file for %s: %w", loc, err)
 		}
+		raws[loc] = raw
+	}
+	return ParseTemplates(raws)
+}
+
+// ParseTemplates reads the template file of each locale from its bytes, the way LoadTemplates reads the files (A1046: the manifest pins the bytes, and nothing is read a second time). No locale, a
+// document that is not a JSON object of strings, and an empty text are an error. The version of a template is the hash of the bytes it was read from.
+func ParseTemplates(raws map[string][]byte) (Templates, error) {
+	if len(raws) == 0 {
+		return Templates{}, errors.New("explanation: no template file")
+	}
+	t := Templates{byLocale: map[string]map[string]entry{}}
+	for loc, raw := range raws {
 		var doc map[string]string
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return Templates{}, fmt.Errorf("explanation: %s is not an object of strings: %w", loc, err)
@@ -79,6 +92,11 @@ func LoadForbidden(dir, locale string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("explanation: forbidden-claim file for %s: %w", locale, err)
 	}
+	return ParseForbidden(locale, raw)
+}
+
+// ParseForbidden reads a locale's forbidden-claim patterns from the bytes of its file, with the rules of LoadForbidden.
+func ParseForbidden(locale string, raw []byte) ([]string, error) {
 	var patterns []string
 	if err := json.Unmarshal(raw, &patterns); err != nil {
 		return nil, fmt.Errorf("explanation: the forbidden-claim file for %s is not an array of strings: %w", locale, err)

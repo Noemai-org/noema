@@ -14,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // caseSource is a case system that holds cases and answers FindCases from them. SYNTHETIC.
@@ -70,7 +71,8 @@ func epCase(id, txn, status string, epoch int64) adapters.CaseRecord {
 
 func epSetup(t *testing.T, src *caseSource) Setup {
 	t.Helper()
-	r := &portread.Reader{Cases: src, ReadTimeout: time.Second, Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}
+	tgt := sourceread.Target{Source: "fin.src.case_system", ResourceKind: "fin.case"}
+	r := &portread.Reader{Reads: &adapters.ReadSources{Cases: src, Topology: adapters.Topology{CaseList: tgt}}, Lists: portread.ListSources{Primary: portread.Source{ID: tgt.Source, ResourceKind: tgt.ResourceKind}}, ReadTimeout: time.Second, Clock: clock.NewManual(time.Unix(1_800_000_000, 0))}
 	return Setup{Cases: r, Kind: epKind, Timeout: 2 * time.Second}
 }
 

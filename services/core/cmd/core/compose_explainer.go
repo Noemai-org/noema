@@ -1,0 +1,257 @@
+package main
+
+// The composition of the template explainer (EXP-01; A155, A787; REQ-EXP-002, REQ-AUD-002, REQ-RES-003; AGENT-16, INV-11, INV-14). It plugs together what other tasks built:
+// the Explainer, the row reader over the tenants' Trust logins, the payment facts and the Record-backed recorder over the tenants' core-explainer logins. Every setting has no default.
+// Nothing here is a stand-in: an input that has no real source yet (the pinned templates, the candidate reader, the locale rule) is a seam, and without it /readyz names it.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/execution/signing"
+	"github.com/Noemai-org/noema/services/core/explanation"
+	"github.com/Noemai-org/noema/services/core/explanation/factsource"
+	"github.com/Noemai-org/noema/services/core/explanation/factsource/rowreader"
+	explrecorder "github.com/Noemai-org/noema/services/core/explanation/recorder"
+	explainerport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/explainer"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
+)
+
+// The explainer's settings. The first three are the login and key of A787 (the bench Compose file already gives them); the others are this composition's, and have no default in code.
+const (
+	EnvExplainerDSNDir         = "NOEMA_EXPLAINER_DSN_DIR"
+	EnvExplainerKeyFile        = "NOEMA_EXPLAINER_KEY_FILE"
+	EnvExplainerKeyMaxActive   = "NOEMA_EXPLAINER_KEY_MAX_ACTIVE"
+	EnvExplainerTimeout        = "NOEMA_EXPLAINER_TIMEOUT_MS"
+	EnvExplainerSourceLabel    = "NOEMA_EXPLAINER_SOURCE_LABEL"
+	EnvExplainerZone           = "NOEMA_EXPLAINER_ZONE"
+	EnvExplainerCaseCapability = "NOEMA_EXPLAINER_CASE_CAPABILITY"
+	EnvExplainerQueueParam     = "NOEMA_EXPLAINER_QUEUE_PARAM"
+	EnvExplainerNoWriteOutcome = "NOEMA_EXPLAINER_NO_WRITE_OUTCOME"
+	EnvCurrencyTableFile       = "NOEMA_CURRENCY_TABLE_FILE"
+)
+
+// explainerIdentity is the explainer's own Record identity (A787): it signs and writes EXPLANATION_RENDERED and EXPLANATION_BLOCKED.
+const explainerIdentity = "core-explainer"
+
+// explainerSeams are the parts that no merged code supplies yet. A nil one is a named gap, never a stand-in.
+type explainerSeams struct {
+	// Templates gives the pack's templates and each locale's forbidden-claim list, from the manifest-verified pack. The manifest pins no template file yet, so nothing reads them verified.
+	Templates func(Env) (explanation.Templates, map[string][]string, error)
+	// Candidates reads the candidate item of the resolved transaction (the payment facts' source).
+	Candidates factsource.CandidateReader
+	// Locales gives the locale of the conversation an explanation answers; no rule for it is ruled.
+	Locales rowreader.Locales
+}
+
+// explainerIn is what buildExplainer needs from the rest of the composition.
+type explainerIn struct {
+	Env         Env
+	Clock       clock.Clock
+	IDs         chain.IDSource
+	TrustLogins map[string]*pgxpool.Pool
+	// SubjectSlot is the pack's intent slot that holds the transaction (A1000), the one the Evidence adapter reads.
+	SubjectSlot string
+	// Pack is the verified pack document: the advice the facts carry is its data (REQ-RES-003).
+	Pack  []byte
+	Seams explainerSeams
+}
+
+// errNoExplainerLogin is the answer for a tenant that has no explainer login: it borrows no other tenant's.
+var errNoExplainerLogin = errors.New("cmd/core: no explainer login for this tenant")
+
+// tenantExplainer routes a call to that tenant's own Explainer, which holds that tenant's recorder (INV-11). The composition reaches a recorder only through an Explainer: nothing here
+// calls AppendExplanation, because only the Explainer may, after the validator has passed the text (TestOnlyTheExplainerCallsAppendExplanation).
+type tenantExplainer map[string]*explanation.Explainer
+
+func (t tenantExplainer) Explain(ctx context.Context, s explanation.Subject, decisionID string) (explanation.Explanation, error) {
+	ex, ok := t[s.TenantID]
+	if !ok {
+		return explanation.Explanation{}, errNoExplainerLogin
+	}
+	return ex.Explain(ctx, s, decisionID)
+}
+
+func gapOf(name string) string { return "explainer: " + name + " missing" }
+
+// buildExplainer builds the explainer when every input is there. With none of its settings it returns nothing and no gap (/readyz names "explainer" only). With some it returns the lines
+// that name what is missing, in a fixed order, and opens nothing. A setting that is present and invalid is an error that names it and never the value (A469). Nothing is dialled here.
+func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explainer, []string, func(), error) {
+	get := func(name string) string {
+		if in.Env.Getenv == nil {
+			return ""
+		}
+		return in.Env.Getenv(name)
+	}
+	required := []string{EnvExplainerDSNDir, EnvExplainerKeyFile, EnvExplainerKeyMaxActive, EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrencyTableFile}
+	asked := get(EnvExplainerQueueParam) != "" || get(EnvExplainerNoWriteOutcome) != ""
+	for _, n := range required {
+		asked = asked || get(n) != ""
+	}
+	if !asked {
+		return nil, nil, nil, nil
+	}
+	var timeout time.Duration
+	var overlap int
+	var zone *time.Location
+	var err error
+	if get(EnvExplainerTimeout) != "" {
+		if timeout, err = recorderSettingMS(in.Env, EnvExplainerTimeout); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if get(EnvExplainerKeyMaxActive) != "" {
+		if overlap, err = parseKeyOverlap(EnvExplainerKeyMaxActive, get(EnvExplainerKeyMaxActive)); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if get(EnvExplainerZone) != "" {
+		if zone, err = time.LoadLocation(get(EnvExplainerZone)); err != nil {
+			return nil, nil, nil, fmt.Errorf("cmd/core: %s is not a time zone name", EnvExplainerZone)
+		}
+	}
+	var gaps []string
+	for _, n := range required {
+		if get(n) == "" {
+			gaps = append(gaps, gapOf(n))
+		}
+	}
+	if in.SubjectSlot == "" {
+		gaps = append(gaps, gapOf(EnvEvidenceTransactionSlot))
+	}
+	if len(in.TrustLogins) == 0 {
+		gaps = append(gaps, "explainer: Trust logins ("+EnvTrustDSNDir+")")
+	}
+	advice, hasAdvice := adviceOfPack(in.Pack)
+	if !hasAdvice {
+		gaps = append(gaps, "explainer: pack advice")
+	}
+	if in.Seams.Templates == nil {
+		gaps = append(gaps, "explainer: pinned templates")
+	}
+	if in.Seams.Candidates == nil {
+		gaps = append(gaps, "explainer: candidate reader")
+	}
+	if in.Seams.Locales == nil {
+		gaps = append(gaps, "explainer: locale source")
+	}
+	if len(gaps) > 0 {
+		return nil, gaps, nil, nil
+	}
+	exponents, err := explainerCurrencyExponents(in.Env, get(EnvCurrencyTableFile))
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	templates, forbidden, err := in.Seams.Templates(in.Env)
+	if err != nil {
+		return nil, nil, nil, errors.New("cmd/core: the explanation templates cannot be loaded")
+	}
+	ring, err := signing.LoadRing(explainerIdentity, filepath.Dir(get(EnvExplainerKeyFile)), signing.Options{MaxActive: overlap})
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("cmd/core: %s: the signing keys cannot be loaded", EnvExplainerKeyFile)
+	}
+	pools, closer, err := loginPools(ctx, in.Env, EnvExplainerDSNDir)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	app := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{explainerIdentity: ring}}
+	fcfg := factsource.Config{Exponents: exponents, Zone: zone, OwnerQueues: map[string]string{}}
+	fail := func(err error) (explainerport.Explainer, []string, func(), error) {
+		closer()
+		return nil, nil, nil, err
+	}
+	reader, err := rowreader.NewReader(rowreader.PoolsOf(in.TrustLogins), timeout, in.SubjectSlot)
+	if err != nil {
+		return fail(errors.New("cmd/core: the explainer's row reader is not configured"))
+	}
+	payments, err := factsource.NewPaymentSource(fcfg, in.Seams.Candidates)
+	if err != nil {
+		return fail(errors.New("cmd/core: the explainer's payment source is not configured"))
+	}
+	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice}, reader, payments, in.Seams.Locales, in.Clock)
+	if err != nil {
+		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
+	}
+	explainers := tenantExplainer{}
+	for tenant, pool := range pools {
+		ex, err := explanation.NewExplainer(explanation.Config{Templates: templates, Forbidden: forbidden, Facts: source, Timeout: timeout,
+			Recorder: &explrecorder.Recorder{Pool: pool, Appender: app, Timeout: timeout}})
+		if err != nil {
+			return fail(errors.New("cmd/core: the explainer is not fully configured"))
+		}
+		explainers[tenant] = ex
+	}
+	return explainers, nil, closer, nil
+}
+
+// adviceOfPack is the advice by classification that the verified pack lists (REQ-RES-003). A pack with none gives no explainer: the advice is never dropped silently.
+func adviceOfPack(pack []byte) (map[string][]string, bool) {
+	var doc struct {
+		Advice map[string][]string `json:"explanation_advice"`
+	}
+	if json.Unmarshal(pack, &doc) != nil || len(doc.Advice) == 0 {
+		return nil, false
+	}
+	return doc.Advice, true
+}
+
+// explainerCurrencyExponents reads the one versioned table of minor-unit exponents (contracts/currencies.json). Core code never hard-codes one.
+func explainerCurrencyExponents(env Env, path string) (map[string]int, error) {
+	if env.ReadFile == nil {
+		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrencyTableFile)
+	}
+	raw, err := env.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: %s cannot be read", EnvCurrencyTableFile)
+	}
+	var doc struct {
+		Currencies map[string]struct {
+			Exponent *int `json:"exponent"`
+		} `json:"currencies"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || len(doc.Currencies) == 0 {
+		return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrencyTableFile)
+	}
+	out := make(map[string]int, len(doc.Currencies))
+	for code, c := range doc.Currencies {
+		if c.Exponent == nil || *c.Exponent < 0 {
+			return nil, fmt.Errorf("cmd/core: %s is not the currency table", EnvCurrencyTableFile)
+		}
+		out[code] = *c.Exponent
+	}
+	return out, nil
+}
+
+// composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.
+func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, c Components, d composeDeps) (explainerport.Explainer, []string, func(), error) {
+	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, Seams: d.Explainer}
+	if c.EvidenceSettings != nil {
+		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
+	}
+	var err error
+	if d.Pack != nil {
+		pack, err := d.Pack(env)
+		if err != nil && !errors.Is(err, errPackNotConfigured) {
+			return nil, nil, func() {}, fmt.Errorf("cmd/core: the pack: %w", err)
+		}
+		if pack != nil {
+			in.Pack = pack.PackBytes()
+		}
+	}
+	if in.Seams, err = completeExplainerSeams(env, clk, ids, in.Pack, d.Verified, in.Seams); err != nil {
+		return nil, nil, func() {}, err
+	}
+	ex, gaps, closer, err := buildExplainer(ctx, in)
+	if closer == nil {
+		closer = func() {}
+	}
+	return ex, gaps, closer, err
+}

@@ -30,7 +30,7 @@ func TestTheRenderedEventIsTheOneTheReconstructionReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.EventType != "EXPLANATION_RENDERED" || ev.WrittenBy != "core-edge" || ev.Actor != "core-edge" || ev.ObjectRef != "exp_c1" || ev.TenantID != "ten_aa" || ev.CorrelationID != "corr_c1" {
+	if ev.EventType != "EXPLANATION_RENDERED" || ev.WrittenBy != "core-explainer" || ev.Actor != "core-explainer" || ev.ObjectRef != "exp_c1" || ev.TenantID != "ten_aa" || ev.CorrelationID != "corr_c1" {
 		t.Fatalf("event %+v", ev)
 	}
 	claim := pl(ev)["claims"].([]any)[0].(map[string]any)

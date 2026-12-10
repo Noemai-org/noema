@@ -47,6 +47,9 @@ type Pack struct {
 	// Limits holds the verified bytes of each limits file the manifest pins (A544), by the path the manifest pins. Which file is which, and what it holds, is the caller's: this package
 	// names none of them. A limits file that is not pinned is never here, and a folder of limits files with one unpinned refuses the pack (ErrUnlisted).
 	Limits map[string][]byte
+	// ExplanationTemplates holds the verified bytes of each explanation template file and forbidden-claim file the manifest pins (A1046), by the path the manifest pins. The caller knows
+	// which file is which; this package names none. A manifest that lists none gives an empty map, and a file that is not pinned is never here.
+	ExplanationTemplates map[string][]byte
 }
 
 // The kinds of refusal. Callers compare with errors.Is.
@@ -62,7 +65,7 @@ var (
 	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `recipient_matcher`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher` or `explanation_templates`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -89,6 +92,8 @@ const (
 	kindPatterns = "injection_patterns"
 	kindPriority = "priority_routing"
 	kindMatcher  = "recipient_matcher"
+	// kindTemplates is the explanation templates and each locale's forbidden-claim list (A1046; the packet_labels precedent): additive, no version gate, any number of files.
+	kindTemplates = "explanation_templates"
 
 	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
 	limitsFromVersion = 3
@@ -164,6 +169,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	bytesOf := map[string][]byte{}
 	graphs := map[string][]byte{}
 	limits := map[string][]byte{}
+	templates := map[string][]byte{}
 	for _, f := range doc.Files {
 		listed[*f.Path] = true
 	}
@@ -181,6 +187,8 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 			graphs[*f.Path] = data
 		case kindLimits:
 			limits[*f.Path] = data
+		case kindTemplates:
+			templates[*f.Path] = data
 		default:
 			bytesOf[*f.Kind] = data
 		}
@@ -210,6 +218,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	p.InjectionPatterns, p.InjectionPatternsID = bytesOf[kindPatterns], patternsID
 	p.ActionGraphs = graphs
 	p.Limits = limits
+	p.ExplanationTemplates = templates
 	return p, nil
 }
 
@@ -246,7 +255,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindTemplates {
 			return manifestDoc{}, bad
 		}
 		perKind[*f.Kind]++

@@ -13,9 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/ports"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // MaxCandidates is the most candidates one answer holds: the maxItems of candidates-response.v2 (REQ-CTX-006). It is the contract's number, not a setting.
@@ -75,10 +74,10 @@ type RecipientMatcher interface {
 
 // Config is everything the reader needs; nothing has a default (AGENT-16).
 type Config struct {
-	Source       adapters.Transactions // the principal-scoped candidate search
-	Matcher      RecipientMatcher      // the recipient match, computed in core from the request's counterparty_surface
-	ReadTimeout  time.Duration         // the deadline of the search; from configuration, zero refuses
-	ResourceKind string                // the pack's <vertical>.<kind> of the resource this reader serves
+	Source       sourceread.CandidateSearcher // the principal-scoped candidate search
+	Matcher      RecipientMatcher             // the recipient match, computed in core from the request's counterparty_surface
+	ReadTimeout  time.Duration                // the deadline of the search; from configuration, zero refuses
+	ResourceKind string                       // the pack's <vertical>.<kind> of the resource this reader serves
 }
 
 // Reader is the principal-scoped candidates read (REQ-CTX-006). It reads as the request's tenant and principal, which the caller took from the authenticated session,
@@ -133,9 +132,9 @@ func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV1) (co
 }
 
 // query checks the request and builds the search. No window, no read (REQ-AMB-002).
-func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQuery, ports.Scope, error) {
-	bad := func() (adapters.TransactionQuery, ports.Scope, error) {
-		return adapters.TransactionQuery{}, ports.Scope{}, refuse(ErrRequest, nil)
+func (r Reader) query(req contracts.CandidatesRequestV1) (sourceread.CandidateQuery, sourceread.Scope, error) {
+	bad := func() (sourceread.CandidateQuery, sourceread.Scope, error) {
+		return sourceread.CandidateQuery{}, sourceread.Scope{}, refuse(ErrRequest, nil)
 	}
 	if !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) || !correlRe.MatchString(string(req.CorrelationId)) ||
 		req.ResourceKind != r.cfg.ResourceKind {
@@ -150,7 +149,7 @@ func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQu
 	if errF != nil || errT != nil || f.After(t) {
 		return bad()
 	}
-	q := adapters.TransactionQuery{From: from, To: to, Limit: MaxCandidates + 1}
+	q := sourceread.CandidateQuery{From: from, To: to, Limit: MaxCandidates + 1}
 	if a := req.Filters.AmountRange; a != nil {
 		lo, hi := int64(a.MinMinor), int64(a.MaxMinor)
 		// A689 round 2: both bounds are held to the contract's maximum (the generated type is an int64 with none) and the currency to the generated money.v1 enum, before the source is asked.
@@ -168,23 +167,23 @@ func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQu
 	if err := q.Validate(); err != nil {
 		return bad()
 	}
-	return q, ports.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
+	return q, sourceread.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
 }
 
 // shape turns the rows into candidates, newest first, ties on the candidate id, and numbers the counterparties in that order. A name is used for two things inside this function and for nothing
 // else: the recipient match, which is computed here, and the equality of two names after normalisation, which decides whether two candidates share a counterparty_ref. Neither puts any of it
 // in the answer.
-func (r Reader) shape(req contracts.CandidatesRequestV1, rows []adapters.Candidate) ([]contracts.CandidatesResponseV2Candidate, error) {
+func (r Reader) shape(req contracts.CandidatesRequestV1, rows []sourceread.Candidate) ([]contracts.CandidatesResponseV2Candidate, error) {
 	out := make([]contracts.CandidatesResponseV2Candidate, 0, len(rows))
 	seen := make(map[string]bool, len(rows))
 	times := make(map[string]time.Time, len(rows))
 	norms := make(map[string]string, len(rows))
 	for _, c := range rows {
 		cand, at, err := r.candidate(req, c)
-		if err != nil || seen[c.TransactionRef] {
+		if err != nil || seen[c.Ref] {
 			return nil, refuse(ErrMalformed, nil)
 		}
-		seen[c.TransactionRef] = true
+		seen[c.Ref] = true
 		times[cand.CandidateId] = at
 		norms[cand.CandidateId] = normalName(c.Counterparty)
 		out = append(out, cand)
@@ -210,9 +209,9 @@ func (r Reader) shape(req contracts.CandidatesRequestV1, rows []adapters.Candida
 // normalName is what makes two spellings one counterparty: lower case, white space collapsed to single spaces, trimmed. It is for equality only and is never returned.
 func normalName(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
-func (r Reader) candidate(req contracts.CandidatesRequestV1, c adapters.Candidate) (contracts.CandidatesResponseV2Candidate, time.Time, error) {
+func (r Reader) candidate(req contracts.CandidatesRequestV1, c sourceread.Candidate) (contracts.CandidatesResponseV2Candidate, time.Time, error) {
 	var zero contracts.CandidatesResponseV2Candidate
-	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.TransactionRef) || !moneyOK(c.AmountMinor, c.Currency) {
+	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.Ref) || !moneyOK(c.AmountMinor, c.Currency) {
 		return zero, time.Time{}, ErrMalformed
 	}
 	at, err := time.Parse(time.RFC3339Nano, c.OccurredAt)
@@ -229,8 +228,8 @@ func (r Reader) candidate(req contracts.CandidatesRequestV1, c adapters.Candidat
 	}
 	dir := contracts.CandidatesResponseV2CandidateDirection(c.Direction)
 	return contracts.CandidatesResponseV2Candidate{
-		CandidateId:    candidateID(string(req.TenantId), string(req.PrincipalRef), c.TransactionRef),
-		ResourceRef:    contracts.CommonV1ResourceRef(r.cfg.ResourceKind + ":" + c.TransactionRef),
+		CandidateId:    candidateID(string(req.TenantId), string(req.PrincipalRef), c.Ref),
+		ResourceRef:    contracts.CommonV1ResourceRef(r.cfg.ResourceKind + ":" + c.Ref),
 		AmountMinor:    contracts.MoneyV1MinorAmount(c.AmountMinor),
 		Currency:       contracts.MoneyV1CurrencyCode(c.Currency),
 		OccurredAt:     contracts.CommonV1Timestamp(c.OccurredAt),

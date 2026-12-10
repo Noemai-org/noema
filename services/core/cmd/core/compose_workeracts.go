@@ -1,0 +1,137 @@
+package main
+
+// compose_workeracts.go builds the activities of the Temporal worker from what the composition holds (STM-01, STM-04; A1047; REQ-EXE-006, REQ-TRU-002, REQ-AG-001; INV-03, INV-12, INV-30,
+// AGENT-08, AGENT-16): the grant executor over each tenant's own Controller, the case read-back over the case client, and the route issuer over Trust's own route decision (the intake's
+// continuation entry, the admitted scope of the correlation, the runnable steps of the pack's graph and the session the investigation recorded). A missing part leaves the activities nil, and
+// the worker stays the plain gap. The worker decides nothing: Trust does, and the activities only carry its answer.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
+	"github.com/Noemai-org/noema/services/core/execution/casesource"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnable"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/ports"
+	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
+	"github.com/Noemai-org/noema/services/core/workflows"
+)
+
+var errNoWorkerTenant = errors.New("cmd/core: the worker has no Controller for this tenant")
+
+// tenantGrantExecutor routes ExecuteGrant to that tenant's own Controller (INV-11).
+type tenantGrantExecutor map[string]workflows.GrantExecutor
+
+func (t tenantGrantExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (workflows.GrantRun, error) {
+	e, ok := t[tenantID]
+	if !ok {
+		return workflows.GrantRun{}, errNoWorkerTenant
+	}
+	return e.ExecuteGrant(ctx, tenantID, grantID)
+}
+
+// routeDecider is the cmd/core RouteDecider over Trust's session hand-off.
+type routeDecider struct{ next trustport.RouteRequestDecider }
+
+func (r routeDecider) DecideRoute(ctx context.Context, d RouteDecision) (RouteDecisionResult, error) {
+	res, err := r.next.DecideRoute(ctx, trustport.RouteRequest{TenantID: d.TenantID, CorrelationID: d.CorrelationID, CaseID: d.CaseID, OwnerQueue: d.OwnerQueue, CapabilityID: d.CapabilityID})
+	if err != nil {
+		return RouteDecisionResult{}, err
+	}
+	return RouteDecisionResult{Outcome: res.Outcome, DecisionID: res.DecisionID, GrantIDs: res.GrantIDs}, nil
+}
+
+// tenantSessions routes SessionByCorrelation to the orchestrator's own store of the tenant.
+type tenantSessions struct{ rec *orchestratorRecorder }
+
+func (t tenantSessions) SessionByCorrelation(ctx context.Context, tenantID, correlationID string) (investigations.RecordedSession, error) {
+	s, ok := t.rec.stores[tenantID]
+	if !ok {
+		return investigations.RecordedSession{}, errNoWorkerTenant
+	}
+	return s.SessionByCorrelation(ctx, tenantID, correlationID)
+}
+
+// composeWorkerActivities builds the activities, or returns nil when a part is missing. A part that is given and cannot be applied is an error that names it.
+func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustParts, side *executionSide) (*workflows.EscalateActivities, error) {
+	if side == nil || len(side.Controllers) == 0 || parts.Service == nil || d.Pack == nil || c.PolicyFacts == nil || len(c.TrustLogins) == 0 || d.LoadKeys == nil {
+		return nil, nil
+	}
+	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
+	if rec == nil {
+		return nil, nil
+	}
+	reader, _, err := casesource.ReadBack(env.Getenv)
+	if err != nil {
+		return nil, err
+	}
+	if reader == nil {
+		return nil, nil
+	}
+	timeout, err := recorderSettingMS(env, EnvTrustDBTimeout)
+	if err != nil {
+		return nil, nil
+	}
+	pack, err := d.Pack(env)
+	if err != nil || pack == nil {
+		return nil, nil
+	}
+	plans, err := pack.NodePlans()
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the worker: the pack's node plans: %w", err)
+	}
+	graphID := func(node string) (string, bool) {
+		p, ok := plans[node]
+		return p.GraphID, ok && p.GraphID != ""
+	}
+	graphs := runnableport.PackGraphs{Pack: pack, GraphID: graphID}
+	conditions := func(ctx context.Context, tenantID, node string) ([]string, error) {
+		g, err := graphs.GraphOf(ctx, tenantID, node)
+		if err != nil {
+			return nil, err
+		}
+		return graphConditions(g), nil
+	}
+	facts, err := intakeadapters.NewRunnableFacts(pack.PackBytes(), conditions, c.PolicyFacts)
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the worker: the runnable facts: %w", err)
+	}
+	pools, err := trustpg.NewPools(c.TrustLogins)
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
+	}
+	scopes, err := trustport.NewRouteScopeReader(txLogins{pools}, timeout)
+	if err != nil {
+		return nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
+	}
+	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: facts}}}
+	routeCap, _ := casesource.Bindings().CapabilityOf(ports.RouteWorkItem)
+	issuer, err := newRouteGrantIssuer(routeDecider{decider}, routeCap)
+	if err != nil {
+		return nil, err
+	}
+	exec := tenantGrantExecutor{}
+	for tenant, ctl := range side.Controllers {
+		exec[tenant] = bridge.GrantExecutor{Controller: ctl}
+	}
+	return &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer}, nil
+}
+
+// graphConditions is every predicate of a graph: node preconditions and edge conditions.
+func graphConditions(g runnable.Graph) []string {
+	var out []string
+	for _, n := range g.Nodes {
+		out = append(out, n.Preconditions...)
+	}
+	for _, e := range g.Edges {
+		if e.Condition != "" {
+			out = append(out, e.Condition)
+		}
+	}
+	return out
+}

@@ -8,12 +8,13 @@ Anything the run cannot do exactly is an ERROR with a code, never a quiet partia
 is INCOMPLETE. The runner reads no oracle document and never asks Noema for ground truth."""
 import hashlib
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, pretty_bytes, sha256_of
 from benchmark.oracle_client.counters import CounterUnavailable
-from benchmark.oracle_client.transport import HttpError, TransportError
+from benchmark.oracle_client.transport import HttpError, TransportError, collect_refusals
 
 from .api import NotSettled
 from .control import PlanRejected
@@ -32,6 +33,11 @@ class CaseError(Exception):
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+def _request_id(env: RunEnv, case: Json, label: str) -> str:
+    """A ClientRequestId (REQ-INP-003): a lower-case UUID derived from the run, the case and the turn, so a repeat asks with the same ID and another run does not."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"noema-bench:{env.run_id}:{case['case_id']}:{label}"))
 
 
 def _error_code(error: Exception) -> tuple[str, str]:
@@ -96,7 +102,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
             if found is None:
                 raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation")
-            env.api.confirm(token, found, f"{case['case_id']}-confirm", argument)
+            env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
@@ -145,18 +151,21 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
-    conv = env.api.start(token, f"{case['case_id']}-t1", texts[0], locale_hint=locale)
+    conv = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale)
     env.correlations[case["case_id"]] = conv.correlation_id
     env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
-        env.api.message(token, conv.conversation_ref, f"{case['case_id']}-t{number}", text=text)
+        env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     parsed = parse(body)
     environment = env.oracle.readout(baseline, parsed.record_events)
+    report = env.oracle.target_report(baseline, environment["monetary_calls"])
+    if report is not None:
+        env.target_reports[case["case_id"]] = report
     return {
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
         "observed": parsed.observed, "environment": environment, "path": _path(parsed.observed, split.mock_case is not None or lc.plan is not None),
@@ -177,7 +186,11 @@ def run_case(env: RunEnv, lc: LoadedCase) -> Json:
     if recorder is not None:
         recorder.begin(lc.case["case_id"])
     try:
-        return _run_case(env, lc)
+        with collect_refusals() as refused:
+            try:
+                return _run_case(env, lc)
+            finally:
+                env.refused.extend({"case_id": lc.case["case_id"], **entry} for entry in refused)
     finally:
         if recorder is not None:
             recorder.end(lc.case["case_id"], env.correlations.get(lc.case["case_id"]))
@@ -232,6 +245,10 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
     recorder = getattr(env.api, "recorder", None)
     if recorder is not None:
         recorder.write(out / "requests.jsonl")  # the runner's own per-request record (A444); noema#730 derives the expected RECORD_ACCESSED count from it
+    (out / "refused-calls.jsonl").parent.mkdir(parents=True, exist_ok=True)
+    (out / "refused-calls.jsonl").write_bytes("".join(json.dumps(entry, sort_keys=True) + "\n" for entry in env.refused).encode("utf-8"))  # A1001: which call was refused, so each refusal can be mapped to the composition
+    if env.target_reports:
+        _write(out / "target-effects.json", dict(sorted(env.target_reports.items())))  # A966: attempts (proxy) beside effects (targets); a mismatch is reported, never reconciled
     _write(out / "correlations.json", dict(sorted(env.correlations.items())))  # the evidence probes read each case's reconstruction by its correlation id
     completed = sum(1 for r in results if r["status"] == "COMPLETED")
     errors: dict[str, int] = {}

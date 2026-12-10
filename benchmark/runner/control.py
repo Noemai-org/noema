@@ -35,6 +35,10 @@ class MockCaseControl:
     def clock(self) -> Json:
         return self._http.request("GET", "/control/v1/clock")[0]
 
+    def seed_cases(self, tenant_id: str, cases: list[Json]) -> None:
+        """The cases a scenario starts with, all or none (A1001)."""
+        self._http.request("POST", "/control/v1/cases/seed", {"tenant_id": tenant_id, "cases": cases})
+
     def deliver_webhook(self, message_id: str, payload: Json) -> Json:
         """mock-case signs `payload` with its own SYNTHETIC key and posts it to the configured relay (A682). The answer carries the relay's status and `accepted`."""
         return self._http.request("POST", "/control/v1/webhooks/deliver", {"message_id": message_id, "payload": payload})[0]

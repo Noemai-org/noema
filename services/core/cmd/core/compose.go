@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"io"
 	"log/slog"
 	"net/http"
@@ -55,6 +56,8 @@ type Components struct {
 	ServedTenants []string
 	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
 	TrustLogins map[string]*pgxpool.Pool
+	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
+	PolicyFacts intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
 	AccessLog *slog.Logger
 	// TrustUnbuilt names the Trust adapters that are not yet built when Trust is configured but cannot be plugged (the named, expected gaps of UnbuiltAdaptersError). It is not a
@@ -70,6 +73,10 @@ type Components struct {
 	// UnderstandingUnbuilt names the Understanding settings that are missing when some are given (A486): /readyz names each after "interpreter" as "interpreter: NAME missing" (fixed text,
 	// no value). Not a component; empty when the Interpreter is built or none of its settings is given.
 	UnderstandingUnbuilt []string
+	// EvidenceUnbuilt names the Evidence adapter settings that are missing when some are given (A1000): /readyz names each after "evidence" as "evidence: NAME missing" (fixed text).
+	EvidenceUnbuilt []string
+	// EvidenceSettings are the slot, resource kind and source roles of the Evidence adapter, kept for its composition (A1000); nil unless all five are given.
+	EvidenceSettings *evidenceAdapterSettings
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
@@ -173,6 +180,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "interpreter" {
 			for _, n := range c.UnderstandingUnbuilt {
 				names = append(names, "interpreter: "+n+" missing")
+			}
+		}
+		if p.name == "evidence" {
+			for _, n := range c.EvidenceUnbuilt {
+				names = append(names, "evidence: "+n+" missing")
 			}
 		}
 		if p.name == "trust" {
@@ -301,6 +313,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	} else {
 		c.UnderstandingUnbuilt = gap
 	}
+	// A1000: the Evidence adapter's slot, resource kind and source roles. Some but not all is a named gap; a present one of a wrong shape stops the process.
+	if es, gap, err := buildEvidenceAdapterSettings(env.Getenv); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	} else {
+		c.EvidenceSettings, c.EvidenceUnbuilt = es, gap
+	}
 	// A612: a pack whose trust limits are not exactly trust-limits.v3 starts nothing; there is no default.
 	if err := checkPackLimits(env); err != nil {
 		closeAll()
@@ -322,6 +341,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	c.InjectionFailures = screen.Failures
 	var parts TrustParts
+	var ev evidenceFromTrust // what the Trust wiring leaves for the Evidence adapter (A1022)
 	if trustRequested(env) {
 		if d.TrustAdapters == nil {
 			closeAll()
@@ -366,12 +386,23 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 				}
 			}
-			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps})
+			read, readMissing, err := standInRead(env, clk) // A935: Candidates and Ownership read the source Evidence reads
+			if err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
+				Read: read, ReadMissing: readMissing})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			screen.annotate(&wired)
+			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins}
+			if pack != nil {
+				ev.Pack = pack.PackBytes()
+			}
+			c.PolicyFacts = wired.Inputs.PolicyFacts
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break
@@ -407,6 +438,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 		}
 	}
+	if err := composeEvidenceAdapters(env, clk, ids, evRec, ev, &c); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	}
 	return c, parts, closeAll, nil
 }
 
@@ -436,6 +471,8 @@ type composeDeps struct {
 	Surfaces SurfaceSeams
 	// WritePath are the parts of the write path that other lanes still build (A707's Dispatcher and Revalidator, the intent and plan sources, the Outcome verifier); the zero value names each as a gap.
 	WritePath writePathSeams
+	// Explainer is what the template explainer needs that no merged code supplies yet (compose_explainer.go); the zero value names each as a gap.
+	Explainer explainerSeams
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -452,6 +489,7 @@ func productionDeps() composeDeps {
 		Pack:             pack,
 		Verified:         verified,
 		WireTrust:        wireTrustInputs,
+		Explainer:        explainerSeams{Templates: templatesFromVerified(verified)},
 	}
 }
 
@@ -558,6 +596,11 @@ func checkWorkerSettings(env Env) error {
 // worker, /readyz names it, and the process starts. A present value that is invalid, or an activity timeout not above the run timeout, is an error that names the settings and never a
 // value (A469, A477); one that was asked to start and cannot is an error and the process does not run without it (A442).
 func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningWorker, error) {
+	return buildComposedWorkerWith(ctx, env, d, nil)
+}
+
+// buildComposedWorkerWith is buildComposedWorker with the activities the composition built itself (A1047), used when no seam of d gives any.
+func buildComposedWorkerWith(ctx context.Context, env Env, d composeDeps, built *workflows.EscalateActivities) (*RunningWorker, error) {
 	if err := checkWorkerSettings(env); err != nil {
 		return nil, err
 	}
@@ -575,6 +618,9 @@ func buildComposedWorker(ctx context.Context, env Env, d composeDeps) (*RunningW
 	var acts *workflows.EscalateActivities
 	if d.WorkerActivities != nil {
 		acts = d.WorkerActivities()
+	}
+	if acts == nil {
+		acts = built // the composition's own activities (A1047) when no seam gave any
 	}
 	if acts == nil {
 		return nil, nil
@@ -648,22 +694,58 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
+	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfaceSeamsWith(d.Surfaces, wpath), logger)
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, Pack: d.Pack, Seams: seams})
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	surfSeams := surfaceSeamsWith(d.Surfaces, wpath)
+	explainer, explainerGaps, closeExplainer, err := composeExplainer(ctx, env, clk, ids, c, d)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	if surfSeams.Explainer == nil && explainer != nil { // only a built explainer: a nil one in the interface would not be nil
+		surfSeams.Explainer = explainer
+	}
+	closeComponents = closeBoth(closeComponents, closeExplainer)
+	p.Close = closeComponents
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfSeams, logger)
 	if err != nil {
 		closeSurfaces()
 		closeExec()
 		closeComponents()
 		return p, err
 	}
+	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, verifierGaps)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
+	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
-	rw, err := buildComposedWorker(ctx, env, d)
+	var side *executionSide
+	if wpath != nil {
+		side = wpath.side
+	}
+	workerActs, err := composeWorkerActivities(env, d, c, parts, side)
+	if err != nil {
+		closeSurfaces()
+		closeComponents()
+		return p, err
+	}
+	rw, err := buildComposedWorkerWith(ctx, env, d, workerActs)
 	if err != nil {
 		closeSurfaces()
 		closeComponents()

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/ports"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // This file is the read side of the Tushe-dependent logical services: transactions, ledger, switch and
@@ -27,10 +27,11 @@ const LabelSynthetic = "SYNTHETIC"
 // MaxCandidatePage is the largest page a candidate search may ask for.
 const MaxCandidatePage = 100
 
-// Provenance and Scope are the generic read vocabulary of ports (A1052): the wire hash and label of an answer, and whose data a read may reach (INV-12).
+// Provenance, Scope and the read errors are the connector-neutral types of platform/sourceread (EVD-07, A5): the Evidence Layer reads through them and imports no adapter. The adapters
+// keep the names so every adapter and its tests read as before.
 type (
-	Provenance = ports.Provenance
-	Scope      = ports.Scope
+	Provenance = sourceread.Provenance
+	Scope      = sourceread.Scope
 )
 
 // EntryType is the kind of a ledger entry (PERD 34.4 fin.ledger_entry).
