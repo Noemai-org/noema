@@ -17,7 +17,7 @@ import pytest
 from noema_model.evidence.attributes import AttributeValue, CandidateAttributes, PackCandidate
 from noema_model.evidence.client import attribute_query, build_request_v2, candidate_of
 from noema_model.platform.config import ConfigError
-from noema_model.understanding.pipeline.types import CandidateQuery
+from noema_model.understanding.pipeline.types import AmountFilter, CandidateQuery, PartyReading, WindowReading
 from noema_model.understanding.resolution import Candidate, Context, PartyMatcher, RankingConfig, ResolutionState, Target, rank
 from noema_model.understanding.resolution.ranking import alias_feature, categorical_feature, exact_feature, temporal_feature, tolerance_feature
 from tests.support_candidates import matcher_file
@@ -176,7 +176,8 @@ def test_a_candidate_needs_an_id_a_reference_an_aware_time_and_typed_fields() ->
 # --- the evidence client speaks the pack's attribute table ---------------------------------------------------------------------------
 
 ATTRIBUTES = CandidateAttributes.from_mapping({"attributes": OTHER_ATTRIBUTES, "features": [f["id"] for f in OTHER_FEATURES]})
-QUERY = CandidateQuery("corr_abc123", "usr_abc123", "ten_abc123", "xx.thing", (95, 105), "SEA", WINDOW, "Tunde")
+QUERY = CandidateQuery("corr_abc123", "usr_abc123", "ten_abc123", "xx.thing",
+                       {"how_many": AmountFilter(95, 105, "SEA"), "when": WindowReading(*WINDOW), "who": PartyReading("Tunde")})
 
 
 def test_the_query_is_keyed_by_the_fields_the_declared_features_read() -> None:
