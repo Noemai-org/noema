@@ -41,7 +41,7 @@ class FinPackV3(unittest.TestCase):
 
     def test_the_candidate_fields_are_pack_data(self) -> None:
         rows = {r["key"]: r for r in pack()["candidate_features"]}
-        self.assertEqual(rows["amount_minor"], {"key": "amount_minor", "value_type": "INTEGER", "filter": "RANGE"})
+        self.assertEqual(rows["amount_minor"], {"key": "amount_minor", "source_role": "QUANTITY_MINOR", "value_type": "INTEGER", "filter": "RANGE"})  # source_role: A1108
         self.assertEqual(rows["currency"]["values"], ["NGN"])  # the fin pack allows one currency, as today (D2: each pack declares its set)
         self.assertEqual(rows["direction"]["values"], ["OUTGOING", "INCOMING"])
         self.assertEqual(rows["occurred_at"]["filter"], "WINDOW")
