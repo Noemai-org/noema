@@ -43,6 +43,11 @@ func slotKeyFor(_ correction, family, subjectRef string) string {
 	return family + ":" + subjectRef
 }
 
+// requestLeaksIntoKey reports whether the key carries the agent, channel or wording of the request (A1054 (d)).
+func requestLeaksIntoKey(base, key string, r correction) bool {
+	return strings.Contains(key, r.Agent) || strings.Contains(key, r.Channel) || strings.Contains(strings.ToLower(key), strings.ToLower(r.Text))
+}
+
 var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
@@ -110,7 +115,7 @@ func TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot(t *t
 			if got := slotKeyFor(r, family, subject); got != want {
 				rt.Fatalf("(d) the key depends on the request %+v: %q, want %q", r, got, want)
 			}
-			if strings.Contains(want, r.Agent) || strings.Contains(want, r.Channel) || strings.Contains(strings.ToLower(want), strings.ToLower(r.Text)) {
+			if requestLeaksIntoKey(family+":"+subject, want, r) {
 				rt.Fatalf("(d) the key %q carries the agent, channel or wording of %+v", want, r)
 			}
 		}
