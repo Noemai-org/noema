@@ -17,5 +17,7 @@
   "payloads_beyond_the_bound.json": "maxItems",
   "extra_top_level_field.json": "additionalProperties",
   "chain_not_verified.json": "const",
-  "events_missing.json": "required"
+  "events_missing.json": "required",
+  "revalidation_failed_reason_not_an_error_code.json": "enum",
+  "revalidation_failed_payload_with_free_text.json": "additionalProperties"
 }

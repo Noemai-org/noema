@@ -21,7 +21,7 @@ RE4 = SCHEMAS["record-event.v4.json"]
 RE_ID = "https://contracts.noema.invalid/record-event.v4.json#/$defs/"
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
 
-# The event types that have a contract payload in record-event.v4.json (4.1 to 4.4), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
+# The event types that have a contract payload in record-event.v4.json (4.1 to 4.4, REVALIDATION_FAILED of A1139), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
 BOUND = {
     "EFFECT_SLOT_RESERVED": "EffectSlotReservedPayload", "EFFECT_SLOT_DISPATCHED": "EffectSlotDispatchedPayload", "EFFECT_SLOT_APPLIED": "EffectSlotAppliedPayload",
     "EFFECT_SLOT_UNKNOWN": "EffectSlotUnknownPayload", "EFFECT_SLOT_RELEASED": "EffectSlotReleasedPayload", "CONNECTOR_QUALIFIED": "ConnectorQualifiedPayload",
@@ -29,6 +29,7 @@ BOUND = {
     "EXPOSURE_RECORDED": "ExposureRecordedPayload", "POST_REMEDY_WATCH_OPENED": "PostRemedyWatchOpenedPayload", "POST_REMEDY_WATCH_CLOSED": "PostRemedyWatchClosedPayload",
     "INCIDENT_OPENED": "IncidentOpenedPayload", "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload", "GRANT_SPENT": "GrantSpentServedPayload", "RECEIPT": "ReceiptServedPayload",
     "VERIFICATION_READ": "VerificationReadServedPayload", "VERDICT": "VerdictServedPayload", "WATCH_CREATED": "WatchCreatedServedPayload", "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
+    "REVALIDATION_FAILED": "RevalidationFailedPayload",
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
@@ -111,6 +112,13 @@ class ReconstructionV4(unittest.TestCase):
         body["payloads"][0]["stored"] = {}
         self.assertTrue(v4_errors(body))
 
+    def test_a_revalidation_failed_entry_carries_an_error_code_and_never_text(self):
+        # A1139: the reason is a code of errors.v4, so the view serves the refusal from a contract-defined member; the closed payload refuses the free text of the earlier writer.
+        entry = {"record_event_id": "recev_2001", "event_type": "REVALIDATION_FAILED", "payload": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "synth.policy@1.0"}}
+        self.assertEqual(v4_errors(entry, "PayloadEntry"), [])
+        for payload in ({"reason": "QUALIFICATION_MISSING"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT", "detail": "a fact changed"}, {"policy_version": "synth.policy@1.0"}):
+            self.assertTrue(v4_errors({**entry, "payload": payload}, "PayloadEntry"), payload)
+
     def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
         golden = json.loads(GOLDEN.read_text())
         self.assertEqual(list(golden), ["payloads"])
@@ -125,7 +133,7 @@ class ReconstructionV4(unittest.TestCase):
         head = "## reconstruction.v4: the payloads in the reconstruction view"
         self.assertIn(head, text)
         section = text[text.index(head):].split("\n## ", 1)[0]
-        for needle in ("2026-12-10", "REC-19", "A1110", "AGENT-15", "reconstruction.v3.json", "unchanged", "Migration note"):
+        for needle in ("2026-12-10", "REC-19", "A1110", "A1139", "REVALIDATION_FAILED", "AGENT-15", "reconstruction.v3.json", "unchanged", "Migration note"):
             self.assertIn(needle, section)
 
 
