@@ -1,0 +1,186 @@
+"""REC-18, the table from every Record event type to the version that defines its payload (A1136, D8; REQ-AUD-001, REQ-AUD-004; INV-14; AGENT-15; [REC], OD-P-187).
+
+An event carries the minor version that defines its payload (A1136). The contract gains ONE table, `contracts/record-event-versions.json`, shaped by `contracts/schemas/record-event-versions.v1.json`: for each of the 73 event types
+of record-event.v4 the `schema_version` a writer puts on the event, the payload definition (a `$defs` name of record-event.v4) that defines it, and, where one type has two payload forms, the earlier version still written. The Go
+lookup (`contracts.EventMinor`, `contracts.EventSchemaVersions`) and its Python twin are generated from the file (`tools/codegen`), and `services/core/record/chain/writer_versions_test.go` checks every writer against it.
+
+How a version is derived (the rules this test holds):
+  1. a type whose payload is defined by a payload definition of minors 4.1 to 4.4 carries the minor that added the definition;
+  2. a type with no such definition carries the version the chain writer gives it when the caller names none: "3.0" for a type of record-event.v3 (its hashed bytes do not change, A1089), "4.0" for a type only v4 has;
+  3. the seven served subsets of 4.4 (Part B) describe what the reconstruction view serves of payloads that writers already store as "3.0"; they are not a version of the writer, so those types stay "3.0" and name the subset in `served`;
+  4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.2) and the target read of the verifier (a "3.0" writer), so it carries "4.2" and lists "3.0" in `also_written_as`.
+SYNTHETIC fixtures only (AGENT-25)."""
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from validate import FIXTURES, ROOT, load_schemas, load_strict, make_registry, validator_for  # noqa: E402
+
+SCHEMAS = load_schemas()
+REGISTRY = make_registry(SCHEMAS)
+TABLE_FILE = ROOT / "contracts" / "record-event-versions.json"
+SCHEMA_NAME = "record-event-versions.v1"
+V3_TYPES = SCHEMAS["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
+V4_TYPES = SCHEMAS["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
+V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
+
+# The payload definitions of the minors 4.1 to 4.4, by the event they define and the minor that added them (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
+DEFINED = {
+    "EFFECT_SLOT_RESERVED": ("4.1", "EffectSlotReservedPayload"),
+    "EFFECT_SLOT_DISPATCHED": ("4.1", "EffectSlotDispatchedPayload"),
+    "VERIFICATION_READ": ("4.2", "EffectFindingPayload"),
+    "CONNECTOR_QUALIFIED": ("4.3", "ConnectorQualifiedPayload"),
+    "WORK_ORDER_ISSUED": ("4.3", "WorkOrderIssuedPayload"),
+    "EFFECT_SLOT_APPLIED": ("4.4", "EffectSlotAppliedPayload"),
+    "EFFECT_SLOT_UNKNOWN": ("4.4", "EffectSlotUnknownPayload"),
+    "EFFECT_SLOT_RELEASED": ("4.4", "EffectSlotReleasedPayload"),
+    "EXPOSURE_RESERVED": ("4.4", "ExposureReservedPayload"),
+    "EXPOSURE_RELEASED": ("4.4", "ExposureReleasedPayload"),
+    "EXPOSURE_RECORDED": ("4.4", "ExposureRecordedPayload"),
+    "POST_REMEDY_WATCH_OPENED": ("4.4", "PostRemedyWatchOpenedPayload"),
+    "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
+    "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
+    "REVALIDATION_FAILED": ("4.4", "RevalidationFailedPayload"),  # A1139
+}
+SERVED = {  # Part B of 4.4: the served subset, by event
+    "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",
+    "GRANT_SPENT": "GrantSpentServedPayload",
+    "RECEIPT": "ReceiptServedPayload",
+    "VERIFICATION_READ": "VerificationReadServedPayload",
+    "VERDICT": "VerdictServedPayload",
+    "WATCH_CREATED": "WatchCreatedServedPayload",
+    "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
+}
+ALSO = {"VERIFICATION_READ": ["3.0"]}
+WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
+
+
+def table():
+    return load_strict(TABLE_FILE)
+
+
+def errs(doc, definition=None):
+    return list(validator_for(SCHEMA_NAME, SCHEMAS, REGISTRY, definition).iter_errors(doc))
+
+
+def fixtures(kind):
+    return sorted(p for p in (FIXTURES / kind / "record-event-versions").glob("*.json") if p.name != "expectations.json")
+
+
+class TheTableIsOneContractFile(unittest.TestCase):
+    def test_the_file_is_valid_against_its_schema(self):  # AGENT-15: a contract file has a schema
+        self.assertEqual(errs(table()), [])
+
+    def test_it_has_a_row_for_every_event_type_of_record_event_v4_and_no_other(self):  # A1136: every record-event type
+        self.assertEqual(sorted(table()["versions"]), sorted(V4_TYPES))
+        self.assertEqual(len(table()["versions"]), 73)
+
+    def test_a_type_with_a_payload_definition_carries_the_minor_that_added_it(self):  # rule 1
+        for event_type, (minor, definition) in DEFINED.items():
+            with self.subTest(event_type):
+                entry = table()["versions"][event_type]
+                self.assertEqual((entry["schema_version"], entry["payload"]), (minor, definition))
+                self.assertIn(definition, V4_DEFS)
+
+    def test_a_type_with_none_carries_the_version_the_chain_gives_it_by_default(self):  # rule 2 (record/chain/version.go versionOf)
+        for event_type in V4_TYPES:
+            if event_type in DEFINED or event_type in SERVED:
+                continue
+            with self.subTest(event_type):
+                entry = table()["versions"][event_type]
+                self.assertEqual(entry["schema_version"], "3.0" if event_type in V3_TYPES else "4.0")
+                self.assertNotIn("payload", entry)
+                self.assertNotIn("served", entry)
+                self.assertNotIn("also_written_as", entry)
+
+    def test_a_served_only_type_stays_the_writers_version_and_names_its_subset(self):  # rule 3: the writers are unchanged and their hashed bytes too (A1089)
+        for event_type, definition in SERVED.items():
+            with self.subTest(event_type):
+                entry = table()["versions"][event_type]
+                self.assertEqual(entry["served"], definition)
+                self.assertIn(definition, V4_DEFS)
+                self.assertIn(event_type, V3_TYPES)
+                if event_type not in DEFINED:
+                    self.assertEqual(entry["schema_version"], "3.0")
+                    self.assertNotIn("payload", entry)
+
+    def test_a_type_that_has_two_payload_forms_lists_the_earlier_version(self):  # rule 4
+        for event_type in V4_TYPES:
+            with self.subTest(event_type):
+                self.assertEqual(table()["versions"][event_type].get("also_written_as"), ALSO.get(event_type))
+
+    def test_every_version_is_the_version_of_a_schema_that_has_the_type(self):  # a "3.x" type is in record-event.v3, and every type is in v4
+        for event_type, entry in table()["versions"].items():
+            with self.subTest(event_type):
+                if entry["schema_version"].startswith("3."):
+                    self.assertIn(event_type, V3_TYPES)
+                self.assertIn(event_type, V4_TYPES)
+
+    def test_no_event_type_or_text_of_the_table_names_an_industry_term(self):  # INV-14, A1050
+        self.assertEqual(WORDS.findall(TABLE_FILE.read_text(encoding="utf-8")), [])
+        self.assertEqual(WORDS.findall(json.dumps(SCHEMAS[SCHEMA_NAME + ".json"])), [])
+
+    def test_the_description_says_what_the_table_is_for_and_where_it_is_checked(self):
+        text = table()["description"]
+        for needle in ("A1136", "OD-P-187", "[REC]", "writer_versions_test.go", "3.0", "4.0"):
+            self.assertIn(needle, text)
+
+
+class TheSchemaRefusesAWrongTable(unittest.TestCase):
+    def test_the_schema_is_closed_and_its_version_is_one_point_zero(self):
+        schema = SCHEMAS[SCHEMA_NAME + ".json"]
+        self.assertIs(schema["additionalProperties"], False)
+        self.assertEqual(schema["properties"]["schema_version"], {"const": "1.0"})
+        self.assertEqual(set(schema["required"]), {"schema_version", "description", "versions"})
+
+    def test_an_entry_is_closed_and_needs_only_a_version(self):
+        entry = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]
+        self.assertIs(entry["additionalProperties"], False)
+        self.assertEqual(entry["required"], ["schema_version"])
+        self.assertEqual(set(entry["properties"]), {"schema_version", "payload", "served", "also_written_as"})
+
+    def test_the_version_is_a_three_or_four_point_minor_and_nothing_else(self):
+        pattern = SCHEMAS[SCHEMA_NAME + ".json"]["$defs"]["Entry"]["properties"]["schema_version"]["pattern"]
+        for good in ("3.0", "4.0", "4.4", "4.12"):
+            self.assertTrue(re.fullmatch(pattern, good), good)
+        for bad in ("5.0", "4", "4.x", "v4.4", "4.4.1", "", "2.0", "4.4\n"):
+            self.assertFalse(re.fullmatch(pattern, bad), bad)
+
+
+class TheFixtures(unittest.TestCase):
+    def test_there_are_valid_and_invalid_fixtures(self):
+        self.assertGreaterEqual(len(fixtures("valid")), 1)
+        self.assertGreaterEqual(len(fixtures("invalid")), 8)
+
+    def test_the_valid_ones_validate_and_the_invalid_ones_are_refused_for_the_named_keyword(self):
+        expectations = load_strict(FIXTURES / "invalid" / "record-event-versions" / "expectations.json")
+
+        def keywords(error):
+            found = {error.validator}
+            for cause in error.context or []:
+                found |= keywords(cause)
+            return found
+
+        for path in fixtures("valid"):
+            with self.subTest(path.name):
+                self.assertEqual(errs(load_strict(path)), [])
+        for path in fixtures("invalid"):
+            with self.subTest(path.name):
+                seen = set().union(*(keywords(e) for e in errs(load_strict(path)))) if errs(load_strict(path)) else set()
+                self.assertIn(expectations[path.name], seen)
+
+
+class TheMigrationNote(unittest.TestCase):
+    def test_the_readme_says_where_the_table_lives_and_why(self):  # AGENT-15
+        text = (ROOT / "contracts" / "README.md").read_text(encoding="utf-8")
+        section = text.split("## record-event.v4, minor 4.4", 1)[1].split("\n## ", 1)[0]
+        for needle in ("A1136", "OD-P-187", "record-event-versions.json", "record-event-versions.v1.json", "EventMinor", "currencies.json", "writer_versions_test.go"):
+            self.assertIn(needle, section)
+        self.assertIn("record-event-versions.v1.json", (ROOT / "contracts" / "INVENTORY.md").read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()
