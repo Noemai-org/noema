@@ -32,6 +32,25 @@ func chainVerifies(t *testing.T, tn *tenantWorld) {
 	}
 }
 
+// versionIsTheTables: an event carries the minor version that defines its payload, from the one contract table (A1136, D8; REQ-AUD-001; AGENT-15). Both the stored column and the version inside the signed body
+// (the bytes that are hashed) are checked against contracts.EventMinor, never against a literal of this package.
+func versionIsTheTables(t *testing.T, row chain.Row) {
+	t.Helper()
+	want, ok := contracts.EventMinor(row.EventType)
+	if !ok || want == "" {
+		t.Fatalf("event type %s is not in the contract table", row.EventType)
+	}
+	var body struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := json.Unmarshal([]byte(row.Body), &body); err != nil {
+		t.Fatalf("the signed body of %s does not decode: %v", row.EventType, err)
+	}
+	if row.SchemaVersion != want || body.SchemaVersion != want {
+		t.Fatalf("%s carries schema_version column %q, signed body %q; the table says %q (A1136)", row.EventType, row.SchemaVersion, body.SchemaVersion, want)
+	}
+}
+
 func keysOf(raw *string, t *testing.T) []string {
 	t.Helper()
 	var m map[string]json.RawMessage
@@ -67,9 +86,10 @@ func TestAFoundFindingUnderAnAchievedVerdictAppliesTheSlotAndWritesItsEvent(t *t
 		t.Fatalf("the slot is %s, want APPLIED", st)
 	}
 	row := a.eventRow(t, slotsettle.EventApplied, s.Corr)
-	if row.EventID != res.Moves[0].EventID || row.WrittenBy != "core-execution" || row.Actor != "core-execution" || row.SchemaVersion != "4.0" || row.ObjectRef != s.Grant {
-		t.Fatalf("event %+v, want core-execution, schema 4.0, object_ref the grant", row)
+	if row.EventID != res.Moves[0].EventID || row.WrittenBy != "core-execution" || row.Actor != "core-execution" || row.ObjectRef != s.Grant {
+		t.Fatalf("event %+v, want core-execution, object_ref the grant", row)
 	}
+	versionIsTheTables(t, row)
 	var p contracts.RecordEventV4EffectSlotAppliedPayload
 	if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
 		t.Fatalf("the payload does not decode as the generated type: %v", err)
@@ -108,9 +128,10 @@ func TestAnUnknownVerdictMovesTheSlotToUnknownAndWritesItsEvent(t *testing.T) {
 		t.Fatalf("the slot is %s, want UNKNOWN", st)
 	}
 	row := a.eventRow(t, slotsettle.EventUnknown, s.Corr)
-	if row.WrittenBy != "core-execution" || row.SchemaVersion != "4.0" || row.ObjectRef != s.Grant {
-		t.Fatalf("event %+v, want core-execution, schema 4.0, object_ref the grant", row)
+	if row.WrittenBy != "core-execution" || row.ObjectRef != s.Grant {
+		t.Fatalf("event %+v, want core-execution, object_ref the grant", row)
 	}
+	versionIsTheTables(t, row)
 	var p contracts.RecordEventV4EffectSlotUnknownPayload
 	if err := json.Unmarshal([]byte(*row.Payload), &p); err != nil {
 		t.Fatalf("the payload does not decode as the generated type: %v", err)
