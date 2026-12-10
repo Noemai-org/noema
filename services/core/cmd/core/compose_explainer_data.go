@@ -110,7 +110,7 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 	if err != nil {
 		return nil, inputsFail("the pack's recipient matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
+	reader, err := candidates_api.New(candidates_api.Config{Source: src.Client.Candidates(), Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the explainer's candidates read cannot be built")
 	}
