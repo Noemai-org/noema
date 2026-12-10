@@ -21,6 +21,7 @@ from noema_model.understanding.pipeline import (
 from noema_model.understanding.resolution import ResolutionState
 from tests.support import ScriptedProvider, run
 from tests.support_pipeline import (
+    fin_slots,
     G_A,
     GOOD_MENTIONS,
     NODE,
@@ -94,12 +95,12 @@ def test_the_candidate_query_carries_the_session_identity_and_the_widened_window
 
 def test_an_uncertain_amount_widens_the_search_by_the_pack_tolerance_rounded_up() -> None:
     from dataclasses import replace
-    wide = NormalisedSlots(2_000_001, "NGN", True, WINDOW, "Tunde", "OUTGOING")
+    wide = fin_slots(2_000_001, "NGN", True, WINDOW, "Tunde", "OUTGOING")
     query = build_query(make_input(), wide, None, CONFIG)
     assert query.amount_range == (2_000_001 - 20_001, 2_000_001 + 20_001)
-    exact = build_query(make_input(), replace(wide, amount_uncertain=False), None, CONFIG)
+    exact = build_query(make_input(), replace(wide, slots={**wide.slots, "amount": replace(wide.slots["amount"], uncertain=False)}), None, CONFIG)
     assert exact.amount_range == (2_000_001, 2_000_001)
-    none = build_query(make_input(), NormalisedSlots(None, None, False, None, None, None), None, CONFIG)
+    none = build_query(make_input(), fin_slots(), None, CONFIG)
     assert (none.amount_range, none.time_window) == (None, None)
 
 
