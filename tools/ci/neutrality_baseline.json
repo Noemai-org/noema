@@ -15,6 +15,9 @@
  "contracts/schemas/benchmark-case-result.v3.json": {
   "term:customer": 3
  },
+ "contracts/schemas/benchmark-case-result.v4.json": {
+  "term:customer": 3
+ },
  "contracts/schemas/benchmark-decision-case.v1.json": {
   "term:customer": 1
  },
@@ -109,6 +112,10 @@
   "term:DEBIT": 1,
   "term:REVERSAL": 1,
   "term:SETTLEMENT": 1,
+  "term:customer": 1,
+  "term:settlement": 1
+ },
+ "contracts/schemas/enums.v3.json": {
   "term:customer": 1,
   "term:settlement": 1
  },
