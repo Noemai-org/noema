@@ -79,6 +79,9 @@ type planStepFacts struct {
 	// same fact. The two must agree: the step is a governed write exactly when the descriptor says so, and a disagreement refuses the step.
 	Governed      *contracts.CapabilityDescriptorV3GovernedWrite
 	GovernedWrite bool
+	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command`: the connector and command the tier gate reads the qualification of (EXE-15, REQ-EXE-010).
+	ConnectorRef     string
+	ConnectorCommand string
 }
 
 type planStepFactsReader interface {
@@ -151,8 +154,13 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	if err != nil {
 		return controller.PlanStep{}, err
 	}
-	return controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
-		AdapterExists: facts.AdapterExists, Params: params, KeyFields: keys, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil}, nil
+	step := controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
+		AdapterExists: facts.AdapterExists, Params: params, KeyFields: keys, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil,
+		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand}
+	if facts.Governed != nil {
+		step.MinConnectorTier = string(facts.Governed.MinConnectorTier) // the descriptor's own floor (REQ-EXE-010); the Controller refuses a step whose floor is not A, B or C
+	}
+	return step, nil
 }
 
 // holdsPins is the whole agreement between the Record's decision and the grant. A grant that leaves a pinned value empty, its correlation id included (A956), is not trusted to agree.

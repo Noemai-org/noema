@@ -30,10 +30,19 @@ func (noCandidate) Resolved(context.Context, factsource.Scope, contracts.CommonV
 	return factsource.CandidateItem{}, false, nil
 }
 
+const explainerTestPack = `{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]},"understanding":{"locales":[{"code":"en-NG","label":"English"}]},` +
+	`"units":[{"code":"NGN","minor_exponent":2,"display_patterns":["{major}.{minor} NGN","{major} NGN"]}],` +
+	`"locale_formats":[{"locale":"en-NG","date":"D MMMM YYYY","time":"HH:mm","number":"#,###"}]}`
+
+// testWords are the fact kinds and the suffix word a test composition gives. SYNTHETIC: no pack member carries them yet.
+func testWords(Env) (factsource.Kinds, string, error) {
+	return factsource.Kinds{Amount: "payment.amount", Suffix: "payment.suffix", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, "ending {digits}", nil
+}
+
 type enNG struct{}
 
-func (enNG) Locale(context.Context, explanation.Subject, []string) (contracts.ExplanationFactsV2Locale, error) {
-	return contracts.ExplanationFactsV2LocaleEnNG, nil
+func (enNG) Locale(context.Context, explanation.Subject, []string) (string, error) {
+	return "en-NG", nil
 }
 
 func packTemplates(Env) (explanation.Templates, map[string][]string, error) {
@@ -70,8 +79,8 @@ func explainerInput(t *testing.T, e envMap) explainerIn {
 	}
 	t.Cleanup(pool.Close)
 	return explainerIn{Env: osEnv(e), Clock: clk, IDs: ids.New(clk, nil), TrustLogins: map[string]*pgxpool.Pool{"ten_aa": pool}, SubjectSlot: "subject_resource",
-		Pack:  []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]}}`),
-		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}}}
+		Pack:  []byte(explainerTestPack),
+		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Words: testWords}}
 }
 
 func buildFrom(t *testing.T, in explainerIn) (bool, []string, error) {
@@ -110,9 +119,13 @@ func TestEveryMissingInputIsNamedAndNothingStandsInForIt(t *testing.T) {
 		"explainer: pinned templates":                           func(in *explainerIn) { in.Seams.Templates = nil },
 		"explainer: candidate reader":                           func(in *explainerIn) { in.Seams.Candidates = nil },
 		"explainer: locale source":                              func(in *explainerIn) { in.Seams.Locales = nil },
+		"explainer: fact kinds and suffix word":                 func(in *explainerIn) { in.Seams.Words = nil },
 		"explainer: Trust logins (NOEMA_TRUST_DSN_DIR)":         func(in *explainerIn) { in.TrustLogins = nil },
 		"explainer: " + EnvEvidenceTransactionSlot + " missing": func(in *explainerIn) { in.SubjectSlot = "" },
 		"explainer: pack advice":                                func(in *explainerIn) { in.Pack = []byte(`{}`) },
+		"explainer: pack units and locale formats": func(in *explainerIn) {
+			in.Pack = []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]},"understanding":{"locales":[{"code":"en-NG","label":"English"}]}}`)
+		},
 	} {
 		in := explainerInput(t, explainerSettingsFor(t))
 		remove(&in)
@@ -128,10 +141,10 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 	in.Seams = explainerSeams{}
 	built, gaps, err := buildFrom(t, in)
 	want := []string{}
-	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrenciesFile} {
+	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability} {
 		want = append(want, "explainer: "+n+" missing")
 	}
-	want = append(want, "explainer: pinned templates", "explainer: candidate reader", "explainer: locale source")
+	want = append(want, "explainer: pinned templates", "explainer: candidate reader", "explainer: locale source", "explainer: fact kinds and suffix word")
 	if built || err != nil || !reflect.DeepEqual(gaps, want) {
 		t.Fatalf("built %v, err %v, gaps %q", built, err, gaps)
 	}
@@ -139,7 +152,7 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 
 func TestAPresentButInvalidExplainerSettingStopsTheStartAndNamesItNeverTheValue(t *testing.T) {
 	for setting, value := range map[string]string{EnvExplainerTimeout: "soon", EnvExplainerZone: "Nowhere/Atall", EnvExplainerKeyMaxActive: "zero",
-		EnvExplainerNoWriteOutcome: "Not An Outcome", EnvCurrenciesFile: "/no/such/table.json"} {
+		EnvExplainerNoWriteOutcome: "Not An Outcome"} {
 		e := explainerSettingsFor(t)
 		e[setting] = value
 		built, _, err := buildFrom(t, explainerInput(t, e))

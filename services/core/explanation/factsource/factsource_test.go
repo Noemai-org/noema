@@ -19,16 +19,26 @@ import (
 var (
 	lagos = time.FixedZone("WAT", 3600)
 	asOf  = time.Date(2026, 11, 12, 9, 50, 0, 0, time.UTC)
-	cfg   = factsource.Config{Exponents: map[string]int{"NGN": 2}, Zone: lagos, OwnerQueues: map[string]string{"PAYMENTS_OPERATIONS": "Payments Operations"}}
+	cfg   = factsource.Config{Units: map[string]factsource.Unit{"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}}, Formats: formats(), Kinds: kinds(),
+		Zone: lagos, OwnerQueues: map[string]string{"PAYMENTS_OPERATIONS": "Payments Operations"}}
 	fiveD = regexp.MustCompile(`[0-9]{5}`)
 )
+
+// formats and kinds are the pack's data of these tests (EXP-07): the words the slot inventory uses, supplied and not built into the core.
+func formats() factsource.Formats {
+	return factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"}
+}
+
+func kinds() factsource.Kinds {
+	return factsource.Kinds{Amount: "payment.amount", Suffix: "account", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}
+}
 
 func payment() factsource.Payment {
 	return factsource.Payment{AccountRef: "acc_NG0012345678904321", AmountMinor: 2000000, Currency: "NGN", OccurredAt: time.Date(2026, 11, 12, 9, 42, 0, 0, time.UTC), Direction: "DEBIT", Status: contracts.EnumsV1FactStatusKNOWN}
 }
 
-func byKind(fs []contracts.ExplanationFactsV2FactsItem) map[string]contracts.ExplanationFactsV2FactsItem {
-	m := map[string]contracts.ExplanationFactsV2FactsItem{}
+func byKind(fs []contracts.ExplanationFactsV3FactsItem) map[string]contracts.ExplanationFactsV3FactsItem {
+	m := map[string]contracts.ExplanationFactsV3FactsItem{}
 	for _, f := range fs {
 		m[f.Kind] = f
 	}
@@ -48,7 +58,7 @@ func TestThePaymentFactsAreMaskedAndInTheInventorysWords(t *testing.T) {
 		if m[k].ValueMasked != v {
 			t.Errorf("%s = %q, want %q", k, m[k].ValueMasked, v)
 		}
-		if m[k].FactStatus != contracts.ExplanationFactsV2FactsItemFactStatusKNOWN || m[k].SourceLabel != "ledger" || m[k].FactId == "" || len(m[k].FactId) > 64 {
+		if m[k].FactStatus != contracts.ExplanationFactsV3FactsItemFactStatusKNOWN || m[k].SourceLabel != "ledger" || m[k].FactId == "" || len(m[k].FactId) > 64 {
 			t.Errorf("%s: %+v", k, m[k])
 		}
 	}
@@ -106,7 +116,7 @@ func TestTheAmountIsFormattedFromIntegerMinorUnits(t *testing.T) {
 	}
 }
 
-func hasUnknown(us []contracts.ExplanationFactsV2UnknownsItem, kind string) bool {
+func hasUnknown(us []contracts.ExplanationFactsV3UnknownsItem, kind string) bool {
 	for _, u := range us {
 		if u.Kind == kind && u.WhyCode != "" && regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`).MatchString(u.WhyCode) {
 			return true

@@ -19,13 +19,13 @@ var (
 	ErrBadRequest = errors.New("rowreader: the request has no tenant, no principal or no decision")
 	// ErrRead is returned when a seam or the reader failed in a way that is not one of the typed refusals. The cause is reachable with errors.Is and never printed.
 	ErrRead = errors.New("rowreader: a source could not answer")
-	// ErrLocale is returned when the locale seam fails or names a locale outside the five.
+	// ErrLocale is returned when the locale seam fails or names a locale the pack does not list.
 	ErrLocale = errors.New("rowreader: the locale could not be determined")
 	// ErrNoVerdict is returned for a decision none of whose own grants has a verdict: there is no outcome to explain.
 	ErrNoVerdict = errors.New("rowreader: the decision has no verdict")
 )
 
-// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the currency table, the zone and the owner-queue names (factsource.Config). Label is the
+// Config is the pack's and the deployment's data; nothing here has a default (AGENT-16). Facts is the units, formats, fact kinds, zone and owner-queue names (factsource.Config). Label is the
 // source label of the case facts. CaseCapability is the pack's capability whose receipt acknowledges a case. QueueParam names the step_params member that holds the owner queue
 // of the case, as the pack's binding gives it; empty means no source for the queue. NoWriteOutcome is the pack's outcome that explains a decision with no write (A727); empty means a
 // decision with no verdict is not explained.
@@ -38,6 +38,9 @@ type Config struct {
 	// Advice maps a sealed classification to the advice codes the explanation facts carry for it (REQ-RES-003: DO_NOT_RESEND for the classes the pack lists). It is pack data and has no
 	// default (AGENT-16); a nil map gives no advice. A class not listed gets none.
 	Advice map[string][]string
+	// Locales is the set of language tags the pack allows an explanation in (A1070). It is pack data with no default: an empty set, a tag that is not a BCP-47 tag or a tag listed twice
+	// is refused.
+	Locales []string
 }
 
 // RowsReader reads the rows of one decision for one tenant; *Reader is the real one.
@@ -45,15 +48,15 @@ type RowsReader interface {
 	Read(ctx context.Context, tenantID, decisionID string) (Rows, error)
 }
 
-// Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the kinds amount, account and time; the composition fills it.
+// Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
 type Payments interface {
-	PaymentFacts(ctx context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error)
+	PaymentFacts(ctx context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error)
 }
 
 // Locales gives the locale of the conversation the explanation answers, from the locales the admitted intent detected (in its order, possibly none); the composition fills it, with
 // the pack's own default where none is usable (A1046). This package defaults nothing.
 type Locales interface {
-	Locale(ctx context.Context, s explanation.Subject, detected []string) (contracts.ExplanationFactsV2Locale, error)
+	Locale(ctx context.Context, s explanation.Subject, detected []string) (string, error)
 }
 
 // Source implements explanation.FactsSource over a RowsReader.
@@ -64,27 +67,49 @@ type Source struct {
 	locales  Locales
 	clk      clock.Clock
 	advice   map[string][]string
+	allowed  map[string]bool
 }
 
 var _ explanation.FactsSource = (*Source)(nil)
 
-// NewSource refuses a missing seam or clock, an empty label or capability, and a facts configuration with no zone or no currency table.
+// NewSource refuses a missing seam or clock, an empty label or capability, and a facts configuration that is not complete (factsource.Config.Validate).
 func NewSource(cfg Config, reader RowsReader, payments Payments, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
 	}
-	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Zone == nil || len(cfg.Facts.Exponents) == 0 {
+	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
 	if err != nil {
 		return nil, err
 	}
-	return &Source{cfg: cfg, reader: reader, payments: payments, locales: locales, clk: clk, advice: advice}, nil
+	allowed, err := localesOf(cfg.Locales)
+	if err != nil {
+		return nil, err
+	}
+	return &Source{cfg: cfg, reader: reader, payments: payments, locales: locales, clk: clk, advice: advice, allowed: allowed}, nil
 }
 
+// localesOf validates the pack's allowed locales and returns a private set.
+func localesOf(in []string) (map[string]bool, error) {
+	if len(in) == 0 {
+		return nil, ErrConfig
+	}
+	out := make(map[string]bool, len(in))
+	for _, tag := range in {
+		if len(tag) > maxLocale || !localeRe.MatchString(tag) || out[tag] {
+			return nil, ErrConfig
+		}
+		out[tag] = true
+	}
+	return out, nil
+}
+
+const maxLocale = 35 // explanation-facts.v3 locale
+
 // adviceOf validates the pack's advice by classification and returns a sorted private copy: a key is a classification, a code is an upper-case code, a class has at least one code and a
-// code is listed once (explanation-facts.v2: advice items are unique codes).
+// code is listed once (explanation-facts.v3: advice items are unique codes).
 func adviceOf(in map[string][]string) (map[string][]string, error) {
 	out := make(map[string][]string, len(in))
 	for class, codes := range in {
@@ -104,6 +129,7 @@ func adviceOf(in map[string][]string) (map[string][]string, error) {
 }
 
 var (
+	localeRe         = regexp.MustCompile(`\A[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?(-([a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*\z`) // explanation-facts.v3 locale
 	outcomeRe        = regexp.MustCompile(`\A[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+\z`)
 	classificationRe = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 )
@@ -121,55 +147,47 @@ func passThrough(err error) error {
 }
 
 // Facts reads the rows of the decision and builds its facts. Any refusal is an error and no fact: the Explainer then records nothing.
-func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV2, error) {
+func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID string) (contracts.ExplanationFactsV3, error) {
 	if s == nil {
-		return contracts.ExplanationFactsV2{}, ErrConfig
+		return contracts.ExplanationFactsV3{}, ErrConfig
 	}
 	if sub.TenantID == "" || sub.PrincipalID == "" || !decisionRe.MatchString(decisionID) {
-		return contracts.ExplanationFactsV2{}, ErrBadRequest
+		return contracts.ExplanationFactsV3{}, ErrBadRequest
 	}
 	rows, err := s.reader.Read(ctx, sub.TenantID, decisionID)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, passThrough(err)
+		return contracts.ExplanationFactsV3{}, passThrough(err)
 	}
 	if rows.DecisionID != decisionID || rows.CorrelationID == "" {
-		return contracts.ExplanationFactsV2{}, ErrMismatch
+		return contracts.ExplanationFactsV3{}, ErrMismatch
 	}
 	if !classificationRe.MatchString(rows.Classification) {
-		return contracts.ExplanationFactsV2{}, ErrNoClassification
+		return contracts.ExplanationFactsV3{}, ErrNoClassification
 	}
 	outcome, err := s.outcomeOf(rows)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	row, err := s.caseRow(rows)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	asOf := s.clk.Now()
 	facts, unknowns, err := s.payment(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}, rows.SubjectRef)
 	if err != nil {
-		return contracts.ExplanationFactsV2{}, err
+		return contracts.ExplanationFactsV3{}, err
 	}
 	loc, err := s.locales.Locale(ctx, sub, rows.Detected)
-	if err != nil || !validLocale(loc) {
-		return contracts.ExplanationFactsV2{}, wrapped(ErrLocale, err)
+	if err != nil || !s.allowed[loc] {
+		return contracts.ExplanationFactsV3{}, wrapped(ErrLocale, err)
 	}
 	cf, cu := factsource.Case(s.cfg.Facts, row, asOf, s.cfg.Label)
-	return contracts.ExplanationFactsV2{
-		SchemaVersion: "2.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
+	return contracts.ExplanationFactsV3{
+		SchemaVersion: "3.0", CorrelationId: contracts.CommonV1CorrelationId(rows.CorrelationID), Locale: loc,
 		Facts: append(facts, cf...), Unknowns: append(unknowns, cu...),
-		Actions: []contracts.ExplanationFactsV2ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV2NextStepsItem{},
+		Actions: []contracts.ExplanationFactsV3ActionsItem{}, Advice: append([]string{}, s.advice[rows.Classification]...), NextSteps: []contracts.ExplanationFactsV3NextStepsItem{},
 		OutcomeId: contracts.CommonV1PackId(outcome), Classification: rows.Classification,
 	}, nil
-}
-
-func validLocale(l contracts.ExplanationFactsV2Locale) bool {
-	switch l {
-	case contracts.ExplanationFactsV2LocaleEnNG, contracts.ExplanationFactsV2LocalePcm, contracts.ExplanationFactsV2LocaleYo, contracts.ExplanationFactsV2LocaleHa, contracts.ExplanationFactsV2LocaleIg:
-		return true
-	}
-	return false
 }
 
 // outcomeOf is the outcome to explain, chosen the same way every time (A727): the verdict row of the decision's own grants wins when there is one; with none, the Decision Record alone
@@ -263,15 +281,12 @@ func (s *Source) queue(e *Execution) string {
 	return q
 }
 
-// paymentKinds are the kinds this source answers for when the subject is not resolved: the amount, the account and the time (A711 took the recipient's name out of the candidate-sourced kinds).
-var paymentKinds = []string{"payment.amount", "account", "payment.time"}
-
-// payment asks the seam for the resolved subject. With none, the kinds are unknowns and the seam is not asked.
-func (s *Source) payment(ctx context.Context, scope factsource.Scope, subject string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
-	facts, unknowns := []contracts.ExplanationFactsV2FactsItem{}, []contracts.ExplanationFactsV2UnknownsItem{}
+// payment asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
+func (s *Source) payment(ctx context.Context, scope factsource.Scope, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+	facts, unknowns := []contracts.ExplanationFactsV3FactsItem{}, []contracts.ExplanationFactsV3UnknownsItem{}
 	if subject == "" {
-		for _, k := range paymentKinds {
-			unknowns = append(unknowns, contracts.ExplanationFactsV2UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
+		for _, k := range s.cfg.Facts.Kinds.Subject() {
+			unknowns = append(unknowns, contracts.ExplanationFactsV3UnknownsItem{FactId: "unk_" + strings.ReplaceAll(k, ".", "_"), Kind: k, Status: contracts.EnumsV1FactStatusUNAVAILABLE, WhyCode: "SUBJECT_NOT_RESOLVED"})
 		}
 		return facts, unknowns, nil
 	}

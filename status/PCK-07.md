@@ -35,3 +35,39 @@ State: PR open; see the session sections below (the neutrality session of 2026-1
 - Open questions (Founders): the [OPEN] entries listed in the PR body: where the archetype binding lives until `pack.v3`; the third class NO_VALUE_TRANSFER; the three renamed members of `integration-contract.v3`; the `ports` package name.
 - Files to read first: `services/core/ports/`, `services/core/adapters/synthetic_tushe/connector.go`, `services/core/execution/bridge/`, `contracts/schemas/integration-contract.v3.json`.
 - Do not touch: `record/anchor/config.go` (REC owner; one pack id literal remains there, not in this PR's allowlist).
+## 10 Dec 2026, Voice Engineer (V): PCK-07 · E, model service domain-blind (noema#1470)
+- What changed: `NormalisedSlots` and `CandidateQuery` are maps keyed by the pack's slot names; the normaliser reads the proposed node's slots from the catalogue; the one-slot-per-type limit in the assembler is gone; voice, study and noise parameters are in `benchmark/voice/`, speech provider data in `deploy/speech/`, no value changed; comments and docstrings reworded.
+- Neutrality guard (noema#1185's script and baseline), `services/model`: 53 files / 283 hits before, 44 / 250 after.
+- Not done: prompt strings that still say "customer" (changing them changes model behaviour and the recordings); resolution features and `account_last4` from the pack (a contract field); `explanation-facts.v3` (separate PR, A1079); the acct pack run (after noema#1170 merges).
+- Next: shrink the baseline once noema#1185 merges.
+
+# Session 2026-12-10 11:00 WAT · PCK-07 (C2 neutrality PR: A2, A8/D1, B, C, D)
+
+## Session summary
+- What changed (PR links): the PR of branch `feat/PCK-07-neutrality-c2`, stacked on #1183 (A7). A2: `anchor.LoadConfig(data, packID)` takes the pack id from the caller. A8/D1: `enums.v3` and the four classification names in `trust/reconcile`, with one alias table for the old names. B: `MaskAccountNumbers` becomes `MaskIdentifiers`; the session principal kind is `end_user` with one Record mapping (`record/chain/principal_kind.go`); `evidence/recipientmatch` becomes `evidence/partymatch`; finality and exposure are a magnitude in a unit. C: migration 0063 adds `unit` to the exposure tables. D: `record-event.v5`, `scorecard-view.v2`, and characterization tests that pin the currency gates to `contracts/currencies.json`.
+- Why: A1048 to A1077 (DEC-2026-12-09-horizontal-neutrality); register rows A2, A8, B, C, D; no behaviour change.
+- Risks, and how they are contained: the write paths still emit the old stored names where a merged contract lists only them (`StoredName`, `StoredKind`), so no hashed byte changes. 0063 drops and recreates five SQL functions with neutral names (an independent role reads it, A685); an upgrade test seeds rows at 0062 and checks every one after 0063.
+- Tests added (INV-14, REQ-STM-002, REQ-EXE-009, REQ-AUD-001): see the PR body.
+- Regression cases added: the alias, `StoredName`, `StoredKind` and 0063 upgrade tests.
+- Debt entries: none. Conflicts raised: five, in the PR body (v5 signing label; the currency source of truth, A905 against A1068; the write path held at old names; the role wire value `customer`; `scoped_to_authenticated_customer`).
+
+## Pre-work for the next agent
+- Exact next step: renumber 0063 to the next free number at merge time (file name, migrations README, the test pin); retarget the PR to `main` after #1183 merges.
+- Open questions (Architect): the five conflicts; the owners of `context-snapshot.v2`, `recon-rule-set.v2`, `trust-limits.v4`, `reconstruction.v4`, `pack.v3`, `integration-contract.v3`, and of the `actors.json` mock names.
+- Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
+- Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
+
+# Session 2026-12-10 18:05 WAT · PCK-07 (merge of main into #1464, A1122 item 3)
+
+## Session summary
+- What changed (PR links): noemai-org/noema#1464 merged `origin/main` (c119ef2c4) with a merge commit, no rebase. The 42 MB `services/core/core` binary that came in with #1466 (STM-01 `22198efd`) is removed; the PR is squash-merge only.
+- Why: main moved the verifier to `TargetReader` (OUT-07) and the explanation facts to pack-sourced units, formats and `string` locales (PCK-07 · E).
+- What the merge changed in code: `evidence/caseread` implements `verifier.TargetReader` and names its entity (`caseread.Entity`), which `cmd/core` gives the verifier as `TargetEntity` (the core names none; the verifier refuses a pack whose scope lacks it). The explainer composition takes units and the locale formats from pack.v2 (`units`, `locale_formats`); the fact kinds and the suffix word have no pack member yet, so they are a named gap (`explainer: fact kinds and suffix word`) until a `Words` seam or the pack.v3 binding gives them (AGENT-16).
+- Risks, and how they are contained: the production pack (schema 1.0) has no `units` or `locale_formats`, so the explainer is a named gap in /readyz (`explainer: pack units and locale formats`), never a default.
+- Tests added (REQ, INV, US or EC IDs): updated `TestTheExplainerIsBuiltWhenEveryInputIsGiven`, `TestEveryMissingInputIsNamedAndNothingStandsInForIt`, the caseread query/page tests (REQ-VER-001, INV-19, INV-14).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after #1467 (pack.v3) merges, bind the fact kinds and the suffix word from the pack and drop the `Words` seam; after #1466 merges, move caseread under `adapters/<target>/` (A1085).
+- Files to read first: `cmd/core/compose_explainer.go`, `cmd/core/compose_verifier.go`, `evidence/caseread/caseread.go`.
+- Do not touch: record-event v4 (#1474).

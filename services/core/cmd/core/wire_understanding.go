@@ -19,6 +19,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/resumestate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 	"github.com/Noemai-org/noema/services/core/understanding"
@@ -303,7 +304,7 @@ func (t tenantInterpreters) Interpret(ctx context.Context, in interpreter.Input)
 // Interpreter's session from the orchestrator Session alone and never reads the request's context (a recovery has no request, and nothing a client sent may reach the answer). It refuses,
 // with one fixed error that names none of the values, a Session that is not whole: no tenant or principal, a role outside the four of ruling A1, an authentication reference that is not a
 // session reference (`ses_` and 32 lower-case hex digits, the SessionId of contracts common.v1; never a token), or a principal type that is not the one the edge derives from the role. No
-// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type.
+// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type, as the Record stores that kind (chain.StoredKind, A1072).
 type edgeSessions struct{}
 
 var (
@@ -318,7 +319,7 @@ func (edgeSessions) Resolve(_ context.Context, s orchestrator.Session) (interpre
 	}
 	return interpreterport.Resolved{
 		Session:   understanding.Session{PrincipalID: s.PrincipalID, TenantID: s.TenantID, AuthnRef: s.AuthnRef, PrincipalType: s.PrincipalType, AssertedBy: s.AssertedBy},
-		ActorKind: s.PrincipalType,
+		ActorKind: chain.StoredKind(s.PrincipalType), // the kind a v1..v4 Record actor stores (A1072)
 	}, nil
 }
 

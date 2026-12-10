@@ -165,29 +165,34 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 }
 
 // reader is Outcome's read-only view of the case system: the verifier's port over the core's case client. It exposes
-// FindCases and nothing else, so Outcome has no write method to call.
+// FindRecords and nothing else, so Outcome has no write method to call. It is the connector's adapter, so it is where a case
+// becomes a generic target record and the owner queue becomes an attribute (A7).
 type reader struct{ c adapters.Case }
 
-func (r reader) FindCases(ctx context.Context, q verifier.CaseQuery) (verifier.CasePage, error) {
-	page, err := r.c.FindCases(ctx, adapters.CaseQuery{TenantID: q.TenantID, IdempotencyKey: q.IdempotencyKey, PrincipalID: q.PrincipalID, TransactionRef: q.TransactionRef, Cursor: q.Cursor})
+func (r reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifier.TargetPage, error) {
+	page, err := r.c.FindCases(ctx, adapters.CaseQuery{TenantID: q.TenantID, IdempotencyKey: q.IdempotencyKey, PrincipalID: q.PrincipalID, TransactionRef: q.SubjectRef, Cursor: q.Cursor})
 	if err != nil {
 		var re *adapters.ReadError
 		if !errors.As(err, &re) {
-			return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
+			return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
 		}
 		switch re.Failure {
 		case adapters.ReadUnavailable:
-			return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
+			return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadUnavailable}
 		case adapters.ReadMalformed:
-			return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadMalformed}
+			return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadMalformed}
 		default:
-			return verifier.CasePage{}, &verifier.ReadError{Kind: verifier.ReadRefused}
+			return verifier.TargetPage{}, &verifier.ReadError{Kind: verifier.ReadRefused}
 		}
 	}
-	out := verifier.CasePage{Complete: page.Complete, NextCursor: page.NextCursor}
+	out := verifier.TargetPage{Complete: page.Complete, NextCursor: page.NextCursor}
 	for _, c := range page.Items {
-		out.Items = append(out.Items, verifier.Case{CaseID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, TransactionRef: c.TransactionRef,
-			Status: c.Status, OwnerQueue: c.OwnerQueue, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch})
+		rec := verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, SubjectRef: c.TransactionRef,
+			Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch}
+		if c.OwnerQueue != "" {
+			rec.Attributes = map[string]string{"owner_queue": c.OwnerQueue}
+		}
+		out.Items = append(out.Items, rec)
 	}
 	return out, nil
 }
@@ -265,7 +270,7 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	def := pack.Definitions[caseOpened]
 	st := &store.Store{Pool: pool["outcome_rw"], Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: gen, Signers: signers}, RollbackTimeout: 5 * time.Second}
 	pubs := publicKeys{receiptKeyID: {Key: ring.PublicKeys()[receiptKeyID], Status: receiptsig.Active}}
-	v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Cases: reader{cases}, Store: st, Signer: outcomeSigner{outKeys}, Authenticity: receiptsig.Checker{Keys: pubs}, Scope: pack.Scope,
+	v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: reader{cases}, TargetEntity: "case", Store: st, Signer: outcomeSigner{outKeys}, Authenticity: receiptsig.Checker{Keys: pubs}, Scope: pack.Scope,
 		Budget: verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}})
 	if err != nil {
 		t.Fatal(err)

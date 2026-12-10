@@ -1,0 +1,33 @@
+{
+  "schema_version": "3.0",
+  "correlation_id": "corr_synth3001",
+  "locale": "en",
+  "facts": [
+    {
+      "fact_id": "f1",
+      "kind": "item.state",
+      "fact_status": "KNOWN",
+      "value_masked": "received",
+      "source_label": "SYNTHETIC source",
+      "as_of": "2026-10-01T09:47:30Z"
+    }
+  ],
+  "unknowns": [
+    {
+      "fact_id": "f2",
+      "kind": "item.delivered",
+      "status": "UNAVAILABLE",
+      "why_code": "SOURCE_TIMEOUT"
+    }
+  ],
+  "actions": [
+    {
+      "capability_label": "Open a case",
+      "verdict": "ACHIEVED"
+    }
+  ],
+  "advice": [],
+  "next_steps": [],
+  "outcome_id": "syn.outcome.case_opened",
+  "classification": "SUCCESS_CONFIRMED"
+}

@@ -125,7 +125,7 @@ func verifierPackBytes(env Env, src PackSource) ([]byte, bool, error) {
 }
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, cases outcomeverifier.CaseReader, raw []byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader, raw []byte) (orchestrator.Verifier, error) {
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
 		return nil, err
@@ -163,7 +163,7 @@ func buildVerifier(env Env, in verifierIn, cases outcomeverifier.CaseReader, raw
 	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
 	for tenant, pool := range in.Parts.OutcomePools {
 		v, err := outcomeverifier.New(outcomeverifier.Config{
-			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Cases: cases,
+			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: caseread.Entity,
 			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
 			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
 			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
