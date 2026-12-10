@@ -52,7 +52,7 @@ PIECES: tuple[str, ...] = (
     "plan source: ledger.PlanSource; cmd/core/compose_plansource.go; STM-01, C1+AG; noema#1224, #1331, #1395 (composition not finished)",
     "verifier: orchestrator.Verifier reading find_effect, with its Record events; services/core/outcome/effectverify; OUT-06, C2; noema#1186 (the pure rule only)",
     "a target that accepts gwsyn.cap.* on POST /v1/apply (action-connector.v1) with GET /truth/v1/state, and gwsyn's adapter_binding; synthetic/; ENV-23, ENV-24, V; noema#1198, #1210, #1390 (no gwsyn command)",
-    "a gwsyn pack manifest the loader verifies (packload requires evidence_mapping and recon_rules, manifest.v1 pins manifest_id fin.manifest, packcheck knows only fintech's folders): PCK-02, EL; none open",
+    "a bench-only core that mounts packs/benchmark/ with NOEMA_PACK_MANIFEST=gwsyn/manifest.v1.json (the manifest is in noema#1353; no deployment sets it, and whether the core composes with no limits or injection patterns is untested); deploy/, ENV-04, IL; none open",
     "the tenant's pack set composition for ten_gwsynbench (bind_tenant_pack after check_bindings); TRU-19, EL; noema#1165, #1188",
     "a qualification record for the connector so the tier gate lets it dispatch; BEN-38, B; noema#1207, #1390",
     "an Observer (benchmark.governed.ingress.Observer): trip input from the target's state and the Record (qualified_tier, exposure_reserved_in_spend_tx, find_effect time, later_findings); BEN-36, B, after the pieces above",
