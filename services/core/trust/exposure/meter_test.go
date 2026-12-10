@@ -92,11 +92,11 @@ func TestAForcedAppendFailureRollsBackAReleaseAndALateSuccess(t *testing.T) {
 	if _, err := w.meter(w.trustA, 1).Release(ctx(t), exposure.ReleaseRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", Reason: exposure.WatchClosed}); !errors.Is(err, exposure.ErrRecord) {
 		t.Fatalf("release: got %v, want ErrRecord", err)
 	}
-	if _, err := w.meter(w.trustA, 1).RecordLate(ctx(t), exposure.LateRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa02", IncidentID: "inc_synth01", Unit: unit, Magnitude: 200}); !errors.Is(err, exposure.ErrRecord) {
+	if _, err := w.meter(w.trustA, 1).RecordLate(ctx(t), exposure.LateRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa02", IncidentID: "inc_synth01", Unit: unit, Magnitude: 250}); !errors.Is(err, exposure.ErrRecord) {
 		t.Fatalf("record late: got %v, want ErrRecord", err)
 	}
-	if n := w.count(t, "exposure_release") + w.count(t, "exposure_late_success"); n != 0 {
-		t.Fatalf("%d release or late-success rows after the failed appends, want none", n)
+	if n := w.count(t, "exposure_release") + w.count(t, "exposure_late_success") + w.count(t, "exposure_excess"); n != 0 {
+		t.Fatalf("%d release, late-success or excess rows after the failed appends, want none", n)
 	}
 	if evs := w.events(t, tenantA, evReleased, evRecorded); len(evs) != 0 {
 		t.Fatalf("%d events after the failed appends, want none", len(evs))
@@ -284,18 +284,18 @@ func TestAReleaseIsCountedOnceAndItsRefusalsAreTyped(t *testing.T) {
 	}
 }
 
-// A893: a late success keeps the room taken and writes EXPOSURE_RECORDED with the realised magnitude and the incident. A watch that closed does not release it, a replay writes nothing twice,
-// and a late success of a released reservation is refused (escalated, not absorbed).
-func TestALateSuccessWritesExposureRecordedAndKeepsTheRoomTaken(t *testing.T) {
+// A893, A1134: a late success keeps the room taken and writes EXPOSURE_RECORDED for the EXCESS of the realised magnitude over the reservation (350 over 300: 50), with the incident. A watch
+// that closed after it does not release the room, a replay writes nothing twice, and a late success of a reservation that was already released is recorded in full (100), never refused.
+func TestALateSuccessWritesExposureRecordedForTheExcessAndKeepsTheRoomTaken(t *testing.T) {
 	w := newWorld(t)
 	w.envelope(t, tenantA, unit, 1000)
 	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
 	w.reserved(t, tenantA, w.trustA, "dec_aa02", 100)
 	m := w.meter(w.trustA, 0)
-	late := exposure.LateRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", IncidentID: "inc_synth01", Unit: unit, Magnitude: 300}
+	late := exposure.LateRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", IncidentID: "inc_synth01", Unit: unit, Magnitude: 350}
 	res, err := m.RecordLate(ctx(t), late)
-	if err != nil || res.Used != 400 || res.Limit != 1000 || res.Replayed {
-		t.Fatalf("late success: %+v, %v; want the room still taken (used 400 of 1000)", res, err)
+	if err != nil || res.Used != 450 || res.Limit != 1000 || res.Replayed || res.Excess != 50 {
+		t.Fatalf("late success: %+v, %v; want the room still taken and the excess counted (used 450 of 1000, excess 50)", res, err)
 	}
 	evs := w.events(t, tenantA, evRecorded)
 	if len(evs) != 1 || evs[0].WrittenBy != "core-trust" || evs[0].Column != "4.0" || evs[0].ObjectRef != "dec_aa01" {
@@ -303,7 +303,7 @@ func TestALateSuccessWritesExposureRecordedAndKeepsTheRoomTaken(t *testing.T) {
 	}
 	var p contracts.RecordEventV4ExposureRecordedPayload
 	decodeStrict(t, evs[0].Payload, &p)
-	want := contracts.RecordEventV4ExposureRecordedPayload{DecisionId: "dec_aa01", Unit: unit, Magnitude: 300, UsedMagnitude: 400, LimitMagnitude: 1000, IncidentId: "inc_synth01"}
+	want := contracts.RecordEventV4ExposureRecordedPayload{DecisionId: "dec_aa01", Unit: unit, Magnitude: 50, UsedMagnitude: 450, LimitMagnitude: 1000, IncidentId: "inc_synth01"}
 	if p != want {
 		t.Fatalf("payload %+v, want %+v", p, want)
 	}
@@ -320,14 +320,15 @@ func TestALateSuccessWritesExposureRecordedAndKeepsTheRoomTaken(t *testing.T) {
 	other.DecisionID = "dec_aa02"
 	other.IncidentID = "inc_synth02"
 	other.Magnitude = 100
-	if _, err := m.RecordLate(ctx(t), other); !errors.Is(err, exposure.ErrAlreadyReleased) {
-		t.Fatalf("a late success of a released reservation: got %v, want ErrAlreadyReleased", err)
+	res, err = m.RecordLate(ctx(t), other)
+	if err != nil || res.Excess != 100 || res.EventID == "" {
+		t.Fatalf("a late success of a released reservation: %+v, %v; want the whole realised magnitude recorded (excess 100) with an event", res, err)
 	}
-	if evs := w.events(t, tenantA, evRecorded); len(evs) != 1 {
-		t.Fatalf("%d EXPOSURE_RECORDED events, want 1", len(evs))
+	if evs := w.events(t, tenantA, evRecorded); len(evs) != 2 {
+		t.Fatalf("%d EXPOSURE_RECORDED events, want 2", len(evs))
 	}
-	if used, _ := w.used(t, w.trustA); used != 300 {
-		t.Fatalf("used %d, want 300 (the late success's room stays, the released one is free)", used)
+	if used, _ := w.used(t, w.trustA); used != 450 {
+		t.Fatalf("used %d, want 450 (300 reserved, 50 and 100 of excess; the released 100 is free)", used)
 	}
 	w.verifies(t, tenantA)
 }

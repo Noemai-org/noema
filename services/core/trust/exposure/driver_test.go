@@ -40,6 +40,10 @@ func (w *world) watchClosed(t *testing.T, tenant, decision, watchID string, resu
 	if incident != "" {
 		id := contracts.RecordEventV4IncidentId(incident)
 		p.IncidentId = &id
+		if result == late {
+			h := contracts.CommonV1Hash(evidenceHash)
+			p.EvidenceHash = &h // A1133: a LATE_SUCCESS close carries the incident and the verifier's evidence hash
+		}
 	}
 	w.outcomeAppends(t, pool, tenant, corr, "POST_REMEDY_WATCH_CLOSED", watchID, p)
 }
@@ -54,6 +58,9 @@ func (w *world) incidentOpened(t *testing.T, tenant, decision, incident, u strin
 		IncidentId: contracts.RecordEventV4IncidentId(incident), DecisionId: contracts.CommonV1DecisionId(decision), SlotKey: slot, Unit: contracts.RecordEventV4ExposureUnit(u), Magnitude: magnitude,
 		OpenedAt: t1, Kind: contracts.RecordEventV4IncidentOpenedPayloadKindLATESUCCESS})
 }
+
+// evidenceHash is a SYNTHETIC content hash (sha256: and 64 lower-case hex digits).
+const evidenceHash = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 const (
 	noLate = contracts.RecordEventV4PostRemedyWatchClosedPayloadResultNOLATESUCCESS
@@ -148,12 +155,13 @@ func TestAConfirmedRemedyWithItsWatchStillOpenReleasesNothing(t *testing.T) {
 	}
 }
 
-// A893: a late success writes EXPOSURE_RECORDED from the incident Outcome opened (its unit and realised magnitude), records the late success in the meter, and releases nothing: the room stays taken.
-func TestALateSuccessWritesExposureRecordedFromTheIncidentAndKeepsTheRoom(t *testing.T) {
+// A893, A1134: a late success writes EXPOSURE_RECORDED from the incident Outcome opened, for the EXCESS of the realised magnitude over the reservation (here 400 over 300: 100), marks the
+// reservation late-held in the meter and releases nothing: the room stays taken, and the meter now counts the excess.
+func TestALateSuccessWritesExposureRecordedForTheExcessAndKeepsTheRoom(t *testing.T) {
 	w := newWorld(t)
 	w.envelope(t, tenantA, unit, 1000)
 	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
-	w.incidentOpened(t, tenantA, "dec_aa01", "inc_synth01", unit, 300)
+	w.incidentOpened(t, tenantA, "dec_aa01", "inc_synth01", unit, 400)
 	w.watchClosed(t, tenantA, "dec_aa01", watch, late, "inc_synth01")
 
 	rep, err := w.driver(tenantA).ProcessWatchClosed(ctx(t), tenantA)
@@ -172,15 +180,18 @@ func TestALateSuccessWritesExposureRecordedFromTheIncidentAndKeepsTheRoom(t *tes
 	}
 	var p contracts.RecordEventV4ExposureRecordedPayload
 	decodeStrict(t, evs[0].Payload, &p)
-	want := contracts.RecordEventV4ExposureRecordedPayload{DecisionId: "dec_aa01", Unit: unit, Magnitude: 300, UsedMagnitude: 300, LimitMagnitude: 1000, IncidentId: "inc_synth01"}
+	want := contracts.RecordEventV4ExposureRecordedPayload{DecisionId: "dec_aa01", Unit: unit, Magnitude: 100, UsedMagnitude: 400, LimitMagnitude: 1000, IncidentId: "inc_synth01"}
 	if p != want {
-		t.Fatalf("payload %+v, want %+v", p, want)
+		t.Fatalf("payload %+v, want %+v (the magnitude is the excess)", p, want)
 	}
 	if n := w.count(t, "exposure_late_success"); n != 1 {
 		t.Fatalf("%d late-success rows, want 1", n)
 	}
-	if used, _ := w.used(t, w.trustA); used != 300 {
-		t.Fatalf("used %d, want 300: the room stays taken until the incident closes", used)
+	if n := w.count(t, "exposure_excess"); n != 1 {
+		t.Fatalf("%d excess rows, want 1", n)
+	}
+	if used, _ := w.used(t, w.trustA); used != 400 {
+		t.Fatalf("used %d, want 400: the room stays taken and the excess is counted", used)
 	}
 	w.verifies(t, tenantA)
 }
@@ -199,7 +210,7 @@ func TestALateSuccessWaitsForItsIncidentOnTheRecord(t *testing.T) {
 	if evs := w.events(t, tenantA, evRecorded); len(evs) != 0 || w.count(t, "exposure_late_success") != 0 {
 		t.Fatal("something was written before the incident was on the Record")
 	}
-	w.incidentOpened(t, tenantA, "dec_aa01", "inc_synth01", unit, 300)
+	w.incidentOpened(t, tenantA, "dec_aa01", "inc_synth01", unit, 450)
 	rep, err = d.ProcessWatchClosed(ctx(t), tenantA)
 	if err != nil || actions(rep)[exposure.Recorded] != 1 {
 		t.Fatalf("report %+v, %v; want one Recorded", rep, err)
@@ -244,7 +255,7 @@ func TestAReplayOfTheSameWatchEventsWritesNothingTwice(t *testing.T) {
 	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
 	w.reserved(t, tenantA, w.trustA, "dec_aa02", 200)
 	w.watchClosed(t, tenantA, "dec_aa01", "prw_synth01", noLate, "")
-	w.incidentOpened(t, tenantA, "dec_aa02", "inc_synth01", unit, 200)
+	w.incidentOpened(t, tenantA, "dec_aa02", "inc_synth01", unit, 250)
 	w.watchClosed(t, tenantA, "dec_aa02", "prw_synth02", late, "inc_synth01")
 	d := w.driver(tenantA)
 	if _, err := d.ProcessWatchClosed(ctx(t), tenantA); err != nil {
