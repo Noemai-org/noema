@@ -88,6 +88,22 @@
         "entry"
       ],
       "condition": "exists(entry where entry.status == 'KNOWN' and entry.state == 'APPLIED') and not exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "G6",
+      "classification": "SUCCESS_CONFIRMED",
+      "uses": [
+        "hold"
+      ],
+      "condition": "exists(hold where hold.status == 'KNOWN' and hold.state == 'ACTIVE') and not exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "G7",
+      "classification": "SUCCESS_CONFIRMED",
+      "uses": [
+        "record"
+      ],
+      "condition": "exists(record where record.status == 'KNOWN' and record.channel_updated == 'YES') and not exists(unavailable where unavailable.required == true)"
     }
   ],
   "fallback": {
