@@ -88,7 +88,7 @@ type Request struct {
 	VerificationID string
 	Definition     Definition
 	Bindings       map[string]string // reference variables of the predicate (subject_resource, intent_id, ...), from the plan and the intent
-	TransactionRef string            // the subject whose cases are read
+	TransactionRef string            // the subject whose records are read
 	QueryableByKey bool              // the capability's retry safety is QUERYABLE_BY_KEY
 }
 
@@ -123,32 +123,19 @@ func (e *ErrSettleWindowOpen) Error() string {
 // ErrDefinition is a definition the verifier cannot compile or bind. It is a pack defect, not an evidence verdict.
 var ErrDefinition = errors.New("verifier: the outcome definition does not compile")
 
-// Case is one case the target reports. Its fields are the evidence descriptor of the case entity.
-type Case struct {
-	CaseID          string
-	TenantID        string
-	PrincipalID     string
-	IdempotencyKey  string
-	TransactionRef  string
-	Status          string
-	OwnerQueue      string
-	CreatedByIntent string
-	Epoch           int64
-}
-
-// CaseQuery asks for cases of one tenant by idempotency key, or by transaction within one principal's cases.
-type CaseQuery struct {
+// TargetQuery asks for the records of one tenant by idempotency key, or by subject within one principal's records.
+type TargetQuery struct {
 	TenantID       string
-	PrincipalID    string // set on a read by transaction, never together with an idempotency key
+	PrincipalID    string // set on a read by subject, never together with an idempotency key
 	IdempotencyKey string
-	TransactionRef string
+	SubjectRef     string
 	Cursor         string
 }
 
-// CasePage is a page with its completeness marker: an empty page with Complete means "no such case"; an incomplete page
+// TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page
 // means "do not conclude absence" (INV-19).
-type CasePage struct {
-	Items      []Case
+type TargetPage struct {
+	Items      []TargetRecord
 	Complete   bool
 	NextCursor string
 }
@@ -168,10 +155,10 @@ type ReadError struct{ Kind ReadKind }
 
 func (e *ReadError) Error() string { return "verifier: read failed: " + string(e.Kind) }
 
-// CaseReader is Outcome's read-only view of the case system: no write method exists on it. An adapter implements it with
-// Outcome's own identity (REQ-VER-001 Security); it is never Trust's snapshot.
-type CaseReader interface {
-	FindCases(ctx context.Context, q CaseQuery) (CasePage, error)
+// TargetReader is Outcome's read-only view of the target: no write method exists on it. A connector's adapter implements it with
+// Outcome's own identity (REQ-VER-001 Security), and returns generic target records; it is never Trust's snapshot.
+type TargetReader interface {
+	FindRecords(ctx context.Context, q TargetQuery) (TargetPage, error)
 }
 
 // Waiter sleeps between read retries on the injected clock's time (simulated in tests and benchmarks).
@@ -275,10 +262,12 @@ type Store interface {
 
 // Config wires a Verifier.
 type Config struct {
-	Clock        Clock
-	Waiter       Waiter
-	IDs          IDSource
-	Cases        CaseReader
+	Clock   Clock
+	Waiter  Waiter
+	IDs     IDSource
+	Targets TargetReader
+	// TargetEntity names the evidence entity the reader serves, as the pack's evidence descriptors name it. There is no default: the core names no entity.
+	TargetEntity string
 	Store        Store
 	Signer       Signer
 	Authenticity ReceiptAuthenticity
