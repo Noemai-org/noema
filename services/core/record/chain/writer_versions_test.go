@@ -50,8 +50,8 @@ var knownDisagreements = map[string]string{
 type declared struct {
 	types  []string
 	reason string
-	// versionFromTable: the writer names its SchemaVersion by calling contracts.EventMinor with its event type, so the version cannot be a constant the walk reads. The walk still holds the types to the table;
-	// the writer's own tests hold the version to it.
+	// versionFromTable marks a writer whose SchemaVersion is not a constant because it is read from contracts.EventMinor(eventType): the table agrees with itself by construction, so the test checks
+	// that the function really calls contracts.EventMinor and that every type it writes is in the table.
 	versionFromTable bool
 }
 
@@ -101,15 +101,19 @@ func TestEveryWriterPutsTheVersionOfTheTable(t *testing.T) {
 		types, resolved := w.literalTypes(l)
 		version, versionOK := w.version(l.verExpr, l.pkg, l.file)
 		name := fmt.Sprintf("%s:%d %s", l.file, l.line, l.fn)
-		fromTable := false
+		d, declaredOK := declaredWriters[l.file+":"+l.fn]
+		fromTable := declaredOK && d.versionFromTable && l.verExpr != nil && !versionOK
+		if fromTable && !callsEventMinor(l.fnDecl) {
+			t.Errorf("%s: declared as taking its version from the table, but the function does not call contracts.EventMinor", name)
+			continue
+		}
 		if !resolved {
-			d, ok := declaredWriters[l.file+":"+l.fn]
+			ok := declaredOK
 			if !ok {
 				t.Errorf("%s: the event type is not a constant and not a parameter every caller fills with one; declare the writer in declaredWriters with the types it writes (resolved so far: %v)", name, types)
 				continue
 			}
 			types = dedupe(append(types, d.types...))
-			fromTable = d.versionFromTable && l.verExpr != nil
 		}
 		for _, eventType := range types {
 			v := version
@@ -460,6 +464,21 @@ func (w *walker) version(e ast.Expr, p *pkgIndex, file string) (string, bool) {
 		return v, ok
 	}
 	return "", false
+}
+
+// callsEventMinor reports whether the function calls contracts.EventMinor.
+func callsEventMinor(fd *ast.FuncDecl) bool {
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	found := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok && calleeName(c) == "EventMinor" {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 func v3Types(t *testing.T) map[string]bool {
