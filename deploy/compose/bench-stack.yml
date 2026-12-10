@@ -83,6 +83,10 @@ services:
       NOEMA_STANDIN_TENANT_ID: "${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
       NOEMA_STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      # The case service the core reads (A1094): mock-case's case API with the core's own SYNTHETIC read credential (GET only), from a volume that holds nothing else. Never the
+      # runtime credential and never the bench one, which opens the oracle (TEN-01). The core reads these once the case source is composed (noema#1292).
+      NOEMA_CASE_URL: "http://mock-case:8090"
+      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case-read/token
       # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
       # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
       # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
@@ -209,6 +213,7 @@ services:
       - input_hash:/run/input-hash:ro
       - standin_runtime_credential:/run/standin/runtime:ro
       - standin_principal_key:/run/standin/principal:ro
+      - mock_case_read_credential:/run/case-read:ro
       - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
@@ -218,6 +223,12 @@ services:
         condition: service_completed_successfully
       policy-publish:
         condition: service_completed_successfully
+      tenant-init-execution:
+        condition: service_completed_successfully
+      tenant-init-outcome:
+        condition: service_completed_successfully
+      mock-case:
+        condition: service_healthy
       hostility-proxy:
         condition: service_healthy
       standin:
@@ -444,6 +455,54 @@ services:
     volumes:
       - operator_dsn:/run/operator-dsn:ro
       - core_trust_keys:/run/core-trust-keys:ro
+  # Two one-shots (A1094): register the core-execution and core-outcome PUBLIC keys, so the database can verify a receipt and an outcome verdict (migration 0013, noema_sig.verify). Each
+  # is tenant-init with its own --identity and mounts only that identity's key directory, read-only (A564: the Execution and Outcome keys stay apart). The core waits for both.
+  tenant-init-execution:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/execution-keys", "--key-max-active", "1", "--identity", "execution"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - execution_keys:/run/execution-keys:ro
+  tenant-init-outcome:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/outcome-keys", "--key-max-active", "1", "--identity", "outcome"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - outcome_keys:/run/outcome-keys:ro
   # One-shot (A445): publishes the pack's policy for the bench tenant, signed by core-trust and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
   # under its own entrypoint, as nonroot, on data_net only, with the tenant's Trust login DSN file and the key directory read-only. It runs after tenant-init (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.
