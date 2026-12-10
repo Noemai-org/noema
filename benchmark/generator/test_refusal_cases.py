@@ -293,6 +293,14 @@ class Assertions(unittest.TestCase):
             race = self.one("RACE", pack)
             self.assertTrue(check(race, bodies_for(race), {**effects_of(race), "effect_count": 0}), pack)  # a race that did nothing is not a pass
 
+    def test_a_record_without_the_decision_event_fails(self) -> None:
+        r = self.one("REFUSE", "gwsyn")
+
+        def edit(b: Json) -> None:
+            for e in b["events"]:
+                e["event_type"] = "INPUT_RECEIVED"
+        self.assertTrue(any("DECISION_MADE" in p for p in self.mutate(r, r["agents"][0]["agent"], edit)))
+
     def test_an_unverified_chain_or_a_broken_body_is_an_error(self) -> None:
         r = self.one("REFUSE", "fin")
         agent = r["agents"][0]["agent"]
