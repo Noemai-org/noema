@@ -2,8 +2,9 @@ package adapters
 
 import (
 	"context"
-	"regexp"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // This file is the read side of the Tushe-dependent logical services: transactions, ledger, switch and
@@ -26,42 +27,12 @@ const LabelSynthetic = "SYNTHETIC"
 // MaxCandidatePage is the largest page a candidate search may ask for.
 const MaxCandidatePage = 100
 
-// Provenance is what the Evidence Layer needs next to a decoded answer: the SHA-256 of the exact bytes the adapter received
-// (layer.Observation.RawHash), and the label the source put on its data, passed through so the Record shows it (AGENT-25).
-// The stand-in labels everything data_source "stand-in" and synthetic true.
-type Provenance struct {
-	RawHash    string // "sha256:" and 64 lower-case hex digits
-	DataSource string
-	Synthetic  bool
-}
-
-var rawHashPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-
-// Validate refuses a provenance that cannot back an evidence item: no wire hash, or data that is not labelled synthetic.
-func (p Provenance) Validate() error {
-	if !rawHashPattern.MatchString(p.RawHash) {
-		return malformed("provenance.raw_hash")
-	}
-	if p.DataSource == "" || !p.Synthetic {
-		return malformed("provenance.label")
-	}
-	return nil
-}
-
-// Scope says whose data a read may reach. PrincipalID comes from the authenticated session only, never from model
-// output or user text (INV-12, AGENT-10).
-type Scope struct {
-	TenantID    string
-	PrincipalID string
-}
-
-// Validate refuses a scope that would reach nothing in particular.
-func (s Scope) Validate() error {
-	if s.TenantID == "" || s.PrincipalID == "" {
-		return &ReadError{Failure: ReadInvalid, RawCode: "FIN:SCOPE_INCOMPLETE"}
-	}
-	return nil
-}
+// Provenance, Scope and the read errors are the connector-neutral types of platform/sourceread (EVD-07, A5): the Evidence Layer reads through them and imports no adapter. The adapters
+// keep the names so every adapter and its tests read as before.
+type (
+	Provenance = sourceread.Provenance
+	Scope      = sourceread.Scope
+)
 
 // EntryType is the kind of a ledger entry (PERD 34.4 fin.ledger_entry).
 type EntryType string

@@ -141,9 +141,9 @@ func TestTheEpochReadRefusesWhatReadCasesRefusesBeforeReading(t *testing.T) {
 	if _, err := g.r.NextEpoch(ctx, adapters.Scope{}, "TX1"); err == nil {
 		t.Error("an empty scope was accepted")
 	}
-	g.r.Cases = nil
+	g.r.Reads = nil
 	if _, err := g.r.NextEpoch(ctx, scope, "TX1"); err == nil {
-		t.Error("a reader with no case port answered")
+		t.Error("a reader with no source reader answered")
 	}
 	if len(g.cases.queries) != 0 {
 		t.Errorf("a refused call asked the case port %d times", len(g.cases.queries))

@@ -87,14 +87,15 @@ func csNew() *csRig {
 		return csComplaintPage(true, csComplaint("cmp_1", q.CaseID)), nil
 	}}
 	g.r = reader(healthy(), g.rec)
-	g.r.Cases, g.r.CaseRecords = g.cases, g.records
+	rs := g.r.Reads.(*adapters.ReadSources)
+	rs.Cases, rs.Complaints = g.cases, g.records
 	g.r.MaxPayloadBytes = 1 << 20
 	mk := func(fact string) portread.Source {
 		return portread.Source{ID: "fin.src.case_system", Fact: fact, Authority: layer.AuthAuthoritative, Limit: 60 * time.Second, Sensitivity: "S3_financial_pii",
 			ResourceKind: "fin.case"}
 	}
-	g.r.CaseSources = portread.CaseSources{Case: mk("case_existence_and_status"), Complaint: mk("complaint_reference")}
-	g.r.CaseSources.Complaint.ResourceKind = "fin.complaint_ref"
+	g.r.Lists = portread.ListSources{Primary: mk("case_existence_and_status"), Dependent: mk("complaint_reference")}
+	g.r.Lists.Dependent.ResourceKind = "fin.complaint_ref"
 	return g
 }
 
@@ -128,7 +129,7 @@ func csWantUnknownComplaint(t *testing.T, name string, g *csRig, items []layer.I
 	if o.Payload != nil || !o.NoBytes || o.RawHash != "" || status(o) != contracts.EnumsV1FactStatusUNKNOWN || o.Read.Class == layer.ReadOK {
 		t.Errorf("%s: complaint item payload %v nobytes %v raw %q status %s class %s; want no payload, no bytes, UNKNOWN", name, o.Payload, o.NoBytes, o.RawHash, status(o), o.Read.Class)
 	}
-	if o.Source != g.r.CaseSources.Complaint.ID || o.ResourceScope != "fin.complaint_ref:TX1" || o.PrincipalScope != "usr_ab12" || o.TenantID != "ten_aa" {
+	if o.Source != g.r.Lists.Dependent.ID || o.ResourceScope != "fin.complaint_ref:TX1" || o.PrincipalScope != "usr_ab12" || o.TenantID != "ten_aa" {
 		t.Errorf("%s: complaint item source %q scope %q principal %q tenant %q", name, o.Source, o.ResourceScope, o.PrincipalScope, o.TenantID)
 	}
 	if st := status(g.rec.got[0]); st == contracts.EnumsV1FactStatusKNOWN {
@@ -503,17 +504,16 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 		"no deadline": func(g *csRig, ctx *context.Context, s *adapters.Scope, corr, ref *string) {
 			*ctx = context.Background()
 		},
-		"no case port":              func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Cases = nil },
-		"no records port":           func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.CaseRecords = nil },
+		"no source reader":          func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Reads = nil },
 		"no size limit":             func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.MaxPayloadBytes = 0 },
 		"a negative size limit":     func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.MaxPayloadBytes = -1 },
 		"no read timeout":           func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.ReadTimeout = 0 },
 		"no recorder":               func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Rec = nil },
 		"no clock":                  func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Clock = nil },
 		"read_by not allowed":       func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.ReadBy = "MODEL" },
-		"a case source that is bad": func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.CaseSources.Case.Limit = 0 },
+		"a case source that is bad": func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) { g.r.Lists.Primary.Limit = 0 },
 		"a complaint source that is bad": func(g *csRig, _ *context.Context, _ *adapters.Scope, _, _ *string) {
-			g.r.CaseSources.Complaint.ResourceKind = "Fin Complaint"
+			g.r.Lists.Dependent.ResourceKind = "Fin Complaint"
 		},
 		"no tenant":       func(_ *csRig, _ *context.Context, s *adapters.Scope, _, _ *string) { s.TenantID = "" },
 		"a bad principal": func(_ *csRig, _ *context.Context, s *adapters.Scope, _, _ *string) { s.PrincipalID = "someone" },
@@ -535,7 +535,8 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 
 func TestTheCaseReadDoesNotNeedTheTransactionPortsAndTheTransactionReadDoesNotNeedTheCasePorts(t *testing.T) {
 	g := csNew()
-	g.r.Ledger, g.r.Switch, g.r.Destination = nil, nil, nil
+	rs := g.r.Reads.(*adapters.ReadSources)
+	rs.Ledger, rs.Switch, rs.Destination = nil, nil, nil
 	if items, err := g.run(t); err != nil || len(items) != 2 {
 		t.Errorf("the case read needs no ledger, switch or destination: items %d, err %v", len(items), err)
 	}

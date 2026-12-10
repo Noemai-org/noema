@@ -3,6 +3,8 @@ package adapters
 import (
 	"context"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // This file is the interface of the logical service mock-case (PERD 34.1, 34.4; REQ-ENV-001, REQ-EXE-007,
@@ -132,32 +134,20 @@ type CasePage struct {
 	RawHash string
 }
 
-// ReadFailure is why a read produced no usable answer. UNKNOWN and UNAVAILABLE are real answers
-// (PERD 34.4): the caller maps them to an evidence status and never to "does not exist".
-type ReadFailure string
+// ReadFailure and ReadError are platform/sourceread's (EVD-07, A5); the names stay here for the adapters.
+type (
+	ReadFailure = sourceread.ReadFailure
+	ReadError   = sourceread.ReadError
+)
 
 // Every read failure.
 const (
-	ReadUnavailable  ReadFailure = "UNAVAILABLE"  // timeout, reset, 5xx, 429, no response
-	ReadNotFound     ReadFailure = "NOT_FOUND"    // 404: the id is not in this tenant's scope
-	ReadInvalid      ReadFailure = "INVALID"      // 400: the adapter or its caller built a bad query
-	ReadUnauthorized ReadFailure = "UNAUTHORIZED" // 401 or 403: the adapter's credential or scope is wrong
-	ReadMalformed    ReadFailure = "MALFORMED"    // a 2xx body the adapter cannot read: schema drift is UNKNOWN
+	ReadUnavailable  = sourceread.ReadUnavailable
+	ReadNotFound     = sourceread.ReadNotFound
+	ReadInvalid      = sourceread.ReadInvalid
+	ReadUnauthorized = sourceread.ReadUnauthorized
+	ReadMalformed    = sourceread.ReadMalformed
 )
-
-// ReadError is returned by the read methods. It carries no response body and no credential.
-type ReadError struct {
-	Failure    ReadFailure
-	RawCode    string
-	RetryAfter time.Duration
-	// RawHash is "sha256:" and the hex SHA-256 of the response bytes the adapter received, set wherever it has them (a non-2xx body, a malformed
-	// 2xx body). It is empty only when no bytes arrived (a timeout, a reset, no response). The Evidence Layer needs it to hash an error read.
-	RawHash string
-}
-
-func (e *ReadError) Error() string {
-	return "case read failed: " + string(e.Failure) + " (" + e.RawCode + ")"
-}
 
 // Case is the logical service mock-case as the core sees it.
 type Case interface {

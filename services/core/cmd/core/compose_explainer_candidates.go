@@ -154,7 +154,7 @@ func completeExplainerSeams(env Env, clk clock.Clock, ids chain.IDSource, pack [
 	if err != nil {
 		return s, errors.New("cmd/core: the pack's recipient matcher cannot be used")
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: timeout, ResourceKind: data.resourceKind})
+	reader, err := candidates_api.New(candidates_api.Config{Source: src.Client.Candidates(), Matcher: matcher, ReadTimeout: timeout, ResourceKind: data.resourceKind})
 	if err != nil {
 		return s, errors.New("cmd/core: the explainer's candidates read cannot be built")
 	}

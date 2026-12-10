@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // The harness: the recorded exchanges of the real hostility proxy are replayed to the real StandinClient, which feeds the real portread.Reader. The replay
@@ -168,8 +169,7 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
-		Destination: mk("fin.src.destination", "beneficiary_credited")}
+	return portread.Sources{mk("fin.src.core_ledger", "debit_posted_or_reversed"), mk("fin.src.switch", "switch_processing_result"), mk("fin.src.destination", "beneficiary_credited")}
 }
 
 // readOnce reads the transaction once with the given per-call timeout and returns what was recorded, in the order ledger, switch, destination.
@@ -177,7 +177,14 @@ func readOnce(t testing.TB, rp *replay, readTimeout time.Duration) []layer.Obser
 	t.Helper()
 	c := newClient(t, rp)
 	rec := &recorder{}
-	r := &portread.Reader{Ledger: c, Switch: c, Destination: c, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
+	tx := func(id string) sourceread.Target {
+		return sourceread.Target{Source: id, ResourceKind: "fin.transaction"}
+	}
+	reads, err := c.SourceReader(tx("fin.src.core_ledger"), tx("fin.src.switch"), tx("fin.src.destination"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &portread.Reader{Reads: reads, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: readTimeout,
 		DataSource: "stand-in", Synthetic: true}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

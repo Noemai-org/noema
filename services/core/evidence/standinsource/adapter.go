@@ -10,6 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // Parts are what Adapter is built from besides the Source itself. Every field is required.
@@ -38,11 +39,18 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
+	reads, err := s.Client.SourceReader(
+		sourceread.Target{Source: p.Roles.Ledger, ResourceKind: p.Roles.ResourceKind},
+		sourceread.Target{Source: p.Roles.Switch, ResourceKind: p.Roles.ResourceKind},
+		sourceread.Target{Source: p.Roles.Destination, ResourceKind: p.Roles.ResourceKind})
+	if err != nil {
+		return nil, err
+	}
 	a := &readseal.Adapter{
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
 		Intents: p.Intents,
 		Transactions: &portread.Reader{
-			Ledger: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
+			Reads: reads, Sources: sources, Rec: p.Rec, Clock: p.Clock,
 			ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
 		},
 		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,

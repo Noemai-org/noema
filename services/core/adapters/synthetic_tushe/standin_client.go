@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // StandinClient is the core's client of the Noema-side stand-in for the Tushe-held US-01 and US-06 data (synthetic/standin;
@@ -387,4 +388,19 @@ func (c *StandinClient) FindCandidates(ctx context.Context, scope adapters.Scope
 		page.Items = append(page.Items, cand)
 	}
 	return page, nil
+}
+
+// SourceReader is the stand-in as the generic source reader of the pack's topology: its ledger, switch and destination reads answer the three targets given (EVD-07, A5). The targets
+// are the pack's, given by the caller; the client names no source.
+func (c *StandinClient) SourceReader(ledger, switchT, destination sourceread.Target) (*adapters.ReadSources, error) {
+	t := adapters.Topology{Ledger: ledger, Switch: switchT, Destination: destination}
+	if err := t.Validate(); err != nil {
+		return nil, err
+	}
+	return &adapters.ReadSources{Ledger: c, Switch: c, Destination: c, Topology: t}, nil
+}
+
+// Candidates is the stand-in's candidate search as the generic port the Evidence readers use.
+func (c *StandinClient) Candidates() sourceread.CandidateSearcher {
+	return adapters.CandidateSearch{Transactions: c}
 }

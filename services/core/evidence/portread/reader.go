@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
-	"strconv"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 const prefix = "portread: "
@@ -35,19 +33,21 @@ type Source struct {
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
 }
 
-// Sources are the three sources one transaction is read from.
-type Sources struct{ Ledger, Switch, Destination Source }
+// Sources are the pack-declared sources one subject is read from, in the order they are read and recorded. The core knows no role of them: the pack's evidence mapping names them.
+type Sources []Source
+
+// ListSources are the two list sources of a list read: the primary list (the subject's records) and the dependent list (the records of each primary record). They may name the same
+// source id; the resource kinds tell the two lists apart.
+type ListSources struct{ Primary, Dependent Source }
 
 // Recorder is the part of layer.Builder the reader uses.
 type Recorder interface {
 	Record(ctx context.Context, o layer.Observation) (layer.Item, error)
 }
 
-// Reader reads the ports and records evidence. Every field is required.
+// Reader reads the pack-declared sources through one SourceReader and records evidence. Every field of the transaction read is required.
 type Reader struct {
-	Ledger      adapters.Ledger
-	Switch      adapters.Switch
-	Destination adapters.Destination
+	Reads       sourceread.SourceReader
 	Sources     Sources
 	Rec         Recorder
 	Clock       clock.Clock
@@ -58,11 +58,9 @@ type Reader struct {
 	DataSource string
 	Synthetic  bool
 
-	// The case lists (ReadCases only; ReadTransaction does not use them). Cases and CaseRecords are the stand-in's ports; CaseSources the pack's descriptors;
-	// MaxPayloadBytes the size limit of one list payload, from configuration: zero refuses ReadCases (no default, AGENT-16).
-	Cases           adapters.Case
-	CaseRecords     adapters.CaseRecords
-	CaseSources     CaseSources
+	// The list reads (ReadLists and NextEpoch only; ReadTransaction does not use them). Lists are the pack's descriptors; MaxPayloadBytes the size limit of one list payload, from
+	// configuration: zero refuses ReadLists (no default, AGENT-16).
+	Lists           ListSources
 	MaxPayloadBytes int
 }
 
@@ -91,14 +89,14 @@ func (s Source) check() error {
 
 func (r *Reader) configured() error {
 	switch {
-	case r.Ledger == nil || r.Switch == nil || r.Destination == nil || r.Rec == nil || r.Clock == nil:
+	case r.Reads == nil || len(r.Sources) == 0 || r.Rec == nil || r.Clock == nil:
 		return errors.New(prefix + "the reader is not fully configured")
 	case r.ReadTimeout <= 0:
 		return errors.New(prefix + "the reader needs a positive read timeout from configuration")
 	case !readByAllowed[r.ReadBy]:
 		return fmt.Errorf("%sread_by %q is not allowed", prefix, r.ReadBy)
 	}
-	for _, s := range []Source{r.Sources.Ledger, r.Sources.Switch, r.Sources.Destination} {
+	for _, s := range r.Sources {
 		if err := s.check(); err != nil {
 			return err
 		}
@@ -106,12 +104,12 @@ func (r *Reader) configured() error {
 	return nil
 }
 
-// ReadTransaction reads the ledger, the switch and the destination answers for one transaction and records one evidence item for each. The scope is the
+// ReadTransaction reads every source of the pack for one subject, in order, and records one evidence item for each. The scope is the
 // authenticated session's tenant and principal and is passed to the ports unchanged. A port that cannot answer is not an error of this call: it becomes
 // an item whose status says so (UNAVAILABLE, UNKNOWN or UNAUTHORIZED), and the other ports are still read. An error is returned only for a request or
 // configuration the reader refuses before reading, and for a failure to record (the Record comes first: nothing further is read after it, EC-E16); the
 // items recorded before that failure are returned with the error.
-func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+func (r *Reader) ReadTransaction(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New(prefix + "the context needs a deadline")
 	}
@@ -135,12 +133,9 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 			AuthorityClass: authorityClass(s), ResourceScope: s.ResourceKind + ":" + transactionRef, PrincipalScope: scope.PrincipalID, Sensitivity: s.Sensitivity,
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
-	steps := []func() layer.Observation{
-		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Ledger)) },
-		func() layer.Observation { return r.switchRead(ctx, scope, transactionRef, base(r.Sources.Switch)) },
-		func() layer.Observation {
-			return r.destination(ctx, scope, transactionRef, base(r.Sources.Destination))
-		},
+	steps := make([]func() layer.Observation, 0, len(r.Sources))
+	for _, src := range r.Sources {
+		steps = append(steps, func() layer.Observation { return r.record(ctx, scope, transactionRef, base(src)) })
 	}
 	var items []layer.Item
 	for _, step := range steps {
@@ -176,7 +171,7 @@ func (r *Reader) failed(o layer.Observation, err error) layer.Observation {
 
 // unusable fills in an observation for an answer that carries no usable payload: the source said it could not answer (a server-side failure), or the
 // reader cannot use what arrived (MALFORMED). The adapter's hash is kept when its provenance is well formed; otherwise the read says no bytes were received.
-func (r *Reader) unusable(o layer.Observation, p adapters.Provenance, class layer.ReadClass) layer.Observation {
+func (r *Reader) unusable(o layer.Observation, p sourceread.Provenance, class layer.ReadClass) layer.Observation {
 	o.Read = layer.Read{Class: class, ReadAt: r.Clock.Now()}
 	if p.Validate() == nil {
 		o.RawHash, o.DataSource, o.Synthetic = p.RawHash, p.DataSource, p.Synthetic
@@ -188,7 +183,7 @@ func (r *Reader) unusable(o layer.Observation, p adapters.Provenance, class laye
 
 // answered fills in an observation for an answer that arrived with a payload: the provenance is the adapter's, and a provenance that cannot back an item
 // makes the read MALFORMED with no payload.
-func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective time.Time, determinate bool, payload map[string]any) layer.Observation {
+func (r *Reader) answered(o layer.Observation, p sourceread.Provenance, effective time.Time, determinate bool, payload map[string]any) layer.Observation {
 	now := r.Clock.Now()
 	if err := p.Validate(); err != nil {
 		o.Read = layer.Read{Class: layer.ReadMalformed, ReadAt: now}
@@ -202,95 +197,42 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 	return o
 }
 
-func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+// record reads one source and fills the observation from the normalised answer: what the answer says is unavailable, unusable, or a payload with its own effective time and its own
+// word on whether it is final. The interpretation of the source's own shapes is the connector layer's (adapters), never this reader's.
+func (r *Reader) record(ctx context.Context, scope sourceread.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	got, err := r.Ledger.LedgerEntries(cctx, scope, ref)
-	switch {
-	case err != nil:
-		return r.failed(o, err)
-	case got.IsUnavailable():
-		return r.unavailable(o, got.Provenance)
-	}
-	entries := append([]adapters.LedgerEntry(nil), got.Entries...)
-	sort.Slice(entries, func(i, j int) bool { return entries[i].EntryID < entries[j].EntryID })
-	rows := make([]any, 0, len(entries))
-	determinate := len(entries) > 0 // an empty ledger is an absence, never a fact (INV-19)
-	var latest time.Time
-	var maxVersion int64
-	for i, e := range entries {
-		at, perr := time.Parse(time.RFC3339, e.PostedAt)
-		if perr != nil || e.Validate() != nil {
-			return r.malformed(o, got.Provenance)
-		}
-		if at.After(latest) {
-			latest = at
-		}
-		if i == 0 || e.Version > maxVersion {
-			maxVersion = e.Version
-		}
-		if e.PostingStatus == adapters.PostingPending {
-			determinate = false // a pending posting can still change
-		}
-		rows = append(rows, map[string]any{"entry_id": e.EntryID, "account_ref": e.AccountRef, "entry_type": string(e.EntryType), "amount_minor": e.AmountMinor,
-			"currency": e.Currency, "posting_status": string(e.PostingStatus), "posted_at": e.PostedAt, "version": e.Version})
-	}
-	if latest.IsZero() {
-		latest = r.Clock.Now()
-	}
-	payload := map[string]any{"transaction_ref": ref, "entries": rows, "complete": true} // the read answered and was not unavailable (A706)
-	if len(entries) > 0 {
-		payload["version_token"] = strconv.FormatInt(maxVersion, 10) // the maximum entry version; an empty ledger has no token (A706, INV-19)
-	}
-	return r.answered(o, got.Provenance, latest, determinate, payload)
-}
-
-func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
-	cctx, cancel := r.call(ctx)
-	defer cancel()
-	got, err := r.Switch.SwitchStatus(cctx, scope, ref)
+	got, err := r.Reads.Read(cctx, scope, sourceread.Target{Source: o.Source, ResourceKind: resourceKindOf(o)}, ref)
 	switch {
 	case err != nil:
 		return r.failed(o, err)
 	case got.Unavailable:
 		return r.unavailable(o, got.Provenance)
-	}
-	at, perr := time.Parse(time.RFC3339, got.Record.ReceivedAt)
-	if perr != nil || got.Record.Validate() != nil || got.Record.TransactionRef != ref {
+	case got.Malformed:
 		return r.malformed(o, got.Provenance)
 	}
-	rec := got.Record
-	determinate := rec.IsTerminal && rec.SemanticStatus != adapters.SwitchUnknown // a success that is not terminal is not a credited transfer
-	return r.answered(o, got.Provenance, at, determinate, map[string]any{"transaction_ref": ref, "switch_ref": rec.SwitchRef, "raw_code": rec.RawCode,
-		"raw_code_label": rec.RawCodeLabel, "semantic_status": string(rec.SemanticStatus), "is_terminal": rec.IsTerminal, "destination_ack": rec.DestinationAck,
-		"received_at": rec.ReceivedAt, "raw_payload_hash": rec.RawPayloadHash})
+	effective := got.EffectiveAt
+	if effective.IsZero() {
+		effective = r.Clock.Now() // an empty answer carries no time of its own
+	}
+	return r.answered(o, got.Provenance, effective, got.Determinate, got.Payload)
 }
 
-func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
-	cctx, cancel := r.call(ctx)
-	defer cancel()
-	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
-	switch {
-	case err != nil:
-		return r.failed(o, err)
-	case got.Unavailable:
-		return r.unavailable(o, got.Provenance)
+// resourceKindOf is the resource kind of an observation's scope, "<kind>:<ref>" cut at the first colon.
+func resourceKindOf(o layer.Observation) string {
+	for i := 0; i < len(o.ResourceScope); i++ {
+		if o.ResourceScope[i] == ':' {
+			return o.ResourceScope[:i]
+		}
 	}
-	at, perr := time.Parse(time.RFC3339, got.Status.EffectiveAt)
-	if perr != nil || got.Status.Validate() != nil || got.Status.TransactionRef != ref {
-		return r.malformed(o, got.Provenance)
-	}
-	s := got.Status
-	creditFinal := s.CreditState != adapters.CreditUnknown && s.CreditState != adapters.CreditPending
-	return r.answered(o, got.Provenance, at, creditFinal && s.SettlementState.IsTerminal(), map[string]any{"transaction_ref": ref, "credit_state": string(s.CreditState),
-		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt})
+	return o.ResourceScope
 }
 
-func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.Observation {
+func (r *Reader) unavailable(o layer.Observation, p sourceread.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadServerError)
 }
 
 // malformed is an answer the port returned but this reader cannot use (a field that does not parse, a reference for another transaction): UNKNOWN.
-func (r *Reader) malformed(o layer.Observation, p adapters.Provenance) layer.Observation {
+func (r *Reader) malformed(o layer.Observation, p sourceread.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadMalformed)
 }

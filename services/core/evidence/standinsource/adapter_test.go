@@ -5,6 +5,7 @@ package standinsource
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -71,11 +72,11 @@ func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { /
 		t.Fatalf("Transactions is %T; want *portread.Reader", a.Transactions)
 	}
 	want, _ := SourcesFor(p.Pack, p.Roles)
-	if r.Sources != want || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
+	if !slices.Equal(r.Sources, want) || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
 		t.Errorf("reader %+v", r)
 	}
-	if r.Ledger != src.Client || r.Switch != src.Client || r.Destination != src.Client {
-		t.Error("the read ports are not the stand-in client")
+	if r.Reads == nil {
+		t.Error("the reader has no source reader")
 	}
 }
 
