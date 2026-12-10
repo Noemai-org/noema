@@ -413,11 +413,13 @@ jobs:
         if: always()
         env:
           SCAN: ${{ steps.scan.outputs.scan }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           if [ "${SCAN:-missing}" = 0 ]; then
             for f in benchmark/out/joblog/*.log; do [ -f "$f" ] && { echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; }; done
-            # A stack-check that fails has no other place to say why: the tail of the core's own log, from the file the scan has just read (the job-log scan reads it again here). Never in a full run.
-            [ "$MODE" = stack-check ] && [ -s benchmark/out/service-logs/core.log ] && { echo "::group::core.log, last 80 lines"; tail -n 80 benchmark/out/service-logs/core.log; echo "::endgroup::"; }
+            # A stack-check, or a run that has failed, has no other place to say why: the last 300 lines of the core's own log, from the file the scan has just read (the job-log scan reads it
+            # again here; the lines went through the core's redactor). A full run that has not failed shows none (A1104: the 503 of run 48566282076 left no reason in the job log).
+            { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && [ -s benchmark/out/service-logs/core.log ] && { echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; }
             true
           else
             echo "The run output is not shown: the leak scan did not pass (exit ${SCAN:-missing}); the files are in the artifact only if it did."

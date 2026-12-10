@@ -77,6 +77,7 @@ func buildSurfaces(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSo
 		return c, nil, closeAll, err
 	}
 	if svc != nil {
+		svc.Gateway.SetLogger(logger) // A1103: the 503 branch is named in the core's log
 		c.Gateway, s.Gateway = svc.Gateway, svc
 		closers = append(closers, svc.Close)
 	}
