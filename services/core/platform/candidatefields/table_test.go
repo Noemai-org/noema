@@ -58,12 +58,12 @@ func TestAFieldIsFoundByItsRole(t *testing.T) {
 
 func TestATableThatCannotBeFilledSafelyIsRefused(t *testing.T) {
 	for name, doc := range map[string]string{
-		"no table":            `{}`,
-		"no time field":       `{"candidate_features":[{"key":"a","value_type":"STRING","source_role":"UNIT"}]}`,
-		"an unknown role":     `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"a","value_type":"STRING","source_role":"BALANCE"}]}`,
-		"a role twice":        `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"x","value_type":"STRING","source_role":"OCCURRED_AT"}]}`,
-		"a key twice":         `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"w","value_type":"STRING"}]}`,
-		"a quantity not whole": `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"q","value_type":"STRING","source_role":"QUANTITY_MINOR"}]}`,
+		"no table":                   `{}`,
+		"no time field":              `{"candidate_features":[{"key":"a","value_type":"STRING","source_role":"UNIT"}]}`,
+		"an unknown role":            `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"a","value_type":"STRING","source_role":"BALANCE"}]}`,
+		"a role twice":               `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"x","value_type":"STRING","source_role":"OCCURRED_AT"}]}`,
+		"a key twice":                `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"w","value_type":"STRING"}]}`,
+		"a quantity not whole":       `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"q","value_type":"STRING","source_role":"QUANTITY_MINOR"}]}`,
 		"a direction with no values": `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},{"key":"d","value_type":"STRING","source_role":"DIRECTION"}]}`,
 		"a name matched on a field that is no party name": `{"candidate_features":[{"key":"w","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"}],"understanding":{"ranking":{"features":[{"id":"n","kind":"alias","field":"w"}]}}}`,
 	} {
@@ -82,21 +82,27 @@ func TestACandidateIsHeldToTheTable(t *testing.T) {
 		c.Attributes[i].Value = contracts.CandidatesResponseV3AttributeValue(v)
 	}
 	for name, edit := range map[string]func(*contracts.CandidatesResponseV3Candidate){
-		"a field missing":                 func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = c.Attributes[1:] },
-		"a field twice":                   func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = append(c.Attributes, c.Attributes[0]) },
-		"a field the pack has not":        func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_other" },
-		"the party's name (A676)":         func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_who" },
-		"a negative quantity":             func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "-1") },
-		"a quantity past the contract":    func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "9007199254740992") },
-		"a quantity with no unit":         func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[0].Unit = nil },
-		"a unit the contract has not":     func(c *contracts.CandidatesResponseV3Candidate) { set(c, 1, `"ZZZ"`) },
-		"a suffix that is no suffix":      func(c *contracts.CandidatesResponseV3Candidate) { set(c, 2, `"0123456789"`) },
-		"an ordinal that is a name":       func(c *contracts.CandidatesResponseV3Candidate) { set(c, 3, `"A. Synthetic"`) },
-		"the wrong value type":            func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].ValueType = "BOOLEAN" },
-		"no score for the matched name":   func(c *contracts.CandidatesResponseV3Candidate) { c.FeatureScores = nil },
-		"a score above one":               func(c *contracts.CandidatesResponseV3Candidate) { (*c.FeatureScores)["near"] = contracts.CandidatesResponseV3Share{Numerator: 3, Denominator: 2} },
-		"a score with no denominator":     func(c *contracts.CandidatesResponseV3Candidate) { (*c.FeatureScores)["near"] = contracts.CandidatesResponseV3Share{} },
-		"a score for an unknown feature": func(c *contracts.CandidatesResponseV3Candidate) { (*c.FeatureScores)["other"] = contracts.CandidatesResponseV3Share{Denominator: 1} },
+		"a field missing":               func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = c.Attributes[1:] },
+		"a field twice":                 func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes = append(c.Attributes, c.Attributes[0]) },
+		"a field the pack has not":      func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_other" },
+		"the party's name (A676)":       func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].Key = "f_who" },
+		"a negative quantity":           func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "-1") },
+		"a quantity past the contract":  func(c *contracts.CandidatesResponseV3Candidate) { set(c, 0, "9007199254740992") },
+		"a quantity with no unit":       func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[0].Unit = nil },
+		"a unit the contract has not":   func(c *contracts.CandidatesResponseV3Candidate) { set(c, 1, `"ZZZ"`) },
+		"a suffix that is no suffix":    func(c *contracts.CandidatesResponseV3Candidate) { set(c, 2, `"0123456789"`) },
+		"an ordinal that is a name":     func(c *contracts.CandidatesResponseV3Candidate) { set(c, 3, `"A. Synthetic"`) },
+		"the wrong value type":          func(c *contracts.CandidatesResponseV3Candidate) { c.Attributes[3].ValueType = "BOOLEAN" },
+		"no score for the matched name": func(c *contracts.CandidatesResponseV3Candidate) { c.FeatureScores = nil },
+		"a score above one": func(c *contracts.CandidatesResponseV3Candidate) {
+			(*c.FeatureScores)["near"] = contracts.CandidatesResponseV3Share{Numerator: 3, Denominator: 2}
+		},
+		"a score with no denominator": func(c *contracts.CandidatesResponseV3Candidate) {
+			(*c.FeatureScores)["near"] = contracts.CandidatesResponseV3Share{}
+		},
+		"a score for an unknown feature": func(c *contracts.CandidatesResponseV3Candidate) {
+			(*c.FeatureScores)["other"] = contracts.CandidatesResponseV3Share{Denominator: 1}
+		},
 	} {
 		c := good(t)
 		edit(&c)
