@@ -176,3 +176,17 @@ Updated 2026-12-05. All data is SYNTHETIC. State: slice 1 reworked under A888: r
 ## Pre-work for the next agent
 - Exact next step: BO's noema#1465 replaces its `slotKeyFor` with `slotkey.Derive(family, subjectRef)` (import `github.com/Noemai-org/noema/services/core/platform/slotkey`; same form `family:subject`). The composition (TRU-15 slot slice) calls `Issuer.IssueV2` with the descriptor's `governed_write.slot_key.family` and the intent's resolved subject reference.
 - Do not touch: the signing label per major; the v1 `Issue` path.
+
+# Session 2026-12-10 17:25 WAT · EXE-14 (A1116: IssueV2 on the production grant path)
+
+## Session summary
+- What changed (PR link: noema#1472): the Writer (`trust/recorder`) issues a decision-grant.v2 for a step that carries a `Slot` and a v1 grant for any other (`issue.go`); `Result` gains `GrantsV2`; a retried input returns the stored grants, read by the `schema_version` the document names, and a retry that changes whether a step is governed is a conflict (`sameGrants`). The port (`orchestrator/portadapters/trust`) maps `RecordStepFacts.Slot` (family, epoch) and the step's own target into `grants.Step.Slot`, and counts a v2 grant as the step's grant. The composition (`cmd/core/compose_slot_facts.go`) reads each governed capability's slot family from the verified pack's descriptors and wraps the step-fact source, so a governed step's facts carry its family and the first epoch.
+- Why: A1116 item 1. #1472 gave `Issuer.IssueV2` and no caller; now the production grant path (Recorder over the Writer) calls it, so the slot key of a production grant is `slotkey.Derive(family, evidence-resolved target)` and nothing else.
+- Risks, and how they are contained: Trust path (Tier 1). The v1 path is the same code, moved into `issue`. The subject is the step's target as the sealed facts resolved it (`SealedSteps.TargetVersions` reads the version the evidence was read at), never a request member. The epoch is `firstSlotEpoch` (1): a slot released and taken again needs the recovery path's epoch, and a grant naming a stale epoch reserves nothing (`SLOT_EPOCH_STALE`, INV-37), so a wrong value fails closed. The descriptor's `slot_key.subject` names an input parameter; this slice takes the step's target as the subject and does not compare the two (not done, see the PR).
+- Tests added (REQ-EXE-009, REQ-CAP-006, INV-37, INV-17): `trust/recorder/slot_grant_test.go` (a governed step gets a v2 grant whose slot key is the derived one, stored with its slot members, one GRANT_ISSUED each, a retry returns the stored v2 grant and writes no second; six slots that cannot be bound write nothing), `orchestrator/portadapters/trust/recorder_slot_test.go` (the family, the target as subject and the epoch reach the Writer; a v2 grant counts as the step's grant), `cmd/core/compose_slot_facts_test.go` (the family is the descriptor's, other capabilities get none; a pack with a governed capability that has no family is refused).
+- Regression cases added: the same, committed red first (adac619e).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the recovery path supplies the epoch of a released slot (today `firstSlotEpoch`); Execution may recompute the slot key from the step and compare it with the grant's, one test per refusal.
+- Do not touch: the signing label per major; `Issue` (v1).

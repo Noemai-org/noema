@@ -170,6 +170,8 @@ type Step struct {
 	Permission          reconcile.Permission // the proof from FreezeGate.Permit that a grant may be built for CapabilityID on this target (REQ-RES-002)
 	PolicyID            string               // which policy the grant is for; needed only when the decision's basis names more than one policy
 	ConfirmationEventID string               // optional: the confirmation this grant follows
+	// Slot is set for a governed write (A943, A1086): the step is then issued a decision-grant.v2 (IssueV2) that carries the slot key slotkey.Derive forms from the slot. nil: a v1 grant.
+	Slot *GovernedSlot
 }
 
 // parts is what Issue and IssueV2 build a grant from: the decision's basis, the bound policy, a fresh grant ID and nonce, and the validity window.
