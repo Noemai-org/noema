@@ -6,13 +6,13 @@ values win over a model's. The gate is the schema gate on the assembled Intent O
 generated contract types (CON-03). Each is a function the caller supplies; none is faked here.
 """
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from fractions import Fraction
 from types import MappingProxyType
-from typing import Protocol
+from typing import Any, Protocol
 
 from noema_model.harness import CallRecord
 from noema_model.platform.config import ConfigError
@@ -135,15 +135,84 @@ class Proposal:
 
 
 @dataclass(frozen=True, slots=True)
-class NormalisedSlots:
-    """The deterministic lexicon's reading. Where it exists it wins over the model's (REQ-INT-003)."""
+class QuantityReading:
+    """A quantity the lexicon read: whole minor units of its unit, and whether the words said it was not exact."""
 
-    amount_minor: int | None
-    currency: str | None
-    amount_uncertain: bool
-    window: tuple[datetime, datetime] | None
-    counterparty_surface: str | None
-    expected_direction: str | None
+    value: int
+    unit: str
+    uncertain: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class WindowReading:
+    """A time window the lexicon read."""
+
+    start: datetime
+    end: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class PartyReading:
+    """The words that name a party, as the user said them."""
+
+    surface: str
+
+
+@dataclass(frozen=True, slots=True)
+class AmountFilter:
+    """The inclusive range of a quantity search, in minor units of one unit."""
+
+    low: int
+    high: int
+    unit: str
+
+
+Reading = QuantityReading | WindowReading | PartyReading
+Filter = AmountFilter | WindowReading | PartyReading
+
+
+def _first(values: Iterable[Any], kind: type[Any]) -> Any:
+    return next((v for v in values if isinstance(v, kind)), None)
+
+
+@dataclass(frozen=True, slots=True)
+class NormalisedSlots:
+    """The deterministic lexicon's reading, a map keyed by the pack's own slot names in the node's slot order (A1064). Where a reading exists it wins over the model's (REQ-INT-003).
+
+    `direction` is the one direction the words give, or none. The properties are the candidate search contract's members, each taken from the first slot of its kind: that contract
+    has one amount range, one time window and one counterparty surface."""
+
+    slots: Mapping[str, Reading] = field(default_factory=dict)
+    direction: str | None = None
+
+    @property
+    def amount_minor(self) -> int | None:
+        q = _first(self.slots.values(), QuantityReading)
+        return None if q is None else int(q.value)
+
+    @property
+    def currency(self) -> str | None:
+        q = _first(self.slots.values(), QuantityReading)
+        return None if q is None else str(q.unit)
+
+    @property
+    def amount_uncertain(self) -> bool:
+        q = _first(self.slots.values(), QuantityReading)
+        return q is not None and bool(q.uncertain)
+
+    @property
+    def window(self) -> tuple[datetime, datetime] | None:
+        w = _first(self.slots.values(), WindowReading)
+        return None if w is None else (w.start, w.end)
+
+    @property
+    def counterparty_surface(self) -> str | None:
+        p = _first(self.slots.values(), PartyReading)
+        return None if p is None else str(p.surface)
+
+    @property
+    def expected_direction(self) -> str | None:
+        return self.direction
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,10 +223,27 @@ class CandidateQuery:
     principal_ref: str
     tenant_id: str
     resource_kind: str | None
-    amount_range: tuple[int, int] | None
-    currency: str | None
-    time_window: tuple[datetime, datetime] | None
-    counterparty_surface: str | None
+    filters: Mapping[str, Filter] = field(default_factory=dict)  # by the pack's slot name; the wire contract takes the first filter of each kind
+
+    @property
+    def amount_range(self) -> tuple[int, int] | None:
+        a = _first(self.filters.values(), AmountFilter)
+        return None if a is None else (a.low, a.high)
+
+    @property
+    def currency(self) -> str | None:
+        a = _first(self.filters.values(), AmountFilter)
+        return None if a is None else str(a.unit)
+
+    @property
+    def time_window(self) -> tuple[datetime, datetime] | None:
+        w = _first(self.filters.values(), WindowReading)
+        return None if w is None else (w.start, w.end)
+
+    @property
+    def counterparty_surface(self) -> str | None:
+        p = _first(self.filters.values(), PartyReading)
+        return None if p is None else str(p.surface)
 
 
 class CandidateSourceError(Exception):
