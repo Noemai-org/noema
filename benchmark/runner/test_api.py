@@ -13,7 +13,7 @@ class Api(unittest.TestCase):
             self.assertEqual((conv.investigation_id, conv.conversation_ref, conv.state, conv.correlation_id), ("inv_0001", "conv_0001", "RECEIVED", CORRELATION))
             method, path, auth, body = fake.requests[0]
             self.assertEqual((method, path, auth), ("POST", "/v1/conversations", f"Bearer {USER_TOKEN}"))
-            self.assertEqual(body, {"request_id": "req_0001", "text": "Where is my money?", "locale_hint": "pcm"})
+            self.assertEqual(body, {"request_id": "req_0001", "channel": "text", "text": "Where is my money?", "locale_hint": "pcm"})
 
     def test_locale_hint_is_omitted_when_not_given(self) -> None:
         with FakeNoema() as fake:

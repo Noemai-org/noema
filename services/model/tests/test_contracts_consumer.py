@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from noema_model.contracts.candidates_request_v1 import CandidatesRequestV1
+from tests.support_pipeline import fin_query
 from noema_model.contracts.candidates_response_v1 import CandidatesResponseV1
 from noema_model.evidence import build_request, parse_response
 from noema_model.understanding.pipeline import CandidateQuery
@@ -22,7 +23,7 @@ TENANT, CORRELATION = "ten_synth01", "corr_consumer01"
 
 
 def the_query() -> CandidateQuery:
-    return CandidateQuery(
+    return fin_query(
         correlation_id=CORRELATION, principal_ref="usr_synth014", tenant_id=TENANT, resource_kind="test.transaction",
         amount_range=(100000, 250000), currency="NGN",
         time_window=(datetime(2026, 10, 25, tzinfo=UTC), datetime(2026, 11, 2, 12, 0, tzinfo=UTC)), counterparty_surface="ACME",

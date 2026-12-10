@@ -1,5 +1,5 @@
 """A710 (REQ-AMB-003, INV-21): the recipient matcher's golden vectors. The Python reference matcher and the Go matcher
-(the recipientmatch package of the core's evidence layer) both load `contracts/fixtures/recipient_match_vectors.json`, build their matcher from the pack's
+(the partymatch package of the core's evidence layer) both load `contracts/fixtures/recipient_match_vectors.json`, build their matcher from the pack's
 `recipient_matcher.json` and must give the same exact fraction, in lowest terms, for every case. The expected values were produced by this
 reference (the authority); a Go result that differs is a Go defect. All names are SYNTHETIC."""
 

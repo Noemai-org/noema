@@ -18,12 +18,12 @@ func TestTheLocaleIsTheAdmittedOneWhenItHasTemplatesAndTheFirstDeclaredOtherwise
 	l := packLocales{supported: []string{"en-NG", "pcm"}, fallback: "en-NG"}
 	for name, c := range map[string]struct {
 		detected []string
-		want     contracts.ExplanationFactsV2Locale
+		want     string
 	}{
-		"the first admitted one":                  {[]string{"pcm", "en-NG"}, contracts.ExplanationFactsV2LocalePcm},
-		"the first admitted one with templates":   {[]string{"yo", "pcm"}, contracts.ExplanationFactsV2LocalePcm},
-		"none admitted: the pack's default":       {nil, contracts.ExplanationFactsV2LocaleEnNG},
-		"none with templates: the pack's default": {[]string{"yo", "ha"}, contracts.ExplanationFactsV2LocaleEnNG},
+		"the first admitted one":                  {[]string{"pcm", "en-NG"}, "pcm"},
+		"the first admitted one with templates":   {[]string{"yo", "pcm"}, "pcm"},
+		"none admitted: the pack's default":       {nil, "en-NG"},
+		"none with templates: the pack's default": {[]string{"yo", "ha"}, "en-NG"},
 	} {
 		if got, err := l.Locale(context.Background(), explanation.Subject{}, c.detected); err != nil || got != c.want {
 			t.Errorf("%s: %q, %v; want %q", name, got, err, c.want)

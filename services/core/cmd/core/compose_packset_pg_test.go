@@ -1,0 +1,102 @@
+package main
+
+// TRU-19, N16 (REQ-TRU-016; INV-12, INV-14): the database reader of the tenant's pack bindings. DB-backed: needs pgsodium, so it runs in CI only. Tenants and digests are SYNTHETIC.
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Noemai-org/noema/services/core/internal/testpg"
+	"github.com/Noemai-org/noema/services/core/migrations"
+	"github.com/Noemai-org/noema/services/core/platform/db"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
+)
+
+const (
+	digestOne = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	digestTwo = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+)
+
+// migratedDatabase is a database with every migration applied, as the core's own login finds it: the tests read through the schema the deployment has (the function of 0054 and the grants of
+// the runtime logins), never a table that is not there.
+func migratedDatabase(t *testing.T) (*pgxpool.Pool, string) {
+	t.Helper()
+	admin, dsn := testpg.NewDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	if _, err := db.Migrate(ctx, admin, migrations.FS); err != nil {
+		t.Fatal(err)
+	}
+	return admin, dsn
+}
+
+func packBindingsWorld(t *testing.T) (pgPackBindings, pgPackBindings) {
+	t.Helper()
+	admin, dsn := migratedDatabase(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, id := range []string{"ten_a", "ten_b"} {
+		if _, err := admin.Exec(ctx, `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range [][3]string{{"ten_a", "fintech@2", digestTwo}, {"ten_a", "acct@1", digestOne}, {"ten_b", "fintech@1", digestOne}} {
+		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, r[0], r[1], r[2]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return pgPackBindings{db: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_a")}, pgPackBindings{db: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_b")}
+}
+
+func ctxT(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func TestTheBindingsOfATenantAreReadInRefOrderWithTheirDigests(t *testing.T) { // REQ-TRU-016
+	a, _ := packBindingsWorld(t)
+	got, err := a.Bindings(ctxT(t), "ten_a")
+	want := []packset.Binding{{Ref: "acct@1", ManifestSHA256: digestOne}, {Ref: "fintech@2", ManifestSHA256: digestTwo}}
+	if err != nil || len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("bindings %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestATenantWithNoBindingGetsNoneAndNoError(t *testing.T) { // REQ-TRU-016
+	admin, dsn := migratedDatabase(t)
+	if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_c', 'ten_c')`); err != nil {
+		t.Fatal(err)
+	}
+	r := pgPackBindings{db: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_c")}
+	if got, err := r.Bindings(ctxT(t), "ten_c"); err != nil || len(got) != 0 {
+		t.Fatalf("bindings %+v, %v; want none", got, err)
+	}
+}
+
+// The tenant is the login's, never the argument (A920, SR's P1 on noema#1165): a login asked for another tenant's set gets its own and never the other's.
+func TestALoginSeesItsOwnTenantsBindingsAndNeverAnothersEvenWhenAskedForIt(t *testing.T) { // INV-12
+	a, b := packBindingsWorld(t)
+	got, err := a.Bindings(ctxT(t), "ten_b")
+	if err != nil || len(got) != 2 || got[0].Ref != "acct@1" || got[1].Ref != "fintech@2" {
+		t.Fatalf("ten_a's login asked for ten_b: %+v, %v; want ten_a's own two bindings, none of ten_b's", got, err)
+	}
+	if got, err := b.Bindings(ctxT(t), "ten_b"); err != nil || len(got) != 1 || got[0].Ref != "fintech@1" {
+		t.Fatalf("ten_b's own: %+v, %v", got, err)
+	}
+}
+
+func TestAReadFailureIsAFixedTextThatNamesNoSQLOrValue(t *testing.T) { // AGENT-13
+	a, _ := packBindingsWorld(t)
+	ctx, cancel := context.WithCancel(ctxT(t))
+	cancel()
+	_, err := a.Bindings(ctx, "ten_a")
+	if err == nil || strings.Contains(err.Error(), "tenant_pack_set") || strings.Contains(err.Error(), "SELECT") || strings.Contains(err.Error(), "ten_a") {
+		t.Fatalf("err %v; want a failure whose text names no table, statement or tenant", err)
+	}
+}

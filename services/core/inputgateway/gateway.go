@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
@@ -118,6 +119,8 @@ type Config struct {
 	// against). At least 32 bytes, from configuration (file-mounted, PLT-05), never defaulted. Each tenant's hash key is derived from it. Rotating it makes a
 	// retry of an older input look new (the window is 24 hours), so a rotation waits for a quiet moment.
 	HashKey []byte
+	// Logger, when set, gets one line for every 503 the handler answers: which branch refused and the correlation ID, never the body (A1103). Give it the process's redacted logger.
+	Logger *slog.Logger
 }
 
 // Gateway is the input gateway of the core.
@@ -129,6 +132,7 @@ type Gateway struct {
 	maxBody int64
 	key     []byte
 	locks   keyedLock
+	log     *slog.Logger
 }
 
 // New refuses a configuration with a missing part.
@@ -139,7 +143,7 @@ func New(c Config) (*Gateway, error) {
 	if len(c.HashKey) < minHashKey {
 		return nil, errors.New(prefix + "a hash key of at least 32 bytes is required")
 	}
-	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...)}, nil
+	return &Gateway{rec: c.Recorder, idx: c.Index, start: c.Start, ids: c.IDs, maxBody: c.MaxBody, key: append([]byte(nil), c.HashKey...), log: c.Logger}, nil
 }
 
 var (
@@ -448,3 +452,6 @@ func (k *keyedLock) lock(key string) (unlock func()) {
 		k.mu.Unlock()
 	}
 }
+
+// SetLogger sets the logger of the 503 line (Config.Logger) after construction; the composition root calls it once, before the route is served. It is not safe to call while serving.
+func (g *Gateway) SetLogger(l *slog.Logger) { g.log = l }

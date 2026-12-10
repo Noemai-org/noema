@@ -11,7 +11,7 @@ from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.transport import read_secret
 
 from .api import PublicApi
-from .control import MockCaseControl
+from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 
 Json = dict[str, Any]
@@ -34,8 +34,11 @@ class SessionProvider(Protocol):
 
 
 class WebhookSender(Protocol):
-    """Delivers one webhook event of a case to the environment (A667): `event` is one of `drivers.WEBHOOKS`. It raises when the delivery did not happen; the runner turns that into an ERROR,
-    never a skipped event. The transport behind it (a control endpoint of the environment, or a signed delivery to the relay) is not built here: it is the environment owner's to define."""
+    """Delivers one webhook event of a case to the environment (A667): `event` is one of `kinds`, a subset of `drivers.WEBHOOKS`. It raises when the event did not happen as it must (a genuine
+    delivery not accepted, a forged one not refused); the runner turns that into an ERROR, never a skipped event."""
+
+    @property
+    def kinds(self) -> frozenset[str]: ...
 
     def deliver(self, case_id: str, event: str) -> None: ...
 
@@ -143,6 +146,7 @@ class RunEnv:
     fixtures: FixtureLoader
     sessions: SessionProvider
     run_id: str
+    proxy: ProxyControl | None = None  # the hostility proxy's control API (A1105); none: a fault that only the proxy can apply makes the case an ERROR
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)

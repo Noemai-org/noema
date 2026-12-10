@@ -298,6 +298,8 @@ class Sender:
     def __init__(self) -> None:
         self.asked: list[tuple[str, str]] = []
 
+    kinds = frozenset({"settlement_updated"})
+
     def deliver(self, case_id: str, event: str) -> None:
         self.asked.append((case_id, event))
 

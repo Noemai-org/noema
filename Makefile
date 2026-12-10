@@ -63,7 +63,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -125,6 +125,10 @@ bench-journey-tokens:
 	@test -f "$(BENCH_JOURNEYS)" || { echo "bench-journey-tokens: $(BENCH_JOURNEYS) does not exist (noema#962 has not merged)" >&2; exit 2; }
 	@principals="$$(python3 -I deploy/compose/journey_principals.py "$(BENCH_JOURNEYS)" --expect "$(BENCH_JOURNEY_COUNT)")" || exit $$?; \
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_PRINCIPALS="$$principals" BENCH_TOKEN_TTL=15m $(MAKE) bench-tokens
+
+# make bench-audit-token (A1046): the one audit token of the reconstruction check, for the same BENCH_TENANT as the stack (a make variable, as for bench-up), 15 minutes, in $(BENCH_OUT)/idp/tokens.
+bench-audit-token:
+	BENCH_TENANT="$(BENCH_TENANT)" BENCH_PRINCIPALS='usr_g1audit:audit' BENCH_TOKEN_TTL=15m $(MAKE) bench-tokens
 
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
@@ -223,7 +227,9 @@ BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
 BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) --profile bench
+# BENCH_OVERLAY: more Compose files for one run, given by the caller (the G1 workflow adds the reconstruction check's viewer, A1046); empty by default.
+BENCH_OVERLAY ?=
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) $(BENCH_OVERLAY) --profile bench
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha

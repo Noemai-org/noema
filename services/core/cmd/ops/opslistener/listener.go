@@ -1,6 +1,7 @@
 package opslistener
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/brake"
 	"github.com/Noemai-org/noema/services/core/execution/controlplane"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 )
 
@@ -46,6 +48,21 @@ type Braker interface {
 type FreezeResolver interface {
 	Resolve(ctx context.Context, tenantID, correlationID, freezeEventID, decisionID string, c controlplane.Caller) error
 }
+
+// QualificationProvisioner checks, signs and stores one connector qualification record for a tenant (EXE-15; REQ-OPS-006; A1024, A1046). The record it is given has no signature: signing is the
+// provisioner's own act, made after it has checked the record against the evidence, and it stores the signed bytes through the database's one definer function as the tenant's admin emitter login.
+// It returns ErrQualificationNoTenant for a tenant it holds no login for, ErrQualificationRefused for a record the evidence or the table does not allow, and ErrQualificationExists for a record
+// that is already stored.
+type QualificationProvisioner interface {
+	Provision(ctx context.Context, tenantID string, r contracts.ConnectorQualificationRecordV1, c controlplane.Caller) error
+}
+
+// Errors of a qualification provisioning.
+var (
+	ErrQualificationNoTenant = errors.New("opslistener: no admin login for this tenant")
+	ErrQualificationRefused  = errors.New("opslistener: the qualification record is refused")
+	ErrQualificationExists   = errors.New("opslistener: the qualification record already exists")
+)
 
 // Errors of a freeze resolution.
 var (
@@ -81,6 +98,8 @@ type Config struct {
 	Freezes FreezeResolver
 	// Brakes engages the capability and principal scopes (A866). Required once the route is built.
 	Brakes Braker
+	// Qualifications signs and stores a connector qualification record (A1024, A1046). Required.
+	Qualifications QualificationProvisioner
 }
 
 var (
@@ -107,7 +126,7 @@ func New(cfg Config) (*Listener, error) {
 		{"ReadFile", cfg.ReadFile != nil}, {"ReadSecret", cfg.ReadSecret != nil}, {"Clock", cfg.Clock != nil}, {"Switch", cfg.Switch != nil},
 		{"CorrelationIDs", cfg.CorrelationIDs != nil}, {"HeaderTimeout", cfg.HeaderTimeout > 0},
 		{"ReadTimeout", cfg.ReadTimeout > 0}, {"IdleTimeout", cfg.IdleTimeout > 0}, {"MaxHeaderBytes", cfg.MaxHeaderBytes > 0},
-		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil},
+		{"WriteTimeout", cfg.WriteTimeout > 0}, {"MaxCertValidity", cfg.MaxCertValidity > 0}, {"Freezes", cfg.Freezes != nil}, {"Brakes", cfg.Brakes != nil}, {"Qualifications", cfg.Qualifications != nil},
 	} {
 		if !s.ok {
 			return nil, fmt.Errorf("opslistener: %s is required and has no default", s.name)
@@ -148,6 +167,7 @@ func (l *Listener) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/kill-switch:clear", l.serve(false))
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/freezes/{freeze}/resolve", l.resolveFreeze)
 	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/brakes/{kind}/{keyaction}", l.engageScope)
+	mux.HandleFunc("POST /v1/ops/tenants/{tenant}/connector-qualifications", l.provisionQualification)
 	return mux
 }
 
@@ -326,6 +346,75 @@ func (l *Listener) resolveFreeze(w http.ResponseWriter, r *http.Request) {
 	default:
 		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
 	}
+}
+
+// maxQualificationBody bounds the body of the qualification route: one record, with at most two attestations, is far below it.
+const maxQualificationBody = 8192
+
+// provisionQualification signs and stores a connector qualification record (EXE-15; REQ-OPS-006; INV-12, INV-34; A1024, A1046). Identity is the verified certificate's name (INV-12). The body is
+// the record WITHOUT its signature, decoded by the contract's own decoder: a body that carries `sig`, a member the contract lacks, a missing or null member or an unknown enum value is refused
+// and nothing is called. Whether the record is signed at all is the provisioner's decision, after the evidence check; this handler adds no tier and reads none for meaning.
+func (l *Listener) provisionQualification(w http.ResponseWriter, r *http.Request) {
+	caller, ok := l.callerOf(r)
+	if !ok {
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+		return
+	}
+	tenantID := r.PathValue("tenant")
+	if !tenantRe.MatchString(tenantID) || r.Body == nil {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxQualificationBody))
+	rec, derr := unsignedRecord(raw)
+	if err != nil || derr != nil {
+		reply(w, http.StatusBadRequest, `{"error":"bad_request"}`)
+		return
+	}
+	switch err := l.cfg.Qualifications.Provision(r.Context(), tenantID, rec, caller); {
+	case err == nil:
+		reply(w, http.StatusOK, `{"qualification":"provisioned"}`)
+	case errors.Is(err, ErrQualificationNoTenant):
+		reply(w, http.StatusNotFound, `{"error":"not_found"}`)
+	case errors.Is(err, ErrQualificationRefused):
+		reply(w, http.StatusUnprocessableEntity, `{"error":"refused"}`)
+	case errors.Is(err, ErrQualificationExists):
+		reply(w, http.StatusConflict, `{"error":"exists"}`)
+	case errors.Is(err, controlplane.ErrForbidden):
+		reply(w, http.StatusForbidden, `{"error":"forbidden"}`)
+	case errors.Is(err, controlplane.ErrCaller):
+		reply(w, http.StatusUnauthorized, `{"error":"not_authenticated"}`)
+	default:
+		reply(w, http.StatusInternalServerError, `{"error":"internal"}`)
+	}
+}
+
+// unsignedRecord decodes exactly one JSON object that is a connector qualification record without a signature. The contract's decoder requires `sig`, so a placeholder is added only to let that
+// decoder check everything else (the closed member set, the required and non-null members, the enums); a body that names `sig` itself is refused first, and the placeholder is removed again: the
+// returned record has no signature.
+func unsignedRecord(raw []byte) (contracts.ConnectorQualificationRecordV1, error) {
+	var rec contracts.ConnectorQualificationRecordV1
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	var members map[string]json.RawMessage
+	if err := dec.Decode(&members); err != nil || members == nil {
+		return rec, errors.New("not one JSON object")
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return rec, errors.New("more than one JSON value")
+	}
+	if _, supplied := members["sig"]; supplied {
+		return rec, errors.New("the operator supplies no signature")
+	}
+	members["sig"] = json.RawMessage(`{"key_id":"placeholder","value":"placeholder"}`)
+	full, err := json.Marshal(members)
+	if err != nil {
+		return rec, err
+	}
+	if err := json.Unmarshal(full, &rec); err != nil {
+		return contracts.ConnectorQualificationRecordV1{}, errors.New("not a qualification record")
+	}
+	rec.Sig = contracts.CommonV1Sig{}
+	return rec, nil
 }
 
 // hasBody is true when the request carries any body: neither route takes one, so a body that names a person or a role is refused, never read for meaning.

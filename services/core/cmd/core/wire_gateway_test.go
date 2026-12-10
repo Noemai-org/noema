@@ -301,14 +301,14 @@ func TestTheMountedRouteRecordsOnlyAsTheSessionsTenant(t *testing.T) {
 	if err != nil || h == nil {
 		t.Fatalf("buildAPI: %v, %v", h, err)
 	}
-	if rec := post(h, bearer(iss, session.RoleCustomer, tenB), startBody(aRequestID, "where is my money")); rec.Code != http.StatusAccepted {
+	if rec := post(h, bearer(iss, session.RoleEndUser, tenB), startBody(aRequestID, "where is my money")); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if len(a.seen) != 0 || len(b.seen) != 2 || len(turns) != 1 || turns[0] != tenB { // one Find and one Received, both as B
 		t.Errorf("A saw %v, B saw %v, turns %v; want only tenant B", a.seen, b.seen, turns)
 	}
 	named := `{"request_id":"` + aRequestID + `","channel":"text","text":"hi","tenant_id":"` + tenA + `"}`
-	if rec := post(h, bearer(iss, session.RoleCustomer, tenB), named); rec.Code != http.StatusBadRequest {
+	if rec := post(h, bearer(iss, session.RoleEndUser, tenB), named); rec.Code != http.StatusBadRequest {
 		t.Errorf("a tenant in the body: %d, want 400", rec.Code)
 	}
 	if len(a.seen) != 0 || len(b.seen) != 2 {

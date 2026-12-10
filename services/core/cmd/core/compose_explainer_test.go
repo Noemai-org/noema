@@ -32,8 +32,8 @@ func (noCandidate) Resolved(context.Context, factsource.Scope, contracts.CommonV
 
 type enNG struct{}
 
-func (enNG) Locale(context.Context, explanation.Subject, []string) (contracts.ExplanationFactsV2Locale, error) {
-	return contracts.ExplanationFactsV2LocaleEnNG, nil
+func (enNG) Locale(context.Context, explanation.Subject, []string) (string, error) {
+	return "en-NG", nil
 }
 
 func packTemplates(Env) (explanation.Templates, map[string][]string, error) {
@@ -48,17 +48,13 @@ func packTemplates(Env) (explanation.Templates, map[string][]string, error) {
 
 func explainerSettingsFor(t *testing.T) envMap {
 	t.Helper()
-	dsn, keys, data := t.TempDir(), t.TempDir(), t.TempDir()
+	dsn, keys := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(dsn, "ten_aa"), []byte("postgres://synthetic@127.0.0.1:1/db\n"), 0o400); err != nil {
 		t.Fatal(err)
 	}
 	writeKey(t, keys, "core-explainer.ed25519.1.key", aSeed, 0o400)
-	table := filepath.Join(data, "currencies.json")
-	if err := os.WriteFile(table, []byte(`{"currencies":{"NGN":{"exponent":2}}}`), 0o400); err != nil {
-		t.Fatal(err)
-	}
 	return envMap{EnvExplainerDSNDir: dsn, EnvExplainerKeyFile: filepath.Join(keys, "core-explainer.ed25519.1.key"), EnvExplainerKeyMaxActive: "2", EnvExplainerTimeout: "5000",
-		EnvExplainerSourceLabel: "SYNTHETIC bank records", EnvExplainerZone: "Africa/Lagos", EnvExplainerCaseCapability: "test.capability.open_case", EnvCurrenciesFile: table}
+		EnvExplainerSourceLabel: "SYNTHETIC bank records", EnvExplainerZone: "Africa/Lagos", EnvExplainerCaseCapability: "test.capability.open_case"}
 }
 
 func explainerInput(t *testing.T, e envMap) explainerIn {
@@ -71,7 +67,7 @@ func explainerInput(t *testing.T, e envMap) explainerIn {
 	t.Cleanup(pool.Close)
 	return explainerIn{Env: osEnv(e), Clock: clk, IDs: ids.New(clk, nil), TrustLogins: map[string]*pgxpool.Pool{"ten_aa": pool}, SubjectSlot: "subject_resource",
 		Pack:  []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]}}`),
-		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}}}
+		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}}
 }
 
 func buildFrom(t *testing.T, in explainerIn) (bool, []string, error) {
@@ -128,10 +124,10 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 	in.Seams = explainerSeams{}
 	built, gaps, err := buildFrom(t, in)
 	want := []string{}
-	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability, EnvCurrenciesFile} {
+	for _, n := range []string{EnvExplainerTimeout, EnvExplainerSourceLabel, EnvExplainerZone, EnvExplainerCaseCapability} {
 		want = append(want, "explainer: "+n+" missing")
 	}
-	want = append(want, "explainer: pinned templates", "explainer: candidate reader", "explainer: locale source")
+	want = append(want, "explainer: pinned templates", "explainer: candidate reader", "explainer: locale source", "explainer: the pack's fact kinds, units and locale formats (EXP-07; no pack member holds the kinds yet)")
 	if built || err != nil || !reflect.DeepEqual(gaps, want) {
 		t.Fatalf("built %v, err %v, gaps %q", built, err, gaps)
 	}
@@ -139,7 +135,7 @@ func TestThePartialBenchSettingsAreNamedGapsAndNothingIsRead(t *testing.T) {
 
 func TestAPresentButInvalidExplainerSettingStopsTheStartAndNamesItNeverTheValue(t *testing.T) {
 	for setting, value := range map[string]string{EnvExplainerTimeout: "soon", EnvExplainerZone: "Nowhere/Atall", EnvExplainerKeyMaxActive: "zero",
-		EnvExplainerNoWriteOutcome: "Not An Outcome", EnvCurrenciesFile: "/no/such/table.json"} {
+		EnvExplainerNoWriteOutcome: "Not An Outcome"} {
 		e := explainerSettingsFor(t)
 		e[setting] = value
 		built, _, err := buildFrom(t, explainerInput(t, e))
@@ -164,4 +160,13 @@ func TestTheProcessNamesTheExplainerGapsOnReadyz(t *testing.T) {
 			t.Errorf("/readyz does not name %q: %s", want, res.Body.String())
 		}
 	}
+}
+
+// syntheticFacts stands in for the pack's fact kinds, units and locale formats, which no pack member holds yet (EXP-07). SYNTHETIC: a made-up unit XTA, and no real currency.
+func syntheticFacts(_ []byte, zone *time.Location) (factsource.Config, error) {
+	return factsource.Config{
+		Units:   map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
+		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
+		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"},
+		Zone:    zone, OwnerQueues: map[string]string{}}, nil
 }

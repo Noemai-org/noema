@@ -21,6 +21,7 @@ This package appends one event to a tenant's chain inside the caller's database 
 - The first event's `prev_hash` is `SHA-256("noema:genesis:" || tenant_id)`.
 - Events follow `contracts/schemas/record-event.v3.json`. Closed sets (event types, security kinds, grant-void reasons) live in `types.go`; a test requires them to equal the schema enums.
 - `actors.json` (embedded) is the one table of emitters and principal kinds: 18 emitters (17 `RUNTIME`, plus the benchmark runner, which the core refuses to append as), 2 non-emitter services and 6 principal kinds. It includes `core-explainer` (A787); migration 0046 provisions it.
+- `principal_kind.go` (PCK-07, A1072): `KindEndUser` (`end_user`) is the core's name for an end user; `StoredKind` and `KindOfStored` are the one mapping to and from the name a v1..v4 event stores (`actors.json` and record-event.v3 still list it). Writers of an actor and readers that compare one go through it; a record-event v5 follow-up retires it.
 - `Verify` and `VerifyRows` recompute every hash from genesis, check the projection columns, the schema version, the emitter and principal sets and the stored payload hash. `ReadChain` reads through `record_read_chain_t`.
 - A payload holds integers only (up to 2^53-1); fractions and exponents are refused and no hash is computed.
 - Tests: rapid property tests (tampering of nine kinds is found), golden vectors from `contracts/fixtures/golden_vectors.json`, concurrent writers, tenant isolation, signed events, payload guard.

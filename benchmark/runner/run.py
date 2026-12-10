@@ -24,6 +24,7 @@ from .faultplan import CLOCK_START, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
+from .webhooks import ForgeryAccepted
 
 Json = dict[str, Any]
 _contracts = Contracts()
@@ -84,6 +85,8 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
     assert env.webhooks is not None  # `driven` admitted the kind only because a sender is configured
     try:
         env.webhooks.deliver(case["case_id"], argument)
+    except ForgeryAccepted:
+        raise CaseError("WEBHOOK_FORGERY_ACCEPTED", f"webhook:{argument}: the receiver accepted a forged signature") from None
     except Exception as error:  # noqa: BLE001 (every failure of a delivery is a failed case, never a skipped event)
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
 
@@ -120,22 +123,26 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks is not None, provider_mode=env.provider_mode)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, provider_mode=env.provider_mode)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None)
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
     token = env.sessions.token_for(principal["principal_id"], principal["roles"])
 
     env.control.reset()
+    if env.proxy is not None:
+        env.proxy.reset()
     env.fixtures.load(lc.fixture)
     if split.mock_case:
         env.control.load_plan(split.mock_case)
+    if split.proxy is not None and env.proxy is not None:
+        env.proxy.load_plan(split.proxy)
     baseline = env.oracle.baseline()
 
     before, after = split_events(case)
