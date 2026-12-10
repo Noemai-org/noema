@@ -153,5 +153,24 @@ class Workflow(unittest.TestCase):
         self.assertIn("packs/fintech_v1.json", self.TEXT)
 
 
+class FinAndAcctInOneTenant(unittest.TestCase):
+    """A1053, A1095: the job runs the fin and acct packs together in one tenant, through the core's own resolver, between the two builds of the same core."""
+    HERE = Path(__file__).resolve().parent
+
+    def test_the_job_validates_the_acct_pack(self) -> None:
+        self.assertIn("tools/packcheck validate packs/acct_v1.json", Workflow.TEXT)
+
+    def test_both_packs_are_bound_to_one_tenant_between_the_two_builds(self) -> None:
+        before, step, after = (Workflow.TEXT.find(s) for s in ("core-before.bin", "tools/ci/tst07/run.sh", "core-after.bin"))
+        self.assertTrue(0 <= before < step < after, (before, step, after))
+        self.assertIn('tools/ci/tst07/run.sh "$BASE" packs/fintech_v1.json packs/acct_v1.json', Workflow.TEXT)
+
+    def test_the_proof_uses_the_cores_resolver_and_compares_the_base_binary(self) -> None:
+        program, script = self.HERE / "tst07/main.go", self.HERE / "tst07/run.sh"
+        self.assertTrue(program.is_file() and script.is_file(), "the proof does not exist")
+        self.assertIn("packset.Resolve(", program.read_text(encoding="utf-8"))
+        self.assertIn('cmp "$work/base.bin" "$work/head.bin"', script.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
