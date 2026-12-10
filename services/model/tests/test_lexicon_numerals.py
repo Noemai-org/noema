@@ -15,7 +15,7 @@ import pytest
 from noema_model.platform.config import ConfigError
 from noema_model.understanding.compiler.lexicon import MAX_SURFACE, Lexicon, Normaliser, merge_lexicons
 from noema_model.understanding.pipeline import MentionProposal, Proposal
-from tests.support_pipeline import make_input
+from tests.support_pipeline import make_input, FIN_CATALOGUE
 
 ROOT = Path(__file__).resolve().parents[3]
 DIR = ROOT / "packs" / "fintech" / "lexicons"
@@ -33,7 +33,7 @@ def mention(surface: str) -> MentionProposal:
 def read(text: str, surface: str | None = None) -> Any:
     mentions = {"amount": mention(surface)} if surface is not None else {}
     proposal = Proposal(intent_node="fin.payments.exception.investigate", reference_slots={}, mentions=mentions, ambiguity_flags=(), locale="en-NG", code_switching=False, probabilities={})
-    return Normaliser(LEXICON, NOW).normalise(make_input(text), proposal)
+    return Normaliser(LEXICON, NOW, FIN_CATALOGUE).normalise(make_input(text), proposal)
 
 
 def variant(edit: Any, base: dict[str, Any] = EN) -> dict[str, Any]:
@@ -185,7 +185,7 @@ def test_a_lexicon_whose_joiners_are_not_whole_is_refused_at_load(edit: Any) -> 
 def test_a_lexicon_without_a_joiner_does_not_read_a_joined_number() -> None:
     bare = Lexicon.from_mapping(variant(lambda r: r.pop("joiners")))
     proposal = Proposal(intent_node="x", reference_slots={}, mentions={"amount": mention("one hundred and fifty thousand")}, ambiguity_flags=(), locale="en-NG", code_switching=False, probabilities={})
-    assert Normaliser(bare, NOW).normalise(make_input("I sent one hundred and fifty thousand"), proposal).amount_minor is None
+    assert Normaliser(bare, NOW, FIN_CATALOGUE).normalise(make_input("I sent one hundred and fifty thousand"), proposal).amount_minor is None
     assert read("I sent one hundred and fifty thousand", "one hundred and fifty thousand").amount_minor == 15_000_000
 
 

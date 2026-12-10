@@ -29,6 +29,7 @@ from tests.support_pipeline import (
     WINDOW,
     FakeSource,
     ScriptedModel,
+    fin_slots,
     harness_for,
     make_input,
     no_errors,
@@ -126,7 +127,7 @@ def test_the_amount_is_the_lexicons_never_the_models() -> None:
 
 def test_a_mention_the_lexicon_cannot_read_is_left_out_not_guessed() -> None:
     def blind(inp: Any, proposal: Any) -> NormalisedSlots:
-        return NormalisedSlots(None, None, False, WINDOW, "Tunde", "OUTGOING")
+        return fin_slots(None, None, False, WINDOW, "Tunde", "OUTGOING")
 
     slots = build(compile_result(g_a(), (ref_candidate("a"),), blind))["slots"]
     assert "amount" not in slots
@@ -149,7 +150,7 @@ def test_a_time_the_lexicon_gave_no_window_for_is_unresolved_and_carries_no_wind
     # The pipeline reads no candidates when there is no window (A535), so this result is built from a real one with the window taken out: the assembler is a pure function.
     real = compile_result(g_a(), (ref_candidate("a"),))
     assert real.normalised is not None
-    result = replace(real, normalised=replace(real.normalised, window=None))
+    result = replace(real, normalised=replace(real.normalised, slots={k: v for k, v in real.normalised.slots.items() if k != "when"}))
     when = build(result)["slots"]["when"]
     assert when["status"] == "UNRESOLVED" and "window" not in when and when["surface_form"] == "this morning"
 
@@ -178,13 +179,14 @@ def test_a_mention_with_no_words_of_the_customers_is_left_out_because_the_contra
     assert "counterparty" not in slots and "when" not in slots and "amount" in slots
 
 
-def test_a_node_with_two_slots_of_one_lexicon_type_cannot_be_assembled() -> None:
+def test_a_node_with_two_slots_of_one_lexicon_type_is_assembled_and_the_unread_one_is_left_out() -> None:
+    # A1064: the one-per-type limit is gone. The slot the lexicon did not read is left out, never guessed; the others are assembled as before.
     pack = copy.deepcopy(PACK)
     node = next(n for n in pack["intent_nodes"] if n["node_id"] == NODE)
     node["slots"].append({"name": "second_amount", "type": "Quantity", "required": False})
     catalogue = NodeCatalogue.from_pack(pack, out_of_scope_node=OUT_OF_SCOPE)
-    with pytest.raises(ValueError):
-        assemble(CANONICAL, compile_result(g_a(), (ref_candidate("a"),)), catalogue, "fin@1.0.0", IDS)
+    doc = json.loads(assemble(CANONICAL, compile_result(g_a(), (ref_candidate("a"),)), catalogue, "fin@1.0.0", IDS))
+    assert "amount" in doc["slots"] and "second_amount" not in doc["slots"]
 
 
 def test_a_confidence_is_read_as_its_decimal_so_a_float_that_is_a_hair_under_does_not_lose_a_basis_point() -> None:
@@ -196,7 +198,7 @@ def test_a_window_in_another_zone_is_written_as_the_same_instant_in_utc() -> Non
     wat = timezone(timedelta(hours=1))
 
     def lagos(inp: Any, proposal: Any) -> NormalisedSlots:
-        return NormalisedSlots(2_000_000, "NGN", False, (datetime(2026, 10, 21, 5, 0, tzinfo=wat), datetime(2026, 10, 21, 12, 0, tzinfo=wat)), "Tunde", "OUTGOING")
+        return fin_slots(2_000_000, "NGN", False, (datetime(2026, 10, 21, 5, 0, tzinfo=wat), datetime(2026, 10, 21, 12, 0, tzinfo=wat)), "Tunde", "OUTGOING")
 
     when = build(compile_result(g_a(), (ref_candidate("a"),), lagos))["slots"]["when"]
     assert when["window"] == ["2026-10-21T04:00:00Z", "2026-10-21T11:00:00Z"]
