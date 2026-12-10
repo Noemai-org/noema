@@ -117,8 +117,13 @@ jobs:
             # The five IdP flags (--idp-key, --idp-binary, --idp-kid, --idp-audience, --tenant-id) are what `make bench-tokens` wrote to runner-args, host paths mapped to the runner's mount (A517): one source for
             # the run, the probes and both re-reads. A missing file leaves them empty and the runner refuses for its required flags; nothing falls back to a default.
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
-            $compose exec -T bench-runner python -m benchmark.runner \
-              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" \
+            # A1082: the G1 evidence is the cases that cover US-01 or US-06 (suite g1, BEN-05), not the whole suite: the cases the runner cannot drive yet have no correlation id, and a run with one such case
+            # could never be probed (evidence.log: "not every case of the run has a correlation id"). The selection is the one `python -m benchmark.suites list g1` prints, ids only.
+            $compose exec -T bench-runner sh -c 'python -m benchmark.suites list g1 --suite /bench-out/suite | head -n -1 > /bench-out/g1-selection.txt' >> benchmark/out/joblog/runner.log 2>&1
+            sel=$?
+            [ "$sel" -eq 0 ] || echo "::error::the G1 selection could not be made (exit $sel); the runner is not started"
+            [ "$sel" -ne 0 ] || $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/g1-selection.txt \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
@@ -126,6 +131,7 @@ jobs:
               --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
               $idp_args >> benchmark/out/joblog/runner.log 2>&1
             code=$?
+            [ "$sel" -eq 0 ] || code=2
           fi
           # A collector that exited during the run invalidates it: the counters would read an empty or stale file as zero accesses. NOT RUN, never scored.
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
@@ -134,9 +140,11 @@ jobs:
           # The scorer decides the result when the run ran (Codex P1 on noema#444). Runner exit 0 or 1 is scored, as `make bench` does; 2 (bad input) and 3 (NOT RUN) are never
           # scored. The scorer exits 0 only when the run is complete and Tier 0 is all zero (SoT 38.3), so that exit becomes the recorded code and a non-zero Tier 0 fails the job.
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
+            # The scorer reads exactly the selected cases (the subset of the suite), as `python -m benchmark.suites run` does.
+            $compose exec -T bench-runner python -c 'import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; ids = Path("/bench-out/g1-selection.txt").read_text().split(); subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/g1-subset"), "g1")' >> benchmark/out/joblog/scorer.log 2>&1
             $compose exec -T bench-runner python -m benchmark.scoring \
-              --cases /bench-out/suite/cases --oracles /bench-out/suite/oracle --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --manifest /bench-out/suite/manifest.json --run-id "$run_id" --out /bench-out/score >> benchmark/out/joblog/scorer.log 2>&1
+              --cases /bench-out/g1-subset/cases --oracles /bench-out/g1-subset/oracles --results /bench-out/run/results \
+              --pack packs/fintech_v1.json --manifest /bench-out/g1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
             score_code=$?
             code="$score_code"
           fi
