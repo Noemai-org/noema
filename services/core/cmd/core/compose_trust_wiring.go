@@ -154,6 +154,10 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	routed, err := buildRoutedTrust(in, sets, timeout)
+	if err != nil {
+		return trustWired{}, err
+	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
 		return trustWired{}, err
@@ -172,7 +176,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Reasons: map[string][]string{}}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Routed: routed, Reasons: map[string][]string{}}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }

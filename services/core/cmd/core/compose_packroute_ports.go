@@ -3,10 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // compose_packroute_ports.go answers the four Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the SESSION's tenant that declares what is asked
@@ -203,4 +206,42 @@ func (rt *routedTrust) Enabled(ctx context.Context, tenantID string) (bool, erro
 		return false, err
 	}
 	return on, nil
+}
+
+// errRoutingSetting is the fixed text of a routing that lacks a setting; it names the setting and never a value.
+func errRoutingSetting(name string) error {
+	return fmt.Errorf("cmd/core: the Trust ports are routed by the tenants' pack sets and need %s", name)
+}
+
+// buildRoutedTrust routes the Trust ports over the tenants' pack sets. With no sets it builds nothing and the single pack answers (the composition without NOEMA_PACK_SET_ROOT). With sets it
+// needs the escalation graph (NOEMA_TRUST_ESCALATION_GRAPH), the bound database deadline and the Trust logins; a missing one stops the composition and is named. Two packs of one tenant that
+// declare the same capability or node stop it as well: the process never falls back to the single pack (A1161, INV-16).
+func buildRoutedTrust(in trustWiringIn, sets map[string]packset.Set, timeout time.Duration) (*routedTrust, error) {
+	if len(sets) == 0 {
+		return nil, nil
+	}
+	graph := ""
+	if in.Env.Getenv != nil {
+		graph = in.Env.Getenv(EnvTrustEscalationGraph)
+	}
+	switch {
+	case graph == "":
+		return nil, errRoutingSetting(EnvTrustEscalationGraph)
+	case timeout <= 0:
+		return nil, errRoutingSetting(EnvTrustDBTimeout)
+	case len(in.Pools) == 0:
+		return nil, errRoutingSetting(EnvTrustDSNDir)
+	}
+	router, err := newPackRouter(sets)
+	if err != nil {
+		return nil, err
+	}
+	if in.Pack == nil {
+		return nil, errRoutingSetting(EnvPackDir) // the kill switch is built only with the pack the process loaded (its own condition); the sets' refs are not of its form
+	}
+	sw, err := trustport.NewKillSwitch(trustport.PoolsOf(in.Pools), in.Pack.Ref(), timeout)
+	if err != nil {
+		return nil, inputsFail("the tenant kill switch cannot be built", err)
+	}
+	return newRoutedTrust(router, graph, sw)
 }

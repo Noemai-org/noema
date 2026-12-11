@@ -32,7 +32,15 @@ func routedIn(t *testing.T, graph string) trustWiringIn {
 	if graph != "" {
 		env[EnvTrustEscalationGraph] = graph
 	}
-	return trustWiringIn{Env: Env{Getenv: env.get}, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin, err := r.PackOfCapability("ten_bb", routeFinCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: fin.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
 }
 
 func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
