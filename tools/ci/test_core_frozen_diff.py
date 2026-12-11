@@ -306,7 +306,12 @@ class FinAndAcctInOneTenant(unittest.TestCase):
     def test_both_packs_are_bound_to_one_tenant_between_the_two_builds(self) -> None:
         before, step, after = (Workflow.TEXT.find(s) for s in ("core-before.bin", "tools/ci/tst07/run.sh", "core-after.bin"))
         self.assertTrue(0 <= before < step < after, (before, step, after))
-        self.assertIn('tools/ci/tst07/run.sh "$BASE" packs/fintech_v1.json packs/acct_v1.json', Workflow.TEXT)
+        self.assertIn('tools/ci/tst07/run.sh "$BASE" fintech/manifest.v1.json acct/manifest.v1.json', Workflow.TEXT)
+
+    def test_each_pack_is_loaded_through_its_own_manifest_by_the_cores_loader(self) -> None:
+        program = (self.HERE / "tst07/main.go").read_text(encoding="utf-8")
+        self.assertIn("packload.Load(", program)
+        self.assertNotIn("stand in for a manifest", program)
 
     def test_the_proof_uses_the_cores_resolver_and_compares_the_base_binary(self) -> None:
         program, script = self.HERE / "tst07/main.go", self.HERE / "tst07/run.sh"
