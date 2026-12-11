@@ -1258,6 +1258,13 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
                 suffix = " (a symlink)" if full.is_symlink() else ""
                 out.append(("manifest", f"{rel}{suffix} is a {kind} file and is not listed in the manifest"))
     out += _graph_set_problems(by_kind["action_graph"], readable.get("pack"))
+    if v2 and readable.get("pack") is not None:  # A1189: the v2 schema names no pack, so the id is held to the pack file's own pack_id here
+        try:
+            pack_id = json.loads(readable["pack"].read_text(encoding="utf-8")).get("pack_id")
+        except (OSError, ValueError, AttributeError):
+            pack_id = None
+        if pack_id is None or doc["manifest_id"] != f"{pack_id}.manifest":
+            out.append(("manifest", f"manifest_id {doc['manifest_id']} is not the pack's own `<pack_id>.manifest` ({pack_id}.manifest)"))
     expected = doc["expected"]
     for kind, id_key, want_key in (("evidence_mapping", "mapping_id", "evidence_mapping_id"), ("recon_rules", "ruleset_id", "recon_rule_set_id"),
                                    ("injection_patterns", "pack_id", "injection_patterns_id")):
