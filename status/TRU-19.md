@@ -131,3 +131,19 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): the `PACK_LOADED` payload members (Architect); manifests for the real `acct` (EL) and `gwsyn` (BO) packs.
 - Files to read first: `services/core/cmd/core/compose_packset_wire.go`, `compose_packset.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 04:40 WAT · TRU-19 (noema#1496: A1161, route a capability to the pack that declares it; C1)
+
+## Session summary
+- What changed (PR links): noema#1496. New `cmd/core/compose_packroute.go`: `packRouter` is built from the tenants' pack sets and reads only the verified bytes the sets hold; `PackOfCapability` and `PackOfNode` answer, for a tenant, the pack that declares a capability or an intent node (`routedPack`: ref, the pack file's bytes, and a `trustpack.Pack` for a pack.v1 pack). New `compose_packroute_reads.go`: `StepParamsOf` (write path), `EvidenceScopeOf` (evidence), `RateOf` (Trust) and `routedSlotSteps` (the slot family of a governed step, by the snapshot's tenant).
+- Why: A1161 (route each capability to the pack that declares it, in Trust, evidence and the write path; test: one tenant, a capability from fin and one from acct, each read against its own pack).
+- Risks, and how they are contained: nothing is wired into `wireTrustInputs` yet, so no running path changes; the router refuses (no router) when two packs of one tenant declare one capability or node, when a pack cannot be read, and answers `errPackRouteUnknown` for a tenant or capability outside the set. `trustpack` decodes pack.v1 only and acct is pack.v2 (`governed_write`), so a Trust read of an acct capability is `errPackRouteNoTrustPack`, never another pack's answer.
+- Tests added (REQ-TRU-016, REQ-TRU-012, REQ-SEC-004, REQ-CAP-006, REQ-EXE-009; INV-12, INV-14, INV-16, INV-37): `TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant`, `TestAnIntentNodeIsRoutedToThePackThatDeclaresIt`, `TestATenantIsNeverRoutedToAPackItIsNotBoundTo`, `TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter`, `TestAPackOfTheSetThatDoesNotLoadRefusesTheRouter`, `TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability`, `TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt`, `TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt`, `TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPackItCannotDecode`.
+- Regression cases added: the same. Reds `9da723421` and `7a0cbcefc` (both cancelled by the next push before CI could finish; failure is a compile failure, reproduced locally).
+- Debt entries: none. Conflicts raised: none (the pack.v1-only decoder of `trustpack` is reported, not worked around).
+
+## Pre-work for the next agent
+- Exact next step: (1) `trustpack` and `execution/registry` decode pack.v2 (`CapabilityDescriptorV3`), so an acct capability has a `trustpack.Pack`; (2) wire the router into `wireTrustInputs`: `routedSlotSteps` in `compose_recorder_facts.go`, a routed `Writes`, `Scope`, `Authority` and `Capabilities` (their ports take a tenant or an admitted intent, except `Capabilities.Check` and `Authority.RoleAllowed`, which take none: a port change needs a ruling); (3) the bench binding of `tenant_pack_set` (layout of `NOEMA_PACK_SET_ROOT` and a per-ref manifest path need a ruling first).
+- Open questions (owner): the layout of the bench pack-set root and the per-ref manifest path (Architect); manifests of the real acct (IL, A1165) and gwsyn (BO, noema#1353).
+- Files to read first: `services/core/cmd/core/compose_packroute.go`, `compose_packroute_reads.go`, `compose_packset_wire.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
