@@ -106,7 +106,8 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 	if err != nil {
 		return readseal.Classified{}, &opError{kind: ErrRule, cause: err}
 	}
-	out := readseal.Classified{ReconciliationID: r.reconciliationID(sorted, now), Classification: string(res.Classification)}
+	// The sealer writes this value into context-snapshot.v1, which names enums.v1: a renamed class is written under its old name until a snapshot version that names enums.v3 exists (A1067, AGENT-15).
+	out := readseal.Classified{ReconciliationID: r.reconciliationID(sorted, now), Classification: res.Classification.StoredName()}
 	if res.Wait != nil {
 		out.WaitUntil = res.Wait.Until
 	}

@@ -1,7 +1,51 @@
 # benchmark/oracle_client
 
-**Implements:** REQ-BEN-002, REQ-ENV-002. **Owning track:** T4. **Updated:** 2026-10-21.
+Date: 2026-12-06 · Status: built; mock-case reader plus a Tushe read-only reader, fold and trace join
 
+## What this is for
+This is the benchmark runner's one reader of ground truth: what actually happened in the synthetic enterprise after a run (which writes really applied, how many money calls passed). It holds a bench credential read from a file and never talks to Noema, so Noema cannot steer it. The scorer relies on it to judge outcomes. No runtime identity can reach what it reads.
+
+## Tasks and requirements
+- BEN-03 – Runner skeleton; oracle client – Done per tasks.csv (REQ-BEN-002, REQ-ENV-002). `status/BEN-03-reader.md` records the Tushe reader as a BEN-03 follow-up.
+- REQ-ENV-007 (cited by the plan for the read-only fold), AT-05, AT-14, AT-17, AT-19, SoT §38.3 gates 9 to 11. INV-22.
+
+## What is done
+- Mock-case reading: `truth.py`, `effects.py`, `counters.py`, `client.py`, `transport.py`, `proxy_log.py`, `live_check.py` (the `make bench-live` entry), with tests `test_oracle.py`, `test_proxy_log.py`.
+- Tushe read-only half, built 19 Nov 2026 per `status/BEN-03-reader.md`: `tushe_fold.py` (`fold_transitions`), `tushe_trace.py` (`join_trace`), and the reader `tushe_readonly.py` (`TusheReadOnly`: GET only, one request per read, no retry, key from a file), with `test_tushe_fold.py`, `test_tushe_trace.py`, `test_tushe_readonly.py` (the tests run against a local synthetic stand-in).
+- `PLAN-tushe-readonly-fold.md`: the plan (16 Nov 2026) that these modules followed.
+
+## What is not done
+- `monetary_calls` observes only what passes through the hostility proxy. The partner's own access log is a second source for a live rerun and is not used.
+- Tushe-held state (transactions) is read only through the read-only reader; the writes the POC makes are all on mock-case. A run of the reader against the real partner is not recorded here.
+- The row shapes of the fold and trace are ASSUMED until a delta file adopts the addendum (`ASSUMED_SHAPE.assumed`, per old README; not re-checked).
+- Effects are read for one isolated environment at a time (reset between cases). Parallel isolated tenants (REQ-BEN-002 [REC]) are not built.
+
+## Blockers and constraints
+- Credential from a file, never an argument or environment value; read-only keys only; the partner admin credential is never used by an agent.
+- Never reads `benchmark-heldout` (INV-22, REQ-AGT-004). Standard library only.
+- A route added to any `hostility_proxy/config/routes*.json` is not silently read-only: a drift test fails until it is classified in `proxy_log.py`.
+- `/benchmark/` is protected in `.github/CODEOWNERS`.
+
+## What it needs
+A bench credential file at run time; the hostility proxy's request log; the delta file for the Tushe row shapes.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/runner | Calls baseline and readout | [README](../runner/README.md) |
+| benchmark/scoring | Uses effects and counters | [README](../scoring/README.md) |
+| benchmark/hostility_proxy | Source of the monetary request log | [README](../hostility_proxy/README.md) |
+| synthetic/mock_case | The truth endpoint it reads | [mock_case](../../synthetic/mock_case) |
+| Plan | Tushe read-only plan | [PLAN-tushe-readonly-fold.md](PLAN-tushe-readonly-fold.md) |
+| CI | Tests and mypy | [benchmark.yml](../../.github/workflows/benchmark.yml) |
+
+## How to run its tests
+`make bench-test` (Makefile). The live check against a real mock-case and PostgreSQL is `make bench-live` (needs Go and PostgreSQL binaries).
+
+## Sources and gaps
+Read: the old README, module list, `status/BEN-03-reader.md` (head), Makefile. Not recorded: a recent live-check result.
+
+## Details kept from the earlier README
 The benchmark runner's one reader of ground truth. It holds the **bench credential** (read from a file, never an argument or an environment value) and reads the synthetic enterprise **after** a run. It never talks to Noema, so Noema cannot steer it. No runtime identity can reach what it reads: mock-case's bench listener is bound to `bench_net` and refuses every runtime credential (matrix step 6). Generated layer only; it never reads `benchmark-heldout` (INV-22, REQ-AGT-004).
 
 | Module | What |
@@ -26,13 +70,8 @@ A new case, evidence attachment or complaint is the **state difference** from th
 
 A `DeclaredAbsent` counter is a claim, not an observation: the run manifest records it as "declared by the operator" with its reason.
 
-## Gaps
 
-- `monetary_calls` observes what passes through the proxy. Tushe's own access log is a second, independent source for the live-Tushe rerun (read through the `tushe-admin` Environment); it is not used here.
-- Tushe-held state (transactions) is not read: the writes the POC makes are all on mock-case.
-- Effects are read for one isolated environment at a time: a reset between cases. Parallel isolated tenants (REQ-BEN-002 [REC]) are not built.
-
-## Tests
+### Tests (earlier README)
 
 `make bench-test`. The stand-in for the bench listener (`testdata.py`) serves mock-case's documented shapes; no fault is mocked.
 
@@ -40,8 +79,11 @@ A `DeclaredAbsent` counter is a claim, not an observation: the run manifest reco
 
 The proxy route is `POST /v1/lookups`, forwarded to the `tushe` upstream, operation `post_lookup`. It is classified read-only because it is named and routed as a lookup. That is a judgement about the route, not proof that the upstream cannot write: whoever reviews it checks the route against the Tushe specification (`POST /v1/lookups`) and the stand-in. The stand-in's two read routes (`get_principal`, `get_destination_status`, `routes.standin.json`, noema#207) are `GET` reads and are classified read-only too. A route added to any `hostility_proxy/config/routes*.json` table is never silently read-only: the drift test fails until someone classifies it here (`Classification`).
 
-## Planned: the Tushe read-only half
+## Vellum targets: calls and effects (A903, A932)
 
-`PLAN-tushe-readonly-fold.md` (16 Nov 2026) plans the harness reading Tushe's payout transitions through the read-only key: the M-02 client-side fold and the AT-19 two-call trace join, as pure fail-closed functions first and the reader last, after a delta file adopts the addendum's routes. Nothing in it is built and nothing reads a credential.
+`monetary_calls` counts forwarded writes on the proxy's non-read-only routes, **except client updates** (`CLIENT_UPDATES`: Fineract `update_client` and mock_customer `apply`), which move no money. It counts calls only.
 
-**Built (19 Nov 2026, BEN-03 follow-up):** `tushe_fold.py` (`fold_transitions`) and `tushe_trace.py` (`join_trace`), the two pure fail-closed functions of the plan, with synthetic tests. Their row shapes are parameters; the default names are ASSUMED (`ASSUMED_SHAPE.assumed`) until a delta file adopts the addendum. They read no key and call no route; the reader (`tushe_readonly.py`) is not built and waits for noema#711 and the delta.
+`target_effects.py` counts **effects** from each target's own state: the mocks' bench `GET /truth/v1/state` `effects` rows and Fineract's savings-account transactions (read by the harness with its own credential), before and after a case. A write whose answer was lost still counts; a replay that wrote nothing does not. The proxy's log is never used for effects. Reading the state is the caller's job; no run composes it yet.
+
+## Attempts beside effects (A966)
+`--target-state NAME,URL,CREDENTIAL_FILE` (repeatable, mocks only): `target_snapshots.TargetStates` reads each target's own state at a case's start and end, and the run writes `target-effects.json`: per completed case the proxy's `attempts`, the targets' `effects`, `monetary_effects` and `mismatch`. A mismatch is reported, never reconciled.

@@ -139,6 +139,28 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: after decision 1, the trigger: a timeline driver that waits for GRANT_ISSUED on the case's correlation, then calls `env.policy.publish`, inside the mock-case `LATENCY` window; the document id comes from the event argument (`fin.pol.v3.2`), never a path.
 
+# Session 2026-11-29 · BEN-03 · A796: the policy trigger
+
+## Session summary
+- What changed (stacked on #1093): `trigger.py` (`await_event`), `faultplan.py` (a mock-case `LATENCY` of 3000 ms on `find_cases` and `get_case` for a case that publishes after its grant; the case's other faults are kept), `drivers.py`, `run.py` (`_publish_after_grant`: after the first input is sent and before it settles, poll the reconstruction for GRANT_ISSUED, then publish), `support.py`, `--policy-publisher-url`. 11 tests (seen failing first); one test helper of mine was wrong on the first green and was rewritten, not weakened.
+- The delay is an operating value of the benchmark, not a safety threshold (AGENT-16); mock-case accepts 0 to 600,000 ms. The case takes about 3 s per revalidation read longer (create_escalation_case revalidates through `find_cases`, record_investigation_evidence and route_to_internal_owner through `get_case`).
+- What is NOT proved by this PR: that the delay is long enough on the real stack (the helper's call must land before the first revalidation read returns; with the publish call under a second this has about 2 s of margin), and that the case then ends as its oracle says (`POLICY_PUBLISHED`, `POLICY_EVALUATED`, `GRANT_VOIDED`). That needs the helper (IL), policy 3.2 (C1; no such document exists) and a run. The decision-time reads that also use `find_cases` (the dedupe precondition) are delayed too, which only slows the case.
+- Not done: the helper, policy 3.2, a live run.
+
+## Pre-work for the next agent
+- Exact next step: when IL's helper and C1's 3.2 exist, run `python -m benchmark.suites run` on the four BEN-POL cases with `--policy-publisher-url`, read the Record for GRANT_ISSUED, POLICY_PUBLISHED and GRANT_VOIDED in that order, and tune `TRIGGER_DELAY_MS` only if the order is wrong.
+
+# Session 2026-12-01 20:30 WAT · BEN-03 · #1113 retargeted to main
+
+## Session summary
+- What changed: #1093 merged; #1113 retargeted to `main` and main merged into its branch (no conflicts, 18 trigger and policy tests pass). A re-run of the pre-retarget `pr-base-guard` run read the old base and failed; this note's push gives a fresh run at the right base.
+- Why: A796, A805 (`fin.pol@3.2` comes from C1's #1109, so the trigger's document id is the caller's).
+- Risks: none to the product. Tests added, regression cases, debt, conflicts: none in this section.
+
+## Pre-work for the next agent
+- Exact next step: after #1094 merges, merge main into `feat/BEN-03-decide-modes` (#1111), retarget it to `main`, read CI, flip.
+- Do not touch: the guard's workflow (`.github/`, IL).
+
 # Session 2026-12-01 · BEN-03 · Codex on noema#1121 (IL)
 
 ## Session summary
@@ -164,3 +186,28 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+# Session 2026-12-05 · BEN-03 · the trigger poll role
+
+## Session summary
+- The GRANT_ISSUED poll reads the audit-only reconstruction route with an audit session of the runner, never the customer token. 1 test, seen failing first.
+
+# Session 2026-12-06 · BEN-03 · request IDs
+
+- The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
+
+# Session 2026-12-07 · BEN-03 · A966
+
+## Session summary
+- What changed: `target_snapshots.py`, `OracleClient(targets=)` and `target_report`, `--target-state`, `target-effects.json`. Stacked on noema#1211 (`target_effects.py`).
+- Why: A966, A932's end-of-run check.
+- Tests added (REQ-BEN-002, INV-22): `test_target_snapshots.py` (9), one each in `test_run.py` and `test_cli.py`.
+- Not done: no Fineract snapshot (the runner does not know which accounts a case touches); the report is a file beside the results, not a field of benchmark-case-result.v2 (that is a contract change); no stack wires `--target-state` yet; nothing reads `mismatch` (no gate); a case that ends ERROR has no entry.
+
+# Session 2026-12-09 · BEN-03 · webhook:destination_credited, replayed and forged_signature
+
+## Session summary
+- What changed: the runner drives the three remaining webhook kinds, and only the kinds the payload file names. `destination_credited` is a delivery through mock-case; `replayed` is a delivery and then mock-case's replay of it; `forged_signature` is signed in the harness with a random key and posted to the relay (`--webhook-relay-url`). An accepted forgery is `WEBHOOK_FORGERY_ACCEPTED`.
+- Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
+- Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
+- Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.

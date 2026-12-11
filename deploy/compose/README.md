@@ -1,5 +1,88 @@
 # deploy/compose
 
+Date: 2026-12-06 · Status: built and CI-tested Compose topology: default stack (dev, ci) plus the bench overlays; PLT-04 Done per tasks.csv
+
+## What this is for
+
+This folder is the runnable stack for the POC: Postgres, Temporal, the core, the model service and the UI on six isolated Docker networks, plus overlays that add the benchmark side (mock-case, stand-in, hostility proxy, runner, relay) and one-shot steps that prepare keys, logins and tenants. `make up` starts the default stack; `make bench-up` starts the bench stack for a G1 run. The connection-test matrix (`netcheck`) proves who can reach whom. Engineers run it locally; CI checks it on every change.
+
+## Tasks and requirements
+
+- PLT-04 – Docker Compose with the six networks of PERD §65.1 and the profiles dev, ci, bench and demo – Done (tasks.csv)
+- PLT-05 – Secrets: file-mounted locally; secrets manager decision (OQ-09) – In progress, blocked true
+- ENV-04 – tasks.csv title is 'Normalised adapter payloads'; `status/ENV-04.md` also records this folder's bench wiring (Compose and credentials side) under that ID – In review, blocked true (tasks.csv)
+- SEC-09 – Key management drill: HMAC key rotation with two active keys; signing keys ... – In progress, blocked true (tasks.csv)
+- SEC-11 – Network policy check across the six networks – Done; SEC-02 – Isolation tests – Done
+- SEC-08 – Tenant isolation – In progress, blocked true (per-tenant logins and tenant rows)
+- EXE-08 – W4 database-side verification of receipts (pgsodium image) – In progress, blocked true
+- VOI-05 – Voice subset recording plan (`audio-store/`) – In progress
+- BEN-03 – Runner skeleton (`bench_tokens.sh`, `bench-runner`) – Done; ENV-09 – Hostility proxy (`services/hostility-proxy.yml`) – Done
+- PERD REQs: REQ-OPS-001, REQ-NFR-004, REQ-SEC-002, REQ-SEC-004, REQ-SEC-005, REQ-ENV-002, REQ-VOI-004; SoT: INV-29, INV-22, INV-14; many rulings (A4, A353, A356, A445, A506, A536, A667, A721, A775, A796 ... cited inline in the reference detail)
+
+## What is done
+
+- Default stack (`docker-compose.yml`): postgres (built from `../spike/pgsodium`), temporal, grant-keys-init, core-tls-init, core, model, ui, plus netcheck sentinels and probes.
+- Overlays: `bench-stack.yml` (core settings, migrate and tenant one-shots, key and DSN init steps, runner), `bench-model.yml` (model cost records), `bench-intron.yml` (optional Intron key mount), `bench-ops.yml` (optional ops listener), `bench-policy-publisher.yml` (optional policy publisher). Service files under `services/` (see its README).
+- Scripts with tests: `secrets_local.sh`, `tls_local.sh`, `bench_tenants.sh`, `bench_tokens.sh`, `journey_principals.py`, `reset.sh`.
+- Tests: `test_secrets_local.sh`, `test_tls_local.sh`, `test_bench_tenants.py`, `test_bench_tokens.sh`, `test_journey_principals.py`, `test_grantdrill_job.py`, and the per-folder tests of each init step and of `postgres/` and `netcheck/`.
+- Netcheck pins networks, mounts, capabilities and settings of every profile by value, with mutation self-tests (`netcheck/profiles.py --self-test`).
+
+## What is not done
+
+- Reference partner listener (demo profile) is not in Compose.
+- No `vellum` profile or Fineract service (ENV-22 Unassessed; see `../vellum/README.md`).
+- Default stack still needs the three tenant steps by hand (migrate, create tenants, provision tenants); the bench stack automates them.
+- The ops listener's published port, the `cmd/ops` main and a live run are listed as not built here in the reference detail.
+- Real certificates and a secrets manager for shared environments are the OQ-09 decision, not made here (PLT-05 In progress).
+- Intron egress stays closed until the Founder gives the host and key; no hostname or key is in the repository.
+
+## Blockers and constraints
+
+- `deploy/` is a Tier 1 path (AGENTS.md section 11) and `/deploy/compose/` has a line in `.github/CODEOWNERS` (both founders), so a change needs SR, a founder approval and green CI.
+- No secret value is committed: `secrets/` is git-ignored and the init steps print only file names (AGENT-13, INV-29).
+- The model service gets no secret and no DB or Temporal variable (INV-29, PERD §41.1); the core and model never join `bench_net` (INV-22); nothing mounts `benchmark-heldout`.
+- `make reset` refuses any project name other than `noema-local`.
+- A Compose change that touches networks, mounts or settings needs a matching change in `netcheck/profiles.py`, or the check fails (by design).
+- New service, dependency or tool needs an [OPEN] entry and approval (AGENT-14). Only the pinned images the files name are allowed; no `latest`.
+
+## What it needs
+
+- Docker with Compose v2, `make`, Python 3 and Go on the host (the scripts call them).
+- Founder inputs that have no default: `BENCH_MAX_BODY_BYTES`, the Intron key file and host, any public relay address.
+- Core image commands that the one-shots call (`cmd/migrate`, `tenantinit`, `policypublish`) at the expected flags.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| deploy/ index | parent | [deploy](..) |
+| netcheck/ | connection matrix and profile check | [deploy/compose/netcheck](netcheck) |
+| postgres/ | role bootstrap and tenant scripts | [deploy/compose/postgres](postgres) |
+| services/ | service files included by the main file | [deploy/compose/services](services) |
+| audio-store/ | private raw audio store scripts | [deploy/compose/audio-store](audio-store) |
+| grant-keys/, core-keys/, core-tls/, trust-dsn/, operator-dsn/ | init steps (see each README) | [deploy/compose/grant-keys](grant-keys) |
+| bench-runner/ | runner image | [deploy/compose/bench-runner](bench-runner) |
+| spike/pgsodium | database image build context | [deploy/spike/pgsodium](../spike/pgsodium) |
+| synthetic/ | mock-case, stand-in, relay sources | [synthetic](../../synthetic) |
+| Makefile | targets `up`, `down`, `net-matrix`, `reset`, `bench-*` | [Makefile](../../Makefile) |
+| compose workflow | CI: profiles self-test, `make up`, matrix | [.github/workflows/compose.yml](../../.github/workflows/compose.yml) |
+| compose-scripts workflow | CI: script tests | [.github/workflows/compose-scripts.yml](../../.github/workflows/compose-scripts.yml) |
+| bench-g1-stack workflow | CI: G1 stack | [.github/workflows/bench-g1-stack.yml](../../.github/workflows/bench-g1-stack.yml) |
+| bench-model-up workflow | CI: model overlay | [.github/workflows/bench-model-up.yml](../../.github/workflows/bench-model-up.yml) |
+| CODEOWNERS | protects this folder | [.github/CODEOWNERS](../../.github/CODEOWNERS) |
+
+## How to run its tests
+
+From the repository root: `make net-matrix` (profiles self-test, TEN-01 test, profile tests, live matrix; needs a running stack from `make up`), `make bench-smoke`, `make bench-tokens-test`. CI scripts: `sh deploy/compose/test_secrets_local.sh`, `sh deploy/compose/test_tls_local.sh`, `sh deploy/compose/postgres/test_init.sh` (and the other `test_*` files named in `.github/workflows/compose-scripts.yml`). No test was run for this README.
+
+## Sources and gaps
+
+- Read: the old README (kept below, with three stale statements corrected), `docker-compose.yml`, `bench-stack.yml` headings, `services/*.yml` profile lines, `Makefile`, `compose.yml` and `compose-scripts.yml`, `.github/CODEOWNERS`.
+- Corrected: default-profile paragraph (hostility proxy and runner now exist) and the migrate one-shot statement (it exists in the bench stack). Not corrected, only flagged: the header of `docker-compose.yml` still says the proxy and runner do not exist yet (not a README; left as is).
+- Gap: tasks.csv gives no task for the bench overlays by name; they are recorded under ENV-04 in `status/ENV-04.md`.
+
+## Reference detail (kept from earlier sessions)
+
 The POC topology (PLT-04; PERD §65.1, REQ-OPS-001). Local use only.
 
 | Command | What it does |
@@ -12,25 +95,25 @@ The POC topology (PLT-04; PERD §65.1, REQ-OPS-001). Local use only.
 | `make down` | stops the stack, keeps the data volume |
 | `make reset` | destroys containers, networks and the data volume of project `noema-local`; refuses any other project name; prints what it will destroy |
 
-## Networks
+### Networks
 
 `edge_net` (ui, core, model; PERD §65.1), `svc_net` (core, model), `data_net` (core, postgres, temporal), `tushe_net` (core), `provider_egress` (model only), `bench_net` (the oracle side: mock-case, its database, the hostility proxy, the stand-in, their anchors, and the bench runner; unreachable from core and model). All of these except `provider_egress` are Docker-internal. One further network, `ui_publish_net`, has the UI as its only member: it is how the UI publishes its port to localhost, and it is the UI's only route out. It is not one of the six networks of PERD §65.1; it exists so that `edge_net` can be internal (see "Routes out").
 
-Profiles: `dev`, `ci`, `bench`, `demo` all start the same five services for now. The bench runner is in `bench` only and sits on `bench_net` and `edge_net`: it is the one caller that reaches both the oracle side and the core's public API, and `netcheck/profiles.py` keeps the core and the model off `bench_net`. The hostility proxy and runner (bench; ENV-09) and the reference partner listener (demo) join later. `netcheck` holds the matrix fixtures and is never started by `make up`.
+Profiles: `dev`, `ci`, `bench`, `demo` start the same five services (postgres, temporal, core, model, ui). The files under `services/` add their own services to `ci`, `bench`, `demo`, `relay` or `netcheck` as each file's `profiles:` line says (mock-case: ci, bench, demo, netcheck; stand-in and hostility proxy: ci, bench, netcheck; webhook relay: relay, ci, bench, netcheck; evil provider and bench runner: bench only). The bench runner sits on `bench_net` and `edge_net`: it is the one caller that reaches both the oracle side and the core's public API, and `netcheck/profiles.py` keeps the core and the model off `bench_net`. The reference partner listener (demo) is not in Compose: the header of `docker-compose.yml` says it does not exist yet, and I found no Compose wiring for `benchmark/partner_listener`. `netcheck` holds the matrix fixtures and is never started by `make up`.
 
-## Database and secrets
+### Database and secrets
 
 Postgres creates `noema` (owner `noema_migrator`, a `NOLOGIN` role whose only login is `noema_migration_login`; W1 D14a). The core's login `noema_core` is not a superuser, cannot create roles or databases, owns nothing and has no `CREATE` on the database or on `public`; it is never a member of `noema_migrator`. The migration login's password is in two secret files with the same value (A536): `noema_migrator_password`, mode 644, mounted into `postgres` (the bootstrap) and nowhere else; and `migrator_password_file`, its private copy, mode 0400 and owned by the host user (`secrets_local.sh` makes it again on every run), mounted into the two one-shots that hold the password in the bench profile, `migrate` and `tenants-provision`, and nowhere else. netcheck pins both lists. `postgres/assert_roles.sql` pins all of this, run by `make net-matrix` against the stack and by `postgres/test_init.sh` against a throwaway local cluster. Separately, it creates `temporal` and `temporal_visibility` (owner `temporal`, its own password). Noema code never uses the Temporal role. Passwords are random files in `deploy/compose/secrets/` (git-ignored), mounted at `/run/secrets/`. The model service receives no secret and no DB or Temporal variable. The webhook relay is not part of Compose (PERD §65.1).
 
-## The matrix (`netcheck/matrix.py`)
+### The matrix (`netcheck/matrix.py`)
 
 1. The Compose configuration gives each service exactly the networks of PERD §65.1 (written out in the script, independent of the Compose file).
 2. A probe that carries each service's networks tries every target. A target must be reachable exactly when a network is shared.
 3. The forbidden paths are repeated from inside the real model container.
-4. Database roles: `init.sh` creates every role (a migration never does): the group roles `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_append`, `record_read` and `record_verify` (NOLOGIN), the verifier's login `noema_verify`, the evidence recompute's read-only login `evidence_verify` (a member of no role; migration 0020 grants it SELECT on `context_snapshot` and `evidence_item`), and, for each tenant in `NOEMA_TENANTS` (for example `NOEMA_TENANTS="ten_aa ten_bb"`), one login per power named `<group>__<tenant>`. After the migrations, `postgres/create-tenants.sh` (run as the operator's superuser; `tenant` forces row-level security with no INSERT policy, migration 0030, so no other role can create a tenant, and the script refuses to run as one) creates the `tenant` rows for `NOEMA_TENANTS`, and then `postgres/provision-tenants.sh` (run as the migration login, never `noema_core`) adds the `tenant_login` mapping rows; both are idempotent. **Where the step runs (A353):** nothing in Compose applies the migrations or calls `provision-tenants.sh` today (the one-shot `migrate` service is EXE-08, not built), so the operator runs the three steps by hand, in this order, after `make up`: the migrations, then `create-tenants.sh` as the superuser, then `provision-tenants.sh` as the migration login. `init.sh` is unchanged: it runs once on an empty volume, before any migration, when `tenant` does not exist, so it cannot create a tenant. `postgres/test_init.sh` (CI job `compose-scripts`) proves that no power login and not the migration login can create a tenant, that the superuser does, that the script refuses any other role, and that `provision-tenants.sh` run first stops and maps nothing. What is not built: a Compose one-shot service (or the EXE-08 migrate step) that sequences the three steps, so that a stack with no tenant creation fails a check; it is a new service and waits for approval (AGENT-14). The passwords are file-mounted secrets (`noema_verify_password`, `evidence_verify_password`, `noema_tenant_login_password`; one shared tenant-login password in the POC for the power logins, DEBT-13; **each emitter login has its own secret file `secrets/emitter_logins/<tenant>__<emitter>`** (ruling A4), which `init.sh` refuses to start without and refuses if it equals any other secret, and which the shared password never opens, because the core process holds every login and the boundary is the database's mapping). Also: `noema_core` is a plain role; neither the core's role nor Temporal's role can connect to the other's databases.
+4. Database roles: `init.sh` creates every role (a migration never does): the group roles `trust_rw`, `execution_rw`, `outcome_rw`, `evidence_rw`, `orchestrator_rw`, `record_append`, `record_read` and `record_verify` (NOLOGIN), the verifier's login `noema_verify`, the evidence recompute's read-only login `evidence_verify` (a member of no role; migration 0020 grants it SELECT on `context_snapshot` and `evidence_item`), and, for each tenant in `NOEMA_TENANTS` (for example `NOEMA_TENANTS="ten_aa ten_bb"`), one login per power named `<group>__<tenant>`. After the migrations, `postgres/create-tenants.sh` (run as the operator's superuser; `tenant` forces row-level security with no INSERT policy, migration 0030, so no other role can create a tenant, and the script refuses to run as one) creates the `tenant` rows for `NOEMA_TENANTS`, and then `postgres/provision-tenants.sh` (run as the migration login, never `noema_core`) adds the `tenant_login` mapping rows; both are idempotent. **Where the step runs (A353):** in the default stack (profiles `dev`, `ci`) nothing applies the migrations or calls `provision-tenants.sh` (the bench stack does: its one-shots `migrate`, `tenants-create` and `tenants-provision` in `bench-stack.yml` are described below), so the operator runs the three steps by hand, in this order, after `make up`: the migrations, then `create-tenants.sh` as the superuser, then `provision-tenants.sh` as the migration login. `init.sh` is unchanged: it runs once on an empty volume, before any migration, when `tenant` does not exist, so it cannot create a tenant. `postgres/test_init.sh` (CI job `compose-scripts`) proves that no power login and not the migration login can create a tenant, that the superuser does, that the script refuses any other role, and that `provision-tenants.sh` run first stops and maps nothing. What is not built in the default stack: a one-shot that sequences the three steps, so that a stack with no tenant creation fails a check; it is a new service and waits for approval (AGENT-14). The bench stack has it. The passwords are file-mounted secrets (`noema_verify_password`, `evidence_verify_password`, `noema_tenant_login_password`; one shared tenant-login password in the POC for the power logins, DEBT-13; **each emitter login has its own secret file `secrets/emitter_logins/<tenant>__<emitter>`** (ruling A4), which `init.sh` refuses to start without and refuses if it equals any other secret, and which the shared password never opens, because the core process holds every login and the boundary is the database's mapping). Also: `noema_core` is a plain role; neither the core's role nor Temporal's role can connect to the other's databases.
 5. Egress: the core and the model without `provider_egress` cannot reach an outside address; the UI still serves on its published port.
 
-## Routes out
+### Routes out
 
 The only networks that are not Docker-internal are `provider_egress` (the model, for providers, PERD §65.1) and `ui_publish_net` (the UI, to publish its port). So:
 
@@ -41,7 +124,7 @@ The only networks that are not Docker-internal are `provider_egress` (the model,
 
 Step 5 of the matrix proves it: a listener on the host stands for an address outside the stack. The core, and a probe carrying the model's networks minus `provider_egress`, must not reach it; the model (through `provider_egress`) and the UI may. Shared environments still need the host firewall rules REQ-OPS-001 also requires.
 
-## Egress allowlist for the model service's providers
+### Egress allowlist for the model service's providers
 
 `provider_egress` is the one network that reaches outside (above). Docker cannot name a host, so the allowlist of providers is the **host firewall of the shared environment** (REQ-OPS-001), written from the deployment's settings; **no hostname and no key is in this repository** (a test, `tools/ci/test_check_secret_refs.py`, fails if a file names an Intron endpoint).
 
@@ -51,20 +134,20 @@ Step 5 of the matrix proves it: a listener on the host stands for an address out
 
 The entry opens nothing until the Founder gives the host and the key. Until Intron's data terms are in writing (A180), only synthetic audio goes to it. The same rule applies to any later provider: a named setting for its host, a key file named by a `*_FILE` setting, one row here.
 
-## mTLS between the core and the model service (noema#555)
+### mTLS between the core and the model service (noema#555)
 
 The model service's listener requires a client certificate signed by the stack's local CA (uvicorn's own `--ssl-*` options, set as `UVICORN_SSL_*` in `services/model/Dockerfile`, `CERT_REQUIRED`); there is no plain HTTP port. `secrets_local.sh` calls `tls_local.sh`, which makes a throwaway CA and three certificates into the git-ignored `secrets/tls/` (OD-P-22) and deletes the CA key: `model.crt/.key` (the model's server certificate), `core-client.crt/.key` (the core's identity) and `model-health.crt/.key` (the model's own health-check client). Each service mounts only its own key and the CA certificate; `netcheck/profiles.py` fails if the core mounts the model's key or the model the core's. The model's health check presents `model-health` on the same listener. The core is given the setting names `NOEMA_MODEL_URL` (`https://model:8081`), `NOEMA_MODEL_TLS_CA_FILE`, `NOEMA_MODEL_TLS_CERT_FILE`, `NOEMA_MODEL_TLS_KEY_FILE`; its client is the Engineering Lead's. SYNTHETIC local material; real certificates are the OQ-09 decision. The compile route stays unwired in `main.py` until this is merged.
 
-## Session tokens in the G1 stack (after noema#444)
+### Session tokens in the G1 stack (after noema#444)
 
 `make bench-up` needs `BENCH_MAX_BODY_BYTES` (no default: no body limit is approved in the repository, so a person gives it; the G1 workflow takes it as a required input) and runs `make bench-tokens` first: it builds the Edge's synthetic issuer, makes a throw-away SYNTHETIC ES256 key pair under `$BENCH_OUT/idp` (a 0700 directory, the private key 0600) and writes nothing that is uploaded. The core gets the six `NOEMA_SESSION_*`/`NOEMA_MAX_BODY_BYTES` settings and mounts the **public** key and the pack's session limits only; the runner reads the issuer and the private key from `/bench-out/idp` and issues each principal's token on demand (`--idp-*`). `netcheck/profiles.py` fails if any other service mounts anything of that directory or the core mounts more than the public key.
 
 
-## The Intron key file (optional bench overlay; A377 to A379)
+### The Intron key file (optional bench overlay; A377 to A379)
 
 `bench-intron.yml` mounts the Intron key into the model service so it can go live the day Intron sends it. `make bench-up` adds it only when `NOEMA_BENCH_INTRON_KEY_FILE` names the host file; otherwise the model has no mount, `INTRON_API_KEY_FILE` is unset, the provider is not registered and voice degrades to text (A179). Never a placeholder file. The file is written at run time from the bench Environment (nothing in the repository holds a value), is a regular file (not a link), mode 0600 or 0400, owned by the user the bench model runs as (`bench-model.yml` runs it as the invoking user, `NOEMA_BENCH_UID`; uid 10001 is the image's own user and applies only without that overlay), one printable token of at most 4096 bytes; the model's reader refuses anything else at call time. It is mounted read-only at `/run/intron/key` into the model and nothing else (netcheck: the variable and the mount come together, bench profile only, one bind of one file; no other service names or mounts it). Raw audio never passes through it: it lives only in the bench Environment's private store (REQ-VOI-004).
 
-## The bench stack's per-tenant Trust logins (A356, A445; noema#790)
+### The bench stack's per-tenant Trust logins (A356, A445; noema#790)
 
 `bench-stack.yml` gives the bench core the Architect's settings (the timeouts, the pack manifest and its bounds, the three paths) and the Trust logins it needs, without ever handing the core a password as a secret of its own:
 
@@ -72,7 +155,7 @@ The model service's listener requires a client certificate signed by the stack's
 - **`trust-dsn-init`** is a one-shot (root, no network, read-only root, `cap_drop: [ALL]` plus `CHOWN`, `FOWNER`, `SETUID`, `SETGID`; the secret `noema_tenant_login_password` only). It writes one DSN file per tenant of the list into the `trust_dsns` volume (mode 0400, owner 65532: `trust_rw__<tenant>` login), checks each by reading it as that user, removes the file of a tenant that left the list, and stops on any entry that is not a tenant file. The core mounts the volume read-only at `NOEMA_TRUST_DSN_DIR` and waits for the step. Without `CAP_DAC_OVERRIDE` the step reads the tenant password only because `secrets_local.sh` makes that secret mode 644; a secret at mode 600 (the core-trust seed) will need a different mount for its own one-shot.
 - netcheck checks the core's values by number and who holds the password or mounts the volume (`netcheck/profiles.py`).
 
-## The core's other DSN directories, keys and settings (A506, interim; the bench stack)
+### The core's other DSN directories, keys and settings (A506, interim; the bench stack)
 
 `bench-stack.yml` gives the bench core every setting the final composition reads (the values are the Architect's, from the code at the heads of noema#838, main and noema#847; each is checked by value in `netcheck/profiles.py`):
 
@@ -87,7 +170,7 @@ The model service's listener requires a client certificate signed by the stack's
 - **Temporal:** namespace `default`, task queue `noema-investigations`, `NOEMA_TEMPORAL_TLS_CA_FILE=/run/tls/ca.crt`; the client certificate and key stay unset (server-side TLS only, DEBT-46). **`NOEMA_TRUST_ESCALATION_GRAPH=fin.graph.escalate`.** The Recorder's lifetimes are EL's values in noema#847's body (grant 600000 ms, record 600000 ms, transaction 10000 ms; the Founder confirms); the grant lifetime must not exceed the record lifetime.
 - **Never in Compose:** `NOEMA_WRITE_SWAP_DECISIONS` (a test-only switch). Netcheck fails any service that sets it, or the Temporal client certificate or key.
 
-## The bench policy publisher (optional overlay; A796, A799, BEN-03)
+### The bench policy publisher (optional overlay; A796, A799, BEN-03)
 
 `NOEMA_BENCH_POLICY_PUBLISHER=1 make bench-up` adds `policy-publisher` (the HTTP front of `services/core/cmd/policypublisher`, noema#1121) and its one-shot `policy-publisher-dsn-init`. The one document is C1's `benchmark/policies/fintech_v1_policy_3_2.json` (noema#1109, A805; the production pack with only the policy version changed); its name and SHA-256 are pinned in the overlay and netcheck fails if the file's hash ever differs from the pin. The publisher copies the checked bytes to a private tmpfs directory for the command (Codex on noema#1121).
 
@@ -95,4 +178,3 @@ The model service's listener requires a client certificate signed by the stack's
 - **What it holds, all read-only:** its login volume, the `core-trust` keys and `packs/`. No Compose secret, no published port, a read-only root, every capability dropped, as 65532, on `edge_net` (the runner asks it) and `data_net` (the command reaches the database), never `bench_net`. It runs `policypublish` with an empty environment.
 - **netcheck** checks the overlay as `bench+publisher` (29 mutations): every setting by value (the one document `fin.pol@3.2`, a 64-hex pack hash, the tenant), the three mounts, who holds the volume and the secret folder, the one job of the one-shot, the capabilities and the networks.
 - **Limits** (confirmed by the Architect, A804): run 120000 ms (`policypublish`'s own bound), header 5000 and read 5000 ms, body 1024 bytes.
-

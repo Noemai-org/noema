@@ -17,14 +17,14 @@ const packTemplates = "../../../packs/fintech/templates"
 
 var locales = []string{"en-NG"}
 
-func facts(outcome, class string) contracts.ExplanationFactsV2 {
-	return contracts.ExplanationFactsV2{Locale: contracts.ExplanationFactsV2LocaleEnNG, OutcomeId: contracts.CommonV1PackId(outcome), Classification: class,
-		Facts: []contracts.ExplanationFactsV2FactsItem{
-			{FactId: "f1", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"},
+func facts(outcome, class string) contracts.ExplanationFactsV3 {
+	return contracts.ExplanationFactsV3{Locale: "en-NG", OutcomeId: contracts.CommonV1PackId(outcome), Classification: class,
+		Facts: []contracts.ExplanationFactsV3FactsItem{
+			{FactId: "f1", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"},
 			// The other kinds of the slot inventory (noema#586, ruling A155): the pack's templates hold {fact:<kind>} slots, so a render needs the facts of its outcome's group.
-			{FactId: "f2", Kind: "account", FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: "ending 0001", SourceLabel: "SYNTHETIC ledger"},
-			{FactId: "f3", Kind: "payment.time", FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: "10:42 on 12 Nov", SourceLabel: "SYNTHETIC ledger"},
-			{FactId: "f4", Kind: "case.ref", FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: "CASE-AB12", SourceLabel: "SYNTHETIC case system"}}}
+			{FactId: "f2", Kind: "account", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "ending 0001", SourceLabel: "SYNTHETIC ledger"},
+			{FactId: "f3", Kind: "payment.time", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "10:42 on 12 Nov", SourceLabel: "SYNTHETIC ledger"},
+			{FactId: "f4", Kind: "case.ref", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "CASE-AB12", SourceLabel: "SYNTHETIC case system"}}}
 }
 
 func load(t *testing.T) explanation.Templates {
@@ -78,7 +78,7 @@ func TestEveryPackTemplateRendersAndPassesTheValidator(t *testing.T) {
 func TestAMissingLocaleOrKeyFailsClosed(t *testing.T) {
 	tpl := load(t)
 	f := facts("fin.outcome.exception.status_explained", "SUCCESS_CONFIRMED")
-	f.Locale = contracts.ExplanationFactsV2LocalePcm
+	f.Locale = "pcm"
 	if _, err := explanation.Fallback(tpl, f); err == nil {
 		t.Fatal("a locale with no template rendered")
 	}
@@ -102,7 +102,7 @@ func TestAnEmptyTemplateTextIsRefusedAtLoad(t *testing.T) {
 	}
 }
 
-func good(f contracts.ExplanationFactsV2) explanation.Rendered {
+func good(f contracts.ExplanationFactsV3) explanation.Rendered {
 	return explanation.Rendered{Text: "Your payment of NGN 5,000 is confirmed.", TemplateID: "en-NG/x/y", Claims: []explanation.Claim{{Span: "Your payment of NGN 5,000 is confirmed.", FactIDs: []string{"f1"}}}}
 }
 
@@ -193,7 +193,7 @@ func TestALongDigitRunIsBlockedEvenFromTheFactsAndATemplateIDMustBeTheRenderedOn
 
 // Codex review of noema#224. A fact's own timestamp is fact data; a figure must match a whole figure of the facts (50 is not 50,000); a name the facts do not
 // contain is blocked (the REQ-EXP-002 corpus has an INVENTED_NAME case).
-func withTime(f contracts.ExplanationFactsV2) contracts.ExplanationFactsV2 {
+func withTime(f contracts.ExplanationFactsV3) contracts.ExplanationFactsV3 {
 	f.Facts[0].AsOf = "2026-11-05T10:42:00Z"
 	f.Facts[0].SourceLabel = "Access Bank ledger"
 	f.Facts[0].ValueMasked = "NGN 50,000"
@@ -258,7 +258,7 @@ func TestATemplateForADifferentOutcomeOrClassificationThanTheFactsIsBlocked(t *t
 	if p := explanation.Validate(tpl, r, success, nil); len(p) != 0 {
 		t.Fatalf("the matching template was blocked: %v", p)
 	}
-	for name, other := range map[string]contracts.ExplanationFactsV2{
+	for name, other := range map[string]contracts.ExplanationFactsV3{
 		"another classification": facts("fin.outcome.exception.status_explained", "INSUFFICIENT_EVIDENCE"),
 		"another outcome":        facts("fin.outcome.exception.case_opened", "SUCCESS_CONFIRMED"),
 	} {
@@ -267,7 +267,7 @@ func TestATemplateForADifferentOutcomeOrClassificationThanTheFactsIsBlocked(t *t
 		}
 	}
 	wrongLocale := success
-	wrongLocale.Locale = contracts.ExplanationFactsV2LocalePcm
+	wrongLocale.Locale = "pcm"
 	if p := explanation.Validate(tpl, r, wrongLocale, nil); len(p) == 0 {
 		t.Error("a template of another locale passed")
 	}
@@ -281,13 +281,13 @@ func TestAClaimBackedOnlyByAnInferredFactIsBlocked(t *testing.T) {
 	if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), f, nil); len(p) != 0 {
 		t.Fatalf("a KNOWN-backed claim was blocked: %v", p)
 	}
-	f.Facts[0].FactStatus = contracts.ExplanationFactsV2FactsItemFactStatusINFERRED
+	f.Facts[0].FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
 	rule := "rule_x"
 	f.Facts[0].RuleId = &rule
 	if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), f, nil); len(p) == 0 {
 		t.Fatal("a claim backed only by an INFERRED fact passed")
 	}
-	f.Facts = append(f.Facts, contracts.ExplanationFactsV2FactsItem{FactId: "f2", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV2FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"})
+	f.Facts = append(f.Facts, contracts.ExplanationFactsV3FactsItem{FactId: "f2", Kind: "payment.amount", FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: "NGN 5,000", SourceLabel: "SYNTHETIC ledger"})
 	both := explanation.Rendered{Text: "Your payment of NGN 5,000 is confirmed.", Claims: []explanation.Claim{{Span: "Your payment of NGN 5,000 is confirmed.", FactIDs: []string{"f1", "f2"}}}}
 	if p := explanation.Validate(tpl, both, f, nil); len(p) == 0 {
 		t.Fatal("a claim citing an INFERRED fact alongside a KNOWN one passed")
@@ -314,10 +314,10 @@ func TestDuplicateFactIDsAreRefusedSoAStatusCannotBeOverwritten(t *testing.T) {
 	tpl := load(t)
 	f := facts("o", "c")
 	dup := f.Facts[0]
-	dup.FactStatus = contracts.ExplanationFactsV2FactsItemFactStatusINFERRED
+	dup.FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
 	rule := "rule_x"
 	dup.RuleId = &rule
-	for name, facts := range map[string][]contracts.ExplanationFactsV2FactsItem{"inferred first": {dup, f.Facts[0]}, "known first": {f.Facts[0], dup}} {
+	for name, facts := range map[string][]contracts.ExplanationFactsV3FactsItem{"inferred first": {dup, f.Facts[0]}, "known first": {f.Facts[0], dup}} {
 		g := f
 		g.Facts = facts
 		if p := explanation.Validate(tpl, claimed("Your payment of NGN 5,000 is confirmed."), g, nil); len(p) == 0 {

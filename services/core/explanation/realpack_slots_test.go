@@ -69,7 +69,7 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 		outcome, class, _ := strings.Cut(key, "/")
 		for _, kind := range groupKinds[outcome] {
 			without := facts(outcome, class)
-			var kept []contracts.ExplanationFactsV2FactsItem
+			var kept []contracts.ExplanationFactsV3FactsItem
 			for _, f := range without.Facts {
 				if f.Kind != kind {
 					kept = append(kept, f)
@@ -82,7 +82,7 @@ func TestAMissingOrNotKnownOrAmbiguousFactBlocksEveryRealTemplateThatNeedsIt(t *
 			inferred := facts(outcome, class)
 			for i := range inferred.Facts {
 				if inferred.Facts[i].Kind == kind {
-					inferred.Facts[i].FactStatus = contracts.ExplanationFactsV2FactsItemFactStatusINFERRED
+					inferred.Facts[i].FactStatus = contracts.ExplanationFactsV3FactsItemFactStatusINFERRED
 					rule := "rule_x"
 					inferred.Facts[i].RuleId = &rule
 				}

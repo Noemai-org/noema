@@ -1,0 +1,27 @@
+{
+  "manifest_id": "gwsyn.manifest",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "note": "The manifest of the benchmark-only pack (A1141), in the form platform/packload reads from the pack's own directory; paths are relative to packs/benchmark/. It pins the SHA-256 of the pack file, the evidence mapping and the reconciliation rules. Any edit to one of them needs its SHA-256 updated here, in the same pull request. SYNTHETIC.",
+  "expected": {
+    "evidence_mapping_id": "gwsyn.map@1",
+    "recon_rule_set_id": "gwsyn.recon.rules@1"
+  },
+  "files": [
+    {
+      "kind": "pack",
+      "path": "gwsyn_v1.json",
+      "sha256": "829a1f0e6f9135e076d9e812ff38f7bd413d4edd3e255f95554eae46e11488b4"
+    },
+    {
+      "kind": "evidence_mapping",
+      "path": "gwsyn/evidence_mapping/mapping.v1.json",
+      "sha256": "192ce32dd7f0ab75a33f476981232fa527382d668310da9f691bf52df21da7b0"
+    },
+    {
+      "kind": "recon_rules",
+      "path": "gwsyn/recon_rules/rules.v1.json",
+      "sha256": "7ca61593da8bb60b185d512f341fd764edb0047ead58605c031080e9f8fa477f"
+    }
+  ]
+}

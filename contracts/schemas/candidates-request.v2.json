@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.noema.invalid/candidates-request.v2.json",
+  "title": "Candidate read request",
+  "description": "Version 2 (ruling A905, N17; AGENT-15). PERD REQ-CTX-006 and REQ-AMB-002: POST /internal/v1/evidence/candidates, sent by the model service to core. Inputs are {principal_ref, tenant_id, resource_kind, filters}. `filters` is a map keyed by pack attribute: each key is an attribute key the loaded pack declares for the resource kind, and each value says how to filter on it (RANGE, WINDOW, TEXT or EQUALS). The schema names no attribute; whether a key is one of the pack's, and whether its filter kind fits the attribute, is checked by the core against the pack. The query is scoped by principal at the repository layer. A TEXT filter is untrusted customer text (REQ-CTX-007): a bounded string, never an instruction. DEFAULTS awaiting the Architect (AGENT-02): the four filter kinds, the 1 to 16 entries, the 64-character text cap carried from v1, and that no filter is required by the schema (the pack says which are). v1 is not edited.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "The contract's own version, major.minor; major 2.",
+      "type": "string",
+      "pattern": "^2\\.[0-9]+$"
+    },
+    "tenant_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/TenantId"
+    },
+    "correlation_id": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/CorrelationId"
+    },
+    "principal_ref": {
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PrincipalId"
+    },
+    "resource_kind": {
+      "description": "<vertical>.<kind> of the resource to read, from the pack.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*\\.[a-z][a-z0-9_]*$"
+    },
+    "filters": {
+      "description": "A map keyed by pack attribute (A905).",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": {
+        "$ref": "#/$defs/AttributeKey"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/Filter"
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "tenant_id",
+    "correlation_id",
+    "principal_ref",
+    "resource_kind",
+    "filters"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "AttributeKey": {
+      "description": "A pack attribute key.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "Filter": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RangeFilter"
+        },
+        {
+          "$ref": "#/$defs/WindowFilter"
+        },
+        {
+          "$ref": "#/$defs/TextFilter"
+        },
+        {
+          "$ref": "#/$defs/EqualsFilter"
+        }
+      ]
+    },
+    "RangeFilter": {
+      "description": "Inclusive integer bounds in the attribute's own unit; min must not exceed max (checked by the reader). `unit` is present when the attribute is an amount: an ISO 4217 code or a pack unit.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "RANGE"
+        },
+        "min": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "max": {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/MinorAmount"
+        },
+        "unit": {
+          "oneOf": [
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"
+            },
+            {
+              "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/PackUnit"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false
+    },
+    "WindowFilter": {
+      "description": "Inclusive window on a time attribute; from must not be after to (checked by the reader).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "WINDOW"
+        },
+        "from": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "to": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "kind",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "TextFilter": {
+      "description": "Untrusted customer text (REQ-CTX-007), 1 to 64 characters.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "TEXT"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "EqualsFilter": {
+      "description": "One value of the attribute's value set, which the pack declares (an upper-case token).",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "EQUALS"
+        },
+        "value": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -88,8 +88,35 @@ type Request struct {
 	VerificationID string
 	Definition     Definition
 	Bindings       map[string]string // reference variables of the predicate (subject_resource, intent_id, ...), from the plan and the intent
-	TransactionRef string            // the subject whose cases are read
+	TransactionRef string            // the subject whose records are read
 	QueryableByKey bool              // the capability's retry safety is QUERYABLE_BY_KEY
+	// RemedyWatch asks that the post-remedy watch of this verification's decision be opened if, and only if, the verdict is ACHIEVED (A1132, A1147). The verifier hands it to its Store with an ACHIEVED
+	// verdict and with no other; it opens nothing itself. nil asks for none.
+	RemedyWatch *RemedyWatch
+}
+
+// RemedyWatch is the watch of a remedy, to be opened by the Store in the transaction that stores the remedy's ACHIEVED verdict. It mirrors the members of postremedy.OpenRequest that the composition
+// supplies (the tenant and the correlation are the verdict's own): this package cannot import postremedy, which Outcome's stores do. Every member is the caller's, and none has a default.
+type RemedyWatch struct {
+	DecisionID    string
+	SlotKey       string
+	SlotEpoch     int64
+	GrantID       string
+	WindowSeconds *int64
+	// FirstRead is the answer of find_effect for the ORIGINAL's key. It is required: a watch with none is refused by the Store.
+	FirstRead *OriginalRead
+}
+
+// OriginalRead mirrors postremedy.FirstRead: the answer of find_effect for the original's key, and, for a FOUND answer, the effect it realised.
+type OriginalRead struct {
+	CorrelationID          string
+	Answer                 string
+	Capability             string
+	TargetRef              string
+	AsOf                   time.Time
+	InFlightHorizonSeconds *int64
+	Unit                   string
+	Magnitude              int64
 }
 
 // Result is what a verification decided and stored.
@@ -123,32 +150,19 @@ func (e *ErrSettleWindowOpen) Error() string {
 // ErrDefinition is a definition the verifier cannot compile or bind. It is a pack defect, not an evidence verdict.
 var ErrDefinition = errors.New("verifier: the outcome definition does not compile")
 
-// Case is one case the target reports. Its fields are the evidence descriptor of the case entity.
-type Case struct {
-	CaseID          string
-	TenantID        string
-	PrincipalID     string
-	IdempotencyKey  string
-	TransactionRef  string
-	Status          string
-	OwnerQueue      string
-	CreatedByIntent string
-	Epoch           int64
-}
-
-// CaseQuery asks for cases of one tenant by idempotency key, or by transaction within one principal's cases.
-type CaseQuery struct {
+// TargetQuery asks for the records of one tenant by idempotency key, or by subject within one principal's records.
+type TargetQuery struct {
 	TenantID       string
-	PrincipalID    string // set on a read by transaction, never together with an idempotency key
+	PrincipalID    string // set on a read by subject, never together with an idempotency key
 	IdempotencyKey string
-	TransactionRef string
+	SubjectRef     string
 	Cursor         string
 }
 
-// CasePage is a page with its completeness marker: an empty page with Complete means "no such case"; an incomplete page
+// TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page
 // means "do not conclude absence" (INV-19).
-type CasePage struct {
-	Items      []Case
+type TargetPage struct {
+	Items      []TargetRecord
 	Complete   bool
 	NextCursor string
 }
@@ -168,10 +182,10 @@ type ReadError struct{ Kind ReadKind }
 
 func (e *ReadError) Error() string { return "verifier: read failed: " + string(e.Kind) }
 
-// CaseReader is Outcome's read-only view of the case system: no write method exists on it. An adapter implements it with
-// Outcome's own identity (REQ-VER-001 Security); it is never Trust's snapshot.
-type CaseReader interface {
-	FindCases(ctx context.Context, q CaseQuery) (CasePage, error)
+// TargetReader is Outcome's read-only view of the target: no write method exists on it. A connector's adapter implements it with
+// Outcome's own identity (REQ-VER-001 Security), and returns generic target records; it is never Trust's snapshot.
+type TargetReader interface {
+	FindRecords(ctx context.Context, q TargetQuery) (TargetPage, error)
 }
 
 // Waiter sleeps between read retries on the injected clock's time (simulated in tests and benchmarks).
@@ -263,6 +277,9 @@ type Write struct {
 	RecoveryRequestID string // set exactly when the verdict is not ACHIEVED
 	Watch             *WatchRow
 	SignatureInvalid  bool // raise SECURITY_EVENT SIGNATURE_INVALID for the receipt
+	// RemedyWatch is set only for an ACHIEVED verdict whose request asked for it (A1132): the Store opens the watch in the same transaction as the verdict and rolls the verdict back with it if the
+	// watch cannot open. A Store never opens one for another verdict, whatever it is handed.
+	RemedyWatch *RemedyWatch
 }
 
 // Store loads the receipt a verification starts from and stores its result.
@@ -275,10 +292,12 @@ type Store interface {
 
 // Config wires a Verifier.
 type Config struct {
-	Clock        Clock
-	Waiter       Waiter
-	IDs          IDSource
-	Cases        CaseReader
+	Clock   Clock
+	Waiter  Waiter
+	IDs     IDSource
+	Targets TargetReader
+	// TargetEntity names the evidence entity the reader serves, as the pack's evidence descriptors name it. There is no default: the core names no entity.
+	TargetEntity string
 	Store        Store
 	Signer       Signer
 	Authenticity ReceiptAuthenticity

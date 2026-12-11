@@ -1,0 +1,70 @@
+# core-frozen-diff (TST-07; REQ-TST-011; INV-14; A850, A860): the core is byte-identical across the packs' own run. It hashes `services/` and `contracts/`, runs the pack tests, the pack checker and the
+# conformance packs, and fails if any file of the frozen roots was added, changed or removed (tools/ci/core_frozen_diff.py, a protected path). On a pull request it also says whether the change is
+# pack-only (zero diff under services/ and contracts/). The `tel` conformance run is B's and joins this job in CI only (plan section 15.4 exception). No secret; a read-only token.
+name: core-frozen-diff
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  core-frozen-diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - name: Install the pinned dependencies
+        run: |
+          python3 -m venv .venv-contracts
+          .venv-contracts/bin/pip install -q --require-hashes -r tools/contracts/requirements.lock
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: services/core/go.mod
+          cache-dependency-path: services/core/go.mod
+      - name: Snapshot the frozen roots
+        run: python3 -I tools/ci/core_frozen_diff.py snapshot --out "$RUNNER_TEMP/core-before.json"
+      - name: Build the core binary before the packs run (reproducible build)
+        run: cd services/core && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/core-before.bin" ./cmd/core
+      - name: Run the packs (their tests, the pack checker, the conformance packs)
+        run: |
+          set -eu
+          .venv-contracts/bin/python -m unittest discover -s packs/tests -p 'test_*.py'
+          .venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
+          .venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
+          .venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v1.json
+          .venv-contracts/bin/python tools/packcheck validate packs/acct_v1.json
+          for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance "$p"; done
+      - name: fin and acct in one tenant (the core's own pack-set resolver; the core binary of the base against this change's)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: bash tools/ci/tst07/run.sh "$BASE" fintech/manifest.v1.json acct/manifest.v1.json
+      - name: The core is byte-identical
+        run: python3 -I tools/ci/core_frozen_diff.py verify --before "$RUNNER_TEMP/core-before.json"
+      - name: Build the core binary after the packs run, and compare (byte-identical)
+        run: |
+          cd services/core && CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/core-after.bin" ./cmd/core
+          cmp "$RUNNER_TEMP/core-before.bin" "$RUNNER_TEMP/core-after.bin"
+          sha256sum "$RUNNER_TEMP/core-before.bin" "$RUNNER_TEMP/core-after.bin"
+      - name: Scope (A1053), a pull request that changes a pack or a connector may not touch the core, the model service or the contract schemas
+        if: github.event_name == 'pull_request'
+        env:
+          # A1177: the live base branch, not the commit the pull request was opened against: work merged since is not this change's.
+          BASE_REF: ${{ github.base_ref }}
+          # A1148: an exemption is looked up by this number in the BASE branch's list (A1169); it skips this step's rule only.
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 -I tools/ci/core_frozen_diff.py scope --base-branch "origin/$BASE_REF" --pr "$PR"
+      - name: Is this change pack-only? (a pull request)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 -I tools/ci/core_frozen_diff.py pack-only --base-branch "origin/$BASE_REF"

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -44,6 +45,9 @@ type Dispatch struct {
 	RecordedFirst bool
 	AtSeq         int
 }
+
+// QualRead is one read of a connector's qualification, as the tier gate made it (EXE-15).
+type QualRead struct{ Tenant, Connector, Command string }
 
 type idemRecord struct {
 	Key      string
@@ -86,6 +90,17 @@ type World struct {
 	RevalChanged    []string
 	// FailAppend, when set, refuses an Append of an event: the Record cannot be written (EC-E16).
 	FailAppend func(controller.Event) error
+	// GovernedWrite makes the stored plan step declare a governed write (capability-descriptor.v3, A943). SlotAnswer, when set, is what the Ledger answers to the slot reservation
+	// of a governed write (A888) instead of spending. SpendCmds are the commands the Ledger received.
+	GovernedWrite bool
+	SlotAnswer    string
+	SpendCmds     []controller.SpendCommand
+	// Qual is what the signed qualification record gives now (nil: no qualification); QualErr makes the read fail; QualReads are the reads made (EXE-15, REQ-EXE-010). MinTier is the minimum connector
+	// tier of the governed write's descriptor; empty reads as "A".
+	Qual      *connector.Qualification
+	QualErr   error
+	QualReads []QualRead
+	MinTier   string
 
 	// Ledger state.
 	spentGrants map[string]bool
@@ -145,9 +160,31 @@ func PlanParams() map[string]any {
 
 // PlanFor is the stored plan step every grant of the simulation names.
 func (w *World) PlanFor() controller.PlanStep {
-	return controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
-		Params: PlanParams(), TimeoutMS: 3000, Conditional: true,
+	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
+		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
 		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+	if w.GovernedWrite {
+		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
+	}
+	return step
+}
+
+func tierOrA(v string) string {
+	if v == "" {
+		return "A"
+	}
+	return v
+}
+
+// Qualification implements controller.Qualifier: the latest signed record's qualification, as the Postgres reader gives it, or nil.
+func (w *World) Qualification(_ context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.QualReads = append(w.QualReads, QualRead{Tenant: tenantID, Connector: connectorRef, Command: command})
+	if w.QualErr != nil {
+		return nil, w.QualErr
+	}
+	return w.Qual, nil
 }
 
 // IssueGrant stands in for Trust: it signs a fresh grant for the plan. n makes the grant ID and nonce unique.
@@ -175,6 +212,13 @@ func (w *World) IssueGrantWithPolicy(n int, notBefore, expires time.Time, policy
 		panic(err)
 	}
 	return controller.SignedGrant{Grant: g, Sig: controller.Sig{KeyID: KeyID, Value: sig}}
+}
+
+// IssueSlotGrant stands in for Trust issuing a decision-grant.v2 for a governed write: schema major 2, the slot key and epoch given (empty and zero leave them out), signed under the v2 label.
+func (w *World) IssueSlotGrant(n int, notBefore, expires time.Time, slotKey string, slotEpoch int64) controller.SignedGrant {
+	g := w.IssueGrant(n, notBefore, expires)
+	g.Grant.SchemaVersion, g.Grant.SlotKey, g.Grant.SlotEpoch = "2.0", slotKey, slotEpoch
+	return w.SignWithMessage(g, crypto.GrantV2SigningMessage)
 }
 
 // SignWithMessage signs g's grant again with a message built by msg from the grant's JCS bytes; a nil msg signs the bare JCS bytes. It is how a test makes
@@ -333,8 +377,12 @@ func (w *World) Append(_ context.Context, _ string, events ...controller.Event) 
 func (w *World) Spend(_ context.Context, cmd controller.SpendCommand) (controller.SpendResult, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.SpendCmds = append(w.SpendCmds, cmd)
 	if w.KillSwitch {
 		return controller.SpendResult{WritesDisabled: true}, nil
+	}
+	if cmd.GovernedWrite && w.SlotAnswer != "" {
+		return controller.SpendResult{SlotAnswer: w.SlotAnswer}, nil
 	}
 	if w.spentGrants[cmd.Grant.GrantID] || w.spentNonces[cmd.Grant.Nonce] || w.voids[cmd.Grant.GrantID] != "" {
 		return controller.SpendResult{Replay: true}, nil
