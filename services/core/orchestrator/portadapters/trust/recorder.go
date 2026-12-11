@@ -68,6 +68,15 @@ type RecordWriter interface {
 type RecordStepFacts struct {
 	TargetVersions []contracts.DecisionGrantV1TargetVersionsItem
 	Permission     reconcile.Permission
+	// Slot is set only for a governed write (A1116, A1086): the composition's own fact, from the pack's capability descriptor. nil for any other step, which is then issued a v1 grant.
+	Slot *SlotFacts
+}
+
+// SlotFacts is what the composition knows about the effect slot of a governed step: the slot family its capability's descriptor declares (`governed_write.slot_key.family`) and the epoch
+// the grant is issued for. The slot's subject is the step's own target, resolved against the sealed evidence; it is never a member of the request (INV-12, AGENT-09).
+type SlotFacts struct {
+	Family string
+	Epoch  int64
 }
 
 // RecordFacts is what the composition adds to a RecordRequest: the policy the record and the grants bind, the hash of the evidence set, the content digest a confirmation binds (one per
@@ -175,12 +184,15 @@ func (a *RecorderAdapter) Record(ctx context.Context, r intake.RecordRequest) (i
 	for _, g := range res.Grants {
 		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
 	}
+	for _, g := range res.GrantsV2 {
+		out.GrantIDs = append(out.GrantIDs, string(g.GrantId))
+	}
 	return out, nil
 }
 
 // answerShape: a decision ID, and one grant for each write step and none for a read (the intake checks the same; a wrong shape is never committed).
 func answerShape(res recorder.Result, steps int) error {
-	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants) != steps {
+	if !recDecisionRe.MatchString(string(res.Record.DecisionId)) || len(res.Grants)+len(res.GrantsV2) != steps {
 		return ErrBadAnswer
 	}
 	return nil
@@ -245,9 +257,13 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	steps := make([]grants.Step, 0, len(r.Steps))
 	for i, s := range r.Steps {
-		steps = append(steps, grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
+		gs := grants.Step{PrincipalID: r.PrincipalID, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: contracts.CommonV1Hash(s.ParamsHash),
 			EvidenceSetHash: contracts.CommonV1Hash(f.EvidenceSetHash), PlanHash: contracts.CommonV1Hash(r.PlanHash), PlanStep: s.PlanStep,
-			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission})
+			TargetVersions: f.Steps[i].TargetVersions, Permission: f.Steps[i].Permission}
+		if sf := f.Steps[i].Slot; sf != nil { // A1086: the family is the composition's, the subject is the target the sealed facts resolved, the epoch is the facts'
+			gs.Slot = &grants.GovernedSlot{Family: sf.Family, SubjectRef: s.TargetRef, Epoch: sf.Epoch}
+		}
+		steps = append(steps, gs)
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,

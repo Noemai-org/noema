@@ -65,3 +65,10 @@ Updated 2026-12-05. All data is SYNTHETIC. State: first slice (mock_ledger, mock
 - Tests: `TestTheClockCannotPassTheHorizonBetweenTheExpiryCheckAndTheCommit`, red `9a1a0aed` on noema#1449.
 - Not done: no horizon probe exists in the kit yet (the Benchmark Owner's).
 - Next: SR's read.
+
+# Session 2026-12-10 · ENV-23 (A1117: gwsyn connector, acct profile source)
+
+- What changed: `adapters/native` with the `gwsyn` and `acctprofile` bindings; mock_customer records carry `status`, `contact_updated` and `current_channel_kind`; a CI qualification of the three gwsyn commands. All SYNTHETIC. This branch contains noema#1481 (expired held dispatch).
+- Tests: red commit first on noema#1482; the qualification prints its records and run ID in the benchmark job log.
+- Not done: nothing composes the connector in `cmd/core`; the Evidence Layer's source port (noema#1466) is not merged, so no wrapper for it yet. The gwsyn reconciliation rules (noema#1353) classify entry states only, so a hold or record case still reconciles as INSUFFICIENT_EVIDENCE.
+- Next: the measured tiers go on noema#1482.
