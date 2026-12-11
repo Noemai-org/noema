@@ -165,6 +165,19 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
 
+# Session 2026-12-06 · BEN-03 · A932
+
+## Session summary
+- What changed: `monetary_calls` (`benchmark/oracle_client/proxy_log.py`) counts only monetary commands: forwarded requests on routes that are neither read-only nor in the new `NON_MONETARY_WRITES` (`update_client`, `update_contact` on mock-customer). The counter's `describe()`, the run manifest source and the README label the number as attempts, not effects. Effects are, as before, read from the target's own state (`effects.py`, truth listener); a test pins that a forwarded payout in the log adds no effect.
+- Why: A932 (A903 applied).
+- Tests added (REQ-BEN-002, INV-22): 4 in `test_proxy_log.py`, red first in CI (draft PR), 5 hand mutants killed.
+- Not done: the result key stays `monetary_calls` (renaming needs a benchmark-case-result.v2 change); the two operation names are the contract's wording and no proxy route table lists them yet, so an unlisted write still counts as a monetary attempt (the safe side).
+
+# Session 2026-12-07 · BEN-03 · A932 route names
+
+- The first A932 change excluded `update_client` and `update_contact` on mock-customer, which no route table has, so it excluded nothing real. This replaces that text above: the excluded pairs are `CLIENT_UPDATES` (`mock-customer` `apply`, `fineract` `update_client`), and a test derives them from `config/routes*.json`. noema#1307 now stacks on noema#1211, which holds those routes.
+- mock-customer's one command is `acct.cap.update_contact_channel` (noema#1198, not merged). If it gains a monetary command, excluding its `apply` by route is wrong.
+
 # Session 2026-12-06 · BEN-03 · request IDs
 
 - The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
