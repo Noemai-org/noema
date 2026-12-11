@@ -1,6 +1,6 @@
 // Package partymatch is the party matcher of core (A710; A695 and OD-P-117 approve its dependency and its manifest kind; REQ-AMB-003, REQ-CTX-006; INV-01, INV-14, INV-21; AGENT-13, AGENT-16).
 //
-// It scores how well a counterparty's name matches what the customer said, as an exact share in [0, 1], and returns only the share: the Candidates read takes it through its port
+// It scores how well a counterparty's name matches what the end user said, as an exact share in [0, 1], and returns only the share: the Candidates read takes it through its port
 // (candidates_api.RecipientMatcher), so no name leaves core (A676). It reproduces the Python reference matcher exactly: the same tokens, the same tiers (exact, folded, alias, phonetic, initial), the
 // same best one-to-one assignment, the same exact fractions in lowest terms, checked by the shared golden vectors (contracts/fixtures/recipient_match_vectors.json).
 //

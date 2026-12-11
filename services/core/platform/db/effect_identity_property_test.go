@@ -63,7 +63,7 @@ var effectSeq atomic.Int64
 
 func next(prefix string) string { return fmt.Sprintf("%s%d", prefix, effectSeq.Add(1)) }
 
-var correctionWords = []string{"please", "correct", "the", "failed", "debit", "on", "this", "item", "again", "now"}
+var correctionWords = []string{"please", "correct", "the", "failed", "charge", "on", "this", "item", "again", "now"}
 
 // wording draws a paraphrase of one correction: a random subset of the words, in a random order, in random casing, with extra words.
 func wording(t *rapid.T, label string) string {
@@ -108,7 +108,7 @@ func threeRequests(t *rapid.T) [3]correction {
 	return rs
 }
 
-var capsByAgent = [3]string{revCap, refCap, "fin.cap.third_remedy"}
+var capsByAgent = [3]string{revCap, refCap, "x.cap.third_remedy"}
 var decisionsByAgent = [3]string{"dec_1", "dec_2", "dec_3"}
 
 // A1054 (a), (b), (c), (d): one correction, three agents, three channels, three wordings: one (tenant, slot_key, epoch), at most one effect; another subject or tenant is another slot.

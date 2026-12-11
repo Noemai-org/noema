@@ -35,15 +35,16 @@ import (
 )
 
 const (
-	tenant   = "ten_demo"
-	foreign  = "ten_other"
-	snapID   = "evs_synth01"
-	ledger   = "fin.src.core_ledger"
-	sw       = "fin.src.switch"
-	dest     = "fin.src.destination"
-	expected = "fin.map.v1@3"
-	leak     = "payload-body-must-not-leak"
-	dsnLeak  = "postgres://trust_rw:hunter2@db.internal:5432/noema"
+	tenant     = "ten_demo"
+	foreign    = "ten_other"
+	snapID     = "evs_synth01"
+	someReason = "fin.reason.some_reason"
+	ledger     = "fin.src.core_ledger"
+	sw         = "fin.src.switch"
+	dest       = "fin.src.destination"
+	expected   = "fin.map.v1@3"
+	leak       = "payload-body-must-not-leak"
+	dsnLeak    = "postgres://trust_rw:hunter2@db.internal:5432/noema"
 )
 
 var (
@@ -302,7 +303,7 @@ func TestOnlyAContradictionFreezesAndEveryClassificationComesBackAsSealed(t *tes
 		w := newWorld(t, agree()...)
 		w.sealed.Classification = string(c)
 		w.publish()
-		p := pack{reasons: map[reconcile.Classification]string{c: "fin.reason.some_reason"}, allowed: allowed}
+		p := pack{reasons: map[reconcile.Classification]string{c: someReason}, allowed: allowed}
 		a, err := reconcilerport.New(reconcilerport.Config{Snapshots: w.store, Classifiers: func(time.Time) (reconcilerport.Classifier, error) {
 			return fixedClassifier{readseal.Classified{ReconciliationID: "rec_synth", Classification: string(c)}}, nil
 		}, Pack: p, Timeout: time.Second})
@@ -313,7 +314,7 @@ func TestOnlyAContradictionFreezesAndEveryClassificationComesBackAsSealed(t *tes
 		if err != nil {
 			t.Fatalf("%s: %v", c, err)
 		}
-		if got.Classification != c || got.Frozen != (c == reconcile.ContradictoryState) || got.EscalateReason != "fin.reason.some_reason" {
+		if got.Classification != c || got.Frozen != (c == reconcile.ContradictoryState) || got.EscalateReason != someReason {
 			t.Errorf("%s: got %+v", c, got)
 		}
 	}
@@ -323,17 +324,17 @@ func TestOnlyAContradictionFreezesAndEveryClassificationComesBackAsSealed(t *tes
 // is the same class (no drift), and the pack's reason is found under the new name. One case per renamed class.
 func TestA1067ASnapshotSealedUnderAnOldNameIsReadAsTheNewOne(t *testing.T) {
 	for old, now := range map[string]reconcile.Classification{
-		"DEBIT_POSTED_CREDIT_UNCONFIRMED": reconcile.OriginAppliedCounterpartUnconfirmed,
-		"SETTLEMENT_PENDING":              reconcile.FinalityPending,
-		"REVERSAL_PENDING":                reconcile.CompensationPending,
-		"REVERSED_CONFIRMED":              reconcile.CompensationConfirmed,
+		string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED): reconcile.OriginAppliedCounterpartUnconfirmed,
+		string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING):            reconcile.FinalityPending,
+		string(contracts.EnumsV1TransactionClassificationREVERSALPENDING):              reconcile.CompensationPending,
+		"REVERSED_CONFIRMED": reconcile.CompensationConfirmed,
 	} {
 		for _, answer := range []string{old, string(now)} { // the Reconciler may answer under either name
 			t.Run(old+"/answered_as_"+answer, func(t *testing.T) {
 				w := newWorld(t, agree()...)
 				w.sealed.Classification = old
 				w.publish()
-				p := pack{reasons: map[reconcile.Classification]string{now: "fin.reason.some_reason"}, allowed: allowed}
+				p := pack{reasons: map[reconcile.Classification]string{now: someReason}, allowed: allowed}
 				a, err := reconcilerport.New(reconcilerport.Config{Snapshots: w.store, Classifiers: func(time.Time) (reconcilerport.Classifier, error) {
 					return fixedClassifier{readseal.Classified{ReconciliationID: "rec_synth", Classification: answer}}, nil
 				}, Pack: p, Timeout: time.Second})
@@ -344,7 +345,7 @@ func TestA1067ASnapshotSealedUnderAnOldNameIsReadAsTheNewOne(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%v", err)
 				}
-				if got.Classification != now || got.Frozen || got.EscalateReason != "fin.reason.some_reason" {
+				if got.Classification != now || got.Frozen || got.EscalateReason != someReason {
 					t.Errorf("got %+v, want %s", got, now)
 				}
 			})
