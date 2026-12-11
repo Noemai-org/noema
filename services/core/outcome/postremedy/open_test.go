@@ -30,7 +30,7 @@ func decodeStrict(t testing.TB, payload string, into any) {
 func TestOpenWatchWritesTheOpenedEventAndTheRowInOneTransaction(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest(w.clk.Now()))
+	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest())
 	if err != nil || res.Replayed || res.WatchID == "" || res.EventID == "" {
 		t.Fatalf("open: %+v %v", res, err)
 	}
@@ -70,19 +70,19 @@ func TestOpenWatchHasNoDefaultWindow(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
 	for name, win := range map[string]*int64{"missing": nil, "zero": i64(0), "negative": i64(-1)} {
-		req := r.openRequest(w.clk.Now())
+		req := r.openRequest()
 		req.WindowSeconds = win
 		if res, err := w.writerA().OpenWatch(ctx(t), req); !errors.Is(err, postremedy.ErrNoWindow) || res != (postremedy.OpenResult{}) {
 			t.Errorf("%s window: %+v %v, want ErrNoWindow and an empty result", name, res, err)
 		}
 	}
-	huge := r.openRequest(w.clk.Now())
+	huge := r.openRequest()
 	huge.WindowSeconds = i64(1 << 62)
 	if _, err := w.writerA().OpenWatch(ctx(t), huge); !errors.Is(err, postremedy.ErrRequest) {
 		t.Errorf("a window no Duration holds: %v, want ErrRequest", err)
 	}
 	w.held(t, 0, 0, 0)
-	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest(w.clk.Now())); err != nil {
+	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest()); err != nil {
 		t.Fatalf("control: the same request with its window must open: %v", err)
 	}
 	w.held(t, 1, 1, 0)
@@ -92,7 +92,7 @@ func TestOpenWatchHasNoDefaultWindow(t *testing.T) {
 func TestOpenWatchRefusesARequestThatIsNotWellFormed(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	good := r.openRequest(w.clk.Now())
+	good := r.openRequest()
 	for name, mutate := range map[string]func(*postremedy.OpenRequest){
 		"a tenant":         func(q *postremedy.OpenRequest) { q.TenantID = "tenant" },
 		"a correlation":    func(q *postremedy.OpenRequest) { q.CorrelationID = "corr" },
@@ -102,7 +102,6 @@ func TestOpenWatchRefusesARequestThatIsNotWellFormed(t *testing.T) {
 		"an epoch of zero": func(q *postremedy.OpenRequest) { q.SlotEpoch = 0 },
 		"an epoch too big": func(q *postremedy.OpenRequest) { q.SlotEpoch = 1 << 40 },
 		"a grant":          func(q *postremedy.OpenRequest) { q.GrantID = "grant" },
-		"no start":         func(q *postremedy.OpenRequest) { q.OpensAt = time.Time{} },
 	} {
 		q := good
 		mutate(&q)
@@ -132,7 +131,8 @@ func TestOpenWatchRefusesARequestThatIsNotWellFormed(t *testing.T) {
 func TestOpenWatchTakesItsInstantsToTheMillisecond(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest(base.Add(123456789*time.Nanosecond)))
+	w.clk.Advance(123*time.Millisecond + 456*time.Microsecond) // the watch opens at the instant of its opening event: the writer's clock, to the millisecond (A1182)
+	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,26 +154,22 @@ func TestOpenWatchReplayWritesNothingTwice(t *testing.T) {
 	r := w.remedy(t, 1)
 	first := w.open(t, r)
 	w.clk.Advance(time.Minute)
-	second, err := w.writerA().OpenWatch(ctx(t), r.openRequest(base))
+	second, err := w.writerA().OpenWatch(ctx(t), r.openRequest())
 	if err != nil || !second.Replayed || second.WatchID != first.WatchID || second.EventID != first.EventID || !second.ClosesAt.Equal(first.ClosesAt) {
 		t.Fatalf("replay: %+v %v, want the first watch %+v, replayed", second, err, first)
 	}
 	w.held(t, 1, 1, 0)
-	other := r.openRequest(base)
+	other := r.openRequest()
 	other.WindowSeconds = i64(windowSecs + 1)
 	if res, err := w.writerA().OpenWatch(ctx(t), other); !errors.Is(err, postremedy.ErrConflict) || res != (postremedy.OpenResult{}) {
 		t.Errorf("a watch of the same decision with another window: %+v %v, want ErrConflict", res, err)
-	}
-	moved := r.openRequest(base.Add(time.Second))
-	if _, err := w.writerA().OpenWatch(ctx(t), moved); !errors.Is(err, postremedy.ErrConflict) {
-		t.Errorf("a watch of the same decision that opens at another instant: %v, want ErrConflict", err)
 	}
 	for name, mutate := range map[string]func(*postremedy.OpenRequest){
 		"another grant":    func(q *postremedy.OpenRequest) { q.GrantID = "grt_other1" },
 		"another slot key": func(q *postremedy.OpenRequest) { q.SlotKey = "ex.record|rec_other" },
 		"another epoch":    func(q *postremedy.OpenRequest) { q.SlotEpoch = 3 },
 	} {
-		q := r.openRequest(base)
+		q := r.openRequest()
 		mutate(&q)
 		if res, err := w.writerA().OpenWatch(ctx(t), q); !errors.Is(err, postremedy.ErrConflict) || res != (postremedy.OpenResult{}) {
 			t.Errorf("a watch of the same decision with %s: %+v %v, want ErrConflict", name, res, err)
@@ -195,7 +191,7 @@ func TestConcurrentOpensWriteOneWatch(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			results[i], errs[i] = w.writerA().OpenWatch(ctx(t), r.openRequest(base))
+			results[i], errs[i] = w.writerA().OpenWatch(ctx(t), r.openRequest())
 		}(i)
 	}
 	wg.Wait()
@@ -224,7 +220,7 @@ func TestOpenWatchOfASlotThatIsNotTheRemedysWritesNothing(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
 	r2 := w.remedy(t, 2)
-	good := r.openRequest(base)
+	good := r.openRequest()
 	for name, mutate := range map[string]func(*postremedy.OpenRequest){
 		"another decision":   func(q *postremedy.OpenRequest) { q.DecisionID = r2.dec },
 		"another grant":      func(q *postremedy.OpenRequest) { q.GrantID = r2.grant2 },
@@ -243,7 +239,7 @@ func TestOpenWatchOfASlotThatIsNotTheRemedysWritesNothing(t *testing.T) {
 	}
 	// a slot that was reserved and never dispatched has nothing to watch
 	r3 := w.remedyTo(t, 3, false)
-	if _, err := w.writerA().OpenWatch(ctx(t), r3.openRequest(base)); !errors.Is(err, postremedy.ErrRefused) {
+	if _, err := w.writerA().OpenWatch(ctx(t), r3.openRequest()); !errors.Is(err, postremedy.ErrRefused) {
 		t.Errorf("a remedy that was never dispatched: %v, want ErrRefused", err)
 	}
 	w.held(t, 0, 0, 0)
@@ -259,21 +255,21 @@ func TestOpenWatchOnAnotherTenantsLoginOrAnotherPowersLoginWritesNothing(t *test
 	w := newWorld(t)
 	r := w.remedy(t, 1)
 	wb := w.writer(w.outB, w.readB, 0)
-	if _, err := wb.OpenWatch(ctx(t), r.openRequest(base)); err == nil {
+	if _, err := wb.OpenWatch(ctx(t), r.openRequest()); err == nil {
 		t.Fatal("tenant B's login opened tenant A's watch")
 	}
-	req := r.openRequest(base)
+	req := r.openRequest()
 	req.TenantID = tenantB
 	if _, err := wb.OpenWatch(ctx(t), req); !errors.Is(err, postremedy.ErrRefused) {
 		t.Errorf("tenant B's login naming tenant A's remedy: %v, want ErrRefused", err)
 	}
 	w.held(t, 0, 0, 0)
 	exec := w.writer(w.execA, w.readA, 0)
-	if _, err := exec.OpenWatch(ctx(t), r.openRequest(base)); err == nil {
+	if _, err := exec.OpenWatch(ctx(t), r.openRequest()); err == nil {
 		t.Fatal("an Execution login opened a watch")
 	}
 	w.held(t, 0, 0, 0)
-	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest(base)); err != nil {
+	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest()); err != nil {
 		t.Fatalf("control: Outcome's own login opens it: %v", err)
 	}
 	w.held(t, 1, 1, 0)
@@ -283,12 +279,12 @@ func TestOpenWatchOnAnotherTenantsLoginOrAnotherPowersLoginWritesNothing(t *test
 func TestOpenWatchWhoseAppendFailsLeavesNothing(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	res, err := w.writer(w.outA, w.readA, 1).OpenWatch(ctx(t), r.openRequest(base))
+	res, err := w.writer(w.outA, w.readA, 1).OpenWatch(ctx(t), r.openRequest())
 	if !errors.Is(err, postremedy.ErrRecord) || res != (postremedy.OpenResult{}) {
 		t.Fatalf("a refused append: %+v %v, want ErrRecord and an empty result", res, err)
 	}
 	w.held(t, 0, 0, 0)
-	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest(base)); err != nil {
+	if _, err := w.writerA().OpenWatch(ctx(t), r.openRequest()); err != nil {
 		t.Fatalf("control: the same request with a healthy Record opens the watch: %v", err)
 	}
 	w.held(t, 1, 1, 0)

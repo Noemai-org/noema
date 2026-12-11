@@ -80,7 +80,7 @@ type OpenRequest struct {
 	SlotKey       string
 	SlotEpoch     int64
 	GrantID       string
-	OpensAt       time.Time
+	// The watch opens at the instant of its opening Record event, which the writer takes from its own clock (A1182); the request names no opening instant.
 	// WindowSeconds is the length of the watch. nil, zero and negative are faults (ErrNoWindow).
 	WindowSeconds *int64
 	// FirstRead is required (ErrNoFirstRead): the watch never opens blind.

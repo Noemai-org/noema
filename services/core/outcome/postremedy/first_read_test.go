@@ -24,7 +24,7 @@ const readType = "VERIFICATION_READ"
 func TestOpenWatchNeedsAFirstReadOfTheOriginalAndHasNoDefaultForIt(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	good := r.openRequest(w.clk.Now())
+	good := r.openRequest()
 	nilRead := good
 	nilRead.FirstRead = nil
 	if res, err := w.writerA().OpenWatch(ctx(t), nilRead); !errors.Is(err, postremedy.ErrNoFirstRead) || res.WatchID != "" {
@@ -83,7 +83,7 @@ func TestAFirstReadThatDoesNotFindTheOriginalIsOnTheRecordAndTheWatchStaysOpen(t
 			w := newWorld(t)
 			r := w.remedy(t, 1)
 			rowsBefore := w.slotFindings(t)
-			q := r.openRequest(w.clk.Now())
+			q := r.openRequest()
 			q.FirstRead.Answer = answer
 			res, err := w.writerA().OpenWatch(ctx(t), q)
 			if err != nil || res.Closed != nil || res.FirstReadID == "" || res.FirstReadEventID == "" {
@@ -189,7 +189,7 @@ func TestOpenInWritesInTheCallersTransactionAndLeavesTheCommitToIt(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			r := w.remedy(t, 1)
-			q := r.openRequest(w.clk.Now())
+			q := r.openRequest()
 			events := 2
 			if found {
 				q = r.lateOpenRequest(w.clk.Now(), unit, 5)
@@ -245,7 +245,7 @@ func TestOpenWatchWhoseAppendFailsAtAnyEventLeavesNothing(t *testing.T) {
 		name   string
 		q      postremedy.OpenRequest
 		events int32
-	}{{"a first read that does not find it", r.openRequest(base), 2}, {"a first read that finds it", r.lateOpenRequest(base, unit, 5), 4}} {
+	}{{"a first read that does not find it", r.openRequest(), 2}, {"a first read that finds it", r.lateOpenRequest(base, unit, 5), 4}} {
 		for n := int32(1); n <= c.events; n++ {
 			res, err := w.writer(w.outA, w.readA, n).OpenWatch(ctx(t), c.q)
 			if !errors.Is(err, postremedy.ErrRecord) || res.WatchID != "" {
@@ -269,7 +269,7 @@ func TestOpenWatchReplayWithAFirstReadWritesNothingTwice(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			r := w.remedy(t, 1)
-			q := r.openRequest(base)
+			q := r.openRequest()
 			if found {
 				q = r.lateOpenRequest(base, unit, 5)
 			}
@@ -314,7 +314,7 @@ func TestEveryEventCarriesTheVersionOfTheContractTable(t *testing.T) {
 func TestOpenInOfAWatchThatIsOnTheRecordWritesNothingAndReturnsIt(t *testing.T) {
 	w := newWorld(t)
 	r := w.remedy(t, 1)
-	q := r.openRequest(w.clk.Now())
+	q := r.openRequest()
 	first, err := w.writerA().OpenWatch(ctx(t), q)
 	if err != nil {
 		t.Fatal(err)

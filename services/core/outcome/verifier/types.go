@@ -102,7 +102,6 @@ type RemedyWatch struct {
 	SlotKey       string
 	SlotEpoch     int64
 	GrantID       string
-	OpensAt       time.Time
 	WindowSeconds *int64
 	// FirstRead is the answer of find_effect for the ORIGINAL's key. It is required: a watch with none is refused by the Store.
 	FirstRead *OriginalRead

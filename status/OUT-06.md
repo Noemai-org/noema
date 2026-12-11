@@ -138,3 +138,20 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Files to read first: `outcome/store/finding.go` (`write`), `outcome/effectfinding/writer.go`.
 - Do not touch: 0059.
 
+
+# Session 2026-12-11 15:00 WAT · OUT-06 (round 4: A1177, A1182)
+
+## Session summary
+- What changed (PR links: #1490): main merged in (A1177; `writer_versions_test.go` kept both declared writers). A1182, EL finding 1 of #1487: the watch opens at the instant of its opening Record event. New migration `0066_post_remedy_watch_opens_at.sql` (a second guard trigger, `post_remedy_watch_opening_instant`, on INSERT); Outcome's writer takes the instant from its own clock, to the millisecond, and `OpenRequest` and `verifier.RemedyWatch` no longer carry an opening instant; a replay compares the window's length, not its instants.
+- Why: A caller that named `opens_at` could choose a window that was already over and close the watch with no late success at once; Trust would release the room on that event.
+- Risks, and how they are contained: `closes_at` is still the caller's; its length is the pack's `late_arrival_watch_ms` (A1187) and the database cannot read a pack, so SR rules on any further binding. The migration number is a claim (A34): 0065 is TRU-17's and unmerged.
+- Tests added (REQ-VER-007, INV-37): `TestAWatchOpensAtTheInstantOfItsOpeningEvent` (three off instants refused, 23); `TestOpenWatchTakesItsInstantsToTheMillisecond` now sets the clock, not the request; the "opens at another instant" conflict case of `TestOpenWatchReplayWritesNothingTwice` is gone with the member it tested.
+- Regression cases added: the red commit `08c3ebdf0` (local failure recorded in its message, A770).
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: A1156 and A1187 (the watcher's composition, the verdict reader by correlation and the window from the pack's `late_arrival_watch_ms`) are a separate stacked PR.
+- Open questions (owner): whether the window length needs a database binding beyond the writer (SR).
+- Files to read first: `migrations/0066_post_remedy_watch_opens_at.sql`, `outcome/postremedy/writer.go` (`validate`, `openedAlready`).
+- Do not touch: `0064` (merged).

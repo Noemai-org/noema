@@ -98,8 +98,6 @@ func (r OpenRequest) validate(now time.Time) (instants, error) {
 		problem = "the slot epoch"
 	case !grantRe.MatchString(r.GrantID):
 		problem = "the grant"
-	case r.OpensAt.IsZero():
-		problem = "the opening instant"
 	case r.FirstRead != nil:
 		problem = r.FirstRead.problem(now)
 	}
@@ -115,7 +113,7 @@ func (r OpenRequest) validate(now time.Time) (instants, error) {
 	if r.FirstRead == nil {
 		return instants{}, ErrNoFirstRead
 	}
-	opens := r.OpensAt.UTC().Truncate(time.Millisecond)
+	opens := now.UTC().Truncate(time.Millisecond) // the instant of the opening event: the appender stamps its events with this clock, to the millisecond (A1182)
 	return instants{opens: opens, closes: opens.Add(time.Duration(*r.WindowSeconds) * time.Second)}, nil
 }
 
@@ -275,7 +273,7 @@ func (w *Writer) openedAlready(ctx context.Context, r OpenRequest, in instants) 
 	if !ok {
 		return OpenResult{}, false, fmt.Errorf("%w: the Record holds the watch %s and the table does not", ErrUnreadableRecord, id)
 	}
-	if row.SlotKey != r.SlotKey || int64(row.SlotEpoch) != r.SlotEpoch || row.GrantID != r.GrantID || !row.OpensAt.Equal(in.opens) || !row.ClosesAt.Equal(in.closes) {
+	if row.SlotKey != r.SlotKey || int64(row.SlotEpoch) != r.SlotEpoch || row.GrantID != r.GrantID || row.ClosesAt.Sub(row.OpensAt) != in.closes.Sub(in.opens) {
 		return OpenResult{}, false, fmt.Errorf("%w: watch %s", ErrConflict, id)
 	}
 	return OpenResult{WatchID: id, EventID: row.OpenedEventID, OpensAt: row.OpensAt, ClosesAt: row.ClosesAt, Replayed: true}, true, nil
