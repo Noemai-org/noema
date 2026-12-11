@@ -634,8 +634,39 @@ func TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4(t *testing.T) {
 	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"policy_version": "synth.policy@1.0", "capability_id": "synth.cap.apply_effect"}); !out.omitted {
 		t.Errorf("a failed revalidation with no reason was served: %+v", out)
 	}
-	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "CONNECTOR_TIER_INSUFFICIENT"}); !out.omitted { // A1182: the capability is required (minor 4.5)
-		t.Errorf("a failed revalidation with no capability was served: %+v", out)
+	// A1193(a): capability_id is optional in the contract, so an event from before minor 4.5, which has none, is served whole and is never dropped for lacking it.
+	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "CONNECTOR_TIER_INSUFFICIENT"}); out.omitted || out.dropped != 0 || out.payload["reason"] != "CONNECTOR_TIER_INSUFFICIENT" {
+		t.Errorf("a failed revalidation from before 4.5, with no capability, was not served: %+v", out)
+	}
+}
+
+// A1193(c), A1202: changed_fact is served when it is a fact kind's name and dropped, never masked, when it is anything else (a value, an amount, an account fragment).
+func TestAChangedFactIsServedAsAKindNameAndNeverAsAValue(t *testing.T) {
+	good, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "EVIDENCE_STALE", "capability_id": "synth.cap.apply_effect", "changed_fact": "case_version"})
+	if good.omitted || good.dropped != 0 || good.payload["changed_fact"] != "case_version" {
+		t.Fatalf("a fact kind's name: %+v", good)
+	}
+	for _, value := range []string{"250000.00", "****1234", "0123456789", "Case Version", "balance is 5000", ""} {
+		out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "EVIDENCE_STALE", "capability_id": "synth.cap.apply_effect", "changed_fact": value})
+		if _, served := out.payload["changed_fact"]; served {
+			t.Errorf("%q was served as changed_fact", value)
+		}
+	}
+}
+
+// A1192: the predicate result of a finding is served when it is a verdict of the enum, and a finding from before 4.5, which has none, is served whole.
+func TestAFindingServesItsPredicateResultWhenItIsAVerdictAndIsServedWholeWithoutOne(t *testing.T) {
+	base := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": capA, "target_ref": refA, "as_of": tsA, "in_flight_horizon_seconds": jn("0")}
+	if out, _ := servePayload("VERIFICATION_READ", base); out.omitted || out.dropped != 0 {
+		t.Fatalf("a finding with no predicate result: %+v", out)
+	}
+	with := map[string]any{"finding_answer": "ABSENT_AUTHORITATIVE", "capability": capA, "target_ref": refA, "as_of": tsA, "in_flight_horizon_seconds": jn("0"), "predicate_result": "NOT_ACHIEVED"}
+	if out, _ := servePayload("VERIFICATION_READ", with); out.omitted || out.payload["predicate_result"] != "NOT_ACHIEVED" {
+		t.Fatalf("a finding with a predicate result: %+v", out)
+	}
+	with["predicate_result"] = "MAYBE"
+	if out, _ := servePayload("VERIFICATION_READ", with); out.payload["predicate_result"] != nil {
+		t.Errorf("a predicate result that is no verdict was served: %+v", out)
 	}
 }
 
