@@ -242,3 +242,63 @@ func TestAPackWhoseManifestIdIsNotTheOneItsRefNamesIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// A1201 (Codex P1 on noema#1507), INV-16: under acct@1, a manifest that names `acct.manifest` but pins a pack file whose own id is `fin` (resealed, so every hash verifies) is refused: the
+// pack file's id must be the ref's vertical too, or one pack's data would be served under another pack's ref.
+func TestAResealedManifestThatPinsAnotherPacksFileIsRefused(t *testing.T) {
+	root := ldRoot(t, "acct@1")
+	dir := filepath.Join(root, "acct@1")
+	own, err := os.ReadFile(filepath.Join(dir, "acct_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pack map[string]json.RawMessage
+	if err := json.Unmarshal(own, &pack); err != nil {
+		t.Fatal(err)
+	}
+	pack["pack_id"] = json.RawMessage(`"fin"`)
+	fin, err := json.Marshal(pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "acct_v1.json"), fin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mpath := filepath.Join(dir, filepath.FromSlash(psrcManifest))
+	raw, err := os.ReadFile(mpath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	var files []map[string]string
+	if err := json.Unmarshal(m["files"], &files); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(fin)
+	for _, f := range files {
+		if f["kind"] == "pack" {
+			f["sha256"] = hex.EncodeToString(sum[:])
+		}
+	}
+	if m["files"], err = json.Marshal(files); err != nil {
+		t.Fatal(err)
+	}
+	resealed, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mpath, resealed, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := newDirPackLoader(ldEnv(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := l.Load("acct@1")
+	if !errors.Is(err, packload.ErrManifestID) || v.Members != nil || v.ManifestSHA256 != "" {
+		t.Fatalf("members %v, hash %q, err %v; want no pack and ErrManifestID", v.Members != nil, v.ManifestSHA256, err)
+	}
+}

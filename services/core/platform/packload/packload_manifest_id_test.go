@@ -99,3 +99,25 @@ func TestLoadAsWithNoUsableExpectedIdIsAConfigurationRefusal(t *testing.T) {
 		wantErr(t, "expected id "+id, err, packload.ErrConfig, p)
 	}
 }
+
+// A1201 (Codex P1 on noema#1507): a manifest that names the expected id but pins a pack file of another pack is refused too. The pack file's own `pack_id` is the name the expected id carries;
+// otherwise a resealed manifest would serve one pack's data under another pack's ref.
+func TestLoadAsAPackFileOfAnotherPackUnderTheExpectedManifestIdIsRefused(t *testing.T) {
+	for name, body := range map[string]string{
+		"another pack_id":            `{"pack_id":"elsewhere","pack_version":"1.0.0"}`,
+		"no pack_id":                 `{"pack_version":"1.0.0"}`,
+		"a pack_id that is not text": `{"pack_id":7}`,
+	} {
+		w := newWorld(t)
+		w.write(packRel, body)
+		w.resealed()
+		if _, err := w.load(); err != nil {
+			t.Fatalf("%s: the resealed pack must still verify for this test to mean anything: %v", name, err)
+		}
+		p, err := packload.LoadAs(w.dir, manifestRel, "demo.manifest", bound)
+		wantErr(t, name, err, packload.ErrManifestID, p)
+		if err != nil && strings.Contains(err.Error(), "elsewhere") {
+			t.Errorf("%s: the refusal names the pack: %v", name, err)
+		}
+	}
+}
