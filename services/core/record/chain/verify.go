@@ -22,7 +22,7 @@ const (
 	BreakHash        BreakKind = "HASH"         // the stored hash is not the hash of the stored event
 	BreakColumns     BreakKind = "COLUMNS"      // a projection column differs from the hashed event
 	BreakPayloadHash BreakKind = "PAYLOAD_HASH" // the stored payload is not the object payload_hash commits to
-	BreakSchema      BreakKind = "SCHEMA"       // the event is not a record-event.v3 event (its schema_version, emitter or principal is not one this verifier accepts)
+	BreakSchema      BreakKind = "SCHEMA"       // the event is not a record-event.v3 or v4 event (its schema_version, emitter or principal is not one this verifier accepts)
 )
 
 // BreakError is the first break found. Verification stops there.
@@ -128,8 +128,15 @@ func VerifyRows(tenantID string, rows []Row) (int64, error) {
 		if err := dec.Decode(&body); err != nil {
 			return checked, brk(BreakHash, "the stored body is not JSON")
 		}
-		if r.SchemaVersion != SchemaVersion || body["schema_version"] != SchemaVersion {
-			return checked, brk(BreakSchema, "schema_version is not "+SchemaVersion)
+		// A1089, A1090: the rules of an event come from the schema_version in the signed body, and the column must equal it. A version this chain does not write
+		// (v5 until the writer moves to it, v2, a malformed minor) is a break, so an event cannot verify under a version it was not signed as.
+		signedVersion, _ := body["schema_version"].(string)
+		types, known := typesOf(signedVersion)
+		if !known || r.SchemaVersion != signedVersion {
+			return checked, brk(BreakSchema, "schema_version is not "+SchemaVersion+" or a record-event.v4 minor, or the column differs from the signed body")
+		}
+		if !types[r.EventType] {
+			return checked, brk(BreakSchema, "the event type is not one of schema_version "+signedVersion)
 		}
 		if !actors.emitters[r.WrittenBy] || !validActor(r.Actor, r.WrittenBy) {
 			return checked, brk(BreakSchema, "written_by or actor is not an emitter or principal of PERD v1.17 section 32.1")
