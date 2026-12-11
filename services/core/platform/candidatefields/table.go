@@ -54,8 +54,8 @@ var roleType = map[sourceread.SourceRole]string{
 	sourceread.RolePartyName: "STRING", sourceread.RolePartyKnown: "BOOLEAN", sourceread.RolePartyOrdinal: "STRING", sourceread.RoleContainerSuffix: "STRING",
 }
 
-// Filled reports that a source read puts a field of this role among a candidate's attributes. The time is the candidate's own member; a party's name never leaves the read (A676); and no
-// source says yet whether a party is known, so such a field is absent and scores nothing.
+// Filled reports that a source read always puts a field of this role among a candidate's attributes. The time is the candidate's own member; a party's name never leaves the read (A676);
+// and whether a party is known comes from a source a deployment may not have, so that field may be absent, and then scores nothing.
 func Filled(r sourceread.SourceRole) bool {
 	switch r {
 	case sourceread.RoleQuantityMinor, sourceread.RoleUnit, sourceread.RoleDirection, sourceread.RolePartyOrdinal, sourceread.RoleContainerSuffix:
@@ -181,8 +181,8 @@ func CurrencyOK(code string) bool {
 	return json.Unmarshal([]byte(strconv.Quote(code)), &c) == nil
 }
 
-// Check holds a candidate's attributes and scores to the table: every field the read fills is there once, with its type and a value of its role's shape; nothing else is there; and every name
-// feature has its share, an exact one in [0, 1]. The id, the reference and the time are the caller's to check.
+// Check holds a candidate's attributes and scores to the table: every field the read fills is there once, with its type and a value of its role's shape; the party-known field may be there
+// once; nothing else is there; and every name feature has its share, an exact one in [0, 1]. The id, the reference and the time are the caller's to check.
 func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	if len(t.fields) == 0 {
 		return false
@@ -191,7 +191,7 @@ func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	for _, a := range c.Attributes {
 		key := string(a.Key)
 		f, ok := t.Field(key)
-		if !ok || !Filled(f.Role) || seen[key] || string(a.ValueType) != f.ValueType || !valueOK(c, f) {
+		if !ok || !(Filled(f.Role) || f.Role == sourceread.RolePartyKnown) || seen[key] || string(a.ValueType) != f.ValueType || !valueOK(c, f) {
 			return false
 		}
 		seen[key] = true
@@ -205,6 +205,10 @@ func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 }
 
 func valueOK(c contracts.CandidatesResponseV3Candidate, f Field) bool {
+	if f.Role == sourceread.RolePartyKnown {
+		a, ok := Attribute(c, f.Key)
+		return ok && (string(a.Value) == "true" || string(a.Value) == "false")
+	}
 	if f.Role == sourceread.RoleQuantityMinor {
 		n, unit, ok := Number(c, f.Key)
 		return ok && n >= 0 && n <= maxMinor && CurrencyOK(unit)

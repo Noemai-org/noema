@@ -16,6 +16,7 @@ Date: 2026-12-06 · Status: built and tested library; no endpoint and no composi
 - Output is `candidates-response.v2`; the input is `candidates-request.v1` (the Trust adapter's `CandidateReader` port still reads v1).
 - Refusals: `ErrConfig` (no defaults: source, matcher, positive timeout, pack resource kind), `ErrRequest` (bad shapes, time window, amount range, surface over 64 characters; before the source is touched), `ErrRead`, `ErrTooMany` (the search is asked for 21), `ErrIncomplete`, `ErrMalformed`. An error is never an empty list; a complete empty page is an empty answer.
 - Answer: newest first, ties on candidate id (INV-21). `cand_` id is 16 hex of a SHA-256 of tenant, principal and reference. `counterparty_ref` is `cp_1`, `cp_2`, ... numbered by first appearance within the answer only. `recipient_match` is an exact `{numerator, denominator}` from the `RecipientMatcher` port.
+- Party known: when the pack has a `PARTY_KNOWN` field and `Config.Parties` is set, each candidate says whether the principal has dealt with its party before. The name goes into that port and never comes out; a failing port refuses the whole answer. With no port the field is absent and scores nothing. No implementation of the port is on `main`.
 - A range of min 0 and max 0 returns the empty complete answer without calling the source (A689). Amounts are checked with the generated `money.v1` type and the 2^53-1 bound (a test reads the schema).
 - Tests: `reader_test.go`, no database; faults are real expiring contexts and out-of-contract pages.
 

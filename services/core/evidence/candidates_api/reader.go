@@ -142,7 +142,35 @@ func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV2) (co
 	if err != nil {
 		return none, err
 	}
+	if err := r.parties(cctx, scope, req, page.Items, out); err != nil {
+		return none, err
+	}
 	return answer(out), nil
+}
+
+// parties adds, to each candidate, whether the principal has dealt with its party before, when the pack has a field of that role and there is a source for it. It runs under the read's
+// deadline. A source that fails refuses the whole answer, never a "no": its own error is dropped, because it may hold the name.
+func (r Reader) parties(ctx context.Context, scope adapters.Scope, req contracts.CandidatesRequestV2, rows []adapters.Candidate, out []contracts.CandidatesResponseV3Candidate) error {
+	key, ok := r.cfg.Fields.Key(sourceread.RolePartyKnown)
+	if !ok || r.cfg.Parties == nil {
+		return nil
+	}
+	names := make(map[string]string, len(rows))
+	for _, c := range rows {
+		names[candidateID(string(req.TenantId), string(req.PrincipalRef), c.TransactionRef)] = c.Counterparty
+	}
+	for i := range out {
+		known, err := r.cfg.Parties.Known(ctx, scope, names[out[i].CandidateId])
+		if err != nil {
+			return refuse(ErrRead, nil)
+		}
+		out[i].Attributes = append(out[i].Attributes, contracts.CandidatesResponseV3Attribute{Key: contracts.CandidatesResponseV3Key(key),
+			ValueType: contracts.CandidatesResponseV3AttributeValueTypeBOOLEAN, Value: contracts.CandidatesResponseV3AttributeValue(strconv.FormatBool(known))})
+		if !r.cfg.Fields.Check(out[i]) {
+			return refuse(ErrMalformed, nil)
+		}
+	}
+	return nil
 }
 
 // search is a request turned into what the source is asked and what the rows are then held to.

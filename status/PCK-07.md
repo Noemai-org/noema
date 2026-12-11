@@ -82,3 +82,16 @@ State: PR open; see the session section below.
 - Open questions (Architect): the five conflicts; the owners of `context-snapshot.v2`, `recon-rule-set.v2`, `trust-limits.v4`, `reconstruction.v4`, `pack.v3`, `integration-contract.v3`, and of the `actors.json` mock names.
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
+
+# Session 2026-12-11 06:10 WAT · PCK-07 (A1163, #1467's remaining slices)
+
+## Session summary
+- What changed (PR links): #1467. Neutral words in three comments (baseline 4277). `cmd/core` builds the candidate nodes from the pack. `factsource` reads the v3 candidate through the pack's field table. The candidates read takes "party known" from an optional port.
+- Why: A1163 and #1467's three remaining slices.
+- Risks: nothing composes the candidates adapter into the running core yet (its intent source, reader, ranker and labeller are not wired), and nothing implements the party-history port.
+- Tests added: `cmd/core/compose_candidatenodes*_test.go`, `factsource/candidate_test.go`, `candidates_api/parties_test.go` (A1108, A676, REQ-AMB-001, REQ-AMB-002).
+
+## Pre-work for the next agent
+- Exact next step: compose the candidates adapter in `cmd/core`; give A1153's hand mutants for `candidates_api/roles_test.go`.
+- Open questions (owner): who implements the party-history port, and how far back it reads (Architect, then the connector's owner).
+
