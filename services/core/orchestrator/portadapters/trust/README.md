@@ -153,7 +153,7 @@ The confirmation spend is the writer's and the database's, not a second path in 
 
 Date: 2026-11-18 · Owner: Core Engineer 2 (C2) · Task: TRU-04 (closest row; branch TRU-07-intake-candidates) · Status: built, not yet merged (noema#741) · All data is SYNTHETIC.
 
-**What it does.** `trustport.Candidates` implements `intake.Candidates`, the T7 read of the Trust intake (PERD 23.3, ruling A329). For an intent whose reference slot is not resolved it reads the candidates through the principal-scoped candidates read (`candidates-request.v1` and `candidates-response.v1`, REQ-CTX-006) as the session's tenant and principal, has them scored and labelled by two ports, and answers them with the pack's disambiguation data. It decides nothing: Trust sorts, floors and asks (INV-01).
+**What it does.** `trustport.Candidates` implements `intake.Candidates`, the T7 read of the Trust intake (PERD 23.3, ruling A329). For an intent whose reference slot is not resolved it reads the candidates through the principal-scoped candidates read (`candidates-request.v2` and `candidates-response.v3`, REQ-CTX-006; every field is found by the `source_role` the pack gives it, A1108) as the session's tenant and principal, has them scored and labelled by two ports, and answers them with the pack's disambiguation data. It decides nothing: Trust sorts, floors and asks (INV-01).
 
 **REQs.** REQ-CTX-006, REQ-AMB-002, REQ-AMB-003, REQ-AMB-004, REQ-TRU-002, REQ-TRU-003, REQ-NFR-002. **SoT.** INV-01, INV-11, INV-12, INV-14, INV-16, INV-21, AGENT-13, AGENT-16.
 

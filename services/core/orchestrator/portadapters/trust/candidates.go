@@ -15,14 +15,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
 // Candidates is the adapter of the intake's T7 read (intake.Candidates; PERD 23.3; ruling A329). For an intent whose reference slot is not resolved it reads the candidates through
-// the principal-scoped candidates read (REQ-CTX-006: candidates-request.v1 in, candidates-response.v1 out) as the session's tenant and principal, has them scored and labelled by
+// the principal-scoped candidates read (REQ-CTX-006: candidates-request.v2 in, candidates-response.v3 out) as the session's tenant and principal, has them scored and labelled by
 // two ports, and answers them with the pack's disambiguation data. It decides nothing: Trust sorts, floors and asks (INV-01), and the pack, not this file, holds every number
 // (INV-14, AGENT-16). The adapter is one tenant's (A320: one instance per tenant); a session of another tenant is refused before anything is read (INV-11).
 //
@@ -60,7 +62,7 @@ func refuseCandidates(kind, cause error) error { return &candidatesError{kind: k
 // CandidateReader is the principal-scoped candidates read (REQ-CTX-006), in its contract's own types. The real one is built in evidence (the orchestrator area may not import the
 // adapters); this package never reaches an enterprise system.
 type CandidateReader interface {
-	Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error)
+	Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error)
 }
 
 // CandidateIntents reads one stored intent as the adapter's tenant; intentstore.Reader is the real one.
@@ -86,7 +88,7 @@ type CandidateScore struct {
 
 // CandidateRanker scores candidates by the pack's weights (REQ-AMB-003). It has no default: an adapter without one is not built. It must answer one score for each candidate.
 type CandidateRanker interface {
-	Rank(ctx context.Context, terms CandidateSearch, rows []contracts.CandidatesResponseV2Candidate) ([]CandidateScore, error)
+	Rank(ctx context.Context, terms CandidateSearch, rows []contracts.CandidatesResponseV3Candidate) ([]CandidateScore, error)
 }
 
 // CandidateLabel is the pre-formatted, masked text of one candidate: Display for OPTIONS mode and the value of each askable attribute (REQ-AMB-004).
@@ -97,7 +99,7 @@ type CandidateLabel struct {
 
 // CandidateLabeller makes labels from the pack's templates and the masked candidate. It has no default. The adapter checks what it returns.
 type CandidateLabeller interface {
-	Label(c contracts.CandidatesResponseV2Candidate) (CandidateLabel, error)
+	Label(c contracts.CandidatesResponseV3Candidate) (CandidateLabel, error)
 }
 
 // CandidateNode is the pack's data for one intent node that needs candidates. The composition fills it from the pack; nothing in it is held here.
@@ -113,6 +115,9 @@ type CandidateNode struct {
 	// Permitted is, for each closed field of a candidate, the values the pack declares for it (its `candidate_features` rows that carry values), by field name. A candidate with any other
 	// value refuses the whole answer. At least one field is declared.
 	Permitted map[string][]string
+	// Fields is the pack's candidate field table (A1108): the search asks, and the answer is checked, under the names the pack gives each source role. A table with no field for a role
+	// the search needs is ErrConfig.
+	Fields candidatefields.Table
 	// Disambiguation is the pack's data for T7, with the floor in basis points.
 	Disambiguation intake.Disambiguation
 }
@@ -142,14 +147,17 @@ type Candidates struct {
 var _ intake.Candidates = Candidates{}
 
 const (
-	// candBPUnit is a whole in basis points. candMaxRaw is the contract's maxItems of candidates-response.v1. candMaxSurfaceRunes is the contract's maxLength of
-	// counterparty_surface. candMaxMinor is the contract's MinorAmount maximum. candSchemaVersion is the version of both candidate contracts.
+	// candBPUnit is a whole in basis points. candMaxRaw is the contract's maxItems of candidates-response. candMaxSurfaceRunes is the contract's maxLength of a party's
+	// surface text. candMaxMinor is the contract's MinorAmount maximum. candSchemaVersion is the version of the request this adapter sends.
 	candBPUnit           = 10_000
 	candMaxRaw           = 20
 	candMaxSurfaceRunes  = 64
 	candMaxMinor         = 9007199254740991
-	candSchemaVersion    = "1.0"
+	candSchemaVersion    = "2.0"
 	candValuePlaceholder = "{value}"
+	// The two filter kinds of candidates-request.v2 this adapter asks with.
+	candFilterWindow = "WINDOW"
+	candFilterRange  = "RANGE"
 )
 
 var (
@@ -160,10 +168,9 @@ var (
 	candSlotShape      = regexp.MustCompile(`\A[a-z][a-z0-9_]{0,63}\z`)
 	candKindShape      = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*\z`)
 	candRefIDShape     = regexp.MustCompile(`\A[A-Za-z0-9_.-]{1,64}\z`)
-	candLast4Shape     = regexp.MustCompile(`\A[0-9]{4}\z`)
-	// candVersionShape is the answer's schema version: major.minor (common.v1.json SchemaVersion). This adapter implements major 1 of candidates-response, so a later minor of 1 is
+	// candVersionShape is the answer's schema version: major.minor (common.v1.json SchemaVersion). This adapter implements major 3 of candidates-response, so a later minor of 3 is
 	// accepted (additive by the contract's rule) and any other major is refused whole, because its shape is not the one checked here.
-	candVersionShape = regexp.MustCompile(`\A1\.[0-9]+\z`)
+	candVersionShape = regexp.MustCompile(`\A3\.[0-9]+\z`)
 	candInstantShape = regexp.MustCompile(`\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\z`)
 )
 
@@ -207,7 +214,21 @@ func (n CandidateNode) usable() bool {
 		n.AmountToleranceBP < 0 || n.AmountToleranceBP > candBPUnit:
 		return false
 	}
-	return candPermittedUsable(n.Permitted) && candDisambiguationUsable(n.Disambiguation)
+	return n.searchable() && candPermittedUsable(n.Permitted) && candDisambiguationUsable(n.Disambiguation)
+}
+
+// searchable says that the table has a field the search can ask for the time by and, when the node reads a quantity, one it can ask for the quantity by (A1108). Without them the search
+// could only be made wider than the intent asked, so the node is not built.
+func (n CandidateNode) searchable() bool {
+	asks := func(role sourceread.SourceRole, filter string) bool {
+		key, ok := n.Fields.Key(role)
+		if !ok {
+			return false
+		}
+		f, ok := n.Fields.Field(key)
+		return ok && f.Filter == filter
+	}
+	return asks(sourceread.RoleOccurredAt, candFilterWindow) && (n.AmountSlot == "" || asks(sourceread.RoleQuantityMinor, candFilterRange))
 }
 
 // candPermittedUsable says that the pack declares at least one closed field and no field with an empty set or an empty value.
@@ -287,7 +308,10 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if err != nil {
 		return none, err
 	}
-	req := candSearchRequest(tenantID, principalID, a.CorrelationID, node, tm)
+	req, err := candSearchRequest(tenantID, principalID, a.CorrelationID, node, tm)
+	if err != nil {
+		return none, refuseCandidates(ErrCandidatesRead, err)
+	}
 	resp, err := c.reader.Read(ctx, req)
 	if err != nil {
 		return none, refuseCandidates(ErrCandidatesRead, err)
@@ -425,73 +449,71 @@ func (t *candTerms) readAmount(s candStoredSlot, toleranceBP int) error {
 	return nil
 }
 
-func candSearchRequest(tenantID, principalID, correlationID string, n CandidateNode, t candTerms) contracts.CandidatesRequestV1 {
-	req := contracts.CandidatesRequestV1{
+// candSearchRequest asks under the pack's own field names, found by role (A1108): the window always, the quantity's range when the intent gives one. The words said about the other party are never sent.
+func candSearchRequest(tenantID, principalID, correlationID string, n CandidateNode, t candTerms) (contracts.CandidatesRequestV2, error) {
+	req := contracts.CandidatesRequestV2{
 		SchemaVersion: candSchemaVersion, TenantId: contracts.CommonV1TenantId(tenantID), CorrelationId: contracts.CommonV1CorrelationId(correlationID),
-		PrincipalRef: contracts.CommonV1PrincipalId(principalID), ResourceKind: n.ResourceKind,
-		Filters: contracts.CandidatesRequestV1Filters{TimeWindow: contracts.CandidatesRequestV1FiltersTimeWindow{
-			From: contracts.CommonV1Timestamp(t.from.UTC().Format(time.RFC3339Nano)), To: contracts.CommonV1Timestamp(t.to.UTC().Format(time.RFC3339Nano))}},
+		PrincipalRef: contracts.CommonV1PrincipalId(principalID), ResourceKind: n.ResourceKind, Filters: map[string]contracts.CandidatesRequestV2Filter{},
 	}
-	if t.ranged {
-		req.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{
-			MinMinor: contracts.MoneyV1MinorAmount(t.rangeLo), MaxMinor: contracts.MoneyV1MinorAmount(t.rangeHi), Currency: t.currency}
+	add := func(role sourceread.SourceRole, filter any) error {
+		key, ok := n.Fields.Key(role)
+		if !ok {
+			return ErrConfig
+		}
+		raw, err := json.Marshal(filter)
+		if err != nil {
+			return err
+		}
+		req.Filters[key] = contracts.CandidatesRequestV2Filter(raw)
+		return nil
 	}
-	return req
+	err := add(sourceread.RoleOccurredAt, struct {
+		Kind string `json:"kind"`
+		From string `json:"from"`
+		To   string `json:"to"`
+	}{candFilterWindow, t.from.UTC().Format(time.RFC3339Nano), t.to.UTC().Format(time.RFC3339Nano)})
+	if err == nil && t.ranged {
+		err = add(sourceread.RoleQuantityMinor, struct {
+			Kind string `json:"kind"`
+			Min  int64  `json:"min"`
+			Max  int64  `json:"max"`
+			Unit string `json:"unit"`
+		}{candFilterRange, t.rangeLo, t.rangeHi, string(t.currency)})
+	}
+	return req, err
 }
 
 // candCheckAnswer holds the answer to the contract before any of it is used: for this tenant and this correlation, within the pack's raw bound, and each candidate of the contract's
 // shape and of the pack's resource kind, none twice. A candidate that fails is a refusal of the whole answer, never a trimmed list. The reader has already scoped its rows to the
 // principal; the response has no member that could prove it again, so the request is where the scope is held (REQ-CTX-006).
-func candCheckAnswer(r contracts.CandidatesResponseV2, req contracts.CandidatesRequestV1, n CandidateNode) ([]contracts.CandidatesResponseV2Candidate, error) {
+func candCheckAnswer(r contracts.CandidatesResponseV3, req contracts.CandidatesRequestV2, n CandidateNode) ([]contracts.CandidatesResponseV3Candidate, error) {
 	bad := refuseCandidates(ErrBadAnswer, nil)
 	if !candVersionShape.MatchString(string(r.SchemaVersion)) || r.TenantId != req.TenantId || r.CorrelationId != req.CorrelationId || len(r.Candidates) > n.MaxRaw {
 		return nil, bad
 	}
 	seen := make(map[string]bool, len(r.Candidates))
 	for _, c := range r.Candidates {
-		if seen[c.CandidateId] || !candidateOK(c, n.ResourceKind, n.Permitted) {
+		if seen[c.CandidateId] || !candidateOK(c, n) {
 			return nil, bad
 		}
 		seen[c.CandidateId] = true
 	}
-	return append([]contracts.CandidatesResponseV2Candidate(nil), r.Candidates...), nil
+	return append([]contracts.CandidatesResponseV3Candidate(nil), r.Candidates...), nil
 }
 
-func candidateOK(c contracts.CandidatesResponseV2Candidate, kind string, permitted map[string][]string) bool {
-	id, found := strings.CutPrefix(string(c.ResourceRef), kind+":")
-	return candIDShape.MatchString(c.CandidateId) && found && candRefIDShape.MatchString(id) && c.AmountMinor >= 0 && c.AmountMinor <= candMaxMinor &&
-		candInstantShape.MatchString(string(c.OccurredAt)) && candCounterpartyRef.MatchString(c.CounterpartyRef) && candMatchOK(c.RecipientMatch) &&
-		candLast4Shape.MatchString(c.AccountLast4) && candEnumsOK(c) && candPermitted(c, permitted)
+// candidateOK holds one candidate to the contract and to the pack: its id, its reference of the node's kind and its instant here; every attribute and score by the pack's field table, under
+// whatever names the pack gave them (A1108; a currency is a code of the one currency table, A1068; a party is an ordinal, never a name, A676); and the pack's closed values.
+func candidateOK(c contracts.CandidatesResponseV3Candidate, n CandidateNode) bool {
+	id, found := strings.CutPrefix(string(c.ResourceRef), n.ResourceKind+":")
+	return candIDShape.MatchString(c.CandidateId) && found && candRefIDShape.MatchString(id) && candInstantShape.MatchString(string(c.OccurredAt)) &&
+		n.Fields.Check(c) && candPermitted(c, n.Permitted)
 }
 
-// candEnumsOK checks the two closed members of a row by name, through the generated enum types (A350): the currency is a code of the one currency table (A1068).
-func candEnumsOK(c contracts.CandidatesResponseV2Candidate) bool {
-	var cur contracts.MoneyV1CurrencyCode
-	var dir contracts.CandidatesResponseV2CandidateDirection
-	return json.Unmarshal([]byte(strconv.Quote(string(c.Currency))), &cur) == nil && json.Unmarshal([]byte(strconv.Quote(string(c.Direction))), &dir) == nil
-}
-
-// candCounterpartyRef is the counterparty reference of candidates-response.v2: `cp_` and an ordinal, never a name (A676).
-var candCounterpartyRef = regexp.MustCompile(`\Acp_[1-9][0-9]{0,2}\z`)
-
-// candMatchOK reports that the recipient match is an exact share in [0, 1]: a non-negative numerator not above a positive denominator.
-func candMatchOK(m contracts.CandidatesResponseV2CandidateRecipientMatch) bool {
-	return m.Denominator >= 1 && m.Numerator >= 0 && m.Numerator <= m.Denominator
-}
-
-// candPermitted checks, by name and without relying on how a generated type decodes (A350, Codex's review of noema#741), that every closed field the pack declares is present in the
-// candidate with one of the pack's values. The values are pack data; none is written here (INV-14).
-func candPermitted(c contracts.CandidatesResponseV2Candidate, permitted map[string][]string) bool {
-	raw, err := json.Marshal(c)
-	if err != nil {
-		return false
-	}
-	var members map[string]any
-	if err := json.Unmarshal(raw, &members); err != nil {
-		return false
-	}
+// candPermitted checks that every closed field the pack declares is among the candidate's attributes with one of the pack's values. The names and the values are pack data; none is written
+// here (INV-14).
+func candPermitted(c contracts.CandidatesResponseV3Candidate, permitted map[string][]string) bool {
 	for field, values := range permitted {
-		value, ok := members[field].(string)
+		value, ok := candidatefields.Text(c, field)
 		if !ok || !slices.Contains(values, value) {
 			return false
 		}
@@ -517,11 +539,11 @@ func candDigitRun(s string) int {
 // rankAndLabel scores and labels the candidates through the two ports and checks what they answer. No candidate is scored here, no label made, and none defaulted: a score
 // that is missing, repeated, for a stranger or outside 0 to 10000, and a label that is empty, too long a digit run, outside the listed attributes or naming the resource, is a
 // refusal of the whole answer.
-func (c Candidates) rankAndLabel(ctx context.Context, search CandidateSearch, rows []contracts.CandidatesResponseV2Candidate, n CandidateNode) ([]intake.RankedCandidate, error) {
+func (c Candidates) rankAndLabel(ctx context.Context, search CandidateSearch, rows []contracts.CandidatesResponseV3Candidate, n CandidateNode) ([]intake.RankedCandidate, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
-	scores, err := c.ranker.Rank(ctx, search, append([]contracts.CandidatesResponseV2Candidate(nil), rows...))
+	scores, err := c.ranker.Rank(ctx, search, append([]contracts.CandidatesResponseV3Candidate(nil), rows...))
 	if err != nil {
 		return nil, refuseCandidates(ErrCandidatesRank, err)
 	}
@@ -559,7 +581,7 @@ func (c Candidates) rankAndLabel(ctx context.Context, search CandidateSearch, ro
 }
 
 // candCheckLabel holds a label to what REQ-AMB-004 and AGENT-13 ask of it, and returns its own copy of the attributes.
-func candCheckLabel(l CandidateLabel, row contracts.CandidatesResponseV2Candidate, maxRun int, askable map[string]bool) (map[string]string, bool) {
+func candCheckLabel(l CandidateLabel, row contracts.CandidatesResponseV3Candidate, maxRun int, askable map[string]bool) (map[string]string, bool) {
 	_, resourceID, _ := strings.Cut(string(row.ResourceRef), ":")
 	shows := func(s string) bool {
 		return candDigitRun(s) <= maxRun && !strings.Contains(s, resourceID) && !strings.Contains(s, row.CandidateId)

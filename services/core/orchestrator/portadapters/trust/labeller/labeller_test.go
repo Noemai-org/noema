@@ -99,7 +99,7 @@ func TestThePlaceholdersAreThePacksFieldNamesFilledByRole(t *testing.T) {
 		}
 	}
 	got, err := l.Label(row)
-	if want := "123.45 NGN to 2, ending 4321, 2026-11-18T09:30:00Z"; err != nil || got.Display != want || got.Attrs["xg"] != "recipient 2" {
+	if want := "123.45 " + string(separate("cp_2", 12345).Currency) + " to 2, ending 4321, 2026-11-18T09:30:00Z"; err != nil || got.Display != want || got.Attrs["xg"] != "recipient 2" {
 		t.Fatalf("label %+v, err %v, want %q", got, err, want)
 	}
 	for name, bad := range map[string]labeller.Config{

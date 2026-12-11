@@ -1171,12 +1171,8 @@
   "term:customer": 2,
   "term:ledger": 4
  },
- "services/core/orchestrator/portadapters/trust/ranker/ranker.go": {
-  "term:beneficiary": 2
- },
  "services/core/orchestrator/portadapters/trust/ranker/ranker_test.go": {
-  "term:NGN": 3,
-  "term:beneficiary": 1
+  "term:NGN": 3
  },
  "services/core/orchestrator/portadapters/trust/rates_test.go": {
   "term:fin": 2

@@ -2,9 +2,9 @@
 // in exact arithmetic, as the model service's reference does. It holds no feature name, no weight, no tolerance and no floor: all come from the pack's `understanding.ranking.features`
 // (exact decimal strings, never floats). It decides nothing: Trust sorts, floors and asks.
 //
-// Each feature has a kind and the candidate field it reads: tolerance reads a quantity (and the unit in `unit_field`), temporal an instant, categorical a label. Alias reads the party match the
-// candidates read computed in core (the request's surface against the name; no name is here) and exact reads its known-party flag: those two are the only such members a row of
-// candidates-response.v2 has. A feature with nothing to compare scores 0, which can only lower a score.
+// Each feature has a kind and the candidate attribute it reads, by the name the pack gives it: tolerance reads a whole number (and the unit in `unit_field`), categorical a label, exact a
+// flag. Temporal reads the candidate's own instant. Alias reads the share the candidates read computed in core under the feature's id (the request's surface against the name; no name is
+// here). A feature with nothing to compare scores 0, which can only lower a score.
 //
 // The arithmetic is platform/candidaterank's (A797): the same integer basis-point features and the same single flooring of the sum, so there is one definition of the score. The temporal gap is
 // rounded UP to whole seconds (A797), so a fraction of a second never makes a candidate look closer to the window than it is.
@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 )
 
@@ -98,7 +99,7 @@ func ceilSecond(d time.Duration) time.Duration {
 }
 
 // Rank scores every candidate; the scores are in the order of the rows, one each.
-func (r *Ranker) Rank(ctx context.Context, terms trustport.CandidateSearch, rows []contracts.CandidatesResponseV2Candidate) ([]trustport.CandidateScore, error) {
+func (r *Ranker) Rank(ctx context.Context, terms trustport.CandidateSearch, rows []contracts.CandidatesResponseV3Candidate) ([]trustport.CandidateScore, error) {
 	if r == nil {
 		return nil, ErrConfig
 	}
@@ -135,16 +136,8 @@ func (r *Ranker) target(terms trustport.CandidateSearch) candidaterank.Target {
 	return candidaterank.Target{Wanted: wanted}
 }
 
-// candidate reads from the row the value of each declared feature. A field the row does not have is an absent value.
-func (r *Ranker) candidate(terms trustport.CandidateSearch, row contracts.CandidatesResponseV2Candidate) (candidaterank.Candidate, error) {
-	raw, err := json.Marshal(row)
-	if err != nil {
-		return candidaterank.Candidate{}, err
-	}
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &members); err != nil {
-		return candidaterank.Candidate{}, err
-	}
+// candidate reads from the row the value of each declared feature. An attribute the row does not have is an absent value.
+func (r *Ranker) candidate(terms trustport.CandidateSearch, row contracts.CandidatesResponseV3Candidate) (candidaterank.Candidate, error) {
 	at, err := time.Parse(time.RFC3339, string(row.OccurredAt))
 	if err != nil {
 		return candidaterank.Candidate{}, err
@@ -152,43 +145,45 @@ func (r *Ranker) candidate(terms trustport.CandidateSearch, row contracts.Candid
 	cand := candidaterank.Candidate{ID: row.CandidateId, OccurredAt: at, Values: map[string]candidaterank.Value{}}
 	for _, f := range r.cfg.Features {
 		var v candidaterank.Value
-		member := members[r.fields[f.ID]]
+		name := r.fields[f.ID]
 		switch f.Kind {
 		case candidaterank.KindTolerance:
-			var q candidaterank.Quantity
-			if json.Unmarshal(member, &q.Minor) == nil && json.Unmarshal(members[r.units[f.ID]], &q.Currency) == nil {
-				v.Quantity = &q
+			if minor, _, ok := candidatefields.Number(row, name); ok {
+				if unit, ok := candidatefields.Text(row, r.units[f.ID]); ok {
+					v.Quantity = &candidaterank.Quantity{Minor: minor, Currency: unit}
+				}
 			}
 		case candidaterank.KindTemporal:
-			var text string
-			if json.Unmarshal(member, &text) == nil {
-				instant, err := time.Parse(time.RFC3339, text)
-				if err != nil {
-					return candidaterank.Candidate{}, err
-				}
-				if hasWindow(terms) {
-					instant = wholeSecondsAway(instant, terms.From, terms.To)
-				}
-				v.Instant = instant
+			v.Instant = at
+			if hasWindow(terms) {
+				v.Instant = wholeSecondsAway(at, terms.From, terms.To)
 			}
 		case candidaterank.KindCategorical:
-			var label string
-			if json.Unmarshal(member, &label) == nil {
+			if label, ok := candidatefields.Text(row, name); ok {
 				v.Label = &label
 			}
 		case candidaterank.KindAlias:
-			if terms.CounterpartySurface != "" && row.RecipientMatch.Denominator > 0 {
-				share, err := candidaterank.ShareBP(row.RecipientMatch.Numerator, row.RecipientMatch.Denominator)
-				if err != nil {
-					return candidaterank.Candidate{}, err
+			if terms.CounterpartySurface != "" && row.FeatureScores != nil {
+				if m, ok := (*row.FeatureScores)[f.ID]; ok && m.Denominator > 0 {
+					share, err := candidaterank.ShareBP(m.Numerator, m.Denominator)
+					if err != nil {
+						return candidaterank.Candidate{}, err
+					}
+					v.ShareBP = share
 				}
-				v.ShareBP = share
 			}
 		case candidaterank.KindExact:
-			known := row.BeneficiaryAliasMatch != nil && *row.BeneficiaryAliasMatch
+			known := flag(row, name)
 			v.Flag = &known
 		}
 		cand.Values[f.ID] = v
 	}
 	return cand, nil
+}
+
+// flag is true only for a boolean attribute of that name that says true.
+func flag(row contracts.CandidatesResponseV3Candidate, name string) bool {
+	a, ok := candidatefields.Attribute(row, name)
+	var b bool
+	return ok && a.ValueType == contracts.CandidatesResponseV3AttributeValueTypeBOOLEAN && json.Unmarshal(a.Value, &b) == nil && b
 }
