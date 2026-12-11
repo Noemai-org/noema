@@ -7,6 +7,56 @@ import (
 	"fmt"
 )
 
+// RecordEventV4ConnectorQualifiedPayload is generated from record-event.v4.json#$defs/ConnectorQualifiedPayload.
+// The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4...
+type RecordEventV4ConnectorQualifiedPayload struct {
+	ConnectorId       string                                     `json:"connector_id"`
+	Command           string                                     `json:"command"`
+	Tier              RecordEventV4ConnectorQualifiedPayloadTier `json:"tier"`
+	QualifiedAt       CommonV1Timestamp                          `json:"qualified_at"`
+	ValidUntil        CommonV1Timestamp                          `json:"valid_until"`
+	QualificationHash CommonV1Hash                               `json:"qualification_hash"`
+}
+
+var RecordEventV4ConnectorQualifiedPayloadShape = objectShape{name: "RecordEventV4ConnectorQualifiedPayload", props: map[string]bool{"connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "qualification_hash": true}, required: []string{"connector_id", "command", "tier", "qualified_at", "valid_until", "qualification_hash"}, nonNull: map[string]bool{"connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "qualification_hash": true}, closed: true}
+
+func (t *RecordEventV4ConnectorQualifiedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ConnectorQualifiedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ConnectorQualifiedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4ConnectorQualifiedPayload(a)
+	return nil
+}
+
+// RecordEventV4ConnectorQualifiedPayloadTier is generated from record-event.v4.json#$defs/ConnectorQualifiedPayload/properties/tier.
+type RecordEventV4ConnectorQualifiedPayloadTier string
+
+const (
+	RecordEventV4ConnectorQualifiedPayloadTierA RecordEventV4ConnectorQualifiedPayloadTier = "A"
+	RecordEventV4ConnectorQualifiedPayloadTierB RecordEventV4ConnectorQualifiedPayloadTier = "B"
+	RecordEventV4ConnectorQualifiedPayloadTierC RecordEventV4ConnectorQualifiedPayloadTier = "C"
+)
+
+func (e *RecordEventV4ConnectorQualifiedPayloadTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayloadTier: %w", err)
+	}
+	switch v := RecordEventV4ConnectorQualifiedPayloadTier(s); v {
+	case RecordEventV4ConnectorQualifiedPayloadTierA, RecordEventV4ConnectorQualifiedPayloadTierB, RecordEventV4ConnectorQualifiedPayloadTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayloadTier: %q is not one of its values", s)
+}
+
 // RecordEventV4EffectFindingPayload is generated from record-event.v4.json#$defs/EffectFindingPayload.
 // The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no...
 type RecordEventV4EffectFindingPayload struct {
@@ -388,6 +438,54 @@ func (e *RecordEventV4SecurityKind) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV4SecurityKind: %q is not one of its values", s)
+}
+
+// RecordEventV4WorkOrderIssuedPayload is generated from record-event.v4.json#$defs/WorkOrderIssuedPayload.
+// The payload of a WORK_ORDER_ISSUED event: a tier-C command, which is never dispatched, issued as a work order for a person to carry out and for the outcome to be verified independently (A1090, A1101; PERD REQ-EXE-010;...
+type RecordEventV4WorkOrderIssuedPayload struct {
+	GrantId      CommonV1GrantId                         `json:"grant_id"`
+	CapabilityId CommonV1PackId                          `json:"capability_id"`
+	ConnectorId  string                                  `json:"connector_id"`
+	Tier         RecordEventV4WorkOrderIssuedPayloadTier `json:"tier"`
+	SlotKey      CommonV2SlotKey                         `json:"slot_key"`
+	SlotEpoch    int64                                   `json:"slot_epoch"`
+}
+
+var RecordEventV4WorkOrderIssuedPayloadShape = objectShape{name: "RecordEventV4WorkOrderIssuedPayload", props: map[string]bool{"grant_id": true, "capability_id": true, "connector_id": true, "tier": true, "slot_key": true, "slot_epoch": true}, required: []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nonNull: map[string]bool{"grant_id": true, "capability_id": true, "connector_id": true, "tier": true, "slot_key": true, "slot_epoch": true}, closed: true}
+
+func (t *RecordEventV4WorkOrderIssuedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4WorkOrderIssuedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4WorkOrderIssuedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4WorkOrderIssuedPayload(a)
+	return nil
+}
+
+// RecordEventV4WorkOrderIssuedPayloadTier is generated from record-event.v4.json#$defs/WorkOrderIssuedPayload/properties/tier.
+type RecordEventV4WorkOrderIssuedPayloadTier string
+
+const (
+	RecordEventV4WorkOrderIssuedPayloadTierC RecordEventV4WorkOrderIssuedPayloadTier = "C"
+)
+
+func (e *RecordEventV4WorkOrderIssuedPayloadTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayloadTier: %w", err)
+	}
+	switch v := RecordEventV4WorkOrderIssuedPayloadTier(s); v {
+	case RecordEventV4WorkOrderIssuedPayloadTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayloadTier: %q is not one of its values", s)
 }
 
 // RecordEventV4 is generated from record-event.v4.json.
