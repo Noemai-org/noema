@@ -64,6 +64,9 @@ func TestTheCandidateNodesComeFromThePack(t *testing.T) {
 }
 
 // AGENT-16: nothing is defaulted. A pack that leaves out or doubles what a node needs gives no nodes.
+//
+// Codex P2 on noema#1467 (compose_candidatenodes.go:110) moved two cases out of this table: a ranking with no tolerance feature, or no temporal feature, is valid and builds (the cases are in
+// TestARankingWithoutATemporalOrToleranceFeatureStillBuildsANode, which also pins that a declared feature that is not usable is still refused).
 func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 	for name, edit := range map[string][2]string{
 		"no time slot":               {`{"name":"when","type":"TimeRef"},`, ``},
@@ -72,8 +75,6 @@ func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 		"no raw bound":               {`"max_raw_candidates":20,`, ``},
 		"no floor":                   {`"absolute_floor":"0.70",`, ``},
 		"a floor finer than a basis": {`"absolute_floor":"0.70"`, `"absolute_floor":"0.700001"`},
-		"a quantity with no band":    {`"kind":"tolerance"`, `"kind":"categorical"`},
-		"a time with no band":        {`"kind":"temporal"`, `"kind":"categorical"`},
 		"no field table":             {`"source_role":"OCCURRED_AT"`, `"source_role":"NOT_A_ROLE"`},
 		"no options key":             {`"options_key":"zed.options",`, ``},
 		"nothing ranks":              {`"strategy":"ranked_candidates"`, `"strategy":"ask"`},
