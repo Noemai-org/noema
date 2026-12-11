@@ -211,10 +211,9 @@ services:
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
     volumes:
       - ../../packs:/run/packs:ro
-      # The pack set root (A1180): one read-only mount per pack ref; a manifest's file paths are relative to the directory its pack's manifest names, so the gateway-synthetic pack is mounted from its own folder.
+      # The pack set root (A1180): one read-only mount per pack ref.
       - ../../packs:/run/pack-set/fin@1:ro
       - ../../packs:/run/pack-set/acct@1:ro
-      - ../../packs/benchmark:/run/pack-set/gwsyn@1:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
@@ -458,7 +457,6 @@ services:
       - ./postgres/provision-tenants.sh:/scripts/provision-tenants.sh:ro
       - ../../packs:/run/pack-set/fin@1:ro
       - ../../packs:/run/pack-set/acct@1:ro
-      - ../../packs/benchmark:/run/pack-set/gwsyn@1:ro
   # One-shot (A484, A489): registers the core-trust PUBLIC key in signing_key (key_register) and creates no tenant row. It runs from the core image under its own entrypoint, as the image's nonroot user,
   # on data_net only, with the superuser DSN file and the key directory read-only. There is no --tenant: tenant rows have one creator, create-tenants.sh. It prints two counts, never a key.
   tenant-init:

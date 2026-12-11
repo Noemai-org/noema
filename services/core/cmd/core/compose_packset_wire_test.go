@@ -53,6 +53,8 @@ func newPackWireWorldBound(t *testing.T, hashes map[string]string) *packWireWorl
 		bound := h
 		if own, ok := hashes[b[1]]; ok {
 			bound = own
+		} else if hashes != nil {
+			continue // the real manifests bind only the packs they were given: the bench pack is in no real tenant set (A964, A1164)
 		}
 		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], bound); err != nil {
 			t.Fatal(err)

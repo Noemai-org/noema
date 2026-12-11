@@ -1,8 +1,8 @@
 package main
 
-// TRU-19 (A1180, A1187(2); N16; REQ-TRU-016, REQ-AUD-001, REQ-SEC-004; INV-12, INV-14, INV-16; EC-E16): one core serves the REAL fin, acct (PCK-09) and gwsyn (BEN-35) packs for one tenant, each
+// TRU-19 (A1180, A1187(2); N16; REQ-TRU-016, REQ-AUD-001, REQ-SEC-004; INV-12, INV-14, INV-16; EC-E16): one core serves the REAL fin and acct (PCK-09) packs for one tenant, each
 // loaded through its own manifest, located by NOEMA_PACK_SET_MANIFESTS inside its own mount `<NOEMA_PACK_SET_ROOT>/<ref>`, each bound to the hash of its own manifest. The packs are the files on
-// main under /packs; the tenant, the logins and the Record are SYNTHETIC. gwsyn's files are relative to /packs/benchmark, the others' to /packs: a mount is each pack's own directory.
+// main under /packs; the tenant, the logins and the Record are SYNTHETIC. The bench pack is in no tenant's pack set and no file here names it (A964, A1164; CONFLICT on noema#1501): its loader coverage is compose_packset_wire_test.go's.
 
 import (
 	"context"
@@ -20,25 +20,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-type realPack struct{ ref, dir, manifest string } // dir is under /packs ("*": the one directory that holds the manifest); manifest is relative to it
-
-// packDir resolves a realPack.dir, finding the one directory under /packs that holds the manifest when it is "*".
-func packDir(t *testing.T, rp realPack) string {
-	t.Helper()
-	if rp.dir != "*" {
-		return filepath.Join(psrcPacks(), rp.dir)
-	}
-	found, err := filepath.Glob(filepath.Join(psrcPacks(), "*", filepath.FromSlash(rp.manifest)))
-	if err != nil || len(found) != 1 {
-		t.Fatalf("the manifest %s is not in exactly one directory under /packs: %v %v", rp.manifest, found, err)
-	}
-	return filepath.Clean(strings.TrimSuffix(found[0], filepath.FromSlash(rp.manifest)))
-}
+type realPack struct{ ref, dir, manifest string } // dir is under /packs; manifest is relative to it
 
 var realPacks = []realPack{
 	{"fin@1", "", "fintech/manifest.v1.json"},
 	{"acct@1", "", "acct/manifest.v1.json"},
-	{"gwsyn@1", "*", "gwsyn/manifest.v1.json"},
 }
 
 // realPackRoot copies each pack's manifest and the files it lists, as they are on main, to `<root>/<ref>`, and returns the root, the NOEMA_PACK_SET_MANIFESTS value and each ref's manifest hash.
@@ -47,7 +33,7 @@ func realPackRoot(t *testing.T) (root, manifests string, hashes map[string]strin
 	root, hashes = t.TempDir(), map[string]string{}
 	var entries []string
 	for _, rp := range realPacks {
-		src := packDir(t, rp)
+		src := filepath.Join(psrcPacks(), rp.dir)
 		raw, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rp.manifest)))
 		if err != nil {
 			t.Fatal(err)
@@ -86,7 +72,7 @@ func realPackRoot(t *testing.T) (root, manifests string, hashes map[string]strin
 
 // The real manifests load, each under its own hash, into one set that the router reads without ambiguity: the fin pack answers its capability, the acct pack (pack.v2) is refused by the Trust
 // ports that cannot decode it, and no pack answers for another's. No database is needed.
-func TestTheRealFinAcctAndGwsynPacksLoadThroughTheirOwnManifestsIntoOneRoutableSet(t *testing.T) {
+func TestTheRealFinAndAcctPacksLoadThroughTheirOwnManifestsIntoOneRoutableSet(t *testing.T) {
 	root, manifests, hashes := realPackRoot(t)
 	l, err := newDirPackLoader(mapEnv(root, manifests))
 	if err != nil {
@@ -122,7 +108,7 @@ func TestTheRealFinAcctAndGwsynPacksLoadThroughTheirOwnManifestsIntoOneRoutableS
 
 // REQ-TRU-016, REQ-AUD-001, REQ-SEC-004: the same world with the database. Each pack is bound to the hash of its OWN manifest; PACK_LOADED names each ref with its own hash; each ref's `pack` member
 // is its own file's bytes, not another's; a manifest whose hash is not the binding gives no set.
-func TestOneCoreServesTheRealFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *testing.T) {
+func TestOneCoreServesTheRealFinAndAcctForOneTenantAndRecordsPackLoadedForEach(t *testing.T) {
 	root, manifests, hashes := realPackRoot(t)
 	w := newPackWireWorldBound(t, hashes)
 	signers := recordsig.For(t, w.admin, "packsets", nil, "core-trust")
@@ -131,15 +117,11 @@ func TestOneCoreServesTheRealFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForE
 		t.Fatal(err)
 	}
 	a := sets["ten_aa"]
-	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1", "gwsyn@1"}) {
+	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1"}) {
 		t.Fatalf("ten_aa refs %v", got)
 	}
-	for ref, file := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json", "gwsyn@1": "*/gwsyn_v1.json"} {
-		path := filepath.Join(psrcPacks(), filepath.FromSlash(file))
-		if found, _ := filepath.Glob(path); len(found) == 1 {
-			path = found[0]
-		}
-		want, err := os.ReadFile(path)
+	for ref, file := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json"} {
+		want, err := os.ReadFile(filepath.Join(psrcPacks(), filepath.FromSlash(file)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +130,7 @@ func TestOneCoreServesTheRealFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForE
 		}
 	}
 	wantEvents := []string{
-		"pack_acct_v1 core-trust core-trust acct@1 " + hashes["acct@1"], "pack_fin_v1 core-trust core-trust fin@1 " + hashes["fin@1"], "pack_gwsyn_v1 core-trust core-trust gwsyn@1 " + hashes["gwsyn@1"],
+		"pack_acct_v1 core-trust core-trust acct@1 " + hashes["acct@1"], "pack_fin_v1 core-trust core-trust fin@1 " + hashes["fin@1"],
 	}
 	if got := w.loaded(t, "ten_aa"); !reflect.DeepEqual(got, wantEvents) {
 		t.Errorf("ten_aa PACK_LOADED %v; want %v", got, wantEvents)
@@ -168,7 +150,7 @@ func TestTheLoaderReadsTheLocalesEachRealPackDeclares(t *testing.T) { // REQ-TRU
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]string{"fin@1": {"en-NG", "pcm", "yo", "ha", "ig"}, "acct@1": {"en-NG"}, "gwsyn@1": nil}
+	want := map[string][]string{"fin@1": {"en-NG", "pcm", "yo", "ha", "ig"}, "acct@1": {"en-NG"}}
 	for ref, locales := range want {
 		v, err := l.Load(ref)
 		if err != nil || !reflect.DeepEqual(v.Locales, locales) {
