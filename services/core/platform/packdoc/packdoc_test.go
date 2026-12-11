@@ -91,3 +91,37 @@ func TestAMemberTheViewCannotCarryRefusesThePack(t *testing.T) {
 		}
 	})
 }
+
+// governedWrite is a pack.v3 governed write, as the contract has it. SYNTHETIC: every value is a placeholder.
+const governedWrite = `{"archetype":"GUARDED_UPDATE","slot_key":{"family":"x.slot.a","subject":"subject_ref"},"min_connector_tier":"B","blind_spot":"SYNTHETIC placeholder"}`
+
+// TRU-19, EXP-07 (#1495; INV-16): a governed write is the one refusal of the view a caller can tell apart (ErrGovernedWrite), and it is still an ErrDecode. Every other refusal is not
+// ErrGovernedWrite, so a caller that leaves a governed-write pack to another reader cannot leave a broken pack there too.
+func TestAGovernedWriteIsTheOneRefusalACallerCanTellApart(t *testing.T) {
+	governed := edited(t, func(d map[string]any) {
+		var gw map[string]any
+		if err := json.Unmarshal([]byte(governedWrite), &gw); err != nil {
+			t.Fatal(err)
+		}
+		d["capabilities"].([]any)[0].(map[string]any)["governed_write"] = gw
+	})
+	_, err := packdoc.Decode(governed)
+	if !errors.Is(err, packdoc.ErrGovernedWrite) || !errors.Is(err, packdoc.ErrDecode) {
+		t.Fatalf("a governed write: got %v, want ErrGovernedWrite and ErrDecode", err)
+	}
+	others := map[string][]byte{
+		"another comparison": edited(t, func(d map[string]any) {
+			firstWithReads(d)["revalidation_reads"].([]any)[0].(map[string]any)["comparison"] = "IN_SET"
+		}),
+		"an unknown version": edited(t, func(d map[string]any) { d["schema_version"] = "9.0" }),
+		"not a pack":         []byte(`{"not":"a pack"}`),
+	}
+	for name, raw := range others {
+		if _, err := packdoc.Decode(raw); !errors.Is(err, packdoc.ErrDecode) || errors.Is(err, packdoc.ErrGovernedWrite) {
+			t.Fatalf("%s: got %v, want ErrDecode and not ErrGovernedWrite", name, err)
+		}
+	}
+	if _, err := packdoc.Decode(realPack(t)); err != nil {
+		t.Fatalf("the real pack: %v", err)
+	}
+}
