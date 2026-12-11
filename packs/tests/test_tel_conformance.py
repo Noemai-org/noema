@@ -164,7 +164,37 @@ ALLOWED = {
     "packs/telecom/README.md", "packs/README.md", "packs/tests/test_tel_conformance.py", "packs/tests/test_pack_shapes.py",
     "tools/packcheck/checks.py", "tools/packcheck/test_packcheck.py", "tools/packcheck/test_manifest.py", "status/TST-07-tel.md",
 }
+TARGET_DIR = "synthetic/mock_record/"  # A1047: mock_record is the capability's synthetic reference target (A931), so its own files name it
+TARGET_FILES = {"status/ENV-25.md"}
+
+
+def allowed(path: str) -> bool:
+    """Exactly the listed files, the reference target's directory (no `..`, no sibling that merely starts with its name) and its status note."""
+    parts = path.split("/")
+    return path in ALLOWED or path in TARGET_FILES or (path.startswith(TARGET_DIR) and len(path) > len(TARGET_DIR) and ".." not in parts and "" not in parts)
+
+
 NEEDLES = ("tel.cap.recredit_bundle", "conformance_telecom", "recredit_cases")
+
+
+def scan(root):
+    """Every file under the scanned tops that names the capability or the pack and is not allowed."""
+    hits = set()
+    for top in ("packs", "deploy", "services", "benchmark", "synthetic", "tools", "ui", ".github", "Makefile", "status"):
+        base = root / top
+        if not base.exists():
+            continue
+        files = [base] if base.is_file() else [f for f in base.rglob("*") if f.is_file() and f.suffix in (".json", ".yml", ".yaml", ".go", ".py", ".md", ".sql", ".env", ".toml", ".ts", ".tsx", ".csv", "")]
+        for f in files:
+            if "__pycache__" in f.parts or "node_modules" in f.parts:
+                continue
+            try:
+                text = f.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            if any(n in text for n in NEEDLES):
+                hits.add(f.relative_to(root).as_posix())
+    return sorted(h for h in hits if not allowed(h))
 
 
 def leaves(d, prefix=""):
@@ -196,22 +226,33 @@ class Scope(unittest.TestCase):
         manifest = (PACKS / "fintech" / "manifest.v1.json").read_text(encoding="utf-8")
         self.assertNotIn("telecom", manifest)
         self.assertNotIn("conformance", manifest)
-        hits = set()
-        for top in ("packs", "deploy", "services", "benchmark", "synthetic", "tools", "ui", ".github", "Makefile", "status"):
-            base = ROOT / top
-            files = [base] if base.is_file() else [f for f in base.rglob("*") if f.is_file() and f.suffix in (".json", ".yml", ".yaml", ".go", ".py", ".md", ".sql", ".env", ".toml", ".ts", ".tsx", ".csv", "")]
-            for f in files:
-                if "__pycache__" in f.parts or "node_modules" in f.parts:
-                    continue
-                try:
-                    text = f.read_text(encoding="utf-8")
-                except (UnicodeDecodeError, OSError):
-                    continue
-                if any(n in text for n in NEEDLES):
-                    hits.add(f.relative_to(ROOT).as_posix())
-        self.assertEqual(sorted(hits - ALLOWED), [], "the capability or the telecom conformance pack is named outside its own files")
+        self.assertEqual(scan(ROOT), [], "the capability or the telecom conformance pack is named outside its own files")
         other = [p.name for p in (PACKS / "conformance").glob("*.json") if CAP in p.read_text(encoding="utf-8")]
         self.assertEqual(other, ["conformance_telecom.json"])
+
+
+class AllowedPaths(unittest.TestCase):
+    """A1047: the scan allows exactly the reference target's own files, `synthetic/mock_record/` and `status/ENV-25.md`, and nothing near them."""
+
+    def test_the_reference_target_and_its_status_note_are_allowed(self):
+        for path in ("synthetic/mock_record/internal/store/store.go", "synthetic/mock_record/README.md", "status/ENV-25.md", "packs/telecom/README.md"):
+            self.assertTrue(allowed(path), path)
+
+    def test_any_other_path_is_not(self):
+        for path in ("synthetic/mock_ledger/internal/store/store.go", "synthetic/mock_record_x/a.go", "synthetic/mock_recordx.go", "synthetic/mock_record", "synthetic/mock_record/", "synthetic/mock_record//a.go", "synthetic/mock_record/", "synthetic/mock_record//a.go", "synthetic/other/mock_record/a.go",
+                     "status/ENV-25-x.md", "status/ENV-24.md", "deploy/compose/services/mock-record.yml", "services/core/x.go", "synthetic/mock_record/../mock_ledger/a.go", "/synthetic/mock_record/a.go"):
+            self.assertFalse(allowed(path), path)
+
+
+    def test_the_scan_finds_a_planted_file_outside_the_allowed_paths_and_not_one_inside(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in ("synthetic/mock_record/internal/a.go", "status/ENV-25.md", "synthetic/mock_ledger/a.go", "deploy/compose/x.yml", "synthetic/mock_record_x/b.go"):
+                path = root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("// tel.cap.recredit_bundle_charge" + chr(10), encoding="utf-8")
+            self.assertEqual(scan(root), ["deploy/compose/x.yml", "synthetic/mock_ledger/a.go", "synthetic/mock_record_x/b.go"])
 
 
 if __name__ == "__main__":
