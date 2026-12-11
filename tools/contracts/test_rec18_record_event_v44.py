@@ -26,7 +26,7 @@ BIG = 9007199254740991
 PINNED = {
     "EffectSlotReservedPayload": "c670bcef3470ea51000878e3b2e50dd00cf1d3421eef7060e54c1354aec17725",
     "EffectSlotDispatchedPayload": "d382fc95bb5a09aa19fbfc9ca6de18ac3c744c3913e9b1f61766c7c2a98f97b3",
-    "EffectFindingPayload": "58fd9129157dc35a93010e0ccbbb13f24d98509c2f312064b505fbafb78efd15",
+    "EffectFindingPayload": "1cba4b0eaf375c09b823a04233562cc93822b135438ac6dd1d37dc7ae032eda1",  # 4.5 (A1192, A1193(d)) adds the optional predicate_result: the only change to this definition since 4.2 (test_rec20 holds it)
     "ConnectorQualifiedPayload": "80f1297b6fb6dbafde3a7ca55005a93ea26d4c4ba7485d91279fe02624b41e25",
     "WorkOrderIssuedPayload": "2c3cc241a74f9f00de1eaf7079f343b8ec4b0cbd294f92cf6488c824bb92fbe2",
 }
@@ -46,10 +46,10 @@ NEW = {
     "PostRemedyWatchOpenedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "grant_id", "opens_at", "closes_at"},
     "PostRemedyWatchClosedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result", "incident_id", "evidence_hash"},
     "IncidentOpenedPayload": {"incident_id", "decision_id", "slot_key", "unit", "magnitude", "opened_at", "kind"},
-    "RevalidationFailedPayload": {"reason", "policy_version", "capability_id"},  # A1139: the reason of a failed revalidation is a contract-defined member; 4.5 (A1154, A1182) adds capability_id, required
+    "RevalidationFailedPayload": {"reason", "policy_version", "capability_id", "changed_fact"},  # A1139: the reason of a failed revalidation is a contract-defined member; 4.5 (A1154, A1182, A1193) adds capability_id and changed_fact, both optional
 }
 # A1133: incident_id and evidence_hash of POST_REMEDY_WATCH_CLOSED are required exactly when the result is LATE_SUCCESS and refused otherwise, so neither is unconditionally required.
-OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id", "evidence_hash"}, "RevalidationFailedPayload": {"policy_version"}}  # capability_id is required from 4.5
+OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id", "evidence_hash"}, "RevalidationFailedPayload": {"policy_version", "capability_id", "changed_fact"}}  # optional from 4.5 (A1193(a), (c))
 # Part B: the served subsets, open objects (the members the reconstruction view serves, A1110), every member required.
 SERVED = {
     "DispatchAttemptedServedPayload": {"idempotency_key", "attempt", "params_hash", "capability", "target_ref"},

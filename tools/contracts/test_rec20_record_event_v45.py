@@ -96,7 +96,7 @@ class TheTableAndTheDefinitions(unittest.TestCase):
         d = defs()["EffectFindingPayload"]
         self.assertEqual(d["properties"]["predicate_result"], {"$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Verdict"})
         self.assertNotIn("predicate_result", d["required"])  # a 4.2 finding has none and stays valid
-        finding = {"finding_answer": "FOUND", "capability": "syn.cap.write", "target_ref": "syn:case/1", "as_of": "2026-12-11T10:00:00Z", "in_flight_horizon_seconds": 60}
+        finding = {"finding_answer": "FOUND", "capability": "syn.cap.write", "target_ref": "fin.transaction:txn_synth1", "as_of": "2026-12-11T10:00:00Z", "in_flight_horizon_seconds": 60}
         for version in ("v4", "v5"):
             with self.subTest(version):
                 self.assertEqual(errs(version, "EffectFindingPayload", finding), [])
