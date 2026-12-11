@@ -830,22 +830,31 @@ def check_conformance(pack: dict) -> list[Problem]:
     return out
 
 
-MANIFEST_SCHEMA = ROOT / "packs/schemas/manifest.v1.json"
-# Where each kind of file the manifest lists lives, relative to the pack directory: (folder, glob). A kind is every file the glob finds under the
-# folder (recursively), so a second mapping or rule set cannot sit beside the pinned one unlisted. Only a kind with an entry in the manifest is
-# checked for unlisted files; the manifest must list exactly one file of each of these.
-MANIFEST_KINDS = {
-    "pack": ("", "fintech_v*.json"),
-    "evidence_mapping": ("fintech/evidence_mapping", "*.json"),
-    "recon_rules": ("fintech/recon_rules", "*.json"),
-    "action_graph": ("fintech/graph", "*.json"),  # A510
-    "limits": ("fintech/limits", "*.json"),  # A544: every limits file of the folder is pinned
-    "recipient_matcher": ("fintech/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
-    "injection_patterns": ("fintech/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
-    "priority_routing": ("fintech/routing", "*.json"),  # PCK-09, A644: at most one
-    "explanation_templates": ("fintech/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
-    "explanation_vocabulary": ("fintech/explanation", "*.json"),  # A1151: at most one
+MANIFEST_SCHEMA = ROOT / "packs/schemas/manifest.v2.json"  # A1190, A1201: the manifest's id is any `<name>.manifest`; which one is checked against the pinned pack file (below)
+# Where each kind of file the manifest lists lives, relative to the pack directory: (folder, glob), for the pack whose own folder is `{folder}` (the folder the manifest sits in, for
+# example `fintech` or `acct`; A1201, so the same check covers every pack and names none). A kind is every file the glob finds under the folder (recursively), so a second mapping or rule set cannot sit
+# beside the pinned one unlisted. Only a kind with an entry in the manifest is checked for unlisted files; the manifest must list exactly one file of each of these.
+MANIFEST_KIND_LAYOUT = {
+    "pack": ("", "{folder}_v*.json"),
+    "evidence_mapping": ("{folder}/evidence_mapping", "*.json"),
+    "recon_rules": ("{folder}/recon_rules", "*.json"),
+    "action_graph": ("{folder}/graph", "*.json"),  # A510
+    "limits": ("{folder}/limits", "*.json"),  # A544: every limits file of the folder is pinned
+    "recipient_matcher": ("{folder}/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
+    "injection_patterns": ("{folder}/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
+    "priority_routing": ("{folder}/routing", "*.json"),  # PCK-09, A644: at most one
+    "explanation_templates": ("{folder}/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
+    "explanation_vocabulary": ("{folder}/explanation", "*.json"),  # A1151: at most one
 }
+PACK_FOLDER = re.compile(r"^[a-z][a-z0-9_]*$")  # a pack's own folder: a plain name, so it is safe in a path and in a glob
+MANIFEST_ID_SUFFIX = ".manifest"  # A1190: a manifest's id is its pack's id and this
+
+
+def manifest_kinds(folder: str) -> dict[str, tuple[str, str]]:
+    """The (folder, glob) of each kind for the pack whose own folder is `folder` (A1201)."""
+    return {kind: (where.format(folder=folder), glob.format(folder=folder)) for kind, (where, glob) in MANIFEST_KIND_LAYOUT.items()}
+
+
 # The kinds the manifest lists exactly once. `action_graph` is listed once for each path the pack file names in `action_graph_files` (A510), and for no other.
 # `injection_patterns` is not here: A645 pins the injection-screen patterns too, with `expected.injection_patterns_id`, and A664 (interim, the A579 pattern) makes it required only from manifest
 # version MANIFEST_INJECTION_FROM_VERSION: exactly one file from that version, none or one below it (see `_injection_problems`).
@@ -1059,8 +1068,15 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
     errs = [e for e in errs if tuple(map(str, e.absolute_path)) not in named]
     if errs or out:
         return out + [("manifest", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    try:
+        folder = manifest_path.resolve().parent.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        folder = ""
+    if not PACK_FOLDER.match(folder):
+        return out + [("manifest", "the manifest does not sit in its pack's own folder directly under the pack directory, so where its files live cannot be known")]
+    kinds = manifest_kinds(folder)
     files = doc["files"]
-    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in MANIFEST_KINDS}
+    by_kind: dict[str, list[dict]] = {k: [f for f in files if f["kind"] == k] for k in kinds}
     for kind, entries in by_kind.items():
         if kind in SINGLE_KINDS and len(entries) != 1:
             out.append(("manifest", f"the manifest must list exactly one {kind} file, it lists {len(entries)}"))
@@ -1079,7 +1095,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if why:
             out.append(("manifest", f"{_shown(rel)} {why}"))
             continue
-        folder, glob = MANIFEST_KINDS[f["kind"]]
+        folder, glob = kinds[f["kind"]]
         parent = Path(rel).parent.as_posix().removeprefix(".")
         inside = parent == folder or (folder != "" and parent.startswith(folder + "/"))
         if not inside or not fnmatch.fnmatch(Path(rel).name, glob):
@@ -1099,7 +1115,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         if digest != f["sha256"]:
             out.append(("manifest", f"{rel}: sha256 is {digest}, the manifest pins {f['sha256']}"))
         readable[f["kind"]] = path
-    for kind, (folder, glob) in MANIFEST_KINDS.items():
+    for kind, (folder, glob) in kinds.items():
         base = root / folder
         if not base.is_dir():
             continue
@@ -1123,6 +1139,7 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
                 suffix = " (a symlink)" if full.is_symlink() else ""
                 out.append(("manifest", f"{rel}{suffix} is a {kind} file and is not listed in the manifest"))
     out += _graph_set_problems(by_kind["action_graph"], readable.get("pack"))
+    out += _manifest_id_problems(doc["manifest_id"], readable.get("pack"))
     expected = doc["expected"]
     for kind, id_key, want_key in (("evidence_mapping", "mapping_id", "evidence_mapping_id"), ("recon_rules", "ruleset_id", "recon_rule_set_id"),
                                    ("injection_patterns", "pack_id", "injection_patterns_id")):
@@ -1149,6 +1166,23 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
     out += _window_problems_of(readable)
     out += _priority_routing_problems(readable.get("priority_routing"), readable.get("pack"), root)
     return out
+
+
+def _manifest_id_problems(manifest_id: str, pack_file: Path | None) -> list[Problem]:
+    """A1201: the schema accepts any `<name>.manifest`, so the id is checked here against the pack file the manifest pins: it is that file's own `pack_id` and `.manifest`, never a fixed id.
+    The core's loader makes the same check against the id the tenant's binding names."""
+    if pack_file is None:
+        return []  # the pack file is missing or unsafe, which is already a problem of its own
+    try:
+        pack_id = json.loads(pack_file.read_text(encoding="utf-8")).get("pack_id")
+    except (ValueError, UnicodeDecodeError, AttributeError):
+        pack_id = None
+    if not isinstance(pack_id, str) or not PACK_FOLDER.match(pack_id):
+        return [("manifest", "the pack file the manifest pins carries no usable pack_id, so the manifest's id cannot be checked (A1201)")]
+    want = pack_id + MANIFEST_ID_SUFFIX
+    if manifest_id != want:
+        return [("manifest", f"the manifest's id is {manifest_id!r}; the pack file it pins is {pack_id!r}, so the id must be {want!r} (A1201)")]
+    return []
 
 
 def _target_version_problems(mapping: dict, pack_file: Path | None) -> list[str]:

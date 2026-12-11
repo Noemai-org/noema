@@ -51,6 +51,7 @@ contracts-validate:
 	.venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
 	.venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
 	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v1.json
+	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v1.json
 	for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance $$p || exit 1; done
 	.venv-contracts/bin/python tools/codegen/shape_refusals.py --check
 
@@ -200,6 +201,17 @@ env-mock-customer-build:
 
 env-mock-conformance:
 	python3 -I synthetic/test_vellum_conformance.py
+
+# mock_record (ENV-25): real PostgreSQL; scripts/test.sh starts a throwaway server. The conformance test runs the binary against the contract schema.
+.PHONY: env-mock-record-test env-mock-record-build env-record-conformance
+env-mock-record-test:
+	cd synthetic/mock_record && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
+
+env-mock-record-build:
+	docker build -t noema-mock-record:dev synthetic/mock_record
+
+env-record-conformance:
+	python3 -I synthetic/mock_record/scripts/test_record_conformance.py
 
 env-mock-switch-test:
 	cd synthetic/mock_switch && test -z "$$(gofmt -l .)" && go vet ./... && sh scripts/test.sh -race -count=1 ./...
