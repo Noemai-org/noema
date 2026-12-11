@@ -126,6 +126,20 @@ class ManifestV2(unittest.TestCase):
         root, path = self.build("party_matcher", "manifest.v1.json")
         self.assertTrue(checks.check_manifest(path, root))
 
+    def test_the_v2_schema_names_no_pack_and_the_manifest_id_is_the_packs_own(self):
+        # A1189: a new file under packs/schemas may not add a pack identifier to the neutrality baseline; the id is checked against the pack file instead of a const.
+        v2 = (ROOT / "packs/schemas/manifest.v2.json").read_text(encoding="utf-8")
+        self.assertNotIn("fin.manifest", v2)
+        root, path = self.build("party_matcher", "manifest.v2.json")
+        self.assertEqual(checks.check_manifest(path, root), [])
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["manifest_id"] = "other.manifest"
+        path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        self.assertTrue([m for _, m in checks.check_manifest(path, root) if "manifest_id" in m])
+        doc["manifest_id"] = "NOT AN ID"
+        path.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+        self.assertTrue(checks.check_manifest(path, root))
+
     def test_the_v2_schema_is_a_new_file_and_v1_is_frozen(self):
         v1 = json.loads((ROOT / "packs/schemas/manifest.v1.json").read_text(encoding="utf-8"))
         v2 = json.loads((ROOT / "packs/schemas/manifest.v2.json").read_text(encoding="utf-8"))
