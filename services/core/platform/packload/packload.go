@@ -221,7 +221,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 }
 
 // LoadAs is Load for a caller that knows which pack it is loading (A1201): the tenant's binding names it, and manifestID is that pack's `<name>.manifest`. A manifest that verifies but names
-// another id is refused (ErrManifestID) and nothing of it is returned. An expected id off the shape is the caller's configuration (ErrConfig), refused before anything is read. The expected id is
+// another id, or that pins a pack file whose own `pack_id` is not that `<name>` (Codex P1 on noema#1507), is refused (ErrManifestID) and nothing of it is returned. An expected id off the shape is the caller's configuration (ErrConfig), refused before anything is read. The expected id is
 // always the caller's; this package fixes none.
 func LoadAs(dir, manifest, manifestID string, maxBytes int64) (Pack, error) {
 	if !manifestIDRe.MatchString(manifestID) {
@@ -234,8 +234,17 @@ func LoadAs(dir, manifest, manifestID string, maxBytes int64) (Pack, error) {
 	if p.ManifestID != manifestID {
 		return Pack{}, refuse(ErrManifestID, kindManifest)
 	}
+	var head struct {
+		PackID *string `json:"pack_id"`
+	}
+	if json.Unmarshal(p.Pack, &head) != nil || head.PackID == nil || *head.PackID+manifestIDSuffix != manifestID {
+		return Pack{}, refuse(ErrManifestID, kindPack)
+	}
 	return p, nil
 }
+
+// manifestIDSuffix ends every manifest id: a pack named `acct` has the manifest id `acct.manifest` (A1190).
+const manifestIDSuffix = ".manifest"
 
 // decodeManifest reads the manifest exactly as manifest.v2 has it (manifest.v1 with any `<name>.manifest` as its id, A1190): every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
 // their shape, exactly one file of each of the three single kinds, any number of action graphs (the pack file's own list decides which, in Load), each with its digest and a path that is not listed twice.
