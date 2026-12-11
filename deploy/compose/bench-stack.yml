@@ -230,9 +230,6 @@ services:
       NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
       NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
       NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
-      # A707, A1037, A1047: the case system the Dispatcher and the Revalidator reach (SYNTHETIC mock-case on tushe_net), with the runtime credential only (never the bench one).
-      NOEMA_CASE_URL: "http://mock-case:8090"
-      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case/runtime/token
     volumes:
       - ../../packs:/run/packs:ro
       - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
