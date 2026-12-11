@@ -47,7 +47,7 @@ jobs:
       - name: fin and acct in one tenant (the core's own pack-set resolver; the core binary of the base against this change's)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: bash tools/ci/tst07/run.sh "$BASE" fintech/manifest.v2.json acct/manifest.v1.json
+        run: bash tools/ci/tst07/run.sh "$BASE" fintech/manifest.v2.json acct/manifest.v2.json
       - name: The core is byte-identical
         run: python3 -I tools/ci/core_frozen_diff.py verify --before "$RUNNER_TEMP/core-before.json"
       - name: Build the core binary after the packs run, and compare (byte-identical)
