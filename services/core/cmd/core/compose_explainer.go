@@ -48,7 +48,7 @@ type explainerSeams struct {
 	Candidates factsource.CandidateReader
 	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
 	// nothing supplies it and the explainer is a named gap until a pack and a ruling do.
-	Facts func(env Env, pack []byte, zone *time.Location) (factsource.Config, error)
+	Facts func(env Env, pack []byte, locale string, zone *time.Location) (factsource.Config, error)
 	// Locales gives the locale of the conversation an explanation answers; no rule for it is ruled.
 	Locales rowreader.Locales
 }
@@ -62,8 +62,10 @@ type explainerIn struct {
 	// SubjectSlot is the pack's intent slot that holds the transaction (A1000), the one the Evidence adapter reads.
 	SubjectSlot string
 	// Pack is the verified pack document: the advice the facts carry is its data (REQ-RES-003).
-	Pack  []byte
-	Seams explainerSeams
+	Pack []byte
+	// BoundLocales is the locale each tenant's packs were bound with (A1174); a tenant with none has "".
+	BoundLocales map[string]string
+	Seams        explainerSeams
 }
 
 // errNoExplainerLogin is the answer for a tenant that has no explainer login: it borrows no other tenant's.
@@ -147,10 +149,14 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if in.Seams.Facts == nil {
 		gaps = append(gaps, "explainer: the pack's fact source")
 	}
+	locale, localeGap := commonBoundLocale(in.TrustLogins, in.BoundLocales)
+	if localeGap != "" {
+		gaps = append(gaps, localeGap)
+	}
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
-	fcfg, err := in.Seams.Facts(in.Env, in.Pack, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
+	fcfg, err := in.Seams.Facts(in.Env, in.Pack, locale, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
 	if gap, ok := factsGapOf(err); ok {
 		return nil, []string{gap}, nil, nil
 	}
@@ -212,7 +218,7 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.
 func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, c Components, d composeDeps) (explainerport.Explainer, []string, func(), error) {
-	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, Seams: d.Explainer}
+	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, BoundLocales: c.TenantLocales, Seams: d.Explainer}
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}
@@ -237,7 +243,7 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 	}
 	if in.Seams.Locales == nil && in.Seams.Templates != nil && in.Pack != nil {
 		if templates, _, err := in.Seams.Templates(env); err == nil { // an unusable template set is named by buildExplainer
-			in.Seams.Locales = explainerLocales(templates, in.Pack)
+			in.Seams.Locales = explainerLocales(templates, in.BoundLocales)
 		}
 	}
 	ex, gaps, closer, err := buildExplainer(ctx, in)
@@ -245,4 +251,21 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 		closer = func() {}
 	}
 	return ex, gaps, closer, err
+}
+
+// commonBoundLocale is the one locale the facts source is built for: the bound locale of every tenant that has an explainer login (A1195). One facts source serves them all, so tenants bound
+// with different locales are a named gap, and a tenant with no bound locale is one too. There is no default.
+func commonBoundLocale(logins map[string]*pgxpool.Pool, bound map[string]string) (string, string) {
+	locale := ""
+	for tenant := range logins {
+		l := bound[tenant]
+		switch {
+		case l == "":
+			return "", "explainer: a tenant's bound locale"
+		case locale != "" && l != locale:
+			return "", "explainer: one bound locale for all tenants"
+		}
+		locale = l
+	}
+	return locale, ""
 }

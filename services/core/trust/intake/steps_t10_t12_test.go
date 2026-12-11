@@ -70,7 +70,9 @@ func (f *fake) Authorized(context.Context, AdmittedIntent) ([]string, error) {
 	return append([]string(nil), f.authorized...), f.authErr
 }
 
-func (f *fake) Check(context.Context, string, string) (Capability, error) { return Capability{}, nil }
+func (f *fake) Check(context.Context, string, string, string) (Capability, error) {
+	return Capability{}, nil
+}
 
 func (f *fake) Requested(context.Context, AdmittedIntent) (Capability, bool, error) {
 	return Capability{}, false, nil
@@ -930,17 +932,19 @@ type noPorts struct{}
 func (noPorts) Get(context.Context, string, string, int) (AdmittedIntent, error) {
 	return AdmittedIntent{}, ErrNotFound
 }
-func (noPorts) LatestVersion(context.Context, string, string) (int, error)   { return 0, ErrNotFound }
-func (noPorts) Verify(context.Context, AdmittedIntent) error                 { return ErrInvalid }
-func (noPorts) NeedsWrite(context.Context, AdmittedIntent) (bool, error)     { return false, nil }
-func (noPorts) Enabled(context.Context, string) (bool, error)                { return false, nil }
-func (noPorts) Check(context.Context, string, string) (Capability, error)    { return Capability{}, nil }
+func (noPorts) LatestVersion(context.Context, string, string) (int, error) { return 0, ErrNotFound }
+func (noPorts) Verify(context.Context, AdmittedIntent) error               { return ErrInvalid }
+func (noPorts) NeedsWrite(context.Context, AdmittedIntent) (bool, error)   { return false, nil }
+func (noPorts) Enabled(context.Context, string) (bool, error)              { return false, nil }
+func (noPorts) Check(context.Context, string, string, string) (Capability, error) {
+	return Capability{}, nil
+}
 func (noPorts) Authorized(context.Context, AdmittedIntent) ([]string, error) { return nil, nil }
 func (noPorts) Requested(context.Context, AdmittedIntent) (Capability, bool, error) {
 	return Capability{}, false, nil
 }
-func (noPorts) InScope(context.Context, string, string) (bool, error)     { return false, nil }
-func (noPorts) RoleAllowed(context.Context, string, string) (bool, error) { return false, nil }
+func (noPorts) InScope(context.Context, string, string) (bool, error)             { return false, nil }
+func (noPorts) RoleAllowed(context.Context, string, string, string) (bool, error) { return false, nil }
 func (noPorts) Count(context.Context, DispatchKey) (DispatchCount, error) {
 	return DispatchCount{}, nil
 }

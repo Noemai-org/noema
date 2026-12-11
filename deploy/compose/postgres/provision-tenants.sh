@@ -3,6 +3,9 @@
 #   NOEMA_TENANTS="ten_aa ten_bb" PGHOST=... PGUSER=noema_migration_login PGPASSWORD=... PGDATABASE=noema deploy/compose/postgres/provision-tenants.sh
 # The tenant rows themselves are created by create-tenants.sh, run first as the operator's superuser (the table forces row-level security and no role may insert; migration 0030). It is idempotent: a login that is
 # already mapped to the same tenant is left alone; a login mapped to another tenant stops the script.
+# It also binds each tenant's packs (A1174, bench): NOEMA_TENANT_PACKS ("<tenant>=<ref>,<ref> ..."), NOEMA_TENANT_LOCALES ("<tenant>=<code> ...", one locale per tenant, no default), and the same
+# NOEMA_PACK_SET_ROOT and NOEMA_PACK_SET_MANIFESTS ("<ref>=<path under the ref's mount> ...") the core reads. Each pair is bound with bind_tenant_pack(tenant, ref, the SHA-256 of that manifest,
+# the tenant's locale). A pair already bound with the same hash and locale is left alone; one bound with another hash or locale stops the script. A setting out of form stops it before any connection.
 set -eu
 # Compose reads its .env for interpolation and does not export it to this shell, so a list set only there would be missed (Codex review of noema#181):
 # read the same values the same way secrets_local.sh does. A variable set in the shell wins over .env, as in Compose. NOEMA_ENV_FILE overrides the path.
@@ -19,7 +22,46 @@ dotenv() {
 }
 NOEMA_TENANTS="${NOEMA_TENANTS-$(dotenv NOEMA_TENANTS)}"
 NOEMA_EMITTERS="${NOEMA_EMITTERS-$(dotenv NOEMA_EMITTERS)}"
+NOEMA_TENANT_PACKS="${NOEMA_TENANT_PACKS-$(dotenv NOEMA_TENANT_PACKS)}"
+NOEMA_TENANT_LOCALES="${NOEMA_TENANT_LOCALES-$(dotenv NOEMA_TENANT_LOCALES)}"
+NOEMA_PACK_SET_ROOT="${NOEMA_PACK_SET_ROOT-$(dotenv NOEMA_PACK_SET_ROOT)}"
+NOEMA_PACK_SET_MANIFESTS="${NOEMA_PACK_SET_MANIFESTS-$(dotenv NOEMA_PACK_SET_MANIFESTS)}"
 echo "provision: tenants: ${NOEMA_TENANTS:-none}; emitters: ${NOEMA_EMITTERS:-core-edge}" >&2
+die() { echo "provision: $*" >&2; exit 1; }
+# The binds, one "<tenant> <ref> <hash> <locale>" line each, worked out and checked before any connection.
+binds=""
+if [ -n "$NOEMA_TENANT_PACKS" ]; then
+  [ -n "$NOEMA_PACK_SET_ROOT" ] || die "NOEMA_TENANT_PACKS needs NOEMA_PACK_SET_ROOT"
+  for pair in $NOEMA_TENANT_PACKS; do
+    case "$pair" in *=*) ;; *) die "'$pair' is not <tenant>=<ref>[,<ref>]" ;; esac
+    tenant="${pair%%=*}"; refs="${pair#*=}"
+    case " ${NOEMA_TENANTS:-} " in *" $tenant "*) ;; *) die "'$tenant' has packs but is not in NOEMA_TENANTS" ;; esac
+    locale=""
+    for l in $NOEMA_TENANT_LOCALES; do
+      if [ "${l%%=*}" = "$tenant" ]; then locale="${l#*=}"; fi
+    done
+    case "$locale" in
+      [a-z][a-z] | [a-z][a-z][a-z] | [a-z][a-z]-[A-Z][A-Z] | [a-z][a-z][a-z]-[A-Z][A-Z]) ;;
+      *) die "the tenant $tenant has no locale in NOEMA_TENANT_LOCALES, or one that is not a language code" ;;
+    esac
+    seen=","
+    for ref in $(printf '%s' "$refs" | tr ',' ' '); do
+      printf '%s' "$ref" | grep -Eq '^[a-z][a-z0-9_]*@[1-9][0-9]{0,8}$' || die "'$ref' is not a pack ref"
+      case "$seen" in *",$ref,"*) die "the tenant $tenant names $ref twice" ;; esac
+      seen="$seen$ref,"
+      path=""
+      for m in $NOEMA_PACK_SET_MANIFESTS; do
+        if [ "${m%%=*}" = "$ref" ]; then path="${m#*=}"; fi
+      done
+      case "$path" in "" | /* | *..*) die "the pack $ref has no manifest path in NOEMA_PACK_SET_MANIFESTS, or one that leaves its mount" ;; esac
+      [ -f "$NOEMA_PACK_SET_ROOT/$ref/$path" ] || die "the manifest of $ref is not at its path under NOEMA_PACK_SET_ROOT"
+      hash="sha256:$(sha256sum "$NOEMA_PACK_SET_ROOT/$ref/$path" | cut -d' ' -f1)"
+      echo "provision: bind $tenant $ref $hash locale $locale" >&2
+      binds="$binds$tenant $ref $hash $locale
+"
+    done
+  done
+fi
 [ -z "${PROVISION_DRY_RUN:-}" ] || exit 0
 for tenant in ${NOEMA_TENANTS:-}; do
   case "$tenant" in
@@ -54,4 +96,17 @@ SELECT CASE
   ELSE provision_emitter_login(:'role', :'tenant', :'emitter') END;
 SQL
   done
+done
+# The tenants' pack sets (A1174): bind_tenant_pack(tenant, ref, manifest hash, locale), as the migration login. A binding is never rewritten, so a pair already bound is compared and left alone.
+printf '%s' "$binds" | while read -r tenant ref hash locale; do
+  [ -n "$tenant" ] || continue
+  bound="$(psql -X -At -v ON_ERROR_STOP=1 -v tenant="$tenant" -v ref="$ref" <<'SQL'
+SELECT manifest_sha256 || ' ' || coalesce(locale, '') FROM tenant_pack_set WHERE tenant_id = :'tenant' AND pack_ref = :'ref';
+SQL
+)"
+  if [ "$bound" = "$hash $locale" ]; then continue; fi
+  [ -z "$bound" ] || die "the pack $ref of $tenant is already bound with another manifest or locale"
+  psql -X -q -v ON_ERROR_STOP=1 -v tenant="$tenant" -v ref="$ref" -v hash="$hash" -v locale="$locale" <<'SQL'
+SELECT bind_tenant_pack(:'tenant', :'ref', :'hash', :'locale');
+SQL
 done

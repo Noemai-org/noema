@@ -13,19 +13,14 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
-// factsFromVerified is explainerSeams.Facts over the one verified load of the pack. The locale is the pack's default one (firstLocaleOfPack) until the tenant's bound locale is read
-// (A1174); the team names are not in the pack yet, so a case's team is an unknown that says so (OwnerQueues is empty).
-func factsFromVerified(src VerifiedSource) func(Env, []byte, *time.Location) (factsource.Config, error) {
-	return func(env Env, pack []byte, zone *time.Location) (factsource.Config, error) {
+// factsFromVerified is explainerSeams.Facts over the one verified load of the pack. The locale is the tenants' bound locale (A1174, A1195); the team names are not in the pack yet, so a case's team is an unknown that says so (OwnerQueues is empty).
+func factsFromVerified(src VerifiedSource) func(Env, []byte, string, *time.Location) (factsource.Config, error) {
+	return func(env Env, pack []byte, locale string, zone *time.Location) (factsource.Config, error) {
 		if src == nil {
 			return factsource.Config{}, &factsource.GapError{Gap: factsource.GapVocabulary}
 		}
 		v, err := src(env)
 		if err != nil {
-			return factsource.Config{}, factsource.ErrConfig
-		}
-		locale, ok := firstLocaleOfPack(pack)
-		if !ok {
 			return factsource.Config{}, factsource.ErrConfig
 		}
 		var doc struct {

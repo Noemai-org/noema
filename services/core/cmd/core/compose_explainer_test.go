@@ -67,7 +67,7 @@ func explainerInput(t *testing.T, e envMap) explainerIn {
 	t.Cleanup(pool.Close)
 	return explainerIn{Env: osEnv(e), Clock: clk, IDs: ids.New(clk, nil), TrustLogins: map[string]*pgxpool.Pool{"ten_aa": pool}, SubjectSlot: "subject_resource",
 		Pack:  []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]}}`),
-		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}}
+		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}, BoundLocales: map[string]string{"ten_aa": "en-NG"}}
 }
 
 func buildFrom(t *testing.T, in explainerIn) (bool, []string, error) {
@@ -105,6 +105,7 @@ func TestEveryMissingInputIsNamedAndNothingStandsInForIt(t *testing.T) {
 	for want, remove := range map[string]func(*explainerIn){
 		"explainer: pinned templates":                           func(in *explainerIn) { in.Seams.Templates = nil },
 		"explainer: candidate reader":                           func(in *explainerIn) { in.Seams.Candidates = nil },
+		"explainer: a tenant's bound locale":                    func(in *explainerIn) { in.BoundLocales = nil },
 		"explainer: locale source":                              func(in *explainerIn) { in.Seams.Locales = nil },
 		"explainer: Trust logins (NOEMA_TRUST_DSN_DIR)":         func(in *explainerIn) { in.TrustLogins = nil },
 		"explainer: " + EnvEvidenceTransactionSlot + " missing": func(in *explainerIn) { in.SubjectSlot = "" },
@@ -163,7 +164,7 @@ func TestTheProcessNamesTheExplainerGapsOnReadyz(t *testing.T) {
 }
 
 // syntheticFacts stands in for the pack's fact kinds, units and locale formats, which no pack member holds yet (EXP-07). SYNTHETIC: a made-up unit XTA, and no real currency.
-func syntheticFacts(_ Env, _ []byte, zone *time.Location) (factsource.Config, error) {
+func syntheticFacts(_ Env, _ []byte, _ string, zone *time.Location) (factsource.Config, error) {
 	return factsource.Config{
 		Units:   map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},

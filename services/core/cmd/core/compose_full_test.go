@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/edge/edgetest"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 const fullTenant = "ten_alpha"
@@ -160,6 +161,20 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	var sink strings.Builder
 	d := productionDeps()
 	var log []string
+	wire := d.WireTrust
+	d.WireTrust = func(in trustWiringIn) (trustWired, error) { // the tenant's pack bindings are read from Postgres: a synthetic set, bound with a locale, stands for that read (A1195)
+		w, err := wire(in)
+		if err != nil {
+			return w, err
+		}
+		set, err := packset.Resolve([]packset.Binding{{Ref: "fin@1", ManifestSHA256: "sha256:" + strings.Repeat("a", 64), Locale: "en-NG"}},
+			[]packset.Verified{{Ref: "fin@1", ManifestSHA256: "sha256:" + strings.Repeat("a", 64)}})
+		if err != nil {
+			return w, err
+		}
+		w.PackSets = map[string]packset.Set{fullTenant: set}
+		return w, nil
+	}
 	d.WorkerDial = mcWorkerDeps(&log, nil, false).WorkerDial // the Temporal server is infrastructure, not a seam of the core: a synthetic connection stands for it, and nothing else is replaced
 	p, err := newProcess(t.Context(), mcEnvOf(e), clk, ids.New(clk, nil), &sink, d)
 	if p != nil && p.Close != nil {

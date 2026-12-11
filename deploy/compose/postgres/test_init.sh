@@ -82,6 +82,18 @@ psql -X -q -U postgres -d noema -c "update tenant set kill_switch = false where 
 PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema sh "$here/provision-tenants.sh" >/dev/null
 mapped="$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_login where tenant_id = 'ten_aa'")"
 [ "$mapped" = "7" ] || { echo "tenant_login rows for ten_aa: $mapped, want 7 (six tenant logins and core-edge)"; exit 1; }
+# A1174: the pack set of the tenant is bound by provision-tenants.sh, with the manifest's SHA-256 and the tenant's locale, as the migration login. A second run is a no-op; a changed manifest or locale stops it.
+packroot="$(mktemp -d)"; mkdir -p "$packroot/va@1"; printf 'synthetic manifest a' > "$packroot/va@1/m.json"
+bind_packs() { PGPASSWORD="synthetic-noema_migrator_password" PGUSER=noema_migration_login PGDATABASE=noema NOEMA_TENANT_PACKS="ten_aa=va@1" NOEMA_TENANT_LOCALES="ten_aa=${1:-yo}" NOEMA_PACK_SET_ROOT="$packroot" NOEMA_PACK_SET_MANIFESTS="va@1=m.json" sh "$here/provision-tenants.sh" >/dev/null 2>&1; }
+bind_packs || { echo "provision-tenants.sh did not bind the pack set"; exit 1; }
+want="va@1|sha256:$(printf 'synthetic manifest a' | sha256sum | cut -d' ' -f1)|yo"
+[ "$(psql -X -q -tA -U postgres -d noema -c "select pack_ref || '|' || manifest_sha256 || '|' || locale from tenant_pack_set where tenant_id = 'ten_aa'")" = "$want" ] || { echo "the bound pack is not '$want'"; exit 1; }
+bind_packs || { echo "a second provisioning run of the pack set failed"; exit 1; }
+[ "$(psql -X -q -tA -U postgres -d noema -c "select count(*) from tenant_pack_set where tenant_id = 'ten_aa'")" = "1" ] || { echo "a second run bound the pack again"; exit 1; }
+if bind_packs ha; then echo "a changed locale was accepted"; exit 1; fi
+printf 'synthetic manifest changed' > "$packroot/va@1/m.json"
+if bind_packs; then echo "a changed manifest was accepted"; exit 1; fi
+rm -rf "$packroot"
 as_edge() { PGPASSWORD="synthetic-emitter-ten_aa-core-edge" psql -X -q -tA -U record_emitter__ten_aa__core-edge -d noema -c "$1" 2>&1; }
 case "$(as_edge 'select count(*) from record_lock_head_t()')" in 1) ;; *) echo "the core-edge login cannot lock its head"; exit 1 ;; esac
 for stmt in "select * from record_event" "select * from decision_grant" "select * from execution_receipt"; do

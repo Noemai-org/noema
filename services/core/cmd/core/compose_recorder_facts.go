@@ -31,7 +31,7 @@ func (b trustBegin) Begin(ctx context.Context, tenantID string) (pgx.Tx, error) 
 }
 
 // buildRecordFacts builds the Begin, the facts of the Recorder and the core-trust ring they sign under, or none when a part is absent.
-func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs) (trustport.TxBeginner, trustport.RecordFactSource, chain.Signer, readseal.Reconciler, error) {
+func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, routed *routedTrust) (trustport.TxBeginner, trustport.RecordFactSource, chain.Signer, readseal.Reconciler, error) {
 	if len(in.Pools) == 0 || isNilValue(in.RecordReads) || isNilValue(inputs.Reconciler) || !ti.screened() || in.Pack == nil || ti.Mapping == nil || ti.RuleSet == nil ||
 		isNilValue(in.Clock) || in.Keys == nil {
 		return nil, nil, nil, nil, nil
@@ -84,13 +84,26 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs) (t
 	if err != nil {
 		return nil, nil, nil, nil, inputsFail("the step source cannot be built", err)
 	}
-	families, err := slotFamilies(in.Pack.PackBytes())
+	stepSource, err := stepSourceOf(steps, in, routed)
 	if err != nil {
 		return nil, nil, nil, nil, inputsFail("the slot families cannot be read", err)
 	}
-	sealed, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snapshots, PolicyID: head.Policy.ID, Steps: slotSteps{Inner: steps, Families: families}, Facts: facts})
+	sealed, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snapshots, PolicyID: head.Policy.ID, Steps: stepSource, Facts: facts})
 	if err != nil {
 		return nil, nil, nil, nil, inputsFail("the sealed facts cannot be built", err)
 	}
 	return begin, sealed, ring, facts, nil
+}
+
+// stepSourceOf adds the slot of a governed step to the facts the inner source gives. With routed Trust ports (a pack set) the slot family is read from the pack of the snapshot's tenant that
+// declares the step's capability, and a tenant with no set is refused (A1161); otherwise from the one pack of the process, as before.
+func stepSourceOf(inner trustport.StepFactSource, in trustWiringIn, routed *routedTrust) (trustport.StepFactSource, error) {
+	if routed != nil {
+		return routedSlotSteps{Inner: inner, Router: routed.router}, nil
+	}
+	families, err := slotFamilies(in.Pack.PackBytes())
+	if err != nil {
+		return nil, err
+	}
+	return slotSteps{Inner: inner, Families: families}, nil
 }

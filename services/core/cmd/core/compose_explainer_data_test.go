@@ -9,36 +9,34 @@ import (
 	"github.com/Noemai-org/noema/services/core/explanation"
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A1046 (relayed from the Founder, not yet committed; REQ-EXP-002, REQ-CTX-006, SEC-03; INV-11, INV-14, AGENT-16): the explainer's templates, forbidden-claim lists and masking limit come
 // from the files the manifest pinned, its candidates from the candidates read, its locale from the admitted intent with the pack's first declared locale as the fallback. SYNTHETIC.
 
-func TestTheLocaleIsTheAdmittedOneWhenItHasTemplatesAndTheFirstDeclaredOtherwise(t *testing.T) {
-	l := packLocales{supported: []string{"en-NG", "pcm"}, fallback: "en-NG"}
-	for name, c := range map[string]struct {
-		detected []string
-		want     string
-	}{
-		"the first admitted one":                  {[]string{"pcm", "en-NG"}, "pcm"},
-		"the first admitted one with templates":   {[]string{"yo", "pcm"}, "pcm"},
-		"none admitted: the pack's default":       {nil, "en-NG"},
-		"none with templates: the pack's default": {[]string{"yo", "ha"}, "en-NG"},
-	} {
-		if got, err := l.Locale(context.Background(), explanation.Subject{}, c.detected); err != nil || got != c.want {
-			t.Errorf("%s: %q, %v; want %q", name, got, err, c.want)
+func TestTheLocaleIsTheTenantsBoundOneAndATenantWithNoneIsRefusedNeverGivenADefault(t *testing.T) {
+	l := boundLocales{supported: []string{"en-NG", "pcm"}, bound: map[string]string{"ten_aa": "pcm", "ten_cc": "yo"}}
+	if got, err := l.Locale(context.Background(), explanation.Subject{TenantID: "ten_aa"}, []string{"en-NG"}); err != nil || got != "pcm" {
+		t.Errorf("a bound tenant: %q, %v; want its bound locale, whatever was detected", got, err)
+	}
+	for name, tenant := range map[string]string{"no binding": "ten_bb", "a bound locale with no templates": "ten_cc", "an unknown tenant": "ten_zz"} {
+		if got, err := l.Locale(context.Background(), explanation.Subject{TenantID: tenant}, []string{"en-NG"}); !errors.Is(err, errNoBoundLocale) || got != "" {
+			t.Errorf("%s: %q, %v; want the named refusal and no locale", name, got, err)
 		}
 	}
 }
 
-func TestThePacksFirstDeclaredLocaleIsTheDefaultAndAPackWithNoneGivesNone(t *testing.T) {
-	if got, ok := firstLocaleOfPack([]byte(`{"understanding":{"locales":[{"code":"en-NG","label":"a"},{"code":"pcm","label":"b"}]}}`)); !ok || got != "en-NG" {
-		t.Errorf("got %q, %v", got, ok)
+func TestACommonBoundLocaleIsNeededForTheFactsSourceAndIsNeverDefaulted(t *testing.T) {
+	logins := map[string]*pgxpool.Pool{"ten_aa": nil, "ten_bb": nil}
+	if got, gap := commonBoundLocale(logins, map[string]string{"ten_aa": "en-NG", "ten_bb": "en-NG"}); got != "en-NG" || gap != "" {
+		t.Errorf("one locale: %q, %q", got, gap)
 	}
-	for _, raw := range []string{`{}`, `{"understanding":{"locales":[]}}`, `not json`, `{"understanding":{"locales":[{"code":"","label":"a"}]}}`} {
-		if got, ok := firstLocaleOfPack([]byte(raw)); ok || got != "" {
-			t.Errorf("%s: got %q, %v; want none", raw, got, ok)
-		}
+	if got, gap := commonBoundLocale(logins, map[string]string{"ten_aa": "en-NG"}); got != "" || gap != "explainer: a tenant's bound locale" {
+		t.Errorf("a tenant with none: %q, %q", got, gap)
+	}
+	if got, gap := commonBoundLocale(logins, map[string]string{"ten_aa": "en-NG", "ten_bb": "pcm"}); got != "" || gap != "explainer: one bound locale for all tenants" {
+		t.Errorf("two locales: %q, %q", got, gap)
 	}
 }
 
@@ -96,18 +94,12 @@ func TestTheCandidateAdapterRefusesAnAnswerForAnotherTenantAndKeepsTheReadsError
 	}
 }
 
-func TestTheLocaleSourceIsBuiltOnlyWhenThePacksDefaultHasTemplates(t *testing.T) {
+func TestTheLocaleSourceReadsTheBoundLocalesOfTheTenants(t *testing.T) {
 	tpl, err := explanation.ParseTemplates(map[string][]byte{"en-NG": []byte(`{"o/c":"Pending."}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	const withEN = `{"understanding":{"locales":[{"code":"en-NG","label":"a"},{"code":"pcm","label":"b"}]}}`
-	if explainerLocales(tpl, []byte(withEN)) == nil {
-		t.Error("no locale source for a pack whose default has templates")
-	}
-	for name, pack := range map[string]string{"no locale": `{}`, "a default with no templates": `{"understanding":{"locales":[{"code":"pcm","label":"b"}]}}`} {
-		if explainerLocales(tpl, []byte(pack)) != nil {
-			t.Errorf("%s: a locale source was built", name)
-		}
+	if got, err := explainerLocales(tpl, map[string]string{"ten_aa": "en-NG"}).Locale(context.Background(), explanation.Subject{TenantID: "ten_aa"}, nil); err != nil || got != "en-NG" {
+		t.Errorf("%q, %v", got, err)
 	}
 }

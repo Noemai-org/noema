@@ -154,6 +154,11 @@ services:
       NOEMA_PACK_MANIFEST: fintech/manifest.v1.json
       NOEMA_PACK_MAX_BYTES: "1048576"
       NOEMA_PACK_MAX_DEPTH: "32"
+      # A1174, A1180, A1187 (bench; no default in code, AGENT-16): the tenants' pack sets. Off while NOEMA_PACK_SET_ROOT is empty. To switch them on, set it to /run/pack-set (below, each pack is mounted
+      # read-only at /run/pack-set/<ref>) and NOEMA_PACK_SET_MANIFESTS to `<ref>=<path under that mount>` for each ref, which only LOCATES a manifest: the core refuses a pack whose manifest hash is not
+      # the one the tenant is bound to, and a path that leaves the mount. The same settings, with NOEMA_TENANT_PACKS and NOEMA_TENANT_LOCALES, bind the tenants in tenants-provision.
+      NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
+      NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
       # The gateway, worker and recovery settings (A477, interim, relayed; docs#213): the Architect's bench values, Compose only, no default in code (AGENT-16). Durations are Go durations. Workers is 1
       # because the model service's pool is 6 and one pipeline uses 5 in flight (a second concurrent pipeline would be refused locally). The loaders refuse ACTIVITY_TIMEOUT <= RUN_TIMEOUT and
       # RECOVERY_IDLE <= RUN_TIMEOUT, so a live run cannot be picked up twice; netcheck checks the same ordering in the table.
@@ -233,6 +238,10 @@ services:
     volumes:
       - ../../packs:/run/packs:ro
       - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
+      # The pack set root (A1180): one read-only mount per pack ref; a manifest's file paths are relative to the directory its pack's manifest names, so the gateway-synthetic pack is mounted from its own folder.
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
+      - ../../packs/benchmark:/run/pack-set/gwsyn@1:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
@@ -469,12 +478,20 @@ services:
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
       NOEMA_EMITTERS: "${NOEMA_EMITTERS:-core-edge}"
       NOEMA_POLICY_PUBLISHER: "${NOEMA_POLICY_PUBLISHER:-}"
+      # A1174, A1180: the tenants' pack sets. `<tenant>=<ref>,<ref>` and `<tenant>=<code>`, no default (a tenant with packs and no locale stops the script); the root and the manifests are the core's.
+      NOEMA_TENANT_PACKS: "${NOEMA_TENANT_PACKS:-}"
+      NOEMA_TENANT_LOCALES: "${NOEMA_TENANT_LOCALES:-}"
+      NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
+      NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
     secrets: [migrator_password_file]
     depends_on:
       tenants-create:
         condition: service_completed_successfully
     volumes:
       - ./postgres/provision-tenants.sh:/scripts/provision-tenants.sh:ro
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
+      - ../../packs/benchmark:/run/pack-set/gwsyn@1:ro
   # One-shot (A484, A489): registers the core-trust PUBLIC key in signing_key (key_register) and creates no tenant row. It runs from the core image under its own entrypoint, as the image's nonroot user,
   # on data_net only, with the superuser DSN file and the key directory read-only. There is no --tenant: tenant rows have one creator, create-tenants.sh. It prints two counts, never a key.
   tenant-init:

@@ -31,13 +31,16 @@ var (
 	// ErrAmbiguous is one binding twice, or two versions of one vertical.
 	ErrAmbiguous = errors.New("packset: the bindings name one vertical or one pack more than once")
 	// ErrMalformed is a ref, hash or risk signal outside its form.
-	ErrMalformed = errors.New("packset: a ref, a manifest hash or a risk signal is malformed")
+	ErrMalformed = errors.New("packset: a ref, a manifest hash, a locale or a risk signal is malformed")
+	// ErrLocale is a bound locale that a bound pack, which declares its locales, does not declare.
+	ErrLocale = errors.New("packset: the tenant's locale is not one the bound pack declares")
 )
 
 // Binding is a row of the tenant's pack set (tenant_pack_set).
 type Binding struct {
 	Ref            string // <vertical>@<version>
 	ManifestSHA256 string // sha256:<64 lower-case hex>
+	Locale         string // the tenant's locale (a language code, an optional region), or "" for a binding made with none; one tenant has one
 }
 
 // Verified is a pack the loader has verified against its manifest. Members are the pack's verified bytes by member name; the names are the pack's own and mean nothing across packs.
@@ -46,6 +49,7 @@ type Verified struct {
 	ManifestSHA256 string
 	Members        map[string][]byte
 	RiskSignals    []string
+	Locales        []string // the codes the pack declares (its understanding.locales); none: the pack carries no locale constraint
 }
 
 // Loaded is what a PACK_LOADED event names, in the fixed order of Set.Loaded.
@@ -58,6 +62,7 @@ var (
 	reRef    = regexp.MustCompile(`^([a-z][a-z0-9_]*)@[1-9][0-9]{0,8}$`)
 	reHash   = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	reSignal = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
+	reLocale = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 )
 
 type entry struct {
@@ -69,6 +74,7 @@ type entry struct {
 type Set struct {
 	packs   map[string]entry
 	signals []string
+	locale  string
 }
 
 // Resolve returns the set of the bound packs, each verified, or no set and an error. It fails closed and reads nothing but its arguments.
@@ -86,6 +92,12 @@ func Resolve(bindings []Binding, verified []Verified) (Set, error) {
 			return Set{}, fmt.Errorf("%w: %s", ErrAmbiguous, m[1])
 		}
 		verticals[m[1]] = true
+		if b.Locale != "" && !reLocale.MatchString(b.Locale) {
+			return Set{}, fmt.Errorf("%w: a locale", ErrMalformed)
+		}
+		if b.Locale != bindings[0].Locale { // one tenant, one locale: every binding carries it, or none does
+			return Set{}, fmt.Errorf("%w: the bindings carry more than one locale", ErrAmbiguous)
+		}
 	}
 	byRef := map[string]Verified{}
 	for _, v := range verified {
@@ -94,12 +106,15 @@ func Resolve(bindings []Binding, verified []Verified) (Set, error) {
 		}
 		byRef[v.Ref] = v
 	}
-	out := Set{packs: map[string]entry{}}
+	out := Set{packs: map[string]entry{}, locale: bindings[0].Locale}
 	seenSignal := map[string]bool{}
 	for _, b := range bindings {
 		v, ok := byRef[b.Ref]
 		if !ok || v.ManifestSHA256 != b.ManifestSHA256 {
 			return Set{}, fmt.Errorf("%w: %s", ErrUnverified, b.Ref)
+		}
+		if b.Locale != "" && len(v.Locales) > 0 && !contains(v.Locales, b.Locale) {
+			return Set{}, fmt.Errorf("%w: %s", ErrLocale, b.Ref)
 		}
 		for _, s := range v.RiskSignals {
 			if !reSignal.MatchString(s) {
@@ -119,6 +134,18 @@ func Resolve(bindings []Binding, verified []Verified) (Set, error) {
 	sort.Strings(out.signals)
 	return out, nil
 }
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Locale is the tenant's locale the bindings carry, or "" when they carry none.
+func (s Set) Locale() string { return s.locale }
 
 // Refs lists the pack_refs of the set in sorted order.
 func (s Set) Refs() []string {

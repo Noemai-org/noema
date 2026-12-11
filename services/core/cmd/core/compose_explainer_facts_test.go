@@ -33,7 +33,7 @@ func factsVerified(vocabulary, pack string) VerifiedSource {
 
 func TestTheFactsConfigIsMadeFromTheVocabularyTheUnitsAndTheLocaleFormatsOfThePack(t *testing.T) {
 	zone := time.FixedZone("SYN", 3600)
-	cfg, err := factsFromVerified(factsVerified(factsVocabulary, factsPackWith))(Env{}, []byte(factsPackWith), zone)
+	cfg, err := factsFromVerified(factsVerified(factsVocabulary, factsPackWith))(Env{}, []byte(factsPackWith), "en-NG", zone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestAPartThePackDoesNotCarryIsANamedGapNeverAnErrorAndNeverALiteral(t *test
 		"no vocabulary":     {"", factsPackWith, "explanation_vocabulary"},
 		"no locale formats": {factsVocabulary, noFormats, "locale_formats"},
 	} {
-		_, err := factsFromVerified(factsVerified(c.vocabulary, c.pack))(Env{}, []byte(c.pack), time.UTC)
+		_, err := factsFromVerified(factsVerified(c.vocabulary, c.pack))(Env{}, []byte(c.pack), "en-NG", time.UTC)
 		gap, ok := factsGapOf(err)
 		if !ok || gap != "explainer: the pack lacks "+c.gap {
 			t.Errorf("%s: gap %q (%v), err %v", name, gap, ok, err)

@@ -6,7 +6,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -22,35 +21,22 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
 
-// firstLocaleOfPack is the first locale the pack declares for the conversation (its understanding half's list): the pack's default, the fallback of the locale choice (A1046). A pack that
-// declares none gives none, and the explainer is not built.
-func firstLocaleOfPack(pack []byte) (string, bool) {
-	var doc struct {
-		Understanding struct {
-			Locales []struct {
-				Code string `json:"code"`
-			} `json:"locales"`
-		} `json:"understanding"`
-	}
-	if json.Unmarshal(pack, &doc) != nil || len(doc.Understanding.Locales) == 0 || doc.Understanding.Locales[0].Code == "" {
-		return "", false
-	}
-	return doc.Understanding.Locales[0].Code, true
-}
+// errNoBoundLocale is the refusal for a tenant with no bound locale (A1195): the locale is the tenant's own, set when its packs were bound, and never a default of the pack.
+var errNoBoundLocale = errors.New("cmd/core: the tenant has no bound locale for its explanation")
 
-// packLocales is the locale of the conversation an explanation answers: the first locale the admitted intent detected that the pack has templates for, otherwise the pack's default.
-type packLocales struct {
+// boundLocales is the locale of the conversation an explanation answers: the tenant's bound locale (A1174, A1195), if the pack has templates for it. A tenant with none, or with one the
+// templates lack, gets a refusal and never another locale.
+type boundLocales struct {
 	supported []string
-	fallback  string
+	bound     map[string]string
 }
 
-func (p packLocales) Locale(_ context.Context, _ explanation.Subject, detected []string) (string, error) {
-	for _, d := range detected {
-		if slices.Contains(p.supported, d) {
-			return d, nil
-		}
+func (b boundLocales) Locale(_ context.Context, s explanation.Subject, _ []string) (string, error) {
+	l := b.bound[s.TenantID]
+	if l == "" || !slices.Contains(b.supported, l) {
+		return "", errNoBoundLocale
 	}
-	return p.fallback, nil
+	return l, nil
 }
 
 // candidateAdapter is the explainer's candidate reader over the principal-scoped candidates read (REQ-CTX-006): it asks for the caller's tenant, principal and correlation, over every
@@ -117,12 +103,7 @@ func explainerCandidates(env Env, clk clock.Clock, v packload.Pack, pack []byte)
 	return candidateAdapter{read: scopedRead{tenant: src.TenantID, reader: reader}, kind: data.resourceKind, label: env.Getenv(EnvExplainerSourceLabel), now: clk.Now}, nil
 }
 
-// explainerLocales is the locale source over the loaded templates and the pack: the locales that have templates, and the pack's first declared locale as the default. It is nothing when
-// the pack declares no locale or that locale has no templates: a default that could not be rendered is not a default.
-func explainerLocales(t explanation.Templates, pack []byte) rowreader.Locales {
-	fallback, ok := firstLocaleOfPack(pack)
-	if !ok || !slices.Contains(t.Locales(), fallback) {
-		return nil
-	}
-	return packLocales{supported: t.Locales(), fallback: fallback}
+// explainerLocales is the locale source over the loaded templates and the tenants' bound locales.
+func explainerLocales(t explanation.Templates, bound map[string]string) rowreader.Locales {
+	return boundLocales{supported: t.Locales(), bound: bound}
 }

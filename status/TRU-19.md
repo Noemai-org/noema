@@ -149,3 +149,35 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): the layout of the bench pack-set root and the per-ref manifest path (Architect); manifests of the real acct (IL, A1165) and gwsyn (BO, noema#1353).
 - Files to read first: `services/core/cmd/core/compose_packroute.go`, `compose_packroute_reads.go`, `compose_packset_wire.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 13:00 WAT · TRU-19 (noema#1501: A1174, A1180, A1187(2); C1)
+
+## Session summary
+- What changed (PR links): noema#1501. (1) `Capabilities.Check` and `Authority.RoleAllowed` take the session's tenant (T6 and T14 pass it). (2) `cmd/core/compose_packroute_ports.go`: `routedTrust` answers Capabilities, Scope, Authority and Writes from the pack of the session's tenant that declares the capability or node; a tenant with no set is refused (`errPackRouteUnknown`), a pack.v2 pack is refused (`errPackRouteNoTrustPack`); `buildRoutedTrust` is wired in `wireTrustInputs` (`trustWired.Routed`), needs the escalation graph, the deadline, the Trust logins and the loaded pack, and stops on an ambiguous set. (3) The sealed facts' step source reads the slot from the snapshot tenant's pack (`stepSourceOf`). (4) `NOEMA_PACK_SET_MANIFESTS` in `dirPackLoader`: ref to manifest path inside `<root>/<ref>`; the hash must be the binding's; a path outside the mount is refused. (5) A test of the real fin, acct and gwsyn manifests in one tenant's set.
+- Why: A1174 item 1, A1180, A1187(2), A1161.
+- Risks, and how they are contained: the ports are routed only when `NOEMA_PACK_SET_ROOT` gives sets; without it the single pack answers as before. With sets the single pack never answers for a tenant. acct (pack.v2) is refused at the Trust adapters because `trustpack` decodes pack.v1 only.
+- Tests added (REQ-TRU-016, REQ-TRU-002, REQ-TRU-003, REQ-TRU-004, REQ-SEC-004; INV-12, INV-14, INV-16): `tenant_ports_test.go`, `compose_packroute_ports_test.go`, `compose_packroute_wire_test.go`, `compose_packroute_steps_test.go`, `compose_packset_manifests_test.go`, `compose_packset_real_test.go`.
+- Regression cases added: the same. Reds `939389497`, `e405df8df`, `4bac31ac0`, `530c81289`, `1a0786926` (each a compile failure, pushed alone). The real-manifest commit has no red (it pins built behaviour).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: (1) `trustpack` and `execution/registry` decode pack.v2 so acct's Trust ports answer (not assigned); (2) the planner (`NodePlans`, `Registry`), `OwnershipKinds`, the evidence scope, the step params and the Understanding half still read the one pack: route them with `packRouter.StepParamsOf`, `EvidenceScopeOf`, `RateOf`; (3) the bench bind and its `deploy/` mounts wait on the ruling of the tenant-locale [OPEN] (docs#314).
+- Open questions (owner): where the tenant's locale comes from (Architect); who makes trustpack decode pack.v2 (Architect).
+- Files to read first: `services/core/cmd/core/compose_packroute_ports.go`, `compose_packroute.go`, `compose_packset_load.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 16:00 WAT · TRU-19 (noema#1501: SR's finding at 37949340; the tenant's locale; the bench bind; C1)
+
+## Session summary
+- What changed (PR links): noema#1501. (1) SR's finding: `buildRoutedTrust` returns nil only for a nil map, so the root given with no tenant bound routes and refuses every tenant (red `239c12e1a`, green `e7d49032d`; `cc1cc2c1d` keeps a benchmark term out of core). (2) The tenant's locale: `trust/packset` (`Binding.Locale`, `Verified.Locales`, `Set.Locale`, `ErrLocale`; red `90543da6a`, green `bb675c7d7`); migration 0065 (`bind_tenant_pack` with a locale, the read returns it) and the loader's declared locales (red `6420912e2`, green `89ea9f7a6`). (3) The bench bind: `provision-tenants.sh` binds `NOEMA_TENANT_PACKS` with the manifest hash and `NOEMA_TENANT_LOCALES`; `bench-stack.yml` mounts each pack read-only at `/run/pack-set/<ref>` and passes `NOEMA_PACK_SET_ROOT` and `NOEMA_PACK_SET_MANIFESTS` (red `8edb1520c`, green `504d6f56c`).
+- Why: A1174, A1180, A1187(2); SR's finding on #1501.
+- Risks, and how they are contained: a tenant's locale is checked only when bound; a pack that declares no locales (gwsyn) carries no constraint (a reading, [OPEN] on docs#314), and a binding made with the three-argument form carries none. The core refuses a tenant whose rows carry a locale on some and not on others, and two locales. The pack sets stay off while `NOEMA_PACK_SET_ROOT` is empty (the bench default). The migration is forward-only; `tenant_pack_set_of_login()` is dropped and made again with the same grant. The number 0065 is a claim (A34).
+- Tests added (REQ-TRU-016, REQ-CTX; INV-14, INV-16): `trust/packset/packset_locale_test.go`, `TestTheLoaderReadsTheLocalesEachRealPackDeclares`, `TestABindingCarriesTheTenantsLocaleAndTheReadReturnsIt`, `TestBindTenantPackRefusesASecondLocaleAndAMalformedOne`, and in `deploy/compose/postgres` the pack-set cases of `test_provision_env.sh` and `test_init.sh`.
+- Regression cases added: the same. Reds were not observed in CI (cancelled by the next push): A770 comment on the PR names each.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR's fresh read at the head; the independent role read of migration 0065 (EL or C2); `trustpack` decoding pack.v2 (not assigned); the planner, evidence scope and step params still on the one pack.
+- Open questions (owner): the gwsyn-declares-no-locales reading and the three-argument form carrying no locale (Architect, docs#314).
+- Files to read first: `services/core/trust/packset/packset.go`, `migrations/0065_tenant_pack_set_locale.sql`, `deploy/compose/postgres/provision-tenants.sh`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
