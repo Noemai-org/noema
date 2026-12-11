@@ -1,0 +1,27 @@
+{
+  "manifest_id": "acct.manifest",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "note": "The manifest of the acct pack (A1165, A1141), in the form platform/packload reads from the pack's own directory; paths are relative to packs/. It pins the SHA-256 of the pack file, the evidence mapping and the reconciliation rules. Any edit to one of them needs its SHA-256 updated here, in the same pull request. SYNTHETIC.",
+  "expected": {
+    "evidence_mapping_id": "acct.map@1",
+    "recon_rule_set_id": "acct.recon.rules@1"
+  },
+  "files": [
+    {
+      "kind": "pack",
+      "path": "acct_v1.json",
+      "sha256": "ce3d67a670c761a4729b13cf6b51c434fa446e3b1cc4be9bd3ddd4fb8fb00461"
+    },
+    {
+      "kind": "evidence_mapping",
+      "path": "acct/evidence_mapping/mapping.v1.json",
+      "sha256": "c564e2d13906fb6455c508e9d0f2ae1f43888df0a03b7e1167b114405afc0634"
+    },
+    {
+      "kind": "recon_rules",
+      "path": "acct/recon_rules/rules.v1.json",
+      "sha256": "b94f5837ff76c262d6bdbbf6f4da45c60a59d0bfafb5a0ffaf2cb23dc07e1822"
+    }
+  ]
+}

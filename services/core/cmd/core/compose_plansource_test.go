@@ -6,7 +6,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/execution/planner"
 	execreg "github.com/Noemai-org/noema/services/core/execution/registry"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -343,6 +346,91 @@ func TestMissingStoredPlanInputsRefuseTheStepWithoutReadingTheGraph(t *testing.T
 			}
 			if w.graphs.req.IntentID != "" {
 				t.Errorf("the graph was read for %+v after the stored inputs were refused", w.graphs.req)
+			}
+		})
+	}
+}
+
+// plsGoverned is the `governed_write` of a valid capability-descriptor.v3 fixture (SYNTHETIC), decoded through the contract's own decoder.
+func plsGoverned(t *testing.T, fixture string) *contracts.CapabilityDescriptorV3GovernedWrite {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../contracts/fixtures/valid/capability-descriptor.v3/" + fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		GovernedWrite json.RawMessage `json:"governed_write"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil || len(d.GovernedWrite) == 0 {
+		t.Fatalf("%s holds no governed_write: %v", fixture, err)
+	}
+	var g contracts.CapabilityDescriptorV3GovernedWrite
+	if err := json.Unmarshal(d.GovernedWrite, &g); err != nil {
+		t.Fatal(err)
+	}
+	return &g
+}
+
+// A984 (A943, A890; INV-37; REQ-CAP-006): the step is a governed write exactly when the capability's descriptor v3 declares `governed_write`, whatever its archetype, and the source fills
+// PlanStep.GovernedWrite from that declaration. Execution's E5 then refuses a grant with no slot (A943). A descriptor that declares none leaves the flag false.
+func TestTheStepIsAGovernedWriteExactlyWhenTheDescriptorDeclaresOne(t *testing.T) {
+	for _, fixture := range []string{"governed_compensating.json", "governed_containment.json", "governed_guarded_update.json"} {
+		t.Run(fixture, func(t *testing.T) {
+			w := plsWorldOf(t)
+			w.facts.f.Governed, w.facts.f.GovernedWrite = plsGoverned(t, fixture), true
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if err != nil || !step.GovernedWrite {
+				t.Errorf("Plan = %+v, %v; want a governed write", step, err)
+			}
+		})
+	}
+	w := plsWorldOf(t)
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil || step.GovernedWrite {
+		t.Errorf("a descriptor with no governed_write: Plan = %+v, %v; want a step that is not a governed write", step, err)
+	}
+}
+
+// EXE-15 (REQ-EXE-010; INV-03): the step carries the connector and command the descriptor's adapter_binding names and the descriptor's own `min_connector_tier`, so the Controller's tier gate reads
+// the qualification of exactly that command at exactly the declared floor. Nothing is defaulted here: a descriptor with no governed_write gives a step with no floor.
+func TestTheStepCarriesTheConnectorBindingAndTheDescriptorsMinimumTier(t *testing.T) {
+	for fixture, want := range map[string]string{"governed_compensating.json": "", "governed_containment.json": "", "governed_guarded_update.json": ""} {
+		g := plsGoverned(t, fixture)
+		want = string(g.MinConnectorTier)
+		if want != "A" && want != "B" && want != "C" {
+			t.Fatalf("%s: fixture tier %q", fixture, want)
+		}
+		w := plsWorldOf(t)
+		w.facts.f.Governed, w.facts.f.GovernedWrite = g, true
+		w.facts.f.ConnectorRef, w.facts.f.ConnectorCommand = "x-conn", "x.cmd.create_case"
+		step, err := w.src.Plan(plsDeadline(t), w.grant)
+		if err != nil || step.ConnectorRef != "x-conn" || step.ConnectorCommand != "x.cmd.create_case" || step.MinConnectorTier != want {
+			t.Errorf("%s: Plan = %+v, %v; want the binding and the floor %q", fixture, step, err, want)
+		}
+	}
+	w := plsWorldOf(t)
+	w.facts.f.ConnectorRef, w.facts.f.ConnectorCommand = "x-conn", "x.cmd.create_case"
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil || step.GovernedWrite || step.MinConnectorTier != "" {
+		t.Errorf("a step that is not a governed write: Plan = %+v, %v; want no floor", step, err)
+	}
+}
+
+// A984: a step whose descriptor declares `governed_write` while its flag is false is refused, and so is a flag with no declaration. Either could let a governed write skip the slot or
+// a plain write take one. No step is returned.
+func TestADescriptorAndItsGovernedWriteFlagMustAgree(t *testing.T) {
+	for name, set := range map[string]func(f *planStepFacts){
+		"a declaration and a false flag": func(f *planStepFacts) {
+			f.Governed, f.GovernedWrite = plsGoverned(t, "governed_guarded_update.json"), false
+		},
+		"a flag and no declaration": func(f *planStepFacts) { f.Governed, f.GovernedWrite = nil, true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := plsWorldOf(t)
+			set(&w.facts.f)
+			step, err := w.src.Plan(plsDeadline(t), w.grant)
+			if !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
 			}
 		})
 	}
