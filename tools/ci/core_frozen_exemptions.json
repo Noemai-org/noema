@@ -1,4 +1,8 @@
 {
+  "1185": {
+    "ruling": "A1177",
+    "reason": "its one connector file"
+  },
   "1292": {
     "ruling": "A1148",
     "reason": "the manifest entries the core needs to load the pack"

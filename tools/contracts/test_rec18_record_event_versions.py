@@ -8,7 +8,7 @@ How a version is derived (the rules this test holds):
   1. a type whose payload is defined by a payload definition of minors 4.1 to 4.5 carries the minor of the definition (4.5 for the two that A1154 changed or added);
   2. a type with no such definition carries the version the chain writer gives it when the caller names none: "3.0" for a type of record-event.v3 (its hashed bytes do not change, A1089), "4.0" for a type only v4 has;
   3. the seven served subsets of 4.4 (Part B) describe what the reconstruction view serves of payloads that writers already store as "3.0"; they are not a version of the writer, so those types stay "3.0" and name the subset in `served`;
-  4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.2) and the target read of the verifier (a "3.0" writer), so it carries "4.2" and lists "3.0" in `also_written_as`.
+  4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.5, A1192) and the target read of the verifier (a "3.0" writer), so it carries "4.5" and lists "3.0" in `also_written_as`.
 SYNTHETIC fixtures only (AGENT-25)."""
 import json
 import re
@@ -31,7 +31,7 @@ V4_DEFS = SCHEMAS["record-event.v4.json"]["$defs"]
 DEFINED = {
     "EFFECT_SLOT_RESERVED": ("4.1", "EffectSlotReservedPayload"),
     "EFFECT_SLOT_DISPATCHED": ("4.1", "EffectSlotDispatchedPayload"),
-    "VERIFICATION_READ": ("4.2", "EffectFindingPayload"),
+    "VERIFICATION_READ": ("4.5", "EffectFindingPayload"),
     "CONNECTOR_QUALIFIED": ("4.3", "ConnectorQualifiedPayload"),
     "WORK_ORDER_ISSUED": ("4.3", "WorkOrderIssuedPayload"),
     "EFFECT_SLOT_APPLIED": ("4.4", "EffectSlotAppliedPayload"),
@@ -170,7 +170,7 @@ class TheDriftGuardHoldsTheTableToRecordEventV4(unittest.TestCase):
         self.assertTrue(any("EFFECT_SLOT_RESERVED" in p for p in self.mutated(lambda v: v["EFFECT_SLOT_RESERVED"].update(schema_version="4.4"))))
 
     def test_an_earlier_form_may_not_repeat_the_version(self):
-        self.assertTrue(any("VERIFICATION_READ" in p for p in self.mutated(lambda v: v["VERIFICATION_READ"].update(also_written_as=["4.2"]))))
+        self.assertTrue(any("VERIFICATION_READ" in p for p in self.mutated(lambda v: v["VERIFICATION_READ"].update(also_written_as=["4.5"]))))
 
     def test_a_change_of_the_defining_minor_of_a_payload_is_reported(self):  # the drift guard pins the minor of every payload definition
         self.assertTrue(any("RevalidationFailedPayload" in p for p in self.mutated(lambda v: v["REVALIDATION_FAILED"].update(schema_version="4.3"))))

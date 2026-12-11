@@ -158,7 +158,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	if !rev.Passed {
-		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: changedFactCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: changedFactCode, CapabilityID: step.CapabilityID, ChangedFact: firstFact(rev.ChangedFacts), PolicyVersion: g.PolicyVersion}); err != nil {
 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 		}
 		return c.void(ctx, g, VoidStateChanged)

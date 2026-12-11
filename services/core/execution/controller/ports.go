@@ -123,6 +123,8 @@ type Event struct {
 	// are the event's payload, with PolicyVersion, and never free text.
 	Reason       string
 	CapabilityID string
+	// ChangedFact is the name of the fact kind that changed, written with the reason EVIDENCE_STALE (record-event.v4 minor 4.5, A1193(c), A1202): a name and never a value (AGENT-13).
+	ChangedFact string
 	// Payload, when set, is the event's payload; otherwise a Detail (and a PolicyVersion) becomes the payload.
 	Payload map[string]any
 }
