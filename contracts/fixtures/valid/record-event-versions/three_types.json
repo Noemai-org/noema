@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "description": "SYNTHETIC: a table of three event types.",
+  "versions": {
+    "GRANT_ISSUED": {
+      "schema_version": "3.0"
+    },
+    "EXPOSURE_RESERVED": {
+      "schema_version": "4.4",
+      "payload": "ExposureReservedPayload"
+    },
+    "VERIFICATION_READ": {
+      "schema_version": "4.2",
+      "payload": "EffectFindingPayload",
+      "served": "VerificationReadServedPayload",
+      "also_written_as": [
+        "3.0"
+      ]
+    }
+  }
+}

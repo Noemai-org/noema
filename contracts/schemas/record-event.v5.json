@@ -810,6 +810,689 @@
         "slot_epoch"
       ],
       "additionalProperties": false
+    },
+    "EffectSlotAppliedPayload": {
+      "description": "The payload of an EFFECT_SLOT_APPLIED event: the effect slot reached APPLIED, final, because an Outcome finding read that the effect is there (A985; migration 0059, effect_slot_settle; INV-31, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. slot_key, slot_epoch, grant_id and capability_id are as in the payloads of 4.1; finding_id is the Outcome finding that settled the slot. Written by Execution when it receives Outcome's verdict (A1113). No free text, no money.",
+      "type": "object",
+      "properties": {
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "slot_epoch": {
+          "description": "The epoch of the effect slot, an integer of at least 1 (migration 0049).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "finding_id": {
+          "$ref": "#/$defs/FindingId"
+        }
+      },
+      "required": [
+        "slot_key",
+        "slot_epoch",
+        "grant_id",
+        "capability_id",
+        "finding_id"
+      ],
+      "additionalProperties": false
+    },
+    "EffectSlotUnknownPayload": {
+      "description": "The payload of an EFFECT_SLOT_UNKNOWN event: the effect slot moved from DISPATCHED to UNKNOWN because the outcome of the write is not known, a timeout, a 5xx or silence (INV-07; migration 0049, effect_slot_advance). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. The four members of the payloads of 4.1; the slot stays held. Written by Execution (A1113). No finding is named: an unknown outcome rests on none. No free text, no money.",
+      "type": "object",
+      "properties": {
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "slot_epoch": {
+          "description": "The epoch of the effect slot, an integer of at least 1 (migration 0049).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        }
+      },
+      "required": [
+        "slot_key",
+        "slot_epoch",
+        "grant_id",
+        "capability_id"
+      ],
+      "additionalProperties": false
+    },
+    "EffectSlotReleasedPayload": {
+      "description": "The payload of an EFFECT_SLOT_RELEASED event: a dispatched or unknown slot was released, in the spend transaction of a NEW grant, on a NEW decision, resting on an Outcome finding of absence (A888, A985; migration 0049 and 0059, effect_slot_release; INV-31, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. slot_key and slot_epoch name the released epoch; capability_id is the slot's; grant_id and decision_id are the new grant and the new decision the release rests on, not the holder's; finding_id is the absence finding. No free text, no money.",
+      "type": "object",
+      "properties": {
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "slot_epoch": {
+          "description": "The epoch of the effect slot that was released, an integer of at least 1 (migration 0049).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "finding_id": {
+          "$ref": "#/$defs/FindingId"
+        }
+      },
+      "required": [
+        "slot_key",
+        "slot_epoch",
+        "capability_id",
+        "grant_id",
+        "decision_id",
+        "finding_id"
+      ],
+      "additionalProperties": false
+    },
+    "ExposureReservedPayload": {
+      "description": "The payload of an EXPOSURE_RESERVED event: the meter took room for one ALLOW decision, in the spend transaction (A879; migration 0063, exposure_reserve; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. decision_id is the decision the room is held for; unit and magnitude are the reservation (an integer of 1 to 2^53-1 in the pack-declared unit); used_magnitude and limit_magnitude are the meter after the reservation, as exposure_reserve returns them. Written by Trust (A1113). No free text.",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "unit": {
+          "$ref": "#/$defs/ExposureUnit"
+        },
+        "magnitude": {
+          "description": "The reserved magnitude, an integer of 1 to 2^53-1 in the unit (exposure_entry.magnitude, migration 0063).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "used_magnitude": {
+          "description": "The magnitude held on the meter of this unit after the call, an integer of 0 to 2^53-1 (exposure_reserve, exposure_release and exposure_record_late return it).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit_magnitude": {
+          "description": "The limit of the tenant's envelope in this unit, an integer of 1 to 2^53-1 (migration 0063; a pack and Founder value, never set here).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "decision_id",
+        "unit",
+        "magnitude",
+        "used_magnitude",
+        "limit_magnitude"
+      ],
+      "additionalProperties": false
+    },
+    "ExposureReleasedPayload": {
+      "description": "The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is one of the three reasons exposure_release accepts: WATCH_CLOSED (the post-remedy watch closed with no late success), REMEDY_UNDONE (the remedy was undone, CORRECTION_CONFIRMED) or GRANT_EXPIRED (A1130: the grant the room was reserved for expired and was never spent; Trust gives the room back at grant expiry, in the transaction that moves the grant to a terminal state, and never for a grant that was spent); a confirmed remedy alone releases nothing (A1113). decision_id, unit and magnitude are the released reservation; used_magnitude and limit_magnitude are the meter after the release. Written by Trust (A1113). No free text.",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "unit": {
+          "$ref": "#/$defs/ExposureUnit"
+        },
+        "magnitude": {
+          "description": "The released magnitude, an integer of 1 to 2^53-1 in the unit (the reservation it gives back).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "reason": {
+          "description": "The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).",
+          "type": "string",
+          "enum": [
+            "WATCH_CLOSED",
+            "REMEDY_UNDONE",
+            "GRANT_EXPIRED"
+          ]
+        },
+        "used_magnitude": {
+          "description": "The magnitude held on the meter of this unit after the call, an integer of 0 to 2^53-1 (exposure_reserve, exposure_release and exposure_record_late return it).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit_magnitude": {
+          "description": "The limit of the tenant's envelope in this unit, an integer of 1 to 2^53-1 (migration 0063; a pack and Founder value, never set here).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "decision_id",
+        "unit",
+        "magnitude",
+        "reason",
+        "used_magnitude",
+        "limit_magnitude"
+      ],
+      "additionalProperties": false
+    },
+    "ExposureRecordedPayload": {
+      "description": "The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. magnitude is the EXCESS recorded (A1134): the difference of the realised magnitude over the reservation, or the whole realised magnitude when the reservation was already released, so that nothing realised is ever dropped (a real effect is never refused from the Record); incident_id is the incident the late success opened; used_magnitude and limit_magnitude are the meter after the call. Written by Trust on Outcome's late-success finding (A1113). No free text.",
+      "type": "object",
+      "properties": {
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "unit": {
+          "$ref": "#/$defs/ExposureUnit"
+        },
+        "magnitude": {
+          "description": "The excess recorded, an integer of 1 to 2^53-1 in the unit: the difference over the reservation, or the whole realised magnitude when the reservation was already released (A1134).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "used_magnitude": {
+          "description": "The magnitude held on the meter of this unit after the call, an integer of 0 to 2^53-1 (exposure_reserve, exposure_release and exposure_record_late return it).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit_magnitude": {
+          "description": "The limit of the tenant's envelope in this unit, an integer of 1 to 2^53-1 (migration 0063; a pack and Founder value, never set here).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "incident_id": {
+          "$ref": "#/$defs/IncidentId"
+        }
+      },
+      "required": [
+        "decision_id",
+        "unit",
+        "magnitude",
+        "used_magnitude",
+        "limit_magnitude",
+        "incident_id"
+      ],
+      "additionalProperties": false
+    },
+    "PostRemedyWatchOpenedPayload": {
+      "description": "The payload of a POST_REMEDY_WATCH_OPENED event: Outcome opened the watch that looks for a late success of the write a remedy corrected, for a window (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. post_remedy_watch_id names the watch; decision_id and slot_key name the remedy's decision and its effect slot; grant_id is the remedy's grant; opens_at and closes_at are the watch window. The prefix prw is [REC] (PERD 32.3 names none). Written by Outcome (A1113). No free text, no money.",
+      "type": "object",
+      "properties": {
+        "post_remedy_watch_id": {
+          "$ref": "#/$defs/PostRemedyWatchId"
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "opens_at": {
+          "description": "The start of the watch window.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "closes_at": {
+          "description": "The end of the watch window.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "post_remedy_watch_id",
+        "decision_id",
+        "slot_key",
+        "grant_id",
+        "opens_at",
+        "closes_at"
+      ],
+      "additionalProperties": false
+    },
+    "PostRemedyWatchClosedPayload": {
+      "description": "The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. result is NO_LATE_SUCCESS (Trust may then release the exposure) or LATE_SUCCESS. A1133 (a consequence of A1129): when the result is LATE_SUCCESS, incident_id (the incident the late success opened) AND evidence_hash (the hash of the verifier's evidence of the late success) are both required; when it is NO_LATE_SUCCESS both are refused, because a close with no late success never names an incident (A1129). closed_at is the instant the watch closed. Written by Outcome (A1113). No free text, no money.",
+      "type": "object",
+      "properties": {
+        "post_remedy_watch_id": {
+          "$ref": "#/$defs/PostRemedyWatchId"
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "closed_at": {
+          "description": "The instant the watch closed.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "result": {
+          "description": "How the watch ended.",
+          "type": "string",
+          "enum": [
+            "NO_LATE_SUCCESS",
+            "LATE_SUCCESS"
+          ]
+        },
+        "incident_id": {
+          "description": "The incident the late success opened. Present exactly when the result is LATE_SUCCESS (A1133).",
+          "$ref": "#/$defs/IncidentId"
+        },
+        "evidence_hash": {
+          "description": "The hash of the verifier's evidence of the late success: sha256: and 64 lower-case hex digits, the shape the contract uses for the hash of an event payload (common.v1 Hash). Present exactly when the result is LATE_SUCCESS (A1133).",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        }
+      },
+      "required": [
+        "post_remedy_watch_id",
+        "decision_id",
+        "slot_key",
+        "closed_at",
+        "result"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "result": {
+            "const": "LATE_SUCCESS"
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "then": {
+        "required": [
+          "incident_id",
+          "evidence_hash"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "incident_id"
+              ]
+            },
+            {
+              "required": [
+                "evidence_hash"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "IncidentOpenedPayload": {
+      "description": "The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. incident_id names it; decision_id and slot_key name the remedy's decision and slot; unit and magnitude are the realised exposure, and magnitude is the full realised magnitude of the late success, not the excess over the reservation (A1134; the excess is the magnitude of EXPOSURE_RECORDED); opened_at is the instant; kind is LATE_SUCCESS, the only kind. The prefix inc is [REC] (PERD 32.3 names none). Written by Outcome (A1113). No free text.",
+      "type": "object",
+      "properties": {
+        "incident_id": {
+          "$ref": "#/$defs/IncidentId"
+        },
+        "decision_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+        },
+        "slot_key": {
+          "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SlotKey"
+        },
+        "unit": {
+          "$ref": "#/$defs/ExposureUnit"
+        },
+        "magnitude": {
+          "description": "The full realised magnitude of the late success, an integer of 1 to 2^53-1 in the unit (A1134).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "opened_at": {
+          "description": "The instant the incident opened.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "kind": {
+          "description": "The kind of incident; only a late success opens one.",
+          "type": "string",
+          "enum": [
+            "LATE_SUCCESS"
+          ]
+        }
+      },
+      "required": [
+        "incident_id",
+        "decision_id",
+        "slot_key",
+        "unit",
+        "magnitude",
+        "opened_at",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "RevalidationFailedPayload": {
+      "description": "The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-010; INV-03). Minor 4.4 of record-event.v4 (A1139, A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is a code of errors.v4 (a tier refusal is CONNECTOR_TIER_INSUFFICIENT), so the benchmark and the reconstruction view read the refusal from a contract-defined member, never from text; policy_version is the policy version of the grant, where the writer has one. The grant is the event's own object_ref. Written by Execution (A1113). No free text: the earlier free-text detail member is not a member.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "$ref": "https://contracts.noema.invalid/errors.v4.json#/$defs/ErrorCode"
+        },
+        "policy_version": {
+          "description": "The policy version the grant was issued under (decision-grant.v2 policy_version).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "DispatchAttemptedServedPayload": {
+      "description": "The served members of the payload of a DISPATCH_ATTEMPTED event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; REQ-AUD-004). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. The logical action is stored and not served. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "idempotency_key": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+        },
+        "attempt": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+        },
+        "params_hash": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+        },
+        "capability": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "target_ref": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "attempt",
+        "params_hash",
+        "capability",
+        "target_ref"
+      ],
+      "additionalProperties": true
+    },
+    "GrantSpentServedPayload": {
+      "description": "The served members of the payload of a GRANT_SPENT event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; INV-03). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. The nonce is a single-use secret: stored, never served. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "idempotency_key": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+        },
+        "attempt": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+        }
+      },
+      "required": [
+        "grant_id",
+        "idempotency_key",
+        "attempt"
+      ],
+      "additionalProperties": true
+    },
+    "ReceiptServedPayload": {
+      "description": "The served members of the payload of a RECEIPT event, the signed receipt Execution stores (Execution's receipt writer, execution complete.go; execution-receipt.v1; A1110; INV-04). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. The signature is stored, never served. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "receipt_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ReceiptId"
+        },
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "attempt": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+        },
+        "idempotency_key": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/IdempotencyKeyId"
+        }
+      },
+      "required": [
+        "receipt_id",
+        "grant_id",
+        "attempt",
+        "idempotency_key"
+      ],
+      "additionalProperties": true
+    },
+    "VerificationReadTargetServedPayload": {
+      "description": "The served members of the payload of a VERIFICATION_READ event that records one read of the target by Outcome (outcome/store/store.go, verifier/types.go ReadRecord; A1110; REQ-VER-007). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. The query and the items are target data: stored, never served. status is one of the five values the writer names; attempt and page start at 1. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "receipt_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ReceiptId"
+        },
+        "verdict_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/VerdictId"
+        },
+        "attempt": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+        },
+        "page": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PositiveInt"
+        },
+        "status": {
+          "description": "The result of the read, as verifier.ReadRecord names it.",
+          "type": "string",
+          "enum": [
+            "OK",
+            "UNAVAILABLE",
+            "MALFORMED",
+            "REFUSED",
+            "INCOMPLETE"
+          ]
+        },
+        "read_at": {
+          "description": "The instant of the read.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "receipt_id",
+        "verdict_id",
+        "attempt",
+        "page",
+        "status",
+        "read_at"
+      ],
+      "additionalProperties": true
+    },
+    "VerificationReadServedPayload": {
+      "description": "The served members of a VERIFICATION_READ event, which has two forms: the read of the target (VerificationReadTargetServedPayload) and the find_effect finding of minor 4.2 (EffectFindingPayload, unchanged). The served members of the event are the union of the two: a payload is valid when it is one form or the other (A1110). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). The stored payload of the target-read form may carry more members, and a member that is not listed is never served.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VerificationReadTargetServedPayload"
+        },
+        {
+          "$ref": "#/$defs/EffectFindingPayload"
+        }
+      ]
+    },
+    "VerdictServedDocument": {
+      "description": "The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries more (the signature, the tenant, the correlation, the outcome definition, the watch, the explanation reference): they are never served.",
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Verdict"
+        },
+        "verdict_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/VerdictId"
+        },
+        "receipt_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ReceiptId"
+        },
+        "evidence_reads": {
+          "type": "array",
+          "items": {
+            "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/EvidenceId"
+          },
+          "uniqueItems": true
+        },
+        "predicate_result": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "verified_at": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "verdict",
+        "verdict_id",
+        "receipt_id",
+        "evidence_reads",
+        "predicate_result",
+        "verified_at"
+      ],
+      "additionalProperties": true
+    },
+    "VerdictServedPayload": {
+      "description": "The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. reason is the verifier's closed set; verification_id names the verification (the id of the outbox event or watch check that asked for it, a prefixed ULID of PERD 32.3); verdict is the served part of the stored document (VerdictServedDocument). The receipt signature and the signature of the document are stored, never served. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/VerifierReason"
+        },
+        "verification_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Id"
+        },
+        "verdict": {
+          "$ref": "#/$defs/VerdictServedDocument"
+        }
+      },
+      "required": [
+        "reason",
+        "verification_id",
+        "verdict"
+      ],
+      "additionalProperties": true
+    },
+    "WatchCreatedServedPayload": {
+      "description": "The served members of the payload of a WATCH_CREATED event, written by Outcome for a PENDING_EXTERNAL verdict (outcome/store/store.go; A1110; REQ-VER-004, INV-28). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. The trigger list is pack data: stored, never served. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "watch_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/WatchId"
+        },
+        "verdict_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/VerdictId"
+        },
+        "next_check_at": {
+          "description": "The instant of the next check.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        },
+        "deadline_at": {
+          "description": "The deadline of the watch.",
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "watch_id",
+        "verdict_id",
+        "next_check_at",
+        "deadline_at"
+      ],
+      "additionalProperties": true
+    },
+    "RecoveryRequestedServedPayload": {
+      "description": "The served members of the payload of a RECOVERY_REQUESTED event, written by Outcome when a verdict is not ACHIEVED (outcome/store/store.go; A1110; REQ-VER-003). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). Part of the served subset of A1110: the members that are ids, hashes, enums, integers or timestamps. reason is the verifier's closed set. The stored payload may carry more members; only these are served by the reconstruction view (A1110), and a member that is not listed here is never served.",
+      "type": "object",
+      "properties": {
+        "recovery_request_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/RecoveryRequestId"
+        },
+        "verdict_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/VerdictId"
+        },
+        "reason": {
+          "$ref": "#/$defs/VerifierReason"
+        }
+      },
+      "required": [
+        "recovery_request_id",
+        "verdict_id",
+        "reason"
+      ],
+      "additionalProperties": true
+    },
+    "FindingId": {
+      "description": "The id of an Outcome finding of an effect slot (migration 0049 and 0059, effect_slot_finding). The database holds 1 to 200 characters; the contract fixes the id shape of PERD 32.3, <prefix>_<ULID> ([REC], OD-P-184).",
+      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Id"
+    },
+    "PostRemedyWatchId": {
+      "description": "The id of a post-remedy watch: prw_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).",
+      "type": "string",
+      "pattern": "^prw_[0-9A-Za-z]{2,32}$"
+    },
+    "IncidentId": {
+      "description": "The id of an incident: inc_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).",
+      "type": "string",
+      "pattern": "^inc_[0-9A-Za-z]{2,32}$"
+    },
+    "ExposureUnit": {
+      "description": "The unit of an exposure magnitude: a three-capital currency code or a pack unit id, as money.v2 gives them and as the exposure tables check them (migration 0063). The pack declares which units a deployment uses; the contract holds no list.",
+      "oneOf": [
+        {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/CurrencyCode"
+        },
+        {
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/PackUnit"
+        }
+      ]
+    },
+    "VerifierReason": {
+      "description": "The closed set of reasons of the verifier (outcome/verifier/types.go, Reason): why a verdict is what it is, and the reason of its recovery request. recovery-request.v1 fixes only the shape of a reason; this is the set the Outcome writer uses.",
+      "type": "string",
+      "enum": [
+        "PREDICATE_TRUE",
+        "VERIFIED_ABSENT",
+        "PREDICATE_FALSE",
+        "POSTCONDITION_UNVERIFIED",
+        "PENDING_CONDITION",
+        "READS_EXHAUSTED",
+        "INCOMPLETE_READ",
+        "MALFORMED_READ",
+        "READ_REFUSED",
+        "INCONSISTENT_EVIDENCE",
+        "PREDICATE_UNKNOWN",
+        "NOT_QUERYABLE_BY_KEY",
+        "RECEIPT_UNVERIFIABLE",
+        "WATCH_UNUSABLE"
+      ]
     }
   }
 }
