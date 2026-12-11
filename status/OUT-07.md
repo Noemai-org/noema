@@ -65,3 +65,22 @@ Updated 2026-12-05. All data is SYNTHETIC. State: red head pushed (tests and a s
 - Open questions (owner): the payload binding of the three events waits for record-event 4.4 (REC-18); SR confirms the READ COMMITTED requirement of a close with no late success.
 - Files to read first: `services/core/migrations/0064_post_remedy_watch_and_incident.sql` (header, `incident_guard`, `post_remedy_watch_guard`), `platform/db/incident_test.go`.
 - Do not touch: migrations 0049, 0059, 0062, 0063 and the effect_slot and exposure functions.
+
+# Session 2026-12-11 08:00 WAT · OUT-07 (A1168, SR's P1 and EL's read of c0354ca35)
+
+## Session summary
+- What changed (PR links): #1487, migration 0064 edited in place (unmerged). (1) A1168: `post_remedy_watch.has_incident`, written by `incident_guard` under the watch-row lock; the CHECK `post_remedy_watch_no_late_success_with_incident`; the READ COMMITTED guard (25000) is removed; a closer from an older snapshot meets 40001. (2) EL's nit 3: a LATE_SUCCESS close comes after its incident's event, in the chain and in time. (3) EL's nit 4: the header says why the guards call `record_event_lookup` as invoker and fail closed.
+- Why: ruling A1168 (DEC-2026-12-11-rulings-a1148-a1166), SR's P1 on 6fedf4ab, EL's independent read at c0354ca35.
+- Risks, and how they are contained: the flag is written only by `incident_guard` (the watch guard refuses a flag change at trigger depth below 2, a clear, and a close that changes it). Tested at all three isolation levels, with the raw writer too.
+- Tests added (REQ-VER-007, REQ-AUD-001, INV-37): `TestOpeningAnIncidentSetsTheFlagOnTheWatchRow`, `TestTheWatchRowRefusesNoLateSuccessWhenItsFlagIsSet`, `TestAMistakenCloseIsRefusedAtEveryIsolationLevel`, `TestOnlyTheThreeWritersChangeTheWatchAndIncidentTables` (red `30ec8eba7`), `TestALateSuccessClosesOnlyAfterItsIncidentEvent` (red `ed0df822f`).
+- Regression cases added: the A1168 and nit-3 tests above.
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## Pre-work for the next agent
+- Exact next step: **EL's finding 1 is open and is SR's to rule**: `opens_at` and `closes_at` are the caller's and `opens_at` is not tied to the opening event's instant, so a short or past window can close at once and Trust would release the room. A cheap guard (`NEW.opens_at = event_at` of the opening event) needs the Outcome writer (#1490 `OpenWatch`) to pass the event's own instant; the window length is a policy value and is not hard-coded here. Owner: SR to rule, then C2 (0064 if before merge, otherwise 0065 with the Outcome change).
+- **EL's finding 2 (follow-up with an owner, A751 form):** the closing event binds to its watch by type, emitter, chain position and single use, not by payload. The payload binding (watch id, decision id in POST_REMEDY_WATCH_OPENED/CLOSED and INCIDENT_OPENED) is the 4.4 payloads of #1484 (OD-P-184, [REC]) plus the check in Outcome's writer (#1490); owner C2, tasks REC-18 and OUT-06 slice 3; it must land before the Outcome code that calls these writers is wired in `cmd/core`.
+- Open questions (owner): who closes an incident (Architect, OD-P-186); the two items above.
+- Files to read first: `services/core/migrations/0064_post_remedy_watch_and_incident.sql` (header, `incident_guard`, `post_remedy_watch_guard`), `platform/db/incident_test.go`.
+- Do not touch: migrations 0049, 0059, 0062, 0063.
+
