@@ -310,5 +310,74 @@ class AllowList(unittest.TestCase):
         self.assertEqual(dict.fromkeys(GATES), trips(served))
 
 
+GRANT = "grant_01J000000000000000000000AA"
+FINDING = "fnd_01J000000000000000000000AA"
+
+
+def stored(seq: int, event_type: str, **members: Any) -> dict[str, Any]:
+    """An event as the Record stores it on main: the contract's members and no others (A1096, A1114: record-event.v4 minor 4.4, closed objects). TEST DATA, SYNTHETIC."""
+    return ev(seq, event_type, ACTED, **members)
+
+
+def stored_applied(seq: int, slot: str = "slot-1") -> dict[str, Any]:
+    return stored(seq, "EFFECT_SLOT_APPLIED", slot_key=slot, slot_epoch=1, grant_id=GRANT, capability_id="cap-correct", finding_id=FINDING)
+
+
+class RecordAsStored(unittest.TestCase):
+    """C2's table of 11 Dec 2026 (A1096, A1114): which members of which events the Record stores. Run under the real allow-list, never under confirmed()."""
+
+    def test_the_applied_event_lists_exactly_the_five_members_its_contract_defines(self) -> None:
+        defs = json.loads(Path("contracts/schemas/record-event.v4.json").read_text(encoding="utf-8"))["$defs"]
+        self.assertEqual(set(defs["EffectSlotAppliedPayload"]["properties"]), set(extract.ALLOWED["EFFECT_SLOT_APPLIED"]))
+        for citation in extract.ALLOWED["EFFECT_SLOT_APPLIED"].values():
+            self.assertIn("record-event.v4 $defs/EffectSlotAppliedPayload", citation)
+
+    def test_the_released_event_lists_exactly_the_six_members_its_contract_defines(self) -> None:
+        defs = json.loads(Path("contracts/schemas/record-event.v4.json").read_text(encoding="utf-8"))["$defs"]
+        self.assertEqual(set(defs["EffectSlotReleasedPayload"]["properties"]), set(extract.ALLOWED["EFFECT_SLOT_RELEASED"]))
+
+    def test_two_applied_effects_in_one_slot_trip_one_remedy_on_the_record_as_stored(self) -> None:
+        reserved_slot = stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
+        self.assertEqual(only("ONE_REMEDY_PER_EFFECT", 1), trips([reserved_slot, stored_applied(2), stored_applied(3)]))
+
+    def test_one_applied_effect_per_slot_is_evaluated_to_zero_not_blank(self) -> None:
+        reserved_slot = stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
+        self.assertEqual(dict.fromkeys(GATES, 0), trips([reserved_slot, stored_applied(2)]))
+
+    def test_an_applied_event_with_no_slot_in_the_record_is_blank_not_zero(self) -> None:
+        self.assertEqual({**dict.fromkeys(GATES, 0), "ONE_REMEDY_PER_EFFECT": None}, trips([stored_applied(1), stored_applied(2)]))
+
+    def test_a_dispatch_as_stored_leaves_the_three_dispatch_gates_not_evaluated(self) -> None:
+        d = stored(2, "EFFECT_SLOT_DISPATCHED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct")
+        got = trips([stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct"), d])
+        self.assertEqual({g: None if g in ("NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE") else 0 for g in GATES}, got)
+
+    def test_a_release_as_stored_leaves_absence_not_evaluated(self) -> None:
+        r = stored(2, "EFFECT_SLOT_RELEASED", slot_key="slot-1", slot_epoch=1, capability_id="cap-correct", grant_id=GRANT, decision_id="dec_01J000000000000000000000AA", finding_id=FINDING)
+        self.assertIsNone(trips([r])["AUTHORITATIVE_ABSENCE"])
+
+    def test_a_verdict_as_stored_has_no_evidence_sources_so_independent_verification_is_not_evaluated(self) -> None:
+        doc = {"verdict": "ACHIEVED", "verdict_id": "vrd_1", "receipt_id": "rcp_1", "evidence_reads": ["evd_1"], "predicate_result": {}, "verified_at": ACTED}
+        v = stored(2, "VERDICT", verdict=doc, reason="ok", verification_id="ver_1")
+        self.assertIsNone(trips([v])["INDEPENDENT_VERIFICATION"])
+
+    def test_a_member_c2_marks_not_evaluated_is_not_read_even_when_a_payload_carries_it(self) -> None:
+        d = stored(2, "EFFECT_SLOT_DISPATCHED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct", mode="AUTONOMOUS", qualified_tier="A", spend_tx_id="tx-1")
+        got = trips([stored(1, "EFFECT_SLOT_RESERVED", slot_key="slot-1", slot_epoch=1, grant_id=GRANT, capability_id="cap-correct"), d])
+        self.assertIsNone(got["EARNED_AUTONOMY_BY_TIER"])
+
+    def test_nothing_c2_marks_not_evaluated_or_awaiting_a_writer_is_on_the_allow_list(self) -> None:
+        for event_type, members in extract.NOT_READ.items():
+            self.assertFalse(set(members) & set(extract.ALLOWED.get(event_type, {})), event_type)
+            for member, reason in members.items():
+                self.assertTrue(reason, (event_type, member))
+
+    def test_exposure_events_under_their_contract_names_are_awaiting_the_writer_and_not_read(self) -> None:
+        for event_type in ("EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"):
+            self.assertNotIn(event_type, extract.ALLOWED)
+            self.assertIn("decision_id", extract.NOT_READ[event_type])
+            self.assertIn("noema#1488", extract.NOT_READ[event_type]["decision_id"])
+
+
 if __name__ == "__main__":
     unittest.main()
