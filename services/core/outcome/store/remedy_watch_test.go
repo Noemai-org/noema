@@ -45,7 +45,7 @@ func remedyWatch(now time.Time, answer string, magnitude int64) *verifier.Remedy
 	if answer == postremedy.AnswerFound {
 		read.Unit, read.Magnitude = rUnit, magnitude
 	}
-	return &verifier.RemedyWatch{DecisionID: rDecision, SlotKey: fSlot, SlotEpoch: 1, GrantID: fGrant, WindowSeconds: i64(3600), FirstRead: read}
+	return &verifier.RemedyWatch{DecisionID: rDecision, SlotKey: fSlot, SlotEpoch: 1, GrantID: fGrant, WindowMS: i64(3600 * 1000), FirstRead: read}
 }
 
 // makeRemedySlot reserves the slot of the remedy's decision with the grant fGrant and advances it to the state; the remedy's watch is of this slot.

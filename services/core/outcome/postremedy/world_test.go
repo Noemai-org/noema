@@ -126,7 +126,7 @@ type remedy struct {
 
 // openRequest is the request to open the remedy's watch with a first read of the original that found it absent (A1147: the first read is required and has no default).
 func (r remedy) openRequest() postremedy.OpenRequest {
-	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowSeconds: i64(windowSecs),
+	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowMS: i64(windowSecs * 1000),
 		FirstRead: absentRead()}
 }
 

@@ -73,13 +73,13 @@ func TestOpenWatchHasNoDefaultWindow(t *testing.T) {
 	r := w.remedy(t, 1)
 	for name, win := range map[string]*int64{"missing": nil, "zero": i64(0), "negative": i64(-1)} {
 		req := r.openRequest()
-		req.WindowSeconds = win
+		req.WindowMS = win
 		if res, err := w.writerA().OpenWatch(ctx(t), req); !errors.Is(err, postremedy.ErrNoWindow) || res != (postremedy.OpenResult{}) {
 			t.Errorf("%s window: %+v %v, want ErrNoWindow and an empty result", name, res, err)
 		}
 	}
 	huge := r.openRequest()
-	huge.WindowSeconds = i64(1 << 62)
+	huge.WindowMS = i64(1 << 62)
 	if _, err := w.writerA().OpenWatch(ctx(t), huge); !errors.Is(err, postremedy.ErrRequest) {
 		t.Errorf("a window no Duration holds: %v, want ErrRequest", err)
 	}
@@ -162,7 +162,7 @@ func TestOpenWatchReplayWritesNothingTwice(t *testing.T) {
 	}
 	w.held(t, 1, 1, 0)
 	other := r.openRequest()
-	other.WindowSeconds = i64(windowSecs + 1)
+	other.WindowMS = i64(windowSecs*1000 + 1)
 	if res, err := w.writerA().OpenWatch(ctx(t), other); !errors.Is(err, postremedy.ErrConflict) || res != (postremedy.OpenResult{}) {
 		t.Errorf("a watch of the same decision with another window: %+v %v, want ErrConflict", res, err)
 	}
@@ -315,4 +315,20 @@ func TestOpenWatchBeforeTheRemedysDispatchWritesNothing(t *testing.T) {
 		t.Fatalf("%+v %v, want ErrRefused and an empty result", res, err)
 	}
 	w.held(t, 0, 0, 0)
+}
+
+// A1207 (10): the window is milliseconds (`window_ms`, a bigint in the database), so a pack value that is not a whole second reaches the watch whole: the watch closes exactly that many
+// milliseconds after the instant of its opening event.
+func TestAWindowInMillisecondsThatIsNotAWholeSecondIsKeptWhole(t *testing.T) {
+	w := newWorld(t)
+	r := w.remedy(t, 1)
+	req := r.openRequest()
+	req.WindowMS = i64(1500)
+	res, err := w.writerA().OpenWatch(ctx(t), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.ClosesAt.Sub(res.OpensAt); got != 1500*time.Millisecond {
+		t.Fatalf("the watch is open for %v, want 1.5s", got)
+	}
 }
