@@ -445,3 +445,17 @@ func TestAGraphTheRealPlannerCannotPlanIsARefusal(t *testing.T) {
 		t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
 	}
 }
+
+// A1207 (5): the step carries the descriptor's revalidation reads in the order the pack declares them, so the controller names the first changed fact in that order. The slice is copied, never shared.
+func TestTheStepCarriesTheDescriptorsRevalidationReadsInDeclaredOrder(t *testing.T) {
+	w := plsWorldOf(t)
+	w.facts.f.RevalidationReads = []string{"case_status", "existing_complaint_reference"}
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil || len(step.RevalidationReads) != 2 || step.RevalidationReads[0] != "case_status" || step.RevalidationReads[1] != "existing_complaint_reference" {
+		t.Fatalf("Plan = %+v, %v; want the reads in declared order", step, err)
+	}
+	step.RevalidationReads[0] = "changed"
+	if w.facts.f.RevalidationReads[0] != "case_status" {
+		t.Fatal("the step shares the descriptor's slice")
+	}
+}

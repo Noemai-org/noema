@@ -35,3 +35,16 @@ State: In review (PR below).
 - Open questions (owner): `changed_fact` is one name (the first of the revalidation's list); a later minor may need all of them (Architect).
 - Files to read first: `contracts/README.md` (4.5), `execution/ledger/ledger.go`, `outcome/effectfinding/writer.go`.
 - Do not touch: the 4.0 to 4.4 definitions other than those named.
+
+# Session 2026-12-11 20:30 WAT · REC-20 (A1207 (3), (5))
+
+## Session summary
+- What changed (PR: noema#1503): `changed_fact` pattern is now `^[a-z][a-z_.]{0,63}$` (no digit) in `record-event.v4` and `v5`, the ledger's own check, the generated Pydantic models and the shape-refusal set; a new invalid fixture `changed_fact_acct_4521` and a ledger case refuse `acct_4521`, `case_version_2` and `a1`. The member names the first changed fact in the pack's declared `revalidation_reads` order: `PlanStep.RevalidationReads` (copied by the plan source from `planStepFacts.RevalidationReads`) and `firstFact(declared, changed)`; a fact the pack does not declare follows the declared ones in the revalidator's order.
+- Why: A1207 (3) and (5).
+- Risks, and how they are contained: `planStepFacts.RevalidationReads` has no production producer yet (the production reader is a later slice, A891), so until it fills it the order is the revalidator's, which is the earlier behaviour. Edited assertions: the pattern in `test_rec20_record_event_v45.py` and in the ledger's value test.
+- Tests added (REQ-AUD-001, INV-11, AGENT-13): see the red commit `46c2ed8f9`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the production `StepFacts` reader fills `RevalidationReads` from the descriptor's `revalidation_reads[].name` in declared order.
+- Do not touch: `record-event.v4` members other than `changed_fact`.
