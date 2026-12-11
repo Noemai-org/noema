@@ -153,7 +153,8 @@ func (w *Writer) OpenWatch(ctx context.Context, r OpenRequest) (OpenResult, erro
 	if err := w.ready(ctx); err != nil {
 		return OpenResult{}, err
 	}
-	in, err := r.validate(w.now())
+	now := w.now() // one reading of the clock: the instant of the opening event is the instant the window starts at (A1182)
+	in, err := r.validate(now)
 	if err != nil {
 		return OpenResult{}, err
 	}
@@ -164,7 +165,7 @@ func (w *Writer) OpenWatch(ctx context.Context, r OpenRequest) (OpenResult, erro
 	if err != nil {
 		return OpenResult{}, fmt.Errorf("%sbegin: %w", errPrefix, err)
 	}
-	res, err := w.openIn(ctx, tx, w.now(), r, in)
+	res, err := w.openIn(ctx, tx, now, r, in)
 	if err != nil {
 		err = w.fail(ctx, tx, err)
 		if isDecisionKey(err) {
