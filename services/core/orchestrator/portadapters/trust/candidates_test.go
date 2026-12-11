@@ -336,6 +336,22 @@ func TestScopedCandidatesReadsAsTheSessionAndAnswersFromPackData(t *testing.T) {
 	}
 }
 
+// Codex P2 on noema#1467 (ranker.go:126): the node's expected values go to the ranker with the intent's own terms, as a copy.
+func TestTheNodesExpectedValuesReachTheRanker(t *testing.T) {
+	r := newCdRig(t)
+	r.node.Expected = map[string]string{"direction": "OUTGOING"}
+	if _, err := r.adapter().ScopedCandidates(cdCtx(t), cdTenant, cdAlice, cdAdmitted(cdAlice)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.ranker.terms) != 1 || !reflect.DeepEqual(r.ranker.terms[0].Expected, map[string]string{"direction": "OUTGOING"}) {
+		t.Fatalf("the ranker's terms = %+v, want the node's expected values", r.ranker.terms)
+	}
+	r.ranker.terms[0].Expected["direction"] = "INCOMING"
+	if r.node.Expected["direction"] != "OUTGOING" {
+		t.Errorf("the ranker changed the node's own data")
+	}
+}
+
 // REQ-AMB-002: exact, then widened by the pack's tolerance; the widening is integer arithmetic that rounds outward and never leaves the contract's bounds.
 func TestTheAmountRangeIsTheIntentsAmountWidenedOutwardByThePacksTolerance(t *testing.T) {
 	const maxMinor = 9007199254740991 // the contract's MinorAmount maximum

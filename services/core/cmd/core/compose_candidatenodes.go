@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"regexp"
 
@@ -58,7 +59,10 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 				Strategy      string `json:"strategy"`
 				MaxCandidates int    `json:"max_candidates_before_escalate"`
 				OptionsKey    string `json:"options_key"`
-				Order         []struct {
+				PartyMatcher  struct {
+					Expected map[string]string `json:"expected_values"`
+				} `json:"party_matcher"`
+				Order []struct {
 					Name        string `json:"name"`
 					QuestionKey string `json:"question_key"`
 				} `json:"attribute_order"`
@@ -123,7 +127,7 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 		for _, a := range d.Order {
 			order = append(order, decide.AttributeSpec{Name: a.Name, QuestionKey: a.QuestionKey, LabelTemplate: renderedLabel})
 		}
-		node.MaxRaw, node.Fields, node.Permitted = ranking.MaxRaw, fields, permitted
+		node.MaxRaw, node.Fields, node.Permitted, node.Expected = ranking.MaxRaw, fields, permitted, maps.Clone(d.PartyMatcher.Expected)
 		node.Disambiguation = intake.Disambiguation{Floor: int64(floor), MaxCandidates: d.MaxCandidates, MaxDigitRun: maxDigitRun, OptionsKey: d.OptionsKey, AttributeOrder: order}
 		nodes[n.ID] = node
 	}
@@ -155,16 +159,22 @@ func slotsOf(slots []nodeSlot) (trustport.CandidateNode, int, bool) {
 	return n, count["TimeRef"], count["Resource"] == 1 && count["Quantity"] <= 1 && count["Party"] <= 1
 }
 
+// timeTolerance is the pack's tolerance for the time field. A ranking with no temporal feature on it declares none and widens nothing (0); a temporal feature that has no seconds is not usable.
 func timeTolerance(r nodeRanking, fields candidatefields.Table) (int, bool) {
 	key, ok := fields.Key(sourceread.RoleOccurredAt)
 	for _, f := range r.Features {
-		if ok && f.Kind == featureTemporal && f.Field == key && f.ToleranceSeconds != nil {
+		if ok && f.Kind == featureTemporal && f.Field == key {
+			if f.ToleranceSeconds == nil {
+				return 0, false
+			}
 			return *f.ToleranceSeconds, true
 		}
 	}
-	return 0, false
+	return 0, true
 }
 
+// quantityTolerance is the pack's tolerance for the quantity field, in basis points. A ranking with no tolerance feature on it declares none and widens nothing (0); a feature whose ratio is
+// not exact is not usable.
 func quantityTolerance(r nodeRanking, fields candidatefields.Table) (int, bool) {
 	key, ok := fields.Key(sourceread.RoleQuantityMinor)
 	for _, f := range r.Features {
@@ -172,7 +182,7 @@ func quantityTolerance(r nodeRanking, fields candidatefields.Table) (int, bool) 
 			return toBasisPoints(f.ToleranceRatio)
 		}
 	}
-	return 0, false
+	return 0, true
 }
 
 // toBasisPoints reads a decimal share of one, exactly. A share finer than a basis point, or over one, is refused rather than rounded.

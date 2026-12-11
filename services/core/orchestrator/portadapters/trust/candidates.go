@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -86,6 +87,9 @@ type CandidateSearch struct {
 	AmountMinor         int64
 	Unit                string
 	CounterpartySurface string
+	// Expected is the node's declared expected value for each pack attribute (the value the intent expects of a candidate), by attribute name. A categorical feature reads its wanted label from
+	// it; an attribute with no entry has none and scores 0.
+	Expected map[string]string
 }
 
 // CandidateScore is the score of one candidate in basis points (0 to 10000), the unit of the pack's floor.
@@ -125,6 +129,9 @@ type CandidateNode struct {
 	// Permitted is, for each closed field of a candidate, the values the pack declares for it (its `candidate_features` rows that carry values), by field name. A candidate with any other
 	// value refuses the whole answer. At least one field is declared.
 	Permitted map[string][]string
+	// Expected is the node's `disambiguation.party_matcher.expected_values` (A905): for a pack attribute, the value the node's intent expects of a candidate. It reaches the ranking as the
+	// wanted label of the categorical feature that reads the attribute. Empty when the node declares none.
+	Expected map[string]string
 	// Fields is the pack's candidate field table (A1108): the search asks, and the answer is checked, under the names the pack gives each source role. A table with no field for a role
 	// the search needs is ErrConfig.
 	Fields candidatefields.Table
@@ -326,6 +333,7 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if err != nil {
 		return none, err
 	}
+	tm.search.Expected = maps.Clone(node.Expected) // a copy: the ranker may not change the pack's own data
 	req, err := candSearchRequest(tenantID, principalID, a.CorrelationID, node, tm)
 	if err != nil {
 		return none, refuseCandidates(ErrCandidatesRead, err)
