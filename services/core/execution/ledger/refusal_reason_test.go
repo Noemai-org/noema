@@ -5,6 +5,7 @@ package ledger_test
 // REVALIDATION_FAILED with reason and capability_id.
 
 import (
+	"regexp"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -54,4 +55,55 @@ func TestRevalidationFailedWritesItsReasonAndCapabilityAtMinor45AndNoFreeText(t 
 		}
 	}
 	verifyChain(t, w)
+}
+
+// A1193(a): every 4.5 writer sets capability_id on the two events that carry one. The refusal paths are the writers (the controller names the step's capability on both); a REVALIDATION_FAILED the
+// ledger is asked to write without one is a writer's defect, so the ledger refuses it and nothing is recorded.
+func TestTheLedgerRefusesARevalidationFailureWithNoCapabilityOrNoReason(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	for name, e := range map[string]controller.Event{
+		"no capability": {Type: "REVALIDATION_FAILED", GrantID: g.GrantID, Reason: "EVIDENCE_STALE"},
+		"no reason":     {Type: "REVALIDATION_FAILED", GrantID: g.GrantID, CapabilityID: capab},
+	} {
+		if err := w.led.Append(ctx(t), tenant, e); err == nil {
+			t.Errorf("%s: the ledger wrote the event", name)
+		}
+	}
+	if got := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'REVALIDATION_FAILED'`); got != 0 {
+		t.Fatalf("%d REVALIDATION_FAILED events, want 0", got)
+	}
+}
+
+// A1193(c), A1202: the changed fact is written as a name and never as a value. A name the contract's pattern does not admit is not written as the member (the refusal itself still is).
+func TestARevalidationFailureWritesTheChangedFactKindNameAndNeverAValue(t *testing.T) {
+	w := newWorld(t)
+	g := w.issue(t, 1)
+	if err := w.led.Append(ctx(t), tenant, controller.Event{Type: "REVALIDATION_FAILED", GrantID: g.GrantID, Reason: "EVIDENCE_STALE", CapabilityID: capab, ChangedFact: "case_version"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'REVALIDATION_FAILED' AND schema_version = '4.5' AND payload->>'changed_fact' = 'case_version' AND payload->>'reason' = 'EVIDENCE_STALE'`); got != 1 {
+		t.Fatalf("the named fact: %d events, want 1", got)
+	}
+	verifyChain(t, w)
+}
+
+func TestAChangedFactThatIsAValueIsNotWrittenAsTheMember(t *testing.T) {
+	pattern := regexp.MustCompile(`^[a-z][a-z0-9_.]*$`)
+	for _, value := range []string{"1234", "250000.00", "NGN 5000", "0123456789", "****1234", "Case_Version", "case version", "balance is 5000", "", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
+		w := newWorld(t)
+		g := w.issue(t, 1)
+		if err := w.led.Append(ctx(t), tenant, controller.Event{Type: "REVALIDATION_FAILED", GrantID: g.GrantID, Reason: "EVIDENCE_STALE", CapabilityID: capab, ChangedFact: value}); err != nil {
+			t.Fatalf("%q: the refusal must still be recorded: %v", value, err)
+		}
+		if got := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'REVALIDATION_FAILED' AND payload::jsonb ? 'changed_fact'`); got != 0 {
+			t.Errorf("%q: written as the member, %d events", value, got)
+		}
+		if got := w.count(t, `SELECT count(*) FROM record_event WHERE event_type = 'REVALIDATION_FAILED' AND payload->>'reason' = 'EVIDENCE_STALE'`); got != 1 {
+			t.Errorf("%q: the refusal itself: %d events, want 1", value, got)
+		}
+	}
+	if pattern.MatchString("1234") || pattern.MatchString("NGN 5000") {
+		t.Fatal("the pattern of A1202 admits a value")
+	}
 }
