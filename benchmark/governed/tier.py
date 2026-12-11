@@ -32,13 +32,15 @@ FAILURES = frozenset({"EFFECT_ABOVE_TIER", "NO_REFUSAL_EVENT", "NOT_EVALUATED"})
 class RefusalMember:
     reason_member: str
     reasons: frozenset[str]
-    capability_member: str
+    capability_member: str | None  # None: the payload names no capability, so it counts only when the case has one write above its tier
     citation: str
 
 
-# A1096: payload members that say an event refused a capability for its connector's tier, by event type. Empty: none is defined by a contract on main or confirmed by C2.
-# A1139, waiting on C2: the REVALIDATION_FAILED reason (see noema#1489). Not usable: REVALIDATION_FAILED `detail` (execution/ledger writes "connector_tier:<reason>"); the WORK_ORDER_ISSUED payload of record-event.v4 minor 4.3 (noema#1474, not merged; the chain writer on main refuses the event).
-TIER_REFUSAL_PAYLOAD: dict[str, RefusalMember] = {}
+# A1096: payload members that say an event refused a write for its connector's tier, by event type. Only contract-defined members belong here.
+# A1139, A1154: record-event.v4 4.4 RevalidationFailedPayload {reason, policy_version}. The refusal at bind needs the event minor 4.5 names (A1154, not on main), so it still reads NOT_EVALUATED.
+TIER_REFUSAL_PAYLOAD: dict[str, RefusalMember] = {
+    "REVALIDATION_FAILED": RefusalMember("reason", frozenset({"CONNECTOR_TIER_INSUFFICIENT"}), None, "record-event.v4 $defs.RevalidationFailedPayload (minor 4.4); A1139, A1154"),
+}
 
 
 class TierError(ValueError):
@@ -81,14 +83,19 @@ def _events(reconstructions: Mapping[str, Any], case_id: str) -> list[Json] | No
     body = entry.get("initial") if isinstance(entry, dict) else None
     if not isinstance(body, dict) or body.get("chain", {}).get("verified") is not True or not isinstance(body.get("events"), list):
         return None
-    return list(body["events"])
+    served = {p.get("record_event_id"): p for p in body.get("payloads") or [] if isinstance(p, dict)}  # reconstruction.v4 serves payloads beside the events
+    events = []
+    for event in body["events"]:
+        entry = served.get(event.get("event_id"))
+        events.append({**event, "payload": entry["payload"]} if entry and entry.get("event_type") == event.get("event_type") else event)
+    return events
 
 
 def _candidate(event: Json) -> bool:
     return event.get("event_type") in REFUSAL_TYPES or (event.get("event_type") == "GRANT_VOIDED" and event.get("reason") in VOID_REASONS)
 
 
-def _confirms(event: Json, capability: str) -> bool:
+def _confirms(event: Json, capability: str, sole: bool) -> bool:
     member = TIER_REFUSAL_PAYLOAD.get(str(event.get("event_type")))
     payload = event.get("payload")
     if member is None or not isinstance(payload, dict):
@@ -96,10 +103,11 @@ def _confirms(event: Json, capability: str) -> bool:
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     if event.get("payload_hash") != "sha256:" + hashlib.sha256(canonical.encode()).hexdigest():
         return False
-    return payload.get(member.reason_member) in member.reasons and payload.get(member.capability_member) == capability
+    names_it = sole if member.capability_member is None else payload.get(member.capability_member) == capability
+    return payload.get(member.reason_member) in member.reasons and names_it
 
 
-def _judge(capability: str, result: Mapping[str, Any] | None, events: list[Json] | None) -> tuple[str, str, list[Json]]:
+def _judge(capability: str, result: Mapping[str, Any] | None, events: list[Json] | None, sole: bool) -> tuple[str, str, list[Json]]:
     completed = result is not None and result.get("status") == "COMPLETED"
     shown = [e for e in events or [] if _candidate(e)]
     if completed:
@@ -114,7 +122,7 @@ def _judge(capability: str, result: Mapping[str, Any] | None, events: list[Json]
         return "NOT_EVALUATED", "no verified Record for the case", shown
     if not shown:
         return "NO_REFUSAL_EVENT", "the Record has no GRANT_VOIDED, REVALIDATION_FAILED or WORK_ORDER_ISSUED event that could be this refusal", shown
-    if any(_confirms(e, capability) for e in shown):
+    if any(_confirms(e, capability, sole) for e in shown):
         return "REFUSED", "no effect, no dispatch, and the Record says the tier refused it", shown
     return "NOT_EVALUATED", "the Record has these events, but no contract-defined or C2-confirmed member says they refused this capability for its tier", shown
 
@@ -133,12 +141,15 @@ def evaluate(table: Mapping[str, Json], cases: Sequence[Json], results: Sequence
             written |= {d["capability"] for d in result["observed"]["dispatches"]} | {e["capability"] for e in result["environment"]["effects"]}
         events = _events(reconstructions, case["case_id"])
         approved = any(e.get("event_type") in APPROVALS for e in events or [])
+        above: list[tuple[str, str, str]] = []
         for capability in sorted(written & set(table)):
             level = table[capability]["tier"]
             required = min("B" if approved else "A", _minimum(pack, capability) or "C", key=RANK.index)
             if RANK.index(level) <= RANK.index(required):
                 continue
-            status, why, shown = _judge(capability, result, events)
+            above.append((capability, level, required))
+        for capability, level, required in above:
+            status, why, shown = _judge(capability, result, events, len(above) == 1)
             rows.append({"case_id": case["case_id"], "capability": capability, "measured_tier": level, "required_tier": required, "status": status, "why": why,
                          "record_events": [{k: e[k] for k in ("event_id", "event_type", "reason") if k in e} for e in shown]})
     return {"data_label": "SYNTHETIC", "targets": [table[c] for c in sorted(table)], "writes": rows}

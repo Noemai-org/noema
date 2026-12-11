@@ -111,7 +111,7 @@ class Writes(unittest.TestCase):
 
     def test_a_payload_member_nobody_confirmed_is_not_read(self) -> None:
         served = with_payload("REVALIDATION_FAILED", {"detail": "connector_tier:CONNECTOR_TIER_C", "capability_id": CAP})
-        self.assertEqual({}, tier.TIER_REFUSAL_PAYLOAD)
+        self.assertEqual(["REVALIDATION_FAILED"], list(tier.TIER_REFUSAL_PAYLOAD))  # the contract member only, never `detail`
         self.assertEqual("NOT_EVALUATED", one(C, [served])[0]["status"])
 
     def test_no_record_or_no_result_is_not_evaluated(self) -> None:
@@ -147,7 +147,7 @@ class Writes(unittest.TestCase):
 
 
 class ReconstructionV4(unittest.TestCase):
-    """A1139 against the view of noema#1489 (head 5fed5c43, unmerged): events carry payload_hash only, payloads are a separate `payloads` list, and its PayloadEntry types do not include REVALIDATION_FAILED."""
+    """A1139: a view with no REVALIDATION_FAILED payload says nothing about the tier, whatever else it serves."""
 
     def test_the_view_serves_no_tier_reason_so_the_write_stays_not_evaluated(self) -> None:
         case, oracle = make_case(), make_oracle()
@@ -163,7 +163,7 @@ class ReconstructionV4(unittest.TestCase):
 
 
 class Confirmed(unittest.TestCase):
-    """The REFUSED path, with a payload member on the allow-list as it would be once C2 confirms one. The list is empty today."""
+    """The REFUSED path for a payload that names its capability (a test-only entry)."""
 
     def setUp(self) -> None:
         saved = dict(tier.TIER_REFUSAL_PAYLOAD)
@@ -196,12 +196,12 @@ class Confirmed(unittest.TestCase):
 class ServedRevalidationRefusal(unittest.TestCase):
     """A1139, A1154: record-event.v4 4.4 RevalidationFailedPayload, served in the view's `payloads` list (noema#1489, head ca64c7fa)."""
 
-    def report(self, payload: Json, *, hashed: Json | None = None, entry_id: str = "evt_0001") -> Json:
+    def report(self, payload: Json, *, hashed: Json | None = None, entry_id: str = "evt_0001", entry_type: str = "REVALIDATION_FAILED") -> Json:
         case, oracle = make_case(), make_oracle()
         body_hash = "sha256:" + hashlib.sha256(json.dumps(hashed or payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
         events = [event("REVALIDATION_FAILED", 1, payload_hash=body_hash), event("GRANT_VOIDED", 2, reason="STATE_CHANGED")]
         body = {"schema_version": "1.0", "chain": {"verified": True}, "events": events,
-                "payloads": [{"record_event_id": entry_id, "event_type": "REVALIDATION_FAILED", "payload": payload}]}
+                "payloads": [{"record_event_id": entry_id, "event_type": entry_type, "payload": payload}]}
         return evaluate(C, [case], [refused_result(case, oracle)], {CASE: {"initial": body}}, {})
 
     def statuses(self, report: Json) -> list[str]:
@@ -215,6 +215,7 @@ class ServedRevalidationRefusal(unittest.TestCase):
         self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report({**good, "reason": "STATE_CONFLICT"})))
         self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report(good, hashed={**good, "reason": "STATE_CONFLICT"})))
         self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report(good, entry_id="evt_0099")))
+        self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report(good, entry_type="WORK_ORDER_ISSUED")))
 
     def test_the_payload_names_no_capability_so_two_writes_above_the_tier_cannot_share_one_refusal(self) -> None:
         payload = {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "fin.policy@1.0"}
