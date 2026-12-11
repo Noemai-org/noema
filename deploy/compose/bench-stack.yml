@@ -284,8 +284,6 @@ services:
         condition: service_healthy
       standin:
         condition: service_healthy
-      mock-case:
-        condition: service_healthy
   # One-shot, as root, no network (A356): turns the tenant login password secret and the tenant list into the per-tenant Trust login DSN files the core reads (mode 0400, owner 65532), and checks
   # each by reading it as that user. It prints file names, never a password. If it fails the core does not start. The tenant list is the one postgres creates logins for, so the two cannot differ.
   trust-dsn-init:
