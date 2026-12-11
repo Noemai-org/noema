@@ -403,7 +403,7 @@
  },
  "services/core/evidence/candidates_api/reader_test.go": {
   "term:NGN": 28,
-  "term:beneficiary": 4,
+  "term:beneficiary": 3,
   "term:fin": 2
  },
  "services/core/evidence/epochport/epochport.go": {

@@ -15,15 +15,18 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
-// MaxCandidates is the most candidates one answer holds: the maxItems of candidates-response.v2 (REQ-CTX-006). It is the contract's number, not a setting.
+// MaxCandidates is the most candidates one answer holds: the maxItems of candidates-response.v3 (REQ-CTX-006). It is the contract's number, not a setting.
 const MaxCandidates = 20
 
 const (
-	schemaVersion  = "2.0"         // candidates-response.v2 (A676, AGENT-15): no name of any kind leaves the read
+	schemaVersion  = "3.0"         // candidates-response.v3 (A905, AGENT-15; A676): the pack's attributes; no name of any kind leaves the read
+	requestMajor   = "2."          // candidates-request.v2: filters keyed by the pack's fields
 	maxSurfaceRune = 64            // maxLength of counterparty_surface in the contract
-	maxMatchPart   = 1_000_000_000 // the contract's bound on a recipient_match numerator and denominator
+	maxMatchPart   = 1_000_000_000 // the contract's bound on a share's numerator and denominator
 	// maxMinorAmount is the maximum of money.v1 MinorAmount (2^53-1). The generated Go type (`MoneyV1MinorAmount`, an int64) carries no bound, so the bound lives here and a test reads it from
 	// contracts/schemas/money.v1.json and fails if the two differ (A689).
 	maxMinorAmount = 9007199254740991
@@ -78,6 +81,8 @@ type Config struct {
 	Matcher      RecipientMatcher      // the recipient match, computed in core from the request's counterparty_surface
 	ReadTimeout  time.Duration         // the deadline of the search; from configuration, zero refuses
 	ResourceKind string                // the pack's <vertical>.<kind> of the resource this reader serves
+	// Fields is the pack's candidate table: which field each value the source returns fills, by its role (A1108). This reader holds no field's name.
+	Fields candidatefields.Table
 }
 
 // Reader is the principal-scoped candidates read (REQ-CTX-006). It reads as the request's tenant and principal, which the caller took from the authenticated session,
@@ -90,7 +95,7 @@ type Reader struct {
 // New refuses a configuration with a missing part.
 func New(cfg Config) (Reader, error) {
 	switch {
-	case cfg.Source == nil, cfg.Matcher == nil, cfg.ReadTimeout <= 0, !kindRe.MatchString(cfg.ResourceKind):
+	case cfg.Source == nil, cfg.Matcher == nil, cfg.ReadTimeout <= 0, !kindRe.MatchString(cfg.ResourceKind), len(cfg.Fields.Fields()) == 0:
 		return Reader{}, refuse(ErrConfig, nil)
 	}
 	return Reader{cfg: cfg, ok: true}, nil
@@ -98,92 +103,136 @@ func New(cfg Config) (Reader, error) {
 
 // Read answers one candidates request, or refuses it. An error is never an empty list, and the answer is never cut: more rows than the contract allows, or a page the
 // source did not mark complete, is refused whole.
-func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	none := contracts.CandidatesResponseV3{}
 	if !r.ok {
-		return contracts.CandidatesResponseV2{}, refuse(ErrConfig, nil)
+		return none, refuse(ErrConfig, nil)
 	}
-	q, scope, err := r.query(req)
+	s, scope, err := r.query(req)
 	if err != nil {
-		return contracts.CandidatesResponseV2{}, err
+		return none, err
 	}
-	if a := req.Filters.AmountRange; a != nil && a.MinMinor == 0 && a.MaxMinor == 0 {
-		// A689: a candidate's amount is above zero, so a range of 0 to 0 can match none: the answer is empty and complete, and the source is not called.
-		return contracts.CandidatesResponseV2{SchemaVersion: schemaVersion, TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: []contracts.CandidatesResponseV2Candidate{}}, nil
+	answer := func(c []contracts.CandidatesResponseV3Candidate) contracts.CandidatesResponseV3 {
+		return contracts.CandidatesResponseV3{SchemaVersion: schemaVersion, TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: c}
+	}
+	if s.nothing {
+		// A689: a candidate's quantity is above zero, so a range of 0 to 0 can match none: the answer is empty and complete, and the source is not called.
+		return answer([]contracts.CandidatesResponseV3Candidate{}), nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, r.cfg.ReadTimeout)
 	defer cancel()
-	page, err := r.cfg.Source.FindCandidates(cctx, scope, q)
+	page, err := r.cfg.Source.FindCandidates(cctx, scope, s.query)
 	if err != nil {
-		return contracts.CandidatesResponseV2{}, refuse(ErrRead, err)
+		return none, refuse(ErrRead, err)
 	}
 	if len(page.Items) > MaxCandidates {
-		return contracts.CandidatesResponseV2{}, refuse(ErrTooMany, nil)
+		return none, refuse(ErrTooMany, nil)
 	}
 	if !page.Complete || page.NextCursor != "" {
-		return contracts.CandidatesResponseV2{}, refuse(ErrIncomplete, nil)
+		return none, refuse(ErrIncomplete, nil)
 	}
-	out, err := r.shape(req, page.Items)
+	out, err := r.shape(req, s, page.Items)
 	if err != nil {
-		return contracts.CandidatesResponseV2{}, err
+		return none, err
 	}
-	return contracts.CandidatesResponseV2{
-		SchemaVersion: schemaVersion, TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: out,
-	}, nil
+	return answer(out), nil
 }
 
-// query checks the request and builds the search. No window, no read (REQ-AMB-002).
-func (r Reader) query(req contracts.CandidatesRequestV1) (adapters.TransactionQuery, adapters.Scope, error) {
-	bad := func() (adapters.TransactionQuery, adapters.Scope, error) {
-		return adapters.TransactionQuery{}, adapters.Scope{}, refuse(ErrRequest, nil)
-	}
-	if !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) || !correlRe.MatchString(string(req.CorrelationId)) ||
-		req.ResourceKind != r.cfg.ResourceKind {
+// search is a request turned into what the source is asked and what the rows are then held to.
+type search struct {
+	query   adapters.TransactionQuery
+	surface *string           // the words said about the other party, for the name match
+	equals  map[string]string // field key to the value a row must have
+	nothing bool              // the quantity range matches no row
+}
+
+// query checks the request and builds the search. Every filter is on a field of the pack's table, of the kind the table gives it, and its role says what it filters; one this reader cannot
+// apply is a refusal, never ignored. No window, no read (REQ-AMB-002).
+func (r Reader) query(req contracts.CandidatesRequestV2) (search, adapters.Scope, error) {
+	bad := func() (search, adapters.Scope, error) { return search{}, adapters.Scope{}, refuse(ErrRequest, nil) }
+	if !strings.HasPrefix(req.SchemaVersion, requestMajor) || !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) ||
+		!correlRe.MatchString(string(req.CorrelationId)) || req.ResourceKind != r.cfg.ResourceKind {
 		return bad()
 	}
-	from, to := string(req.Filters.TimeWindow.From), string(req.Filters.TimeWindow.To)
+	s := search{query: adapters.TransactionQuery{Limit: MaxCandidates + 1}, equals: map[string]string{}}
+	windowed := false
+	for key, raw := range req.Filters {
+		f, ok := r.cfg.Fields.Field(key)
+		var head struct {
+			Kind string `json:"kind"`
+		}
+		if !ok || json.Unmarshal(raw, &head) != nil || head.Kind != f.Filter {
+			return bad()
+		}
+		switch {
+		case f.Role == sourceread.RoleOccurredAt && head.Kind == "WINDOW":
+			var w contracts.CandidatesRequestV2WindowFilter
+			if json.Unmarshal(raw, &w) != nil || !window(string(w.From), string(w.To)) {
+				return bad()
+			}
+			s.query.From, s.query.To, windowed = string(w.From), string(w.To), true
+		case f.Role == sourceread.RoleQuantityMinor && head.Kind == "RANGE":
+			var q contracts.CandidatesRequestV2RangeFilter
+			if json.Unmarshal(raw, &q) != nil || q.Unit == nil {
+				return bad()
+			}
+			lo, hi := int64(q.Min), int64(q.Max)
+			// A689 round 2: both bounds are held to the contract's maximum (the generated type is an int64 with none) and the unit to the generated money.v1 enum, before the source is asked.
+			if lo < 0 || hi < 0 || lo > hi || lo > maxMinorAmount || hi > maxMinorAmount || !currencyOK(string(*q.Unit)) {
+				return bad()
+			}
+			s.query.AmountMinMinor, s.query.AmountMaxMinor, s.nothing = lo, hi, hi == 0
+		case f.Role == sourceread.RolePartyName && head.Kind == "TEXT":
+			var text contracts.CandidatesRequestV2TextFilter
+			if json.Unmarshal(raw, &text) != nil {
+				return bad()
+			}
+			if n := utf8.RuneCountInString(text.Text); n < 1 || n > maxSurfaceRune {
+				return bad()
+			}
+			s.query.Counterparty, s.surface = text.Text, &text.Text
+		case (f.Role == sourceread.RoleUnit || f.Role == sourceread.RoleDirection) && head.Kind == "EQUALS":
+			var eq contracts.CandidatesRequestV2EqualsFilter
+			if json.Unmarshal(raw, &eq) != nil {
+				return bad()
+			}
+			s.equals[key] = eq.Value
+		default:
+			return bad()
+		}
+	}
+	if !windowed || s.query.Validate() != nil {
+		return bad()
+	}
+	return s, adapters.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
+}
+
+// window reports two UTC instants of the contract's shape, the first not after the second.
+func window(from, to string) bool {
 	if !timestampRe.MatchString(from) || !timestampRe.MatchString(to) {
-		return bad()
+		return false
 	}
 	f, errF := time.Parse(time.RFC3339Nano, from)
 	t, errT := time.Parse(time.RFC3339Nano, to)
-	if errF != nil || errT != nil || f.After(t) {
-		return bad()
-	}
-	q := adapters.TransactionQuery{From: from, To: to, Limit: MaxCandidates + 1}
-	if a := req.Filters.AmountRange; a != nil {
-		lo, hi := int64(a.MinMinor), int64(a.MaxMinor)
-		// A689 round 2: both bounds are held to the contract's maximum (the generated type is an int64 with none) and the currency to the generated money.v1 enum, before the source is asked.
-		if lo < 0 || hi < 0 || lo > hi || lo > maxMinorAmount || hi > maxMinorAmount || !currencyOK(string(a.Currency)) {
-			return bad()
-		}
-		q.AmountMinMinor, q.AmountMaxMinor = lo, hi
-	}
-	if s := req.Filters.CounterpartySurface; s != nil {
-		if n := utf8.RuneCountInString(*s); n < 1 || n > maxSurfaceRune {
-			return bad()
-		}
-		q.Counterparty = *s
-	}
-	if err := q.Validate(); err != nil {
-		return bad()
-	}
-	return q, adapters.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil
+	return errF == nil && errT == nil && !f.After(t)
 }
 
 // shape turns the rows into candidates, newest first, ties on the candidate id, and numbers the counterparties in that order. A name is used for two things inside this function and for nothing
-// else: the recipient match, which is computed here, and the equality of two names after normalisation, which decides whether two candidates share a counterparty_ref. Neither puts any of it
-// in the answer.
-func (r Reader) shape(req contracts.CandidatesRequestV1, rows []adapters.Candidate) ([]contracts.CandidatesResponseV2Candidate, error) {
-	out := make([]contracts.CandidatesResponseV2Candidate, 0, len(rows))
+// else: the name match, which is computed here, and the equality of two names after normalisation, which decides whether two candidates share an ordinal. Neither puts any of it in the answer.
+func (r Reader) shape(req contracts.CandidatesRequestV2, s search, rows []adapters.Candidate) ([]contracts.CandidatesResponseV3Candidate, error) {
+	out := make([]contracts.CandidatesResponseV3Candidate, 0, len(rows))
 	seen := make(map[string]bool, len(rows))
 	times := make(map[string]time.Time, len(rows))
 	norms := make(map[string]string, len(rows))
 	for _, c := range rows {
-		cand, at, err := r.candidate(req, c)
+		cand, at, err := r.candidate(req, s.surface, c)
 		if err != nil || seen[c.TransactionRef] {
 			return nil, refuse(ErrMalformed, nil)
 		}
 		seen[c.TransactionRef] = true
+		if !matches(cand, s.equals) {
+			continue
+		}
 		times[cand.CandidateId] = at
 		norms[cand.CandidateId] = normalName(c.Counterparty)
 		out = append(out, cand)
@@ -195,54 +244,89 @@ func (r Reader) shape(req contracts.CandidatesRequestV1, rows []adapters.Candida
 		}
 		return out[i].CandidateId < out[j].CandidateId
 	})
+	key, numbered := r.cfg.Fields.Key(sourceread.RolePartyOrdinal)
 	ordinal := make(map[string]int, len(out))
 	for i := range out {
 		n := norms[out[i].CandidateId]
 		if _, ok := ordinal[n]; !ok {
 			ordinal[n] = len(ordinal) + 1
 		}
-		out[i].CounterpartyRef = "cp_" + strconv.Itoa(ordinal[n])
+		if numbered {
+			out[i].Attributes = append(out[i].Attributes, textAttribute(key, strconv.Itoa(ordinal[n])))
+		}
+		if !r.cfg.Fields.Check(out[i]) {
+			return nil, refuse(ErrMalformed, nil)
+		}
 	}
 	return out, nil
+}
+
+// matches reports that a candidate has every value the equality filters ask for.
+func matches(c contracts.CandidatesResponseV3Candidate, equals map[string]string) bool {
+	for key, want := range equals {
+		if got, ok := candidatefields.Text(c, key); !ok || got != want {
+			return false
+		}
+	}
+	return true
+}
+
+func textAttribute(key, value string) contracts.CandidatesResponseV3Attribute {
+	raw, _ := json.Marshal(value) // a string always marshals
+	return contracts.CandidatesResponseV3Attribute{Key: contracts.CandidatesResponseV3Key(key), ValueType: contracts.CandidatesResponseV3AttributeValueTypeSTRING, Value: raw}
 }
 
 // normalName is what makes two spellings one counterparty: lower case, white space collapsed to single spaces, trimmed. It is for equality only and is never returned.
 func normalName(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
-func (r Reader) candidate(req contracts.CandidatesRequestV1, c adapters.Candidate) (contracts.CandidatesResponseV2Candidate, time.Time, error) {
-	var zero contracts.CandidatesResponseV2Candidate
+// candidate fills the pack's fields from one row, each by its role. The ordinal is added by the caller, which knows the order. A field of a role the source has no value for is left out.
+func (r Reader) candidate(req contracts.CandidatesRequestV2, surface *string, c adapters.Candidate) (contracts.CandidatesResponseV3Candidate, time.Time, error) {
+	var zero contracts.CandidatesResponseV3Candidate
 	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.TransactionRef) || !moneyOK(c.AmountMinor, c.Currency) {
 		return zero, time.Time{}, ErrMalformed
 	}
 	at, err := time.Parse(time.RFC3339Nano, c.OccurredAt)
-	if err != nil || !timestampRe.MatchString(c.OccurredAt) {
+	if err != nil || !timestampRe.MatchString(c.OccurredAt) || normalName(c.Counterparty) == "" {
 		return zero, time.Time{}, ErrMalformed
 	}
-	last4 := lastFourRe.FindString(c.AccountRef)
-	if last4 == "" || normalName(c.Counterparty) == "" {
-		return zero, time.Time{}, ErrMalformed
+	attrs := []contracts.CandidatesResponseV3Attribute{}
+	for _, f := range r.cfg.Fields.Fields() {
+		switch f.Role {
+		case sourceread.RoleQuantityMinor:
+			unit := contracts.CandidatesResponseV3AttributeUnit(c.Currency)
+			attrs = append(attrs, contracts.CandidatesResponseV3Attribute{Key: contracts.CandidatesResponseV3Key(f.Key), ValueType: contracts.CandidatesResponseV3AttributeValueTypeINTEGER,
+				Value: contracts.CandidatesResponseV3AttributeValue(strconv.FormatInt(c.AmountMinor, 10)), Unit: &unit})
+		case sourceread.RoleUnit:
+			attrs = append(attrs, textAttribute(f.Key, c.Currency))
+		case sourceread.RoleDirection:
+			attrs = append(attrs, textAttribute(f.Key, c.Direction))
+		case sourceread.RoleContainerSuffix:
+			suffix := lastFourRe.FindString(c.AccountRef)
+			if suffix == "" {
+				return zero, time.Time{}, ErrMalformed
+			}
+			attrs = append(attrs, textAttribute(f.Key, suffix))
+		}
 	}
-	match, err := r.match(req, c.Counterparty)
-	if err != nil {
-		return zero, time.Time{}, ErrMalformed
+	scores := map[string]contracts.CandidatesResponseV3Share{}
+	for _, id := range r.cfg.Fields.Matched() {
+		match, err := r.match(surface, c.Counterparty)
+		if err != nil {
+			return zero, time.Time{}, ErrMalformed
+		}
+		scores[id] = contracts.CandidatesResponseV3Share{Numerator: match.Numerator, Denominator: match.Denominator}
 	}
-	dir := contracts.CandidatesResponseV2CandidateDirection(c.Direction)
-	return contracts.CandidatesResponseV2Candidate{
-		CandidateId:    candidateID(string(req.TenantId), string(req.PrincipalRef), c.TransactionRef),
-		ResourceRef:    contracts.CommonV1ResourceRef(r.cfg.ResourceKind + ":" + c.TransactionRef),
-		AmountMinor:    contracts.MoneyV1MinorAmount(c.AmountMinor),
-		Currency:       contracts.MoneyV1CurrencyCode(c.Currency),
-		OccurredAt:     contracts.CommonV1Timestamp(c.OccurredAt),
-		RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: match.Numerator, Denominator: match.Denominator},
-		AccountLast4:   last4,
-		Direction:      dir,
+	return contracts.CandidatesResponseV3Candidate{
+		CandidateId: candidateID(string(req.TenantId), string(req.PrincipalRef), c.TransactionRef),
+		ResourceRef: contracts.CommonV1ResourceRef(r.cfg.ResourceKind + ":" + c.TransactionRef),
+		OccurredAt:  contracts.CommonV1Timestamp(c.OccurredAt),
+		Attributes:  attrs, FeatureScores: &scores,
 	}, at, nil
 }
 
-// match is the recipient match: 0/1 when the request carries no counterparty_surface (nothing to match, nothing asked), else the matcher's, which must be an exact share in [0, 1]. A matcher that
+// match is the name match: 0/1 when the request carries no name text (nothing to match, nothing asked), else the matcher's, which must be an exact share in [0, 1]. A matcher that
 // fails or answers outside that is a refusal of the whole answer with fixed text, and the matcher's own text is dropped (it may hold the name).
-func (r Reader) match(req contracts.CandidatesRequestV1, name string) (Match, error) {
-	surface := req.Filters.CounterpartySurface
+func (r Reader) match(surface *string, name string) (Match, error) {
 	if surface == nil {
 		return Match{Numerator: 0, Denominator: 1}, nil
 	}
