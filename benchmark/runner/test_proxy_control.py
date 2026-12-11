@@ -6,6 +6,7 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import Any
 
 from benchmark.runner.control import PlanRejected, ProxyControl
 
@@ -13,7 +14,7 @@ SYNTHETIC_CREDENTIAL = "synthetic-bench-credential"
 
 
 class Stub(BaseHTTPRequestHandler):
-    seen: list[tuple[str, str, str | None, dict]] = []
+    seen: list[tuple[str, str, str | None, dict[str, Any]]] = []
     refuse = False
 
     def _do(self) -> None:
