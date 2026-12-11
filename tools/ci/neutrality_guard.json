@@ -105,7 +105,7 @@
   {
    "path": "services/core/record/chain/writer_versions_test.go",
    "term": "ledger",
-   "count": 8,
+   "count": 5,
    "reason": "real source paths of the Record's writers (execution/ledger and its identifiers) that the test must name to pin them; the file cannot be neutral without losing the pin (A1189)"
   },
   {
