@@ -54,7 +54,9 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -I tools/ci/core_frozen_diff.py scope --base "$BASE"
+          # A1148: an exemption is looked up by this number in the BASE branch's list (A1169); it skips this step's rule only.
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 -I tools/ci/core_frozen_diff.py scope --base "$BASE" --pr "$PR"
       - name: Is this change pack-only? (a pull request)
         if: github.event_name == 'pull_request'
         env:
