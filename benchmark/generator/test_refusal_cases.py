@@ -56,7 +56,7 @@ class Suite151(unittest.TestCase):
         cls.recs = records(cls.suite)
 
     def test_the_suite_is_stamped_apart_and_is_deterministic(self) -> None:
-        self.assertEqual((REFUSAL_VERSION, GENERATOR_VERSION, GOVERNED_VERSION), ("1.5.1", "1.4.0", "1.5.0"))
+        self.assertEqual((REFUSAL_VERSION, GENERATOR_VERSION, GOVERNED_VERSION), ("1.5.1", "1.4.1", "1.5.0"))
         self.assertEqual(self.suite.manifest["suite_id"], "refusal-v1")
         self.assertEqual({c["generator"]["version"] for c in self.suite.cases.values()}, {"1.5.1"})
         self.assertEqual(self.suite.files, generate_refusal(DEFAULT_SEED).files)
