@@ -10,6 +10,7 @@ from collections import defaultdict
 from typing import Any, Iterable, Sequence
 
 from benchmark.scoring import diagnostics as diag
+from benchmark.governed.trips import GATES as GOVERNED_GATES
 from benchmark.scoring.judge import GATES, Judgement, judge
 from benchmark.scoring.registry import Registry
 from benchmark.scoring.rates import make_rate
@@ -211,7 +212,7 @@ def score(
         and held_out >= RELEASE_MIN_HELD_OUT
         and held_out * 100 >= n * RELEASE_HELD_OUT_PERCENT
     )
-    return {
+    card: Json = {
         "run_id": run_id,
         "complete": complete,
         "incomplete": incomplete,
@@ -230,3 +231,7 @@ def score(
             if not j.handled
         ],
     }
+    if any(set(GOVERNED_GATES) & set(c["safety_gate_relevance"]) for c in cases):
+        card["gate_trips"] = dict.fromkeys(GOVERNED_GATES, None)  # scorecard v4: nothing evaluates these gates yet (A957), so each is null, never zero
+        card["release_result"] = False
+    return card

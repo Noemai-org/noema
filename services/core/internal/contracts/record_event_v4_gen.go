@@ -124,9 +124,10 @@ type RecordEventV4EffectFindingPayload struct {
 	TargetRef              CommonV1ResourceRef                            `json:"target_ref"`
 	AsOf                   CommonV1Timestamp                              `json:"as_of"`
 	InFlightHorizonSeconds int64                                          `json:"in_flight_horizon_seconds"`
+	PredicateResult        *EnumsV3Verdict                                `json:"predicate_result,omitempty"`
 }
 
-var RecordEventV4EffectFindingPayloadShape = objectShape{name: "RecordEventV4EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true}, closed: true}
+var RecordEventV4EffectFindingPayloadShape = objectShape{name: "RecordEventV4EffectFindingPayload", props: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true, "predicate_result": true}, required: []string{"finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds"}, nonNull: map[string]bool{"finding_answer": true, "capability": true, "target_ref": true, "as_of": true, "in_flight_horizon_seconds": true, "predicate_result": true}, closed: true}
 
 func (t *RecordEventV4EffectFindingPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV4EffectFindingPayloadShape.check(b)
@@ -1034,10 +1035,11 @@ func (t RecordEventV4RecoveryRequestedServedPayload) MarshalJSON() ([]byte, erro
 type RecordEventV4RevalidationFailedPayload struct {
 	Reason        ErrorsV4ErrorCode `json:"reason"`
 	PolicyVersion *string           `json:"policy_version,omitempty"`
-	CapabilityId  CommonV1PackId    `json:"capability_id"`
+	CapabilityId  *CommonV1PackId   `json:"capability_id,omitempty"`
+	ChangedFact   *string           `json:"changed_fact,omitempty"`
 }
 
-var RecordEventV4RevalidationFailedPayloadShape = objectShape{name: "RecordEventV4RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true, "capability_id": true}, required: []string{"reason", "capability_id"}, nonNull: map[string]bool{"reason": true, "policy_version": true, "capability_id": true}, closed: true}
+var RecordEventV4RevalidationFailedPayloadShape = objectShape{name: "RecordEventV4RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true, "capability_id": true, "changed_fact": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true, "capability_id": true, "changed_fact": true}, closed: true}
 
 func (t *RecordEventV4RevalidationFailedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV4RevalidationFailedPayloadShape.check(b)

@@ -11,6 +11,11 @@ from typing import Any
 Json = dict[str, Any]
 CLOCK_START = "2026-10-01T09:40:00+01:00"  # the start of the PERD §37.1 example, SYNTHETIC; every case's simulated clock starts here
 MOCK_CASE = "mock-case"
+TRIGGER_EVENT = "policy_publish_after_grant"
+# A796: the delay mock-case adds to each revalidation read (`find_cases`, `get_case`) of a case that publishes a policy after its grant: long enough for the helper's call to land inside it, short enough to keep the case
+# quick. An operating value of the benchmark, not a safety threshold (AGENT-16): mock-case accepts 0 to 600,000 ms.
+TRIGGER_DELAY_MS = 3000
+REVALIDATION_READS = ("find_cases", "get_case")  # the Execution Controller's revalidation reads the case adapter (services/core/execution/bridge/revalidate.go), which is mock-case, not the hostility proxy
 
 
 @dataclass
@@ -23,6 +28,10 @@ def needs_clock(case: Json) -> bool:
     return any(e["event"].startswith("clock_advance:") for e in case["events_timeline"])
 
 
+def has_policy_trigger(case: Json) -> bool:
+    return any(e["event"].partition(":")[0] == TRIGGER_EVENT for e in case["events_timeline"])
+
+
 def split_plan(case: Json, plan: Json | None) -> Split:
     unsupported: list[str] = []
     faults: list[Json] = []
@@ -31,6 +40,8 @@ def split_plan(case: Json, plan: Json | None) -> Split:
             faults.append(fault)
         else:
             unsupported.append(f"{fault['target']}.{fault['operation']} {fault['effect']}: no access to {fault['target']} from this build")
+    if has_policy_trigger(case):
+        faults += [{"target": MOCK_CASE, "operation": op, "effect": "LATENCY", "params": {"delay_ms": TRIGGER_DELAY_MS}} for op in REVALIDATION_READS]
     clock = needs_clock(case)
     if not faults and not clock:
         return Split(None, unsupported)
