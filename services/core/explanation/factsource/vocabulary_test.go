@@ -33,8 +33,8 @@ func vocabulary(edit func(map[string]any)) []byte {
 
 func packData(t *testing.T, raw []byte) factsource.PackData {
 	t.Helper()
-	var units []contracts.PackV2UnitsItem
-	var formats []contracts.PackV2LocaleFormatsItem
+	var units []contracts.PackV3UnitsItem
+	var formats []contracts.PackV3LocaleFormatsItem
 	if err := json.Unmarshal([]byte(`[{"code":"XTS","minor_exponent":2,"display_patterns":["XTS {major}.{minor}","XTS {major}"]},{"code":"XXX","minor_exponent":0,"display_patterns":["XXX {major}"]}]`), &units); err != nil {
 		t.Fatal(err)
 	}
