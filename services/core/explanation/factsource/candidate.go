@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 )
 
 // The typed errors of the movement source. Their texts name no tenant, reference or value (AGENT-13).
@@ -22,11 +23,11 @@ var (
 	ErrWrongResource  = errors.New("factsource: the candidate item is not the resolved resource's")
 )
 
-// CandidateItem is the one candidate record of the resolved transaction, as the candidates read returned it (candidates-response.v2: no name), with the evidence item's status, the time it was
+// CandidateItem is the one candidate record of the resolved transaction, as the candidates read returned it (candidates-response.v3: no name), with the evidence item's status, the time it was
 // read and its source label.
 type CandidateItem struct {
 	TenantID    string
-	Candidate   contracts.CandidatesResponseV2Candidate
+	Candidate   contracts.CandidatesResponseV3Candidate
 	Status      contracts.EnumsV1FactStatus
 	ReadAt      time.Time
 	SourceLabel string
@@ -40,19 +41,20 @@ type CandidateReader interface {
 
 // MovementSource builds the movement kinds from the candidate item.
 type MovementSource struct {
-	cfg Config
-	r   CandidateReader
+	cfg    Config
+	fields candidatefields.Table
+	r      CandidateReader
 }
 
 // NewMovementSource refuses a nil reader and a Config that is not complete (ErrConfig); the Config is the pack's and the deployment's data (it has no default).
-func NewMovementSource(cfg Config, r CandidateReader) (*MovementSource, error) {
+func NewMovementSource(cfg Config, fields candidatefields.Table, r CandidateReader) (*MovementSource, error) {
 	if r == nil {
 		return nil, ErrNoReader
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &MovementSource{cfg: cfg, r: r}, nil
+	return &MovementSource{cfg: cfg, fields: fields, r: r}, nil
 }
 
 // readError carries the cause for errors.Is and errors.As while its text stays fixed: the cause may name a value.
@@ -84,7 +86,7 @@ func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref
 	if item.Candidate.ResourceRef != ref {
 		return nil, nil, ErrWrongResource
 	}
-	facts, unknowns := MovementFacts(s.cfg, movementOf(item), item.ReadAt, item.SourceLabel)
+	facts, unknowns := MovementFacts(s.cfg, movementOf(s.fields, item), item.ReadAt, item.SourceLabel)
 	return facts, unknowns, nil
 }
 
@@ -93,19 +95,9 @@ func (s *MovementSource) CaseFacts(asOf time.Time, label string) ([]contracts.Ex
 	return Case(s.cfg, CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}, asOf, label)
 }
 
-// movementOf maps the candidate to the masking core's row, carrying only what the three kinds show. The account is the candidate's last four digits and only when they are exactly
-// four ASCII digits; a time that is not RFC 3339 with an offset is the zero time (an unknown); the amount and the currency go through as given, and the core refuses what it cannot
-// show. The direction and the opaque reference are not carried.
-func movementOf(it CandidateItem) Movement {
-	c := it.Candidate
-	p := Movement{AmountMinor: int64(c.AmountMinor), Currency: string(c.Currency), Status: it.Status}
-	if last4(string(c.AccountLast4)) {
-		p.AccountRef = string(c.AccountLast4)
-	}
-	if t, err := time.Parse(time.RFC3339, string(c.OccurredAt)); err == nil {
-		p.OccurredAt = t.UTC()
-	}
-	return p
+// movementOf maps the candidate to the masking core's row.
+func movementOf(_ candidatefields.Table, it CandidateItem) Movement {
+	return Movement{Status: it.Status}
 }
 
 func last4(s string) bool {

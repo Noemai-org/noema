@@ -9,6 +9,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 func otherCfg() factsource.Config {
@@ -97,7 +98,7 @@ func TestAMissingOrLossyFormatGivesNoFactAndNoSource(t *testing.T) {
 		if _, has := byKind(facts)[tc.kind]; has || !hasUnknown(unknowns, tc.kind) {
 			t.Errorf("%s: facts %v unknowns %+v", name, values(facts), unknowns)
 		}
-		if _, err := factsource.NewMovementSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
+		if _, err := factsource.NewMovementSource(c, fieldstest.Table(), &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
 			t.Errorf("%s: NewMovementSource error %v", name, err)
 		}
 	}
@@ -119,7 +120,7 @@ func TestNoKindIsBuiltIn(t *testing.T) {
 		if len(facts)+len(unknowns)+len(cf)+len(cu) != 0 {
 			t.Errorf("%s: %v %v %v %v", name, facts, unknowns, cf, cu)
 		}
-		if _, err := factsource.NewMovementSource(c, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
+		if _, err := factsource.NewMovementSource(c, fieldstest.Table(), &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
 			t.Errorf("%s: NewMovementSource error %v", name, err)
 		}
 	}
