@@ -1,7 +1,9 @@
 """REC-20, record-event.v4 minor 4.5 (A1154, A1182, A1187; REQ-EXE-003, REQ-EXE-010, REQ-AUD-001, REQ-TRU-014; INV-03, INV-32, INV-37; AGENT-15; [REC], OD-P-191): both refusal paths of Execution record one
 contract-defined reason, and a voided grant that was never spent gives its room back as GRANT_VOIDED.
 
-  * REVALIDATION_FAILED has the payload RevalidationFailedPayload with reason (an errors.v4 code) and capability_id, both required (A1154, A1182);
+  * REVALIDATION_FAILED has the payload RevalidationFailedPayload with reason (an errors.v4 code, required) and capability_id (optional: a merged 4.4 definition never gains a required member, A1193(a); every 4.5 writer sets it),
+    and an optional changed_fact, the name of the fact kind that changed and never a value (A1193(c), A1202);
+  * the finding payload (VERIFICATION_READ, 4.2) gains an optional predicate_result, a $ref to the Verdict enum Outcome already writes, so that a replay reads the stored verdict from the Record (A1192, A1193(d));
   * GRANT_VOIDED has the payload GrantVoidedPayload: the stored members of the void (reason, from_status, to_status, receipt_id, policy_version) and, for a refusal, refusal_reason (an errors.v4 code) and capability_id;
   * EXPOSURE_RELEASED has the reason GRANT_VOIDED (A1182); the table contracts/record-event-versions.json gives the two events 4.5.
 
@@ -39,7 +41,7 @@ class TheTableAndTheDefinitions(unittest.TestCase):
 
     def test_the_description_names_the_minor_and_its_rulings(self):
         text = SCHEMAS["record-event.v4.json"]["description"]
-        for needle in ("Minor 4.5", "A1154", "A1182", "OD-P-191", "GrantVoidedPayload", "CONNECTOR_TIER_INSUFFICIENT"):
+        for needle in ("Minor 4.5", "A1154", "A1182", "A1192", "A1193", "OD-P-191", "GrantVoidedPayload", "CONNECTOR_TIER_INSUFFICIENT"):
             self.assertIn(needle, text)
 
     def test_the_definitions_are_the_same_in_v4_and_v5_byte_for_byte(self):
@@ -47,17 +49,60 @@ class TheTableAndTheDefinitions(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(json.dumps(defs("v4")[name], sort_keys=True), json.dumps(defs("v5")[name], sort_keys=True))
 
-    def test_a_revalidation_failure_carries_a_reason_and_a_capability(self):  # A1154, A1182
+    def test_a_revalidation_failure_carries_a_reason_and_an_optional_capability(self):  # A1154, A1182, A1193(a)
         d = defs()["RevalidationFailedPayload"]
-        self.assertEqual(sorted(d["required"]), ["capability_id", "reason"])
+        self.assertEqual(sorted(d["required"]), ["reason"])  # a merged 4.4 definition never gains a required member (AGENT-15)
+        self.assertEqual(d["properties"]["capability_id"], {"$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"})
         self.assertEqual(d["properties"]["reason"], {"$ref": "https://contracts.noema.invalid/errors.v4.json#/$defs/ErrorCode"})
         self.assertFalse(d["additionalProperties"])
         self.assertIn("CONNECTOR_TIER_INSUFFICIENT", ERROR_CODES)
+        self.assertIn("EVIDENCE_STALE", ERROR_CODES)  # A1193(b): confirmed
         for version in ("v4", "v5"):
             with self.subTest(version):
                 self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": "CONNECTOR_TIER_INSUFFICIENT", "capability_id": "syn.cap.write"}), [])
-                self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": "CONNECTOR_TIER_INSUFFICIENT"}), [])  # no capability
+                self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": "CONNECTOR_TIER_INSUFFICIENT"}), [])  # an event from before 4.5 has no capability_id and stays valid
+                self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": "EVIDENCE_STALE", "capability_id": "syn.cap.write", "changed_fact": "case_version"}), [])
                 self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": "CONNECTOR_TIER_C", "capability_id": "syn.cap.write"}), [])  # the gate's own word is not an error code
+
+    def test_changed_fact_is_a_fact_kind_name_and_never_a_value(self):  # A1193(c), A1202, AGENT-13
+        p = defs()["RevalidationFailedPayload"]["properties"]["changed_fact"]
+        self.assertEqual(p["type"], "string")
+        self.assertEqual(p["pattern"], "^[a-z][a-z0-9_.]*$")
+        self.assertIsInstance(p["maxLength"], int)
+        self.assertLessEqual(p["maxLength"], 64)
+        for name in ("case_status", "case_version", "open_cases", "existing_complaint_reference", "reversal_observed", "a", "policy.bound_limit"):
+            with self.subTest(accepted=name):
+                for version in ("v4", "v5"):
+                    self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": "EVIDENCE_STALE", "changed_fact": name}), [])
+        refused = {
+            "digits": "1234",
+            "an amount": "250000.00",
+            "an amount with a currency": "NGN 5000",
+            "an account number": "0123456789",
+            "an account fragment, masked": "****1234",
+            "an account fragment with a prefix": "acct-4521",
+            "upper case": "Case_Version",
+            "a space": "case version",
+            "a value in a sentence": "balance is 5000",
+            "empty": "",
+            "too long": "a" * (p["maxLength"] + 1),
+        }
+        for why, value in refused.items():
+            with self.subTest(refused=why):
+                for version in ("v4", "v5"):
+                    self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": "EVIDENCE_STALE", "changed_fact": value}), [])
+
+    def test_a_finding_carries_the_stored_predicate_result_by_the_existing_verdict_enum(self):  # A1192, A1193(d)
+        d = defs()["EffectFindingPayload"]
+        self.assertEqual(d["properties"]["predicate_result"], {"$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Verdict"})
+        self.assertNotIn("predicate_result", d["required"])  # a 4.2 finding has none and stays valid
+        finding = {"finding_answer": "FOUND", "capability": "syn.cap.write", "target_ref": "fin.transaction:txn_synth1", "as_of": "2026-12-11T10:00:00Z", "in_flight_horizon_seconds": 60}
+        for version in ("v4", "v5"):
+            with self.subTest(version):
+                self.assertEqual(errs(version, "EffectFindingPayload", finding), [])
+                for verdict in SCHEMAS["enums.v3.json"]["$defs"]["Verdict"]["enum"]:
+                    self.assertEqual(errs(version, "EffectFindingPayload", dict(finding, predicate_result=verdict)), [])
+                self.assertNotEqual(errs(version, "EffectFindingPayload", dict(finding, predicate_result="MAYBE")), [])
 
     def test_a_void_carries_the_reason_of_a_refusal_as_an_errors_v4_code(self):  # A1154: at bind the void writes a Record event with a contract-defined reason
         d = defs()["GrantVoidedPayload"]
@@ -96,7 +141,8 @@ class TheFixtures(unittest.TestCase):
                     self.assertNotEqual(found, [])
                     self.assertIn(expectations[path.name], {e.validator for e in found})
         self.assertEqual(errs("v4", "ExposureReleasedPayload", load_strict(FIXTURES / "valid" / "record-event.v4" / "ExposureReleasedPayload__grant_voided.json")), [])
-        self.assertNotEqual(errs("v4", "RevalidationFailedPayload", load_strict(FIXTURES / "invalid" / "record-event.v4" / "RevalidationFailedPayload__no_capability.json")), [])
+        self.assertEqual(errs("v4", "RevalidationFailedPayload", load_strict(FIXTURES / "valid" / "record-event.v4" / "RevalidationFailedPayload__pre_4_5_no_capability.json")), [])  # A1193(a)
+        self.assertNotEqual(errs("v4", "RevalidationFailedPayload", load_strict(FIXTURES / "invalid" / "record-event.v4" / "RevalidationFailedPayload__changed_fact_value.json")), [])
 
 
 if __name__ == "__main__":

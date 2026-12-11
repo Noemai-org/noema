@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -14,8 +15,8 @@ import (
 
 const errPrefix = "effectfinding: "
 
-// SchemaVersion is the record-event.v4 minor of a VERIFICATION_READ event that records one find_effect answer (A1047, A888, A945).
-const SchemaVersion = "4.2"
+// SchemaVersion is the record-event.v4 minor of a VERIFICATION_READ event that records one find_effect answer (A1047, A888, A945). Minor 4.5 adds the finding's predicate result (A1192).
+const SchemaVersion = "4.5"
 
 // EventType is the Record event type of a finding.
 const EventType = "VERIFICATION_READ"
@@ -113,6 +114,8 @@ type Finding struct {
 	TargetRef              string
 	AsOf                   time.Time
 	InFlightHorizonSeconds int64
+	// PredicateResult is the verdict the read decided (the Verdict enum Outcome writes), stored with the finding so that a replay of the same read returns it from the Record (A1192, A1193(d)).
+	PredicateResult string
 }
 
 // SlotFinding is the finding of the write's effect slot, written with the event in one transaction. AsOf is the finding's instant.
@@ -141,10 +144,16 @@ type Write struct {
 type Recorded struct {
 	EventID string
 	Answer  effectverify.Kind
+	// PredicateResult is the verdict the finding stored, or "" for a finding written before minor 4.5, which holds none (A1192).
+	PredicateResult string
 }
 
 // ErrRequest is returned, with nothing read and nothing written, for a request that is not well formed or a context with no deadline.
 var ErrRequest = errors.New(errPrefix + "the request is not well formed")
+
+// ErrNoStoredVerdict is returned for a replay of a read whose finding holds no predicate result (a finding written before record-event.v4 minor 4.5): no verdict is returned, since nothing on the Record
+// supports one (INV-04, A1192).
+var ErrNoStoredVerdict = errors.New(errPrefix + "the stored finding holds no verdict")
 
 // ErrAlreadyRecorded is returned by Store.Record when another delivery of the same read stored its finding between the lookup and the insert.
 var ErrAlreadyRecorded = errors.New(errPrefix + "the read already has its finding")
@@ -203,6 +212,14 @@ func (f Finding) Payload() (contracts.RecordEventV4EffectFindingPayload, error) 
 	case f.InFlightHorizonSeconds < 0:
 		return contracts.RecordEventV4EffectFindingPayload{}, fmt.Errorf("%sthe in-flight horizon is negative", errPrefix)
 	}
-	return contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: contracts.CommonV1PackId(f.Capability), TargetRef: contracts.CommonV1ResourceRef(f.TargetRef),
-		AsOf: contracts.CommonV1Timestamp(asOf), InFlightHorizonSeconds: f.InFlightHorizonSeconds}, nil
+	p := contracts.RecordEventV4EffectFindingPayload{FindingAnswer: answer, Capability: contracts.CommonV1PackId(f.Capability), TargetRef: contracts.CommonV1ResourceRef(f.TargetRef),
+		AsOf: contracts.CommonV1Timestamp(asOf), InFlightHorizonSeconds: f.InFlightHorizonSeconds}
+	if f.PredicateResult != "" {
+		v := contracts.EnumsV3Verdict(f.PredicateResult)
+		if err := v.UnmarshalJSON([]byte(strconv.Quote(f.PredicateResult))); err != nil {
+			return contracts.RecordEventV4EffectFindingPayload{}, fmt.Errorf("%sthe predicate result %q is not a verdict: %w", errPrefix, f.PredicateResult, err)
+		}
+		p.PredicateResult = &v
+	}
+	return p, nil
 }

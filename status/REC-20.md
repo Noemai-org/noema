@@ -18,3 +18,20 @@ State: In review (PR below).
 - Open questions (owner): the `errors.v4` code for a changed fact at E7 (Architect); OD-P-191.
 - Files to read first: `contracts/README.md` (the 4.5 section), `execution/controller/tiergate.go`, `execution/ledger/complete.go`.
 - Do not touch: the definitions of 4.0 to 4.4 other than the three named.
+
+# Session 2026-12-11 16:30 WAT · REC-20 (A1192, A1193, A1202)
+
+## Session summary
+- What changed (PR: noema#1503): `capability_id` of `RevalidationFailedPayload` is optional in the schema (A1193(a)) and the ledger refuses a REVALIDATION_FAILED written without it (a test proves every 4.5 writer sets it); EVIDENCE_STALE confirmed (A1193(b)); new optional `changed_fact` (fact kind name only; pattern `^[a-z][a-z0-9_.]*$`, at most 64 characters, A1202), written by the controller from the first changed fact and by the ledger only when the pattern admits it; new optional `predicate_result` on `EffectFindingPayload` (a `$ref` to `enums.v3` `Verdict`, A1192, A1193(d)), written by Outcome's finding writer, read by the finding store's `Find`, so a replay returns the stored verdict (`ErrNoStoredVerdict` for a pre-4.5 finding). VERIFICATION_READ (finding) moves to 4.5 in the table. Main merged in (one conflict in `writer_versions_test.go`).
+- Why: A1192, A1193, A1202; SR's follow-up 2 (the audit record no longer says which fact changed).
+- Risks, and how they are contained: contract and Execution/Outcome paths (Tier 1). Optional members only; no 4.4 definition gains a required member. The pattern admits digits after the first letter (A1202's "refuse digits" is read as: a value that starts with a digit, an amount, an account fragment, upper case or a space is refused); flagged.
+- Tests added (REQ-AUD-001, REQ-EXE-003, REQ-VER-008; INV-03, INV-04, INV-21; AGENT-13, AGENT-15): `tools/contracts/test_rec20_record_event_v45.py`, `execution/ledger/refusal_reason_test.go`, `execution/controller/tier_gate_test.go`, `outcome/effectfinding/writer_test.go`, `outcome/store/finding_test.go`.
+- Regression cases added: red commit `9fd791d4d` (compile failures and 6 contract failures locally).
+- Debt entries: none.
+- Conflicts raised: none. Existing assertions edited: VERIFICATION_READ 4.2 to 4.5 (versions table, three Go tests, two Python tests); the invalid fixture `RevalidationFailedPayload__no_capability.json` is now a valid fixture.
+
+## Pre-work for the next agent
+- Exact next step: noema#1489 restates its allow-list (`payload_allow.go`, `reconstruction.v4.json`) for the optional `capability_id` and `changed_fact`, and adds a pre-4.5 fixture (done in a follow-up commit there).
+- Open questions (owner): `changed_fact` is one name (the first of the revalidation's list); a later minor may need all of them (Architect).
+- Files to read first: `contracts/README.md` (4.5), `execution/ledger/ledger.go`, `outcome/effectfinding/writer.go`.
+- Do not touch: the 4.0 to 4.4 definitions other than those named.

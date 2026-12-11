@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,9 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
+
+// changedFactRe is the pattern of changed_fact in record-event.v4 with its maximum length folded in (A1193(c), A1202): the contract's `^[a-z][a-z0-9_.]*$` and a length of at most 64 characters.
+var changedFactRe = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 
 const (
 	errPrefix = "ledger: "
@@ -211,10 +215,16 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 			switch {
 			case e.Payload != nil:
 				payload = e.Payload
-			case e.Type == "REVALIDATION_FAILED": // record-event.v4 minor 4.5 (A1154, A1182): reason (errors.v4), capability_id and the policy version, no free text
+			case e.Type == "REVALIDATION_FAILED": // record-event.v4 minor 4.5 (A1154, A1182, A1193): reason (errors.v4), capability_id, the policy version and, for a changed fact, its kind's name; no free text
+				if e.Reason == "" || e.CapabilityID == "" {
+					return fmt.Errorf("%sREVALIDATION_FAILED needs a reason and the capability of the refused step (A1193(a))", errPrefix)
+				}
 				p := map[string]any{"reason": e.Reason, "capability_id": e.CapabilityID}
 				if e.PolicyVersion != "" {
 					p["policy_version"] = e.PolicyVersion
+				}
+				if changedFactRe.MatchString(e.ChangedFact) {
+					p["changed_fact"] = e.ChangedFact // a name never a value (AGENT-13): anything the contract's pattern does not admit is left out and the refusal is still recorded
 				}
 				payload = p
 			case e.Detail != "" || e.PolicyVersion != "":

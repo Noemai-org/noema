@@ -378,3 +378,18 @@ func TestARevalidationThatFindsAChangedFactWritesEvidenceStaleAndTheCapability(t
 		t.Fatalf("events with a reason: %+v, want one REVALIDATION_FAILED with EVIDENCE_STALE and the capability %s", got, g.Grant.CapabilityID)
 	}
 }
+
+// A1193(c), A1202 (record-event.v4 minor 4.5): the REVALIDATION_FAILED of a changed fact names the fact kind that changed, and only its name (AGENT-13); the tier refusal names none.
+func TestARevalidationThatFindsAChangedFactNamesTheFactKindAndATierRefusalNamesNone(t *testing.T) {
+	w, c := tierWorld(t, nil)
+	w.Qual = qual(connector.TierA, w, time.Hour)
+	w.Mutate(func(w *World) { w.RevalChanged = []string{"ownership", "case_version"} })
+	g := autonomousGrant(w)
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	got := refusalEvents(w)
+	if len(got) != 1 || got[0].ChangedFact != "ownership" {
+		t.Fatalf("events with a reason: %+v, want one REVALIDATION_FAILED naming the first changed fact, ownership", got)
+	}
+}
