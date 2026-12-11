@@ -2,7 +2,7 @@ package exposure_test
 
 // TRU-17, A1130 (D1; REQ-TRU-014, REQ-EXE-009, REQ-VER-007, REQ-EXE-001; INV-32, INV-03, INV-17, INV-21): a reservation is made when Trust issues the grant, so a grant that expires unspent must give its
 // room back. Trust does it at grant expiry, in one call that takes the grant's row lock, refuses a grant that was ever spent, moves the grant to the terminal state EXPIRED and releases the decision's
-// reservation with the reason GRANT_EXPIRED (migration 0065). An expired grant can never be spent, and a spent grant can never be expired. SYNTHETIC data only; every instant is SYNTHETIC.
+// reservation with the reason GRANT_EXPIRED (migration 0068). An expired grant can never be spent, and a spent grant can never be expired. SYNTHETIC data only; every instant is SYNTHETIC.
 
 import (
 	"context"

@@ -1,6 +1,6 @@
 package db_test
 
-// TRU-17, migration 0065 (A1130, A1134, A1131; REQ-TRU-014, REQ-SEC-004, REQ-AUD-001, REQ-EXE-001; INV-32, INV-03, INV-17, INV-12, INV-21; AGENT-15; Tier 1, a migration): a reservation is made when
+// TRU-17, migration 0068 (A1130, A1134, A1131; REQ-TRU-014, REQ-SEC-004, REQ-AUD-001, REQ-EXE-001; INV-32, INV-03, INV-17, INV-12, INV-21; AGENT-15; Tier 1, a migration): a reservation is made when
 // Trust issues the grant, so a grant that expires unspent gives its room back (a third release reason, GRANT_EXPIRED, in ONE call that locks the grant, refuses a spent grant and moves the grant to
 // EXPIRED); and a real effect above its reservation is recorded as excess even past the cap, which the meter then counts. Real logins against a real PostgreSQL. All data is SYNTHETIC.
 
@@ -95,8 +95,8 @@ func (w *xpWorld) metered(t *testing.T) {
 // The file name is the contract (the number is a claim, A34): the upgrade tests find it by name.
 func TestTheGrantExpiryMigrationIsInTheForwardOnlySet(t *testing.T) {
 	names, err := fs.Glob(migrations.FS, "*exposure_grant_expiry*.sql")
-	if err != nil || len(names) != 1 || names[0] != "0065_exposure_grant_expiry.sql" {
-		t.Fatalf("migration files %v, %v; want 0065_exposure_grant_expiry.sql", names, err)
+	if err != nil || len(names) != 1 || names[0] != "0068_exposure_grant_expiry.sql" {
+		t.Fatalf("migration files %v, %v; want 0068_exposure_grant_expiry.sql", names, err)
 	}
 	b, err := fs.ReadFile(migrations.FS, names[0])
 	if err != nil {

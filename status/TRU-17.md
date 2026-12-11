@@ -213,3 +213,19 @@ Decision required from: Architect
 ## Pre-work for the next agent
 - Exact next step: SR and one independent role read; renumber 0065 at merge if noema#1501 merges first.
 - Do not touch: 0012, 0014.
+
+# Session 2026-12-11 21:00 WAT · TRU-17 (A1220 renumber, A1221 conflicts)
+## Session summary
+- What changed (PR: noema#1488): (1) A1220: the migration is renumbered from 0065 to 0068 (`0068_exposure_grant_expiry.sql`; noema#1501 keeps 0065, noema#1508 holds 0067). Every reference moves with it: the file, `migrations/README.md` (the entry follows 0066's), `platform/db/exposure_grant_expiry_test.go` (the expected file name), `platform/db/rls_paths_test.go`, `trust/exposure` (doc, meter, errors, README, `expiry_test.go`), and one line of `contracts/README.md` that names the migration. The SQL is unchanged except its own number in two comments. Earlier session sections of this file and other pull requests' notes keep the number they were written under (the history stays true to its date).
+- (2) A1221, conflict 1 (the reservation cannot be in the spend transaction): resolved as A1130 has it and as round 3 built it. Trust reserves in its own grant transaction through `Meter.ReserveIn` (`trust/recorder.Writer.Write`); a grant that is never spent gives its room back through the expiry sweep, with GRANT_EXPIRED for an expired grant and GRANT_VOIDED for a void one (A1182). Nothing in Execution calls the meter. The options (2) and (3) of the conflict block are not taken.
+- (3) A1221, conflict 2 (no Record source for "remedy undone with CORRECTION_CONFIRMED"): my safer reading stands. The driver releases only on the close of a watch and on grant expiry; `Meter.Release(REMEDY_UNDONE)` is built and tested and no driver calls it (A1131).
+- (4) The open points are after G1 (A1221): when the realised amount is above the reserved one, the excess is recorded as EXPOSURE_RECORDED (built, A1134) and Outcome opens an incident; the closing of an incident is not built here.
+- Why: A1220 and A1221.
+- Risks, and how they are contained: Tier 1 (migration, Trust). A rename of an unmerged migration: no database has it applied, and the migration list is read from the embedded directory, so the number is the only change. The migrations README carries a line for 0066 on `main` that still says "0065 is TRU-17's, unmerged"; it is a merged entry and is not edited here (0065 is noema#1501's).
+- Tests added: none; one expectation edited (disclosed): `exposure_grant_expiry_test.go` expects the file name `0068_exposure_grant_expiry.sql`. Regression cases added: none. Debt entries: none. Conflicts raised: none; the two of the PR body are answered (A1221).
+
+## Pre-work for the next agent
+- Exact next step: C1 reads both migrations (0067 in noema#1508, 0068 here); SR reads this one.
+- Open questions (owner): none for G1; after G1: realised above reserved, and Outcome's incident (Architect).
+- Files to read first: `migrations/0068_exposure_grant_expiry.sql`, `trust/exposure/expiry.go`, `trust/recorder` (`ReserveIn`).
+- Do not touch: 0012, 0014, 0052, 0061, 0063.

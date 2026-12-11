@@ -1,4 +1,4 @@
--- 0065: the reservation moves to grant issue, so a grant that expires unspent gives its room back; a real effect above its reservation is recorded as excess even past the cap (TRU-17 round 3;
+-- 0068: the reservation moves to grant issue, so a grant that expires unspent gives its room back; a real effect above its reservation is recorded as excess even past the cap (TRU-17 round 3;
 -- rulings A1130, A1134 and A1131 of DEC-2026-12-10-rulings-a1123-a1147 (interim until its pull request merges); PERD REQ-TRU-014, REQ-SEC-004, REQ-AUD-001, REQ-EXE-001; SoT INV-32, INV-03,
 -- INV-17, INV-12, INV-21; AGENT-15, AGENT-16). Forward-only: 0052, 0061 and 0063 are not edited; the functions below are replaced with CREATE OR REPLACE, which keeps owner and grants. Tier 1 (a
 -- migration; an independent role reads it, A685). The number is a claim: the next free number at merge applies, the Steward renumbers (A34), and `Migrate` accepts a gap.
@@ -57,7 +57,7 @@ CREATE POLICY exposure_excess_read ON public.exposure_excess FOR SELECT TO trust
 CREATE POLICY exposure_excess_read_definer ON public.exposure_excess FOR SELECT TO CURRENT_USER USING (tenant_id = public.decision_login_tenant());
 CREATE POLICY exposure_excess_write ON public.exposure_excess FOR INSERT TO CURRENT_USER WITH CHECK (tenant_id = public.decision_login_tenant());
 ALTER TABLE public.exposure_excess FORCE ROW LEVEL SECURITY;
-COMMENT ON TABLE public.exposure_excess IS 'The realised magnitude above the reserved one (0065, A1134): one row per incident, insert-only. The meter counts it in used; a real effect is never refused.';
+COMMENT ON TABLE public.exposure_excess IS 'The realised magnitude above the reserved one (0068, A1134): one row per incident, insert-only. The meter counts it in used; a real effect is never refused.';
 
 -- 2. the definer's own UPDATE of a grant's status: tenant-scoped, and only ever to EXPIRED (the one status this file's function writes)
 CREATE POLICY decision_grant_expire ON public.decision_grant FOR UPDATE TO CURRENT_USER

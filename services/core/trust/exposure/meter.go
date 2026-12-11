@@ -29,10 +29,10 @@ var (
 	decisionRe    = regexp.MustCompile(`^dec_[0-9A-Za-z]{2,32}$`)
 	incidentRe    = regexp.MustCompile(`^inc_[0-9A-Za-z]{2,32}$`)
 	unitRe        = regexp.MustCompile(`^([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)$`)
-	grantRe       = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`) // the shape the database accepts for a grant id (migration 0065)
+	grantRe       = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`) // the shape the database accepts for a grant id (migration 0068)
 )
 
-// Reason is why a reservation is released: the closed set of exposure_release (migration 0065) and of the EXPOSURE_RELEASED payload.
+// Reason is why a reservation is released: the closed set of exposure_release (migration 0068) and of the EXPOSURE_RELEASED payload.
 type Reason string
 
 // The reasons (A893, A1130): the post-remedy watch closed with no late success; the remedy was undone with CORRECTION_CONFIRMED (built, never called by the Driver, A1131); or the grant
@@ -104,7 +104,7 @@ type ExpiryResult struct {
 	RoomReleased bool
 }
 
-// Meter calls the exposure functions of migrations 0063 and 0065 on Trust's own login (trust_rw) and appends the matching event as core-trust in the same transaction. The Record comes first: when the append
+// Meter calls the exposure functions of migrations 0063 and 0068 on Trust's own login (trust_rw) and appends the matching event as core-trust in the same transaction. The Record comes first: when the append
 // fails, the call fails and the change of the meter is rolled back with the transaction (PERD 32.4, EC-E16). The function runs first only because the payload carries what it returns.
 type Meter struct {
 	Pool *pgxpool.Pool // the tenant's trust_rw login: the database takes the tenant from it

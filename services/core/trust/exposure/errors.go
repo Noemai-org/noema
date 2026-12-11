@@ -9,7 +9,7 @@ import (
 
 const errPrefix = "exposure: "
 
-// Errors of the Meter and the Driver. Callers compare with errors.Is. The refusals of the meter's functions are classified by their SQLSTATE and by nothing else (migrations 0052, 0061, 0063 and 0065).
+// Errors of the Meter and the Driver. Callers compare with errors.Is. The refusals of the meter's functions are classified by their SQLSTATE and by nothing else (migrations 0052, 0061, 0063 and 0068).
 var (
 	// ErrConfig is returned for a Meter or a Driver that is not wired, and for a call whose context has no deadline. Nothing is written.
 	ErrConfig = errors.New(errPrefix + "the meter is not wired, or the call has no deadline")
@@ -56,7 +56,7 @@ var (
 	ErrUnreadableRecord = errors.New(errPrefix + "the Record cannot be read as the tenant's verified chain")
 )
 
-// byCode maps the SQLSTATE of a refusal of the meter's functions to its typed error (0052, 0061, 0063, 0065). No message is read.
+// byCode maps the SQLSTATE of a refusal of the meter's functions to its typed error (0052, 0061, 0063, 0068). No message is read.
 var byCode = map[string]error{
 	"23X01": ErrEnvelopeExceeded,
 	"23X02": ErrNoEnvelope,
