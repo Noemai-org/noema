@@ -394,3 +394,48 @@ func (o *Opt[T]) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &o.Value)
 }
 '''
+
+
+def render_event_versions(table: dict) -> str:
+    """The Go lookup from a Record event type to the schema_version a writer puts on it (contracts/record-event-versions.json; A1136). The values are data of the table, never written by hand."""
+    rows = []
+    for event_type in sorted(table["versions"]):
+        e = table["versions"][event_type]
+        versions = [e["schema_version"]] + list(e.get("also_written_as", []))
+        rows.append(f'\t"{event_type}": {{' + ", ".join(f'"{v}"' for v in versions) + "},")
+    return HEADER + """
+// recordEventVersions maps a Record event type to the schema_version a writer puts on an event of that type, then the earlier versions a writer still puts on an earlier
+// payload form of the same type (contracts/record-event-versions.json, A1136). It is never modified.
+var recordEventVersions = map[string][]string{
+""" + "\n".join(rows) + """
+}
+
+// EventMinor returns the schema_version a writer puts on an event of this type: the minor that defines its payload, or the version the chain gives the type by default
+// ("3.0" for a type of record-event.v3, "4.0" for a type only record-event.v4 has). The second result is false for a type the table does not list, which a writer treats as refused.
+func EventMinor(eventType string) (string, bool) {
+	v, ok := recordEventVersions[eventType]
+	if !ok {
+		return "", false
+	}
+	return v[0], true
+}
+
+// EventSchemaVersions returns every schema_version a writer may put on an event of this type: EventMinor first, then the earlier versions of an earlier payload form. It returns
+// a copy, and false for a type the table does not list.
+func EventSchemaVersions(eventType string) ([]string, bool) {
+	v, ok := recordEventVersions[eventType]
+	if !ok {
+		return nil, false
+	}
+	return append([]string(nil), v...), true
+}
+
+// EventTypes returns every Record event type the table lists, in no particular order.
+func EventTypes() []string {
+	out := make([]string, 0, len(recordEventVersions))
+	for t := range recordEventVersions {
+		out = append(out, t)
+	}
+	return out
+}
+"""

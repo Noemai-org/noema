@@ -18,6 +18,7 @@ This is Outcome's door to the database. It loads the receipt a verification star
 
 ## What is done
 
+- `FindingStore.Find` and `FindingStore.Record` (`finding.go`; OUT-06 slice 2, A1091): `Record` is one transaction on Outcome's own login that appends the `VERIFICATION_READ` (4.2, `core-outcome`) first and then calls `effect_slot_record_effect_finding` with the event as its read reference; if either fails, both are rolled back, and a duplicate of the finding id is `effectfinding.ErrAlreadyRecorded`. `Find` reads the tenant's chain as its `record_read` login, verifies it and answers from the event. Tests: `finding_test.go`.
 - `Store.LoadReceipt`, `FindVerdict`, `RecordVerdict` (`store.go`); `Reader.Load` builds the request facts (`reader.go`).
 - The database function `outcome_record_verdict` is the only write path (`doc.go`); a login not mapped to a tenant stores nothing (`boundary_test.go`, `tenant_binding_test.go`).
 - Migration 0048 reads the intent epoch for the verification (A798, `migration_test.go`).

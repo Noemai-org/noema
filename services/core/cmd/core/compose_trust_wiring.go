@@ -23,6 +23,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // compose_trust_wiring.go is the part of the final composition that does not need the events route (STM-01; A643, A550, A551, A612, A512, interim, relayed, not yet committed; REQ-STM-001,
@@ -86,6 +87,8 @@ type trustWired struct {
 	classifier readseal.Reconciler
 	// read is Candidates and what the one candidate read still lacks (compose_candidates.go).
 	read composedRead
+	// PackSets is the pack set of each tenant that has bindings (TRU-19, A1141), built and recorded (PACK_LOADED) when NOEMA_PACK_SET_ROOT is given; nil without it. The consumers still take the one pack.
+	PackSets map[string]packset.Set
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -161,6 +164,10 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	sets, err := wirePackSets(in, timeout, timeoutGiven)
+	if err != nil {
+		return trustWired{}, err
+	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
 		return trustWired{}, err
@@ -181,7 +188,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }

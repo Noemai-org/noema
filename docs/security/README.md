@@ -12,6 +12,7 @@ These notes list the paths in the database that could let someone bypass row-lev
 
 ## What is done
 - [`decision-tables-row-security-audit.md`](decision-tables-row-security-audit.md): migration 0012 (`decision_record`, `decision_grant` row-level security enabled and forced) and the catalog test `platform/db/rls_paths_test.go` that fails on any new path touching those tables; it records a real gap found in `outcome_record_verdict` (search path).
+- [`decision-tables-row-security-audit-delta-exposure-release-expired-grant.md`](decision-tables-row-security-audit-delta-exposure-release-expired-grant.md): a delta note (11 Dec 2026, ruling A1160) beside the frozen audit above, listing what to check when the expiry release of an exposure reservation lands. Not as-built; the audit is not edited.
 - [`record-paths-audit.md`](record-paths-audit.md): which role holds what on the Record tables (ruling A20: audit reads through read functions only); checked by `platform/db/record_paths_test.go`.
 - [`record-provenance-audit.md`](record-provenance-audit.md): what the stored Record carries for who, intent, evidence, policy, decision, action, verification and outcome; a reconstruction is consistent, not authenticated (ruling A40).
 
