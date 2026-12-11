@@ -20,19 +20,20 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
 // EXP-01 composition (A155, A787; REQ-EXP-002, REQ-AUD-002, REQ-RES-003; AGENT-16, INV-11, INV-14). All data SYNTHETIC.
 
 type noCandidate struct{}
 
-func (noCandidate) Resolved(context.Context, factsource.Scope, contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
+func (noCandidate) Resolved(context.Context, string, contracts.CommonV1ResourceRef) (factsource.CandidateItem, bool, error) {
 	return factsource.CandidateItem{}, false, nil
 }
 
 type enNG struct{}
 
-func (enNG) Locale(context.Context, explanation.Subject, []string) (string, error) {
+func (enNG) Locale(context.Context, explanation.Subject, string) (string, error) {
 	return "en-NG", nil
 }
 
@@ -67,7 +68,7 @@ func explainerInput(t *testing.T, e envMap) explainerIn {
 	t.Cleanup(pool.Close)
 	return explainerIn{Env: osEnv(e), Clock: clk, IDs: ids.New(clk, nil), TrustLogins: map[string]*pgxpool.Pool{"ten_aa": pool}, SubjectSlot: "subject_resource",
 		Pack:  []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]}}`),
-		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}, BoundLocales: map[string]string{"ten_aa": "en-NG"}}
+		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}, PackSets: map[string]packset.Set{"ten_aa": localeSet(t, "en-NG", "en-NG")}}
 }
 
 func buildFrom(t *testing.T, in explainerIn) (bool, []string, error) {
@@ -105,7 +106,7 @@ func TestEveryMissingInputIsNamedAndNothingStandsInForIt(t *testing.T) {
 	for want, remove := range map[string]func(*explainerIn){
 		"explainer: pinned templates":                           func(in *explainerIn) { in.Seams.Templates = nil },
 		"explainer: candidate reader":                           func(in *explainerIn) { in.Seams.Candidates = nil },
-		"explainer: a tenant's bound locale":                    func(in *explainerIn) { in.BoundLocales = nil },
+		"explainer: a tenant's bound locale":                    func(in *explainerIn) { in.PackSets = nil },
 		"explainer: locale source":                              func(in *explainerIn) { in.Seams.Locales = nil },
 		"explainer: Trust logins (NOEMA_TRUST_DSN_DIR)":         func(in *explainerIn) { in.TrustLogins = nil },
 		"explainer: " + EnvEvidenceTransactionSlot + " missing": func(in *explainerIn) { in.SubjectSlot = "" },
@@ -156,7 +157,7 @@ func TestTheProcessNamesTheExplainerGapsOnReadyz(t *testing.T) {
 	t.Cleanup(p.Close)
 	res := httptest.NewRecorder()
 	p.Handler.ServeHTTP(res, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	for _, want := range []string{"explainer: " + EnvExplainerTimeout + " missing", "explainer: candidate reader", "explainer: locale source"} {
+	for _, want := range []string{"explainer: " + EnvExplainerTimeout + " missing", "explainer: candidate reader"} {
 		if !strings.Contains(res.Body.String(), want) {
 			t.Errorf("/readyz does not name %q: %s", want, res.Body.String())
 		}
@@ -170,4 +171,21 @@ func syntheticFacts(_ Env, _ []byte, _ string, zone *time.Location) (factsource.
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
 		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"},
 		Zone:    zone, OwnerQueues: map[string]string{}}, nil
+}
+
+// A1195: the facts source is built for one bound locale, the one of every tenant that has an explainer login; none is a named gap and two are one too. There is no default.
+func TestACommonBoundLocaleIsNeededForTheFactsSourceAndIsNeverDefaulted(t *testing.T) {
+	logins := map[string]*pgxpool.Pool{"ten_aa": nil, "ten_bb": nil}
+	sets := func(a, b string) map[string]packset.Set {
+		return map[string]packset.Set{"ten_aa": localeSet(t, a, a), "ten_bb": localeSet(t, b, b)}
+	}
+	if got, gap := commonBoundLocale(logins, sets("en-NG", "en-NG")); got != "en-NG" || gap != "" {
+		t.Errorf("one locale: %q, %q", got, gap)
+	}
+	if got, gap := commonBoundLocale(logins, map[string]packset.Set{"ten_aa": localeSet(t, "en-NG", "en-NG")}); got != "" || gap != "explainer: a tenant's bound locale" {
+		t.Errorf("a tenant with none: %q, %q", got, gap)
+	}
+	if got, gap := commonBoundLocale(logins, sets("en-NG", "yo")); got != "" || gap != "explainer: one bound locale for all tenants" {
+		t.Errorf("two locales: %q, %q", got, gap)
+	}
 }

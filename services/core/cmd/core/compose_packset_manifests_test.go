@@ -29,7 +29,7 @@ func TestEachRefIsLoadedThroughTheManifestTheSettingMapsItTo(t *testing.T) {
 	}
 	for _, ref := range []string{"fin@1", "acct@1"} {
 		v, err := l.Load(ref)
-		if err != nil || v.ManifestSHA256 != ldManifestHash(t) || v.Ref != ref {
+		if err != nil || v.ManifestSHA256 != ldManifestHashOf(t, ldVertical(t, ref)) || v.Ref != ref {
 			t.Errorf("%s: %+v, %v; want the verified pack with the hash of its manifest", ref, v.Ref, err)
 		}
 	}

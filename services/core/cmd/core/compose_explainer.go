@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"path/filepath"
 	"time"
 
@@ -63,9 +64,9 @@ type explainerIn struct {
 	SubjectSlot string
 	// Pack is the verified pack document: the advice the facts carry is its data (REQ-RES-003).
 	Pack []byte
-	// BoundLocales is the locale each tenant's packs were bound with (A1174); a tenant with none has "".
-	BoundLocales map[string]string
-	Seams        explainerSeams
+	// PackSets is the pack set of each tenant (A1174): its bound locale is the one the explanation is told in.
+	PackSets map[string]packset.Set
+	Seams    explainerSeams
 }
 
 // errNoExplainerLogin is the answer for a tenant that has no explainer login: it borrows no other tenant's.
@@ -149,7 +150,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if in.Seams.Facts == nil {
 		gaps = append(gaps, "explainer: the pack's fact source")
 	}
-	locale, localeGap := commonBoundLocale(in.TrustLogins, in.BoundLocales)
+	locale, localeGap := commonBoundLocale(in.TrustLogins, in.PackSets)
 	if localeGap != "" {
 		gaps = append(gaps, localeGap)
 	}
@@ -184,7 +185,7 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's row reader is not configured"))
 	}
-	payments, err := factsource.NewPaymentSource(fcfg, in.Seams.Candidates)
+	payments, err := factsource.NewMovementSource(fcfg, in.Seams.Candidates)
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's payment source is not configured"))
 	}
@@ -218,7 +219,7 @@ func adviceOfPack(pack []byte) (map[string][]string, bool) {
 
 // composeExplainer reads what the composition holds for the explainer (the Trust logins, the transaction slot, the verified pack) and builds it. The closer is never nil.
 func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, c Components, d composeDeps) (explainerport.Explainer, []string, func(), error) {
-	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, BoundLocales: c.TenantLocales, Seams: d.Explainer}
+	in := explainerIn{Env: env, Clock: clk, IDs: ids, TrustLogins: c.TrustLogins, PackSets: c.PackSets, Seams: d.Explainer}
 	if c.EvidenceSettings != nil {
 		in.SubjectSlot = c.EvidenceSettings.TransactionSlot
 	}
@@ -231,20 +232,8 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 			in.Pack = pack.PackBytes()
 		}
 	}
-	// The two seams that read the pack and the stand-in source are filled here when nothing gave them (A1046, A1047): a tenant-scoped candidates read, and the locale source over the loaded templates.
-	if in.Seams.Candidates == nil && in.Pack != nil && d.Verified != nil {
-		verified, err := d.Verified(env)
-		if err != nil && !errors.Is(err, errPackNotConfigured) {
-			return nil, nil, func() {}, fmt.Errorf("cmd/core: the pack: %w", err)
-		}
-		if in.Seams.Candidates, err = explainerCandidates(env, clk, verified, in.Pack); err != nil {
-			return nil, nil, func() {}, err
-		}
-	}
-	if in.Seams.Locales == nil && in.Seams.Templates != nil && in.Pack != nil {
-		if templates, _, err := in.Seams.Templates(env); err == nil { // an unusable template set is named by buildExplainer
-			in.Seams.Locales = explainerLocales(templates, in.BoundLocales)
-		}
+	if in.Seams.Locales == nil { // the tenant's bound locale, from the pack set the bindings fixed (A1174, A1195); a tenant with none is refused at the call
+		in.Seams.Locales = newTenantLocales(in.PackSets)
 	}
 	ex, gaps, closer, err := buildExplainer(ctx, in)
 	if closer == nil {
@@ -255,10 +244,10 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 
 // commonBoundLocale is the one locale the facts source is built for: the bound locale of every tenant that has an explainer login (A1195). One facts source serves them all, so tenants bound
 // with different locales are a named gap, and a tenant with no bound locale is one too. There is no default.
-func commonBoundLocale(logins map[string]*pgxpool.Pool, bound map[string]string) (string, string) {
+func commonBoundLocale(logins map[string]*pgxpool.Pool, sets map[string]packset.Set) (string, string) {
 	locale := ""
 	for tenant := range logins {
-		l := bound[tenant]
+		l := sets[tenant].Locale()
 		switch {
 		case l == "":
 			return "", "explainer: a tenant's bound locale"

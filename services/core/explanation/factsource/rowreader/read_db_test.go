@@ -281,7 +281,7 @@ func TestDBADecisionWithNoAdmittedIntentOfItsHashIsAMismatch(t *testing.T) {
 	}
 }
 
-// A subject slot that is not resolved, or an intent with no such slot, has no subject: the rows are returned with an empty reference and the payment kinds become unknowns.
+// A subject slot that is not resolved, or an intent with no such slot, has no subject: the rows are returned with an empty reference and the movement kinds become unknowns.
 func TestDBAnUnresolvedSubjectIsAnEmptyReference(t *testing.T) {
 	w := newDBWorld(t)
 	other, err := rowreader.NewReader(rowreader.PoolsOf(w.trust), 30*time.Second, "no_such_slot")
@@ -353,7 +353,7 @@ func (w *dbWorld) source(t *testing.T) *rowreader.Source {
 	c := cfg()
 	c.NoWriteOutcome = noWriteOut
 	l := &localesFake{loc: "en-NG"}
-	s, err := rowreader.NewSource(c, w.reader, &paymentsFake{}, l, clock.NewManual(now))
+	s, err := rowreader.NewSource(c, w.reader, &movementsFake{}, l, clock.NewManual(now))
 	if err != nil {
 		t.Fatal(err)
 	}

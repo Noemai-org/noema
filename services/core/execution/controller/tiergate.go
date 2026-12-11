@@ -52,7 +52,7 @@ func (c *Controller) tierVerdict(ctx context.Context, tenantID string, g Grant, 
 	return v, nil
 }
 
-// voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The Ledger's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).
+// voidTier voids the grant for a tier refusal and carries the verdict in the Outcome. The grant store's void is the RecoveryRequest to Trust: a refused grant is never retried (AGENT-08).
 func (c *Controller) voidTier(ctx context.Context, g Grant, reason VoidReason, v connector.Verdict) (Outcome, error) {
 	out, err := c.void(ctx, g, reason)
 	if err != nil {

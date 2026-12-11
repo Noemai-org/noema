@@ -27,6 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/admission"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -56,8 +57,8 @@ type Components struct {
 	ServedTenants []string
 	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
 	TrustLogins map[string]*pgxpool.Pool
-	// TenantLocales is the locale each tenant's packs were bound with (A1174); empty without a pack set.
-	TenantLocales map[string]string
+	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
+	PackSets map[string]packset.Set
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -405,10 +406,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				ev.Pack = pack.PackBytes()
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
-			c.TenantLocales = map[string]string{}
-			for tenant, set := range wired.PackSets {
-				c.TenantLocales[tenant] = set.Locale()
-			}
+			c.PackSets = wired.PackSets
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break

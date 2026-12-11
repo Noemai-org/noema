@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,9 +39,9 @@ var (
 )
 
 func factsCfg() factsource.Config {
-	return factsource.Config{Units: map[string]factsource.Unit{"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"}},
+	return factsource.Config{Units: map[string]factsource.Unit{"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"}},
 		Formats: factsource.Formats{GroupSeparator: ",", GroupSize: 3, Suffix: "ending {digits}", Time: "15:04 on 2 Jan", TimeOtherYear: "15:04 on 2 Jan 2006"},
-		Kinds:   factsource.Kinds{Amount: "payment.amount", Suffix: "account", Time: "payment.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Payments Operations"}}
+		Kinds:   factsource.Kinds{Amount: "item.amount", Suffix: "account", Time: "item.time", CaseRef: "case.ref", CaseTeam: "case.team", CaseClock: "case.clock"}, Zone: lagos, OwnerQueues: map[string]string{"SYNTH_QUEUE": "Movements Operations"}}
 }
 
 func cfg() rowreader.Config {
@@ -57,7 +56,7 @@ func caseExec() rowreader.Execution {
 }
 
 func goodRows() rowreader.Rows {
-	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Detected: []string{"pcm", "en-NG"}, Executions: []rowreader.Execution{caseExec()}}
+	return rowreader.Rows{DecisionID: decision, CorrelationID: corr, Classification: "EXECUTION_OUTCOME_UNKNOWN", SubjectRef: string(txnRef), Executions: []rowreader.Execution{caseExec()}}
 }
 
 type readerFake struct {
@@ -73,41 +72,41 @@ func (r *readerFake) Read(_ context.Context, tenantID, decisionID string) (rowre
 	return r.rows, r.err
 }
 
-type paymentsFake struct {
-	err      error
-	calls    int
-	gotScope factsource.Scope
-	gotRef   contracts.CommonV1ResourceRef
+type movementsFake struct {
+	err    error
+	calls  int
+	gotTen string
+	gotRef contracts.CommonV1ResourceRef
 }
 
-func (p *paymentsFake) PaymentFacts(_ context.Context, scope factsource.Scope, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (p *movementsFake) MovementFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	p.calls++
-	p.gotScope, p.gotRef = scope, ref
+	p.gotTen, p.gotRef = tenantID, ref
 	if p.err != nil {
 		return nil, nil, p.err
 	}
 	f := func(kind, v string) contracts.ExplanationFactsV3FactsItem {
 		return contracts.ExplanationFactsV3FactsItem{FactId: "fct_" + strings.ReplaceAll(kind, ".", "_"), Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatusKNOWN, ValueMasked: v, SourceLabel: "ledger", AsOf: "2026-11-12T09:50:00Z"}
 	}
-	return []contracts.ExplanationFactsV3FactsItem{f("payment.amount", "NGN 20,000"), f("account", "ending 4321"), f("payment.time", "10:42 on 12 Nov")}, nil, nil
+	return []contracts.ExplanationFactsV3FactsItem{f("item.amount", "XTA 20,000"), f("account", "ending 4321"), f("item.time", "10:42 on 12 Nov")}, nil, nil
 }
 
 type localesFake struct {
 	loc   string
 	err   error
 	calls int
-	gotD  []string
+	gotC  string
 }
 
-func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, detected []string) (string, error) {
+func (l *localesFake) Locale(_ context.Context, _ explanation.Subject, correlationID string) (string, error) {
 	l.calls++
-	l.gotD = detected
+	l.gotC = correlationID
 	return l.loc, l.err
 }
 
 type world struct {
 	r *readerFake
-	p *paymentsFake
+	p *movementsFake
 	l *localesFake
 	s *rowreader.Source
 }
@@ -118,7 +117,7 @@ func newWorld(t *testing.T, rows rowreader.Rows, edit ...func(*rowreader.Config)
 	for _, e := range edit {
 		e(&c)
 	}
-	w := &world{r: &readerFake{rows: rows}, p: &paymentsFake{}, l: &localesFake{loc: "en-NG"}}
+	w := &world{r: &readerFake{rows: rows}, p: &movementsFake{}, l: &localesFake{loc: "en-NG"}}
 	s, err := rowreader.NewSource(c, w.r, w.p, w.l, clock.NewManual(now))
 	if err != nil {
 		t.Fatalf("NewSource: %v", err)
@@ -153,7 +152,7 @@ func unknownOf(f contracts.ExplanationFactsV3, kind string) (contracts.Explanati
 	return contracts.ExplanationFactsV3UnknownsItem{}, false
 }
 
-// The whole answer of a verified case: the case reference (year dropped, masked), the payment facts of the seam, the pack's outcome from the verdict, the sealed classification, the
+// The whole answer of a verified case: the case reference (year dropped, masked), the movement facts of the seam, the pack's outcome from the verdict, the sealed classification, the
 // correlation of the decision and the locale of the conversation; the team and the clock are unknowns because nothing the rows hold names them (A206, A692).
 func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 	w := newWorld(t, goodRows())
@@ -166,7 +165,7 @@ func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 		string(got["case.ref"].AsOf) != "2026-11-12T09:50:00Z" {
 		t.Errorf("case.ref = %+v", got["case.ref"])
 	}
-	for _, k := range []string{"payment.amount", "account", "payment.time"} {
+	for _, k := range []string{"item.amount", "account", "item.time"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("no %s fact", k)
 		}
@@ -182,8 +181,8 @@ func TestAVerifiedCaseReceiptGivesTheCaseReferenceAndTheEnvelope(t *testing.T) {
 			t.Errorf("no unknown for %s", k)
 		}
 	}
-	if w.r.gotTen != tenantA || w.r.gotDec != decision || w.p.gotScope != (factsource.Scope{TenantID: tenantA, PrincipalID: principal, CorrelationID: corr}) || w.p.gotRef != txnRef || !slices.Equal(w.l.gotD, []string{"pcm", "en-NG"}) {
-		t.Errorf("the seams were asked for %q %q, %v %q, %q", w.r.gotTen, w.r.gotDec, w.p.gotScope, w.p.gotRef, w.l.gotD)
+	if w.r.gotTen != tenantA || w.r.gotDec != decision || w.p.gotTen != tenantA || w.p.gotRef != txnRef || w.l.gotC != corr {
+		t.Errorf("the seams were asked for %q %q, %q %q, %q", w.r.gotTen, w.r.gotDec, w.p.gotTen, w.p.gotRef, w.l.gotC)
 	}
 	if f.Facts == nil || f.Unknowns == nil || f.Actions == nil || f.Advice == nil || f.NextSteps == nil {
 		t.Errorf("a required array is nil: %+v", f)
@@ -254,7 +253,7 @@ func TestTheOwnerQueueIsReadFromTheReceiptsStepParams(t *testing.T) {
 		return rows
 	}
 	f := newWorld(t, queue(`"SYNTH_QUEUE"`)).facts(t)
-	if got := byKind(f)["case.team"].ValueMasked; got != "Payments Operations" {
+	if got := byKind(f)["case.team"].ValueMasked; got != "Movements Operations" {
 		t.Errorf("case.team = %q", got)
 	}
 	for name, v := range map[string]string{"not in the table": `"OTHER_QUEUE"`, "a number": `7`, "null": `null`, "an object": `{"a":1}`, "an empty string": `""`} {
@@ -332,20 +331,20 @@ func TestTheOutcomeComesFromTheDecisionsOwnVerdicts(t *testing.T) {
 	}
 }
 
-// With no resolved subject the payment seam is not asked and amount, account and time are unknowns (A711: no counterparty kind); a failing seam is an error and no fact.
-func TestThePaymentSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
+// With no resolved subject the movement seam is not asked and amount, account and time are unknowns (A711: no counterparty kind); a failing seam is an error and no fact.
+func TestTheMovementSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
 	rows := goodRows()
 	rows.SubjectRef = ""
 	w := newWorld(t, rows)
 	f := w.facts(t)
 	if w.p.calls != 0 {
-		t.Errorf("the payment seam was asked %d times with no subject", w.p.calls)
+		t.Errorf("the movement seam was asked %d times with no subject", w.p.calls)
 	}
-	if got := unknownKinds(f, "payment.amount", "account", "payment.time"); len(got) != 3 {
+	if got := unknownKinds(f, "item.amount", "account", "item.time"); len(got) != 3 {
 		t.Errorf("unknowns %+v", f.Unknowns)
 	}
 	for _, u := range f.Unknowns {
-		if u.Kind == "payment.counterparty" {
+		if u.Kind == "item.counterparty" {
 			t.Errorf("a counterparty unknown (A711 removed the kind from this source)")
 		}
 	}
@@ -354,7 +353,7 @@ func TestThePaymentSeamIsAskedOnlyForAResolvedSubject(t *testing.T) {
 	bad.p.err = boom
 	got, err := bad.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 	if !errors.Is(err, rowreader.ErrRead) || !errors.Is(err, boom) || len(got.Facts) != 0 {
-		t.Errorf("failing payment seam: %+v %v", got, err)
+		t.Errorf("failing movement seam: %+v %v", got, err)
 	}
 	if strings.Contains(rowreader.ErrRead.Error(), string(txnRef)) {
 		t.Errorf("ErrRead names a reference")
@@ -410,7 +409,7 @@ func TestAReaderRefusalIsAnErrorWithNoFact(t *testing.T) {
 		w.r.err = want
 		f, err := w.s.Facts(context.Background(), explanation.Subject{TenantID: tenantA, PrincipalID: principal}, decision)
 		if !errors.Is(err, want) || len(f.Facts) != 0 || w.p.calls != 0 || w.l.calls != 0 {
-			t.Errorf("%v: facts %+v err %v, payment calls %d, locale calls %d", want, f, err, w.p.calls, w.l.calls)
+			t.Errorf("%v: facts %+v err %v, movement calls %d, locale calls %d", want, f, err, w.p.calls, w.l.calls)
 		}
 		if err != nil && err.Error() != want.Error() {
 			t.Errorf("%v: the typed refusal's text changed to %q", want, err.Error())
@@ -485,39 +484,39 @@ func TestABadRequestNeverReachesTheReader(t *testing.T) {
 
 // The source refuses to be built without what it needs; nothing is defaulted (AGENT-16).
 func TestTheSourceRefusesAnIncompleteConfiguration(t *testing.T) {
-	good := func() (rowreader.Config, rowreader.RowsReader, rowreader.Payments, rowreader.Locales, clock.Clock) {
-		return cfg(), &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)
+	good := func() (rowreader.Config, rowreader.RowsReader, rowreader.Movements, rowreader.Locales, clock.Clock) {
+		return cfg(), &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)
 	}
-	type args = func(*rowreader.Config, *rowreader.RowsReader, *rowreader.Payments, *rowreader.Locales, *clock.Clock)
+	type args = func(*rowreader.Config, *rowreader.RowsReader, *rowreader.Movements, *rowreader.Locales, *clock.Clock)
 	for name, edit := range map[string]args{
-		"no reader": func(_ *rowreader.Config, r *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no reader": func(_ *rowreader.Config, r *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			*r = nil
 		},
-		"no payments": func(_ *rowreader.Config, _ *rowreader.RowsReader, p *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no movements": func(_ *rowreader.Config, _ *rowreader.RowsReader, p *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			*p = nil
 		},
-		"no locales": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, l *rowreader.Locales, _ *clock.Clock) {
+		"no locales": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, l *rowreader.Locales, _ *clock.Clock) {
 			*l = nil
 		},
-		"no clock": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, k *clock.Clock) {
+		"no clock": func(_ *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, k *clock.Clock) {
 			*k = nil
 		},
-		"no label": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no label": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Label = ""
 		},
-		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no capability": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.CaseCapability = ""
 		},
-		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no zone": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Zone = nil
 		},
-		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no currencies": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Units = nil
 		},
-		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no formats": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Formats = factsource.Formats{}
 		},
-		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Payments, _ *rowreader.Locales, _ *clock.Clock) {
+		"no kinds": func(c *rowreader.Config, _ *rowreader.RowsReader, _ *rowreader.Movements, _ *rowreader.Locales, _ *clock.Clock) {
 			c.Facts.Kinds = factsource.Kinds{}
 		},
 	} {
@@ -563,7 +562,7 @@ func askFacts(t *testing.T, w *world) (contracts.ExplanationFactsV3, error) {
 }
 
 // US-01: an ALLOW decision with no grant of its own is explained from its record: the configured no-write outcome, the sealed classification (the reason class the templates key on), the
-// payment facts, and the case kinds as unknowns; no write is claimed and nothing the record holds beyond that is shown.
+// movement facts, and the case kinds as unknowns; no write is claimed and nothing the record holds beyond that is shown.
 func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 	w := newWorld(t, noWriteRows(), withNoWrite)
 	f, err := askFacts(t, w)
@@ -574,7 +573,7 @@ func TestANoWriteDecisionIsExplainedFromItsRecord(t *testing.T) {
 		t.Errorf("envelope %+v", f)
 	}
 	got := byKind(f)
-	for _, k := range []string{"payment.amount", "account", "payment.time"} {
+	for _, k := range []string{"item.amount", "account", "item.time"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("no %s fact", k)
 		}
@@ -653,7 +652,7 @@ func TestTheNoWriteOutcomeMustBeAPackIdentifier(t *testing.T) {
 	for _, bad := range []string{"Bad Outcome", "outcome", "syn.Outcome", "syn..x", " syn.outcome.x"} {
 		c := cfg()
 		c.NoWriteOutcome = bad
-		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -711,7 +710,7 @@ func TestABadAdviceConfigurationIsRefused(t *testing.T) {
 	} {
 		c := cfg()
 		c.Advice = m
-		if _, err := rowreader.NewSource(c, &readerFake{}, &paymentsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
+		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%s: %v, want ErrConfig", name, err)
 		}
 	}

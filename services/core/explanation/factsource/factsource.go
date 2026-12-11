@@ -28,9 +28,9 @@ type Config struct {
 	OwnerQueues map[string]string
 }
 
-// Payment is the recorded evidence payload of the resolved transaction (the inventory's field names: account_ref, amount_minor with currency, occurred_at, direction)
+// Movement is the recorded evidence payload of the resolved transaction (the inventory's field names: account_ref, amount_minor with currency, occurred_at, direction)
 // and the status of its evidence item. It holds no recipient: no name leaves the candidates read (A676, A711).
-type Payment struct {
+type Movement struct {
 	AccountRef  string
 	AmountMinor int64
 	Currency    string
@@ -116,9 +116,9 @@ func (b *builder) why() string {
 	return "SOURCE_NOT_KNOWN"
 }
 
-// PaymentFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. With no amount kind there is no amount (A1151). A row that is not KNOWN gives an unknown for each kind and no fact (A155: only
+// MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. A row that is not KNOWN gives three unknowns and no fact (A155: only
 // KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
-func PaymentFacts(cfg Config, p Payment, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
+func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	if !cfg.Kinds.usable() {
 		return nil, nil
 	}
@@ -129,12 +129,10 @@ func PaymentFacts(cfg Config, p Payment, asOf time.Time, label string) ([]contra
 		}
 		return b.facts, b.unkn
 	}
-	if cfg.Kinds.Amount != "" {
-		if v, ok := amount(cfg, p); ok {
-			b.add(cfg.Kinds.Amount, v)
-		} else {
-			b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
-		}
+	if v, ok := amount(cfg, p); ok {
+		b.add(cfg.Kinds.Amount, v)
+	} else {
+		b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
 	}
 	if d := suffixDigits(p.AccountRef, 4); d != "" && cfg.Formats.suffix() {
 		b.add(cfg.Kinds.Suffix, strings.Replace(cfg.Formats.Suffix, "{digits}", d, 1))
@@ -181,7 +179,7 @@ func Case(cfg Config, c CaseRow, asOf time.Time, label string) ([]contracts.Expl
 
 // amount is the unit's pattern filled from integer minor units: the major part grouped as the pack says and the minor part padded to the exponent. A negative amount, a currency the
 // pack does not list, an unusable unit or grouping are refused.
-func amount(cfg Config, p Payment) (string, bool) {
+func amount(cfg Config, p Movement) (string, bool) {
 	u, ok := cfg.Units[p.Currency]
 	if !ok || p.Currency == "" || p.AmountMinor < 0 || !u.usable(p.Currency) || !cfg.Formats.grouping() {
 		return "", false
