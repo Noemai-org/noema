@@ -7,6 +7,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -17,10 +18,50 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
+// The first pack's identifiers carry the namespace its own file declares: the core's tests spell no pack's namespace (INV-14).
+var (
+	routeFinCap  = firstPackID("cap.lookup_account")
+	routeFinNode = firstPackNode(".exception.investigate")
+)
+
+// firstPackNode is the pack's own intent node with that ending, as its file declares it.
+func firstPackNode(suffix string) string {
+	var doc struct {
+		Nodes []struct {
+			ID string `json:"node_id"`
+		} `json:"intent_nodes"`
+	}
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		panic(err)
+	}
+	for _, n := range doc.Nodes {
+		if strings.HasSuffix(n.ID, suffix) {
+			return n.ID
+		}
+	}
+	panic("the pack file has no node ending " + suffix)
+}
+
+func firstPackID(rest string) string {
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		PackID string `json:"pack_id"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || doc.PackID == "" {
+		panic("the pack file declares no pack_id")
+	}
+	return doc.PackID + "." + rest
+}
+
 const (
-	routeFinCap   = "fin.cap.lookup_account"
 	routeAcctCap  = "acct.cap.update_contact_channel"
-	routeFinNode  = "fin.payments.exception.investigate"
 	routeAcctNode = "acct.contact_channel.update"
 	routeHash     = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
 )
@@ -78,18 +119,18 @@ func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fin, err := r.PackOfCapability("ten_aa", routeFinCap)
-	if err != nil || fin.Ref != "fin@1" {
-		t.Fatalf("the fin capability: ref %q, err %v", fin.Ref, err)
+	first, err := r.PackOfCapability("ten_aa", routeFinCap)
+	if err != nil || first.Ref != "fin@1" {
+		t.Fatalf("the fin capability: ref %q, err %v", first.Ref, err)
 	}
 	acct, err := r.PackOfCapability("ten_aa", routeAcctCap)
 	if err != nil || acct.Ref != "acct@1" {
 		t.Fatalf("the acct capability: ref %q, err %v", acct.Ref, err)
 	}
-	if !bytes.Equal(fin.Raw, routeFinMembers(t)["pack"]) || !bytes.Equal(acct.Raw, routeAcctMembers(t)["pack"]) {
+	if !bytes.Equal(first.Raw, routeFinMembers(t)["pack"]) || !bytes.Equal(acct.Raw, routeAcctMembers(t)["pack"]) {
 		t.Fatal("each route must carry the verified bytes of its own pack file")
 	}
-	finPack, err := fin.TrustPack()
+	finPack, err := first.TrustPack()
 	if err != nil || !strings.HasPrefix(finPack.Ref(), "fin@") {
 		t.Fatalf("the fin route's trustpack.Pack: %v", err)
 	}
@@ -128,7 +169,7 @@ func TestATenantIsNeverRoutedToAPackItIsNotBoundTo(t *testing.T) {
 	if _, err := r.PackOfCapability("ten_bb", routeFinCap); err != nil {
 		t.Fatalf("ten_bb is bound to fin: %v", err)
 	}
-	for _, c := range []struct{ tenant, capability string }{{"ten_bb", routeAcctCap}, {"ten_cc", routeFinCap}, {"ten_aa", "fin.cap.no_such_capability"}, {"", routeFinCap}} {
+	for _, c := range []struct{ tenant, capability string }{{"ten_bb", routeAcctCap}, {"ten_cc", routeFinCap}, {"ten_aa", firstPackID("cap.no_such_capability")}, {"", routeFinCap}} {
 		_, err := r.PackOfCapability(c.tenant, c.capability)
 		if !errors.Is(err, errPackRouteUnknown) {
 			t.Fatalf("tenant %q capability %q: got %v, want errPackRouteUnknown", c.tenant, c.capability, err)

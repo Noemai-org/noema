@@ -24,7 +24,7 @@ type PolicyBook struct {
 	needs    map[string]FactNeed // target to what the rules that apply to it read
 }
 
-// PolicyID is the policy's ID, for example fin.pol.
+// PolicyID is the policy's ID: the pack id followed by `.pol`.
 func (b *PolicyBook) PolicyID() string { return b.policyID }
 
 // need is what the rules of every version in the book that apply to the target read.

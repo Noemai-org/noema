@@ -79,7 +79,7 @@ func TestAPacketShowsTheHashOfWhatTheApproverSawUnmasked(t *testing.T) {
 
 func TestAWorkOrderAndAQualificationShowWhatTheyNameAndNothingElse(t *testing.T) {
 	story := governedStory()
-	story[6].payload["note"] = "call the customer"
+	story[6].payload["note"] = "call the user"
 	story[0].payload["signature"] = "x"
 	items, err := project(story)
 	if err != nil {

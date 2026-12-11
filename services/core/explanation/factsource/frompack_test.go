@@ -17,30 +17,30 @@ func unitItem(code string, exp int, patterns ...string) contracts.PackV2UnitsIte
 
 func TestUnitsComeFromThePacksUnits(t *testing.T) {
 	got, err := factsource.UnitsFromPack([]contracts.PackV2UnitsItem{
-		unitItem("NGN", 2, "NGN {major}", "NGN {major}.{minor}"),
+		unitItem("XTA", 2, "XTA {major}", "XTA {major}.{minor}"),
 		unitItem("XTS", 0, "{major} XTS"),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]factsource.Unit{
-		"NGN": {MinorExponent: 2, Pattern: "NGN {major}.{minor}", WholePattern: "NGN {major}"},
+		"XTA": {MinorExponent: 2, Pattern: "XTA {major}.{minor}", WholePattern: "XTA {major}"},
 		"XTS": {MinorExponent: 0, WholePattern: "{major} XTS"},
 	}
-	if len(got) != len(want) || got["NGN"] != want["NGN"] || got["XTS"] != want["XTS"] {
+	if len(got) != len(want) || got["XTA"] != want["XTA"] || got["XTS"] != want["XTS"] {
 		t.Fatalf("%+v", got)
 	}
 }
 
 func TestAUnitTheCoreCannotWriteIsRefusedNeverGuessed(t *testing.T) {
 	for name, items := range map[string][]contracts.PackV2UnitsItem{
-		"no pattern with minor for an exponent of 2": {unitItem("NGN", 2, "NGN {major}")},
-		"no whole pattern":                           {unitItem("NGN", 2, "NGN {major}.{minor}")},
-		"a pattern without major":                    {unitItem("NGN", 2, "NGN", "NGN {major}.{minor}")},
-		"the mark of another unit":                   {unitItem("USD", 2, "NGN {major}", "NGN {major}.{minor}")},
-		"no mark at all":                             {unitItem("NGN", 2, "{major}", "{major}.{minor}")},
-		"a digit in the written text":                {unitItem("NGN", 2, "NGN2 {major}", "NGN2 {major}.{minor}")},
-		"the same code twice":                        {unitItem("NGN", 0, "NGN {major}"), unitItem("NGN", 0, "NGN {major}")},
+		"no pattern with minor for an exponent of 2": {unitItem("XTA", 2, "XTA {major}")},
+		"no whole pattern":                           {unitItem("XTA", 2, "XTA {major}.{minor}")},
+		"a pattern without major":                    {unitItem("XTA", 2, "XTA", "XTA {major}.{minor}")},
+		"the mark of another unit":                   {unitItem("USD", 2, "XTA {major}", "XTA {major}.{minor}")},
+		"no mark at all":                             {unitItem("XTA", 2, "{major}", "{major}.{minor}")},
+		"a digit in the written text":                {unitItem("XTA", 2, "NGN2 {major}", "NGN2 {major}.{minor}")},
+		"the same code twice":                        {unitItem("XTA", 0, "XTA {major}"), unitItem("XTA", 0, "XTA {major}")},
 		"nothing":                                    nil,
 	} {
 		if _, err := factsource.UnitsFromPack(items); !errors.Is(err, factsource.ErrConfig) {
