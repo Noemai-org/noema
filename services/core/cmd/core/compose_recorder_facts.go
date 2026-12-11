@@ -84,7 +84,11 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs) (t
 	if err != nil {
 		return nil, nil, nil, nil, inputsFail("the step source cannot be built", err)
 	}
-	sealed, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snapshots, PolicyID: head.Policy.ID, Steps: steps, Facts: facts})
+	families, err := slotFamilies(in.Pack.PackBytes())
+	if err != nil {
+		return nil, nil, nil, nil, inputsFail("the slot families cannot be read", err)
+	}
+	sealed, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snapshots, PolicyID: head.Policy.ID, Steps: slotSteps{Inner: steps, Families: families}, Facts: facts})
 	if err != nil {
 		return nil, nil, nil, nil, inputsFail("the sealed facts cannot be built", err)
 	}
