@@ -41,6 +41,8 @@ var declaredWriters = map[string]declared{
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
 	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
 		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
+	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
+		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
