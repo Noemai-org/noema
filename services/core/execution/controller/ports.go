@@ -66,6 +66,8 @@ type PlanStep struct {
 	ConnectorRef     string
 	ConnectorCommand string
 	MinConnectorTier string
+	// RevalidationReads are the descriptor's `revalidation_reads` names in the order the pack declares them (A1207 (5)). A failed revalidation names the first changed fact in this order.
+	RevalidationReads []string
 }
 
 // Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
@@ -119,8 +121,21 @@ type Event struct {
 	Detail  string
 	// PolicyVersion is the policy version the grant was issued under (S11): a policy change is told apart from other changes only by it.
 	PolicyVersion string
+	// Reason and CapabilityID are the members of a REVALIDATION_FAILED event (record-event.v4 minor 4.5, A1154, A1182): Reason is a code of errors.v4, CapabilityID the capability of the refused step. They
+	// are the event's payload, with PolicyVersion, and never free text.
+	Reason       string
+	CapabilityID string
+	// ChangedFact is the name of the fact kind that changed, written with the reason EVIDENCE_STALE (record-event.v4 minor 4.5, A1193(c), A1202): a name and never a value (AGENT-13).
+	ChangedFact string
 	// Payload, when set, is the event's payload; otherwise a Detail (and a PolicyVersion) becomes the payload.
 	Payload map[string]any
+}
+
+// Refusal is what a void that refuses a write adds to GRANT_VOIDED (record-event.v4 minor 4.5, A1154): Reason is a code of errors.v4 and CapabilityID the capability of the refused step. A void that is not
+// a refusal of a capability carries none.
+type Refusal struct {
+	Reason       string
+	CapabilityID string
 }
 
 // Ledger is the one place that writes Postgres. Spend and Complete are single transactions; the Record
@@ -133,8 +148,8 @@ type Ledger interface {
 	// (DISPATCHING), append GRANT_SPENT and DISPATCH_ATTEMPTED, all or nothing. It reads the kill switch
 	// inside the same transaction.
 	Spend(ctx context.Context, cmd SpendCommand) (SpendResult, error)
-	// Void records GRANT_VOIDED and the RecoveryRequest addressed to Trust, once per grant.
-	Void(ctx context.Context, g Grant, reason VoidReason) error
+	// Void records GRANT_VOIDED and the RecoveryRequest addressed to Trust, once per grant. A refusal of a capability (a connector tier refusal at bind) adds its reason and capability to the event.
+	Void(ctx context.Context, g Grant, reason VoidReason, refusal *Refusal) error
 	// Complete is E11: insert the signed receipt (one per grant and attempt; the first writer wins), update
 	// the idempotency record, append RECEIPT, and enqueue the Outcome verification. It returns false when a
 	// receipt for this grant and attempt already exists.

@@ -149,5 +149,13 @@
   "RevalidationFailedPayload__policy_version_off_shape.json": "pattern",
   "RevalidationFailedPayload__reason_free_text.json": "enum",
   "RevalidationFailedPayload__reason_lower_case.json": "enum",
-  "RevalidationFailedPayload__reason_not_an_error_code.json": "enum"
+  "RevalidationFailedPayload__reason_not_an_error_code.json": "enum",
+  "GrantVoidedPayload__refusal_reason_not_an_error_code.json": "enum",
+  "GrantVoidedPayload__no_reason.json": "required",
+  "GrantVoidedPayload__unknown_member.json": "additionalProperties",
+  "GrantVoidedPayload__to_status_not_void.json": "const",
+  "RevalidationFailedPayload__changed_fact_value.json": "pattern",
+  "RevalidationFailedPayload__changed_fact_amount.json": "pattern",
+  "RevalidationFailedPayload__changed_fact_account_fragment.json": "pattern",
+  "RevalidationFailedPayload__changed_fact_acct_4521.json": "pattern"
 }

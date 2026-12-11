@@ -139,9 +139,9 @@ func TestThePatternsAreTheContracts(t *testing.T) {
 }
 
 // A1136 (D8), A1114: the schema version of every event this package writes is the minor the contract's table gives its type, looked up when the event is written, and no literal minor stands in the
-// code. The three events are those of record-event.v4 minor 4.4 and the first read is the finding of minor 4.2, as the table says.
+// code. The three events are those of record-event.v4 minor 4.4 and the first read is the finding of minor 4.5 (it holds the predicate result, A1192), as the table says.
 func TestTheSchemaVersionIsTheContractsTableAndNoLiteral(t *testing.T) {
-	for eventType, want := range map[string]string{postremedy.EventWatchOpened: "4.4", postremedy.EventWatchClosed: "4.4", postremedy.EventIncidentOpened: "4.4", postremedy.EventRead: "4.2"} {
+	for eventType, want := range map[string]string{postremedy.EventWatchOpened: "4.4", postremedy.EventWatchClosed: "4.4", postremedy.EventIncidentOpened: "4.4", postremedy.EventRead: "4.5"} {
 		if got, ok := contracts.EventMinor(eventType); !ok || got != want {
 			t.Errorf("the table gives %s the minor %q (%v), the test expects %q", eventType, got, ok, want)
 		}
