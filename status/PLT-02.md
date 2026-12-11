@@ -73,3 +73,15 @@ None sent or accepted for this task.
 
 ## Pre-work for the next agent
 - Exact next step: SR reads it (Tier 1).
+
+# Session 2026-12-11 12:35 WAT · PLT-02 (A1179)
+
+## Session summary
+- What changed (PR links): #1502. The head commit is part of every pull-request workflow's concurrency group.
+- Why: A1179. A green push cancelled the red commit's run, so the failing test was never observed (it happened on #1498).
+- Risks: superseded commits now run to the end, so the runner queue is longer. Runs of the same commit still cancel each other.
+- Tests added: `test_a_new_commit_never_cancels_the_run_of_the_commit_before_it` (AGENT-11).
+
+## Pre-work for the next agent
+- Exact next step: if the queue grows too long, say so to the Architect; do not remove the commit from the group.
+

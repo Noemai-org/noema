@@ -66,6 +66,8 @@ func (r Request) validate() error {
 		problem = "the in-flight horizon"
 	case r.MaxAge < 0:
 		problem = "the freshness limit"
+	case r.RemedyWatch != nil && (r.RemedyWatch.SlotKey != r.SlotKey || r.RemedyWatch.SlotEpoch != r.SlotEpoch):
+		problem = "the remedy watch (it is not of the slot this read is about)"
 	}
 	if problem != "" {
 		return fmt.Errorf("%w: %s", ErrRequest, problem)
@@ -123,11 +125,15 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 
 	write := Write{TenantID: r.TenantID, CorrelationID: r.CorrelationID, ReadID: r.ReadID,
 		Finding: Finding{Answer: d.Answer, Capability: r.Capability, TargetRef: r.TargetRef, AsOf: in.Finding.AsOf, InFlightHorizonSeconds: *r.InFlightHorizonSeconds}}
+	if d.Verdict == verifier.Achieved && d.Answer == effectverify.Found {
+		write.Watch = r.RemedyWatch
+	}
 	switch d.Answer {
 	case effectverify.AbsentAuthoritative:
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectAbsentConfirmed, AsOf: in.Finding.AsOf}
 	case effectverify.Found:
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectConfirmed, AsOf: in.Finding.AsOf}
+		write.Settle = r.SlotWasUnknown // A1167: only a confirmed finding of an UNKNOWN slot settles it; an absent finding never does
 	}
 	rec, err := w.cfg.Store.Record(ctx, write)
 	if errors.Is(err, ErrAlreadyRecorded) {

@@ -7,7 +7,8 @@
   "services/model"
  ],
  "schema_roots": [
-  "contracts/schemas"
+  "contracts/schemas",
+  "packs/schemas"
  ],
  "sql_roots": [
   "services/core/migrations"
@@ -52,5 +53,64 @@
  "exempt_files": {
   "contracts/schemas/fault-plan.v4.json": "fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)",
   "services/core/migrations/0050_connector_qualification.sql": "merged migration, forward-only and never edited after merge; a comment word"
- }
+ },
+ "seeded_roots": {
+  "packs/schemas": "A1189: pack schemas are contracts and are scanned from this change; the root is recorded in the baseline once, at today's counts, and ratchets down from then on"
+ },
+ "exempt_terms": [
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "NGN",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "ledger",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/internal/neutralpack/neutralpack_test.go",
+   "term": "payment",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "NGN",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "ledger",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/model/tests/test_neutralpack.py",
+   "term": "payment",
+   "count": 1,
+   "reason": "a negative test that plants this term on purpose, to prove the scanner reports it (A1189)"
+  },
+  {
+   "path": "services/core/record/chain/writer_versions_test.go",
+   "term": "ledger",
+   "count": 8,
+   "reason": "real source paths of the Record's writers (execution/ledger and its identifiers) that the test must name to pin them; the file cannot be neutral without losing the pin (A1189)"
+  }
+ ]
 }

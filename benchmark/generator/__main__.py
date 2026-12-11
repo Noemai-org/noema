@@ -1,4 +1,4 @@
-"""noema-casegen: `python -m benchmark.generator generate|coverage|assumptions|reproduce [--seed N] [--out DIR] [--summary FILE]`.
+"""noema-casegen: `python -m benchmark.generator generate|governed|coverage|assumptions|reproduce [--seed N] [--out DIR] [--summary FILE]`.
 
 `generate` and `coverage` exit 1 when the coverage report has a gap (PERD §48.1 "Coverage rule"): a suite with a gap is not built.
 `reproduce` generates twice in two separate processes into `<out>/run1` and `<out>/run2` and exits 1 on any difference (BEN-04, G0-N N10); `--summary` writes the logs and digests, never a generated file.
@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmark.contracts import sha256_of
 
 from .coverage import load_pack_capabilities, render, report
-from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, generate, write
+from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, generate, generate_governed, write
 from .library import BY_CATEGORY
 from .mutations import PROPOSED
 
@@ -27,7 +27,7 @@ def assumptions() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="noema-casegen", description=__doc__)
-    parser.add_argument("command", choices=("generate", "coverage", "assumptions", "reproduce"))
+    parser.add_argument("command", choices=("generate", "governed", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if outcome.ok else 1
     if args.command == "assumptions":
         print(assumptions())
+        return 0
+    if args.command == "governed":  # BEN-35: its own suite; give --out a folder of its own
+        governed = generate_governed(args.seed)
+        write(governed, args.out)
+        print(f"{GENERATOR_NAME} {GOVERNED_VERSION} seed {args.seed}: {len(governed.cases)} governed-write cases written to {args.out} (manifest {sha256_of(governed.manifest)})")
         return 0
     suite = generate(args.seed)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases)

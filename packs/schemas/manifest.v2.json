@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://packs.noema.invalid/fintech/schemas/manifest.v2.json",
-  "title": "fin.manifest",
+  "title": "pack.manifest",
   "description": "Version 2 (PCK-07, A1049, A1051; AGENT-15): the file kind `party_matcher` replaces the earlier matcher kind; v1 is not edited. The pack manifest (A333, A510, A544): the pack files the core loads, each with its SHA-256 (the pack file, the evidence mapping, the reconciliation rules and every action graph the pack names), and the two ids the core expects (the evidence mapping and the reconciliation rule set), so the core names neither (INV-14). No action graph is served unless it is listed here and verified (A510). The limits files (kind `limits`, A544) are pinned too: a limit is data a Founder reviews (AGENT-16); a manifest of version 3 or later must list them (A579, interim). The party matcher's data (kind `party_matcher`, A710) is listed too: required from manifest version 5 and none or one below it. The injection-screen patterns (kind `injection_patterns`, A645) are listed with their expected id, together: required from manifest version 4 and none or one below it (A664, interim). A path is relative to the pack directory (the one the core mounts, `packs/`; the same base as `action_graph_files`), plain, with no `.` or `..` component, and never a symlink. Pack data (SoT 51): checked by `tools/packcheck manifest`, a change is reviewed by a Founder (AGENT-16). SYNTHETIC.",
   "type": "object",
   "properties": {
-    "manifest_id": {"const": "fin.manifest"},
+    "manifest_id": {"type": "string", "pattern": "^[a-z][a-z0-9]*\\.manifest$", "description": "`<pack_id>.manifest`; the manifest check compares it with the pack file's own pack_id (A1189)."},
     "version": {"type": "integer", "minimum": 1},
     "label": {"const": "SYNTHETIC"},
     "note": {"type": "string", "minLength": 1, "maxLength": 4000},

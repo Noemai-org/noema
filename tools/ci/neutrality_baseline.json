@@ -194,6 +194,65 @@
  "contracts/schemas/sse-event.v1.json": {
   "term:customer": 3
  },
+ "packs/schemas/fin/create_escalation_case.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/evaluate_sla_status.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/log_complaint_reference.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/lookup_account.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/lookup_beneficiary.v1.json": {
+  "term:beneficiary": 2,
+  "term:fin": 2
+ },
+ "packs/schemas/fin/lookup_transaction.v1.json": {
+  "term:fin": 2,
+  "term:ledger": 1
+ },
+ "packs/schemas/fin/lookup_transaction_history.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/query_settlement_status.v1.json": {
+  "term:fin": 2,
+  "term:settlement": 2
+ },
+ "packs/schemas/fin/query_switch_status.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/reconcile_transaction_state.v1.json": {
+  "term:beneficiary": 1,
+  "term:fin": 2,
+  "term:ledger": 1
+ },
+ "packs/schemas/fin/record_investigation_evidence.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/route_to_internal_owner.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/governed_write_limits.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 1
+ },
+ "packs/schemas/manifest.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 2
+ },
+ "packs/schemas/packet_labels.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 1
+ },
+ "packs/schemas/priority_routing.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/tel/recredit_bundle.v1.json": {
+  "term:credit": 2
+ },
  "services/core/adapters/case.go": {
   "term:fin": 2
  },
@@ -750,9 +809,6 @@
   "term:fin": 1,
   "term:ledger": 10
  },
- "services/core/execution/limits/limits_test.go": {
-  "term:fin": 1
- },
  "services/core/execution/planner/planner_test.go": {
   "term:DISPUTE": 1,
   "term:fin": 15,
@@ -760,9 +816,6 @@
  },
  "services/core/execution/planner/property_test.go": {
   "term:fin": 9
- },
- "services/core/execution/recovery/budget_test.go": {
-  "term:fin": 24
  },
  "services/core/execution/registry/packmembers_test.go": {
   "term:PAYMENT": 1,
@@ -1558,9 +1611,6 @@
  },
  "services/core/trust/decide/policyset_test.go": {
   "term:fin": 2
- },
- "services/core/trust/finality/finality_test.go": {
-  "term:NGN": 16
  },
  "services/core/trust/finality/limits_test.go": {
   "term:NGN": 2
