@@ -148,3 +148,53 @@ func TestBindTenantPackRefusesASecondLocaleAndAMalformedOne(t *testing.T) { // R
 		t.Fatalf("%d rows (%v); want the one first binding", n, err)
 	}
 }
+
+// A1212, migration 0065: the only bind_tenant_pack takes the locale. The three-argument form of 0054 is dropped, and a locale is never NULL or empty, so no binding is made without one.
+func TestOnlyTheFourArgumentBindExistsAndItRefusesNoLocale(t *testing.T) { // REQ-TRU-016, REQ-CTX
+	admin, _ := migratedDatabase(t)
+	if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_l', 'ten_l')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_l', 'fintech@1', $1)`, digestOne); err == nil {
+		t.Error("the three-argument bind_tenant_pack still binds a pack with no locale")
+	}
+	var n int
+	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM pg_proc WHERE proname = 'bind_tenant_pack'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d bind_tenant_pack functions (%v); want the one of four arguments", n, err)
+	}
+	for _, locale := range []*string{nil, ptr("")} {
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_l', 'fintech@1', $1, $2)`, digestOne, locale); err == nil {
+			t.Errorf("a binding with locale %v was made", locale)
+		}
+	}
+	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM tenant_pack_set WHERE tenant_id = 'ten_l'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d rows (%v); want none", n, err)
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+// A tenant carries one locale: a second locale is refused whichever of the two is bound first, a second pack in the same locale binds, and only the first binding is written on a refusal.
+func TestASecondLocaleForATenantIsRefusedInEitherBindOrder(t *testing.T) { // REQ-TRU-016, REQ-CTX
+	admin, _ := migratedDatabase(t)
+	for _, id := range []string{"ten_x", "ten_y"} {
+		if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for tenant, order := range map[string][2]string{"ten_x": {"yo", "ha"}, "ten_y": {"ha", "yo"}} {
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'fintech@1', $2, $3)`, tenant, digestOne, order[0]); err != nil {
+			t.Fatalf("%s: the first bind: %v", tenant, err)
+		}
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'acct@1', $2, $3)`, tenant, digestTwo, order[1]); err == nil {
+			t.Errorf("%s: a second locale %q after %q was bound", tenant, order[1], order[0])
+		}
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'acct@1', $2, $3)`, tenant, digestTwo, order[0]); err != nil {
+			t.Errorf("%s: a second pack in the same locale %q was refused: %v", tenant, order[0], err)
+		}
+		var got string
+		if err := admin.QueryRow(ctxT(t), `SELECT string_agg(DISTINCT locale, ',') || '/' || count(*) FROM tenant_pack_set WHERE tenant_id = $1`, tenant).Scan(&got); err != nil || got != order[0]+"/2" {
+			t.Errorf("%s: rows %q (%v); want %q", tenant, got, err, order[0]+"/2")
+		}
+	}
+}
