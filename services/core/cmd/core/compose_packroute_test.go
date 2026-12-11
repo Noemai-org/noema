@@ -6,13 +6,13 @@ package main
 // of the acct pack under another id for the ambiguity case.
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
@@ -71,66 +71,70 @@ func routeWorld(t *testing.T) map[string]packset.Set {
 	}
 }
 
-// REQ-TRU-016: one tenant, two packs; a capability of each is routed to the pack that declares it, and that pack answers for it and the other does not.
+// REQ-TRU-016: one tenant, two packs; a capability of each is routed to the pack that declares it. The fin route carries a trustpack.Pack that answers for its own capability and not for
+// the other pack's; the acct route is a pack.v2 pack, which trustpack cannot decode, so it carries the verified bytes of its own file and says so when a trustpack.Pack is asked for.
 func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
-	r, err := newPackRouter(routeWorld(t), trustPackOf)
+	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	finPack, finRef, err := r.PackOfCapability("ten_aa", routeFinCap)
-	if err != nil || finRef != "fin@1" {
-		t.Fatalf("the fin capability: ref %q, err %v", finRef, err)
+	fin, err := r.PackOfCapability("ten_aa", routeFinCap)
+	if err != nil || fin.Ref != "fin@1" {
+		t.Fatalf("the fin capability: ref %q, err %v", fin.Ref, err)
 	}
-	acctPack, acctRef, err := r.PackOfCapability("ten_aa", routeAcctCap)
-	if err != nil || acctRef != "acct@1" {
-		t.Fatalf("the acct capability: ref %q, err %v", acctRef, err)
+	acct, err := r.PackOfCapability("ten_aa", routeAcctCap)
+	if err != nil || acct.Ref != "acct@1" {
+		t.Fatalf("the acct capability: ref %q, err %v", acct.Ref, err)
 	}
-	if finPack == acctPack || !strings.HasPrefix(finPack.Ref(), "fin@") || !strings.HasPrefix(acctPack.Ref(), "acct@") {
-		t.Fatalf("each capability must be read against its own pack: %q and %q", finPack.Ref(), acctPack.Ref())
+	if !bytes.Equal(fin.Raw, routeFinMembers(t)["pack"]) || !bytes.Equal(acct.Raw, routeAcctMembers(t)["pack"]) {
+		t.Fatal("each route must carry the verified bytes of its own pack file")
 	}
-	finReg, err := finPack.Registry()
+	finPack, err := fin.TrustPack()
+	if err != nil || !strings.HasPrefix(finPack.Ref(), "fin@") {
+		t.Fatalf("the fin route's trustpack.Pack: %v", err)
+	}
+	reg, err := finPack.Registry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	acctReg, err := acctPack.Registry()
-	if err != nil {
-		t.Fatal(err)
+	if !reg.Registered(routeFinCap) || reg.Registered(routeAcctCap) {
+		t.Fatal("the fin pack must answer for its own capability and not for the acct pack's")
 	}
-	if !finReg.Registered(routeFinCap) || finReg.Registered(routeAcctCap) || !acctReg.Registered(routeAcctCap) || acctReg.Registered(routeFinCap) {
-		t.Fatal("a pack must answer for its own capability and not for the other pack's")
+	if _, err := acct.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
+		t.Fatalf("a pack.v2 pack is not decoded by trustpack: got %v, want errPackRouteNoTrustPack", err)
 	}
 }
 
 // REQ-TRU-016: an intent node is routed the same way.
 func TestAnIntentNodeIsRoutedToThePackThatDeclaresIt(t *testing.T) {
-	r, err := newPackRouter(routeWorld(t), trustPackOf)
+	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for node, want := range map[string]string{routeFinNode: "fin@1", routeAcctNode: "acct@1"} {
-		_, ref, err := r.PackOfNode("ten_aa", node)
-		if err != nil || ref != want {
-			t.Fatalf("node routed to %q (want %q), err %v", ref, want, err)
+		rp, err := r.PackOfNode("ten_aa", node)
+		if err != nil || rp.Ref != want {
+			t.Fatalf("node routed to %q (want %q), err %v", rp.Ref, want, err)
 		}
 	}
 }
 
 // REQ-SEC-004, INV-12: a tenant is routed only to the packs it is bound to. ten_bb is bound to fin only, so an acct capability is unknown to it; so is any capability of a tenant with no set.
 func TestATenantIsNeverRoutedToAPackItIsNotBoundTo(t *testing.T) {
-	r, err := newPackRouter(routeWorld(t), trustPackOf)
+	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.PackOfCapability("ten_bb", routeFinCap); err != nil {
+	if _, err := r.PackOfCapability("ten_bb", routeFinCap); err != nil {
 		t.Fatalf("ten_bb is bound to fin: %v", err)
 	}
 	for _, c := range []struct{ tenant, capability string }{{"ten_bb", routeAcctCap}, {"ten_cc", routeFinCap}, {"ten_aa", "fin.cap.no_such_capability"}, {"", routeFinCap}} {
-		_, _, err := r.PackOfCapability(c.tenant, c.capability)
+		_, err := r.PackOfCapability(c.tenant, c.capability)
 		if !errors.Is(err, errPackRouteUnknown) {
 			t.Fatalf("tenant %q capability %q: got %v, want errPackRouteUnknown", c.tenant, c.capability, err)
 		}
 	}
-	if _, _, err := r.PackOfNode("ten_bb", routeAcctNode); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := r.PackOfNode("ten_bb", routeAcctNode); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("an acct node for a tenant bound to fin only: %v", err)
 	}
 }
@@ -143,7 +147,7 @@ func TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter(t *testing.T) {
 		t.Fatal("the synthetic twin was not made: the pack id was not found")
 	}
 	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"acct@1": acct, "acct2@1": twin})}
-	_, err := newPackRouter(sets, trustPackOf)
+	_, err := newPackRouter(sets)
 	if !errors.Is(err, errPackRouteAmbiguous) {
 		t.Fatalf("got %v, want errPackRouteAmbiguous", err)
 	}
@@ -153,7 +157,7 @@ func TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter(t *testing.T) {
 		}
 	}
 	ok := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"acct@1": acct}), "ten_bb": routeSet(t, map[string]map[string][]byte{"acct2@1": twin})}
-	if _, err := newPackRouter(ok, trustPackOf); err != nil {
+	if _, err := newPackRouter(ok); err != nil {
 		t.Fatalf("one capability in the packs of two different tenants is not ambiguous: %v", err)
 	}
 }
@@ -161,7 +165,7 @@ func TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter(t *testing.T) {
 // INV-16: a pack of the set that does not load as a pack refuses the router, and the error names no member, ref or tenant.
 func TestAPackOfTheSetThatDoesNotLoadRefusesTheRouter(t *testing.T) {
 	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"acct@1": {"pack": []byte(`{"not":"a pack"}`)}})}
-	_, err := newPackRouter(sets, trustPackOf)
+	_, err := newPackRouter(sets)
 	if err == nil || errors.Is(err, errPackRouteAmbiguous) {
 		t.Fatalf("got %v, want a refusal that is not an ambiguity", err)
 	}
@@ -169,5 +173,3 @@ func TestAPackOfTheSetThatDoesNotLoadRefusesTheRouter(t *testing.T) {
 		t.Fatalf("the error names a tenant or a ref: %v", err)
 	}
 }
-
-var _ = trustpack.ErrPack
