@@ -113,7 +113,8 @@ func routeWorld(t *testing.T) map[string]packset.Set {
 }
 
 // REQ-TRU-016: one tenant, two packs; a capability of each is routed to the pack that declares it. The fin route carries a trustpack.Pack that answers for its own capability and not for
-// the other pack's; the acct route is a pack.v2 pack, which trustpack cannot decode, so it carries the verified bytes of its own file and says so when a trustpack.Pack is asked for.
+// the other pack's; the acct route is a pack.v3 pack that declares a governed write, which trustpack's pack.v1 view cannot carry, so it carries the verified bytes of its own file and
+// says so when a trustpack.Pack is asked for.
 func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
@@ -142,7 +143,7 @@ func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
 		t.Fatal("the fin pack must answer for its own capability and not for the acct pack's")
 	}
 	if _, err := acct.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("a pack.v2 pack is not decoded by trustpack: got %v, want errPackRouteNoTrustPack", err)
+		t.Fatalf("a pack with a governed write is not decoded by trustpack: got %v, want errPackRouteNoTrustPack", err)
 	}
 }
 
@@ -209,6 +210,38 @@ func TestAPackOfTheSetThatDoesNotLoadRefusesTheRouter(t *testing.T) {
 	_, err := newPackRouter(sets)
 	if err == nil || errors.Is(err, errPackRouteAmbiguous) {
 		t.Fatalf("got %v, want a refusal that is not an ambiguity", err)
+	}
+	if strings.Contains(err.Error(), "ten_aa") || strings.Contains(err.Error(), "acct@1") {
+		t.Fatalf("the error names a tenant or a ref: %v", err)
+	}
+}
+
+// TRU-19, EXP-07 (#1499; INV-16): the acct pack is pack.v3 with a governed write, and only that refusal of the view leaves a pack routed without a trustpack.Pack. The same pack.v3 pack
+// that the view refuses for any other reason (here an unknown member, with its governed write removed) stops the router, and the error names no tenant or ref.
+func TestOnlyAGovernedWriteLeavesAVersion3PackWithoutATrustPack(t *testing.T) {
+	var acct map[string]any
+	if err := json.Unmarshal(routeAcctMembers(t)["pack"], &acct); err != nil {
+		t.Fatal(err)
+	}
+	governed := false
+	for _, c := range acct["capabilities"].([]any) {
+		if _, ok := c.(map[string]any)["governed_write"]; ok {
+			governed = true
+			delete(c.(map[string]any), "governed_write")
+		}
+	}
+	if acct["schema_version"] != "3.0" || !governed {
+		t.Fatalf("the acct pack must be pack.v3 with a governed write: schema %v, governed %v", acct["schema_version"], governed)
+	}
+	acct["surprise"] = true
+	broken, err := json.Marshal(acct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": routeFinMembers(t), "acct@1": {"pack": broken}})}
+	_, err = newPackRouter(sets)
+	if !errors.Is(err, errPackRouteLoad) {
+		t.Fatalf("got %v, want errPackRouteLoad", err)
 	}
 	if strings.Contains(err.Error(), "ten_aa") || strings.Contains(err.Error(), "acct@1") {
 		t.Fatalf("the error names a tenant or a ref: %v", err)
