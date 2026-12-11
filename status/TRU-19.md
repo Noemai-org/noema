@@ -147,3 +147,19 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): the layout of the bench pack-set root and the per-ref manifest path (Architect); manifests of the real acct (IL, A1165) and gwsyn (BO, noema#1353).
 - Files to read first: `services/core/cmd/core/compose_packroute.go`, `compose_packroute_reads.go`, `compose_packset_wire.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 13:00 WAT · TRU-19 (noema#1501: A1174, A1180, A1187(2); C1)
+
+## Session summary
+- What changed (PR links): noema#1501. (1) `Capabilities.Check` and `Authority.RoleAllowed` take the session's tenant (T6 and T14 pass it). (2) `cmd/core/compose_packroute_ports.go`: `routedTrust` answers Capabilities, Scope, Authority and Writes from the pack of the session's tenant that declares the capability or node; a tenant with no set is refused (`errPackRouteUnknown`), a pack.v2 pack is refused (`errPackRouteNoTrustPack`); `buildRoutedTrust` is wired in `wireTrustInputs` (`trustWired.Routed`), needs the escalation graph, the deadline, the Trust logins and the loaded pack, and stops on an ambiguous set. (3) The sealed facts' step source reads the slot from the snapshot tenant's pack (`stepSourceOf`). (4) `NOEMA_PACK_SET_MANIFESTS` in `dirPackLoader`: ref to manifest path inside `<root>/<ref>`; the hash must be the binding's; a path outside the mount is refused. (5) A test of the real fin, acct and gwsyn manifests in one tenant's set.
+- Why: A1174 item 1, A1180, A1187(2), A1161.
+- Risks, and how they are contained: the ports are routed only when `NOEMA_PACK_SET_ROOT` gives sets; without it the single pack answers as before. With sets the single pack never answers for a tenant. acct (pack.v2) is refused at the Trust adapters because `trustpack` decodes pack.v1 only.
+- Tests added (REQ-TRU-016, REQ-TRU-002, REQ-TRU-003, REQ-TRU-004, REQ-SEC-004; INV-12, INV-14, INV-16): `tenant_ports_test.go`, `compose_packroute_ports_test.go`, `compose_packroute_wire_test.go`, `compose_packroute_steps_test.go`, `compose_packset_manifests_test.go`, `compose_packset_real_test.go`.
+- Regression cases added: the same. Reds `939389497`, `e405df8df`, `4bac31ac0`, `530c81289`, `1a0786926` (each a compile failure, pushed alone). The real-manifest commit has no red (it pins built behaviour).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: (1) `trustpack` and `execution/registry` decode pack.v2 so acct's Trust ports answer (not assigned); (2) the planner (`NodePlans`, `Registry`), `OwnershipKinds`, the evidence scope, the step params and the Understanding half still read the one pack: route them with `packRouter.StepParamsOf`, `EvidenceScopeOf`, `RateOf`; (3) the bench bind and its `deploy/` mounts wait on the ruling of the tenant-locale [OPEN] (docs#314).
+- Open questions (owner): where the tenant's locale comes from (Architect); who makes trustpack decode pack.v2 (Architect).
+- Files to read first: `services/core/cmd/core/compose_packroute_ports.go`, `compose_packroute.go`, `compose_packset_load.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
