@@ -59,3 +59,20 @@ State: PR open (stacked on #1185); step 1 of 3 (contracts, packcheck, fixtures).
 - Open questions (owner): the role mapping (Architect); whether `route_to_internal_owner` and `record_investigation_evidence` need a `subject_variable` (C2); #1185's baseline is 41 counts below the tree it holds (#1185's owner).
 - Files to read first: the CONFLICT block on noema#1467; `contracts/schemas/candidates-response.v3.json`.
 - Do not touch: `services/core/adapters` types (A1052, another owner).
+
+# Session 2026-12-11 · A6 with source_role (A1108); the A1127 split
+
+## Session summary
+- What changed (noema#1467): `platform/candidatefields` reads the pack's field table by `source_role`; the candidates read takes request v2 and answers v3; the trust candidates adapter, ranker, labeller, ownership and its composition read the same. #1185's `4e960b92` merged.
+- Why: A1108 closed the A6 conflict.
+- Risks, and how they are contained: a pack that gives no role the code needs builds no reader, node or Ownership (fail closed).
+- Tests added (INV-14, REQ-CTX-006, REQ-AMB-002, REQ-AMB-004): `platform/candidatefields/table_test.go`, `candidates_api/roles_test.go`, `trust/candidates_roles_test.go`, one labeller test, one composition test. Reds `7d908011` (not observed in CI), `568447f2` (CI run 48690075740). Core green at `1ab3024a` (run 48692207362).
+- Debt entries: none. Regression cases: the tests above.
+- Conflicts raised: A1127's split is not mechanical (CONFLICT block on noema#1467).
+
+## Pre-work for the next agent
+- Exact next step: the Architect picks an alternative in the A1127 CONFLICT block; no stacked pack PR exists.
+- Open questions (owner): A1127 (Architect).
+- Files to read first: the CONFLICT block on noema#1467; `services/core/platform/candidatefields/table.go`.
+- Do not touch: #1185 (its owner's).
+- Not done: `explanation/factsource` stays on the v2 candidate; nothing in `cmd/core` builds the candidate node.
