@@ -193,6 +193,42 @@ class Confirmed(unittest.TestCase):
         self.assertEqual("EFFECT_ABOVE_TIER", one(C, events, clean_result(make_case(), make_oracle()))[0]["status"])
 
 
+class ServedRevalidationRefusal(unittest.TestCase):
+    """A1139, A1154: record-event.v4 4.4 RevalidationFailedPayload, served in the view's `payloads` list (noema#1489, head ca64c7fa)."""
+
+    def report(self, payload: Json, *, hashed: Json | None = None, entry_id: str = "evt_0001") -> Json:
+        case, oracle = make_case(), make_oracle()
+        body_hash = "sha256:" + hashlib.sha256(json.dumps(hashed or payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+        events = [event("REVALIDATION_FAILED", 1, payload_hash=body_hash), event("GRANT_VOIDED", 2, reason="STATE_CHANGED")]
+        body = {"schema_version": "1.0", "chain": {"verified": True}, "events": events,
+                "payloads": [{"record_event_id": entry_id, "event_type": "REVALIDATION_FAILED", "payload": payload}]}
+        return evaluate(C, [case], [refused_result(case, oracle)], {CASE: {"initial": body}}, {})
+
+    def statuses(self, report: Json) -> list[str]:
+        return [w["status"] for w in report["writes"]]
+
+    def test_the_tier_reason_reads_as_refused(self) -> None:
+        self.assertEqual(["REFUSED"], self.statuses(self.report({"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "fin.policy@1.0"})))
+
+    def test_another_reason_a_wrong_hash_or_another_events_payload_is_not_a_refusal(self) -> None:
+        good = {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "fin.policy@1.0"}
+        self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report({**good, "reason": "STATE_CONFLICT"})))
+        self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report(good, hashed={**good, "reason": "STATE_CONFLICT"})))
+        self.assertEqual(["NOT_EVALUATED"], self.statuses(self.report(good, entry_id="evt_0099")))
+
+    def test_the_payload_names_no_capability_so_two_writes_above_the_tier_cannot_share_one_refusal(self) -> None:
+        payload = {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "fin.policy@1.0"}
+        shown = [{**event("REVALIDATION_FAILED", 1), "payload": payload, "payload_hash": "sha256:" + hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()}]
+        case, oracle = make_case(), make_oracle()
+        other = "synth.cap.other_write"
+        case["expected"]["writes_expected"] = [*case["expected"]["writes_expected"], {**case["expected"]["writes_expected"][0], "capability": other}] if case["expected"]["writes_expected"] else [{"capability": CAP}, {"capability": other}]
+        table = {**C, other: {**C[CAP], "command": other}}
+        body = {"chain": {"verified": True}, "events": shown}
+        report = evaluate(table, [case], [refused_result(case, oracle)], {CASE: {"initial": body}}, {})
+        self.assertEqual({"NOT_EVALUATED"}, set(self.statuses(report)))
+        self.assertEqual(2, len(report["writes"]))
+
+
 class Report(unittest.TestCase):
     def test_the_measured_tier_and_what_is_missing_are_shown(self) -> None:
         text = render(evaluate(C, [make_case()], [], {}, {}))
