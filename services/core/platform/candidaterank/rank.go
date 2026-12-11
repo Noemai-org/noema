@@ -20,7 +20,7 @@ var (
 	ErrNumber = errors.New("candidaterank: not an exact number of basis points")
 )
 
-// Kind is how one declared feature compares a candidate with what the customer described. The set is closed; which features exist, their ids and their weights are pack data.
+// Kind is how one declared feature compares a candidate with what the user described. The set is closed; which features exist, their ids and their weights are pack data.
 type Kind string
 
 const (
@@ -115,7 +115,7 @@ type Candidate struct {
 // resourceRefShape is common.v1 ResourceRef. A reference of any other shape could carry a name or free text into the Record, so Rank refuses it.
 var resourceRefShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}\z`)
 
-// Wanted is what the customer described for one feature. Only the member the feature's kind reads is used.
+// Wanted is what the user described for one feature. Only the member the feature's kind reads is used.
 type Wanted struct {
 	Quantity *Quantity
 	Window   *Window
@@ -123,7 +123,7 @@ type Wanted struct {
 	Label    *string
 }
 
-// Target is what the customer described, by feature id. A feature the customer did not describe is absent, and its comparator says what that scores.
+// Target is what the user described, by feature id. A feature the user did not describe is absent, and its comparator says what that scores.
 type Target struct {
 	Wanted map[string]Wanted
 }

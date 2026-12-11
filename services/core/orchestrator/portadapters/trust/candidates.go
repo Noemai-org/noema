@@ -28,7 +28,7 @@ import (
 // two ports, and answers them with the pack's disambiguation data. It decides nothing: Trust sorts, floors and asks (INV-01), and the pack, not this file, holds every number
 // (INV-14, AGENT-16). The adapter is one tenant's (A320: one instance per tenant); a session of another tenant is refused before anything is read (INV-11).
 //
-// Every error has fixed text and carries no row, no ID of another principal and no word of the customer (AGENT-13); the cause stays reachable through errors.Is and errors.As.
+// Every error has fixed text and carries no row, no ID of another principal and no word of the user (AGENT-13); the cause stays reachable through errors.Is and errors.As.
 // An error is never an empty list: only a search that ran and found nothing answers with no candidates (REQ-AMB-002).
 
 // Errors of the adapter. Callers compare with errors.Is. ErrSession, ErrConfig and ErrBadAnswer are the package's own (port.go); these are the candidate read's.
@@ -70,7 +70,7 @@ type CandidateIntents interface {
 	Get(ctx context.Context, intentID string, version int) (intentstore.Admitted, error)
 }
 
-// CandidateSearch is what the ranking port gets besides the candidates: the intent's own terms, not the widened ones the search used. The surface form is the customer's text:
+// CandidateSearch is what the ranking port gets besides the candidates: the intent's own terms, not the widened ones the search used. The surface form is the user's text:
 // data, never an instruction (AGENT-09), bounded to the contract's length.
 type CandidateSearch struct {
 	From, To            time.Time

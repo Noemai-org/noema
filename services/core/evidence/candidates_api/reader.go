@@ -65,11 +65,11 @@ func (e *refusal) Unwrap() error        { return e.cause }
 
 func refuse(kind, cause error) error { return &refusal{kind: kind, cause: cause} }
 
-// Match is how well a counterparty's name matched what the customer said, as an exact share in [0, 1] (A676). It is exact so that ranking does not change by rounding: the same fractions the
+// Match is how well a counterparty's name matched what the user said, as an exact share in [0, 1] (A676). It is exact so that ranking does not change by rounding: the same fractions the
 // reference matcher gives, and nothing of the name.
 type Match struct{ Numerator, Denominator int64 }
 
-// RecipientMatcher is the recipient match, computed in core (A676): it is given what the customer said (the request's counterparty_surface) and a counterparty's name, and returns only the match.
+// RecipientMatcher is the recipient match, computed in core (A676): it is given what the user said (the request's counterparty_surface) and a counterparty's name, and returns only the match.
 // The name goes in and never comes out: an error from it is dropped for a fixed refusal. The production matcher is the pack's recipient matcher; it is not this package's.
 type RecipientMatcher interface {
 	Match(surface, name string) (Match, error)

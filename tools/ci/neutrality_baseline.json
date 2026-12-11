@@ -405,8 +405,7 @@
  },
  "services/core/evidence/candidates_api/reader.go": {
   "forbidden_import": 1,
-  "term:NGN": 1,
-  "term:customer": 2
+  "term:NGN": 1
  },
  "services/core/evidence/candidates_api/reader_test.go": {
   "term:NGN": 28,
@@ -1050,9 +1049,6 @@
   "term:fin": 3,
   "term:payment": 1
  },
- "services/core/orchestrator/portadapters/trust/candidates.go": {
-  "term:customer": 2
- },
  "services/core/orchestrator/portadapters/trust/candidates_contract_internal_test.go": {
   "term:NGN": 1
  },
@@ -1359,9 +1355,6 @@
   "term:NGN": 3,
   "term:beneficiary": 1,
   "term:payment": 1
- },
- "services/core/platform/candidaterank/rank.go": {
-  "term:customer": 4
  },
  "services/core/platform/candidaterank/rank_test.go": {
   "term:NGN": 6
