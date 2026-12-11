@@ -160,3 +160,19 @@ func TestOneCoreServesTheRealFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForE
 		t.Error("a tenant with no binding has a set")
 	}
 }
+
+// A1174: the loader reads each pack's declared locales (understanding.locales) from the verified pack, and a pack that declares none gives none.
+func TestTheLoaderReadsTheLocalesEachRealPackDeclares(t *testing.T) { // REQ-TRU-016, REQ-CTX
+	root, manifests, _ := realPackRoot(t)
+	l, err := newDirPackLoader(mapEnv(root, manifests))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{"fin@1": {"en-NG", "pcm", "yo", "ha", "ig"}, "acct@1": {"en-NG"}, "gwsyn@1": nil}
+	for ref, locales := range want {
+		v, err := l.Load(ref)
+		if err != nil || !reflect.DeepEqual(v.Locales, locales) {
+			t.Errorf("%s: locales %v, %v; want %v", ref, v.Locales, err, locales)
+		}
+	}
+}
