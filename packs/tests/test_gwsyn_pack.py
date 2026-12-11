@@ -139,7 +139,7 @@ class InNoTenantsPackSet(unittest.TestCase):
         for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go"):
             self.assertTrue(may_name(path), path)
         for path in ("services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
-                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v1.json"):
+                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v2.json"):
             self.assertFalse(may_name(path), path)
 
     def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # A964

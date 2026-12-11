@@ -595,3 +595,9 @@ Date: 2026-12-10. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Manifest.** `packs/schemas/manifest.v2.json` lists the matcher file as kind `party_matcher` (`party_matcher*.json`); v1 is frozen. packcheck reads a manifest named `manifest.v2.json` at v2.
 - **Migration note.** See `INVENTORY.md`. No producer or consumer reads `pack.v3` yet; the fintech pack, the core loader and the model service move in later commits of the same pull request.
 - **Tests.** `tools/contracts/test_pck07_pack_v3.py`, `tools/packcheck/test_candidate_ranking.py`, fixtures `valid/pack.v3` and `invalid/pack.v3`.
+
+## candidates-request.v3 and `resource_kinds` in pack.v3 (rulings A1184 and A1187(3))
+
+- **What changed.** `schemas/candidates-request.v3.json` is new beside v2, which is not edited. It is v2 whose `filters` may be empty: the search of a resource kind with no time window. `pack.v3` (not yet released) gains an optional `resource_kinds` map whose one member is `time_bounded`.
+- **Migration note.** None for existing documents. A kind that is not listed, or has no `time_bounded`, is time-bounded and is still asked with v2.
+
