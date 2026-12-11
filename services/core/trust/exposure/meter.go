@@ -36,12 +36,13 @@ var (
 type Reason string
 
 // The reasons (A893, A1130): the post-remedy watch closed with no late success; the remedy was undone with CORRECTION_CONFIRMED (built, never called by the Driver, A1131); or the grant
-// the room was reserved for expired unspent. A confirmed remedy alone releases nothing (A1113). GrantExpired is released by ReleaseExpiredGrant only: a ReleaseRequest with it is ErrRequest,
+// the room was reserved for expired unspent. A confirmed remedy alone releases nothing (A1113). GrantExpired and GrantVoided are released by ReleaseExpiredGrant only (the reason follows the grant's own status, A1182): a ReleaseRequest with either is ErrRequest,
 // and the database function refuses it too.
 const (
 	WatchClosed  Reason = "WATCH_CLOSED"
 	RemedyUndone Reason = "REMEDY_UNDONE"
 	GrantExpired Reason = "GRANT_EXPIRED"
+	GrantVoided  Reason = "GRANT_VOIDED" // A1182: the room of a grant that Execution voided; released by ReleaseExpiredGrant only, like GrantExpired
 )
 
 // ReserveRequest asks the meter for room for one ALLOW decision. The tenant is the database login's own; TenantID is what the Record event names, and the database refuses an event of another tenant.
@@ -337,10 +338,24 @@ func (m *Meter) ReleaseExpiredGrantIn(ctx context.Context, tx pgx.Tx, r ExpireGr
 	if unit == nil || magnitude == nil {
 		return ExpiryResult{}, fmt.Errorf("%sthe database released a room it did not describe", errPrefix)
 	}
+	// the reason is the one the database wrote in the same call (GRANT_VOIDED for a grant that Execution voided, GRANT_EXPIRED otherwise), read back from the row this transaction holds
+	var stored string
+	if err := tx.QueryRow(ctx, `SELECT reason FROM exposure_release WHERE tenant_id = $1 AND decision_id = $2`, r.TenantID, out.DecisionID).Scan(&stored); err != nil {
+		return ExpiryResult{}, refusal(err)
+	}
+	var reason contracts.RecordEventV4ExposureReleasedPayloadReason
+	switch Reason(stored) {
+	case GrantExpired:
+		reason = contracts.RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED
+	case GrantVoided:
+		reason = contracts.RecordEventV4ExposureReleasedPayloadReasonGRANTVOIDED
+	default:
+		return ExpiryResult{}, fmt.Errorf("%sthe database released the room of an ended grant for the reason %q", errPrefix, stored)
+	}
 	var err error
 	out.EventID, err = m.append(ctx, tx, r.TenantID, r.CorrelationID, eventReleased, out.DecisionID, contracts.RecordEventV4ExposureReleasedPayload{
 		DecisionId: contracts.CommonV1DecisionId(out.DecisionID), Unit: contracts.RecordEventV4ExposureUnit(*unit), Magnitude: *magnitude,
-		Reason: contracts.RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED, UsedMagnitude: out.Used, LimitMagnitude: out.Limit})
+		Reason: reason, UsedMagnitude: out.Used, LimitMagnitude: out.Limit})
 	return out, err
 }
 
