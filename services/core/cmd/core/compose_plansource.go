@@ -68,6 +68,8 @@ type planStepFacts struct {
 	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command`: the connector and command the tier gate reads the qualification of (EXE-15, REQ-EXE-010).
 	ConnectorRef     string
 	ConnectorCommand string
+	// RevalidationReads are the descriptor's `revalidation_reads` names in the pack's declared order (A1207 (5)).
+	RevalidationReads []string
 }
 
 type planStepFactsReader interface {
@@ -132,7 +134,7 @@ func (s planSource) Plan(ctx context.Context, g controller.Grant) (controller.Pl
 	}
 	step := controller.PlanStep{PlanHash: hash, Step: g.PlanStep, CapabilityID: g.CapabilityID, Registered: s.Registry.Registered(g.CapabilityID), Prohibited: s.Registry.IsProhibited(g.CapabilityID),
 		AdapterExists: facts.AdapterExists, Params: params, KeyFields: facts.KeyFields, TimeoutMS: facts.TimeoutMS, Conditional: facts.Conditional, GovernedWrite: facts.Governed != nil,
-		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand}
+		ConnectorRef: facts.ConnectorRef, ConnectorCommand: facts.ConnectorCommand, RevalidationReads: append([]string(nil), facts.RevalidationReads...)}
 	if facts.Governed != nil {
 		step.MinConnectorTier = string(facts.Governed.MinConnectorTier) // the descriptor's own floor (REQ-EXE-010); the Controller refuses a step whose floor is not A, B or C
 	}

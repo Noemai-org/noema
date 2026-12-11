@@ -1,0 +1,5 @@
+{
+  "reason": "EVIDENCE_STALE",
+  "capability_id": "syn.cap.write",
+  "changed_fact": "****1234"
+}

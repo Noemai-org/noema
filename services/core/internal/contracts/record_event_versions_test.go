@@ -85,14 +85,15 @@ func TestEventMinorIsTheFileAndNotACopy(t *testing.T) { // the generated lookup 
 func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1089: the defining minor, the unchanged "3.0" of a v3 type, "4.0" of a v4-only type
 	for eventType, want := range map[string]string{
 		"EFFECT_SLOT_RESERVED":     "4.1",
-		"VERIFICATION_READ":        "4.2",
+		"VERIFICATION_READ":        "4.5",
 		"CONNECTOR_QUALIFIED":      "4.3",
 		"WORK_ORDER_ISSUED":        "4.3",
 		"EFFECT_SLOT_APPLIED":      "4.4",
 		"EXPOSURE_RECORDED":        "4.4",
 		"POST_REMEDY_WATCH_CLOSED": "4.4",
 		"INCIDENT_OPENED":          "4.4",
-		"REVALIDATION_FAILED":      "4.4",
+		"REVALIDATION_FAILED":      "4.5",
+		"GRANT_VOIDED":             "4.5",
 		"APPROVAL_GRANTED":         "4.0",
 		"GRANT_ISSUED":             "3.0",
 		"DISPATCH_ATTEMPTED":       "3.0",
@@ -101,8 +102,8 @@ func TestEventMinorAnswersTheRulesOfTheTable(t *testing.T) { // A1136, A1139, A1
 			t.Errorf("EventMinor(%q) = %q, %v; want %q", eventType, got, ok, want)
 		}
 	}
-	if got, ok := contracts.EventSchemaVersions("VERIFICATION_READ"); !ok || len(got) != 2 || got[0] != "4.2" || got[1] != "3.0" {
-		t.Errorf("EventSchemaVersions(VERIFICATION_READ) = %v, %v; want [4.2 3.0]", got, ok)
+	if got, ok := contracts.EventSchemaVersions("VERIFICATION_READ"); !ok || len(got) != 2 || got[0] != "4.5" || got[1] != "3.0" {
+		t.Errorf("EventSchemaVersions(VERIFICATION_READ) = %v, %v; want [4.5 3.0]", got, ok)
 	}
 }
 
@@ -120,7 +121,7 @@ func TestEventMinorRefusesATypeTheTableDoesNotList(t *testing.T) { // fail close
 func TestEventSchemaVersionsReturnsACopy(t *testing.T) { // a caller cannot change the table
 	got, _ := contracts.EventSchemaVersions("VERIFICATION_READ")
 	got[0] = "9.9"
-	if again, _ := contracts.EventSchemaVersions("VERIFICATION_READ"); again[0] != "4.2" {
+	if again, _ := contracts.EventSchemaVersions("VERIFICATION_READ"); again[0] != "4.5" {
 		t.Fatalf("the table was changed through a returned slice: %v", again)
 	}
 }
