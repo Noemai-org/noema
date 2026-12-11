@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -90,5 +91,31 @@ func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing
 	}
 	if c, err := rt.Check(context.Background(), "ten_bb", routeFinCap, "customer"); err != nil || !c.Registered {
 		t.Errorf("a tenant with a set: %+v, %v; want registered", c, err)
+	}
+}
+
+// SR on noema#1501 (37949340): with NOEMA_PACK_SET_ROOT given and no tenant bound, the sets are an EMPTY map, not no map. The Trust ports are still routed, and the router refuses every tenant; the
+// single pack never serves one (A1161, INV-12, INV-16). Only "no sets asked for" (a nil map) leaves the single pack.
+func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTenant(t *testing.T) {
+	rt, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), map[string]packset.Set{}, time.Second)
+	if err != nil || rt == nil {
+		t.Fatalf("an empty map of sets: %v, %v; want routed ports that refuse everyone", rt, err)
+	}
+	if _, err := rt.Check(context.Background(), "ten_aa", routeFinCap, "customer"); !errors.Is(err, errPackRouteUnknown) {
+		t.Errorf("a tenant when no tenant is bound: %v; want errPackRouteUnknown", err)
+	}
+	if on, err := rt.Enabled(context.Background(), "ten_aa"); on || !errors.Is(err, errPackRouteUnknown) {
+		t.Errorf("Enabled when no tenant is bound: %v, %v; want false and errPackRouteUnknown", on, err)
+	}
+}
+
+func TestBuildPackSetsWithTheRootAndNoBoundTenantGivesAnEmptyMapNotNil(t *testing.T) {
+	in := packSetsIn{Env: ldEnv(ldRoot(t, "fin@1")), Clock: clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)), Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t)}, Timeout: time.Second}
+	sets, err := buildPackSets(context.Background(), in)
+	if err != nil || sets == nil || len(sets) != 0 {
+		t.Fatalf("root given, no tenant served: %v, %v; want an empty map that is not nil", sets, err)
+	}
+	if sets, err = buildPackSets(context.Background(), packSetsIn{Env: Env{Getenv: envMap{}.get}}); err != nil || sets != nil {
+		t.Fatalf("no root: %v, %v; want nil", sets, err)
 	}
 }
