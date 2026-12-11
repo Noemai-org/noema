@@ -283,3 +283,20 @@ Updated 2026-11-07. Plan task STM-01: owner C1+AG; REQ-STM-001; needs REC-01; do
 - What changed: `orchestrator.ReceiptBudgetSpent`; `portadapters/executor` returns it for `Outcome.BudgetSpent` (it was an error); `RunWrite` stops with `ErrRecoveryBudgetSpent` on it without verifying and without a new decision, leaving the investigation at PLANNED.
 - Tests (REQ-RCV-003; INV-03, AGENT-08): `TestASpentDispatchBudgetIsItsOwnReceiptClass` (adapter), `TestASpentDispatchBudgetIsItsOwnReceiptClassThatStopsTheRunWithoutVerifying` (runner); red first (two failed locally, then in CI).
 - For EL / the Architect: there is no arrow from PLANNED to a hand-over (HANDED_TO_TEAM) in `transitions.yaml`; A216 says EL files a change request and nothing is invented here.
+
+# Session 2026-12-11 17:00 WAT · STM-01 (A1156, A1181, A1187: the watch window, the verdict reader, the sweep)
+
+## Session summary
+- What changed (PR link: see the pull request that carries this file; stacked on noema#1493): (1) `trust/finality`: `Limits.WatchWindowSeconds` is the pack's `late_arrival_watch_ms` (A1187, `ParseLimits` fills it) and a set without it is not whole (`ErrNoWatchWindow`, an `ErrLimits`), so `Admit` refuses a governed remedy before dispatch; (2) `outcome/store`: `Store.VerdictsByCorrelation`, the tenant-scoped verdict reader of A1181; (3) `outcome/postremedy`: `Writer.SweepDue`, Outcome's watcher step (closes every due watch with NO_LATE_SUCCESS through `CloseWatch`; a watch that a late success or an incident forbids closing stays open and is named).
+- Why: A1187 (replaces A1181's window), A1181 (verdict reader by correlation), A1156 (Outcome's watcher).
+- Risks, and how they are contained: Tier 1 (trust, outcome). Two existing expectations changed (the limits helper `a873` and the parsed `Limits` want gain the window). The sweep adds no table write (the functions of 0064 only) and no timer: nothing here sleeps.
+- Tests added (REQ-TRU-014, REQ-VER-007, REQ-SEC-004, REQ-AUD-001; INV-32, INV-37, INV-12): `limits_watch_test.go`, `verdicts_by_correlation_test.go`, `sweep_test.go`, each committed red first.
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none. NOT done, with the decision each needs: see "Open questions".
+
+## Pre-work for the next agent
+- Exact next step: compose the two sweeps in `cmd/core` (not done): the Trust driver (`exposure.Driver`: `ProcessWatchClosed` and `ProcessExpiredGrants` per served tenant, over the tenant's Trust login, a record read login and a core-trust appender, as `buildConfirmationRoute` builds one) and Outcome's watcher (`SweepDue` per tenant), each with a required period setting that has no default, and name both in `/readyz` until built. The expiry sweep must not run in a core before noema#1503 (GRANT_VOIDED, 4.5) and noema#1488 have merged (A1187, condition 1).
+- Open questions (owner): (1) `cmd/core` has no Outcome login set and no core-outcome Record key setting: the names of those settings (Architect or Steward); (2) a replay of a stored finding "returns its stored verdict" (A1156): the finding payload (`EffectFindingPayload`, 4.2) does not hold the predicate result and no verdict row is written for a finding, so there is no stored verdict to return; options: add the predicate result to the finding payload in a minor, or write a verdict row with the finding (Architect); (3) how the sweep waits between runs (the core has no ticker and `clock.Clock` has no wait).
+- Files to read first: `outcome/postremedy/sweep.go`, `trust/exposure/expiry.go`, `cmd/core/compose_confirmations.go`.
+- Do not touch: 0064 to 0066 (forward-only).

@@ -51,6 +51,10 @@ All four: `written_by` and `actor` `core-outcome`; `schema_version` the minor th
 - The first read and a late read name no slot: `EffectFindingPayload` carries none. The binding of the evidence is the verified Record alone (tenant, `core-outcome`, FOUND, the finding's id, after the watch opened). A forged FOUND by a power that can write a `core-outcome` event could keep the room taken; nothing in this package can make it release one.
 - An incident committed by `OpenIncident` alone leaves the watch OPEN with the room kept (the safe state); no close names such an incident yet.
 
+## The sweep (A1156, A1181)
+
+`SweepDue(ctx, tenant, limit)` is Outcome's watcher step: it lists the tenant's OPEN watches through `post_remedy_watch_list_open` (earliest close first), and closes each one whose window is over with NO_LATE_SUCCESS through `CloseWatch`, so every refusal of `CloseWatch` holds. A due watch that a finding or an incident forbids closing that way stays OPEN and is named in the report (`LateSuccessFound`, `IncidentOnWatch`): the safe side of a late success is the incident path, never a quiet close. The sweep period is a deployment setting with no default (A1181); nothing in this package sleeps or schedules. Tests: `sweep_test.go`.
+
 ## How to run its tests
 
 From `services/core/`: `go test ./outcome/postremedy/`. They run against a real PostgreSQL and a real signed chain through `internal/testpg`.
