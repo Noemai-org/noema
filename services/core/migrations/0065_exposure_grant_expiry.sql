@@ -3,12 +3,12 @@
 -- INV-17, INV-12, INV-21; AGENT-15, AGENT-16). Forward-only: 0052, 0061 and 0063 are not edited; the functions below are replaced with CREATE OR REPLACE, which keeps owner and grants. Tier 1 (a
 -- migration; an independent role reads it, A685). The number is a claim: the next free number at merge applies, the Steward renumbers (A34), and `Migrate` accepts a gap.
 --
--- 1. A third release reason, GRANT_EXPIRED (record-event.v4 minor 4.4 carries it). The CHECK of exposure_release admits it. `exposure_release()` still refuses it (23514): the only writer of a
+-- 1. A third and a fourth release reason, GRANT_EXPIRED (record-event.v4 minor 4.4 carries it) and GRANT_VOIDED (minor 4.5, A1182: the room of a grant that Execution voided is released with its own reason, never GRANT_EXPIRED). The CHECK of exposure_release admits both. `exposure_release()` still refuses them (23514): the only writer of a
 --    release row with this reason is exposure_release_expired_grant() below, in the same call that moves the grant to EXPIRED. No other role can write the row (no privilege; the insert policy is the
 --    definer's).
 -- 2. exposure_release_expired_grant(grant, now) (A1158: any grant that ended unspent, whoever set EXPIRED or VOID; A1169: never spent is read from grant_spend under the grant row lock; EXPIRED and VOID are final, so a released grant never returns to ISSUED), SECURITY DEFINER, executable by trust_rw only, READ COMMITTED only (25000), the tenant of the login (42501). In ONE call it (a) takes
 --    SELECT ... FOR UPDATE on the grant row, (b) refuses unless the grant is ISSUED, was never spent (no grant_spend row) and its expiry is at or before `now` (23X09; 23X08 when the tenant has no such
---    grant), (c) moves it to EXPIRED, and (d) releases the decision's reservation with the reason GRANT_EXPIRED. The grant's UPDATE needs a row policy for the definer (FORCE row security, 0012): one
+--    grant), (c) moves it to EXPIRED, and (d) releases the decision's reservation with the reason GRANT_EXPIRED (GRANT_VOIDED when the grant is VOID, A1182). The grant's UPDATE needs a row policy for the definer (FORCE row security, 0012): one
 --    policy, tenant-scoped, TO CURRENT_USER, whose WITH CHECK admits only the status EXPIRED; no policy for a power role is widened and no table privilege is granted. A replay on an EXPIRED grant
 --    moves nothing and answers the meter.
 --    Single reservation per decision: the reservation is made once, at the first reserving step of the decision (exposure_reserve counts a decision once), so the room is released only when NO grant
@@ -27,9 +27,9 @@
 -- Rollout. Two small tables get a constraint or a column (ACCESS EXCLUSIVE for their length: one row per reserved decision); no role is created (TestNoMigrationAfter0001CreatesARole). Tests:
 -- platform/db/exposure_grant_expiry_test.go and trust/exposure/{expiry,realised,incident_guard}_test.go.
 
--- 1. the third reason
+-- 1. the third and the fourth reason
 ALTER TABLE public.exposure_release DROP CONSTRAINT exposure_release_reason_check;
-ALTER TABLE public.exposure_release ADD CONSTRAINT exposure_release_reason_check CHECK (reason IN ('WATCH_CLOSED', 'REMEDY_UNDONE', 'GRANT_EXPIRED'));
+ALTER TABLE public.exposure_release ADD CONSTRAINT exposure_release_reason_check CHECK (reason IN ('WATCH_CLOSED', 'REMEDY_UNDONE', 'GRANT_EXPIRED', 'GRANT_VOIDED'));
 
 -- 3. the late-held marker of an incident whose excess is 0
 ALTER TABLE public.exposure_late_success ADD COLUMN incident_id text CHECK (incident_id IS NULL OR incident_id ~ '^[A-Za-z0-9_.:@-]{1,128}$');
@@ -322,7 +322,7 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.exposure_late_success l WHERE l.tenant_id = v_tenant AND l.decision_id = v_entry.decision_id)
      AND NOT EXISTS (SELECT 1 FROM public.decision_grant o WHERE o.tenant_id = v_tenant AND o.decision_id = v_entry.decision_id AND o.grant_id <> p_grant_id
                        AND (o.status IN ('SPENT', 'ISSUED') OR EXISTS (SELECT 1 FROM public.grant_spend s WHERE s.tenant_id = o.tenant_id AND s.grant_id = o.grant_id))) THEN
-    INSERT INTO public.exposure_release (tenant_id, decision_id, reason) VALUES (v_tenant, v_entry.decision_id, 'GRANT_EXPIRED');
+    INSERT INTO public.exposure_release (tenant_id, decision_id, reason) VALUES (v_tenant, v_entry.decision_id, CASE WHEN v_grant.status = 'VOID' THEN 'GRANT_VOIDED' ELSE 'GRANT_EXPIRED' END);
     v_freed := true;
   END IF;
   SELECT e.limit_magnitude INTO v_limit FROM public.exposure_envelope e WHERE e.tenant_id = v_tenant AND e.unit = v_entry.unit;

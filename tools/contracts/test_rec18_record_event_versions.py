@@ -5,7 +5,7 @@ of record-event.v4 the `schema_version` a writer puts on the event, the payload 
 lookup (`contracts.EventMinor`, `contracts.EventSchemaVersions`) and its Python twin are generated from the file (`tools/codegen`), and `services/core/record/chain/writer_versions_test.go` checks every writer against it.
 
 How a version is derived (the rules this test holds):
-  1. a type whose payload is defined by a payload definition of minors 4.1 to 4.4 carries the minor that added the definition;
+  1. a type whose payload is defined by a payload definition of minors 4.1 to 4.5 carries the minor of the definition (4.5 for the two that A1154 changed or added);
   2. a type with no such definition carries the version the chain writer gives it when the caller names none: "3.0" for a type of record-event.v3 (its hashed bytes do not change, A1089), "4.0" for a type only v4 has;
   3. the seven served subsets of 4.4 (Part B) describe what the reconstruction view serves of payloads that writers already store as "3.0"; they are not a version of the writer, so those types stay "3.0" and name the subset in `served`;
   4. VERIFICATION_READ has two payload forms: the find_effect finding (EffectFindingPayload, minor 4.2) and the target read of the verifier (a "3.0" writer), so it carries "4.2" and lists "3.0" in `also_written_as`.
@@ -43,7 +43,8 @@ DEFINED = {
     "POST_REMEDY_WATCH_OPENED": ("4.4", "PostRemedyWatchOpenedPayload"),
     "POST_REMEDY_WATCH_CLOSED": ("4.4", "PostRemedyWatchClosedPayload"),
     "INCIDENT_OPENED": ("4.4", "IncidentOpenedPayload"),
-    "REVALIDATION_FAILED": ("4.4", "RevalidationFailedPayload"),  # A1139
+    "REVALIDATION_FAILED": ("4.5", "RevalidationFailedPayload"),  # A1139 added it at 4.4; A1154 moved the writer to 4.5
+    "GRANT_VOIDED": ("4.5", "GrantVoidedPayload"),  # A1154, A1182
 }
 SERVED = {  # Part B of 4.4: the served subset, by event
     "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload",

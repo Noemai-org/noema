@@ -214,3 +214,19 @@ Decision required from: Architect (whose task owns the call of `effect_slot_sett
 - Files to read first: `trust/exposure/watch.go` (`incidentOnWatch`), `expiry.go`, `0065`.
 - Do not touch: 0012, 0014.
 
+
+# Session 2026-12-11 16:00 WAT · TRU-17 (round 5: GRANT_VOIDED, A1182, A1187)
+
+## Session summary
+- What changed (PR link: noema#1488): the branch merged `feat/REC-20-reason-on-refusals` (noema#1503, record-event minor 4.5). `0065` (edited in place, unmerged) admits a fourth release reason, GRANT_VOIDED, and `exposure_release_expired_grant` writes it when the grant it releases is VOID (EXPIRED stays GRANT_EXPIRED); `exposure_release()` still refuses both. `exposure.Meter.ReleaseExpiredGrantIn` reads the reason the database wrote and carries it on EXPOSURE_RELEASED (`GRANT_VOIDED` is a new `exposure.Reason`, refused in a `ReleaseRequest`).
+- Why: A1182 (a VOID grant's release is recorded as GRANT_VOIDED in the 4.5 batch with its migration, never as GRANT_EXPIRED); A1187 condition 1 (GRANT_VOIDED lands before the expiry sweep is wired into a running core; the sweep is NOT wired by this pull request).
+- Risks, and how they are contained: Tier 1 (migration, trust). The CHECK of an unmerged table changes in place; the function answers the same columns. Tests: `TestTheRoomOfAVoidGrantIsReleasedWithTheReasonGrantVoided`, the reason-check test (four reasons), `TestAGrantEndedUnspentByExecutionReleasesItsRoomWhoeverSetIt` (VOID asserts GRANT_VOIDED in the payload and the row), `TestAReleaseRequestCannotNameTheGrantExpiredReason` (both reasons). Red first (`8c346ae6f`).
+- Tests added (REQ-TRU-014, REQ-AUD-001; INV-32): the same. Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none. The open question of the previous round (the reason name) is answered by A1182.
+
+## Pre-work for the next agent
+- Exact next step: the sweep's composition (A1156, A1187) is a separate pull request (noema, branch `feat/STM-01-watch-window-and-sweeps`).
+- Open questions (owner): none.
+- Files to read first: `migrations/0065_exposure_grant_expiry.sql` (the function), `trust/exposure/meter.go` (`ReleaseExpiredGrantIn`).
+- Do not touch: 0012, 0014.

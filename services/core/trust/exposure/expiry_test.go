@@ -483,8 +483,10 @@ func TestAReleaseRequestCannotNameTheGrantExpiredReason(t *testing.T) {
 	w := newWorld(t)
 	w.envelope(t, tenantA, unit, 1000)
 	w.reserved(t, tenantA, w.trustA, "dec_aa01", 300)
-	if _, err := w.meter(w.trustA, 0).Release(ctx(t), exposure.ReleaseRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", Reason: exposure.GrantExpired}); !errors.Is(err, exposure.ErrRequest) {
-		t.Fatalf("got %v, want ErrRequest", err)
+	for _, reason := range []exposure.Reason{exposure.GrantExpired, exposure.GrantVoided} { // A1182: the void reason is the expiry sweep's too
+		if _, err := w.meter(w.trustA, 0).Release(ctx(t), exposure.ReleaseRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", Reason: reason}); !errors.Is(err, exposure.ErrRequest) {
+			t.Fatalf("%s: got %v, want ErrRequest", reason, err)
+		}
 	}
 	if w.count(t, "exposure_release") != 0 || len(w.events(t, tenantA, evReleased)) != 0 {
 		t.Fatal("something was released")

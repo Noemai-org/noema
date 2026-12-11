@@ -2,6 +2,7 @@ package exposure_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,8 +33,17 @@ func TestAGrantEndedUnspentByExecutionReleasesItsRoomWhoeverSetIt(t *testing.T) 
 			if s := w.status(t, "grt_aa01"); s != status {
 				t.Fatalf("the grant is %s, want %s (Trust moves only the room)", s, status)
 			}
-			if evs := w.events(t, tenantA, evReleased); len(evs) != 1 || w.count(t, "exposure_release") != 1 {
+			evs := w.events(t, tenantA, evReleased)
+			if len(evs) != 1 || w.count(t, "exposure_release") != 1 {
 				t.Fatalf("%d EXPOSURE_RELEASED events, %d release rows, want one each", len(evs), w.count(t, "exposure_release"))
+			}
+			wantReason := map[string]string{"EXPIRED": "GRANT_EXPIRED", "VOID": "GRANT_VOIDED"}[status] // A1182: a void is its own reason
+			if !strings.Contains(evs[0].Payload, `"reason":"`+wantReason+`"`) && !strings.Contains(evs[0].Payload, `"reason": "`+wantReason+`"`) {
+				t.Fatalf("the EXPOSURE_RELEASED payload %s does not carry the reason %s", evs[0].Payload, wantReason)
+			}
+			var row string
+			if err := w.admin.QueryRow(ctx(t), `SELECT reason FROM exposure_release WHERE decision_id = 'dec_aa01'`).Scan(&row); err != nil || row != wantReason {
+				t.Fatalf("release row reason %q, %v; want %s", row, err, wantReason)
 			}
 			if used, _ := w.used(t, w.trustA); used != 0 {
 				t.Fatalf("used %d, want 0", used)
