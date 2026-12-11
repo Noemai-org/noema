@@ -11,7 +11,7 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "ce3d67a670c761a4729b13cf6b51c434fa446e3b1cc4be9bd3ddd4fb8fb00461"
+      "sha256": "a588eed523ba9c507e994bb02fc454d3d438982d773d5af7fac2b75e5800c61f"
     },
     {
       "kind": "evidence_mapping",
@@ -22,6 +22,11 @@
       "kind": "recon_rules",
       "path": "acct/recon_rules/rules.v1.json",
       "sha256": "b94f5837ff76c262d6bdbbf6f4da45c60a59d0bfafb5a0ffaf2cb23dc07e1822"
+    },
+    {
+      "kind": "explanation_vocabulary",
+      "path": "acct/explanation/vocabulary.json",
+      "sha256": "732d9947804fde224e943a088f320b0d383bf30ffa3f0327c676f1c9cca2106b"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "3.0",
   "pack_id": "acct",
   "pack_version": "1.0.0",
   "name": "Account contact pack v1 (SYNTHETIC; email and phone only; every number in it is a synthetic placeholder, not a policy)",
@@ -32,7 +32,7 @@
         "strategy": "ranked_candidates",
         "auto_resolve_margin": 0.35,
         "max_candidates_before_escalate": 4,
-        "matcher_ref": "acct/lexicons/contact_matcher.json"
+        "party_matcher": {"matcher_ref": "acct/lexicons/contact_matcher.json"}
       },
       "lexicon_refs": [],
       "trust_profile": "acct.trust.contact.update",
@@ -288,17 +288,11 @@
   },
   "understanding": {
     "ranking": {
-      "weights": {
-        "amount": "0.2",
-        "recipient": "0.2",
-        "temporal": "0.2",
-        "relationship": "0.2",
-        "type_direction": "0.2"
-      },
+      "features": [
+        {"id": "contact_value", "kind": "alias", "field": "contact_value", "weight": "1"}
+      ],
       "absolute_floor": "0.70",
-      "max_raw_candidates": 20,
-      "amount_tolerance_ratio": "0.01",
-      "time_tolerance_seconds": 7200
+      "max_raw_candidates": 20
     },
     "proposable_flags": [
       {
@@ -333,5 +327,11 @@
       "AMBIGUOUS": "MULTIPLE_TRANSACTIONS_MATCH",
       "TOO_MANY_CANDIDATES": "MULTIPLE_TRANSACTIONS_MATCH"
     }
-  }
+  },
+  "locale_formats": [
+    {"locale": "en-NG", "date": "D MMM YYYY", "time": "HH:mm", "number": "#,###"}
+  ],
+  "candidate_features": [
+    {"key": "contact_value", "source_role": "PARTY_NAME", "value_type": "STRING", "filter": "TEXT"}
+  ]
 }
