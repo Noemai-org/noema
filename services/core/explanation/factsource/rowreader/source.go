@@ -281,10 +281,7 @@ func (s *Source) queue(e *Execution) string {
 	return q
 }
 
-// paymentKinds are the kinds this source answers for when the subject is not resolved: the amount, the account and the time (A711 took the recipient's name out of the candidate-sourced kinds).
-var paymentKinds = []string{"payment.amount", "account", "payment.time"}
-
-// payment asks the seam for the resolved subject. With none, the kinds are unknowns and the seam is not asked.
+// payment asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
 func (s *Source) payment(ctx context.Context, scope factsource.Scope, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	facts, unknowns := []contracts.ExplanationFactsV3FactsItem{}, []contracts.ExplanationFactsV3UnknownsItem{}
 	if subject == "" {

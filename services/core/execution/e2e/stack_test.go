@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"sync"
@@ -142,14 +143,14 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 // IssueCreate issues the grant for create_escalation_case: no expected version (there is no case yet).
 func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
-	return s.issue(ctx, bridge.CapCreateEscalationCase, txRef, params,
+	return s.issue(ctx, tushe.CapCreateEscalationCase, txRef, params,
 		controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
 // IssueRouteGrant implements workflows.RouteGrantIssuer: the route grant names the case and the version token that was read back.
 func (s *trustStandIn) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
 	params := map[string]any{"owner_queue": req.PlannedQueue}
-	return s.issue(ctx, bridge.CapRouteToInternalOwner, req.CaseID, params,
+	return s.issue(ctx, tushe.CapRouteToInternalOwner, req.CaseID, params,
 		controller.KeyFields{TransactionID: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"},
 		[]controller.TargetVersion{{ResourceRef: "case:" + req.CaseID, Source: "mock-case", VersionToken: req.VersionToken}}, true)
 }
@@ -197,10 +198,10 @@ func newStack(t *testing.T, mc mockCase) *stack {
 	}
 	signingtest.Register(t, admin, ring)
 	led.Rec.Signers = recordsig.All(t, admin, "e2e", map[string]chain.Signer{"core-execution": ring})
-	ctl := &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases, Records: cases},
-		Ledger: led, Out: bridge.CaseDispatcher{Case: cases, Records: cases}, IDs: gen}
+	ctl := &controller.Controller{Clock: clk, Keys: keys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: cases, Records: cases}},
+		Ledger: led, Out: bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: cases, Records: cases}}, IDs: gen}
 	return &stack{admin: admin, dsn: dsn, exec: exec, led: led, ctl: ctl, trust: trust, cases: cases, clk: clk,
-		acts: &workflows.EscalateActivities{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: bridge.CaseReadBack{Case: cases}, Issuer: trust}}
+		acts: &workflows.EscalateActivities{Executor: bridge.GrantExecutor{Controller: ctl}, Reader: bridge.KeyReadBack{Reader: tushe.CaseConnector{Case: cases}}, Issuer: trust}}
 }
 
 // reader is the tenant's record_read login, for reconstruction and verification tests (US-01, US-06): it reads the tenant's own

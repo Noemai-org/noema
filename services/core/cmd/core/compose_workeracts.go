@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -109,7 +110,8 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 		return nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
 	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: runnableport.FactsAdapter{Graph: facts}}}}
-	issuer, err := newRouteGrantIssuer(routeDecider{decider})
+	routeCap, _ := casesource.Bindings().CapabilityOf(ports.RouteWorkItem)
+	issuer, err := newRouteGrantIssuer(routeDecider{decider}, routeCap)
 	if err != nil {
 		return nil, err
 	}

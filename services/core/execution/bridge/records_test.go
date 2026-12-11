@@ -7,6 +7,7 @@ package bridge_test
 import (
 	"context"
 	"errors"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"testing"
 	"time"
 
@@ -48,13 +49,13 @@ func (r *recordsRecorder) FindComplaints(_ context.Context, q adapters.RecordQue
 
 func evidenceReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_3", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_ev", Attempt: 1,
-		CapabilityID: bridge.CapRecordInvestigationEvidence, TargetRef: "case_01", TimeoutMS: 1500,
+		CapabilityID: tushe.CapRecordInvestigationEvidence, TargetRef: "case_01", TimeoutMS: 1500,
 		Params: map[string]any{"case_id": "case_01", "payload": `{"note":"card used at 14:02"}`}}
 }
 
 func complaintReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_4", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_cm", Attempt: 1,
-		CapabilityID: bridge.CapLogComplaintReference, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01"}}
+		CapabilityID: tushe.CapLogComplaintReference, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01"}}
 }
 
 var ack = adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "att_1", RawCode: "201"}
@@ -62,7 +63,7 @@ var ack = adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "att_1"
 // REQ-EXE-006: evidence is one keyed append with the grant's tenant, the plan's case and payload and the capability's timeout; the target's reference is the ack.
 func TestEvidenceIsOneKeyedAppendWithThePlansParameters(t *testing.T) {
 	rec := &recordsRecorder{write: ack}
-	got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), evidenceReq())
+	got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}, Records: rec}}.Dispatch(context.Background(), evidenceReq())
 	if got.Class != controller.TransportAck2xx || got.ExternalAck != "att_1" || got.RawCode != "201" {
 		t.Fatalf("result %+v", got)
 	}
@@ -80,7 +81,7 @@ func TestEvidenceIsOneKeyedAppendWithThePlansParameters(t *testing.T) {
 // target is the guard against a second complaint; E7 (below) is the first line. REQ-EXE-003, REQ-EXE-006, REQ-CAP-002, INV-03.
 func TestAComplaintIsOneKeyedConditionalCreateWithThePlansCase(t *testing.T) {
 	rec := &recordsRecorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "cmp_1", RawCode: "201"}}
-	got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), complaintReq())
+	got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}, Records: rec}}.Dispatch(context.Background(), complaintReq())
 	if got.Class != controller.TransportAck2xx || got.ExternalAck != "cmp_1" || got.RawCode != "201" {
 		t.Fatalf("result %+v", got)
 	}
@@ -97,7 +98,7 @@ func TestAComplaintIsOneKeyedConditionalCreateWithThePlansCase(t *testing.T) {
 // controller reads as a business rejection (REJECTED_BY_TARGET): never an acknowledgement, never the existing reference as this write's ack, never a retry.
 func TestARefusedComplaintCrossesTheBridgeAsADuplicateCreateAndAdoptsNothing(t *testing.T) {
 	rec := &recordsRecorder{write: adapters.WriteResult{Class: adapters.ClassDuplicateCreate, RawCode: "412:PRECONDITION_FAILED", ExistingComplaintRef: "cmp_9"}}
-	got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), complaintReq())
+	got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}, Records: rec}}.Dispatch(context.Background(), complaintReq())
 	if got.Class != controller.TransportDuplicateCreate || got.RawCode != "412:PRECONDITION_FAILED" || got.ExternalAck != "" {
 		t.Fatalf("result %+v", got)
 	}
@@ -113,7 +114,7 @@ func TestARefusedComplaintCrossesTheBridgeAsADuplicateCreateAndAdoptsNothing(t *
 func TestKeyCollisionCrossesTheBridgeForEvidence(t *testing.T) {
 	rec := &recordsRecorder{write: adapters.WriteResult{Class: adapters.ClassRejected4xx, RawCode: "409:IDEMPOTENCY_CONFLICT", KeyCollision: true}}
 	req := evidenceReq()
-	if got := (bridge.CaseDispatcher{Case: &recorder{}, Records: rec}).Dispatch(context.Background(), req); !got.KeyCollision || got.Class != controller.TransportRejected4xx {
+	if got := (bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}, Records: rec}}).Dispatch(context.Background(), req); !got.KeyCollision || got.Class != controller.TransportRejected4xx {
 		t.Errorf("%s: %+v", req.CapabilityID, got)
 	}
 }
@@ -141,13 +142,13 @@ func TestRecordDefectsMakeNoAdapterCall(t *testing.T) {
 		rec := &recordsRecorder{write: ack}
 		req := c.req()
 		c.mutate(&req)
-		got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), req)
+		got := bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}, Records: rec}}.Dispatch(context.Background(), req)
 		if got.Class != controller.TransportDefect || got.RawCode != c.raw || len(rec.evidence)+len(rec.complaints) != 0 {
 			t.Errorf("%s: %+v, calls %d", c.name, got, len(rec.evidence)+len(rec.complaints))
 		}
 	}
 	for name, req := range map[string]controller.DispatchRequest{"evidence": evidenceReq(), "complaint": complaintReq()} {
-		if got := (bridge.CaseDispatcher{Case: &recorder{}}).Dispatch(context.Background(), req); got.Class != controller.TransportDefect || got.RawCode != "NO_ADAPTER_FOR_CAPABILITY" {
+		if got := (bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: &recorder{}}}).Dispatch(context.Background(), req); got.Class != controller.TransportDefect || got.RawCode != "NO_ADAPTER_FOR_CAPABILITY" {
 			t.Errorf("%s with no records adapter: %+v", name, got)
 		}
 	}
@@ -163,7 +164,7 @@ func recordGrant() controller.Grant {
 
 // REQ-EXE-003: evidence revalidates the case status (the descriptor's one read): the case must exist and be open or routed. A read that cannot be made is an error.
 func TestEvidenceRevalidation(t *testing.T) {
-	step := controller.PlanStep{CapabilityID: bridge.CapRecordInvestigationEvidence, Params: evidenceReq().Params}
+	step := controller.PlanStep{CapabilityID: tushe.CapRecordInvestigationEvidence, Params: evidenceReq().Params}
 	for name, c := range map[string]struct {
 		get     adapters.CaseRecord
 		getErr  error
@@ -173,12 +174,12 @@ func TestEvidenceRevalidation(t *testing.T) {
 	}{
 		"open":         {get: openCase(), passed: true},
 		"routed":       {get: adapters.CaseRecord{CaseID: "case_01", Status: "ROUTED", VersionToken: "v2"}, passed: true},
-		"closed":       {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, facts: []string{bridge.FactCaseStatus}},
+		"closed":       {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, facts: []string{tushe.FactCaseStatus}},
 		"unreadable":   {getErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, wantErr: true},
 		"unknown case": {getErr: &adapters.ReadError{Failure: adapters.ReadNotFound}, wantErr: true},
 	} {
 		r := &recorder{get: c.get, getErr: c.getErr}
-		got, err := bridge.CaseRevalidator{Case: r}.Revalidate(context.Background(), recordGrant(), step)
+		got, err := bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: r}}.Revalidate(context.Background(), recordGrant(), step)
 		if c.wantErr != (err != nil) || (err == nil && (got.Passed != c.passed || !sameFacts(got.ChangedFacts, c.facts))) {
 			t.Errorf("%s: %+v, %v", name, got, err)
 		}
@@ -189,7 +190,7 @@ func TestEvidenceRevalidation(t *testing.T) {
 // only; the target's conditional create is the guard, because a rival can write between E7 and E8. A read that cannot be made, a page that is not complete and no
 // records adapter are errors (the controller voids the grant): absence is never concluded from what was not read.
 func TestComplaintRevalidation(t *testing.T) {
-	step := controller.PlanStep{CapabilityID: bridge.CapLogComplaintReference, Params: complaintReq().Params}
+	step := controller.PlanStep{CapabilityID: tushe.CapLogComplaintReference, Params: complaintReq().Params}
 	held := adapters.ComplaintPage{Items: []adapters.ComplaintRecord{{ComplaintRef: "cmp_1", CaseID: "case_01", TenantID: "ten_aa"}}, Complete: true}
 	for name, c := range map[string]struct {
 		get     adapters.CaseRecord
@@ -203,18 +204,18 @@ func TestComplaintRevalidation(t *testing.T) {
 	}{
 		"open, no complaint":            {get: openCase(), page: adapters.ComplaintPage{Complete: true}, passed: true},
 		"routed, no complaint":          {get: adapters.CaseRecord{CaseID: "case_01", Status: "ROUTED", VersionToken: "v2"}, page: adapters.ComplaintPage{Complete: true}, passed: true},
-		"a complaint exists":            {get: openCase(), page: held, facts: []string{bridge.FactExistingComplaint}},
-		"closed":                        {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: adapters.ComplaintPage{Complete: true}, facts: []string{bridge.FactCaseStatus}},
-		"closed and a complaint exists": {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: held, facts: []string{bridge.FactCaseStatus, bridge.FactExistingComplaint}},
+		"a complaint exists":            {get: openCase(), page: held, facts: []string{tushe.FactExistingComplaint}},
+		"closed":                        {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: adapters.ComplaintPage{Complete: true}, facts: []string{tushe.FactCaseStatus}},
+		"closed and a complaint exists": {get: adapters.CaseRecord{CaseID: "case_01", Status: "CLOSED", VersionToken: "v3"}, page: held, facts: []string{tushe.FactCaseStatus, tushe.FactExistingComplaint}},
 		"an incomplete page":            {get: openCase(), page: adapters.ComplaintPage{Complete: false}, wantErr: true},
 		"the complaints cannot be read": {get: openCase(), findErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, wantErr: true},
 		"the case cannot be read":       {getErr: &adapters.ReadError{Failure: adapters.ReadUnavailable}, page: adapters.ComplaintPage{Complete: true}, wantErr: true},
 		"no records adapter":            {get: openCase(), noRecs: true, wantErr: true},
 	} {
 		rec := &recordsRecorder{cpage: c.page, cerr: c.findErr}
-		rv := bridge.CaseRevalidator{Case: &recorder{get: c.get, getErr: c.getErr}, Records: rec}
+		rv := bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: &recorder{get: c.get, getErr: c.getErr}, Records: rec}}
 		if c.noRecs {
-			rv = bridge.CaseRevalidator{Case: &recorder{get: c.get, getErr: c.getErr}}
+			rv = bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: &recorder{get: c.get, getErr: c.getErr}}}
 		}
 		got, err := rv.Revalidate(context.Background(), recordGrant(), step)
 		if c.wantErr != (err != nil) || (err == nil && (got.Passed != c.passed || !sameFacts(got.ChangedFacts, c.facts))) {

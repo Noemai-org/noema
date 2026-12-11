@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"go/parser"
 	"go/token"
 	"os"
@@ -28,6 +29,17 @@ func drainWorker() map[string]string {
 }
 
 // ---- the route issuer ----
+
+// testRouteCapability is a capability id of a SYNTHETIC pack; the composition code under test names none (A1071, INV-14).
+const testRouteCapability = "x.cap.route_work_item"
+
+func testBindings() ports.Bindings {
+	b, err := ports.NewBindings(map[string]ports.Binding{testRouteCapability: {Archetype: ports.RouteWorkItem, Class: ports.NoValueTransfer}})
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
 
 type deciderFake struct {
 	got    []RouteDecision
@@ -53,7 +65,7 @@ func allowOne() RouteDecisionResult {
 // INV-03, REQ-EXE-006: the route grant is the id Trust's decision returned, asked for as its own decision on the route capability, bound to the case and the owner queue.
 func TestRouteIssuerAsksTrustForTheRouteCapabilityAndReturnsTrustsGrant(t *testing.T) {
 	d := &deciderFake{result: allowOne()}
-	iss, err := newRouteGrantIssuer(d)
+	iss, err := newRouteGrantIssuer(d, testRouteCapability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +75,7 @@ func TestRouteIssuerAsksTrustForTheRouteCapabilityAndReturnsTrustsGrant(t *testi
 	if err != nil || id != "grt_route1" {
 		t.Fatalf("id %q, err %v", id, err)
 	}
-	want := RouteDecision{TenantID: "ten_a", CorrelationID: "cor_1", CaseID: "case_1", OwnerQueue: "disputes_l2", CapabilityID: bridge.CapRouteToInternalOwner}
+	want := RouteDecision{TenantID: "ten_a", CorrelationID: "cor_1", CaseID: "case_1", OwnerQueue: "disputes_l2", CapabilityID: testRouteCapability}
 	if len(d.got) != 1 || d.got[0] != want || !d.hasDL {
 		t.Fatalf("decider saw %+v (deadline %v), want one call %+v", d.got, d.hasDL, want)
 	}
@@ -81,7 +93,7 @@ func TestRouteIssuerIssuesNothingUnlessTrustAllowsWithOneGrant(t *testing.T) {
 	bad["empty grant id"] = RouteDecisionResult{Outcome: "ALLOW", DecisionID: "dec_1", GrantIDs: []string{""}}
 	bad["not a grant id"] = RouteDecisionResult{Outcome: "ALLOW", DecisionID: "dec_1", GrantIDs: []string{"dec_1"}}
 	for name, res := range bad {
-		iss, err := newRouteGrantIssuer(&deciderFake{result: res})
+		iss, err := newRouteGrantIssuer(&deciderFake{result: res}, testRouteCapability)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +106,7 @@ func TestRouteIssuerIssuesNothingUnlessTrustAllowsWithOneGrant(t *testing.T) {
 
 func TestRouteIssuerPassesTrustsErrorOnAndIssuesNothing(t *testing.T) {
 	boom := errors.New("synthetic trust failure")
-	iss, err := newRouteGrantIssuer(&deciderFake{result: allowOne(), err: boom})
+	iss, err := newRouteGrantIssuer(&deciderFake{result: allowOne(), err: boom}, testRouteCapability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +127,7 @@ func TestRouteIssuerRefusesAnIncompleteRequestWithoutAskingTrust(t *testing.T) {
 	}
 	for name, cut := range cuts {
 		d := &deciderFake{result: allowOne()}
-		iss, _ := newRouteGrantIssuer(d)
+		iss, _ := newRouteGrantIssuer(d, testRouteCapability)
 		r := routeReq()
 		cut(&r)
 		if id, err := iss.IssueRouteGrant(context.Background(), r); err == nil || id != "" || len(d.got) != 0 {
@@ -125,7 +137,7 @@ func TestRouteIssuerRefusesAnIncompleteRequestWithoutAskingTrust(t *testing.T) {
 }
 
 func TestRouteIssuerNeedsADecider(t *testing.T) {
-	if iss, err := newRouteGrantIssuer(nil); err == nil || iss != nil {
+	if iss, err := newRouteGrantIssuer(nil, testRouteCapability); err == nil || iss != nil {
 		t.Fatalf("issuer %v, err %v; want a refusal", iss, err)
 	}
 }
@@ -218,7 +230,7 @@ type readerFake struct{ workflows.CaseReader }
 
 func goodDeps() escalateDeps {
 	return escalateDeps{Clock: clockFake{}, Receipts: receiptsFake{}, Grants: grantsFake{}, Bind: bindFake{}, Reval: revalFake{}, Ledger: ledgerFake{}, Out: outFake{}, IDs: idsFake{},
-		Reader: readerFake{}, Decider: &deciderFake{result: allowOne()}}
+		Reader: readerFake{}, Decider: &deciderFake{result: allowOne()}, Bindings: testBindings()}
 }
 
 // REQ-EXE-006, INV-03: the executor is the bridge's over a Controller that verifies grants under the loaded ring; the reader is the supplied case read-back; the issuer is Trust's.
@@ -441,5 +453,28 @@ func TestAWorkerThatDiesOnItsOwnIsNotReady(t *testing.T) {
 	}
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A1071 (D5), INV-05, INV-14: the route capability is the one the pack bound to ROUTE_WORK_ITEM. The composition resolves it; with none bound there is no route and no port comes back.
+func TestTheRouteCapabilityIsTheOneTheBindingsNameAndNoneMeansNoRoute(t *testing.T) {
+	d := &deciderFake{result: allowOne()}
+	iss, err := newRouteGrantIssuer(d, "x.cap.the_route")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := iss.IssueRouteGrant(context.Background(), workflows.RouteGrantRequest{TenantID: "ten_a", CorrelationID: "cor_1", CaseID: "case_1", VersionToken: "v1", PlannedQueue: "q"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.got) != 1 || d.got[0].CapabilityID != "x.cap.the_route" {
+		t.Errorf("Trust was asked to decide %+v; want the capability the bindings gave", d.got)
+	}
+	if iss, err := newRouteGrantIssuer(d, ""); err == nil || iss != nil {
+		t.Errorf("a route grant issuer with no route capability: %v, %v; want a refusal", iss, err)
+	}
+	deps := goodDeps()
+	deps.Bindings = ports.Bindings{}
+	if _, err := buildEscalatePorts(keyEnv(t.TempDir(), "1"), deps); err == nil {
+		t.Error("the escalation ports were built with no ROUTE_WORK_ITEM binding")
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -16,6 +17,10 @@ const (
 	EnvURL              = "NOEMA_CASE_URL"
 	EnvRuntimeTokenFile = "NOEMA_CASE_RUNTIME_TOKEN_FILE"
 )
+
+// Bindings is the binding of the pack's capability ids to the four archetypes that the case Site dispatches by. It is the fixture binding until the pack carries it (pack.v3, IL's #1467); the
+// composition reads the route capability from it so no capability id is named in cmd/core (A1071, INV-14).
+func Bindings() ports.Bindings { return synthetic_tushe.FixtureBindings() }
 
 // Build builds the Site from its two settings. With none of them it returns no Site, no gap names and no error (the composition names its own gap). With one it returns the name of the
 // missing one. A setting that cannot be applied is an error that names the settings and quotes no URL, path or token (AGENT-13). Nothing is dialled here.
@@ -33,7 +38,8 @@ func Build(getenv func(string) string) (bridge.Site, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
 	}
-	return bridge.CaseSite{Case: c}, nil, nil
+	conn := synthetic_tushe.CaseConnector{Case: c}
+	return bridge.ConnectorSite{Bindings: Bindings(), Connector: conn, Reader: conn}, nil, nil
 }
 
 // ReadBack builds the worker's case read-back (workflows.CaseReader) over the same case settings. With none of them it returns no reader and no error; with one, the missing name. Nothing is
@@ -52,5 +58,5 @@ func ReadBack(getenv func(string) string) (workflows.CaseReader, []string, error
 	if err != nil {
 		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
 	}
-	return bridge.CaseReadBack{Case: c}, nil, nil
+	return bridge.KeyReadBack{Reader: synthetic_tushe.CaseConnector{Case: c}}, nil, nil
 }

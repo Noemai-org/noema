@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"github.com/Noemai-org/noema/services/core/execution/signing/signingtest"
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
 	"os"
@@ -136,7 +137,7 @@ func (s *trustStandIn) issueCreateAt(ctx context.Context, version string) (strin
 		decisionID += "v" + strings.ReplaceAll(version, ".", "")
 	}
 	g := controller.Grant{SchemaVersion: "1.0", GrantID: fmt.Sprintf("grt_us%04d", n), DecisionID: decisionID, PrincipalID: principal, IntentHash: hash(1),
-		CapabilityID: bridge.CapCreateEscalationCase, TargetRef: txRef, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
+		CapabilityID: tushe.CapCreateEscalationCase, TargetRef: txRef, ParamsHash: paramsHash, EvidenceSetHash: hash(2), PlanHash: hash(3), PlanStep: int64(n),
 		PolicyVersion: policyScope + "@" + version, PackVersion: "fintech@1", NotBefore: now.Add(-time.Minute).Format(time.RFC3339), ExpiresAt: now.Add(time.Hour).Format(time.RFC3339),
 		Nonce: fmt.Sprintf("n_ab1%04d", n), SingleUse: true, TenantID: tenant, CorrelationID: correlation}
 	canon, err := crypto.CanonicalJSON(g)
@@ -255,8 +256,8 @@ func newStack(t *testing.T, mc mockCase) *stack {
 		t.Fatal(err)
 	}
 	trust := &trustStandIn{pool: pool["trust_rw"], keys: execKeys, clk: clk, led: led, plans: map[string]controller.PlanStep{}}
-	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.CaseRevalidator{Case: cases},
-		Ledger: led, Out: bridge.CaseDispatcher{Case: cases}, IDs: gen}
+	ctl := &controller.Controller{Clock: clk, Keys: execKeys, Receipts: ring, Grants: led, Bind: trust, Reval: bridge.Revalidator{Bindings: tushe.FixtureBindings(), Reader: tushe.CaseConnector{Case: cases}},
+		Ledger: led, Out: bridge.Dispatcher{Bindings: tushe.FixtureBindings(), Connector: tushe.CaseConnector{Case: cases}}, IDs: gen}
 
 	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
 	if err != nil {

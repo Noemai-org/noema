@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	tushe "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
 	"sync"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
@@ -81,7 +81,7 @@ func TestEvidenceIsAppendedOnceThroughTheControllerToTheRealMockCase(t *testing.
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.IssueRecord(bg(t), bridge.CapRecordInvestigationEvidence, caseID, "RECORD_EVIDENCE", map[string]any{"payload": evidencePayload})
+	g, err := st.trust.IssueRecord(bg(t), tushe.CapRecordInvestigationEvidence, caseID, "RECORD_EVIDENCE", map[string]any{"payload": evidencePayload})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestAComplaintIsLoggedOnceThroughTheControllerToTheRealMockCase(t *testing.
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.IssueRecord(bg(t), bridge.CapLogComplaintReference, caseID, "LOG_COMPLAINT", nil)
+	g, err := st.trust.IssueRecord(bg(t), tushe.CapLogComplaintReference, caseID, "LOG_COMPLAINT", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func complaintGrants(t *testing.T, st *stack, caseID string, n int) []string {
 	t.Helper()
 	grants := make([]string, n)
 	for i := range grants {
-		g, err := st.trust.IssueRecord(bg(t), bridge.CapLogComplaintReference, caseID, fmt.Sprintf("LOG_COMPLAINT_%d", i), nil)
+		g, err := st.trust.IssueRecord(bg(t), tushe.CapLogComplaintReference, caseID, fmt.Sprintf("LOG_COMPLAINT_%d", i), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,7 +287,7 @@ func TestAGrantForOneCaseCannotAttachEvidenceToAnother(t *testing.T) {
 	mc := startMockCase(t)
 	st := newStack(t, mc)
 	caseID := escalatedCase(t, st)
-	g, err := st.trust.issue(bg(t), bridge.CapRecordInvestigationEvidence, caseID, map[string]any{"case_id": "case_other", "payload": evidencePayload},
+	g, err := st.trust.issue(bg(t), tushe.CapRecordInvestigationEvidence, caseID, map[string]any{"case_id": "case_other", "payload": evidencePayload},
 		controller.KeyFields{TransactionID: txRef, LogicalAction: "RECORD_EVIDENCE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 	if err != nil {
 		t.Fatal(err)

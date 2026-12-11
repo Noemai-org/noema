@@ -13,8 +13,9 @@ This file describes what was built. It never defines architecture, requirements 
 | `platform/ids` | Prefixed ULIDs from the clock interface | (PERD §32.3) | PERD §32.3 |
 | `execution/controller` | Spend-and-dispatch E1 to E11, classification, sweeper; every dependency is a port | REQ-EXE-001..008 | PERD §27 |
 | `execution/ledger` | Postgres implementation of the controller's `Ledger` and `GrantSource` | REQ-EXE-001, REQ-EXE-002, REQ-EXE-006, REQ-AUD-001 | PERD §27.1 E8, E11 |
-| `execution/bridge` | `CaseDispatcher` (E9) and `CaseRevalidator` (E7) over `adapters.Case`; `GrantExecutor` and `CaseReadBack` for the workflow | REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002 | PERD §27, §34.4 |
-| `adapters`, `adapters/synthetic_tushe` | `Case` interface and its client for mock-case | REQ-ENV-001, REQ-EXE-007 | PERD §34.1, §34.4 |
+| `execution/bridge` | `Dispatcher` (E9) and `Revalidator` (E7) by archetype over `ports.ActionConnector` and `ports.TargetRecordReader`; `GrantExecutor` and `KeyReadBack` for the workflow | REQ-EXE-003, REQ-EXE-004, REQ-EXE-006, REQ-EXE-007, REQ-CAP-002 | PERD §27, §34.4 |
+| `ports` | The generic ports of the core: `ActionConnector`, `TargetRecordReader`, `SourceReader`, the four archetypes, the pack's `Bindings` and the consequence classes of BD-08; the read vocabulary (`Scope`, `Provenance`, `ReadError`) and the transport classes. Names no industry, country or pack id | REQ-CAP-002, REQ-NFR-006, INV-05, INV-14 | SoT BD-08, A1052, A1071, A1073 |
+| `adapters`, `adapters/synthetic_tushe` | `Case` interface and its client for mock-case; `CaseConnector` (the connector that implements the four archetypes and the revalidation reads for mock-case) | REQ-ENV-001, REQ-EXE-007 | PERD §34.1, §34.4 |
 | `workflows` | Temporal workflow `EscalateCase`; write activities run once, reads retry within a bound | REQ-VER-004, REQ-EXE-006 | PERD §36.1; DEC-2026-10-20 D8 |
 | `execution/e2e` | The first end-to-end case, as tests, against the real mock-case | REQ-ENV-001, REQ-EXE-001..007 | status/ENV-03.md |
 | `outcome/receiptsig` | Ed25519 verification of an Execution receipt with `core-execution`'s public key (verify-only `PublicKeys`); no private key | REQ-AUD-006, REQ-VER-001 | PERD §12 of DEC-2026-11-01, §29 |

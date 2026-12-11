@@ -1,6 +1,6 @@
 # PCK-07 pack handoff route (A531): state
 
-State: PR open; see the session section below.
+State: PR open; see the session sections below (the neutrality session of 2026-12-10 is the latest).
 
 # Session 2026-11-23 WAT · PCK-07
 
@@ -19,6 +19,22 @@ State: PR open; see the session section below.
 - Files to read first: `contracts/schemas/pack.v1.json`, `tools/packcheck/checks.py` (`check_handoff_routes`).
 - Do not touch: `trust/intake`.
 
+# Session 2026-12-10 01:30 WAT · PCK-07 (neutrality findings A1, A3, A4, D7; A1077)
+
+## Session summary
+- What changed (PR links): the PR of branch `feat/PCK-07-neutrality-a1-a3-a4-d7`, STACKED ON #1169. (A1) `execution/bridge` dispatches and revalidates by archetype: `Dispatcher` and `Revalidator` resolve the capability id through the pack's `ports.Bindings` and name no capability id, parameter or fact; `cmd/core` takes the route capability from the bindings (ROUTE_WORK_ITEM). (A3, A4) the new `services/core/ports` holds the generic vocabulary and ports (`ActionConnector`, `TargetRecordReader`, `SourceReader`, `Scope`, `Provenance`, `ReadError`, the transport classes); the mock-case parameters, revalidation reads and read-back move into `adapters/synthetic_tushe.CaseConnector`; the evidence layer imports `ports` for the generic read vocabulary. The grantdrill identifiers are data (`cmd/grantdrill/neutral_fixture.json`). (D7) `integration-contract.v3` carries the consequence classes; `ports.ClassTable` and `ports.NewBindings` make a capability with no class, or of class ORIGINATES_VALUE_TRANSFER, unbindable.
+- Why: DEC-2026-12-09-horizontal-neutrality, rulings A1050, A1051, A1052, A1071 (D5), A1073 (D7), A1076, A1077.
+- Risks, and how they are contained: the case-handling code moved without a change of behaviour; the bridge tests of before the move run unchanged in their assertions over the new composition (`execution/bridge/*_test.go`), and `archetype_test.go` proves the new dispatch with a pack that has other ids. The domain read types (`adapters/fin.go`, the case and evidence record types) stay in package `adapters` for now: `evidence/portread` and `evidence/candidates_api` still consume them, and moving them is A5 (EL, #1169), which gives the evidence layer `SourceReader`. Moving them first would only rename the import that the neutrality guard counts.
+- Tests added (REQ-CAP-002, REQ-EXE-003, REQ-EXE-006; INV-05, INV-14): `ports/ports_test.go`, `ports/classes_test.go`, `execution/bridge/archetype_test.go`, `cmd/core/wire_worker_ports_test.go` (route capability), `tools/contracts/test_pck07_integration_contract_v3.py`.
+- Regression cases added: the equivalence guard is the existing bridge, adapter and end-to-end tests, unchanged in assertion.
+- Debt entries: none new. The domain read types still in `adapters` are named in the PR body, with the owner (EL, A5).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: (1) EL (A5): move `evidence/portread` and `evidence/candidates_api` onto `ports.SourceReader`, then move `adapters/fin.go` and the case and evidence record types of `adapters/case.go` into `adapters/synthetic_tushe` (a mechanical move once nothing outside the connector layer names them). (2) IL: the neutrality guard's baseline file, then take the findings this PR closed out of it. (3) The pack binds its capability ids to archetypes in `pack.v3` (IL): replace `synthetic_tushe.FixtureBindings` in the composition with the pack's own binding, and build the bindings from the class table of the partner's `integration-contract.v3`. (4) Wire `bridge.ConnectorSite` in `cmd/core` (the Dispatcher and Revalidator composition is still the named gap EXE-16).
+- Open questions (Founders): the [OPEN] entries listed in the PR body: where the archetype binding lives until `pack.v3`; the third class NO_VALUE_TRANSFER; the three renamed members of `integration-contract.v3`; the `ports` package name.
+- Files to read first: `services/core/ports/`, `services/core/adapters/synthetic_tushe/connector.go`, `services/core/execution/bridge/`, `contracts/schemas/integration-contract.v3.json`.
+- Do not touch: `record/anchor/config.go` (REC owner; one pack id literal remains there, not in this PR's allowlist).
 ## 10 Dec 2026, Voice Engineer (V): PCK-07 · E, model service domain-blind (noema#1470)
 - What changed: `NormalisedSlots` and `CandidateQuery` are maps keyed by the pack's slot names; the normaliser reads the proposed node's slots from the catalogue; the one-slot-per-type limit in the assembler is gone; voice, study and noise parameters are in `benchmark/voice/`, speech provider data in `deploy/speech/`, no value changed; comments and docstrings reworded.
 - Neutrality guard (noema#1185's script and baseline), `services/model`: 53 files / 283 hits before, 44 / 250 after.
@@ -40,3 +56,17 @@ State: PR open; see the session section below.
 - Open questions (Architect): the five conflicts; the owners of `context-snapshot.v2`, `recon-rule-set.v2`, `trust-limits.v4`, `reconstruction.v4`, `pack.v3`, `integration-contract.v3`, and of the `actors.json` mock names.
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
+
+# Session 2026-12-10 18:05 WAT · PCK-07 (merges into #1464, A1122 item 3)
+
+## Session summary
+- What changed (PR links): noema#1464 merged `origin/main` (c119ef2c4) at `d08a3d898`, then its base `feat/EVD-07-source-reader` (#1466, `3144c9f2a`), each with a merge commit and no rebase. The 42 MB `services/core/core` binary that came with #1466 (STM-01 `22198efd`) was removed in the first merge; the PR is squash-merge only.
+- Why: main moved the verifier to `TargetReader` (OUT-07) and the explanation facts to pack-sourced units, formats and `string` locales (PCK-07 · E). #1466 made the same adaptations on its side (the verifier's `targetEntity` from the pack, the explainer's `Facts` seam), so where both sides changed one file the base's version was kept; mine was dropped.
+- Risks, and how they are contained: `core-frozen-diff` is red on the A1053 scope rule (this PR adds a connector file and changes the core); the comment on the PR gives the options. `pr-base-guard` is red as expected for a stacked PR.
+- Tests added (REQ, INV, US or EC IDs): none new in the merges.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: after #1466 merges, retarget #1464 to `main`; after #1467 (pack.v3) merges, bind the archetype from the pack and drop the fixture bindings.
+- Files to read first: `cmd/core/compose_verifier.go`, `cmd/core/compose_explainer.go`.
+- Do not touch: record-event v4 (#1474).

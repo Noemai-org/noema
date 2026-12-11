@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/ports"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
 
@@ -36,17 +36,17 @@ func (e GrantExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID strin
 	return run, nil
 }
 
-// CaseReadBack reads the case an idempotency key created, through the case adapter (read-only).
-type CaseReadBack struct {
-	Case adapters.Case
+// KeyReadBack reads the record an idempotency key created, through the connector's TargetRecordReader (read-only).
+type KeyReadBack struct {
+	Reader ports.TargetRecordReader
 }
 
-var _ workflows.CaseReader = CaseReadBack{}
+var _ workflows.CaseReader = KeyReadBack{}
 
-// ReadCaseByKey implements workflows.CaseReader. The answer must be complete and name exactly one case in the
-// tenant: an incomplete page does not prove anything, and two cases for one key is a fault, never a choice.
-func (r CaseReadBack) ReadCaseByKey(ctx context.Context, tenantID, idempotencyKey string) (workflows.CaseView, error) {
-	page, err := r.Case.FindCases(ctx, adapters.CaseQuery{TenantID: tenantID, IdempotencyKey: idempotencyKey})
+// ReadCaseByKey implements workflows.CaseReader. The answer must be complete and name exactly one record in the tenant: an incomplete page does not prove anything, and two records for one key is
+// a fault, never a choice.
+func (r KeyReadBack) ReadCaseByKey(ctx context.Context, tenantID, idempotencyKey string) (workflows.CaseView, error) {
+	page, err := r.Reader.FindByKey(ctx, tenantID, idempotencyKey)
 	if err != nil {
 		return workflows.CaseView{}, err
 	}
@@ -57,8 +57,8 @@ func (r CaseReadBack) ReadCaseByKey(ctx context.Context, tenantID, idempotencyKe
 		return workflows.CaseView{}, fmt.Errorf("bridge: %d cases carry the key, want exactly 1", len(page.Items))
 	}
 	c := page.Items[0]
-	if c.CaseID == "" || c.VersionToken == "" || c.IdempotencyKey != idempotencyKey || c.TenantID != tenantID {
+	if c.Ref == "" || c.VersionToken == "" || c.IdempotencyKey != idempotencyKey || c.TenantID != tenantID {
 		return workflows.CaseView{}, errors.New("bridge: the case read back does not belong to this key and tenant")
 	}
-	return workflows.CaseView{CaseID: c.CaseID, Reference: c.Reference, Status: c.Status, OwnerQueue: c.OwnerQueue, VersionToken: c.VersionToken}, nil
+	return workflows.CaseView{CaseID: c.Ref, Reference: c.Reference, Status: c.Status, OwnerQueue: c.OwnerQueue, VersionToken: c.VersionToken}, nil
 }

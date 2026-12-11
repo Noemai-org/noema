@@ -52,7 +52,7 @@ class ErrorsV2(unittest.TestCase):
         self.assertTrue(list(validator_for("errors.v2", SCHEMAS, REGISTRY, "ErrorEnvelope").iter_errors(error("DUPLICATE_CREATE", True))))
 
     def test_the_go_transport_classes_use_the_catalogue_code(self):
-        for rel in ("services/core/execution/controller/types.go", "services/core/adapters/case.go"):
+        for rel in ("services/core/execution/controller/types.go", "services/core/ports/ports.go"):
             self.assertIn('TransportClass = "DUPLICATE_CREATE"', (ROOT / rel).read_text(), rel)
 
 

@@ -4,183 +4,36 @@ import (
 	"context"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/ports"
 )
 
-// Capability IDs of the fintech pack that act on mock-case (packs/fintech_v1.json). They are data in the pack; they
-// are named here only because this bridge is the adapter side of exactly these two descriptors.
-const (
-	CapCreateEscalationCase = "fin.cap.create_escalation_case"
-	CapRouteToInternalOwner = "fin.cap.route_to_internal_owner"
-
-	// The two append-only capabilities of EXE-05 slice 2 (ruling A157): evidence and a complaint reference on a case. The complaint is dispatched only as a create
-	// conditional on the case having no complaint (If-None-Match: *), because it is CONDITIONAL_WRITE and irreversible and E7 alone cannot close the race between two
-	// executions: the target's atomic create is the guard (ruling A185, noema#537; EXE-09). The Security Reviewer's P1 on noema#491 removed it until then.
-	CapRecordInvestigationEvidence = "fin.cap.record_investigation_evidence"
-	CapLogComplaintReference       = "fin.cap.log_complaint_reference"
-)
-
-// Parameter names of the capabilities (the `input_schema` of their descriptors).
-const (
-	paramTransactionRef  = "transaction_ref"
-	paramReasonCode      = "reason_code"
-	paramCreatedByIntent = "created_by_intent"
-	paramEpoch           = "epoch"
-	paramOwnerQueue      = "owner_queue"
-	paramPriority        = "priority"
-	paramCaseID          = "case_id"
-	paramPayload         = "payload"
-)
-
-// CaseDispatcher is the Dispatcher of E9 for mock-case. It makes exactly one adapter call per Dispatch and never
-// retries (REQ-EXE-006): the answer is reported as a transport class and Execution classifies it (REQ-EXE-007).
-// A capability it has no mapping for, a parameter it does not know, and a conditional write sent without an
-// expected version are adapter defects, never calls: there is no callable path for them (REQ-CAP-002, REQ-EXE-004).
-//
-// Records is the evidence and complaint half of mock-case. With none, the two append-only capabilities have no mapping and Dispatch makes no call.
-type CaseDispatcher struct {
-	Case    adapters.Case
-	Records adapters.CaseRecords
+// Dispatcher is the Dispatcher of E9 over a connector (A1052, A1071 D5). It resolves the capability id of the request to its archetype through the pack's Bindings and hands the operation to the
+// connector, which implements it. It makes exactly one connector call per Dispatch and never retries (REQ-EXE-006): the answer is reported as a transport class and Execution classifies it
+// (REQ-EXE-007). A capability the pack did not bind, and an archetype the connector does not implement, are adapter defects, never calls: there is no callable path for them (REQ-CAP-002,
+// INV-05). The Dispatcher names no capability id and no parameter: the pack binds the ids, and the connector validates its own parameters (INV-14).
+type Dispatcher struct {
+	Bindings  ports.Bindings
+	Connector ports.ActionConnector
 }
 
-var _ controller.Dispatcher = CaseDispatcher{}
+var _ controller.Dispatcher = Dispatcher{}
 
 func defect(raw string) controller.TransportResult {
 	return controller.TransportResult{Class: controller.TransportDefect, RawCode: raw}
 }
 
 // Dispatch implements controller.Dispatcher.
-func (d CaseDispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
-	timeout := time.Duration(req.TimeoutMS) * time.Millisecond
-	switch req.CapabilityID {
-	case CapCreateEscalationCase:
-		in, raw := createInput(req, timeout)
-		if raw != "" {
-			return defect(raw)
-		}
-		return fromWrite(d.Case.CreateCase(ctx, in))
-	case CapRouteToInternalOwner:
-		in, raw := routeInput(req, timeout)
-		if raw != "" {
-			return defect(raw)
-		}
-		return fromWrite(d.Case.RouteCase(ctx, in))
-	case CapRecordInvestigationEvidence:
-		if d.Records == nil {
-			return defect("NO_ADAPTER_FOR_CAPABILITY")
-		}
-		in, raw := evidenceInput(req, timeout)
-		if raw != "" {
-			return defect(raw)
-		}
-		return fromWrite(d.Records.AppendEvidence(ctx, in))
-	case CapLogComplaintReference:
-		if d.Records == nil {
-			return defect("NO_ADAPTER_FOR_CAPABILITY")
-		}
-		in, raw := complaintInput(req, timeout)
-		if raw != "" {
-			return defect(raw)
-		}
-		return fromWrite(d.Records.LogComplaint(ctx, in))
+func (d Dispatcher) Dispatch(ctx context.Context, req controller.DispatchRequest) controller.TransportResult {
+	arch, ok := d.Bindings.ArchetypeOf(req.CapabilityID)
+	if !ok || d.Connector == nil || !d.Connector.Supports(arch) {
+		return defect(ports.RawCodeNoAdapter)
 	}
-	return defect("NO_ADAPTER_FOR_CAPABILITY")
-}
-
-func fromWrite(w adapters.WriteResult) controller.TransportResult {
-	return controller.TransportResult{Class: controller.TransportClass(w.Class), ExternalAck: w.ExternalAck, RawCode: w.RawCode, KeyCollision: w.KeyCollision}
-}
-
-func strParam(p map[string]any, name string) (string, bool) {
-	v, ok := p[name].(string)
-	return v, ok && v != ""
-}
-
-// unknownParam returns the first parameter name that is not in allowed ("" when there is none).
-func unknownParam(p map[string]any, allowed ...string) string {
-	for k := range p {
-		known := false
-		for _, a := range allowed {
-			if k == a {
-				known = true
-			}
-		}
-		if !known {
-			return k
-		}
+	tokens := make([]string, 0, len(req.ExpectedFrom))
+	for _, v := range req.ExpectedFrom {
+		tokens = append(tokens, v.VersionToken)
 	}
-	return ""
-}
-
-func createInput(req controller.DispatchRequest, timeout time.Duration) (adapters.CreateCaseInput, string) {
-	p := req.Params
-	if k := unknownParam(p, paramTransactionRef, paramReasonCode, paramCreatedByIntent, paramEpoch, paramOwnerQueue, paramPriority); k != "" {
-		return adapters.CreateCaseInput{}, "UNKNOWN_PARAMETER"
-	}
-	txRef, ok1 := strParam(p, paramTransactionRef)
-	reason, ok2 := strParam(p, paramReasonCode)
-	intent, ok3 := strParam(p, paramCreatedByIntent)
-	epoch, ok4 := p[paramEpoch].(int64)
-	if !ok1 || !ok2 || !ok3 || !ok4 {
-		return adapters.CreateCaseInput{}, "MISSING_PARAMETER"
-	}
-	queue, _ := p[paramOwnerQueue].(string)
-	priority, _ := p[paramPriority].(string)
-	return adapters.CreateCaseInput{IdempotencyKey: req.IdempotencyKey, TenantID: req.TenantID, PrincipalID: req.PrincipalID, TransactionRef: txRef,
-		ReasonCode: reason, CreatedByIntent: intent, Epoch: epoch, OwnerQueue: queue, Priority: priority, Timeout: timeout}, ""
-}
-
-func routeInput(req controller.DispatchRequest, timeout time.Duration) (adapters.RouteCaseInput, string) {
-	p := req.Params
-	if k := unknownParam(p, paramOwnerQueue); k != "" {
-		return adapters.RouteCaseInput{}, "UNKNOWN_PARAMETER"
-	}
-	queue, ok := strParam(p, paramOwnerQueue)
-	if !ok || req.TargetRef == "" {
-		return adapters.RouteCaseInput{}, "MISSING_PARAMETER"
-	}
-	if len(req.ExpectedFrom) != 1 || req.ExpectedFrom[0].VersionToken == "" {
-		return adapters.RouteCaseInput{}, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"
-	}
-	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: req.TargetRef, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, Timeout: timeout}, ""
-}
-
-// targetCase returns the case a record capability acts on: the plan's case_id, which must be the grant's target, so a plan cannot spend a grant for one case on
-// another (INV-03). The second result is the defect code, "" when there is none.
-func targetCase(req controller.DispatchRequest) (string, string) {
-	caseID, ok := strParam(req.Params, paramCaseID)
-	if !ok || req.TargetRef == "" {
-		return "", "MISSING_PARAMETER"
-	}
-	if caseID != req.TargetRef {
-		return "", "TARGET_MISMATCH"
-	}
-	return caseID, ""
-}
-
-func evidenceInput(req controller.DispatchRequest, timeout time.Duration) (adapters.AppendEvidenceInput, string) {
-	if k := unknownParam(req.Params, paramCaseID, paramPayload); k != "" {
-		return adapters.AppendEvidenceInput{}, "UNKNOWN_PARAMETER"
-	}
-	caseID, raw := targetCase(req)
-	if raw != "" {
-		return adapters.AppendEvidenceInput{}, raw
-	}
-	payload, ok := strParam(req.Params, paramPayload)
-	if !ok {
-		return adapters.AppendEvidenceInput{}, "MISSING_PARAMETER"
-	}
-	return adapters.AppendEvidenceInput{IdempotencyKey: req.IdempotencyKey, TenantID: req.TenantID, CaseID: caseID, Payload: payload, Timeout: timeout}, ""
-}
-
-func complaintInput(req controller.DispatchRequest, timeout time.Duration) (adapters.LogComplaintInput, string) {
-	if k := unknownParam(req.Params, paramCaseID); k != "" {
-		return adapters.LogComplaintInput{}, "UNKNOWN_PARAMETER"
-	}
-	caseID, raw := targetCase(req)
-	if raw != "" {
-		return adapters.LogComplaintInput{}, raw
-	}
-	return adapters.LogComplaintInput{IdempotencyKey: req.IdempotencyKey, TenantID: req.TenantID, CaseID: caseID, Timeout: timeout}, ""
+	res := d.Connector.Perform(ctx, ports.ActionRequest{Archetype: arch, IdempotencyKey: req.IdempotencyKey, TenantID: req.TenantID, PrincipalID: req.PrincipalID, TargetRef: req.TargetRef,
+		ExpectedVersionTokens: tokens, Params: req.Params, Timeout: time.Duration(req.TimeoutMS) * time.Millisecond})
+	return controller.TransportResult{Class: controller.TransportClass(res.Class), ExternalAck: res.ExternalAck, RawCode: res.RawCode, KeyCollision: res.KeyCollision}
 }
