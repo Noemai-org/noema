@@ -20,12 +20,25 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-type realPack struct{ ref, dir, manifest string } // dir is under /packs; manifest is relative to it
+type realPack struct{ ref, dir, manifest string } // dir is under /packs ("*": the one directory that holds the manifest); manifest is relative to it
+
+// packDir resolves a realPack.dir, finding the one directory under /packs that holds the manifest when it is "*".
+func packDir(t *testing.T, rp realPack) string {
+	t.Helper()
+	if rp.dir != "*" {
+		return filepath.Join(psrcPacks(), rp.dir)
+	}
+	found, err := filepath.Glob(filepath.Join(psrcPacks(), "*", filepath.FromSlash(rp.manifest)))
+	if err != nil || len(found) != 1 {
+		t.Fatalf("the manifest %s is not in exactly one directory under /packs: %v %v", rp.manifest, found, err)
+	}
+	return filepath.Clean(strings.TrimSuffix(found[0], filepath.FromSlash(rp.manifest)))
+}
 
 var realPacks = []realPack{
 	{"fin@1", "", "fintech/manifest.v1.json"},
 	{"acct@1", "", "acct/manifest.v1.json"},
-	{"gwsyn@1", "benchmark", "gwsyn/manifest.v1.json"},
+	{"gwsyn@1", "*", "gwsyn/manifest.v1.json"},
 }
 
 // realPackRoot copies each pack's manifest and the files it lists, as they are on main, to `<root>/<ref>`, and returns the root, the NOEMA_PACK_SET_MANIFESTS value and each ref's manifest hash.
@@ -34,7 +47,7 @@ func realPackRoot(t *testing.T) (root, manifests string, hashes map[string]strin
 	root, hashes = t.TempDir(), map[string]string{}
 	var entries []string
 	for _, rp := range realPacks {
-		src := filepath.Join(psrcPacks(), rp.dir)
+		src := packDir(t, rp)
 		raw, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rp.manifest)))
 		if err != nil {
 			t.Fatal(err)
@@ -121,8 +134,12 @@ func TestOneCoreServesTheRealFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForE
 	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1", "gwsyn@1"}) {
 		t.Fatalf("ten_aa refs %v", got)
 	}
-	for ref, file := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json", "gwsyn@1": "benchmark/gwsyn_v1.json"} {
-		want, err := os.ReadFile(filepath.Join(psrcPacks(), filepath.FromSlash(file)))
+	for ref, file := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json", "gwsyn@1": "*/gwsyn_v1.json"} {
+		path := filepath.Join(psrcPacks(), filepath.FromSlash(file))
+		if found, _ := filepath.Glob(path); len(found) == 1 {
+			path = found[0]
+		}
+		want, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
