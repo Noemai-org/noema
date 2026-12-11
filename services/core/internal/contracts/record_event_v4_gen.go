@@ -396,13 +396,14 @@ func (t *RecordEventV4ExposureReleasedPayload) UnmarshalJSON(b []byte) error {
 }
 
 // RecordEventV4ExposureReleasedPayloadReason is generated from record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason.
-// The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).
+// The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser...
 type RecordEventV4ExposureReleasedPayloadReason string
 
 const (
 	RecordEventV4ExposureReleasedPayloadReasonWATCHCLOSED  RecordEventV4ExposureReleasedPayloadReason = "WATCH_CLOSED"
 	RecordEventV4ExposureReleasedPayloadReasonREMEDYUNDONE RecordEventV4ExposureReleasedPayloadReason = "REMEDY_UNDONE"
 	RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED RecordEventV4ExposureReleasedPayloadReason = "GRANT_EXPIRED"
+	RecordEventV4ExposureReleasedPayloadReasonGRANTVOIDED  RecordEventV4ExposureReleasedPayloadReason = "GRANT_VOIDED"
 )
 
 func (e *RecordEventV4ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) error {
@@ -411,7 +412,7 @@ func (e *RecordEventV4ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) err
 		return fmt.Errorf("contracts: RecordEventV4ExposureReleasedPayloadReason: %w", err)
 	}
 	switch v := RecordEventV4ExposureReleasedPayloadReason(s); v {
-	case RecordEventV4ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV4ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED:
+	case RecordEventV4ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV4ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED, RecordEventV4ExposureReleasedPayloadReasonGRANTVOIDED:
 		*e = v
 		return nil
 	}
@@ -537,6 +538,61 @@ func (e *RecordEventV4GrantVoidReason) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV4GrantVoidReason: %q is not one of its values", s)
+}
+
+// RecordEventV4GrantVoidedPayload is generated from record-event.v4.json#$defs/GrantVoidedPayload.
+// The payload of a GRANT_VOIDED event: a grant was voided, once, by Execution, with the RecoveryRequest addressed to Trust (PERD 27.1; REQ-EXE-001, REQ-EXE-003, REQ-EXE-010; INV-03; AGENT-08). Minor 4.5 of record-event....
+type RecordEventV4GrantVoidedPayload struct {
+	GrantId       CommonV1GrantId                           `json:"grant_id"`
+	Reason        RecordEventV4GrantVoidReason              `json:"reason"`
+	FromStatus    RecordEventV4GrantVoidedPayloadFromStatus `json:"from_status"`
+	ToStatus      string                                    `json:"to_status"`
+	ReceiptId     *CommonV1ReceiptId                        `json:"receipt_id,omitempty"`
+	PolicyVersion *string                                   `json:"policy_version,omitempty"`
+	RefusalReason *ErrorsV4ErrorCode                        `json:"refusal_reason,omitempty"`
+	CapabilityId  *CommonV1PackId                           `json:"capability_id,omitempty"`
+}
+
+var RecordEventV4GrantVoidedPayloadShape = objectShape{name: "RecordEventV4GrantVoidedPayload", props: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, required: []string{"grant_id", "reason", "from_status", "to_status"}, nonNull: map[string]bool{"grant_id": true, "reason": true, "from_status": true, "to_status": true, "receipt_id": true, "policy_version": true, "refusal_reason": true, "capability_id": true}, closed: true}
+
+func (t *RecordEventV4GrantVoidedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4GrantVoidedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4GrantVoidedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4GrantVoidedPayload: %w", err)
+	}
+	if a.ToStatus != "VOID" {
+		return fmt.Errorf("contracts: RecordEventV4GrantVoidedPayload.to_status: must be %s", "\"VOID\"")
+	}
+	_ = raw
+	*t = RecordEventV4GrantVoidedPayload(a)
+	return nil
+}
+
+// RecordEventV4GrantVoidedPayloadFromStatus is generated from record-event.v4.json#$defs/GrantVoidedPayload/properties/from_status.
+// The status the grant had: ISSUED for a void before its write, SPENT for a void made by a receipt that confirmed a refusal.
+type RecordEventV4GrantVoidedPayloadFromStatus string
+
+const (
+	RecordEventV4GrantVoidedPayloadFromStatusISSUED RecordEventV4GrantVoidedPayloadFromStatus = "ISSUED"
+	RecordEventV4GrantVoidedPayloadFromStatusSPENT  RecordEventV4GrantVoidedPayloadFromStatus = "SPENT"
+)
+
+func (e *RecordEventV4GrantVoidedPayloadFromStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4GrantVoidedPayloadFromStatus: %w", err)
+	}
+	switch v := RecordEventV4GrantVoidedPayloadFromStatus(s); v {
+	case RecordEventV4GrantVoidedPayloadFromStatusISSUED, RecordEventV4GrantVoidedPayloadFromStatusSPENT:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4GrantVoidedPayloadFromStatus: %q is not one of its values", s)
 }
 
 // RecordEventV4IncidentId is generated from record-event.v4.json#$defs/IncidentId.
@@ -978,9 +1034,10 @@ func (t RecordEventV4RecoveryRequestedServedPayload) MarshalJSON() ([]byte, erro
 type RecordEventV4RevalidationFailedPayload struct {
 	Reason        ErrorsV4ErrorCode `json:"reason"`
 	PolicyVersion *string           `json:"policy_version,omitempty"`
+	CapabilityId  CommonV1PackId    `json:"capability_id"`
 }
 
-var RecordEventV4RevalidationFailedPayloadShape = objectShape{name: "RecordEventV4RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true}, closed: true}
+var RecordEventV4RevalidationFailedPayloadShape = objectShape{name: "RecordEventV4RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true, "capability_id": true}, required: []string{"reason", "capability_id"}, nonNull: map[string]bool{"reason": true, "policy_version": true, "capability_id": true}, closed: true}
 
 func (t *RecordEventV4RevalidationFailedPayload) UnmarshalJSON(b []byte) error {
 	raw, err := RecordEventV4RevalidationFailedPayloadShape.check(b)

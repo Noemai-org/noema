@@ -385,7 +385,7 @@ func TestLedgerMethodsNeedADeadline(t *testing.T) {
 	if _, err := w.led.Spend(bg, controller.SpendCommand{}); err == nil {
 		t.Error("Spend accepted no deadline")
 	}
-	if err := w.led.Void(bg, controller.Grant{}, controller.VoidExpired); err == nil {
+	if err := w.led.Void(bg, controller.Grant{}, controller.VoidExpired, nil); err == nil {
 		t.Error("Void accepted no deadline")
 	}
 	if _, err := w.led.Complete(bg, controller.Receipt{}); err == nil {

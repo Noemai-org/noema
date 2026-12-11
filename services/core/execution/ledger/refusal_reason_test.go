@@ -18,8 +18,8 @@ func TestTheVoidOfATierRefusalAtBindWritesItsReasonAndCapabilityAtMinor45(t *tes
 	}
 	for q, want := range map[string]int{
 		`SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND schema_version = '4.5' AND body->>'schema_version' = '4.5' AND payload->>'refusal_reason' = 'CONNECTOR_TIER_INSUFFICIENT'`: 1,
-		`SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND payload->>'capability_id' = '` + capab + `'`:                                                                           1,
-		`SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND payload->>'reason' = 'BINDING_MISMATCH' AND payload->>'to_status' = 'VOID' AND body->>'reason' = 'BINDING_MISMATCH'`:   1,
+		`SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND payload->>'capability_id' = '` + capab + `'`:                                                                               1,
+		`SELECT count(*) FROM record_event WHERE event_type = 'GRANT_VOIDED' AND payload->>'reason' = 'BINDING_MISMATCH' AND payload->>'to_status' = 'VOID' AND body->>'reason' = 'BINDING_MISMATCH'`:       1,
 	} {
 		if got := w.count(t, q); got != want {
 			t.Errorf("%s = %d, want %d", q, got, want)
