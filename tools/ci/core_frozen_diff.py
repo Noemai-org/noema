@@ -56,6 +56,7 @@ def differences(before: dict, after: dict) -> list:
 
 PACK_ROOT = "packs/"
 PACK_SCHEMAS = "packs/schemas/"  # a contract, not pack data (A1148)
+PACK_TESTS = "packs/tests/"  # a contract test, not pack data (A1177)
 CONNECTOR_BASE = "services/core/adapters/"
 PROTECTED_PREFIXES = ("services/core/", "services/model/", "contracts/schemas/", PACK_SCHEMAS)
 CORE_MODULE = "github.com/Noemai-org/noema/services/core"
@@ -77,13 +78,13 @@ def _harness_name(path: str):
 
 def scope_violations(changed, harnesses=frozenset()) -> list:
     """A1053: when a change adds or changes a pack or a connector, the files it touches in the core, the model service or the contract schemas (the connector's own directory is not among them).
-    A1148: a pack schema is one of the contract schemas, not a pack; a directory named in `harnesses` is a test harness, not a connector."""
+    A1148: a pack schema is one of the contract schemas, not a pack; a directory named in `harnesses` is a test harness, not a connector. A1177: a pack test is not a pack."""
     paths = [posixpath.normpath(c) for c in changed]
 
     def connector(p: str) -> bool:
         return _is_connector_file(p) and _harness_name(p) not in harnesses
 
-    if not any((p.startswith(PACK_ROOT) and not p.startswith(PACK_SCHEMAS)) or connector(p) for p in paths):
+    if not any((p.startswith(PACK_ROOT) and not p.startswith((PACK_SCHEMAS, PACK_TESTS))) or connector(p) for p in paths):
         return []
     return sorted(p for p in paths if p.startswith(PROTECTED_PREFIXES) and not connector(p))
 
@@ -145,7 +146,9 @@ def main(argv=None) -> int:
         if name == "verify":
             s.add_argument("--before", type=Path, required=True)
         if name in ("pack-only", "scope"):
-            s.add_argument("--base", required=True)
+            since = s.add_mutually_exclusive_group(required=True)
+            since.add_argument("--base", help="the commit to compare with")
+            since.add_argument("--base-branch", help="the live base branch: compare with its merge-base with the head (A1177)")
             s.add_argument("--head", default="HEAD")
         if name == "scope":
             s.add_argument("--pr", default="", help="the pull request's number, to look up an exemption on the base")
@@ -171,6 +174,12 @@ def main(argv=None) -> int:
             return 1
         print(f"core-frozen-diff: the core is byte-identical ({after['digest']}, {len(after['files'])} files)")
         return 0
+    if args.base_branch is not None:
+        found = _git(args.root, "merge-base", args.base_branch, args.head)
+        if found.returncode != 0:
+            print("core-frozen-diff FAIL: no merge-base with the base branch can be found")
+            return 2
+        args.base = found.stdout.strip()
     out = subprocess.run(["git", "-C", str(args.root), "diff", "--name-only", "--no-renames", args.base, args.head], capture_output=True, text=True)
     if out.returncode != 0:
         print("core-frozen-diff FAIL: the changed files cannot be listed")

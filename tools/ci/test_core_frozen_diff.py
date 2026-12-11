@@ -264,19 +264,74 @@ class Exemptions(unittest.TestCase):
             root, base = self.world({EXEMPTIONS: bad})
             self.assertEqual(scope(root, base, "--pr", "7")[0], 2, bad)
 
-    def test_the_committed_list_is_the_four_of_a1148(self) -> None:
+    def test_the_committed_list_is_the_four_of_a1148_and_the_one_of_a1177(self) -> None:
         listed = json.loads((Path(__file__).resolve().parent / "core_frozen_exemptions.json").read_text(encoding="utf-8"))
-        self.assertEqual(sorted(listed), ["1292", "1464", "1466", "1467"])
+        self.assertEqual({n: e["ruling"] for n, e in listed.items()}, {"1185": "A1177", "1292": "A1148", "1464": "A1148", "1466": "A1148", "1467": "A1148"})
         for number, entry in listed.items():
-            self.assertEqual(entry["ruling"], "A1148", number)
             self.assertTrue(entry["reason"].strip(), number)
 
     def test_the_workflow_gives_the_number_to_the_scope_step_only_and_still_verifies_the_snapshot(self) -> None:
         text = Workflow.TEXT
-        self.assertIn('core_frozen_diff.py scope --base "$BASE" --pr "$PR"', text)
+        self.assertIn('--pr "$PR"', text)
         self.assertIn("PR: ${{ github.event.pull_request.number }}", text)
         self.assertIn('core_frozen_diff.py verify --before "$RUNNER_TEMP/core-before.json"', text)
         self.assertEqual(text.count("--pr "), 1)
+
+
+class PackTestsAreContractTests(unittest.TestCase):
+    """A1177: `packs/tests/` is a contract test, not pack data."""
+
+    def test_a_pack_test_changed_with_the_core_does_not_trip_the_check(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/tests/test_zed.py", CORE]), [])
+
+    def test_pack_data_may_still_come_with_its_test(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/zed/p.json", "packs/tests/test_zed.py"]), [])
+
+    def test_pack_data_with_the_core_is_still_named(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/zed/p.json", "packs/tests/test_zed.py", CORE]), [CORE])
+
+
+class TheLiveBase(unittest.TestCase):
+    """A1177: the scope diff is computed against the merge-base with the live base branch, so work merged into the base after the pull request opened is not counted as the pull request's."""
+
+    def world(self, change: dict):
+        root, git, commit = repo({"packs/zed/p.json": "{}\n", CORE: "package trust\n", "README.md": "r\n"})
+        old = commit({})
+        git("branch", "-M", "main")
+        git("checkout", "-qb", "pr")
+        commit(change)
+        git("checkout", "-q", "main")
+        commit({CORE: "package trust\n// merged by another pull request\n"})
+        git("checkout", "-q", "--detach", "main")
+        git("merge", "-q", "--no-ff", "-m", "merge ref", "pr")  # what CI checks out
+        return root, old
+
+    def run_live(self, root: Path):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                code = cfd.main(["scope", "--root", str(root), "--base-branch", "main"])
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue()
+
+    def test_what_others_merged_into_the_base_is_not_counted(self) -> None:
+        root, old = self.world({"packs/zed/p.json": '{"x": 1}\n'})
+        self.assertEqual(scope(root, old)[0], 1, "the old base counts the other pull request's file")
+        code, out = self.run_live(root)
+        self.assertEqual(code, 0, out)
+
+    def test_the_pull_requests_own_violation_is_still_found(self) -> None:
+        root, _ = self.world({"packs/zed/p.json": '{"x": 1}\n', "services/core/trust/y.go": "package trust\n"})
+        code, out = self.run_live(root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("services/core/trust/y.go", out)
+
+    def test_the_workflow_gives_the_live_base_branch(self) -> None:
+        self.assertIn("BASE_REF: ${{ github.base_ref }}", Workflow.TEXT)
+        self.assertIn('core_frozen_diff.py scope --base-branch "origin/$BASE_REF" --pr "$PR"', Workflow.TEXT)
 
 
 class Workflow(unittest.TestCase):
@@ -294,6 +349,30 @@ class Workflow(unittest.TestCase):
     def test_the_conformance_packs_run_with_the_fin_pack_and_every_conformance_file(self) -> None:
         self.assertIn("packs/conformance/*.json", self.TEXT)
         self.assertIn("packs/fintech_v1.json", self.TEXT)
+
+
+class FinAndAcctInOneTenant(unittest.TestCase):
+    """A1053, A1095: the job runs the fin and acct packs together in one tenant, through the core's own resolver, between the two builds of the same core."""
+    HERE = Path(__file__).resolve().parent
+
+    def test_the_job_validates_the_acct_pack(self) -> None:
+        self.assertIn("tools/packcheck validate packs/acct_v1.json", Workflow.TEXT)
+
+    def test_both_packs_are_bound_to_one_tenant_between_the_two_builds(self) -> None:
+        before, step, after = (Workflow.TEXT.find(s) for s in ("core-before.bin", "tools/ci/tst07/run.sh", "core-after.bin"))
+        self.assertTrue(0 <= before < step < after, (before, step, after))
+        self.assertIn('tools/ci/tst07/run.sh "$BASE" fintech/manifest.v1.json acct/manifest.v1.json', Workflow.TEXT)
+
+    def test_each_pack_is_loaded_through_its_own_manifest_by_the_cores_loader(self) -> None:
+        program = (self.HERE / "tst07/main.go").read_text(encoding="utf-8")
+        self.assertIn("packload.Load(", program)
+        self.assertNotIn("stand in for a manifest", program)
+
+    def test_the_proof_uses_the_cores_resolver_and_compares_the_base_binary(self) -> None:
+        program, script = self.HERE / "tst07/main.go", self.HERE / "tst07/run.sh"
+        self.assertTrue(program.is_file() and script.is_file(), "the proof does not exist")
+        self.assertIn("packset.Resolve(", program.read_text(encoding="utf-8"))
+        self.assertIn('cmp "$work/base.bin" "$work/head.bin"', script.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
