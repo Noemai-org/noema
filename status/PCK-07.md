@@ -95,3 +95,21 @@ State: PR open; see the session section below.
 ## Pre-work for the next agent
 - Exact next step: SR reads #1185; then #1467 retargets to `main`.
 - Do not touch: the exemptions' counts without lowering them in the same change.
+
+# Session 2026-12-11 · PCK-07 · manifest.v2 and the bound manifest id (A1190, A1201; V)
+
+## Session summary
+- What changed (PR links): noema#1507. `packs/schemas/manifest.v2.json` (v1 with `manifest_id` the pattern `^[a-z][a-z0-9_]*\.manifest$`, no final newline, and a title that names no pack); packcheck reads v2, takes each kind's folder from the manifest's own pack folder and checks the id is the pinned pack file's `pack_id` with `.manifest`; `packload.LoadAs` and `ErrManifestID`; the tenant pack-set loader loads `<vertical>@<n>` only through `<vertical>.manifest`.
+- Why: A1190 (the schema named `fin`, so packcheck refused the acct and gwsyn manifests) and A1201 (a pattern accepts any id of the shape, so the loader checks the id the binding names, never a fixed one).
+- Risks, and how they are contained: the TRU-19 fixtures loaded the fin pack under `acct@1` and `gwsyn@1`; A1201 refuses that, so they now load each ref's own committed pack. The gwsyn pack is named only in `packs/tests/` and `compose_packset_wire_test.go` (A964, A1164), and no core literal names the directory that holds it (REQ-TST-006; it is found by its folder).
+- Tests added: `packs/tests/test_manifest_schema_v2.py`, `packs/tests/test_manifest_ids.py`, `platform/packload/packload_manifest_id_test.go`, three new loader tests in `cmd/core` (REQ-TRU-016, INV-14, INV-16).
+- Regression cases added: none (not a bug fix). The schema test found that `$` accepts a final newline; v2 carries `"not": {"pattern": "\n"}` as v1's other ids do.
+- Debt entries: none.
+- Conflicts raised: none.
+- Local runs: pack tests 142/142 + 4 new; packcheck 338 OK; packload OK; cmd/core shows the same 18 failures on `main` and on this branch here, all from this container's Postgres lacking `pgsodium` (the Record insert). CI decides those, including the wire test this PR edits. Four hand mutants caught.
+
+## Pre-work for the next agent
+- Exact next step: SR's Tier 1 read at the green head; the Founder's approval.
+- Open questions (owner): the pack set reads every ref's manifest at one path (`NOEMA_PACK_MANIFEST`), so a deployment must place acct's and gwsyn's manifests at fin's path inside their ref directories (C1, TRU-19).
+- Files to read first: `tools/packcheck/checks.py` (`MANIFEST_KIND_LAYOUT`, `_manifest_id_problems`), `platform/packload/packload.go` (`LoadAs`), `cmd/core/compose_packset_load.go`.
+- Do not touch: `packs/schemas/manifest.v1.json` (kept unchanged for the record).
