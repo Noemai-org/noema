@@ -300,3 +300,20 @@ Updated 2026-11-07. Plan task STM-01: owner C1+AG; REQ-STM-001; needs REC-01; do
 - Open questions (owner): (1) `cmd/core` has no Outcome login set and no core-outcome Record key setting: the names of those settings (Architect or Steward); (2) a replay of a stored finding "returns its stored verdict" (A1156): the finding payload (`EffectFindingPayload`, 4.2) does not hold the predicate result and no verdict row is written for a finding, so there is no stored verdict to return; options: add the predicate result to the finding payload in a minor, or write a verdict row with the finding (Architect); (3) how the sweep waits between runs (the core has no ticker and `clock.Clock` has no wait).
 - Files to read first: `outcome/postremedy/sweep.go`, `trust/exposure/expiry.go`, `cmd/core/compose_confirmations.go`.
 - Do not touch: 0064 to 0066 (forward-only).
+
+# Session 2026-12-11 19:30 WAT · STM-01 (A1191: the Outcome watch composition, first part)
+
+## Session summary
+- What changed (PR: noema#1506, stacked on #1493): (1) `platform/clock`: `Clock.After(d)`; `System` waits for real, `Manual` fires it when advanced (never by waiting) and has `Pending()` for tests; the pinned clocks (`readingAt`, `fixedClock`) never fire it and the test fakes panic if it is called. (2) `outcome/postremedy/sweeper.go`: `Sweeper`, one goroutine, stopped by its context, waits on `After(Every)` and sweeps each tenant in order under a per-tenant deadline; a failed sweep goes to the required `OnError` and stops nothing; every value is required and there is no default. (3) `cmd/core/compose_outcomewatch.go`: the four settings `NOEMA_OUTCOME_DSN_DIR` (already the Execution slice's setting, shared), `NOEMA_OUTCOME_KEY_DIR`, `NOEMA_OUTCOME_KEY_MAX_ACTIVE`, `NOEMA_OUTCOME_WATCH_SWEEP_MS`: a missing one is a named /readyz gap ("outcome watch: NAME missing"), an invalid one stops the process naming the setting only; `Components.OutcomeWatch` and `OutcomeWatchUnbuilt`.
+- Why: A1191.
+- Risks, and how they are contained: Tier 1 (outcome, composition). `Clock` gained a method, so every implementer changed (listed in the PR body). Nothing is switched on: `Components.OutcomeWatch` stays nil, so /readyz names "outcome watch" until the open decisions below are made. The sweep is not started anywhere.
+- Tests added (REQ-VER-004, REQ-VER-007, REQ-SEC-004; INV-21, INV-29, AGENT-16): `clock_after_test.go`, `sweeper_test.go`, `compose_outcomewatch_test.go`; red first (commit `2d8160d5c`).
+- Regression cases added: the same.
+- Debt entries (proposed; the register is in the docs repository and the number is the Steward's): the Temporal timer is the primary closer of a watch; this sweep loop is the REQ-VER-004 fallback; owner C2 (STM-01); Tier 1 proposed; retired when the Temporal timer closes watches in the benchmark profile.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: build the writer per served tenant and start the loop (one goroutine, context-stopped), once the three values below are decided.
+- Open questions (Architect): (1) `postremedy.Writer.RollbackTimeout` is required and "the deployment owner's to set"; A1191 names no setting for it. (2) The per-tenant sweep deadline (`Sweeper.Timeout`) and the page limit of `SweepDue` have no setting either. Smallest safe default proposed: no default; one new setting each, or a ruling that reuses an existing one. (3) The Trust driver's expiry sweep (`ProcessWatchClosed`, `ProcessExpiredGrants`) is not composed: it needs the same decision for its own bounds. (4) "Replay reads predicate_result from the Record" is done in #1503 (`Recorded.PredicateResult`, `ErrNoStoredVerdict`), not here.
+- Files to read first: `outcome/postremedy/sweeper.go`, `cmd/core/compose_outcomewatch.go`, `cmd/core/execution.go`.
+- Do not touch: 0064 to 0067.

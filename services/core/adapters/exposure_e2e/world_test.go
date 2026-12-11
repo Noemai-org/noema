@@ -595,3 +595,8 @@ func (w *world) countWatches(t testing.TB) int {
 	}
 	return n
 }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *driftClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}
