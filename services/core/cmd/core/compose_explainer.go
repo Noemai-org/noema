@@ -48,7 +48,7 @@ type explainerSeams struct {
 	Candidates factsource.CandidateReader
 	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
 	// nothing supplies it and the explainer is a named gap until a pack and a ruling do.
-	Facts func(pack []byte, zone *time.Location) (factsource.Config, error)
+	Facts func(env Env, pack []byte, zone *time.Location) (factsource.Config, error)
 	// Locales gives the locale of the conversation an explanation answers; no rule for it is ruled.
 	Locales rowreader.Locales
 }
@@ -145,12 +145,15 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 		gaps = append(gaps, "explainer: locale source")
 	}
 	if in.Seams.Facts == nil {
-		gaps = append(gaps, "explainer: the pack's fact kinds, units and locale formats (EXP-07; no pack member holds the kinds yet)")
+		gaps = append(gaps, "explainer: the pack's fact source")
 	}
 	if len(gaps) > 0 {
 		return nil, gaps, nil, nil
 	}
-	fcfg, err := in.Seams.Facts(in.Pack, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
+	fcfg, err := in.Seams.Facts(in.Env, in.Pack, zone) // the pack's fact kinds, units and locale formats (EXP-07): data the pack gives, never a literal here
+	if gap, ok := factsGapOf(err); ok {
+		return nil, []string{gap}, nil, nil
+	}
 	if err != nil {
 		return nil, nil, nil, errors.New("cmd/core: the pack's fact kinds, units or locale formats cannot be used")
 	}

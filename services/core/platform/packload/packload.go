@@ -36,9 +36,11 @@ type Pack struct {
 	// PriorityRouting is the verified bytes of the priority routing member (PCK-09), nil when the manifest lists none.
 	PriorityRouting []byte
 	// RecipientMatcher is the verified bytes of the recipient matcher's data (A710), nil when the manifest below version 5 lists none. The matcher is built from these bytes and never from a second read.
-	RecipientMatcher  []byte
-	EvidenceMappingID string
-	ReconRuleSetID    string
+	RecipientMatcher []byte
+	// ExplanationVocabulary is the verified bytes of the explanation vocabulary (A1151), nil when the manifest lists none. factsource.ConfigFromPack names that gap.
+	ExplanationVocabulary []byte
+	EvidenceMappingID     string
+	ReconRuleSetID        string
 	// ActionGraphs holds the verified bytes of each action graph the pack names (A510), by the path the manifest pins. A graph that is not pinned is never here.
 	ActionGraphs map[string][]byte
 	// InjectionPatterns holds the verified bytes of the injection-screen pattern file the manifest pins (A645), and InjectionPatternsID the id the manifest expects of it. A file that is not pinned
@@ -67,7 +69,7 @@ var (
 	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher` or `explanation_templates`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher` or `explanation_templates`, `explanation_vocabulary`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -96,6 +98,8 @@ const (
 	kindMatcher  = "recipient_matcher"
 	// kindTemplates is the explanation templates and each locale's forbidden-claim list (A1046; the packet_labels precedent): additive, no version gate, any number of files.
 	kindTemplates = "explanation_templates"
+	// kindVocabulary is the explainer's vocabulary (A1151): listed at most once, and a manifest that lists none serves none.
+	kindVocabulary = "explanation_vocabulary"
 
 	// limitsFromVersion is the first manifest version that must list the limits files (A579, interim).
 	limitsFromVersion = 3
@@ -201,7 +205,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 		}
 	}
 	manifestSum := sha256.Sum256(raw)
-	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
+	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher], ExplanationVocabulary: bytesOf[kindVocabulary],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
@@ -258,7 +262,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindTemplates {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindTemplates && k != kindVocabulary {
 			return manifestDoc{}, bad
 		}
 		perKind[*f.Kind]++
@@ -267,7 +271,7 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		}
 		paths[*f.Path] = true
 	}
-	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 {
+	if perKind[kindPack] != 1 || perKind[kindMapping] != 1 || perKind[kindRules] != 1 || perKind[kindPriority] > 1 || perKind[kindVocabulary] > 1 {
 		return manifestDoc{}, bad
 	}
 	// A579 (interim; SOT-C-33): a manifest of version 3 or later lists its limits files, and a pack whose manifest does not is refused. There is no opt-in.

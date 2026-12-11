@@ -844,6 +844,7 @@ MANIFEST_KINDS = {
     "injection_patterns": ("fintech/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("fintech/routing", "*.json"),  # PCK-09, A644: at most one
     "explanation_templates": ("fintech/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
+    "explanation_vocabulary": ("fintech/explanation", "*.json"),  # A1151: at most one
 }
 # The kinds the manifest lists exactly once. `action_graph` is listed once for each path the pack file names in `action_graph_files` (A510), and for no other.
 # `injection_patterns` is not here: A645 pins the injection-screen patterns too, with `expected.injection_patterns_id`, and A664 (interim, the A579 pattern) makes it required only from manifest
@@ -853,7 +854,7 @@ SINGLE_KINDS = ("pack", "evidence_mapping", "recon_rules")
 MANIFEST_INJECTION_FROM_VERSION = 4  # A664 (interim): the first manifest version that must list the injection patterns
 MANIFEST_MATCHER_FROM_VERSION = 5  # A710 (A695, OD-P-117): the first manifest version that must list the recipient matcher's data
 # `priority_routing` is listed at most once (PCK-09, A644); the pack that lists it is held to its schema and to the pack's own phases and queues.
-OPTIONAL_KINDS = ("priority_routing",)
+OPTIONAL_KINDS = ("priority_routing", "explanation_vocabulary")
 PRIORITY_ROUTING_SCHEMA = ROOT / "packs/schemas/priority_routing.v1.json"
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:")
 
@@ -1232,6 +1233,56 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
+EXPLANATION_VOCABULARY_SCHEMA = ROOT / "packs/schemas/explanation_vocabulary.v1.json"
+FACT_PLACES = ("subject.identifier_suffix", "subject.time", "case.reference", "case.team", "case.committed_time")  # every pack fills these; subject.amount only a pack with amounts
+FACT_SLOT = re.compile(r"\{fact:([^{}]*)\}")
+
+
+def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dict]) -> list[Problem]:
+    """A1151 (REQ-EXP-002, REQ-TST-006; INV-14): the pack's explanation vocabulary is valid against its closed schema and fits the pack: its pack id; one fact kind for each place the core fills, each id once
+    (dots and underscores make one id); a unit on the amount and nowhere else, one of the pack's `units` where it declares them; suffix words only for locales of the pack, and one for every locale that has
+    templates; and a fact kind for every `{fact:...}` slot of those templates. `templates` is locale to its template object. A pack with no `units` member passes the unit check: the core then makes no
+    explanation facts and names the gap."""
+    schema = validate.load_strict(EXPLANATION_VOCABULARY_SCHEMA)
+    errs = sorted(validate.StrictValidator(schema).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("explanation_vocabulary", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    if out:
+        return out
+
+    def problem(text: str) -> None:
+        out.append(("explanation_vocabulary", text))
+
+    if doc["pack_id"] != pack.get("pack_id"):
+        problem(f"pack_id is {doc['pack_id']}, not the pack's")
+    places = [k["grouping"] for k in doc["fact_kinds"]]
+    for place in sorted({p for p in places if places.count(p) > 1}):
+        problem(f"two fact kinds fill {place}")
+    for place in FACT_PLACES:
+        if place not in places:
+            problem(f"no fact kind fills {place}")
+    ids = [k["id"].replace(".", "_") for k in doc["fact_kinds"]]
+    if len(set(ids)) != len(ids):
+        problem("two fact kinds make the same fact id")
+    units = {u["code"] for u in pack.get("units", [])}
+    for kind in doc["fact_kinds"]:
+        if (kind["grouping"] == "subject.amount") != ("unit_ref" in kind):
+            problem(f"{kind['id']}: unit_ref belongs to subject.amount, which must have one")
+        elif units and "unit_ref" in kind and kind["unit_ref"] not in units:
+            problem(f"{kind['id']}: {kind['unit_ref']} is not a unit of the pack")
+    words = doc["identifier_suffix_word"]
+    locales = {loc["code"] for loc in pack.get("understanding", {}).get("locales", [])}
+    languages = {c.split("-")[0] for c in locales}
+    for code in sorted(set(words) - locales - languages):
+        problem(f"identifier_suffix_word.{code}: not a locale of the pack")
+    for loc, texts in sorted(templates.items()):
+        if loc not in words and loc.split("-")[0] not in words:
+            problem(f"no identifier_suffix_word for {loc}, which has templates")
+        used = {slot for text in texts.values() if isinstance(text, str) for slot in FACT_SLOT.findall(text)}
+        for slot in sorted(used - {k["id"] for k in doc["fact_kinds"]}):
+            problem(f"{loc}: a template names the fact {slot}, which no fact kind fills")
+    return out
+
+
 PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v1.json"
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
@@ -1406,6 +1457,18 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems += check_packet_labels(labels, pack)
     elif limits_path.parent.is_dir():
         problems.append(("packet_labels", "the pack has a limits folder and no labels/packet_labels.json: a packet field without a label is refused"))
+    # A1151: the explanation vocabulary sits in the pack's explanation folder. A pack with none passes here: the core makes no explanation facts for it and names the gap.
+    folder = limits_path.parent.parent
+    vocabulary_path = folder / "explanation" / "vocabulary.json"
+    if vocabulary_path.is_file():
+        try:
+            vocabulary = validate.load_strict(vocabulary_path)
+            texts = {loc["code"]: validate.load_strict(folder / "templates" / f"{loc['code']}.json")
+                     for loc in pack.get("understanding", {}).get("locales", []) if (folder / "templates" / f"{loc['code']}.json").is_file()}
+        except ValueError as exc:
+            problems.append(("explanation_vocabulary", str(exc)))
+        else:
+            problems += check_explanation_vocabulary(vocabulary, pack, texts)
     if templates == "enforce":
         problems += check_templates(pack, pack_path.parent)
     return problems

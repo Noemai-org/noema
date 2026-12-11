@@ -8,7 +8,7 @@ package factsource
 //   - a locale's `date` has one YYYY and the tokens MMMM MMM MM M DD D, and a locale's `time` has the tokens HH hh h mm A; between tokens only a space and , . / - : are allowed,
 //     so no word, no digit and no letter of the pack can be mistaken for a token.
 //
-// A format that cannot be read gives no Config (ErrConfig); nothing is guessed or defaulted. The suffix word and the kinds are not pack members yet and are not made here.
+// A format that cannot be read gives no Config (ErrConfig); nothing is guessed or defaulted. The suffix word and the kinds come from the pack's explanation vocabulary (vocabulary.go).
 
 import (
 	"strings"
