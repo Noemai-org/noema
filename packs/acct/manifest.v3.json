@@ -11,7 +11,7 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "ce3d67a670c761a4729b13cf6b51c434fa446e3b1cc4be9bd3ddd4fb8fb00461"
+      "sha256": "10fe76ce84fc25057f970fadfbb6a4447eeac0bdc886ab46c944d10f3ec0215f"
     },
     {
       "kind": "evidence_mapping",

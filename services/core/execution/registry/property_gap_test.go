@@ -7,7 +7,6 @@ package registry_test
 // descriptors' flags, and state the loader's refusal of an unmarked monetary write as a property over every combination of flags.
 
 import (
-	"encoding/json"
 	"os"
 	"sort"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The eight PROHIBITED capabilities of SoT 34.3, as the fintech pack names them.
@@ -48,8 +48,8 @@ func TestINV05TheTrustProfilesProhibitedListsAgreeWithTheRegistry(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p contracts.PackV1
-	if err := json.Unmarshal(b, &p); err != nil {
+	p, err := packdoc.Decode(b) // PCK-07: the pack declares its version; this is the core's view of it
+	if err != nil {
 		t.Fatal(err)
 	}
 	r := loadFintech(t)

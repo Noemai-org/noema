@@ -1,4 +1,4 @@
-"""The composed recipient matcher (REQ-AMB-003, D5). Every piece of name knowledge is pack data; the engine holds none.
+"""The composed party matcher (REQ-AMB-003, D5). Every piece of name knowledge is pack data; the engine holds none.
 
 Tokens are compared in this order, and the best level wins: exact, folded (case, diacritics and transliteration),
 alias (nickname to full name, or spelling variants), phonetic (voice path only) and initial ("T." for Tunde). Token order
@@ -37,7 +37,7 @@ class _Token:
     folded: str
 
 
-class RecipientMatcher:
+class PartyMatcher:
     def __init__(self, data: Mapping[str, Any]) -> None:
         src = require_mapping(data, "matcher")
         reject_unknown(src, frozenset({"matcher_id", "version", "mark", "note", "tiers", "fold", "nicknames", "variants", "phonetic"}), "matcher")
@@ -100,7 +100,7 @@ class RecipientMatcher:
         ).hexdigest()
 
     @classmethod
-    def from_file(cls, path: Path) -> "RecipientMatcher":
+    def from_file(cls, path: Path) -> "PartyMatcher":
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -159,7 +159,7 @@ class RecipientMatcher:
         return Fraction(0)
 
     def score(self, query: str | None, display: str, *, phonetic: bool) -> Fraction:
-        """The Recipient feature in [0, 1]: how well `display` matches what the user said. 0 for no query."""
+        """The party feature in [0, 1]: how well `display` matches the name that was said. 0 for no query."""
         if not query:
             return Fraction(0)
         q_tokens, c_tokens = self._tokens(query), self._tokens(display)

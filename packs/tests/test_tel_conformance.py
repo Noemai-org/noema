@@ -223,7 +223,7 @@ class Scope(unittest.TestCase):
         self.assertEqual(set(labels.values()), {PLACEHOLDER})
 
     def test_the_capability_is_in_no_other_pack_profile_or_tenant_pack_set(self):
-        manifest = (PACKS / "fintech" / "manifest.v1.json").read_text(encoding="utf-8")
+        manifest = (PACKS / "fintech" / "manifest.v3.json").read_text(encoding="utf-8")
         self.assertNotIn("telecom", manifest)
         self.assertNotIn("conformance", manifest)
         self.assertEqual(scan(ROOT), [], "the capability or the telecom conformance pack is named outside its own files")

@@ -14,8 +14,9 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any, cast
 
-from noema_model.understanding.resolution import Candidate, Context, RankingConfig, RecipientMatcher, Target, rank
-from noema_model.understanding.resolution.ranking import amount_feature, temporal_feature
+from noema_model.understanding.resolution import Candidate, Context, PartyMatcher, RankingConfig, rank
+from noema_model.understanding.resolution.ranking import temporal_feature, tolerance_feature
+from tests.support_candidates import fin_candidate, fin_target, ranking_raw
 
 VECTORS = Path(__file__).resolve().parents[3] / "contracts" / "fixtures" / "candidate_ranking_vectors.json"
 UNIT = 10_000
@@ -43,25 +44,20 @@ class _StubMatcher:
 
 def _config(v: dict[str, Any]) -> RankingConfig:
     c = v["config"]
-    return RankingConfig.from_mapping(
-        {
-            "weights": {k: f"{bp}/{UNIT}" for k, bp in c["weights_bp"].items()},
-            "auto_resolve_margin": f"{c['margin_bp']}/{UNIT}",
-            "absolute_floor": f"{c['floor_bp']}/{UNIT}",
-            "max_candidates_before_escalate": c["max_above_floor"],
-            "max_raw_candidates": 20,
-            "amount_tolerance_ratio": f"{c['amount_tolerance_bp']}/{UNIT}",
-            "time_tolerance_seconds": c["time_tolerance_seconds"],
-        }
+    raw = ranking_raw(
+        auto_resolve_margin=f"{c['margin_bp']}/{UNIT}", absolute_floor=f"{c['floor_bp']}/{UNIT}", max_candidates_before_escalate=c["max_above_floor"], max_raw_candidates=20
     )
+    for feature in raw["features"]:  # the vector's weights and tolerances are the test pack's declared ones
+        feature["weight"] = f"{c['weights_bp'][feature['id']]}/{UNIT}"
+        if feature["kind"] == "tolerance":
+            feature["tolerance_ratio"] = f"{c['amount_tolerance_bp']}/{UNIT}"
+        if feature["kind"] == "temporal":
+            feature["tolerance_seconds"] = c["time_tolerance_seconds"]
+    return RankingConfig.from_mapping(raw)
 
 
 def _candidate(row: dict[str, Any]) -> Candidate:
-    return Candidate(
-        candidate_id=row["id"], resource_ref="res_" + row["id"], amount_minor=row["amount_minor"], currency=row["currency"],
-        occurred_at=_when(row["occurred_at"]), counterparty_display=row["id"], account_last4="1234", direction=row["direction"],
-        beneficiary_alias_match=row["alias_match"],
-    )
+    return fin_candidate(row["id"], "res_" + row["id"], row["amount_minor"], row["currency"], _when(row["occurred_at"]), row["id"], "1234", row["direction"], row["alias_match"])
 
 
 class RankingVectors(unittest.TestCase):
@@ -80,19 +76,19 @@ class RankingVectors(unittest.TestCase):
     def test_amount_ramp(self) -> None:
         for case in self.v["amount_ramps"]:
             wanted = case["wanted_minor"]
-            target = Target(amount_minor=wanted, currency="NGN" if wanted is not None else None, window=None, counterparty_surface=None, expected_direction=None)
+            target = fin_target(wanted, "NGN" if wanted is not None else None, None, None, None)
             row = {"id": "cand_x", "amount_minor": case["candidate_minor"], "currency": case.get("candidate_currency", "NGN"),
                    "occurred_at": "2026-11-20T09:30:00Z", "direction": "IN", "alias_match": None}
             with self.subTest(case["name"]):
-                self.assertEqual(_bp(amount_feature(target, _candidate(row), self.config)), case["want_bp"])
+                self.assertEqual(_bp(tolerance_feature(self.config.feature("amount"), target, _candidate(row))), case["want_bp"])
 
     def test_temporal_ramp(self) -> None:
         window = (_when("2026-11-20T09:00:00Z"), _when("2026-11-20T10:00:00Z"))
         for case in self.v["temporal_ramps"]:
-            target = Target(amount_minor=None, currency=None, window=None if case.get("no_window") else window, counterparty_surface=None, expected_direction=None)
+            target = fin_target(None, None, None if case.get("no_window") else window, None, None)
             row = {"id": "cand_x", "amount_minor": 0, "currency": "NGN", "occurred_at": case["occurred_at"], "direction": "IN", "alias_match": None}
             with self.subTest(case["name"]):
-                self.assertEqual(_bp(temporal_feature(target, _candidate(row), self.config)), case["want_bp"])
+                self.assertEqual(_bp(temporal_feature(self.config.feature("temporal"), target, _candidate(row))), case["want_bp"])
 
     def test_score_is_the_floored_weighted_sum(self) -> None:
         for case in self.v["scores"]:
@@ -103,15 +99,13 @@ class RankingVectors(unittest.TestCase):
     def test_resolution_at_every_threshold(self) -> None:
         for case in self.v["resolutions"]:
             t = case["target"]
-            target = Target(
-                amount_minor=t["amount_minor"], currency=t["currency"],
-                window=(_when(t["window"][0]), _when(t["window"][1])) if t["window"] else None,
-                counterparty_surface="x", expected_direction=t["expected_direction"],
+            target = fin_target(
+                t["amount_minor"], t["currency"], (_when(t["window"][0]), _when(t["window"][1])) if t["window"] else None, "x", t["expected_direction"],
             )
             cands = tuple(_candidate(r) for r in case["candidates"])
             matcher = _StubMatcher({r["id"]: r["recipient_bp"] for r in case["candidates"]})
             ctx = Context(material_flag_present=case["context"]["material_flag"], key_slot_low_asr=case["context"]["key_slot_low_asr"], phonetic=False)
-            got = rank(cands, target, ctx, self.config, cast(RecipientMatcher, matcher), candidate_set_id="set_x", candidate_set_version=1)
+            got = rank(cands, target, ctx, self.config, cast(PartyMatcher, matcher), candidate_set_id="set_x", candidate_set_version=1)
             want = case["want"]
             with self.subTest(case["name"]):
                 self.assertEqual(got.state.value, want["state"])

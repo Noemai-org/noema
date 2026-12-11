@@ -142,7 +142,7 @@ services:
       NOEMA_PACK_DIR: /run/packs
       NOEMA_TRUST_DSN_DIR: /run/trust-dsn
       # The pack's manifest (relative to the pack directory) and the bounds of the pack loader (A445, interim, relayed): the Architect's bench values, no default in code (AGENT-16).
-      NOEMA_PACK_MANIFEST: fintech/manifest.v1.json
+      NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
       NOEMA_PACK_MAX_BYTES: "1048576"
       NOEMA_PACK_MAX_DEPTH: "32"
       # A1174, A1180, A1187 (bench; no default in code, AGENT-16): the tenants' pack sets. Off while NOEMA_PACK_SET_ROOT is empty. To switch them on, set it to /run/pack-set (below, each pack is mounted

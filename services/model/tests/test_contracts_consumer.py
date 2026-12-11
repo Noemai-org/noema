@@ -45,5 +45,5 @@ def test_the_response_the_core_sends_is_read_by_the_client_and_valid_for_the_gen
     body = (RECORDINGS / "core-candidates-response.json").read_bytes()
     candidates = parse_response(body, tenant_id=TENANT, correlation_id=CORRELATION)
     assert [c.candidate_id for c in candidates] == ["cand_synth02", "cand_synth01"]  # newest first, as the contract requires
-    assert candidates[0].beneficiary_alias_match is True and candidates[1].beneficiary_alias_match is None
+    assert candidates[0].fields.get("known_party") is True and candidates[1].fields.get("known_party") is None
     assert CandidatesResponseV1.from_json(body).to_json_obj() == json.loads(body)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://contracts.noema.invalid/record-event.v4.json",
   "title": "Record event (v4)",
-  "description": "v4 (CON-10, A870, A879; AGENT-15). v3 with the major 4 and sixteen Record event types for governed writes: EFFECT_SLOT_RESERVED, EFFECT_SLOT_DISPATCHED, EFFECT_SLOT_APPLIED, EFFECT_SLOT_UNKNOWN, EFFECT_SLOT_RELEASED, APPROVAL_PACKET_ISSUED, APPROVAL_GRANTED, APPROVAL_EXPIRED, EXPOSURE_RESERVED, EXPOSURE_RELEASED, POST_REMEDY_WATCH_OPENED, POST_REMEDY_WATCH_CLOSED, INCIDENT_OPENED, CONNECTOR_QUALIFIED, EXPOSURE_RECORDED, WORK_ORDER_ISSUED. Each has one writer (A879): EXPOSURE_RESERVED when the meter takes room in the spend transaction, EXPOSURE_RELEASED when the finality window closes, EXPOSURE_RECORDED for a late success (the realised exposure, in the incident), WORK_ORDER_ISSUED kept for tier C. Which service identity writes each is a rule of the writing code and its tests, not of the schema, as in v3. Minor 4.1 (A983; AGENT-15, in place): the payloads of EFFECT_SLOT_RESERVED and EFFECT_SLOT_DISPATCHED are defined here, as the definitions EffectSlotReservedPayload and EffectSlotDispatchedPayload (slot_key, slot_epoch, grant_id, capability_id, all required); payload_hash is the digest of that payload. The payload of every other event is not decided by A879 and is not defined here: payload_hash covers whatever the writer's contract names. The chain writer still writes v3: moving it to v4 is composed code, after G1 (A983). Everything else is v3 unchanged (emitter, actor, reasons, hash rules). record-event.v1, v2 and v3 are unchanged and stay valid for their documents; a v4 event is not a v3 event and the reverse. Minor 4.2 (A1047, A888, A945; AGENT-15, in place): the payload of a VERIFICATION_READ event that records one find_effect answer, as the definition EffectFindingPayload; the 4.0 and 4.1 content is unchanged. Minor 4.3 (A1090, A1101; AGENT-15, in place): the payloads of CONNECTOR_QUALIFIED and WORK_ORDER_ISSUED, as the definitions ConnectorQualifiedPayload and WorkOrderIssuedPayload; the 4.0, 4.1 and 4.2 content is unchanged. record-event.v5 carries the same two definitions byte for byte (A1062). Minor 4.4 (A1114, A1110, A1113; AGENT-15, in place; [REC] until a decision record adopts it, OD-P-184): the payloads of nine events that had none, as closed objects (EffectSlotAppliedPayload, EffectSlotUnknownPayload, EffectSlotReleasedPayload, ExposureReservedPayload, ExposureReleasedPayload, ExposureRecordedPayload, PostRemedyWatchOpenedPayload, PostRemedyWatchClosedPayload, IncidentOpenedPayload), and the served subset of seven events whose writers already store a payload, as open objects (DispatchAttemptedServedPayload, GrantSpentServedPayload, ReceiptServedPayload, VerificationReadServedPayload, VerdictServedPayload, WatchCreatedServedPayload, RecoveryRequestedServedPayload): only the members that are ids, hashes, enums, integers or timestamps, with no free text. The 4.0, 4.1, 4.2 and 4.3 content is unchanged. Later additions to 4.4 (still unmerged, so the minor may still change): POST_REMEDY_WATCH_CLOSED requires incident_id and evidence_hash when the result is LATE_SUCCESS and refuses both when it is NO_LATE_SUCCESS (A1133, A1129); EXPOSURE_RELEASED gains the reason GRANT_EXPIRED (A1130); the magnitude of EXPOSURE_RECORDED is the excess and that of INCIDENT_OPENED the full realised magnitude (A1134); REVALIDATION_FAILED has the payload RevalidationFailedPayload, whose reason is a code of errors.v4 (A1139); and contracts/record-event-versions.json is the one table from every event type to the schema_version a writer puts on it (A1136, OD-P-187). record-event.v5 carries the same definitions byte for byte (A1062).",
+  "description": "v4 (CON-10, A870, A879; AGENT-15). v3 with the major 4 and sixteen Record event types for governed writes: EFFECT_SLOT_RESERVED, EFFECT_SLOT_DISPATCHED, EFFECT_SLOT_APPLIED, EFFECT_SLOT_UNKNOWN, EFFECT_SLOT_RELEASED, APPROVAL_PACKET_ISSUED, APPROVAL_GRANTED, APPROVAL_EXPIRED, EXPOSURE_RESERVED, EXPOSURE_RELEASED, POST_REMEDY_WATCH_OPENED, POST_REMEDY_WATCH_CLOSED, INCIDENT_OPENED, CONNECTOR_QUALIFIED, EXPOSURE_RECORDED, WORK_ORDER_ISSUED. Each has one writer (A879): EXPOSURE_RESERVED when the meter takes room in the spend transaction, EXPOSURE_RELEASED when the finality window closes, EXPOSURE_RECORDED for a late success (the realised exposure, in the incident), WORK_ORDER_ISSUED kept for tier C. Which service identity writes each is a rule of the writing code and its tests, not of the schema, as in v3. Minor 4.1 (A983; AGENT-15, in place): the payloads of EFFECT_SLOT_RESERVED and EFFECT_SLOT_DISPATCHED are defined here, as the definitions EffectSlotReservedPayload and EffectSlotDispatchedPayload (slot_key, slot_epoch, grant_id, capability_id, all required); payload_hash is the digest of that payload. The payload of every other event is not decided by A879 and is not defined here: payload_hash covers whatever the writer's contract names. The chain writer still writes v3: moving it to v4 is composed code, after G1 (A983). Everything else is v3 unchanged (emitter, actor, reasons, hash rules). record-event.v1, v2 and v3 are unchanged and stay valid for their documents; a v4 event is not a v3 event and the reverse. Minor 4.2 (A1047, A888, A945; AGENT-15, in place): the payload of a VERIFICATION_READ event that records one find_effect answer, as the definition EffectFindingPayload; the 4.0 and 4.1 content is unchanged. Minor 4.3 (A1090, A1101; AGENT-15, in place): the payloads of CONNECTOR_QUALIFIED and WORK_ORDER_ISSUED, as the definitions ConnectorQualifiedPayload and WorkOrderIssuedPayload; the 4.0, 4.1 and 4.2 content is unchanged. record-event.v5 carries the same two definitions byte for byte (A1062). Minor 4.4 (A1114, A1110, A1113; AGENT-15, in place; [REC] until a decision record adopts it, OD-P-184): the payloads of nine events that had none, as closed objects (EffectSlotAppliedPayload, EffectSlotUnknownPayload, EffectSlotReleasedPayload, ExposureReservedPayload, ExposureReleasedPayload, ExposureRecordedPayload, PostRemedyWatchOpenedPayload, PostRemedyWatchClosedPayload, IncidentOpenedPayload), and the served subset of seven events whose writers already store a payload, as open objects (DispatchAttemptedServedPayload, GrantSpentServedPayload, ReceiptServedPayload, VerificationReadServedPayload, VerdictServedPayload, WatchCreatedServedPayload, RecoveryRequestedServedPayload): only the members that are ids, hashes, enums, integers or timestamps, with no free text. The 4.0, 4.1, 4.2 and 4.3 content is unchanged. Later additions to 4.4 (still unmerged, so the minor may still change): POST_REMEDY_WATCH_CLOSED requires incident_id and evidence_hash when the result is LATE_SUCCESS and refuses both when it is NO_LATE_SUCCESS (A1133, A1129); EXPOSURE_RELEASED gains the reason GRANT_EXPIRED (A1130); the magnitude of EXPOSURE_RECORDED is the excess and that of INCIDENT_OPENED the full realised magnitude (A1134); REVALIDATION_FAILED has the payload RevalidationFailedPayload, whose reason is a code of errors.v4 (A1139); and contracts/record-event-versions.json is the one table from every event type to the schema_version a writer puts on it (A1136, OD-P-187). record-event.v5 carries the same definitions byte for byte (A1062). Minor 4.5 (A1154, A1182, A1187; AGENT-15, in place; [REC] until a decision record adopts it, OD-P-191): both of Execution's refusal paths record one contract-defined reason. REVALIDATION_FAILED gains capability_id (optional, A1193(a): a merged 4.4 definition never gains a required member; every 4.5 writer sets it) and changed_fact (optional, the fact kind's name only, A1193(c), A1202) beside its reason, and its reason is written by Execution at E7 for both of its causes; GRANT_VOIDED, the event of the void at bind and at every other step, has the payload GrantVoidedPayload, with the members refusal_reason (a code of errors.v4) and capability_id for a refusal that names a capability (a connector tier refusal is CONNECTOR_TIER_INSUFFICIENT, whatever the gate's own reason: tier C, a tier below the minimum, a missing, an expired or an unknown qualification); EXPOSURE_RELEASED gains the reason GRANT_VOIDED (a grant that was voided and never spent gives its room back, recorded as what happened and not as GRANT_EXPIRED). The finding payload of VERIFICATION_READ (EffectFindingPayload) gains an optional predicate_result, a $ref to the Verdict enum Outcome already writes, so that a replay of a read returns the stored verdict from the Record (A1192, A1193(d)); a finding of 4.2 has none and stays valid, and the writer of findings now writes 4.5. The 4.0 to 4.4 content is unchanged. record-event.v5 carries the same definitions byte for byte (A1062).",
   "$ref": "#/$defs/RecordEvent",
   "$defs": {
     "RecordEventType": {
@@ -806,7 +806,7 @@
       "additionalProperties": false
     },
     "EffectFindingPayload": {
-      "description": "The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating). finding_answer is the answer; an absence is authoritative only as ABSENT_AUTHORITATIVE. capability and target_ref name the write the answer is about, as the DISPATCH_ATTEMPTED of that write names them. as_of is the instant the answer holds for. in_flight_horizon_seconds is the connector's in-flight horizon for the write, a whole number of at least 0; its range is the qualification record's, checked where the finding is written.",
+      "description": "The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating). finding_answer is the answer; an absence is authoritative only as ABSENT_AUTHORITATIVE. capability and target_ref name the write the answer is about, as the DISPATCH_ATTEMPTED of that write names them. as_of is the instant the answer holds for. in_flight_horizon_seconds is the connector's in-flight horizon for the write, a whole number of at least 0; its range is the qualification record's, checked where the finding is written. Minor 4.5 (A1192, A1193(d); [REC], OD-P-191): predicate_result is an optional member, the verdict the read decided (the Verdict enum Outcome already writes, by $ref), stored with the finding so that a replay of the same read returns the stored verdict from the Record and never none; a 4.2 finding has none and stays valid.",
       "type": "object",
       "properties": {
         "finding_answer": {
@@ -829,6 +829,9 @@
         "in_flight_horizon_seconds": {
           "type": "integer",
           "minimum": 0
+        },
+        "predicate_result": {
+          "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/Verdict"
         }
       },
       "required": [
@@ -1055,7 +1058,7 @@
       "additionalProperties": false
     },
     "ExposureReleasedPayload": {
-      "description": "The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is one of the three reasons exposure_release accepts: WATCH_CLOSED (the post-remedy watch closed with no late success), REMEDY_UNDONE (the remedy was undone, CORRECTION_CONFIRMED) or GRANT_EXPIRED (A1130: the grant the room was reserved for expired and was never spent; Trust gives the room back at grant expiry, in the transaction that moves the grant to a terminal state, and never for a grant that was spent); a confirmed remedy alone releases nothing (A1113). decision_id, unit and magnitude are the released reservation; used_magnitude and limit_magnitude are the meter after the release. Written by Trust (A1113). No free text.",
+      "description": "The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is one of the three reasons exposure_release accepts: WATCH_CLOSED (the post-remedy watch closed with no late success), REMEDY_UNDONE (the remedy was undone, CORRECTION_CONFIRMED) or GRANT_EXPIRED (A1130: the grant the room was reserved for expired and was never spent; Trust gives the room back at grant expiry, in the transaction that moves the grant to a terminal state, and never for a grant that was spent); a confirmed remedy alone releases nothing (A1113). decision_id, unit and magnitude are the released reservation; used_magnitude and limit_magnitude are the meter after the release. Written by Trust (A1113). No free text. Minor 4.5 (A1182; [REC], OD-P-191): reason GRANT_VOIDED, for a grant that Execution voided and that was never spent.",
       "type": "object",
       "properties": {
         "decision_id": {
@@ -1071,12 +1074,13 @@
           "maximum": 9007199254740991
         },
         "reason": {
-          "description": "The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).",
+          "description": "The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reserved for was voided and never spent; recorded as that, never as GRANT_EXPIRED).",
           "type": "string",
           "enum": [
             "WATCH_CLOSED",
             "REMEDY_UNDONE",
-            "GRANT_EXPIRED"
+            "GRANT_EXPIRED",
+            "GRANT_VOIDED"
           ]
         },
         "used_magnitude": {
@@ -1300,7 +1304,7 @@
       "additionalProperties": false
     },
     "RevalidationFailedPayload": {
-      "description": "The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-010; INV-03). Minor 4.4 of record-event.v4 (A1139, A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is a code of errors.v4 (a tier refusal is CONNECTOR_TIER_INSUFFICIENT), so the benchmark and the reconstruction view read the refusal from a contract-defined member, never from text; policy_version is the policy version of the grant, where the writer has one. The grant is the event's own object_ref. Written by Execution (A1113). No free text: the earlier free-text detail member is not a member.",
+      "description": "The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-010; INV-03). Minor 4.4 of record-event.v4 (A1139, A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. reason is a code of errors.v4 (a tier refusal is CONNECTOR_TIER_INSUFFICIENT), so the benchmark and the reconstruction view read the refusal from a contract-defined member, never from text; policy_version is the policy version of the grant, where the writer has one. The grant is the event's own object_ref. Written by Execution (A1113). No free text: the earlier free-text detail member is not a member. Minor 4.5 (A1154, A1182, A1193; [REC], OD-P-191): capability_id is an optional member (the capability of the step whose write was refused; a merged 4.4 definition never gains a required member, AGENT-15, so an event from before 4.5 has none and stays valid; every 4.5 writer sets it, and a test proves it), so that the reconstruction view and the benchmark read a refusal per capability; reason is written for both causes of the event: CONNECTOR_TIER_INSUFFICIENT when the connector's qualified tier no longer allowed the write, EVIDENCE_STALE (confirmed, A1193(b)) when a fact the grant was bound to had changed; changed_fact is an optional member, written for the second cause: the name of the fact kind that changed, never its value (AGENT-13, A1193(c), A1202).",
       "type": "object",
       "properties": {
         "reason": {
@@ -1310,10 +1314,64 @@
           "description": "The policy version the grant was issued under (decision-grant.v2 policy_version).",
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        },
+        "changed_fact": {
+          "description": "The name of the fact kind that changed between the evidence set and the revalidation at E7: a name and never a value (AGENT-13; A1193(c), A1202). Written with the reason EVIDENCE_STALE; absent for a tier refusal and for an event from before 4.5.",
+          "type": "string",
+          "pattern": "^[a-z][a-z_.]{0,63}$",
+          "maxLength": 64
         }
       },
       "required": [
         "reason"
+      ],
+      "additionalProperties": false
+    },
+    "GrantVoidedPayload": {
+      "description": "The payload of a GRANT_VOIDED event: a grant was voided, once, by Execution, with the RecoveryRequest addressed to Trust (PERD 27.1; REQ-EXE-001, REQ-EXE-003, REQ-EXE-010; INV-03; AGENT-08). Minor 4.5 of record-event.v4 (A1154, A1182; AGENT-15; [REC] until a decision record adopts it, OD-P-191): the payload is not part of the hashed event body, only its hash is, so no event that exists stops validating. The grant is the event's own object_ref and grant_id repeats it. reason is the void reason, the one the event carries in its reason column (GrantVoidReason); from_status and to_status name the change of status, so that the earlier state stays visible next to GRANT_SPENT (REQ-EXE-004); receipt_id is the receipt that confirmed a stale-version void; policy_version is the policy version the grant was issued under. refusal_reason is a code of errors.v4 and is present when the void is a refusal the reconstruction view must read per capability: CONNECTOR_TIER_INSUFFICIENT for a connector tier refusal at bind (tier C maps to it, A1154, and no new code is added); capability_id is the capability of the refused step. No free text.",
+      "type": "object",
+      "properties": {
+        "grant_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/GrantId"
+        },
+        "reason": {
+          "$ref": "#/$defs/GrantVoidReason"
+        },
+        "from_status": {
+          "description": "The status the grant had: ISSUED for a void before its write, SPENT for a void made by a receipt that confirmed a refusal.",
+          "type": "string",
+          "enum": [
+            "ISSUED",
+            "SPENT"
+          ]
+        },
+        "to_status": {
+          "description": "The status the grant has after the void.",
+          "const": "VOID"
+        },
+        "receipt_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ReceiptId"
+        },
+        "policy_version": {
+          "description": "The policy version the grant was issued under (decision-grant.v2 policy_version).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?$"
+        },
+        "refusal_reason": {
+          "$ref": "https://contracts.noema.invalid/errors.v4.json#/$defs/ErrorCode"
+        },
+        "capability_id": {
+          "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+        }
+      },
+      "required": [
+        "grant_id",
+        "reason",
+        "from_status",
+        "to_status"
       ],
       "additionalProperties": false
     },

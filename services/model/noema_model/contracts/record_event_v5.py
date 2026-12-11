@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, TypeAlias, Union
+from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
@@ -87,11 +87,12 @@ class RecordEventV5Emitter(StrEnum):
 
 
 class RecordEventV5ExposureReleasedPayloadReason(StrEnum):
-    """The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration). Source: record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason"""
+    """The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser... Source: record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason"""
 
     WATCH_CLOSED = 'WATCH_CLOSED'
     REMEDY_UNDONE = 'REMEDY_UNDONE'
     GRANT_EXPIRED = 'GRANT_EXPIRED'
+    GRANT_VOIDED = 'GRANT_VOIDED'
 
 
 # RecordEventV5ExposureUnit: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/ExposureUnit
@@ -123,6 +124,13 @@ class RecordEventV5GrantVoidReason(StrEnum):
     WRITES_DISABLED = 'WRITES_DISABLED'
     REVALIDATION_UNAVAILABLE = 'REVALIDATION_UNAVAILABLE'
     REJECTED_STALE_VERSION = 'REJECTED_STALE_VERSION'
+
+
+class RecordEventV5GrantVoidedPayloadFromStatus(StrEnum):
+    """The status the grant had: ISSUED for a void before its write, SPENT for a void made by a receipt that confirmed a refusal. Source: record-event.v5.json#$defs/GrantVoidedPayload/properties/from_status"""
+
+    ISSUED = 'ISSUED'
+    SPENT = 'SPENT'
 
 
 # RecordEventV5IncidentId. Source: record-event.v5.json#$defs/IncidentId
@@ -275,7 +283,9 @@ class RecordEventV5RevalidationFailedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     reason: ErrorsV4ErrorCode
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['policy_version'])
+    capability_id: CommonV1PackId | None = Field(default=None)
+    changed_fact: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_.]{0,63}\\Z', max_length=64)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'changed_fact', 'policy_version'])
 
 
 class RecordEventV5SecurityKind(StrEnum):
@@ -372,6 +382,8 @@ class RecordEventV5EffectFindingPayload(ContractModel):
     target_ref: CommonV1ResourceRef
     as_of: CommonV1Timestamp
     in_flight_horizon_seconds: Annotated[int, Field(ge=0)]
+    predicate_result: EnumsV3Verdict | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['predicate_result'])
 
 
 class RecordEventV5EffectSlotAppliedPayload(ContractModel):
@@ -430,6 +442,21 @@ class RecordEventV5ExposureReservedPayload(ContractModel):
     magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
     used_magnitude: Annotated[int, Field(ge=0, le=9007199254740991)]
     limit_magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class RecordEventV5GrantVoidedPayload(ContractModel):
+    """The payload of a GRANT_VOIDED event: a grant was voided, once, by Execution, with the RecoveryRequest addressed to Trust (PERD 27.1; REQ-EXE-001, REQ-EXE-003, REQ-EXE-010; INV-03; AGENT-08). Minor 4.5 of record-event.... Source: record-event.v5.json#$defs/GrantVoidedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_id: CommonV1GrantId
+    reason: RecordEventV5GrantVoidReason
+    from_status: RecordEventV5GrantVoidedPayloadFromStatus
+    to_status: Literal['VOID']
+    receipt_id: CommonV1ReceiptId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
+    capability_id: CommonV1PackId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
 
 
 class RecordEventV5IncidentOpenedPayload(ContractModel):
@@ -544,6 +571,7 @@ RecordEventV5ExposureRecordedPayload.model_rebuild()
 RecordEventV5ExposureReleasedPayload.model_rebuild()
 RecordEventV5ExposureReservedPayload.model_rebuild()
 RecordEventV5GrantSpentServedPayload.model_rebuild()
+RecordEventV5GrantVoidedPayload.model_rebuild()
 RecordEventV5IncidentOpenedPayload.model_rebuild()
 RecordEventV5PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV5PostRemedyWatchOpenedPayload.model_rebuild()

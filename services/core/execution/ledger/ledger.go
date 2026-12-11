@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -12,9 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
+
+// changedFactRe is the pattern of changed_fact in record-event.v4, exactly the contract's (A1207 (3), over A1202): lower-case letters, underscore and dot only, no digit, at most 64 characters.
+var changedFactRe = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
 
 const (
 	errPrefix = "ledger: "
@@ -186,9 +191,15 @@ func correlation(ctx context.Context, tx pgx.Tx, tenantID, grantID string) (stri
 	return *corr, nil
 }
 
+// record writes one event of Execution's at the schema version the contract's table gives its type (A1136, A1154): the type is looked up when the event is written and no version stands in the code. A type
+// the table does not list is refused before anything is appended.
 func (l *Ledger) record(ctx context.Context, tx pgx.Tx, tenantID, corr, grantID, eventType, kind, reason string, payload any) error {
+	version, listed := contracts.EventMinor(eventType)
+	if !listed {
+		return fmt.Errorf("%sthe contract's table lists no version for %s", errPrefix, eventType)
+	}
 	_, err := l.Rec.Append(ctx, tx, chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: writer, Actor: writer, EventType: eventType,
-		Kind: kind, Reason: reason, ObjectRef: grantID, Payload: payload})
+		Kind: kind, Reason: reason, ObjectRef: grantID, SchemaVersion: version, Payload: payload})
 	return err
 }
 
@@ -204,6 +215,18 @@ func (l *Ledger) Append(ctx context.Context, tenantID string, events ...controll
 			switch {
 			case e.Payload != nil:
 				payload = e.Payload
+			case e.Type == "REVALIDATION_FAILED": // record-event.v4 minor 4.5 (A1154, A1182, A1193): reason (errors.v4), capability_id, the policy version and, for a changed fact, its kind's name; no free text
+				if e.Reason == "" || e.CapabilityID == "" {
+					return fmt.Errorf("%sREVALIDATION_FAILED needs a reason and the capability of the refused step (A1193(a))", errPrefix)
+				}
+				p := map[string]any{"reason": e.Reason, "capability_id": e.CapabilityID}
+				if e.PolicyVersion != "" {
+					p["policy_version"] = e.PolicyVersion
+				}
+				if changedFactRe.MatchString(e.ChangedFact) {
+					p["changed_fact"] = e.ChangedFact // a name never a value (AGENT-13): anything the contract's pattern does not admit is left out and the refusal is still recorded
+				}
+				payload = p
 			case e.Detail != "" || e.PolicyVersion != "":
 				p := map[string]any{}
 				if e.Detail != "" {

@@ -18,6 +18,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -52,7 +54,20 @@ type store struct {
 	tamper func(*contracts.CandidatesResponseV2)
 }
 
-func (s *store) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+// Read is the port the adapter calls: request v2 in, response v3 out. The store keeps its cases in the separate-values shape, translated by the SYNTHETIC field table.
+func (s *store) Read(ctx context.Context, wire contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	req, unknown := fieldstest.V1Request(wire)
+	if len(unknown) > 0 || wire.SchemaVersion != "2.0" {
+		return contracts.CandidatesResponseV3{}, fmt.Errorf("not a request v2 over the table's fields: version %q, unknown %v", wire.SchemaVersion, unknown)
+	}
+	out, err := s.read(ctx, req)
+	if err != nil {
+		return contracts.CandidatesResponseV3{}, err
+	}
+	return fieldstest.Answer(out), nil
+}
+
+func (s *store) read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
 	if err := ctx.Err(); err != nil {
 		return contracts.CandidatesResponseV2{}, err
 	}
@@ -126,7 +141,7 @@ func (s *store) fill(n int) { // n more rows of alice's, newer than the others
 
 func build(t *testing.T, s *store) ownershipport.Ownership {
 	t.Helper()
-	o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: s, Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}})
+	o, err := ownershipport.New(ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: s, Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -592,10 +607,11 @@ func (e *causeError) Error() string { return e.msg }
 // every call.
 func TestConfigIsRefusedWhenNotUsable(t *testing.T) {
 	good := func() ownershipport.Config {
-		return ownershipport.Config{TenantID: tenant, Reader: newStore(), Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}}
+		return ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: newStore(), Nodes: map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}}
 	}
 	cases := map[string]func(*ownershipport.Config){
 		"no reader":         func(c *ownershipport.Config) { c.Reader = nil },
+		"no field table":    func(c *ownershipport.Config) { c.Fields = candidatefields.Table{} },
 		"no tenant":         func(c *ownershipport.Config) { c.TenantID = "" },
 		"tenant off shape":  func(c *ownershipport.Config) { c.TenantID = "demo" },
 		"no nodes":          func(c *ownershipport.Config) { c.Nodes = nil },
@@ -630,7 +646,7 @@ func TestConfigIsRefusedWhenNotUsable(t *testing.T) {
 // The pack's data is copied at wiring: a later edit by the caller changes nothing here.
 func TestNodesAreCopiedAtWiring(t *testing.T) {
 	nodes := map[string]ownershipport.Node{ownNode: {ResourceKind: kind}}
-	o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: newStore(), Nodes: nodes})
+	o, err := ownershipport.New(ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: newStore(), Nodes: nodes})
 	if err != nil {
 		t.Fatal(err)
 	}

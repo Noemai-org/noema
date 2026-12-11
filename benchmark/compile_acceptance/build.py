@@ -114,6 +114,12 @@ class _Candidates:
         return self.rows
 
 
+def _fields(row: Mapping[str, Any]) -> dict[str, Any]:
+    """A world row's values under the pack's candidate field keys; a value the row does not state is left out."""
+    names = {"amount_minor": "amount_minor", "currency": "currency", "counterparty": "counterparty_display", "account_last4": "account_last4", "direction": "direction", "known_party": "beneficiary_alias_match"}
+    return {key: row[source] for key, source in names.items() if row[source] is not None}
+
+
 def _letters(*parts: str) -> str:
     digest = hashlib.sha256(b"".join(len(p.encode()).to_bytes(4, "big") + p.encode() for p in parts)).digest()
     number, out = int.from_bytes(digest, "big"), []
@@ -151,7 +157,9 @@ class LiveBackend:
 
     async def compile_one(self, g: Golden) -> Mapping[str, Any]:
         types = import_module("noema_model.understanding.resolution")
-        rows = tuple(types.Candidate(f"c{n}", f"fin.transaction:TX{chr(ord('A') + n)}", amount, "NGN", CANDIDATES_AT, who, "0001", "OUTGOING", True) for n, (who, amount) in enumerate(g.candidates))
+        rows = tuple(types.Candidate(f"c{n}", f"fin.transaction:TX{chr(ord('A') + n)}", CANDIDATES_AT,
+                                     {"amount_minor": amount, "currency": "NGN", "counterparty": who, "account_last4": "0001", "direction": "OUTGOING", "known_party": True})
+                     for n, (who, amount) in enumerate(g.candidates))
         return await self._compile(g.case_id, canonical_input(g), rows)
 
     async def compile_probe(self, c: Any) -> Mapping[str, Any]:
@@ -163,8 +171,7 @@ class LiveBackend:
         """One input of the record-only pass (A361, A372, A439, A460): the same service and recorder, the canonical input the core's Interpreter port built (the fixture's), and the candidates of the case's world
         rows (BO's file), newest first, so the candidate source answers what the core's would. Nothing is invented for it."""
         types = import_module("noema_model.understanding.resolution")
-        rows = tuple(types.Candidate(r["candidate_id"], r["resource_ref"], r["amount_minor"], r["currency"], datetime.strptime(r["occurred_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC),
-                                     r["counterparty_display"], r["account_last4"], r["direction"], r["beneficiary_alias_match"]) for r in inp.candidates)
+        rows = tuple(types.Candidate(r["candidate_id"], r["resource_ref"], datetime.strptime(r["occurred_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC), _fields(r)) for r in inp.candidates)
         return await self._compile(inp.case_id, inp.canonical, rows)
 
     async def _compile(self, case_id: str, canonical: Mapping[str, Any], rows: tuple[Any, ...]) -> Mapping[str, Any]:

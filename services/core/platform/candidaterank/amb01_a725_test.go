@@ -71,7 +71,7 @@ func TestTheAuditPayloadNamesTheResolvedTargetOnlyForAnAutoResolve(t *testing.T)
 		}
 	}
 	// A candidate that carried no reference gives a payload with no resolved_target key at all (never an empty string).
-	bare := []Candidate{{ID: "cand_bare", AmountMinor: 100000, Currency: "NGN", OccurredAt: time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC), RecipientBP: 10000, AliasMatch: true, Direction: "OUTGOING"}}
+	bare := []finCandidate{{ID: "cand_bare", AmountMinor: 100000, Currency: "NGN", OccurredAt: time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC), RecipientBP: 10000, AliasMatch: true, Direction: "OUTGOING"}}
 	one, err := c.Rank(bare, tgt, Context{})
 	if err != nil {
 		t.Fatal(err)
@@ -92,12 +92,12 @@ func TestRankRefusesAResourceRefThatIsNotAReference(t *testing.T) {
 		"a name": "Ada Obi", "no id": "test.txn:", "a space": "test.txn:TX 1", "no kind": "TX1", "upper vertical": "Test.txn:TX1",
 		"a newline": "test.txn:TX1\nx", "too long": "test.txn:" + strings.Repeat("a", 65),
 	} {
-		if _, err := c.Rank([]Candidate{{ID: "cand_a", ResourceRef: ref, OccurredAt: at}}, Target{}, Context{}); !errors.Is(err, ErrCandidates) {
+		if _, err := c.Rank([]finCandidate{{ID: "cand_a", ResourceRef: ref, OccurredAt: at}}, finTarget{}, Context{}); !errors.Is(err, ErrCandidates) {
 			t.Errorf("%s (%q): err = %v, want ErrCandidates", name, ref, err)
 		}
 	}
 	for _, ref := range []string{"", "fin.transaction:TX88213", "test.txn:" + strings.Repeat("a", 64)} {
-		if _, err := c.Rank([]Candidate{{ID: "cand_a", ResourceRef: ref, OccurredAt: at}}, Target{}, Context{}); err != nil {
+		if _, err := c.Rank([]finCandidate{{ID: "cand_a", ResourceRef: ref, OccurredAt: at}}, finTarget{}, Context{}); err != nil {
 			t.Errorf("%q: %v", ref, err)
 		}
 	}
