@@ -19,6 +19,8 @@ networks:
 volumes:
   mock_case_runtime_credential: {}
   mock_case_bench_credential: {}
+  # A1094: the core's own read credential (GET on the case API only), in a volume of its own so the core can be given it without the runtime or the bench (oracle) one.
+  mock_case_read_credential: {}
   mock_case_db_credentials: {}
   mock_case_db_data: {}
 
@@ -35,12 +37,14 @@ services:
       - init-credentials
       - -file=/creds/runtime/token
       - -file=/creds/bench/token
+      - -file=/creds/read/token
       - -file=/creds/db/app_password
       - -file=/creds/db/admin_password
       - -file=/creds/db/superuser_password
     volumes:
       - mock_case_runtime_credential:/creds/runtime
       - mock_case_bench_credential:/creds/bench
+      - mock_case_read_credential:/creds/read
       - mock_case_db_credentials:/creds/db
 
   mock-case-db:
@@ -83,9 +87,11 @@ services:
       MOCK_CASE_DB_ADMIN_PASSWORD_FILE: /run/mock-case/db/admin_password
       MOCK_CASE_RUNTIME_TOKEN_FILE: /run/mock-case/runtime/token
       MOCK_CASE_BENCH_TOKEN_FILE: /run/mock-case/bench/token
+      MOCK_CASE_READ_TOKEN_FILE: /run/mock-case/read/token
     volumes:
       - mock_case_runtime_credential:/run/mock-case/runtime:ro
       - mock_case_bench_credential:/run/mock-case/bench:ro
+      - mock_case_read_credential:/run/mock-case/read:ro
       - mock_case_db_credentials:/run/mock-case/db:ro
     healthcheck:
       test: ["CMD", "/usr/local/bin/mock-case", "-healthcheck"]

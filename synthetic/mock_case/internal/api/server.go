@@ -62,6 +62,9 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 			a = scoped
 		}
 	}
+	if len(cfg.TenantTokens) == 0 {
+		a = a.WithReader(cfg.ReadToken)
+	}
 	srv := &Server{cfg: cfg, st: st, engine: faultplan.NewEngine(), auth: a, log: log, clk: clock.System{}}
 	srv.hooks = buildHooks(srv)
 	return srv
@@ -160,7 +163,8 @@ func (s *Server) gate(want auth.Identity, open map[string]bool, next http.Handle
 			return
 		}
 		got := s.auth.Identify(r)
-		if got != want {
+		reads := got == auth.Reader && want == auth.Runtime && (r.Method == http.MethodGet || r.Method == http.MethodHead) // A1094: the case API, reading only
+		if got != want && !reads {
 			status, code, msg := 401, "UNAUTHENTICATED", "a valid credential is required"
 			if got != auth.None {
 				status, code, msg = 403, "FORBIDDEN", "this credential does not open this API"

@@ -62,3 +62,14 @@ None sent or accepted for this task.
 
 ## Session 2026-12-02 · PLT-02 · A818: pr-base-guard reads the base from the live API
 - `pr-base-guard.yml` already listed `edited` among its trigger types (a retarget fires it); what it lacked was a live base: it read `github.event.pull_request.base.ref`, which a re-run of an older run replays. The step now reads `gh api repos/<repo>/pulls/<n> -q .base.ref` at run time with a read-only token (`pull-requests: read` added) and fails closed when the API gives nothing. A title-only edit is still skipped. `tools/ci/test_pr_base_guard_workflow.py` (4 tests, wired into safeguards) pins the trigger types, the live read, the fail-closed paths and the permissions; 4 hand mutants killed (wrong field, payload read, `edited` dropped, permission dropped). Red not observed in CI (A770 queue). Not run live: only a real retarget proves it.
+
+# Session 2026-12-10 · PLT-02 (A1106)
+
+## Session summary
+- What changed (PR links): the PR of `chore/PLT-02-added-file-size`. `tools/ci/check_added_file_size.py` refuses a change that adds a file over 1,000,000 bytes; a step of `safeguards.yml` runs it on the same range as the secret scan. The A798 `testdata/rapid` check is unchanged.
+- Why: A1106.
+- Risks: it reads base against head, so a file added and removed inside one branch passes and stays in that branch's history (A1106 squash-merges those).
+- Tests added: `tools/ci/test_check_added_file_size.py`.
+
+## Pre-work for the next agent
+- Exact next step: SR reads it (Tier 1).
