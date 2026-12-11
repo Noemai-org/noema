@@ -1212,7 +1212,7 @@
         "changed_fact": {
           "description": "The name of the fact kind that changed between the evidence set and the revalidation at E7: a name and never a value (AGENT-13; A1193(c), A1202). Written with the reason EVIDENCE_STALE; absent for a tier refusal and for an event from before 4.5.",
           "type": "string",
-          "pattern": "^[a-z][a-z0-9_.]*$",
+          "pattern": "^[a-z][a-z_.]{0,63}$",
           "maxLength": 64
         }
       },
