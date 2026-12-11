@@ -1,0 +1,7 @@
+{
+  "grant_id": "grt_synth0001",
+  "reason": "BINDING_MISMATCH",
+  "from_status": "ISSUED",
+  "to_status": "VOID",
+  "detail": "free text"
+}

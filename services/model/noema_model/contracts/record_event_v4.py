@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, TypeAlias, Union
+from typing import Annotated, ClassVar, Literal, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
 from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
@@ -93,11 +93,12 @@ class RecordEventV4Emitter(StrEnum):
 
 
 class RecordEventV4ExposureReleasedPayloadReason(StrEnum):
-    """The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration). Source: record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason"""
+    """The closed set of exposure_release reasons: the two of migration 0063, GRANT_EXPIRED (A1130, a third release trigger that needs its own migration) and, from minor 4.5, GRANT_VOIDED (A1182: the grant the room was reser... Source: record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason"""
 
     WATCH_CLOSED = 'WATCH_CLOSED'
     REMEDY_UNDONE = 'REMEDY_UNDONE'
     GRANT_EXPIRED = 'GRANT_EXPIRED'
+    GRANT_VOIDED = 'GRANT_VOIDED'
 
 
 # RecordEventV4ExposureUnit: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v4.json#$defs/ExposureUnit
@@ -129,6 +130,13 @@ class RecordEventV4GrantVoidReason(StrEnum):
     WRITES_DISABLED = 'WRITES_DISABLED'
     REVALIDATION_UNAVAILABLE = 'REVALIDATION_UNAVAILABLE'
     REJECTED_STALE_VERSION = 'REJECTED_STALE_VERSION'
+
+
+class RecordEventV4GrantVoidedPayloadFromStatus(StrEnum):
+    """The status the grant had: ISSUED for a void before its write, SPENT for a void made by a receipt that confirmed a refusal. Source: record-event.v4.json#$defs/GrantVoidedPayload/properties/from_status"""
+
+    ISSUED = 'ISSUED'
+    SPENT = 'SPENT'
 
 
 # RecordEventV4IncidentId. Source: record-event.v4.json#$defs/IncidentId
@@ -281,6 +289,7 @@ class RecordEventV4RevalidationFailedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     reason: ErrorsV4ErrorCode
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    capability_id: CommonV1PackId
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['policy_version'])
 
 
@@ -438,6 +447,21 @@ class RecordEventV4ExposureReservedPayload(ContractModel):
     limit_magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
 
 
+class RecordEventV4GrantVoidedPayload(ContractModel):
+    """The payload of a GRANT_VOIDED event: a grant was voided, once, by Execution, with the RecoveryRequest addressed to Trust (PERD 27.1; REQ-EXE-001, REQ-EXE-003, REQ-EXE-010; INV-03; AGENT-08). Minor 4.5 of record-event.... Source: record-event.v4.json#$defs/GrantVoidedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_id: CommonV1GrantId
+    reason: RecordEventV4GrantVoidReason
+    from_status: RecordEventV4GrantVoidedPayloadFromStatus
+    to_status: Literal['VOID']
+    receipt_id: CommonV1ReceiptId | None = Field(default=None)
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    refusal_reason: ErrorsV4ErrorCode | None = Field(default=None)
+    capability_id: CommonV1PackId | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'policy_version', 'receipt_id', 'refusal_reason'])
+
+
 class RecordEventV4IncidentOpenedPayload(ContractModel):
     """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v4.json#$defs/IncidentOpenedPayload"""
 
@@ -549,6 +573,7 @@ RecordEventV4ExposureRecordedPayload.model_rebuild()
 RecordEventV4ExposureReleasedPayload.model_rebuild()
 RecordEventV4ExposureReservedPayload.model_rebuild()
 RecordEventV4GrantSpentServedPayload.model_rebuild()
+RecordEventV4GrantVoidedPayload.model_rebuild()
 RecordEventV4IncidentOpenedPayload.model_rebuild()
 RecordEventV4PostRemedyWatchClosedPayload.model_rebuild()
 RecordEventV4PostRemedyWatchOpenedPayload.model_rebuild()
