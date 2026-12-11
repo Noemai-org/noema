@@ -194,3 +194,17 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): none new.
 - Files to read first: `services/core/cmd/core/compose_tenant_locales.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 21:00 WAT · TRU-19 (noema#1501: A1206, A1212; C1)
+
+## Session summary
+- What changed (PR links): noema#1501. (1) A1206: option (a) recorded in the PR body; the bench pack stays out of the real-manifests test (`f06524900`). (2) Main merged in (no rebase), `fae9fe448`: the loader keeps the per-ref manifest and takes main's manifest id of the ref's vertical. (3) A1212: migration 0065 drops the three-argument `bind_tenant_pack` and refuses a NULL or empty locale; every caller binds with a locale. Reds `2eed858bd`, `9eba57d0b`; green `0c52d6046`.
+- Why: A1206, A1212.
+- Risks, and how they are contained: a tenant bound by 0054's form before 0065 has rows with no locale; the function refuses a locale for such a tenant (it differs from NULL) and the core refuses mixed rows. No such row exists in the bench or the tests. 0065 is unmerged, so editing it is allowed; the number is a claim.
+- Tests added (REQ-TRU-016, REQ-CTX): `TestOnlyTheFourArgumentBindExistsAndItRefusesNoLocale`, `TestASecondLocaleForATenantIsRefusedInEitherBindOrder`. Regression cases added: the same. Debt: none. Conflicts raised: the one decided by A1206.
+
+## Pre-work for the next agent
+- Exact next step: SR's read of `f06524900`, the A1212 change and the merge; EL's independent read of 0065; #1504's composition with the ownership check after #1466 merges; acct's governed write in Trust (A1215) after G1 unless EL's A1172 test needs it earlier (no such test is on main or in an open PR today).
+- Open questions (owner): none.
+- Files to read first: `services/core/migrations/0065_tenant_pack_set_locale.sql`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
