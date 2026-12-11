@@ -214,3 +214,56 @@ func TestAPackOfTheSetThatDoesNotLoadRefusesTheRouter(t *testing.T) {
 		t.Fatalf("the error names a tenant or a ref: %v", err)
 	}
 }
+
+// routeGovernedWrite is a pack.v3 governed write, as the contract has it. SYNTHETIC: every value is a placeholder.
+const routeGovernedWrite = `{"archetype":"GUARDED_UPDATE","slot_key":{"family":"x.slot.a","subject":"subject_ref"},"min_connector_tier":"B","blind_spot":"SYNTHETIC placeholder"}`
+
+// routeFinWith is the verified fintech pack's members with its pack file changed: the first capability gets a governed write, and extra members are added at the top level.
+func routeFinWith(t *testing.T, extra map[string]any) map[string][]byte {
+	t.Helper()
+	members := routeFinMembers(t)
+	var doc map[string]any
+	if err := json.Unmarshal(members["pack"], &doc); err != nil {
+		t.Fatal(err)
+	}
+	var gw map[string]any
+	if err := json.Unmarshal([]byte(routeGovernedWrite), &gw); err != nil {
+		t.Fatal(err)
+	}
+	doc["capabilities"].([]any)[0].(map[string]any)["governed_write"] = gw
+	for k, v := range extra {
+		doc[k] = v
+	}
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	members["pack"] = raw
+	return members
+}
+
+// TRU-19, EXP-07 (#1495, #1499; INV-16): a pack.v3 pack that declares a governed write, which trustpack's pack.v1 view cannot carry, is routed with the verified bytes of its own file
+// and no trustpack.Pack (a Trust adapter gets errPackRouteNoTrustPack and refuses). It is the only refusal of the view that does so: the same pack with any other refusal (here an unknown
+// member) stops the router, and the error names no tenant or ref.
+func TestOnlyAGovernedWriteLeavesAVersion3PackWithoutATrustPack(t *testing.T) {
+	governed := routeFinWith(t, nil)
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": governed})})
+	if err != nil {
+		t.Fatalf("a pack.v3 pack with a governed write must be routed: %v", err)
+	}
+	route, err := r.PackOfCapability("ten_aa", routeFinCap)
+	if err != nil || route.Ref != "fin@1" || !bytes.Equal(route.Raw, governed["pack"]) {
+		t.Fatalf("the governed pack's route: ref %q, err %v", route.Ref, err)
+	}
+	if _, err := route.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
+		t.Fatalf("got %v, want errPackRouteNoTrustPack", err)
+	}
+	broken := routeFinWith(t, map[string]any{"surprise": true})
+	_, err = newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": broken})})
+	if !errors.Is(err, errPackRouteLoad) {
+		t.Fatalf("got %v, want errPackRouteLoad", err)
+	}
+	if strings.Contains(err.Error(), "ten_aa") || strings.Contains(err.Error(), "fin@1") {
+		t.Fatalf("the error names a tenant or a ref: %v", err)
+	}
+}
