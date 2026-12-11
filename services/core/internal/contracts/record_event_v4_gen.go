@@ -7,6 +7,115 @@ import (
 	"fmt"
 )
 
+// RecordEventV4ConnectorQualifiedPayload is generated from record-event.v4.json#$defs/ConnectorQualifiedPayload.
+// The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4...
+type RecordEventV4ConnectorQualifiedPayload struct {
+	ConnectorId       string                                     `json:"connector_id"`
+	Command           string                                     `json:"command"`
+	Tier              RecordEventV4ConnectorQualifiedPayloadTier `json:"tier"`
+	QualifiedAt       CommonV1Timestamp                          `json:"qualified_at"`
+	ValidUntil        CommonV1Timestamp                          `json:"valid_until"`
+	QualificationHash CommonV1Hash                               `json:"qualification_hash"`
+}
+
+var RecordEventV4ConnectorQualifiedPayloadShape = objectShape{name: "RecordEventV4ConnectorQualifiedPayload", props: map[string]bool{"connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "qualification_hash": true}, required: []string{"connector_id", "command", "tier", "qualified_at", "valid_until", "qualification_hash"}, nonNull: map[string]bool{"connector_id": true, "command": true, "tier": true, "qualified_at": true, "valid_until": true, "qualification_hash": true}, closed: true}
+
+func (t *RecordEventV4ConnectorQualifiedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ConnectorQualifiedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ConnectorQualifiedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4ConnectorQualifiedPayload(a)
+	return nil
+}
+
+// RecordEventV4ConnectorQualifiedPayloadTier is generated from record-event.v4.json#$defs/ConnectorQualifiedPayload/properties/tier.
+type RecordEventV4ConnectorQualifiedPayloadTier string
+
+const (
+	RecordEventV4ConnectorQualifiedPayloadTierA RecordEventV4ConnectorQualifiedPayloadTier = "A"
+	RecordEventV4ConnectorQualifiedPayloadTierB RecordEventV4ConnectorQualifiedPayloadTier = "B"
+	RecordEventV4ConnectorQualifiedPayloadTierC RecordEventV4ConnectorQualifiedPayloadTier = "C"
+)
+
+func (e *RecordEventV4ConnectorQualifiedPayloadTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayloadTier: %w", err)
+	}
+	switch v := RecordEventV4ConnectorQualifiedPayloadTier(s); v {
+	case RecordEventV4ConnectorQualifiedPayloadTierA, RecordEventV4ConnectorQualifiedPayloadTierB, RecordEventV4ConnectorQualifiedPayloadTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4ConnectorQualifiedPayloadTier: %q is not one of its values", s)
+}
+
+// RecordEventV4DispatchAttemptedServedPayload is generated from record-event.v4.json#$defs/DispatchAttemptedServedPayload.
+// The served members of the payload of a DISPATCH_ATTEMPTED event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; REQ-AUD-004). Minor 4.4 of record-event.v4 (A1114; [...
+type RecordEventV4DispatchAttemptedServedPayload struct {
+	IdempotencyKey CommonV1IdempotencyKeyId   `json:"idempotency_key"`
+	Attempt        CommonV1PositiveInt        `json:"attempt"`
+	ParamsHash     CommonV1Hash               `json:"params_hash"`
+	Capability     CommonV1PackId             `json:"capability"`
+	TargetRef      CommonV1ResourceRef        `json:"target_ref"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+var RecordEventV4DispatchAttemptedServedPayloadShape = objectShape{name: "RecordEventV4DispatchAttemptedServedPayload", props: map[string]bool{"idempotency_key": true, "attempt": true, "params_hash": true, "capability": true, "target_ref": true}, required: []string{"idempotency_key", "attempt", "params_hash", "capability", "target_ref"}, nonNull: map[string]bool{"idempotency_key": true, "attempt": true, "params_hash": true, "capability": true, "target_ref": true}, closed: false}
+
+func (t *RecordEventV4DispatchAttemptedServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4DispatchAttemptedServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4DispatchAttemptedServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4DispatchAttemptedServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4DispatchAttemptedServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4DispatchAttemptedServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4DispatchAttemptedServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4DispatchAttemptedServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4DispatchAttemptedServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
 // RecordEventV4EffectFindingPayload is generated from record-event.v4.json#$defs/EffectFindingPayload.
 // The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no...
 type RecordEventV4EffectFindingPayload struct {
@@ -56,6 +165,33 @@ func (e *RecordEventV4EffectFindingPayloadFindingAnswer) UnmarshalJSON(b []byte)
 	return fmt.Errorf("contracts: RecordEventV4EffectFindingPayloadFindingAnswer: %q is not one of its values", s)
 }
 
+// RecordEventV4EffectSlotAppliedPayload is generated from record-event.v4.json#$defs/EffectSlotAppliedPayload.
+// The payload of an EFFECT_SLOT_APPLIED event: the effect slot reached APPLIED, final, because an Outcome finding read that the effect is there (A985; migration 0059, effect_slot_settle; INV-31, INV-37). Minor 4.4 of re...
+type RecordEventV4EffectSlotAppliedPayload struct {
+	SlotKey      CommonV2SlotKey        `json:"slot_key"`
+	SlotEpoch    int64                  `json:"slot_epoch"`
+	GrantId      CommonV1GrantId        `json:"grant_id"`
+	CapabilityId CommonV1PackId         `json:"capability_id"`
+	FindingId    RecordEventV4FindingId `json:"finding_id"`
+}
+
+var RecordEventV4EffectSlotAppliedPayloadShape = objectShape{name: "RecordEventV4EffectSlotAppliedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "finding_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id", "finding_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true, "finding_id": true}, closed: true}
+
+func (t *RecordEventV4EffectSlotAppliedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectSlotAppliedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectSlotAppliedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotAppliedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectSlotAppliedPayload(a)
+	return nil
+}
+
 // RecordEventV4EffectSlotDispatchedPayload is generated from record-event.v4.json#$defs/EffectSlotDispatchedPayload.
 // A983: the payload of the EFFECT_SLOT_DISPATCHED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, n...
 type RecordEventV4EffectSlotDispatchedPayload struct {
@@ -82,6 +218,34 @@ func (t *RecordEventV4EffectSlotDispatchedPayload) UnmarshalJSON(b []byte) error
 	return nil
 }
 
+// RecordEventV4EffectSlotReleasedPayload is generated from record-event.v4.json#$defs/EffectSlotReleasedPayload.
+// The payload of an EFFECT_SLOT_RELEASED event: a dispatched or unknown slot was released, in the spend transaction of a NEW grant, on a NEW decision, resting on an Outcome finding of absence (A888, A985; migration 0049...
+type RecordEventV4EffectSlotReleasedPayload struct {
+	SlotKey      CommonV2SlotKey        `json:"slot_key"`
+	SlotEpoch    int64                  `json:"slot_epoch"`
+	CapabilityId CommonV1PackId         `json:"capability_id"`
+	GrantId      CommonV1GrantId        `json:"grant_id"`
+	DecisionId   CommonV1DecisionId     `json:"decision_id"`
+	FindingId    RecordEventV4FindingId `json:"finding_id"`
+}
+
+var RecordEventV4EffectSlotReleasedPayloadShape = objectShape{name: "RecordEventV4EffectSlotReleasedPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "capability_id": true, "grant_id": true, "decision_id": true, "finding_id": true}, required: []string{"slot_key", "slot_epoch", "capability_id", "grant_id", "decision_id", "finding_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "capability_id": true, "grant_id": true, "decision_id": true, "finding_id": true}, closed: true}
+
+func (t *RecordEventV4EffectSlotReleasedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectSlotReleasedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectSlotReleasedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotReleasedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectSlotReleasedPayload(a)
+	return nil
+}
+
 // RecordEventV4EffectSlotReservedPayload is generated from record-event.v4.json#$defs/EffectSlotReservedPayload.
 // A983: the payload of the EFFECT_SLOT_RESERVED Record event: the effect slot the event is about and the grant and capability that hold or reach it. All four members are required; no other member is valid (no money, no...
 type RecordEventV4EffectSlotReservedPayload struct {
@@ -105,6 +269,32 @@ func (t *RecordEventV4EffectSlotReservedPayload) UnmarshalJSON(b []byte) error {
 	}
 	_ = raw
 	*t = RecordEventV4EffectSlotReservedPayload(a)
+	return nil
+}
+
+// RecordEventV4EffectSlotUnknownPayload is generated from record-event.v4.json#$defs/EffectSlotUnknownPayload.
+// The payload of an EFFECT_SLOT_UNKNOWN event: the effect slot moved from DISPATCHED to UNKNOWN because the outcome of the write is not known, a timeout, a 5xx or silence (INV-07; migration 0049, effect_slot_advance). M...
+type RecordEventV4EffectSlotUnknownPayload struct {
+	SlotKey      CommonV2SlotKey `json:"slot_key"`
+	SlotEpoch    int64           `json:"slot_epoch"`
+	GrantId      CommonV1GrantId `json:"grant_id"`
+	CapabilityId CommonV1PackId  `json:"capability_id"`
+}
+
+var RecordEventV4EffectSlotUnknownPayloadShape = objectShape{name: "RecordEventV4EffectSlotUnknownPayload", props: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, required: []string{"slot_key", "slot_epoch", "grant_id", "capability_id"}, nonNull: map[string]bool{"slot_key": true, "slot_epoch": true, "grant_id": true, "capability_id": true}, closed: true}
+
+func (t *RecordEventV4EffectSlotUnknownPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4EffectSlotUnknownPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4EffectSlotUnknownPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4EffectSlotUnknownPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4EffectSlotUnknownPayload(a)
 	return nil
 }
 
@@ -149,6 +339,177 @@ func (e *RecordEventV4Emitter) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV4Emitter: %q is not one of its values", s)
 }
 
+// RecordEventV4ExposureRecordedPayload is generated from record-event.v4.json#$defs/ExposureRecordedPayload.
+// The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32)....
+type RecordEventV4ExposureRecordedPayload struct {
+	DecisionId     CommonV1DecisionId        `json:"decision_id"`
+	Unit           RecordEventV4ExposureUnit `json:"unit"`
+	Magnitude      int64                     `json:"magnitude"`
+	UsedMagnitude  int64                     `json:"used_magnitude"`
+	LimitMagnitude int64                     `json:"limit_magnitude"`
+	IncidentId     RecordEventV4IncidentId   `json:"incident_id"`
+}
+
+var RecordEventV4ExposureRecordedPayloadShape = objectShape{name: "RecordEventV4ExposureRecordedPayload", props: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "used_magnitude": true, "limit_magnitude": true, "incident_id": true}, required: []string{"decision_id", "unit", "magnitude", "used_magnitude", "limit_magnitude", "incident_id"}, nonNull: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "used_magnitude": true, "limit_magnitude": true, "incident_id": true}, closed: true}
+
+func (t *RecordEventV4ExposureRecordedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ExposureRecordedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ExposureRecordedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ExposureRecordedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4ExposureRecordedPayload(a)
+	return nil
+}
+
+// RecordEventV4ExposureReleasedPayload is generated from record-event.v4.json#$defs/ExposureReleasedPayload.
+// The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a...
+type RecordEventV4ExposureReleasedPayload struct {
+	DecisionId     CommonV1DecisionId                         `json:"decision_id"`
+	Unit           RecordEventV4ExposureUnit                  `json:"unit"`
+	Magnitude      int64                                      `json:"magnitude"`
+	Reason         RecordEventV4ExposureReleasedPayloadReason `json:"reason"`
+	UsedMagnitude  int64                                      `json:"used_magnitude"`
+	LimitMagnitude int64                                      `json:"limit_magnitude"`
+}
+
+var RecordEventV4ExposureReleasedPayloadShape = objectShape{name: "RecordEventV4ExposureReleasedPayload", props: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "reason": true, "used_magnitude": true, "limit_magnitude": true}, required: []string{"decision_id", "unit", "magnitude", "reason", "used_magnitude", "limit_magnitude"}, nonNull: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "reason": true, "used_magnitude": true, "limit_magnitude": true}, closed: true}
+
+func (t *RecordEventV4ExposureReleasedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ExposureReleasedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ExposureReleasedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ExposureReleasedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4ExposureReleasedPayload(a)
+	return nil
+}
+
+// RecordEventV4ExposureReleasedPayloadReason is generated from record-event.v4.json#$defs/ExposureReleasedPayload/properties/reason.
+// The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration).
+type RecordEventV4ExposureReleasedPayloadReason string
+
+const (
+	RecordEventV4ExposureReleasedPayloadReasonWATCHCLOSED  RecordEventV4ExposureReleasedPayloadReason = "WATCH_CLOSED"
+	RecordEventV4ExposureReleasedPayloadReasonREMEDYUNDONE RecordEventV4ExposureReleasedPayloadReason = "REMEDY_UNDONE"
+	RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED RecordEventV4ExposureReleasedPayloadReason = "GRANT_EXPIRED"
+)
+
+func (e *RecordEventV4ExposureReleasedPayloadReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ExposureReleasedPayloadReason: %w", err)
+	}
+	switch v := RecordEventV4ExposureReleasedPayloadReason(s); v {
+	case RecordEventV4ExposureReleasedPayloadReasonWATCHCLOSED, RecordEventV4ExposureReleasedPayloadReasonREMEDYUNDONE, RecordEventV4ExposureReleasedPayloadReasonGRANTEXPIRED:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4ExposureReleasedPayloadReason: %q is not one of its values", s)
+}
+
+// RecordEventV4ExposureReservedPayload is generated from record-event.v4.json#$defs/ExposureReservedPayload.
+// The payload of an EXPOSURE_RESERVED event: the meter took room for one ALLOW decision, in the spend transaction (A879; migration 0063, exposure_reserve; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT...
+type RecordEventV4ExposureReservedPayload struct {
+	DecisionId     CommonV1DecisionId        `json:"decision_id"`
+	Unit           RecordEventV4ExposureUnit `json:"unit"`
+	Magnitude      int64                     `json:"magnitude"`
+	UsedMagnitude  int64                     `json:"used_magnitude"`
+	LimitMagnitude int64                     `json:"limit_magnitude"`
+}
+
+var RecordEventV4ExposureReservedPayloadShape = objectShape{name: "RecordEventV4ExposureReservedPayload", props: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "used_magnitude": true, "limit_magnitude": true}, required: []string{"decision_id", "unit", "magnitude", "used_magnitude", "limit_magnitude"}, nonNull: map[string]bool{"decision_id": true, "unit": true, "magnitude": true, "used_magnitude": true, "limit_magnitude": true}, closed: true}
+
+func (t *RecordEventV4ExposureReservedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ExposureReservedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ExposureReservedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ExposureReservedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4ExposureReservedPayload(a)
+	return nil
+}
+
+// RecordEventV4ExposureUnit is generated from record-event.v4.json#$defs/ExposureUnit.
+// The unit of an exposure magnitude: a three-capital currency code or a pack unit id, as money.v2 gives them and as the exposure tables check them (migration 0063). The pack declares which units a deployment uses; the c...
+type RecordEventV4ExposureUnit string
+
+// RecordEventV4FindingId is generated from record-event.v4.json#$defs/FindingId.
+// The id of an Outcome finding of an effect slot (migration 0049 and 0059, effect_slot_finding). The database holds 1 to 200 characters; the contract fixes the id shape of PERD 32.3, <prefix>_<ULID> ([REC], OD-P-184).
+type RecordEventV4FindingId = CommonV1Id
+
+// RecordEventV4GrantSpentServedPayload is generated from record-event.v4.json#$defs/GrantSpentServedPayload.
+// The served members of the payload of a GRANT_SPENT event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; INV-03). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-1...
+type RecordEventV4GrantSpentServedPayload struct {
+	GrantId        CommonV1GrantId            `json:"grant_id"`
+	IdempotencyKey CommonV1IdempotencyKeyId   `json:"idempotency_key"`
+	Attempt        CommonV1PositiveInt        `json:"attempt"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+var RecordEventV4GrantSpentServedPayloadShape = objectShape{name: "RecordEventV4GrantSpentServedPayload", props: map[string]bool{"grant_id": true, "idempotency_key": true, "attempt": true}, required: []string{"grant_id", "idempotency_key", "attempt"}, nonNull: map[string]bool{"grant_id": true, "idempotency_key": true, "attempt": true}, closed: false}
+
+func (t *RecordEventV4GrantSpentServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4GrantSpentServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4GrantSpentServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4GrantSpentServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4GrantSpentServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4GrantSpentServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4GrantSpentServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4GrantSpentServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4GrantSpentServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
 // RecordEventV4GrantVoidReason is generated from record-event.v4.json#$defs/GrantVoidReason.
 // Why a grant was voided; carried by GRANT_VOIDED only. Nine distinct values, one per reason PERD §27.1 and REQ-EXE-003 name for a void grant; an unknown value is rejected. None of them is a Record event type. v1 listed...
 type RecordEventV4GrantVoidReason string
@@ -176,6 +537,143 @@ func (e *RecordEventV4GrantVoidReason) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV4GrantVoidReason: %q is not one of its values", s)
+}
+
+// RecordEventV4IncidentId is generated from record-event.v4.json#$defs/IncidentId.
+// The id of an incident: inc_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).
+type RecordEventV4IncidentId string
+
+// RecordEventV4IncidentOpenedPayload is generated from record-event.v4.json#$defs/IncidentOpenedPayload.
+// The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision...
+type RecordEventV4IncidentOpenedPayload struct {
+	IncidentId RecordEventV4IncidentId                `json:"incident_id"`
+	DecisionId CommonV1DecisionId                     `json:"decision_id"`
+	SlotKey    CommonV2SlotKey                        `json:"slot_key"`
+	Unit       RecordEventV4ExposureUnit              `json:"unit"`
+	Magnitude  int64                                  `json:"magnitude"`
+	OpenedAt   CommonV1Timestamp                      `json:"opened_at"`
+	Kind       RecordEventV4IncidentOpenedPayloadKind `json:"kind"`
+}
+
+var RecordEventV4IncidentOpenedPayloadShape = objectShape{name: "RecordEventV4IncidentOpenedPayload", props: map[string]bool{"incident_id": true, "decision_id": true, "slot_key": true, "unit": true, "magnitude": true, "opened_at": true, "kind": true}, required: []string{"incident_id", "decision_id", "slot_key", "unit", "magnitude", "opened_at", "kind"}, nonNull: map[string]bool{"incident_id": true, "decision_id": true, "slot_key": true, "unit": true, "magnitude": true, "opened_at": true, "kind": true}, closed: true}
+
+func (t *RecordEventV4IncidentOpenedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4IncidentOpenedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4IncidentOpenedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4IncidentOpenedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4IncidentOpenedPayload(a)
+	return nil
+}
+
+// RecordEventV4IncidentOpenedPayloadKind is generated from record-event.v4.json#$defs/IncidentOpenedPayload/properties/kind.
+// The kind of incident; only a late success opens one.
+type RecordEventV4IncidentOpenedPayloadKind string
+
+const (
+	RecordEventV4IncidentOpenedPayloadKindLATESUCCESS RecordEventV4IncidentOpenedPayloadKind = "LATE_SUCCESS"
+)
+
+func (e *RecordEventV4IncidentOpenedPayloadKind) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4IncidentOpenedPayloadKind: %w", err)
+	}
+	switch v := RecordEventV4IncidentOpenedPayloadKind(s); v {
+	case RecordEventV4IncidentOpenedPayloadKindLATESUCCESS:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4IncidentOpenedPayloadKind: %q is not one of its values", s)
+}
+
+// RecordEventV4PostRemedyWatchClosedPayload is generated from record-event.v4.json#$defs/PostRemedyWatchClosedPayload.
+// The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay...
+type RecordEventV4PostRemedyWatchClosedPayload struct {
+	PostRemedyWatchId RecordEventV4PostRemedyWatchId                  `json:"post_remedy_watch_id"`
+	DecisionId        CommonV1DecisionId                              `json:"decision_id"`
+	SlotKey           CommonV2SlotKey                                 `json:"slot_key"`
+	ClosedAt          CommonV1Timestamp                               `json:"closed_at"`
+	Result            RecordEventV4PostRemedyWatchClosedPayloadResult `json:"result"`
+	IncidentId        *RecordEventV4IncidentId                        `json:"incident_id,omitempty"`
+	EvidenceHash      *CommonV1Hash                                   `json:"evidence_hash,omitempty"`
+}
+
+var RecordEventV4PostRemedyWatchClosedPayloadShape = objectShape{name: "RecordEventV4PostRemedyWatchClosedPayload", props: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true, "evidence_hash": true}, required: []string{"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result"}, nonNull: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "closed_at": true, "result": true, "incident_id": true, "evidence_hash": true}, closed: true}
+
+func (t *RecordEventV4PostRemedyWatchClosedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4PostRemedyWatchClosedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4PostRemedyWatchClosedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4PostRemedyWatchClosedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4PostRemedyWatchClosedPayload(a)
+	return nil
+}
+
+// RecordEventV4PostRemedyWatchClosedPayloadResult is generated from record-event.v4.json#$defs/PostRemedyWatchClosedPayload/properties/result.
+// How the watch ended.
+type RecordEventV4PostRemedyWatchClosedPayloadResult string
+
+const (
+	RecordEventV4PostRemedyWatchClosedPayloadResultNOLATESUCCESS RecordEventV4PostRemedyWatchClosedPayloadResult = "NO_LATE_SUCCESS"
+	RecordEventV4PostRemedyWatchClosedPayloadResultLATESUCCESS   RecordEventV4PostRemedyWatchClosedPayloadResult = "LATE_SUCCESS"
+)
+
+func (e *RecordEventV4PostRemedyWatchClosedPayloadResult) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4PostRemedyWatchClosedPayloadResult: %w", err)
+	}
+	switch v := RecordEventV4PostRemedyWatchClosedPayloadResult(s); v {
+	case RecordEventV4PostRemedyWatchClosedPayloadResultNOLATESUCCESS, RecordEventV4PostRemedyWatchClosedPayloadResultLATESUCCESS:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4PostRemedyWatchClosedPayloadResult: %q is not one of its values", s)
+}
+
+// RecordEventV4PostRemedyWatchId is generated from record-event.v4.json#$defs/PostRemedyWatchId.
+// The id of a post-remedy watch: prw_ and a ULID-compatible body, the shape of WatchId (PERD 32.3 names no prefix for it: [REC], OD-P-184).
+type RecordEventV4PostRemedyWatchId string
+
+// RecordEventV4PostRemedyWatchOpenedPayload is generated from record-event.v4.json#$defs/PostRemedyWatchOpenedPayload.
+// The payload of a POST_REMEDY_WATCH_OPENED event: Outcome opened the watch that looks for a late success of the write a remedy corrected, for a window (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (...
+type RecordEventV4PostRemedyWatchOpenedPayload struct {
+	PostRemedyWatchId RecordEventV4PostRemedyWatchId `json:"post_remedy_watch_id"`
+	DecisionId        CommonV1DecisionId             `json:"decision_id"`
+	SlotKey           CommonV2SlotKey                `json:"slot_key"`
+	GrantId           CommonV1GrantId                `json:"grant_id"`
+	OpensAt           CommonV1Timestamp              `json:"opens_at"`
+	ClosesAt          CommonV1Timestamp              `json:"closes_at"`
+}
+
+var RecordEventV4PostRemedyWatchOpenedPayloadShape = objectShape{name: "RecordEventV4PostRemedyWatchOpenedPayload", props: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "grant_id": true, "opens_at": true, "closes_at": true}, required: []string{"post_remedy_watch_id", "decision_id", "slot_key", "grant_id", "opens_at", "closes_at"}, nonNull: map[string]bool{"post_remedy_watch_id": true, "decision_id": true, "slot_key": true, "grant_id": true, "opens_at": true, "closes_at": true}, closed: true}
+
+func (t *RecordEventV4PostRemedyWatchOpenedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4PostRemedyWatchOpenedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4PostRemedyWatchOpenedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4PostRemedyWatchOpenedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4PostRemedyWatchOpenedPayload(a)
+	return nil
 }
 
 // RecordEventV4Principal is generated from record-event.v4.json#$defs/Principal.
@@ -229,6 +727,64 @@ func (e *RecordEventV4ProviderFailoverReason) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV4ProviderFailoverReason: %q is not one of its values", s)
+}
+
+// RecordEventV4ReceiptServedPayload is generated from record-event.v4.json#$defs/ReceiptServedPayload.
+// The served members of the payload of a RECEIPT event, the signed receipt Execution stores (Execution's receipt writer, execution complete.go; execution-receipt.v1; A1110; INV-04). Minor 4.4 of record-event.v4 (A1114;...
+type RecordEventV4ReceiptServedPayload struct {
+	ReceiptId      CommonV1ReceiptId          `json:"receipt_id"`
+	GrantId        CommonV1GrantId            `json:"grant_id"`
+	Attempt        CommonV1PositiveInt        `json:"attempt"`
+	IdempotencyKey CommonV1IdempotencyKeyId   `json:"idempotency_key"`
+	Extra          map[string]json.RawMessage `json:"-"`
+}
+
+var RecordEventV4ReceiptServedPayloadShape = objectShape{name: "RecordEventV4ReceiptServedPayload", props: map[string]bool{"receipt_id": true, "grant_id": true, "attempt": true, "idempotency_key": true}, required: []string{"receipt_id", "grant_id", "attempt", "idempotency_key"}, nonNull: map[string]bool{"receipt_id": true, "grant_id": true, "attempt": true, "idempotency_key": true}, closed: false}
+
+func (t *RecordEventV4ReceiptServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4ReceiptServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4ReceiptServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4ReceiptServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4ReceiptServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4ReceiptServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4ReceiptServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4ReceiptServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4ReceiptServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
 }
 
 // RecordEventV4RecordEvent is generated from record-event.v4.json#$defs/RecordEvent.
@@ -360,6 +916,87 @@ func (e *RecordEventV4RecordEventType) UnmarshalJSON(b []byte) error {
 	return fmt.Errorf("contracts: RecordEventV4RecordEventType: %q is not one of its values", s)
 }
 
+// RecordEventV4RecoveryRequestedServedPayload is generated from record-event.v4.json#$defs/RecoveryRequestedServedPayload.
+// The served members of the payload of a RECOVERY_REQUESTED event, written by Outcome when a verdict is not ACHIEVED (outcome/store/store.go; A1110; REQ-VER-003). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). P...
+type RecordEventV4RecoveryRequestedServedPayload struct {
+	RecoveryRequestId CommonV1RecoveryRequestId   `json:"recovery_request_id"`
+	VerdictId         CommonV1VerdictId           `json:"verdict_id"`
+	Reason            RecordEventV4VerifierReason `json:"reason"`
+	Extra             map[string]json.RawMessage  `json:"-"`
+}
+
+var RecordEventV4RecoveryRequestedServedPayloadShape = objectShape{name: "RecordEventV4RecoveryRequestedServedPayload", props: map[string]bool{"recovery_request_id": true, "verdict_id": true, "reason": true}, required: []string{"recovery_request_id", "verdict_id", "reason"}, nonNull: map[string]bool{"recovery_request_id": true, "verdict_id": true, "reason": true}, closed: false}
+
+func (t *RecordEventV4RecoveryRequestedServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4RecoveryRequestedServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4RecoveryRequestedServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4RecoveryRequestedServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4RecoveryRequestedServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4RecoveryRequestedServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4RecoveryRequestedServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4RecoveryRequestedServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4RecoveryRequestedServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
+// RecordEventV4RevalidationFailedPayload is generated from record-event.v4.json#$defs/RevalidationFailedPayload.
+// The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-...
+type RecordEventV4RevalidationFailedPayload struct {
+	Reason        ErrorsV4ErrorCode `json:"reason"`
+	PolicyVersion *string           `json:"policy_version,omitempty"`
+}
+
+var RecordEventV4RevalidationFailedPayloadShape = objectShape{name: "RecordEventV4RevalidationFailedPayload", props: map[string]bool{"reason": true, "policy_version": true}, required: []string{"reason"}, nonNull: map[string]bool{"reason": true, "policy_version": true}, closed: true}
+
+func (t *RecordEventV4RevalidationFailedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4RevalidationFailedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4RevalidationFailedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4RevalidationFailedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4RevalidationFailedPayload(a)
+	return nil
+}
+
 // RecordEventV4SecurityKind is generated from record-event.v4.json#$defs/SecurityKind.
 type RecordEventV4SecurityKind string
 
@@ -388,6 +1025,379 @@ func (e *RecordEventV4SecurityKind) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	return fmt.Errorf("contracts: RecordEventV4SecurityKind: %q is not one of its values", s)
+}
+
+// RecordEventV4VerdictServedDocument is generated from record-event.v4.json#$defs/VerdictServedDocument.
+// The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries m...
+type RecordEventV4VerdictServedDocument struct {
+	Verdict         EnumsV3Verdict             `json:"verdict"`
+	VerdictId       CommonV1VerdictId          `json:"verdict_id"`
+	ReceiptId       CommonV1ReceiptId          `json:"receipt_id"`
+	EvidenceReads   []CommonV1EvidenceId       `json:"evidence_reads"`
+	PredicateResult *bool                      `json:"predicate_result"`
+	VerifiedAt      CommonV1Timestamp          `json:"verified_at"`
+	Extra           map[string]json.RawMessage `json:"-"`
+}
+
+var RecordEventV4VerdictServedDocumentShape = objectShape{name: "RecordEventV4VerdictServedDocument", props: map[string]bool{"verdict": true, "verdict_id": true, "receipt_id": true, "evidence_reads": true, "predicate_result": true, "verified_at": true}, required: []string{"verdict", "verdict_id", "receipt_id", "evidence_reads", "predicate_result", "verified_at"}, nonNull: map[string]bool{"verdict": true, "verdict_id": true, "receipt_id": true, "evidence_reads": true, "verified_at": true}, closed: false}
+
+func (t *RecordEventV4VerdictServedDocument) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4VerdictServedDocumentShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4VerdictServedDocument
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4VerdictServedDocument: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4VerdictServedDocumentShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4VerdictServedDocument.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4VerdictServedDocument(a)
+	return nil
+}
+
+func (t RecordEventV4VerdictServedDocument) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4VerdictServedDocument
+	a := alias(t)
+	if a.EvidenceReads == nil {
+		a.EvidenceReads = []CommonV1EvidenceId{}
+	}
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
+// RecordEventV4VerdictServedPayload is generated from record-event.v4.json#$defs/VerdictServedPayload.
+// The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even...
+type RecordEventV4VerdictServedPayload struct {
+	Reason         RecordEventV4VerifierReason        `json:"reason"`
+	VerificationId CommonV1Id                         `json:"verification_id"`
+	Verdict        RecordEventV4VerdictServedDocument `json:"verdict"`
+	Extra          map[string]json.RawMessage         `json:"-"`
+}
+
+var RecordEventV4VerdictServedPayloadShape = objectShape{name: "RecordEventV4VerdictServedPayload", props: map[string]bool{"reason": true, "verification_id": true, "verdict": true}, required: []string{"reason", "verification_id", "verdict"}, nonNull: map[string]bool{"reason": true, "verification_id": true, "verdict": true}, closed: false}
+
+func (t *RecordEventV4VerdictServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4VerdictServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4VerdictServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4VerdictServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4VerdictServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4VerdictServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4VerdictServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4VerdictServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4VerdictServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
+// RecordEventV4VerificationReadServedPayload is generated from record-event.v4.json#$defs/VerificationReadServedPayload.
+// The served members of a VERIFICATION_READ event, which has two forms: the read of the target (VerificationReadTargetServedPayload) and the find_effect finding of minor 4.2 (EffectFindingPayload, unchanged). The served...
+type RecordEventV4VerificationReadServedPayload json.RawMessage
+
+func (u RecordEventV4VerificationReadServedPayload) MarshalJSON() ([]byte, error) {
+	if len(u) == 0 {
+		return []byte("null"), nil
+	}
+	return []byte(u), nil
+}
+
+func (u *RecordEventV4VerificationReadServedPayload) UnmarshalJSON(b []byte) error {
+	if isNull(b) {
+		return fmt.Errorf("contracts: RecordEventV4VerificationReadServedPayload: null is not allowed")
+	}
+	var v0 RecordEventV4VerificationReadTargetServedPayload
+	if json.Unmarshal(b, &v0) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	var v1 RecordEventV4EffectFindingPayload
+	if json.Unmarshal(b, &v1) == nil {
+		*u = append((*u)[:0], b...)
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4VerificationReadServedPayload: matches none of its alternatives")
+}
+
+// RecordEventV4VerificationReadTargetServedPayload is generated from record-event.v4.json#$defs/VerificationReadTargetServedPayload.
+// The served members of the payload of a VERIFICATION_READ event that records one read of the target by Outcome (outcome/store/store.go, verifier/types.go ReadRecord; A1110; REQ-VER-007). Minor 4.4 of record-event.v4 (A...
+type RecordEventV4VerificationReadTargetServedPayload struct {
+	ReceiptId CommonV1ReceiptId                                      `json:"receipt_id"`
+	VerdictId CommonV1VerdictId                                      `json:"verdict_id"`
+	Attempt   CommonV1PositiveInt                                    `json:"attempt"`
+	Page      CommonV1PositiveInt                                    `json:"page"`
+	Status    RecordEventV4VerificationReadTargetServedPayloadStatus `json:"status"`
+	ReadAt    CommonV1Timestamp                                      `json:"read_at"`
+	Extra     map[string]json.RawMessage                             `json:"-"`
+}
+
+var RecordEventV4VerificationReadTargetServedPayloadShape = objectShape{name: "RecordEventV4VerificationReadTargetServedPayload", props: map[string]bool{"receipt_id": true, "verdict_id": true, "attempt": true, "page": true, "status": true, "read_at": true}, required: []string{"receipt_id", "verdict_id", "attempt", "page", "status", "read_at"}, nonNull: map[string]bool{"receipt_id": true, "verdict_id": true, "attempt": true, "page": true, "status": true, "read_at": true}, closed: false}
+
+func (t *RecordEventV4VerificationReadTargetServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4VerificationReadTargetServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4VerificationReadTargetServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4VerificationReadTargetServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4VerificationReadTargetServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4VerificationReadTargetServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4VerificationReadTargetServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4VerificationReadTargetServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4VerificationReadTargetServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
+// RecordEventV4VerificationReadTargetServedPayloadStatus is generated from record-event.v4.json#$defs/VerificationReadTargetServedPayload/properties/status.
+// The result of the read, as verifier.ReadRecord names it.
+type RecordEventV4VerificationReadTargetServedPayloadStatus string
+
+const (
+	RecordEventV4VerificationReadTargetServedPayloadStatusOK          RecordEventV4VerificationReadTargetServedPayloadStatus = "OK"
+	RecordEventV4VerificationReadTargetServedPayloadStatusUNAVAILABLE RecordEventV4VerificationReadTargetServedPayloadStatus = "UNAVAILABLE"
+	RecordEventV4VerificationReadTargetServedPayloadStatusMALFORMED   RecordEventV4VerificationReadTargetServedPayloadStatus = "MALFORMED"
+	RecordEventV4VerificationReadTargetServedPayloadStatusREFUSED     RecordEventV4VerificationReadTargetServedPayloadStatus = "REFUSED"
+	RecordEventV4VerificationReadTargetServedPayloadStatusINCOMPLETE  RecordEventV4VerificationReadTargetServedPayloadStatus = "INCOMPLETE"
+)
+
+func (e *RecordEventV4VerificationReadTargetServedPayloadStatus) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4VerificationReadTargetServedPayloadStatus: %w", err)
+	}
+	switch v := RecordEventV4VerificationReadTargetServedPayloadStatus(s); v {
+	case RecordEventV4VerificationReadTargetServedPayloadStatusOK, RecordEventV4VerificationReadTargetServedPayloadStatusUNAVAILABLE, RecordEventV4VerificationReadTargetServedPayloadStatusMALFORMED, RecordEventV4VerificationReadTargetServedPayloadStatusREFUSED, RecordEventV4VerificationReadTargetServedPayloadStatusINCOMPLETE:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4VerificationReadTargetServedPayloadStatus: %q is not one of its values", s)
+}
+
+// RecordEventV4VerifierReason is generated from record-event.v4.json#$defs/VerifierReason.
+// The closed set of reasons of the verifier (outcome/verifier/types.go, Reason): why a verdict is what it is, and the reason of its recovery request. recovery-request.v1 fixes only the shape of a reason; this is the set...
+type RecordEventV4VerifierReason string
+
+const (
+	RecordEventV4VerifierReasonPREDICATETRUE           RecordEventV4VerifierReason = "PREDICATE_TRUE"
+	RecordEventV4VerifierReasonVERIFIEDABSENT          RecordEventV4VerifierReason = "VERIFIED_ABSENT"
+	RecordEventV4VerifierReasonPREDICATEFALSE          RecordEventV4VerifierReason = "PREDICATE_FALSE"
+	RecordEventV4VerifierReasonPOSTCONDITIONUNVERIFIED RecordEventV4VerifierReason = "POSTCONDITION_UNVERIFIED"
+	RecordEventV4VerifierReasonPENDINGCONDITION        RecordEventV4VerifierReason = "PENDING_CONDITION"
+	RecordEventV4VerifierReasonREADSEXHAUSTED          RecordEventV4VerifierReason = "READS_EXHAUSTED"
+	RecordEventV4VerifierReasonINCOMPLETEREAD          RecordEventV4VerifierReason = "INCOMPLETE_READ"
+	RecordEventV4VerifierReasonMALFORMEDREAD           RecordEventV4VerifierReason = "MALFORMED_READ"
+	RecordEventV4VerifierReasonREADREFUSED             RecordEventV4VerifierReason = "READ_REFUSED"
+	RecordEventV4VerifierReasonINCONSISTENTEVIDENCE    RecordEventV4VerifierReason = "INCONSISTENT_EVIDENCE"
+	RecordEventV4VerifierReasonPREDICATEUNKNOWN        RecordEventV4VerifierReason = "PREDICATE_UNKNOWN"
+	RecordEventV4VerifierReasonNOTQUERYABLEBYKEY       RecordEventV4VerifierReason = "NOT_QUERYABLE_BY_KEY"
+	RecordEventV4VerifierReasonRECEIPTUNVERIFIABLE     RecordEventV4VerifierReason = "RECEIPT_UNVERIFIABLE"
+	RecordEventV4VerifierReasonWATCHUNUSABLE           RecordEventV4VerifierReason = "WATCH_UNUSABLE"
+)
+
+func (e *RecordEventV4VerifierReason) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4VerifierReason: %w", err)
+	}
+	switch v := RecordEventV4VerifierReason(s); v {
+	case RecordEventV4VerifierReasonPREDICATETRUE, RecordEventV4VerifierReasonVERIFIEDABSENT, RecordEventV4VerifierReasonPREDICATEFALSE, RecordEventV4VerifierReasonPOSTCONDITIONUNVERIFIED, RecordEventV4VerifierReasonPENDINGCONDITION, RecordEventV4VerifierReasonREADSEXHAUSTED, RecordEventV4VerifierReasonINCOMPLETEREAD, RecordEventV4VerifierReasonMALFORMEDREAD, RecordEventV4VerifierReasonREADREFUSED, RecordEventV4VerifierReasonINCONSISTENTEVIDENCE, RecordEventV4VerifierReasonPREDICATEUNKNOWN, RecordEventV4VerifierReasonNOTQUERYABLEBYKEY, RecordEventV4VerifierReasonRECEIPTUNVERIFIABLE, RecordEventV4VerifierReasonWATCHUNUSABLE:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4VerifierReason: %q is not one of its values", s)
+}
+
+// RecordEventV4WatchCreatedServedPayload is generated from record-event.v4.json#$defs/WatchCreatedServedPayload.
+// The served members of the payload of a WATCH_CREATED event, written by Outcome for a PENDING_EXTERNAL verdict (outcome/store/store.go; A1110; REQ-VER-004, INV-28). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184)...
+type RecordEventV4WatchCreatedServedPayload struct {
+	WatchId     CommonV1WatchId            `json:"watch_id"`
+	VerdictId   CommonV1VerdictId          `json:"verdict_id"`
+	NextCheckAt CommonV1Timestamp          `json:"next_check_at"`
+	DeadlineAt  CommonV1Timestamp          `json:"deadline_at"`
+	Extra       map[string]json.RawMessage `json:"-"`
+}
+
+var RecordEventV4WatchCreatedServedPayloadShape = objectShape{name: "RecordEventV4WatchCreatedServedPayload", props: map[string]bool{"watch_id": true, "verdict_id": true, "next_check_at": true, "deadline_at": true}, required: []string{"watch_id", "verdict_id", "next_check_at", "deadline_at"}, nonNull: map[string]bool{"watch_id": true, "verdict_id": true, "next_check_at": true, "deadline_at": true}, closed: false}
+
+func (t *RecordEventV4WatchCreatedServedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4WatchCreatedServedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4WatchCreatedServedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4WatchCreatedServedPayload: %w", err)
+	}
+	a.Extra = map[string]json.RawMessage{}
+	for k, v := range raw {
+		if RecordEventV4WatchCreatedServedPayloadShape.props[k] {
+			continue
+		}
+		var x json.RawMessage
+		if err := json.Unmarshal(v, &x); err != nil {
+			return fmt.Errorf("contracts: RecordEventV4WatchCreatedServedPayload.%s: %w", k, err)
+		}
+		a.Extra[k] = x
+	}
+	*t = RecordEventV4WatchCreatedServedPayload(a)
+	return nil
+}
+
+func (t RecordEventV4WatchCreatedServedPayload) MarshalJSON() ([]byte, error) {
+	type alias RecordEventV4WatchCreatedServedPayload
+	a := alias(t)
+	b, err := json.Marshal(a)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, err
+	}
+	for k, v := range t.Extra {
+		x, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = x
+	}
+	return json.Marshal(m)
+}
+
+// RecordEventV4WorkOrderIssuedPayload is generated from record-event.v4.json#$defs/WorkOrderIssuedPayload.
+// The payload of a WORK_ORDER_ISSUED event: a tier-C command, which is never dispatched, issued as a work order for a person to carry out and for the outcome to be verified independently (A1090, A1101; PERD REQ-EXE-010;...
+type RecordEventV4WorkOrderIssuedPayload struct {
+	GrantId      CommonV1GrantId                         `json:"grant_id"`
+	CapabilityId CommonV1PackId                          `json:"capability_id"`
+	ConnectorId  string                                  `json:"connector_id"`
+	Tier         RecordEventV4WorkOrderIssuedPayloadTier `json:"tier"`
+	SlotKey      CommonV2SlotKey                         `json:"slot_key"`
+	SlotEpoch    int64                                   `json:"slot_epoch"`
+}
+
+var RecordEventV4WorkOrderIssuedPayloadShape = objectShape{name: "RecordEventV4WorkOrderIssuedPayload", props: map[string]bool{"grant_id": true, "capability_id": true, "connector_id": true, "tier": true, "slot_key": true, "slot_epoch": true}, required: []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nonNull: map[string]bool{"grant_id": true, "capability_id": true, "connector_id": true, "tier": true, "slot_key": true, "slot_epoch": true}, closed: true}
+
+func (t *RecordEventV4WorkOrderIssuedPayload) UnmarshalJSON(b []byte) error {
+	raw, err := RecordEventV4WorkOrderIssuedPayloadShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias RecordEventV4WorkOrderIssuedPayload
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayload: %w", err)
+	}
+	_ = raw
+	*t = RecordEventV4WorkOrderIssuedPayload(a)
+	return nil
+}
+
+// RecordEventV4WorkOrderIssuedPayloadTier is generated from record-event.v4.json#$defs/WorkOrderIssuedPayload/properties/tier.
+type RecordEventV4WorkOrderIssuedPayloadTier string
+
+const (
+	RecordEventV4WorkOrderIssuedPayloadTierC RecordEventV4WorkOrderIssuedPayloadTier = "C"
+)
+
+func (e *RecordEventV4WorkOrderIssuedPayloadTier) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayloadTier: %w", err)
+	}
+	switch v := RecordEventV4WorkOrderIssuedPayloadTier(s); v {
+	case RecordEventV4WorkOrderIssuedPayloadTierC:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: RecordEventV4WorkOrderIssuedPayloadTier: %q is not one of its values", s)
 }
 
 // RecordEventV4 is generated from record-event.v4.json.

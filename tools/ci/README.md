@@ -37,6 +37,7 @@ Each check below has a Python test beside it (`test_*.py`) and, where marked, a 
 | Regression link (MEM-02) | `check_regression_link.py` | a fix PR has no `Regression case: <ref>` line naming a benchmark case that exists in the checkout |
 | Secret scan | gitleaks via `gitleaks_range.py` | a secret is in the commits of this change (`base..head`); config is `/.gitleaks.toml` |
 | Workflow permissions (REQ-SEC-007) | `check_workflow_permissions.py` | a workflow has no top-level `permissions:` mapping, grants `write` outside `ALLOW_WRITE` (two reviewed issue filers), uses `pull_request_target`, or names `id-token` |
+| No added file over 1 MB (A1106) | `check_added_file_size.py` | the change (base against head) adds, renames or copies a file over 1,000,000 bytes; or the base cannot be read |
 | No committed `rapid` counterexamples (A798) | `check_no_rapid_files.py` | a tracked file sits under `testdata/rapid/` and is not in the script's reviewed `BASELINE` |
 | Docs-only skip (A770) | `docs_only.py` | not a failure check: prints `run=false` so heavy jobs skip when a pull request changes only `.md` or `status/` notes; safe by default |
 | Go test shards | `go_shards.py`, `go_shard_weights.json` | not a failure check: splits the core's Go packages into balanced shards for `core.yml` |

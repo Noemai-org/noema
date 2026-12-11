@@ -1,6 +1,6 @@
 # services/core/platform
 
-Date: 2026-12-06 · Status: container folder of 16 shared helper packages (all with their own README)
+Date: 2026-12-06 · Status: container folder of 17 shared helper packages (all with their own README)
 
 ## What this is for
 
@@ -30,6 +30,7 @@ Date: 2026-12-06 · Status: container folder of 16 shared helper packages (all w
 | [priorityrouting](priorityrouting/) | Parses the pack's priority routing member | built, no production importer |
 | [redaction](redaction/) | Digit-run and secret redactor for logs and traces | built, installed in `cmd/core` |
 | [resourceref](resourceref/) | The one parser of `<vertical>.<kind>:<id>` resource references | built, used by `outcome/request` |
+| [slotkey](slotkey/) | Forms an effect slot key from a slot family and an evidence-resolved subject reference | built, tested |
 | [telemetry](telemetry/) | Trace context and correlation chain | built, partly mounted |
 | [trustlimits](trustlimits/) | Reads `trust-limits.v3` | built, used by `cmd/core` |
 

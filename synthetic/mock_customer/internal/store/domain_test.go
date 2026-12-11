@@ -54,3 +54,24 @@ func TestOnlyTheContactUpdateExists(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// A1117: the profile evidence source reads these three facts, so a contact update can be verified. SYNTHETIC.
+func TestARecordSaysWhetherAndHowItsContactWasUpdated(t *testing.T) {
+	st := newStore(t)
+	read := func() map[string]any {
+		s, _, err := st.ReadState(context.Background(), "CUS-2001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Facts
+	}
+	if f := read(); f["status"] != "ACTIVE" || f["contact_updated"] != "NO" || f["current_channel_kind"] != "EMAIL" {
+		t.Fatalf("before: %v", f)
+	}
+	if r := update(t, st, map[string]any{"subject": "CUS-2001", "channel": "phone", "value": "+0000000002"}, 1, "acct.contact:CUS-2001:phone"); r.Result != "APPLIED" {
+		t.Fatalf("update: %+v", r)
+	}
+	if f := read(); f["status"] != "ACTIVE" || f["contact_updated"] != "YES" || f["current_channel_kind"] != "PHONE" {
+		t.Fatalf("after: %v", f)
+	}
+}

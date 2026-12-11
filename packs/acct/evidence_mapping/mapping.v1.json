@@ -1,0 +1,36 @@
+{
+  "mapping_id": "acct.map",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "ruleset": "acct.recon.rules@1",
+  "note": "The evidence mapping of the acct pack (A1165). Each value the profile source declares is read as the same word of the rule set's vocabulary. The rule set calls the profile's own status `state`, because `status` is the evidence item's standard field. A member the payload does not give, or gives as a value not listed, is left unset (INV-19). No target_versions: nothing supplies this source's rows yet.",
+  "rows": [
+    {
+      "entity": "profile",
+      "source": "acct.src.profile_system",
+      "fields": {
+        "state": {
+          "path": "status",
+          "map": {
+            "ACTIVE": "ACTIVE",
+            "SUSPENDED": "SUSPENDED"
+          }
+        },
+        "contact_updated": {
+          "path": "contact_updated",
+          "map": {
+            "YES": "YES",
+            "NO": "NO"
+          }
+        },
+        "current_channel_kind": {
+          "path": "current_channel_kind",
+          "map": {
+            "EMAIL": "EMAIL",
+            "PHONE": "PHONE"
+          }
+        }
+      }
+    }
+  ]
+}

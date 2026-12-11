@@ -4,11 +4,32 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, ClassVar, TypeAlias
+from typing import Annotated, ClassVar, TypeAlias, Union
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1CorrelationId, CommonV1GrantId, CommonV1Hash, CommonV1PackId, CommonV1PositiveInt, CommonV1RecordEventId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp
+from .common_v1 import CommonV1CorrelationId, CommonV1DecisionId, CommonV1EvidenceId, CommonV1GrantId, CommonV1Hash, CommonV1Id, CommonV1IdempotencyKeyId, CommonV1PackId, CommonV1PositiveInt, CommonV1ReceiptId, CommonV1RecordEventId, CommonV1RecoveryRequestId, CommonV1ResourceRef, CommonV1TenantId, CommonV1Timestamp, CommonV1VerdictId, CommonV1WatchId
 from .common_v2 import CommonV2SlotKey
+from .enums_v3 import EnumsV3Verdict
+from .errors_v4 import ErrorsV4ErrorCode
+
+class RecordEventV5ConnectorQualifiedPayloadTier(StrEnum):
+    """RecordEventV5ConnectorQualifiedPayloadTier Source: record-event.v5.json#$defs/ConnectorQualifiedPayload/properties/tier"""
+
+    A = 'A'
+    B = 'B'
+    C = 'C'
+
+
+class RecordEventV5DispatchAttemptedServedPayload(ContractModel):
+    """The served members of the payload of a DISPATCH_ATTEMPTED event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; REQ-AUD-004). Minor 4.4 of record-event.v4 (A1114; [... Source: record-event.v5.json#$defs/DispatchAttemptedServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    idempotency_key: CommonV1IdempotencyKeyId
+    attempt: CommonV1PositiveInt
+    params_hash: CommonV1Hash
+    capability: CommonV1PackId
+    target_ref: CommonV1ResourceRef
+
 
 class RecordEventV5EffectFindingPayloadFindingAnswer(StrEnum):
     """RecordEventV5EffectFindingPayloadFindingAnswer Source: record-event.v5.json#$defs/EffectFindingPayload/properties/finding_answer"""
@@ -38,6 +59,16 @@ class RecordEventV5EffectSlotReservedPayload(ContractModel):
     capability_id: CommonV1PackId
 
 
+class RecordEventV5EffectSlotUnknownPayload(ContractModel):
+    """The payload of an EFFECT_SLOT_UNKNOWN event: the effect slot moved from DISPATCHED to UNKNOWN because the outcome of the write is not known, a timeout, a 5xx or silence (INV-07; migration 0049, effect_slot_advance). M... Source: record-event.v5.json#$defs/EffectSlotUnknownPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+
+
 class RecordEventV5Emitter(StrEnum):
     """The service identity that appended the event (PERD v1.17 §32.1). The eleven identities of the §41.1 table (core-edge, core-trust, core-execution, core-outcome, core-record, core-evidence, core-explainer, core-workflow... Source: record-event.v5.json#$defs/Emitter"""
 
@@ -55,6 +86,31 @@ class RecordEventV5Emitter(StrEnum):
     MOCK_SOURCE = 'mock-source'
 
 
+class RecordEventV5ExposureReleasedPayloadReason(StrEnum):
+    """The closed set of exposure_release reasons: the two of migration 0063 and GRANT_EXPIRED (A1130, a third release trigger that needs its own migration). Source: record-event.v5.json#$defs/ExposureReleasedPayload/properties/reason"""
+
+    WATCH_CLOSED = 'WATCH_CLOSED'
+    REMEDY_UNDONE = 'REMEDY_UNDONE'
+    GRANT_EXPIRED = 'GRANT_EXPIRED'
+
+
+# RecordEventV5ExposureUnit: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/ExposureUnit
+RecordEventV5ExposureUnit: TypeAlias = str
+
+
+# RecordEventV5FindingId. Source: record-event.v5.json#$defs/FindingId
+RecordEventV5FindingId: TypeAlias = CommonV1Id
+
+
+class RecordEventV5GrantSpentServedPayload(ContractModel):
+    """The served members of the payload of a GRANT_SPENT event, written by Execution in the spend transaction (Execution's spend writer, execution spend.go; A1110; INV-03). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-1... Source: record-event.v5.json#$defs/GrantSpentServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    grant_id: CommonV1GrantId
+    idempotency_key: CommonV1IdempotencyKeyId
+    attempt: CommonV1PositiveInt
+
+
 class RecordEventV5GrantVoidReason(StrEnum):
     """Why a grant was voided; carried by GRANT_VOIDED only. Nine distinct values, one per reason PERD §27.1 and REQ-EXE-003 name for a void grant; an unknown value is rejected. None of them is a Record event type. v1 listed... Source: record-event.v5.json#$defs/GrantVoidReason"""
 
@@ -67,6 +123,39 @@ class RecordEventV5GrantVoidReason(StrEnum):
     WRITES_DISABLED = 'WRITES_DISABLED'
     REVALIDATION_UNAVAILABLE = 'REVALIDATION_UNAVAILABLE'
     REJECTED_STALE_VERSION = 'REJECTED_STALE_VERSION'
+
+
+# RecordEventV5IncidentId. Source: record-event.v5.json#$defs/IncidentId
+RecordEventV5IncidentId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Ainc_[0-9A-Za-z]{2,32}\\Z')]
+
+
+class RecordEventV5IncidentOpenedPayloadKind(StrEnum):
+    """The kind of incident; only a late success opens one. Source: record-event.v5.json#$defs/IncidentOpenedPayload/properties/kind"""
+
+    LATE_SUCCESS = 'LATE_SUCCESS'
+
+
+class RecordEventV5PostRemedyWatchClosedPayloadResult(StrEnum):
+    """How the watch ended. Source: record-event.v5.json#$defs/PostRemedyWatchClosedPayload/properties/result"""
+
+    NO_LATE_SUCCESS = 'NO_LATE_SUCCESS'
+    LATE_SUCCESS = 'LATE_SUCCESS'
+
+
+# RecordEventV5PostRemedyWatchId. Source: record-event.v5.json#$defs/PostRemedyWatchId
+RecordEventV5PostRemedyWatchId: TypeAlias = Annotated[str, StringConstraints(pattern='\\Aprw_[0-9A-Za-z]{2,32}\\Z')]
+
+
+class RecordEventV5PostRemedyWatchOpenedPayload(ContractModel):
+    """The payload of a POST_REMEDY_WATCH_OPENED event: Outcome opened the watch that looks for a late success of the write a remedy corrected, for a window (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (... Source: record-event.v5.json#$defs/PostRemedyWatchOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    post_remedy_watch_id: RecordEventV5PostRemedyWatchId
+    decision_id: CommonV1DecisionId
+    slot_key: CommonV2SlotKey
+    grant_id: CommonV1GrantId
+    opens_at: CommonV1Timestamp
+    closes_at: CommonV1Timestamp
 
 
 # RecordEventV5Principal: any string; the alternatives differ in pattern, which the schema validator holds. Source: record-event.v5.json#$defs/Principal
@@ -90,6 +179,16 @@ class RecordEventV5ProviderFailoverReason(StrEnum):
     PROVIDER_ERROR = 'PROVIDER_ERROR'
     TIMEOUT = 'TIMEOUT'
     REFUSED_REPLY = 'REFUSED_REPLY'
+
+
+class RecordEventV5ReceiptServedPayload(ContractModel):
+    """The served members of the payload of a RECEIPT event, the signed receipt Execution stores (Execution's receipt writer, execution complete.go; execution-receipt.v1; A1110; INV-04). Minor 4.4 of record-event.v4 (A1114; ... Source: record-event.v5.json#$defs/ReceiptServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    receipt_id: CommonV1ReceiptId
+    grant_id: CommonV1GrantId
+    attempt: CommonV1PositiveInt
+    idempotency_key: CommonV1IdempotencyKeyId
 
 
 class RecordEventV5RecordEventType(StrEnum):
@@ -170,6 +269,15 @@ class RecordEventV5RecordEventType(StrEnum):
     WORK_ORDER_ISSUED = 'WORK_ORDER_ISSUED'
 
 
+class RecordEventV5RevalidationFailedPayload(ContractModel):
+    """The payload of a REVALIDATION_FAILED event: the grant was revalidated at E7 and a fact it was bound to had changed, or the connector's qualified tier no longer allowed the write (PERD v1.32 27.1; REQ-EXE-003, REQ-EXE-... Source: record-event.v5.json#$defs/RevalidationFailedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    reason: ErrorsV4ErrorCode
+    policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['policy_version'])
+
+
 class RecordEventV5SecurityKind(StrEnum):
     """RecordEventV5SecurityKind Source: record-event.v5.json#$defs/SecurityKind"""
 
@@ -186,6 +294,75 @@ class RecordEventV5SecurityKind(StrEnum):
     FIELD_TRUNCATED = 'FIELD_TRUNCATED'
 
 
+class RecordEventV5VerdictServedDocument(ContractModel):
+    """The served members of the verdict document inside a VERDICT payload (outcome-verdict.v1; A1110; INV-04): verdict, verdict_id, receipt_id, evidence_reads, predicate_result and verified_at. The stored document carries m... Source: record-event.v5.json#$defs/VerdictServedDocument"""
+
+    model_config = ConfigDict(extra="allow")
+    verdict: EnumsV3Verdict
+    verdict_id: CommonV1VerdictId
+    receipt_id: CommonV1ReceiptId
+    evidence_reads: list[CommonV1EvidenceId]
+    predicate_result: bool | None
+    verified_at: CommonV1Timestamp
+
+
+class RecordEventV5VerificationReadTargetServedPayloadStatus(StrEnum):
+    """The result of the read, as verifier.ReadRecord names it. Source: record-event.v5.json#$defs/VerificationReadTargetServedPayload/properties/status"""
+
+    OK = 'OK'
+    UNAVAILABLE = 'UNAVAILABLE'
+    MALFORMED = 'MALFORMED'
+    REFUSED = 'REFUSED'
+    INCOMPLETE = 'INCOMPLETE'
+
+
+class RecordEventV5VerifierReason(StrEnum):
+    """The closed set of reasons of the verifier (outcome/verifier/types.go, Reason): why a verdict is what it is, and the reason of its recovery request. recovery-request.v1 fixes only the shape of a reason; this is the set... Source: record-event.v5.json#$defs/VerifierReason"""
+
+    PREDICATE_TRUE = 'PREDICATE_TRUE'
+    VERIFIED_ABSENT = 'VERIFIED_ABSENT'
+    PREDICATE_FALSE = 'PREDICATE_FALSE'
+    POSTCONDITION_UNVERIFIED = 'POSTCONDITION_UNVERIFIED'
+    PENDING_CONDITION = 'PENDING_CONDITION'
+    READS_EXHAUSTED = 'READS_EXHAUSTED'
+    INCOMPLETE_READ = 'INCOMPLETE_READ'
+    MALFORMED_READ = 'MALFORMED_READ'
+    READ_REFUSED = 'READ_REFUSED'
+    INCONSISTENT_EVIDENCE = 'INCONSISTENT_EVIDENCE'
+    PREDICATE_UNKNOWN = 'PREDICATE_UNKNOWN'
+    NOT_QUERYABLE_BY_KEY = 'NOT_QUERYABLE_BY_KEY'
+    RECEIPT_UNVERIFIABLE = 'RECEIPT_UNVERIFIABLE'
+    WATCH_UNUSABLE = 'WATCH_UNUSABLE'
+
+
+class RecordEventV5WatchCreatedServedPayload(ContractModel):
+    """The served members of the payload of a WATCH_CREATED event, written by Outcome for a PENDING_EXTERNAL verdict (outcome/store/store.go; A1110; REQ-VER-004, INV-28). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184)... Source: record-event.v5.json#$defs/WatchCreatedServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    watch_id: CommonV1WatchId
+    verdict_id: CommonV1VerdictId
+    next_check_at: CommonV1Timestamp
+    deadline_at: CommonV1Timestamp
+
+
+class RecordEventV5WorkOrderIssuedPayloadTier(StrEnum):
+    """RecordEventV5WorkOrderIssuedPayloadTier Source: record-event.v5.json#$defs/WorkOrderIssuedPayload/properties/tier"""
+
+    C = 'C'
+
+
+class RecordEventV5ConnectorQualifiedPayload(ContractModel):
+    """The payload of a CONNECTOR_QUALIFIED event: the qualification record that places one connector command at a tier (A1090, A1101; PERD REQ-AUD-008, REQ-CAP-007, REQ-EXE-010; INV-34, INV-37). Minor 4.3 of record-event.v4... Source: record-event.v5.json#$defs/ConnectorQualifiedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    connector_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{1,63}\\Z')]
+    command: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]{1,63}\\Z')]
+    tier: RecordEventV5ConnectorQualifiedPayloadTier
+    qualified_at: CommonV1Timestamp
+    valid_until: CommonV1Timestamp
+    qualification_hash: CommonV1Hash
+
+
 class RecordEventV5EffectFindingPayload(ContractModel):
     """The payload of a VERIFICATION_READ event that records one find_effect answer of a connector read under the read credential (A1047, A888; PERD 39.5; REQ-VER-008; INV-37). Minor 4.2 of record-event.v4 (the payload is no... Source: record-event.v5.json#$defs/EffectFindingPayload"""
 
@@ -195,6 +372,91 @@ class RecordEventV5EffectFindingPayload(ContractModel):
     target_ref: CommonV1ResourceRef
     as_of: CommonV1Timestamp
     in_flight_horizon_seconds: Annotated[int, Field(ge=0)]
+
+
+class RecordEventV5EffectSlotAppliedPayload(ContractModel):
+    """The payload of an EFFECT_SLOT_APPLIED event: the effect slot reached APPLIED, final, because an Outcome finding read that the effect is there (A985; migration 0059, effect_slot_settle; INV-31, INV-37). Minor 4.4 of re... Source: record-event.v5.json#$defs/EffectSlotAppliedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+    finding_id: RecordEventV5FindingId
+
+
+class RecordEventV5EffectSlotReleasedPayload(ContractModel):
+    """The payload of an EFFECT_SLOT_RELEASED event: a dispatched or unknown slot was released, in the spend transaction of a NEW grant, on a NEW decision, resting on an Outcome finding of absence (A888, A985; migration 0049... Source: record-event.v5.json#$defs/EffectSlotReleasedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+    capability_id: CommonV1PackId
+    grant_id: CommonV1GrantId
+    decision_id: CommonV1DecisionId
+    finding_id: RecordEventV5FindingId
+
+
+class RecordEventV5ExposureRecordedPayload(ContractModel):
+    """The payload of an EXPOSURE_RECORDED event: a late success was recorded against a reservation, so the room stays taken until the incident closes (A879, A893; migration 0063, exposure_record_late; REQ-TRU-014; INV-32). ... Source: record-event.v5.json#$defs/ExposureRecordedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    unit: RecordEventV5ExposureUnit
+    magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+    used_magnitude: Annotated[int, Field(ge=0, le=9007199254740991)]
+    limit_magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+    incident_id: RecordEventV5IncidentId
+
+
+class RecordEventV5ExposureReleasedPayload(ContractModel):
+    """The payload of an EXPOSURE_RELEASED event: the room held for a decision was given back (A879, A893; migration 0063, exposure_release; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a ... Source: record-event.v5.json#$defs/ExposureReleasedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    unit: RecordEventV5ExposureUnit
+    magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+    reason: RecordEventV5ExposureReleasedPayloadReason
+    used_magnitude: Annotated[int, Field(ge=0, le=9007199254740991)]
+    limit_magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class RecordEventV5ExposureReservedPayload(ContractModel):
+    """The payload of an EXPOSURE_RESERVED event: the meter took room for one ALLOW decision, in the spend transaction (A879; migration 0063, exposure_reserve; REQ-TRU-014; INV-32). Minor 4.4 of record-event.v4 (A1114; AGENT... Source: record-event.v5.json#$defs/ExposureReservedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    decision_id: CommonV1DecisionId
+    unit: RecordEventV5ExposureUnit
+    magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+    used_magnitude: Annotated[int, Field(ge=0, le=9007199254740991)]
+    limit_magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
+class RecordEventV5IncidentOpenedPayload(ContractModel):
+    """The payload of an INCIDENT_OPENED event: a late success of a write the remedy had corrected opened an incident (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision... Source: record-event.v5.json#$defs/IncidentOpenedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    incident_id: RecordEventV5IncidentId
+    decision_id: CommonV1DecisionId
+    slot_key: CommonV2SlotKey
+    unit: RecordEventV5ExposureUnit
+    magnitude: Annotated[int, Field(ge=1, le=9007199254740991)]
+    opened_at: CommonV1Timestamp
+    kind: RecordEventV5IncidentOpenedPayloadKind
+
+
+class RecordEventV5PostRemedyWatchClosedPayload(ContractModel):
+    """The payload of a POST_REMEDY_WATCH_CLOSED event: Outcome closed the watch (A879, A893, A1113; INV-32, INV-37). Minor 4.4 of record-event.v4 (A1114; AGENT-15; [REC] until a decision record adopts it, OD-P-184): the pay... Source: record-event.v5.json#$defs/PostRemedyWatchClosedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    post_remedy_watch_id: RecordEventV5PostRemedyWatchId
+    decision_id: CommonV1DecisionId
+    slot_key: CommonV2SlotKey
+    closed_at: CommonV1Timestamp
+    result: RecordEventV5PostRemedyWatchClosedPayloadResult
+    incident_id: RecordEventV5IncidentId | None = Field(default=None)
+    evidence_hash: CommonV1Hash | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['evidence_hash', 'incident_id'])
 
 
 class RecordEventV5RecordEvent(ContractModel):
@@ -220,11 +482,77 @@ class RecordEventV5RecordEvent(ContractModel):
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['kind', 'reason', 'source_id'])
 
 
+class RecordEventV5RecoveryRequestedServedPayload(ContractModel):
+    """The served members of the payload of a RECOVERY_REQUESTED event, written by Outcome when a verdict is not ACHIEVED (outcome/store/store.go; A1110; REQ-VER-003). Minor 4.4 of record-event.v4 (A1114; [REC], OD-P-184). P... Source: record-event.v5.json#$defs/RecoveryRequestedServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    recovery_request_id: CommonV1RecoveryRequestId
+    verdict_id: CommonV1VerdictId
+    reason: RecordEventV5VerifierReason
+
+
+class RecordEventV5VerdictServedPayload(ContractModel):
+    """The served members of the payload of a VERDICT event, written by Outcome in the verdict's transaction (outcome/store/store.go; A1110; INV-04, INV-38). The event's object_ref is the verdict id. Minor 4.4 of record-even... Source: record-event.v5.json#$defs/VerdictServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    reason: RecordEventV5VerifierReason
+    verification_id: CommonV1Id
+    verdict: RecordEventV5VerdictServedDocument
+
+
+class RecordEventV5VerificationReadTargetServedPayload(ContractModel):
+    """The served members of the payload of a VERIFICATION_READ event that records one read of the target by Outcome (outcome/store/store.go, verifier/types.go ReadRecord; A1110; REQ-VER-007). Minor 4.4 of record-event.v4 (A... Source: record-event.v5.json#$defs/VerificationReadTargetServedPayload"""
+
+    model_config = ConfigDict(extra="allow")
+    receipt_id: CommonV1ReceiptId
+    verdict_id: CommonV1VerdictId
+    attempt: CommonV1PositiveInt
+    page: CommonV1PositiveInt
+    status: RecordEventV5VerificationReadTargetServedPayloadStatus
+    read_at: CommonV1Timestamp
+
+
+class RecordEventV5WorkOrderIssuedPayload(ContractModel):
+    """The payload of a WORK_ORDER_ISSUED event: a tier-C command, which is never dispatched, issued as a work order for a person to carry out and for the outcome to be verified independently (A1090, A1101; PERD REQ-EXE-010;... Source: record-event.v5.json#$defs/WorkOrderIssuedPayload"""
+
+    model_config = ConfigDict(extra="forbid")
+    grant_id: CommonV1GrantId
+    capability_id: CommonV1PackId
+    connector_id: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_-]{1,63}\\Z')]
+    tier: RecordEventV5WorkOrderIssuedPayloadTier
+    slot_key: CommonV2SlotKey
+    slot_epoch: Annotated[int, Field(ge=1, le=9007199254740991)]
+
+
 # RecordEventV5. Source: record-event.v5.json
 RecordEventV5: TypeAlias = RecordEventV5RecordEvent
 
 
+# RecordEventV5VerificationReadServedPayload: one of several shapes. Source: record-event.v5.json#$defs/VerificationReadServedPayload
+RecordEventV5VerificationReadServedPayload: TypeAlias = Union[RecordEventV5VerificationReadTargetServedPayload, RecordEventV5EffectFindingPayload]
+
+
+RecordEventV5ConnectorQualifiedPayload.model_rebuild()
+RecordEventV5DispatchAttemptedServedPayload.model_rebuild()
 RecordEventV5EffectFindingPayload.model_rebuild()
+RecordEventV5EffectSlotAppliedPayload.model_rebuild()
 RecordEventV5EffectSlotDispatchedPayload.model_rebuild()
+RecordEventV5EffectSlotReleasedPayload.model_rebuild()
 RecordEventV5EffectSlotReservedPayload.model_rebuild()
+RecordEventV5EffectSlotUnknownPayload.model_rebuild()
+RecordEventV5ExposureRecordedPayload.model_rebuild()
+RecordEventV5ExposureReleasedPayload.model_rebuild()
+RecordEventV5ExposureReservedPayload.model_rebuild()
+RecordEventV5GrantSpentServedPayload.model_rebuild()
+RecordEventV5IncidentOpenedPayload.model_rebuild()
+RecordEventV5PostRemedyWatchClosedPayload.model_rebuild()
+RecordEventV5PostRemedyWatchOpenedPayload.model_rebuild()
+RecordEventV5ReceiptServedPayload.model_rebuild()
 RecordEventV5RecordEvent.model_rebuild()
+RecordEventV5RecoveryRequestedServedPayload.model_rebuild()
+RecordEventV5RevalidationFailedPayload.model_rebuild()
+RecordEventV5VerdictServedDocument.model_rebuild()
+RecordEventV5VerdictServedPayload.model_rebuild()
+RecordEventV5VerificationReadTargetServedPayload.model_rebuild()
+RecordEventV5WatchCreatedServedPayload.model_rebuild()
+RecordEventV5WorkOrderIssuedPayload.model_rebuild()
