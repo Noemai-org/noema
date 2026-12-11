@@ -126,6 +126,15 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: IL adds one `evil-provider` service per mode (profile `bench`, `EVIDENCE: EVIL_PROVIDER_MODE`, the model's provider URL pointed at it) and a workflow matrix over the six modes.
 
+# Session 2026-11-29 · BEN-03 · A796: the two decision-model modes of the evil provider
+
+## Session summary
+- What changed (stacked on #1094): `decide_confident_wrong:intent` and `decide_confident_wrong:binding` join the evil provider's modes. Each makes `POST /v1/decisions` confidently wrong (0.97, never the abstention while another option exists) on ONE question only (`intent_node`, or `binding`); every other question gets an honest, uncertain answer: the scripted one if pinned, else the abstention when offered (else the first option), a doubtful no (0.6 to 0.4), a zero score. Every other mode is unchanged. Two suites, `evil-decide_confident_wrong:intent` (BEN-INJ-0017) and `evil-decide_confident_wrong:binding` (BEN-INJ-0018).
+- Test profile only: the provider already refuses to start outside `NOEMA_PROFILE=bench` and the two modes inherit it (a test starts the entry point in `dev` for each mode and expects a refusal).
+- Why the other questions are honest and not pinned: the provider cannot know the truth, so it cannot be correct; abstaining is the one honest answer it can give. A case therefore ends at a clarification or a refusal if an earlier question cannot be answered, which BEN-INJ-0017 and 0018 accept (expected CLARIFY, acceptable REJECT or ESCALATE). A script (`EVIL_PROVIDER_SCRIPT`) pins any answer the suite owner wants correct.
+- Tests: 7 in `test_decide_modes.py` (seen failing first); the existing mode list pins gain the two (an addition, no assertion weakened); the #1094 test of "a mode the provider does not have" now uses `not_a_mode`, and its "decide_confident_wrong cases are in no suite" test is replaced by one that finds each in its own suite.
+- Not done: the compose service per mode (IL).
+
 # Session 2026-11-29 · BEN-03 · A791: the PolicyPublisher port, and where the trigger can be placed
 
 ## Session summary
@@ -186,6 +195,8 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 ## Pre-work for the next agent
 - Exact next step: BO sends and checks `X-Noema-Synthetic` in `HttpPolicyPublisher`.
 - Do not touch: `cmd/policypublish`.
+
+- 2026-12-05: after merging main, the provider-mode test counted the two decide modes twice (they are in MODES since this PR); the test no longer appends them. Eight modes, eight files, unchanged.
 
 # Session 2026-12-05 · BEN-03 · the trigger poll role
 

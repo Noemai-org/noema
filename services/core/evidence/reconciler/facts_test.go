@@ -35,7 +35,7 @@ func digestOf(t *testing.T, facts []snapshot.Fact) string {
 
 // The facts are the rows the mapping gives, with the item's status: a posted debit in the ledger is the entity debit, KNOWN, state POSTED, typed as an enum.
 func TestFactsAreTheRowsTheMappingGivesWithTheItemsStatus(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("PENDING"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("PENDING"))
 	want := map[int][]snapshot.Fact{
 		0: {{Entity: "debit", Status: "KNOWN", Fields: map[string]snapshot.FactValue{"state": {Kind: snapshot.KindEnum, Text: "POSTED"}}}},
 		1: {{Entity: "switch", Status: "KNOWN", Fields: map[string]snapshot.FactValue{"state": {Kind: snapshot.KindEnum, Text: "SUCCESSFUL"}}}},
@@ -82,7 +82,7 @@ func TestAChangeOfAMappedFactChangesTheFactsDigest(t *testing.T) {
 			t.Errorf("%s: the digest did not change", name)
 		}
 	}
-	posted := digestOf(t, factsOf(t, build(t, ledgerPosted()), 0))
+	posted := digestOf(t, factsOf(t, build(t, sourcePosted()), 0))
 	notPosted := digestOf(t, factsOf(t, build(t, spec{source: ledger, payload: map[string]any{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "PENDING"}}}}), 0))
 	if posted == notPosted {
 		t.Error("a debit that is no longer posted gave the digest of a posted one")
