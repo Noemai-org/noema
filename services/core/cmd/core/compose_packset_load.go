@@ -6,6 +6,7 @@ package main
 // size bound are the single pack's own settings (NOEMA_PACK_MANIFEST, NOEMA_PACK_MAX_BYTES); the root is the one new setting, and it has no default. No error carries a root, a path or a pack's content.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -110,7 +111,31 @@ func (l dirPackLoader) Load(ref string) (packset.Verified, error) {
 	if err != nil {
 		return packset.Verified{}, fmt.Errorf("cmd/core: the pack %s cannot be loaded: %w", ref, err)
 	}
-	return packset.Verified{Ref: ref, ManifestSHA256: p.ManifestSHA256, Members: membersOf(p)}, nil
+	locales, err := localesOf(p.Pack)
+	if err != nil {
+		return packset.Verified{}, fmt.Errorf("cmd/core: the pack %s declares its locales in a shape that cannot be read", ref)
+	}
+	return packset.Verified{Ref: ref, ManifestSHA256: p.ManifestSHA256, Members: membersOf(p), Locales: locales}, nil
+}
+
+// localesOf reads the codes a pack declares in its understanding.locales, in its order. A pack with no understanding section, or none declared, gives none: it carries no locale constraint. A pack
+// that cannot be read fails the load: an unreadable declaration never reads as no constraint.
+func localesOf(pack []byte) ([]string, error) {
+	var p struct {
+		Understanding struct {
+			Locales []struct {
+				Code string `json:"code"`
+			} `json:"locales"`
+		} `json:"understanding"`
+	}
+	if err := json.Unmarshal(pack, &p); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range p.Understanding.Locales {
+		out = append(out, l.Code)
+	}
+	return out, nil
 }
 
 // membersOf names the verified bytes of a pack by member. The names are the pack's own and mean nothing across packs; trust/packset reads them only through an exact ref.
