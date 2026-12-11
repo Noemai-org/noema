@@ -45,7 +45,7 @@ func TestT6TheAuthorityIsAskedWithTheTenantOfTheSession(t *testing.T) {
 // T14 asks the registry about the tenant of the session for every step of the plan.
 func TestT14TheRegistryIsAskedWithTheTenantOfTheSessionAtEachStep(t *testing.T) {
 	f := newFake13()
-	f.plan = writePlan(stepOn("fin.cap.create_escalation_case", "txn_synth0001"), stepOn("fin.cap.route_to_internal_owner", "txn_synth0001"))
+	f.plan = writePlan(stepOn(capCase, "txn_synth0001"), stepOn(capRoute, "txn_synth0001"))
 	f.rec = RecordResult{DecisionID: "dec_synth0001", GrantIDs: []string{"grt_synth0001", "grt_synth0002"}}
 	c := &tenantCapabilities{f13: f}
 	ev := newEval13(t, f)
