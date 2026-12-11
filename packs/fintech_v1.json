@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "3.0",
   "pack_id": "fin",
   "pack_version": "1.0.0",
   "name": "Noema Fintech Pack v1 (SYNTHETIC)",
@@ -62,7 +62,9 @@
         "strategy": "ranked_candidates",
         "auto_resolve_margin": 0.35,
         "max_candidates_before_escalate": 4,
-        "matcher_ref": "fintech/lexicons/recipient_matcher.json",
+        "party_matcher": {
+          "matcher_ref": "fintech/lexicons/party_matcher.json"
+        },
         "options_key": "fin.clarify.options",
         "display_template": "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
         "attribute_order": [
@@ -887,8 +889,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "subject_resource.status",
-        "open_cases"
+        {
+          "name": "subject_resource.status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "open_cases",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -972,8 +980,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status",
-        "existing_complaint_reference"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "existing_complaint_reference",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1057,8 +1071,14 @@
       "concurrency_control": "CONDITIONAL_WRITE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status",
-        "current_queue"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        },
+        {
+          "name": "current_queue",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1141,7 +1161,10 @@
       "concurrency_control": "NONE",
       "retry_safety": "QUERYABLE_BY_KEY",
       "revalidation_reads": [
-        "case_status"
+        {
+          "name": "case_status",
+          "comparison": "EQUALS_GRANT"
+        }
       ],
       "consequence_profile": {
         "financial": "NONE",
@@ -1761,6 +1784,12 @@
       }
     }
   ],
+  "archetype_bindings": [
+    {"capability_id": "fin.cap.create_escalation_case", "archetype": "CREATE_WORK_ITEM"},
+    {"capability_id": "fin.cap.route_to_internal_owner", "archetype": "ROUTE_WORK_ITEM"},
+    {"capability_id": "fin.cap.record_investigation_evidence", "archetype": "APPEND_EVIDENCE"},
+    {"capability_id": "fin.cap.log_complaint_reference", "archetype": "LOG_REFERENCE"}
+  ],
   "evidence_sources": [
     {
       "source_id": "fin.src.core_ledger",
@@ -2260,17 +2289,43 @@
   ],
   "understanding": {
     "ranking": {
-      "weights": {
-        "amount": "0.35",
-        "recipient": "0.25",
-        "temporal": "0.20",
-        "relationship": "0.10",
-        "type_direction": "0.10"
-      },
+      "features": [
+        {
+          "id": "amount",
+          "kind": "tolerance",
+          "field": "amount_minor",
+          "weight": "0.35",
+          "tolerance_ratio": "0.01",
+          "unit_field": "currency"
+        },
+        {
+          "id": "recipient",
+          "kind": "alias",
+          "field": "counterparty",
+          "weight": "0.25"
+        },
+        {
+          "id": "temporal",
+          "kind": "temporal",
+          "field": "occurred_at",
+          "weight": "0.20",
+          "tolerance_seconds": 7200
+        },
+        {
+          "id": "relationship",
+          "kind": "exact",
+          "field": "known_party",
+          "weight": "0.10"
+        },
+        {
+          "id": "type_direction",
+          "kind": "categorical",
+          "field": "direction",
+          "weight": "0.10"
+        }
+      ],
       "absolute_floor": "0.70",
-      "max_raw_candidates": 20,
-      "amount_tolerance_ratio": "0.01",
-      "time_tolerance_seconds": 7200
+      "max_raw_candidates": 20
     },
     "proposable_flags": [
       {
@@ -2332,6 +2387,7 @@
     {
       "capability_id": "fin.cap.create_escalation_case",
       "outcome_id": "fin.outcome.exception.case_opened",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "intent_id": "INTENT_ID"
@@ -2359,6 +2415,7 @@
     {
       "capability_id": "fin.cap.log_complaint_reference",
       "outcome_id": "fin.outcome.exception.complaint_logged",
+      "subject_variable": "subject_resource",
       "variables": {
         "subject_resource": "SUBJECT",
         "logical_resolution_epoch": "EPOCH"
@@ -2391,5 +2448,62 @@
     "INSUFFICIENT_EVIDENCE": [
       "DO_NOT_RESEND"
     ]
-  }
+  },
+  "units": [
+    {"code": "NGN", "minor_exponent": 2, "display_patterns": ["{major}.{minor} NGN"]}
+  ],
+  "candidate_features": [
+    {
+      "key": "amount_minor",
+      "source_role": "QUANTITY_MINOR",
+      "value_type": "INTEGER",
+      "filter": "RANGE"
+    },
+    {
+      "key": "currency",
+      "source_role": "UNIT",
+      "value_type": "STRING",
+      "filter": "EQUALS",
+      "values": [
+        "NGN"
+      ]
+    },
+    {
+      "key": "occurred_at",
+      "source_role": "OCCURRED_AT",
+      "value_type": "STRING",
+      "filter": "WINDOW"
+    },
+    {
+      "key": "counterparty",
+      "source_role": "PARTY_NAME",
+      "value_type": "STRING",
+      "filter": "TEXT"
+    },
+    {
+      "key": "known_party",
+      "source_role": "PARTY_KNOWN",
+      "value_type": "BOOLEAN"
+    },
+    {
+      "key": "direction",
+      "source_role": "DIRECTION",
+      "value_type": "STRING",
+      "filter": "EQUALS",
+      "values": [
+        "OUTGOING",
+        "INCOMING"
+      ]
+    },
+    {
+      "key": "account_last4",
+      "source_role": "CONTAINER_SUFFIX",
+      "value_type": "STRING"
+    },
+    {
+      "key": "counterparty_ordinal",
+      "source_role": "PARTY_ORDINAL",
+      "value_type": "STRING"
+    }
+  ]
 }

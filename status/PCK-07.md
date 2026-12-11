@@ -83,6 +83,32 @@ State: PR open; see the session section below.
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
 
+# Session 2026-12-11 06:10 WAT · PCK-07 (A1163, #1467's remaining slices)
+
+## Session summary
+- What changed (PR links): #1467. Neutral words in three comments (baseline 4277). `cmd/core` builds the candidate nodes from the pack. `factsource` reads the v3 candidate through the pack's field table. The candidates read takes "party known" from an optional port.
+- Why: A1163 and #1467's three remaining slices.
+- Risks: nothing composes the candidates adapter into the running core yet (its intent source, reader, ranker and labeller are not wired), and nothing implements the party-history port.
+- Tests added: `cmd/core/compose_candidatenodes*_test.go`, `factsource/candidate_test.go`, `candidates_api/parties_test.go` (A1108, A676, REQ-AMB-001, REQ-AMB-002).
+
+## Pre-work for the next agent
+- Exact next step: compose the candidates adapter in `cmd/core`; give A1153's hand mutants for `candidates_api/roles_test.go`.
+- Open questions (owner): who implements the party-history port, and how far back it reads (Architect, then the connector's owner).
+
+# Session 2026-12-11 12:50 WAT · PCK-07 (A1184, A1187(3))
+
+## Session summary
+- What changed (PR links): #1467. `pack.v3` `resource_kinds.<kind>.time_bounded`; `candidates-request.v3` for a search with no window; the adapter and the read refuse a windowless result that reaches the cap; `acct` has an out-of-scope node.
+- Why: A1184, A1187(3).
+- Risks, and how they are contained: a search without a window is wider. It needs the pack to say `false`, is held to the session's tenant and principal, and is refused whole at the cap.
+- Tests added: `compose_candidatenodes_bound_test.go`, `candidates_unbounded_test.go`, `evidence/candidates_api/unbounded_test.go` (REQ-AMB-002, INV-11, INV-12), `test_a1184_time_bounded.py`, `test_acct_out_of_scope.py`.
+- Conflicts raised: `candidates-request.v2` needs at least one filter, so a windowless search could not use it; v3 added (AGENT-15). The two gwsyn pack tests named `fintech/manifest.v1.json`, which this branch replaced with v2; their path is updated, their assertions are not.
+
+## Pre-work for the next agent
+- Exact next step: retarget to `main` when #1185 merges.
+- Open questions (owner): `candidatefields.Parse` still needs a time field in the pack's table (V's data PR for `acct`).
+
+
 # Session 2026-12-11 · PCK-07 · IL (A1189, noema#1185)
 
 ## Session summary

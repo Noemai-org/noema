@@ -10,7 +10,7 @@ from pathlib import Path
 
 PACKS = Path(__file__).resolve().parent.parent
 PACK = "acct_v1.json"
-MANIFEST = "acct/manifest.v1.json"
+MANIFEST = "acct/manifest.v3.json"
 MAPPING = "acct/evidence_mapping/mapping.v1.json"
 RULES = "acct/recon_rules/rules.v1.json"
 

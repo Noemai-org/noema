@@ -20,7 +20,7 @@ from noema_model.understanding.pipeline.catalogue import NodeCatalogue
 from noema_model.understanding.resolution import (
     Candidate,
     RankingConfig,
-    RecipientMatcher,
+    PartyMatcher,
     Resolution,
     ResolutionState,
 )
@@ -70,7 +70,7 @@ class PipelineConfig:
 
     catalogue: NodeCatalogue
     ranking: RankingConfig
-    matcher: RecipientMatcher
+    matcher: PartyMatcher
     proposable_flags: tuple[FlagSpec, ...]
     locales: tuple[LocaleOption, ...]
     material_flags: frozenset[str]

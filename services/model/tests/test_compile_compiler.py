@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from tests.support_candidates import fin_candidate
 from noema_model.harness import Harness
 from noema_model.platform.telemetry import InMemoryTelemetry
 from noema_model.providers.llm.base import ProviderError, ProviderFailure
@@ -96,7 +97,7 @@ def through_service(compiler: PipelineCompiler, canonical: dict[str, Any] | None
 
 
 def row(cid: str, at: datetime = T0) -> Any:
-    return Candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", at, "Tunde Adeyemi", "0001", "OUTGOING", True)
+    return fin_candidate(cid, f"fin.transaction:TX{cid.upper()}", 2_000_000, "NGN", at, "Tunde Adeyemi", "0001", "OUTGOING", True)
 
 
 # --- the join: a real request in, a proposal the real gate accepts out (REQ-INT-001, INV-02) -----------------------------------------------------

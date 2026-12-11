@@ -14,9 +14,10 @@ import jsonschema
 PACKS = Path(__file__).resolve().parents[1]
 V1 = PACKS / "schemas/manifest.v1.json"
 V2 = PACKS / "schemas/manifest.v2.json"
+V3 = PACKS / "schemas/manifest.v3.json"  # A1210: a manifest file named manifest.v3.json is read at it
 MANIFESTS = {
-    "fin": PACKS / "fintech/manifest.v1.json",
-    "acct": PACKS / "acct/manifest.v1.json",
+    "fin": PACKS / "fintech/manifest.v3.json",
+    "acct": PACKS / "acct/manifest.v3.json",
     "gwsyn": PACKS / "benchmark/gwsyn/manifest.v1.json",
 }
 
@@ -26,8 +27,8 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def errors(doc) -> list:
-    return list(jsonschema.Draft202012Validator(load(V2)).iter_errors(doc))
+def errors(doc, schema=V2) -> list:
+    return list(jsonschema.Draft202012Validator(load(schema)).iter_errors(doc))
 
 
 class ManifestSchemaV2(unittest.TestCase):
@@ -58,7 +59,7 @@ class ManifestSchemaV2(unittest.TestCase):
             with self.subTest(pack=name):
                 doc = load(path)
                 self.assertEqual(doc["manifest_id"], f"{name}.manifest")
-                self.assertEqual([e.message for e in errors(doc)], [])
+                self.assertEqual([e.message for e in errors(doc, V3 if path.name == "manifest.v3.json" else V2)], [])
 
     def test_an_id_off_the_shape_is_refused(self):
         doc = load(MANIFESTS["acct"])

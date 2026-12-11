@@ -30,14 +30,17 @@ var (
 	errPackRouteNoTrustPack = errors.New("cmd/core: the pack that declares it is not one trustpack can decode")
 )
 
-// packSchemaV1 is the schema_version of the pack files trustpack decodes.
-const packSchemaV1 = "1.0"
+// The schema_versions of the pack files trustpack decodes (A1171: a pack is v1 or v3).
+const (
+	packSchemaV1 = "1.0"
+	packSchemaV3 = "3.0"
+)
 
 // routedPack is the answer of a route.
 type routedPack struct {
 	Ref string // the pack_ref of the tenant's set, the one PACK_LOADED names
 	Raw []byte // the verified bytes of the pack file, a copy
-	// Pack is the trustpack.Pack of a pack.v1 pack. It is nil for any other version; TrustPack says so with an error.
+	// Pack is the trustpack.Pack of a pack.v1 or pack.v3 pack. It is nil for any other version; TrustPack says so with an error.
 	Pack *trustpack.Pack
 }
 
@@ -84,7 +87,7 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 				return nil, errPackRouteLoad
 			}
 			rp := routedPack{Ref: ref, Raw: raw}
-			if doc.Schema == packSchemaV1 {
+			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 {
 				p, err := trustPackOf(func(name string) ([]byte, bool) { return set.Member(ref, name) })
 				if err != nil {
 					return nil, errPackRouteLoad
@@ -108,7 +111,7 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 	return r, nil
 }
 
-// trustPackOf builds the trustpack.Pack of a pack.v1 pack from its verified members: the pack file and the action graphs it names. The limits files are not read here: routing needs the
+// trustPackOf builds the trustpack.Pack of a pack.v1 or pack.v3 pack from its verified members: the pack file and the action graphs it names. The limits files are not read here: routing needs the
 // pack's capabilities and nodes, not its clocks.
 func trustPackOf(member func(name string) ([]byte, bool)) (*trustpack.Pack, error) {
 	raw, ok := member("pack")

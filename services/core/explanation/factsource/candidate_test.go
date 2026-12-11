@@ -1,7 +1,7 @@
 package factsource_test
 
-// EXP-05 / A556 under A665 (interim, relayed), as A711 (interim, relayed) and A676 now require: the explainer's movement facts come from the CANDIDATE item (candidates-response.v2:
-// amount, currency, occurred_at, account_last4; no name of any kind). The source asks a consumer-side CandidateReader for the one item of the resolved transaction, scoped to the
+// EXP-05 / A556 under A665 (interim, relayed), as A711 (interim, relayed) and A676 now require: the explainer's movement facts come from the CANDIDATE item (candidates-response.v3:
+// the pack's fields for the amount, its unit, the time and the account suffix; no name of any kind). The source asks a consumer-side CandidateReader for the one item of the resolved transaction, scoped to the
 // caller's tenant, and builds THREE movement kinds (payment.amount, account, payment.time) through the one masking core (MovementFacts). There is no recipient kind: no name leaves the
 // candidates read (A676), so nothing here reads, copies, masks or emits one, and no template or inventory row may name the dropped kind (A711). The case kinds are unknowns (A556):
 // nothing reads a case receipt here. REQ-EXP-001, REQ-EXP-002, REQ-SEC-004; INV-12, INV-13, INV-14, INV-19; AGENT-09, AGENT-13, AGENT-17. Every value below is SYNTHETIC.
@@ -17,6 +17,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/explanation/factsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 const (
@@ -42,21 +44,22 @@ func (r *readerFake) Resolved(ctx context.Context, tenantID string, ref contract
 	return r.item, r.found, r.err
 }
 
-func goodItem() factsource.CandidateItem {
-	return factsource.CandidateItem{
-		TenantID: tenantA,
-		Candidate: contracts.CandidatesResponseV2Candidate{
-			CandidateId: "cand_synth0001", ResourceRef: txnRef, AmountMinor: 2000000, Currency: "XTA", OccurredAt: "2026-11-12T09:42:00Z",
-			CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 0, Denominator: 1}, AccountLast4: "4321",
-			Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING,
-		},
-		Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: asOf, SourceLabel: "ledger",
+// goodValues is the candidate's separate values; fieldstest.V3 states them as the pack's attributes (A1108).
+func goodValues() contracts.CandidatesResponseV2Candidate {
+	return contracts.CandidatesResponseV2Candidate{
+		CandidateId: "cand_synth0001", ResourceRef: txnRef, AmountMinor: 2000000, Currency: "XTA", OccurredAt: "2026-11-12T09:42:00Z",
+		CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 0, Denominator: 1}, AccountLast4: "4321",
+		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING,
 	}
+}
+
+func goodItem() factsource.CandidateItem {
+	return factsource.CandidateItem{TenantID: tenantA, Candidate: fieldstest.V3(goodValues()), Status: contracts.EnumsV1FactStatusKNOWN, ReadAt: asOf, SourceLabel: "ledger"}
 }
 
 func newSource(t *testing.T, r factsource.CandidateReader) *factsource.MovementSource {
 	t.Helper()
-	s, err := factsource.NewMovementSource(cfg, r)
+	s, err := factsource.NewMovementSource(cfg, fieldstest.Table(), r)
 	if err != nil {
 		t.Fatalf("NewMovementSource: %v", err)
 	}
@@ -155,7 +158,7 @@ func TestABadRequestNeverReachesTheReader(t *testing.T) {
 	if r.calls != 0 {
 		t.Errorf("reader asked %d times for a bad request", r.calls)
 	}
-	if _, err := factsource.NewMovementSource(cfg, nil); !errors.Is(err, factsource.ErrNoReader) {
+	if _, err := factsource.NewMovementSource(cfg, fieldstest.Table(), nil); !errors.Is(err, factsource.ErrNoReader) {
 		t.Errorf("nil reader: %v", err)
 	}
 }
@@ -178,7 +181,9 @@ func TestAnUnusableFieldIsAnUnknownForThatKindOnly(t *testing.T) {
 	}
 	for name, tc := range cases {
 		it := goodItem()
-		tc.edit(&it.Candidate)
+		v := goodValues()
+		tc.edit(&v)
+		it.Candidate = fieldstest.V3(v)
 		facts, unknowns, err := newSource(t, &readerFake{item: it, found: true}).MovementFacts(context.Background(), tenantA, txnRef)
 		if err != nil || len(facts) != 2 || len(unknowns) != 1 || unknowns[0].Kind != tc.kind || unknowns[0].WhyCode != "FIELD_UNUSABLE" {
 			t.Errorf("%s: err %v facts %d unknowns %+v", name, err, len(facts), unknowns)
@@ -245,7 +250,9 @@ func emittedKinds(t *testing.T) map[string]bool {
 		items = append(items, it)
 	}
 	bad := goodItem()
-	bad.Candidate.AccountLast4, bad.Candidate.OccurredAt, bad.Candidate.AmountMinor = "x", "no", -1
+	v := goodValues()
+	v.AccountLast4, v.OccurredAt, v.AmountMinor = "x", "no", -1
+	bad.Candidate = fieldstest.V3(v)
 	items = append(items, bad)
 	kinds := map[string]bool{}
 	for _, it := range items {
@@ -311,5 +318,37 @@ func TestAnItemWithNoTenantOrNoResourceIsRefused(t *testing.T) {
 	noRes.Candidate.ResourceRef = ""
 	if facts, unknowns, err := newSource(t, &readerFake{item: noRes, found: true}).MovementFacts(context.Background(), tenantA, txnRef); !errors.Is(err, factsource.ErrWrongResource) || facts != nil || unknowns != nil {
 		t.Errorf("no resource: err %v facts %+v unknowns %+v", err, facts, unknowns)
+	}
+}
+
+// A1108: the values are found by the role the pack gives each field, so a pack that renames every key gives the same facts, and a table with no field is refused.
+func TestThePacksOwnKeysAreReadByRole(t *testing.T) {
+	renamed := strings.NewReplacer("amount_minor", "size_minor", `"currency"`, `"measure"`, "account_last4", "holder_tail").Replace(fieldstest.Pack)
+	table, err := candidatefields.Parse([]byte(renamed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := goodItem()
+	for i := range it.Candidate.Attributes {
+		a := &it.Candidate.Attributes[i]
+		switch a.Key {
+		case "amount_minor":
+			a.Key = "size_minor"
+		case "currency":
+			a.Key = "measure"
+		case "account_last4":
+			a.Key = "holder_tail"
+		}
+	}
+	s, err := factsource.NewMovementSource(cfg, table, &readerFake{item: it, found: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, unknowns, err := s.MovementFacts(context.Background(), tenantA, txnRef)
+	if err != nil || len(unknowns) != 0 || byKind(facts)["item.amount"].ValueMasked != "XTA 20,000" || byKind(facts)["account"].ValueMasked != "ending 4321" {
+		t.Errorf("err %v facts %+v unknowns %+v", err, facts, unknowns)
+	}
+	if _, err := factsource.NewMovementSource(cfg, candidatefields.Table{}, &readerFake{}); !errors.Is(err, factsource.ErrConfig) {
+		t.Errorf("an empty table: %v", err)
 	}
 }
