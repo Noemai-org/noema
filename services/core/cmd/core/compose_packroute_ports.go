@@ -213,11 +213,11 @@ func errRoutingSetting(name string) error {
 	return fmt.Errorf("cmd/core: the Trust ports are routed by the tenants' pack sets and need %s", name)
 }
 
-// buildRoutedTrust routes the Trust ports over the tenants' pack sets. With no sets it builds nothing and the single pack answers (the composition without NOEMA_PACK_SET_ROOT). With sets it
+// buildRoutedTrust routes the Trust ports over the tenants' pack sets. With no sets map (nil: the composition without NOEMA_PACK_SET_ROOT) it builds nothing and the single pack answers. With a map, even an empty one (the root given and no tenant bound), it
 // needs the escalation graph (NOEMA_TRUST_ESCALATION_GRAPH), the bound database deadline and the Trust logins; a missing one stops the composition and is named. Two packs of one tenant that
 // declare the same capability or node stop it as well: the process never falls back to the single pack (A1161, INV-16).
 func buildRoutedTrust(in trustWiringIn, sets map[string]packset.Set, timeout time.Duration) (*routedTrust, error) {
-	if len(sets) == 0 {
+	if sets == nil {
 		return nil, nil
 	}
 	graph := ""
