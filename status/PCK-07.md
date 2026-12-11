@@ -19,6 +19,48 @@ State: PR open; see the session section below.
 - Files to read first: `contracts/schemas/pack.v1.json`, `tools/packcheck/checks.py` (`check_handoff_routes`).
 - Do not touch: `trust/intake`.
 
+# Session 2026-12-05 · PCK-07 · the neutrality guards (IL)
+
+## Session summary
+- What changed (PR links): `tools/ci/neutrality_guard.py` with its config `tools/ci/neutrality_guard.json` and 11 behaviour tests; two steps in `safeguards.yml` (the tests, and the guard itself). Red first: commit `19e355eb` holds the tests and no guard.
+- Why: REQ-TST-011, INV-14, A850, A860: report-only from Sat 5 Dec, blocking from Tue 8 Dec.
+- What it checks, by behaviour (it keeps no list of domain words; a test fails if its source names one): its vocabulary is every pack id and every namespaced identifier the packs of the scanned tree hold. Findings: a pack-id literal in non-test code (Go, Python); a classification set (three or more different pack identifiers within eight lines); a domain enum (an `enum` of a contract or an `IN (...)` of a migration with two or more pack identifiers); a forbidden import (a Go file outside the composition and the connector layer imports a connector-layer package); an executable file in a pack. Comments, docstrings, tests, `testdata` and generated files are not code.
+- The mode is a date in the config, `blocking_from` (2026-12-08): before it the guard exits 0, from it a finding exits 1. Moving that date is a data change. The plan row says the blocking switch is "a dated change on Wed 23 Dec"; the Founder's order of 5 Dec and A860 say Tue 8 Dec; I set 8 Dec as ordered and the Steward reconciles the plan text.
+- Today on `main` (report-only): 16 findings, 11 forbidden imports (the evidence and execution packages import `services/core/adapters`), 4 pack-id literals and 1 classification set (`execution/bridge/dispatch.go`).
+- Tests added (REQ-TST-011; INV-14): 11 in `tools/ci/test_neutrality_guard.py` (the vocabulary from the packs, a neutral tree, each finding kind, the exemptions, the import rule and its allowed importers, packs as data, no word list in the guard, the mode and the exit codes); 13 hand mutants of the guard, all killed.
+- Debt entries: none. Conflicts raised: none.
+- Open (AGENT-02): the PERD names "a forbidden import of an L3 package" and no document I can read defines L3. I read it as the connector layer, `services/core/adapters` (INV-14: "domain connectors sit in their own layer and are reached through generic ports"), importable only from the composition (`cmd/`) and itself. EL or the Architect confirms or replaces the layer paths in the config; the 11 findings depend on it.
+
+## Pre-work for the next agent
+- Exact next step: EL reads the 16 findings and says which are real (the evidence and execution packages, the dispatch table) and which the config should exempt; the fixes are the N-packages (A850), not this PR.
+- Do not touch: `neutrality_guard.json`'s `blocking_from` without the Founder's order.
+
+# Session 2026-12-05 WAT (second) · PCK-07 · IL
+- Codex P1 on noema#1185: the first 2026-12-05 commit replaced the 2026-11-23 session note. The earlier sections are restored above, unchanged; session notes are appended, never replaced (AGENTS.md section 9).
+
+# Session 2026-12-05 WAT (third) · PCK-07 · IL (A877, N10, N11)
+- Blocking is a switch (`"blocking": false` in `neutrality_guard.json`), not a date; the PR that fixes the last finding turns it on.
+- N10: `cmd/grantdrill` takes its identifiers from an embedded neutral SYNTHETIC fixture. N11: five domain examples in comments reworded.
+- Left: 12 findings (11 forbidden imports, 1 classification set in `execution/bridge`), other N-fixes.
+- The 2026-11-23 session record was already restored.
+
+# Session 2026-12-05 · PCK-07 · IL · fail closed
+- The guards fail in either mode when packs/ is missing, empty, unreadable or names no pack_id. The mode is the `blocking` switch (A877); no date.
+
+# Session 2026-12-10 · PCK-07 (A1051)
+
+## Session summary
+- What changed (PR links): #1185. The guard is blocking as a ratchet (A1051): a `term` rule in Go (comments too), Python (comments and docstrings), contracts and migrations; `pack_namespace_literal` and `pack_id_compared` behaviour rules; a committed baseline `tools/ci/neutrality_baseline.json` (4,634 hits in 574 files at the merge of main of 10 Dec) that can only shrink: a count above it fails, a count below it fails until the baseline is lowered, and `--base-baseline` fails when the committed file exceeds the merge base's. `services/core/adapters/<target>/` is excluded by its rooted path; generated files are not scanned (their contracts are).
+- Why: A1050, A1051, A1075. One assertion changed on purpose: the pinned "report-only" test is now "blocking" (A1051).
+- Risks, and how they are contained: any open PR that adds a term fails CI until it removes it or, for a hit it cannot avoid, it lowers nothing: the baseline never grows. The baseline path has its own CODEOWNERS line.
+- Tests added (INV-14; REQ-TST-011): planted term in each scanned place fails; connector exclusion is rooted; ratchet new, stale and growth cases.
+- Regression cases added: the same tests.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: each neutrality PR lowers the baseline with `python3 -I tools/ci/neutrality_guard.py --write-baseline` and commits it.
+- Do not touch: the baseline's keys by hand.
+
 ## 10 Dec 2026, Voice Engineer (V): PCK-07 · E, model service domain-blind (noema#1470)
 - What changed: `NormalisedSlots` and `CandidateQuery` are maps keyed by the pack's slot names; the normaliser reads the proposed node's slots from the catalogue; the one-slot-per-type limit in the assembler is gone; voice, study and noise parameters are in `benchmark/voice/`, speech provider data in `deploy/speech/`, no value changed; comments and docstrings reworded.
 - Neutrality guard (noema#1185's script and baseline), `services/model`: 53 files / 283 hits before, 44 / 250 after.
@@ -41,6 +83,19 @@ State: PR open; see the session section below.
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
 
+# Session 2026-12-11 · PCK-07 · IL (A1189, noema#1185)
+
+## Session summary
+- What changed (PR links): #1185. (a) `exempt_terms` in `neutrality_guard.json`: file + term + count + reason, test files only, for `neutralpack_test.go`, `test_neutralpack.py` (each plants NGN, fin, ledger, payment once, on purpose) and `writer_versions_test.go` (ledger x 8, real source paths). A new term, or a count above the entry, in those files is still a finding; an entry above what the file holds, a non-test path, an empty reason or a bad count fails the run. (b) `packs/schemas` joins `schema_roots` and is recorded once through `seeded_roots` (36 hits in 17 files); growth under a seeded root is allowed only while the old baseline holds nothing under it. (c) The 3 stale counts are lowered (`limits_test.go` fin, `budget_test.go` fin, `finality_test.go` NGN: 41 hits). `remedy_watch_test.go` (new on main) uses a neutral trigger name.
+- Why: A1189. Nothing non-test is exempt and no existing count is raised.
+- Risks, and how they are contained: the exemption can only hide the planted or path-bound words of three test files by exact count; the seed is one-time by construction; the baseline's CODEOWNERS line is unchanged.
+- Tests added (INV-14; REQ-TST-011): 13 in `test_neutrality_guard.py` (class Exemptions, class SeededRoots), red first as `f81f4406`.
+- Regression cases added: the same tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads #1185; then #1467 retargets to `main`.
+- Do not touch: the exemptions' counts without lowering them in the same change.
+
 # Session 2026-12-11 · PCK-07 · manifest.v2 and the bound manifest id (A1190, A1201; V)
 
 ## Session summary
@@ -58,3 +113,7 @@ State: PR open; see the session section below.
 - Open questions (owner): the pack set reads every ref's manifest at one path (`NOEMA_PACK_MANIFEST`), so a deployment must place acct's and gwsyn's manifests at fin's path inside their ref directories (C1, TRU-19).
 - Files to read first: `tools/packcheck/checks.py` (`MANIFEST_KIND_LAYOUT`, `_manifest_id_problems`), `platform/packload/packload.go` (`LoadAs`), `cmd/core/compose_packset_load.go`.
 - Do not touch: `packs/schemas/manifest.v1.json` (kept unchanged for the record).
+
+# Session 2026-12-11 (second) · PCK-07 · IL (A1204, noema#1185)
+- `exempt_files` is gone. A merged migration and a published contract are exempt by file + term + count with `locked` (`merged_migration` under `services/core/migrations/`, `published_contract` under `contracts/schemas/`) and a reason; any other non-test file is refused. `fault-plan.v4.json`: ledger 1, customer 1. `0050_connector_qualification.sql`: ledger 1. Red `d1bc77c09`.
+- Main (#1507) added hits the guard had not seen: `packs/schemas/manifest.v2.json` described the old constant by name (one word reworded; V's file, schema unchanged) and `compose_packset_load_test.go` names real manifest ids to prove an error does not leak them (a test-file exemption, fin x 1).

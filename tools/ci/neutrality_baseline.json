@@ -1,0 +1,2112 @@
+{
+ "contracts/schemas/benchmark-arm-case.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/benchmark-arm-result.v1.json": {
+  "term:beneficiary": 2,
+  "term:customer": 4
+ },
+ "contracts/schemas/benchmark-case-result.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/benchmark-case-result.v2.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/benchmark-case-result.v3.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/benchmark-case-result.v4.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/benchmark-decision-case.v1.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/benchmark-fixture.v1.json": {
+  "term:CREDIT": 1,
+  "term:REVERSAL": 1,
+  "term:beneficiary": 5,
+  "term:ledger": 2,
+  "term:settlement": 2
+ },
+ "contracts/schemas/benchmark-fixture.v2.json": {
+  "term:CREDIT": 1,
+  "term:REVERSAL": 1,
+  "term:beneficiary": 7,
+  "term:ledger": 2,
+  "term:settlement": 2
+ },
+ "contracts/schemas/benchmark-oracle.v2.json": {
+  "term:beneficiary": 2
+ },
+ "contracts/schemas/benchmark-scorecard.v2.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/benchmark-scorecard.v3.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/benchmark-scorecard.v4.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/benchmark-suite-manifest.v1.json": {
+  "term:beneficiary": 1,
+  "term:fin": 1
+ },
+ "contracts/schemas/candidates-request.v1.json": {
+  "term:customer": 2,
+  "term:fin": 1
+ },
+ "contracts/schemas/candidates-request.v2.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/candidates-response.v1.json": {
+  "term:beneficiary": 1
+ },
+ "contracts/schemas/candidates-response.v2.json": {
+  "term:beneficiary": 1,
+  "term:customer": 2
+ },
+ "contracts/schemas/capability-descriptor.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/capability-descriptor.v2.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/capability-descriptor.v3.json": {
+  "term:customer": 3,
+  "term:refund": 1
+ },
+ "contracts/schemas/clarification-view.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/clarification.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/common.v1.json": {
+  "term:fin": 2
+ },
+ "contracts/schemas/common.v2.json": {
+  "term:fin": 2
+ },
+ "contracts/schemas/connector-mapping.v1.json": {
+  "term:ledger": 1
+ },
+ "contracts/schemas/conversation-response.v1.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/customer-answer.v1.json": {
+  "term:customer": 4
+ },
+ "contracts/schemas/decision-record.v2.json": {
+  "term:reversal": 1
+ },
+ "contracts/schemas/decision-record.v3.json": {
+  "term:reversal": 1
+ },
+ "contracts/schemas/enums.v1.json": {
+  "term:DEBIT": 1,
+  "term:REVERSAL": 1,
+  "term:SETTLEMENT": 1,
+  "term:customer": 1
+ },
+ "contracts/schemas/enums.v2.json": {
+  "term:DEBIT": 1,
+  "term:REVERSAL": 1,
+  "term:SETTLEMENT": 1,
+  "term:customer": 1,
+  "term:settlement": 1
+ },
+ "contracts/schemas/enums.v3.json": {
+  "term:customer": 1,
+  "term:settlement": 1
+ },
+ "contracts/schemas/evidence-item.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/explanation-facts.v1.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/explanation-facts.v2.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/fault-plan.v1.json": {
+  "term:DEBIT": 4,
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "contracts/schemas/fault-plan.v2.json": {
+  "term:DEBIT": 4,
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "contracts/schemas/fault-plan.v3.json": {
+  "term:DEBIT": 2,
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "contracts/schemas/integration-contract.v2.json": {
+  "term:customer": 1,
+  "term:payment": 1
+ },
+ "contracts/schemas/intent-node.v1.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/intent-node.v2.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/investigation-response.v1.json": {
+  "term:customer": 4
+ },
+ "contracts/schemas/message-request.v1.json": {
+  "term:customer": 5
+ },
+ "contracts/schemas/money.v1.json": {
+  "term:NGN": 2
+ },
+ "contracts/schemas/noema-resolution.v1.json": {
+  "term:customer": 2
+ },
+ "contracts/schemas/overlay-card.v1.json": {
+  "term:customer": 3
+ },
+ "contracts/schemas/pack.v1.json": {
+  "term:DEBIT": 1,
+  "term:REVERSAL": 1,
+  "term:SETTLEMENT": 1,
+  "term:customer": 1
+ },
+ "contracts/schemas/pack.v2.json": {
+  "term:DEBIT": 1,
+  "term:REVERSAL": 1,
+  "term:SETTLEMENT": 1,
+  "term:customer": 1
+ },
+ "contracts/schemas/record-event.v3.json": {
+  "term:customer": 8,
+  "term:ledger": 4
+ },
+ "contracts/schemas/record-event.v4.json": {
+  "term:customer": 7,
+  "term:ledger": 4
+ },
+ "contracts/schemas/scorecard-view.v1.json": {
+  "term:customer": 1
+ },
+ "contracts/schemas/sse-event.v1.json": {
+  "term:customer": 3
+ },
+ "packs/schemas/fin/create_escalation_case.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/evaluate_sla_status.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/log_complaint_reference.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/lookup_account.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/lookup_beneficiary.v1.json": {
+  "term:beneficiary": 2,
+  "term:fin": 2
+ },
+ "packs/schemas/fin/lookup_transaction.v1.json": {
+  "term:fin": 2,
+  "term:ledger": 1
+ },
+ "packs/schemas/fin/lookup_transaction_history.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/query_settlement_status.v1.json": {
+  "term:fin": 2,
+  "term:settlement": 2
+ },
+ "packs/schemas/fin/query_switch_status.v1.json": {
+  "term:fin": 2
+ },
+ "packs/schemas/fin/reconcile_transaction_state.v1.json": {
+  "term:beneficiary": 1,
+  "term:fin": 2,
+  "term:ledger": 1
+ },
+ "packs/schemas/fin/record_investigation_evidence.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/fin/route_to_internal_owner.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/governed_write_limits.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 1
+ },
+ "packs/schemas/manifest.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 2
+ },
+ "packs/schemas/packet_labels.v1.json": {
+  "pack_id_literal": 1,
+  "term:fin": 1
+ },
+ "packs/schemas/priority_routing.v1.json": {
+  "term:fin": 1
+ },
+ "packs/schemas/tel/recredit_bundle.v1.json": {
+  "term:credit": 2
+ },
+ "services/core/adapters/case.go": {
+  "term:fin": 2
+ },
+ "services/core/adapters/fin.go": {
+  "term:CREDIT": 2,
+  "term:DEBIT": 1,
+  "term:REVERSAL": 4,
+  "term:beneficiary": 1,
+  "term:credit": 25,
+  "term:fin": 5,
+  "term:ledger": 25,
+  "term:settlement": 38
+ },
+ "services/core/adapters/fin_test.go": {
+  "term:NGN": 2,
+  "term:REFUND": 1,
+  "term:REVERSAL": 2,
+  "term:credit": 16,
+  "term:debit": 1,
+  "term:fin": 1,
+  "term:ledger": 15,
+  "term:settlement": 29
+ },
+ "services/core/adapters/tushe_fold_test.go": {
+  "term:credit": 1,
+  "term:debit": 1,
+  "term:settlement": 1
+ },
+ "services/core/cmd/core/api_test.go": {
+  "term:customer": 2
+ },
+ "services/core/cmd/core/compose_clocks_test.go": {
+  "term:fin": 7,
+  "term:payment": 1
+ },
+ "services/core/cmd/core/compose_injection_test.go": {
+  "term:fin": 4,
+  "term:payment": 1
+ },
+ "services/core/cmd/core/compose_intentsource.go": {
+  "term:ledger": 4
+ },
+ "services/core/cmd/core/compose_listentities_test.go": {
+  "term:beneficiary": 1,
+  "term:fin": 1,
+  "term:settlement": 1
+ },
+ "services/core/cmd/core/compose_plansource.go": {
+  "term:ledger": 5
+ },
+ "services/core/cmd/core/compose_plansource_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/cmd/core/compose_surfaces_test.go": {
+  "term:customer": 2
+ },
+ "services/core/cmd/core/compose_trustinputs_ownership_test.go": {
+  "term:fin": 2
+ },
+ "services/core/cmd/core/compose_trustinputs_policies_test.go": {
+  "term:fin": 1
+ },
+ "services/core/cmd/core/compose_writepath.go": {
+  "term:ledger": 3
+ },
+ "services/core/cmd/core/compose_writepath_test.go": {
+  "term:fin": 1
+ },
+ "services/core/cmd/core/confirmations_route_test.go": {
+  "term:customer": 6
+ },
+ "services/core/cmd/core/conversations_test.go": {
+  "term:customer": 4
+ },
+ "services/core/cmd/core/edge_sessions_resolve_test.go": {
+  "term:customer": 2
+ },
+ "services/core/cmd/core/execution_side.go": {
+  "term:ledger": 19
+ },
+ "services/core/cmd/core/execution_side_test.go": {
+  "term:ledger": 16
+ },
+ "services/core/cmd/core/gateway_seam_identity_test.go": {
+  "term:customer": 9
+ },
+ "services/core/cmd/core/gateway_seam_recovery_test.go": {
+  "term:customer": 2
+ },
+ "services/core/cmd/core/gatewayidentity_test.go": {
+  "term:customer": 5
+ },
+ "services/core/cmd/core/investigation_test.go": {
+  "term:customer": 4
+ },
+ "services/core/cmd/core/main_compose_adapters_test.go": {
+  "term:fin": 2
+ },
+ "services/core/cmd/core/messages_route_test.go": {
+  "term:customer": 1
+ },
+ "services/core/cmd/core/payloadreader_test.go": {
+  "term:debit": 1
+ },
+ "services/core/cmd/core/recovery_write_test.go": {
+  "term:customer": 1,
+  "term:fin": 1
+ },
+ "services/core/cmd/core/step_params_policy_test.go": {
+  "term:fin": 9
+ },
+ "services/core/cmd/core/wire_epoch_test.go": {
+  "term:fin": 3
+ },
+ "services/core/cmd/core/wire_events_test.go": {
+  "term:customer": 9
+ },
+ "services/core/cmd/core/wire_gateway.go": {
+  "term:customer": 1
+ },
+ "services/core/cmd/core/wire_gateway_start_test.go": {
+  "term:customer": 8
+ },
+ "services/core/cmd/core/wire_gateway_test.go": {
+  "term:customer": 1
+ },
+ "services/core/cmd/core/wire_investigations_test.go": {
+  "term:customer": 5
+ },
+ "services/core/cmd/core/wire_reconstruction_test.go": {
+  "term:customer": 5,
+  "term:ledger": 2
+ },
+ "services/core/cmd/core/wire_trust_test.go": {
+  "term:fin": 2
+ },
+ "services/core/cmd/core/wire_understanding_resume_test.go": {
+  "term:customer": 2
+ },
+ "services/core/cmd/core/wire_understanding_test.go": {
+  "term:customer": 5,
+  "term:fin": 12,
+  "term:payment": 1
+ },
+ "services/core/cmd/core/wire_worker_ports.go": {
+  "term:ledger": 7
+ },
+ "services/core/cmd/core/wire_worker_ports_test.go": {
+  "term:dispute": 2,
+  "term:ledger": 6
+ },
+ "services/core/cmd/core/worker_start_test.go": {
+  "term:customer": 1,
+  "term:dispute": 2
+ },
+ "services/core/cmd/ops/freezes.go": {
+  "term:reversal": 1
+ },
+ "services/core/cmd/ops/opslistener/listener.go": {
+  "term:reversal": 3
+ },
+ "services/core/cmd/policypublish/helpers_test.go": {
+  "term:fin": 4
+ },
+ "services/core/cmd/policypublish/publish_test.go": {
+  "term:PAYMENT": 1,
+  "term:fin": 21
+ },
+ "services/core/cmd/policypublisher/main_test.go": {
+  "term:fin": 13
+ },
+ "services/core/cmd/synthetic-idp/main.go": {
+  "term:customer": 1
+ },
+ "services/core/cmd/synthetic-idp/main_test.go": {
+  "term:customer": 3
+ },
+ "services/core/cmd/tenantinit/args_identity_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/edge/authz_matrix_test.go": {
+  "term:customer": 3
+ },
+ "services/core/edge/edge_test.go": {
+  "term:NGN": 1,
+  "term:customer": 2
+ },
+ "services/core/edge/events/events_test.go": {
+  "term:customer": 9,
+  "term:payment": 1
+ },
+ "services/core/edge/session/http_test.go": {
+  "term:customer": 1
+ },
+ "services/core/edge/session/messagerequest_test.go": {
+  "term:customer": 1
+ },
+ "services/core/edge/session/principal_fields_test.go": {
+  "term:customer": 2
+ },
+ "services/core/edge/session/principaltype_test.go": {
+  "term:customer": 3
+ },
+ "services/core/edge/session/session.go": {
+  "term:customer": 1
+ },
+ "services/core/edge/session/session_test.go": {
+  "term:customer": 3
+ },
+ "services/core/evidence/candidates_api/reader.go": {
+  "forbidden_import": 1,
+  "term:NGN": 1,
+  "term:customer": 2
+ },
+ "services/core/evidence/candidates_api/reader_test.go": {
+  "term:NGN": 28,
+  "term:beneficiary": 4,
+  "term:fin": 2
+ },
+ "services/core/evidence/epochport/epochport.go": {
+  "forbidden_import": 1
+ },
+ "services/core/evidence/epochport/epochport_test.go": {
+  "term:fin": 2
+ },
+ "services/core/evidence/freshness/freshness_test.go": {
+  "term:fin": 20,
+  "term:ledger": 18
+ },
+ "services/core/evidence/injection/event_internal_test.go": {
+  "term:beneficiary": 3,
+  "term:fin": 17
+ },
+ "services/core/evidence/injection/injection_test.go": {
+  "term:beneficiary": 6,
+  "term:fin": 80,
+  "term:payment": 3,
+  "term:refund": 9
+ },
+ "services/core/evidence/injection/pack.go": {
+  "term:beneficiary": 1
+ },
+ "services/core/evidence/injection/patterns_a645_test.go": {
+  "term:customer": 2,
+  "term:debit": 1,
+  "term:fin": 10,
+  "term:merchant": 2,
+  "term:payment": 2,
+  "term:refund": 1
+ },
+ "services/core/evidence/injection/record_db_test.go": {
+  "term:beneficiary": 3,
+  "term:fin": 1,
+  "term:payment": 1
+ },
+ "services/core/evidence/layer/builder_test.go": {
+  "term:debit": 6,
+  "term:fin": 3
+ },
+ "services/core/evidence/layer/classify.go": {
+  "forbidden_import": 1
+ },
+ "services/core/evidence/layer/status.go": {
+  "term:customer": 2
+ },
+ "services/core/evidence/layer/status_test.go": {
+  "term:customer": 1
+ },
+ "services/core/evidence/layer/tables_test.go": {
+  "term:credit": 1,
+  "term:debit": 1,
+  "term:fin": 1
+ },
+ "services/core/evidence/payloadread/payloadread_test.go": {
+  "term:DEBIT": 2
+ },
+ "services/core/evidence/payloadread/screen_test.go": {
+  "term:beneficiary": 2,
+  "term:fin": 1
+ },
+ "services/core/evidence/portread/cases.go": {
+  "forbidden_import": 1
+ },
+ "services/core/evidence/portread/cases_test.go": {
+  "term:DEBIT": 1,
+  "term:fin": 9,
+  "term:ledger": 2,
+  "term:payment": 2
+ },
+ "services/core/evidence/portread/doc.go": {
+  "term:ledger": 1
+ },
+ "services/core/evidence/portread/epoch.go": {
+  "forbidden_import": 1
+ },
+ "services/core/evidence/portread/reader.go": {
+  "forbidden_import": 1,
+  "term:credit": 9,
+  "term:ledger": 14,
+  "term:settlement": 3
+ },
+ "services/core/evidence/portread/reader_test.go": {
+  "term:NGN": 1,
+  "term:beneficiary": 4,
+  "term:credit": 6,
+  "term:debit": 2,
+  "term:fin": 5,
+  "term:ledger": 53,
+  "term:reversal": 2,
+  "term:settlement": 4
+ },
+ "services/core/evidence/readhostility/hostility_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/evidence/readhostility/replay_test.go": {
+  "term:beneficiary": 1,
+  "term:debit": 1,
+  "term:fin": 4,
+  "term:ledger": 3
+ },
+ "services/core/evidence/readseal/readseal.go": {
+  "forbidden_import": 1
+ },
+ "services/core/evidence/readseal/readseal_test.go": {
+  "term:fin": 7,
+  "term:payment": 1
+ },
+ "services/core/evidence/reconciler/facts_test.go": {
+  "term:CREDIT": 2,
+  "term:DEBIT": 2,
+  "term:credit": 3,
+  "term:debit": 7,
+  "term:fin": 1,
+  "term:ledger": 5
+ },
+ "services/core/evidence/reconciler/internal_test.go": {
+  "term:DEBIT": 1,
+  "term:fin": 6
+ },
+ "services/core/evidence/reconciler/mappingscope_internal_test.go": {
+  "term:fin": 1
+ },
+ "services/core/evidence/reconciler/mappingscope_test.go": {
+  "term:fin": 1
+ },
+ "services/core/evidence/reconciler/reconciler_review_test.go": {
+  "term:CREDIT": 5
+ },
+ "services/core/evidence/reconciler/reconciler_test.go": {
+  "term:CREDIT": 15,
+  "term:DEBIT": 2,
+  "term:credit": 2,
+  "term:debit": 1,
+  "term:fin": 10,
+  "term:ledger": 12
+ },
+ "services/core/evidence/snapshot/content_hash.go": {
+  "term:debit": 1,
+  "term:ledger": 1
+ },
+ "services/core/evidence/snapshot/content_hash_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/evidence/snapshot/db_test.go": {
+  "term:debit": 1,
+  "term:fin": 1
+ },
+ "services/core/evidence/snapshot/facts_digest.go": {
+  "term:debit": 1
+ },
+ "services/core/evidence/snapshot/facts_digest_test.go": {
+  "term:CREDIT": 1,
+  "term:DEBIT": 2,
+  "term:NGN": 1,
+  "term:credit": 1,
+  "term:debit": 3,
+  "term:payment": 2
+ },
+ "services/core/evidence/snapshot/seal_test.go": {
+  "term:fin": 1
+ },
+ "services/core/execution/breaker/probe_storm_test.go": {
+  "term:settlement": 1
+ },
+ "services/core/execution/bridge/bridge_test.go": {
+  "term:CUSTOMER": 2,
+  "term:DISPUTE": 1,
+  "term:dispute": 2,
+  "term:fin": 2
+ },
+ "services/core/execution/bridge/dispatch.go": {
+  "classification_set": 1,
+  "forbidden_import": 1,
+  "term:fin": 4
+ },
+ "services/core/execution/bridge/orchestration.go": {
+  "forbidden_import": 1
+ },
+ "services/core/execution/bridge/revalidate.go": {
+  "forbidden_import": 1,
+  "term:ledger": 2
+ },
+ "services/core/execution/bridge/site.go": {
+  "forbidden_import": 1
+ },
+ "services/core/execution/controller/collision_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/execution/controller/controller.go": {
+  "term:ledger": 13
+ },
+ "services/core/execution/controller/controller_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/controller/governed_write_slot_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/execution/controller/inv_property_gap2_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/controller/inv_property_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/controller/ports.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/controller/precedence.go": {
+  "term:reversal": 16
+ },
+ "services/core/execution/controller/precedence_test.go": {
+  "term:ledger": 1,
+  "term:reversal": 19
+ },
+ "services/core/execution/controller/recover.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/controller/retryable_test.go": {
+  "term:ledger": 4
+ },
+ "services/core/execution/controller/sim_crash_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/controller/sim_guard_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/controller/sim_run_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/controller/sim_world_test.go": {
+  "term:CREDIT": 2,
+  "term:ledger": 11
+ },
+ "services/core/execution/controller/stepparams_test.go": {
+  "term:CREDIT": 4
+ },
+ "services/core/execution/controller/types.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/e2e/evidence_faults_test.go": {
+  "term:fin": 2
+ },
+ "services/core/execution/e2e/g2_test.go": {
+  "term:SETTLEMENT": 4,
+  "term:fin": 1,
+  "term:ledger": 2
+ },
+ "services/core/execution/e2e/records_lost_reply_test.go": {
+  "term:fin": 3
+ },
+ "services/core/execution/e2e/records_test.go": {
+  "term:ledger": 4
+ },
+ "services/core/execution/e2e/stack_test.go": {
+  "term:CUSTOMER": 1,
+  "term:DISPUTE": 1,
+  "term:ledger": 8
+ },
+ "services/core/execution/ledger/binder.go": {
+  "term:ledger": 7
+ },
+ "services/core/execution/ledger/binder_test.go": {
+  "term:ledger": 11
+ },
+ "services/core/execution/ledger/boundary.go": {
+  "term:ledger": 4
+ },
+ "services/core/execution/ledger/boundary_test.go": {
+  "term:ledger": 14
+ },
+ "services/core/execution/ledger/budget_test.go": {
+  "term:fin": 1,
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/complete.go": {
+  "term:ledger": 6
+ },
+ "services/core/execution/ledger/doc.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/ledger/errors.go": {
+  "term:ledger": 2
+ },
+ "services/core/execution/ledger/errtext_test.go": {
+  "term:ledger": 10
+ },
+ "services/core/execution/ledger/governed_write_spend_test.go": {
+  "term:REFUND": 2,
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/ledger.go": {
+  "term:ledger": 17
+ },
+ "services/core/execution/ledger/ledger_test.go": {
+  "term:CUSTOMER": 1,
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/lock.go": {
+  "term:ledger": 4
+ },
+ "services/core/execution/ledger/main_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/retry.go": {
+  "term:ledger": 5
+ },
+ "services/core/execution/ledger/retry_deadline_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/ledger/retry_test.go": {
+  "term:ledger": 11
+ },
+ "services/core/execution/ledger/rollback_internal_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/ledger/scope_spend_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/spend.go": {
+  "term:ledger": 6
+ },
+ "services/core/execution/ledger/spend_policy_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/execution/ledger/spendlock_test.go": {
+  "term:ledger": 21
+ },
+ "services/core/execution/ledger/stale_version_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/ledger/unlockfail_test.go": {
+  "term:ledger": 20
+ },
+ "services/core/execution/ledger/world_test.go": {
+  "term:CUSTOMER": 2,
+  "term:fin": 1,
+  "term:ledger": 10
+ },
+ "services/core/execution/planner/planner_test.go": {
+  "term:DISPUTE": 1,
+  "term:fin": 15,
+  "term:payment": 9
+ },
+ "services/core/execution/planner/property_test.go": {
+  "term:fin": 9
+ },
+ "services/core/execution/registry/packmembers_test.go": {
+  "term:PAYMENT": 1,
+  "term:fin": 2,
+  "term:payment": 1
+ },
+ "services/core/execution/registry/property_gap_test.go": {
+  "term:fin": 8
+ },
+ "services/core/execution/registry/registry_test.go": {
+  "term:fin": 3
+ },
+ "services/core/execution/registry/scan_test.go": {
+  "term:fin": 1
+ },
+ "services/core/execution/signing/doc.go": {
+  "term:ledger": 1
+ },
+ "services/core/execution/signing/signing.go": {
+  "term:ledger": 2
+ },
+ "services/core/explanation/answer/answer.go": {
+  "term:customer": 14
+ },
+ "services/core/explanation/answer/answer_test.go": {
+  "term:credit": 1,
+  "term:customer": 10,
+  "term:debit": 2,
+  "term:fin": 6
+ },
+ "services/core/explanation/digitrun_test.go": {
+  "term:payment": 1
+ },
+ "services/core/explanation/explainer_test.go": {
+  "term:NGN": 4,
+  "term:payment": 9
+ },
+ "services/core/explanation/explanation.go": {
+  "term:customer": 3
+ },
+ "services/core/explanation/explanation_test.go": {
+  "term:NGN": 26,
+  "term:fin": 11,
+  "term:ledger": 7,
+  "term:payment": 31,
+  "term:refund": 1
+ },
+ "services/core/explanation/factsource/candidate_test.go": {
+  "term:fin": 1,
+  "term:ledger": 5,
+  "term:payment": 6
+ },
+ "services/core/explanation/factsource/dropped_kind_test.go": {
+  "term:payment": 1
+ },
+ "services/core/explanation/factsource/factsource.go": {
+  "term:customer": 4,
+  "term:payment": 1
+ },
+ "services/core/explanation/factsource/factsource_test.go": {
+  "term:DEBIT": 1,
+  "term:customer": 1,
+  "term:ledger": 21
+ },
+ "services/core/explanation/factsource/rowreader/read_db_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/explanation/factsource/rowreader/source_test.go": {
+  "term:SETTLEMENT": 1,
+  "term:fin": 3,
+  "term:ledger": 2
+ },
+ "services/core/explanation/forbidden_test.go": {
+  "term:fin": 1,
+  "term:refund": 1
+ },
+ "services/core/explanation/parts_test.go": {
+  "term:customer": 2,
+  "term:debit": 11,
+  "term:fin": 3
+ },
+ "services/core/explanation/question_test.go": {
+  "term:customer": 1,
+  "term:fin": 5
+ },
+ "services/core/explanation/realpack_slots_test.go": {
+  "term:fin": 1,
+  "term:payment": 4
+ },
+ "services/core/explanation/recorder/build_test.go": {
+  "term:NGN": 3,
+  "term:fin": 1
+ },
+ "services/core/explanation/recorder/recorder_test.go": {
+  "term:NGN": 5,
+  "term:fin": 2
+ },
+ "services/core/explanation/slots.go": {
+  "term:customer": 1,
+  "term:payment": 1
+ },
+ "services/core/explanation/slots_test.go": {
+  "term:NGN": 13,
+  "term:customer": 1,
+  "term:fin": 3,
+  "term:ledger": 1,
+  "term:payment": 13
+ },
+ "services/core/explanation/unicode_test.go": {
+  "term:NGN": 4,
+  "term:fin": 1,
+  "term:payment": 4
+ },
+ "services/core/inputgateway/gateway.go": {
+  "term:customer": 1
+ },
+ "services/core/inputgateway/gateway_test.go": {
+  "term:customer": 7
+ },
+ "services/core/inputgateway/handler.go": {
+  "term:customer": 1
+ },
+ "services/core/inputgateway/handler_correlation_test.go": {
+  "term:customer": 1
+ },
+ "services/core/inputgateway/world_test.go": {
+  "term:customer": 1
+ },
+ "services/core/internal/contracts/consumer_test.go": {
+  "term:NGN": 1,
+  "term:beneficiary": 1
+ },
+ "services/core/internal/contracts/money_time_property_test.go": {
+  "term:NGN": 3
+ },
+ "services/core/internal/corpus/generated_test.go": {
+  "term:DISPUTE": 3
+ },
+ "services/core/internal/corpus/reconcile_test.go": {
+  "term:CREDIT": 13,
+  "term:credit": 37,
+  "term:debit": 39,
+  "term:reversal": 14,
+  "term:settlement": 10
+ },
+ "services/core/migrations/0011_provision_emitter_login.sql": {
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "services/core/migrations/0020_context_snapshot.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0021_memory_observation.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0023_dispatch_budget.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0025_investigation.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0028_confirmation_spend.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0029_investigation_principal_ref.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0030_tenant_row_security.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0031_outbox_lifecycle.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0034_decision_key_confirmation_state.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0036_investigation_session.sql": {
+  "term:customer": 1
+ },
+ "services/core/migrations/0038_decision_basis_by_outcome.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0039_investigation_verified_issuer.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0040_decision_early_key.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0042_kill_switch_control_plane.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0046_core_explainer_emitter.sql": {
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "services/core/migrations/0047_freeze_clearing_decision_read.sql": {
+  "term:reversal": 2
+ },
+ "services/core/migrations/0049_effect_slot.sql": {
+  "term:debit": 1,
+  "term:refund": 1
+ },
+ "services/core/migrations/0056_emitter_registry.sql": {
+  "term:customer": 1,
+  "term:ledger": 1
+ },
+ "services/core/migrations/0059_effect_slot_findings_move_unknown.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/0060_effect_slot_xid_cast.sql": {
+  "term:ledger": 1
+ },
+ "services/core/migrations/testdata/0002_grant_spent_void.noema94.sql": {
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/conversation_test.go": {
+  "term:payment": 2
+ },
+ "services/core/orchestrator/investigations/bycorrelation_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/investigations/issuer_column_test.go": {
+  "term:customer": 4
+ },
+ "services/core/orchestrator/investigations/read_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/investigations/session_columns_test.go": {
+  "term:customer": 15
+ },
+ "services/core/orchestrator/investigations/store_test.go": {
+  "term:customer": 3
+ },
+ "services/core/orchestrator/investigations/table_test.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/lapse/lapse.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/lapse/pgread/pgread_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/interpreter/g1_fixture_build_test.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/portadapters/interpreter/g1_fixture_test.go": {
+  "term:NGN": 1,
+  "term:beneficiary": 2,
+  "term:customer": 1,
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/interpreter/port.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/interpreter/port_test.go": {
+  "term:NGN": 1,
+  "term:customer": 4,
+  "term:fin": 8,
+  "term:payment": 3
+ },
+ "services/core/orchestrator/portadapters/interpreter/satisfied_internal_test.go": {
+  "term:NGN": 1,
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/plangraphs/adapter_test.go": {
+  "term:DISPUTE": 2,
+  "term:debit": 3,
+  "term:dispute": 6,
+  "term:fin": 9
+ },
+ "services/core/orchestrator/portadapters/recoverypg/reader_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/slotanswer/handler.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/slotanswer/handler_test.go": {
+  "term:NGN": 2,
+  "term:customer": 1,
+  "term:fin": 9,
+  "term:payment": 3
+ },
+ "services/core/orchestrator/portadapters/slotanswer/stored_intents_test.go": {
+  "term:fin": 3,
+  "term:payment": 1
+ },
+ "services/core/orchestrator/portadapters/trust/candidates.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/portadapters/trust/candidates_contract_internal_test.go": {
+  "term:NGN": 1
+ },
+ "services/core/orchestrator/portadapters/trust/candidates_test.go": {
+  "term:NGN": 1,
+  "term:customer": 2
+ },
+ "services/core/orchestrator/portadapters/trust/confirmations_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/trust/dispatches.go": {
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/evidence_db_test.go": {
+  "term:CREDIT": 3,
+  "term:DEBIT": 2,
+  "term:credit": 6,
+  "term:debit": 4,
+  "term:fin": 3,
+  "term:ledger": 5
+ },
+ "services/core/orchestrator/portadapters/trust/evidence_intent_db_test.go": {
+  "term:fin": 4,
+  "term:payment": 4
+ },
+ "services/core/orchestrator/portadapters/trust/evidence_test.go": {
+  "term:beneficiary": 2,
+  "term:fin": 7,
+  "term:payment": 1
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_admin_clearing_test.go": {
+  "term:REVERSAL": 1,
+  "term:fin": 24
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_objectref_internal_test.go": {
+  "term:fin": 4
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_reversal_test.go": {
+  "term:REVERSAL": 3,
+  "term:fin": 2,
+  "term:reversal": 5
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_row.go": {
+  "term:REVERSAL": 5,
+  "term:reversal": 3
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_row_test.go": {
+  "term:credit": 1,
+  "term:debit": 1,
+  "term:fin": 9,
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/freeze_union_test.go": {
+  "term:REVERSAL": 3,
+  "term:fin": 1,
+  "term:reversal": 9
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/e2e_lists_test.go": {
+  "term:fin": 7,
+  "term:ledger": 1
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/e2e_test.go": {
+  "term:fin": 5
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/facts_test.go": {
+  "term:fin": 5
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/helpers_test.go": {
+  "term:fin": 2,
+  "term:payment": 1
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/lists_helpers_test.go": {
+  "term:PAYMENT": 1,
+  "term:fin": 7,
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/intakesources/lists_test.go": {
+  "term:PAYMENT": 2,
+  "term:beneficiary": 1,
+  "term:fin": 3,
+  "term:ledger": 1,
+  "term:settlement": 1
+ },
+ "services/core/orchestrator/portadapters/trust/intents_capability_test.go": {
+  "term:fin": 5,
+  "term:payment": 1
+ },
+ "services/core/orchestrator/portadapters/trust/intents_test.go": {
+  "term:NGN": 1,
+  "term:customer": 1,
+  "term:fin": 28,
+  "term:payment": 6
+ },
+ "services/core/orchestrator/portadapters/trust/labeller/labeller_test.go": {
+  "term:NGN": 5,
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/mappingscope_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/ownership/fromkinds_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/ownership/ownership_test.go": {
+  "term:fin": 5
+ },
+ "services/core/orchestrator/portadapters/trust/planner_test.go": {
+  "term:DISPUTE": 1,
+  "term:dispute": 4,
+  "term:fin": 12
+ },
+ "services/core/orchestrator/portadapters/trust/port.go": {
+  "term:ledger": 1
+ },
+ "services/core/orchestrator/portadapters/trust/port_test.go": {
+  "term:customer": 2,
+  "term:ledger": 4
+ },
+ "services/core/orchestrator/portadapters/trust/ranker/ranker.go": {
+  "term:beneficiary": 3
+ },
+ "services/core/orchestrator/portadapters/trust/ranker/ranker_test.go": {
+  "term:NGN": 3,
+  "term:beneficiary": 1
+ },
+ "services/core/orchestrator/portadapters/trust/rates_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/reconciler/mappingscope_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/reconciler/readers_agree_db_test.go": {
+  "term:fin": 8,
+  "term:payment": 2,
+  "term:settlement": 1
+ },
+ "services/core/orchestrator/portadapters/trust/reconciler/reconciler_test.go": {
+  "term:CREDIT": 5,
+  "term:DEBIT": 1,
+  "term:credit": 2,
+  "term:fin": 21,
+  "term:ledger": 10
+ },
+ "services/core/orchestrator/portadapters/trust/reconciler/store_db_test.go": {
+  "term:CREDIT": 1,
+  "term:ledger": 3
+ },
+ "services/core/orchestrator/portadapters/trust/reconciler/store_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_binding_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_clarify_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_disposition_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_early_clarify_test.go": {
+  "term:fin": 3
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_early_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_facts_test.go": {
+  "term:fin": 7,
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_nonallow_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/recorder_test.go": {
+  "term:fin": 12,
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trust/routedecider_test.go": {
+  "term:customer": 2,
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/routehandoff_db_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/trust/routescope_args_test.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/portadapters/trust/stepfacts_freeze_db_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trust/stepfacts_test.go": {
+  "term:fin": 15,
+  "term:ledger": 10
+ },
+ "services/core/orchestrator/portadapters/trust/world_test.go": {
+  "term:customer": 1,
+  "term:fin": 3,
+  "term:payment": 1
+ },
+ "services/core/orchestrator/portadapters/trust/writerule_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trust/writes_test.go": {
+  "term:fin": 2,
+  "term:payment": 2
+ },
+ "services/core/orchestrator/portadapters/trustpack/capabilities_test.go": {
+  "term:customer": 5,
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trustpack/helpers_test.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/portadapters/trustpack/nodeplans_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trustpack/rate_limit_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trustpack/scope_authority_test.go": {
+  "term:customer": 3
+ },
+ "services/core/orchestrator/portadapters/trustpack/und07_refusals_test.go": {
+  "term:customer": 5,
+  "term:fin": 4
+ },
+ "services/core/orchestrator/portadapters/trustpg/dispatches_test.go": {
+  "term:fin": 2
+ },
+ "services/core/orchestrator/portadapters/trustpg/dispositions_test.go": {
+  "term:fin": 1
+ },
+ "services/core/orchestrator/portadapters/trustpg/world_test.go": {
+  "term:dispute": 2,
+  "term:fin": 11,
+  "term:ledger": 2
+ },
+ "services/core/orchestrator/portadapters/trustpg2/clarifications_test.go": {
+  "term:fin": 3
+ },
+ "services/core/orchestrator/portadapters/trustpg2/requests.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/ports.go": {
+  "term:customer": 1
+ },
+ "services/core/orchestrator/recovery/recover_test.go": {
+  "term:customer": 18
+ },
+ "services/core/orchestrator/recovery/world_test.go": {
+  "term:customer": 2
+ },
+ "services/core/orchestrator/session_role_test.go": {
+  "term:customer": 1
+ },
+ "services/core/outcome/predicate/outcomes_eval_test.go": {
+  "term:DISPUTE": 5,
+  "term:SETTLEMENT": 2,
+  "term:fin": 6
+ },
+ "services/core/outcome/predicate/pack_test.go": {
+  "term:fin": 5,
+  "term:payment": 1
+ },
+ "services/core/outcome/request/reader_test.go": {
+  "term:PAYMENT": 2,
+  "term:fin": 3
+ },
+ "services/core/outcome/request/request_test.go": {
+  "term:DISPUTE": 1,
+  "term:PAYMENT": 2,
+  "term:fin": 5
+ },
+ "services/core/outcome/store/flow_test.go": {
+  "term:fin": 3,
+  "term:settlement": 2
+ },
+ "services/core/outcome/store/migration_test.go": {
+  "term:fin": 3,
+  "term:settlement": 3
+ },
+ "services/core/outcome/store/reader_test.go": {
+  "term:fin": 4,
+  "term:payment": 2
+ },
+ "services/core/outcome/store/world_test.go": {
+  "term:fin": 3,
+  "term:settlement": 2
+ },
+ "services/core/outcome/verifier/helpers_test.go": {
+  "term:PAYMENT": 1,
+  "term:fin": 1
+ },
+ "services/core/outcome/verifier/verifier_pending_test.go": {
+  "term:fin": 4,
+  "term:settlement": 2
+ },
+ "services/core/platform/candidaterank/amb01_a725_test.go": {
+  "term:NGN": 1,
+  "term:fin": 1
+ },
+ "services/core/platform/candidaterank/amb01_audit_test.go": {
+  "term:NGN": 6
+ },
+ "services/core/platform/candidaterank/amb01_boundary_test.go": {
+  "term:NGN": 19
+ },
+ "services/core/platform/candidaterank/comparators_test.go": {
+  "term:NGN": 3,
+  "term:beneficiary": 1,
+  "term:payment": 1
+ },
+ "services/core/platform/candidaterank/rank.go": {
+  "term:beneficiary": 1,
+  "term:customer": 8
+ },
+ "services/core/platform/candidaterank/rank_test.go": {
+  "term:NGN": 6
+ },
+ "services/core/platform/candidaterank/vectors_test.go": {
+  "term:NGN": 2
+ },
+ "services/core/platform/db/decision_basis_nullable_test.go": {
+  "term:fin": 1
+ },
+ "services/core/platform/db/decision_input_key_test.go": {
+  "term:fin": 6
+ },
+ "services/core/platform/db/decision_plan_inputs_test.go": {
+  "term:fin": 12,
+  "term:refund": 9
+ },
+ "services/core/platform/db/effect_slot_test.go": {
+  "term:debit": 1,
+  "term:fin": 5,
+  "term:refund": 2
+ },
+ "services/core/platform/db/emitter_provision_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/platform/db/emitter_registry_test.go": {
+  "term:customer": 1,
+  "term:ledger": 1,
+  "term:payment": 2
+ },
+ "services/core/platform/db/exposure_hardening_test.go": {
+  "term:NGN": 15
+ },
+ "services/core/platform/db/exposure_meter_test.go": {
+  "term:NGN": 42
+ },
+ "services/core/platform/db/exposure_nonsuper_test.go": {
+  "term:NGN": 7
+ },
+ "services/core/platform/db/exposure_release_test.go": {
+  "term:NGN": 10
+ },
+ "services/core/platform/db/grant_void_test.go": {
+  "term:ledger": 3
+ },
+ "services/core/platform/db/kill_switch_scope_test.go": {
+  "term:fin": 12,
+  "term:refund": 1
+ },
+ "services/core/platform/db/memory_observation_test.go": {
+  "term:fin": 3
+ },
+ "services/core/platform/db/migration_order_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/platform/db/sig_test.go": {
+  "term:fin": 1
+ },
+ "services/core/platform/db/tenant_bound_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/platform/db/tenant_isolation_test.go": {
+  "term:ledger": 2
+ },
+ "services/core/platform/outbox/world_test.go": {
+  "term:ledger": 1
+ },
+ "services/core/platform/redaction/redaction_test.go": {
+  "term:beneficiary": 1
+ },
+ "services/core/platform/resourceref/resourceref_test.go": {
+  "term:fin": 2
+ },
+ "services/core/platform/telemetry/chain.go": {
+  "term:customer": 1
+ },
+ "services/core/platform/telemetry/trace.go": {
+  "term:customer": 1
+ },
+ "services/core/platform/trustlimits/routing_test.go": {
+  "term:fin": 10
+ },
+ "services/core/record/admission/admission.go": {
+  "term:customer": 1
+ },
+ "services/core/record/admission/admission_test.go": {
+  "term:customer": 6
+ },
+ "services/core/record/chain/actors_load_test.go": {
+  "term:customer": 4
+ },
+ "services/core/record/chain/chain_test.go": {
+  "term:customer": 8
+ },
+ "services/core/record/chain/property_test.go": {
+  "term:customer": 2
+ },
+ "services/core/record/chain/types_test.go": {
+  "term:customer": 1
+ },
+ "services/core/record/export/export_test.go": {
+  "term:customer": 14,
+  "term:ledger": 3
+ },
+ "services/core/record/payloadguard/guard.go": {
+  "term:NGN": 4,
+  "term:customer": 18,
+  "term:ledger": 1
+ },
+ "services/core/record/payloadguard/neutral_test.go": {
+  "term:NGN": 1
+ },
+ "services/core/record/payloadguard/path_test.go": {
+  "term:NGN": 5,
+  "term:customer": 14
+ },
+ "services/core/record/payloadguard/vectors_test.go": {
+  "term:NGN": 2,
+  "term:customer": 4
+ },
+ "services/core/record/reconstruct/boundary_test.go": {
+  "term:customer": 2
+ },
+ "services/core/record/reconstruct/handler.go": {
+  "term:customer": 1
+ },
+ "services/core/record/reconstruct/project.go": {
+  "term:customer": 1
+ },
+ "services/core/record/reconstruct/project_mask_test.go": {
+  "term:fin": 8
+ },
+ "services/core/record/reconstruct/project_ref_body_test.go": {
+  "term:NGN": 4,
+  "term:customer": 1,
+  "term:fin": 3
+ },
+ "services/core/record/reconstruct/project_ref_test.go": {
+  "term:NGN": 3,
+  "term:customer": 2,
+  "term:fin": 18
+ },
+ "services/core/record/reconstruct/project_vectors_test.go": {
+  "term:NGN": 6,
+  "term:customer": 2
+ },
+ "services/core/record/reconstruct/reconstruct_test.go": {
+  "term:customer": 11,
+  "term:fin": 2,
+  "term:ledger": 3
+ },
+ "services/core/record/reconstruct/session_auth_test.go": {
+  "term:customer": 9
+ },
+ "services/core/record/replay/replay_test.go": {
+  "term:fin": 1
+ },
+ "services/core/record/replay/rig_test.go": {
+  "term:fin": 4,
+  "term:payment": 1
+ },
+ "services/core/record/replay/set_test.go": {
+  "term:fin": 4
+ },
+ "services/core/record/replay/stage_test.go": {
+  "term:fin": 11
+ },
+ "services/core/trust/confirm/confirm_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/confirm/evidence.go": {
+  "term:customer": 1
+ },
+ "services/core/trust/confirm/evidence_test.go": {
+  "term:customer": 1
+ },
+ "services/core/trust/confirm/maker_checker_role_test.go": {
+  "term:customer": 8
+ },
+ "services/core/trust/decide/basis_binding_test.go": {
+  "term:fin": 42,
+  "term:ledger": 7
+ },
+ "services/core/trust/decide/basis_test.go": {
+  "term:fin": 6,
+  "term:ledger": 1
+ },
+ "services/core/trust/decide/clarify.go": {
+  "term:customer": 1
+ },
+ "services/core/trust/decide/clarify_test.go": {
+  "term:CUSTOMER": 1,
+  "term:NGN": 16,
+  "term:fin": 7
+ },
+ "services/core/trust/decide/decide_test.go": {
+  "term:fin": 8
+ },
+ "services/core/trust/decide/input_test.go": {
+  "term:fin": 13
+ },
+ "services/core/trust/decide/policyset_test.go": {
+  "term:fin": 2
+ },
+ "services/core/trust/finality/limits_test.go": {
+  "term:NGN": 2
+ },
+ "services/core/trust/grants/grants_test.go": {
+  "term:fin": 84,
+  "term:ledger": 2
+ },
+ "services/core/trust/grants/keyfiles/keyfiles_test.go": {
+  "term:fin": 10,
+  "term:ledger": 2
+ },
+ "services/core/trust/grants/record_null_basis_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/intake/a255_round_test.go": {
+  "term:customer": 2,
+  "term:fin": 6,
+  "term:ledger": 4
+ },
+ "services/core/trust/intake/clarify_record_test.go": {
+  "term:fin": 2
+ },
+ "services/core/trust/intake/continuation_service_test.go": {
+  "term:fin": 2
+ },
+ "services/core/trust/intake/continuation_test.go": {
+  "term:fin": 1,
+  "term:ledger": 2,
+  "term:payment": 1
+ },
+ "services/core/trust/intake/first_evaluation_runnable_test.go": {
+  "term:fin": 3
+ },
+ "services/core/trust/intake/gates_test.go": {
+  "term:customer": 1,
+  "term:fin": 5,
+  "term:ledger": 1,
+  "term:payment": 1
+ },
+ "services/core/trust/intake/no_runnable_capability_test.go": {
+  "term:fin": 1,
+  "term:ledger": 2
+ },
+ "services/core/trust/intake/plan_authorization_test.go": {
+  "term:fin": 2,
+  "term:ledger": 3
+ },
+ "services/core/trust/intake/policy_capabilities_test.go": {
+  "term:fin": 19,
+  "term:ledger": 4
+ },
+ "services/core/trust/intake/policy_combine_export_test.go": {
+  "term:fin": 5
+ },
+ "services/core/trust/intake/ports_t13_t15.go": {
+  "term:ledger": 3
+ },
+ "services/core/trust/intake/reversal_freeze_test.go": {
+  "term:REVERSAL": 1,
+  "term:fin": 1,
+  "term:reversal": 9
+ },
+ "services/core/trust/intake/steps_t10_t12.go": {
+  "term:ledger": 2,
+  "term:reversal": 3
+ },
+ "services/core/trust/intake/steps_t10_t12_test.go": {
+  "term:customer": 1,
+  "term:fin": 54,
+  "term:ledger": 1,
+  "term:payment": 1
+ },
+ "services/core/trust/intake/t13_confirm_test.go": {
+  "term:fin": 6,
+  "term:payment": 1
+ },
+ "services/core/trust/intake/t13_t15_test.go": {
+  "term:customer": 1,
+  "term:fin": 25,
+  "term:ledger": 3,
+  "term:payment": 2
+ },
+ "services/core/trust/intake/t7_t9_test.go": {
+  "term:customer": 1,
+  "term:fin": 15,
+  "term:ledger": 7,
+  "term:payment": 1
+ },
+ "services/core/trust/intake/writes_slots_test.go": {
+  "term:fin": 2
+ },
+ "services/core/trust/intakeadapters/book_test.go": {
+  "term:fin": 17
+ },
+ "services/core/trust/intakeadapters/clocks_test.go": {
+  "term:fin": 20,
+  "term:payment": 1
+ },
+ "services/core/trust/intakeadapters/errors_test.go": {
+  "term:fin": 7
+ },
+ "services/core/trust/intakeadapters/helpers_test.go": {
+  "term:beneficiary": 1,
+  "term:fin": 2,
+  "term:payment": 1,
+  "term:settlement": 1
+ },
+ "services/core/trust/intakeadapters/policies_test.go": {
+  "term:fin": 47
+ },
+ "services/core/trust/policy/policy_test.go": {
+  "term:fin": 15
+ },
+ "services/core/trust/policystore/document_hash_test.go": {
+  "term:fin": 15
+ },
+ "services/core/trust/policystore/errors_test.go": {
+  "term:fin": 9
+ },
+ "services/core/trust/policystore/event_hash_test.go": {
+  "term:fin": 10
+ },
+ "services/core/trust/policystore/published_test.go": {
+  "term:fin": 27
+ },
+ "services/core/trust/policystore/publisher_test.go": {
+  "term:fin": 6
+ },
+ "services/core/trust/policystore/store_test.go": {
+  "term:fin": 48
+ },
+ "services/core/trust/reconcile/freeze_cause_test.go": {
+  "term:REVERSAL": 1,
+  "term:fin": 4,
+  "term:reversal": 3
+ },
+ "services/core/trust/reconcile/freeze_row.go": {
+  "term:REVERSAL": 2,
+  "term:reversal": 4
+ },
+ "services/core/trust/reconcile/freeze_row_test.go": {
+  "term:CREDIT": 3,
+  "term:credit": 3,
+  "term:debit": 2,
+  "term:fin": 9,
+  "term:ledger": 3,
+  "term:reversal": 5
+ },
+ "services/core/trust/reconcile/mapping/boolean_test.go": {
+  "term:DEBIT": 2,
+  "term:REVERSAL": 4,
+  "term:ledger": 3,
+  "term:reversal": 13
+ },
+ "services/core/trust/reconcile/mapping/lists.go": {
+  "term:debit": 1
+ },
+ "services/core/trust/reconcile/mapping/lists_test.go": {
+  "term:CREDIT": 1,
+  "term:DEBIT": 1,
+  "term:credit": 1,
+  "term:fin": 28,
+  "term:ledger": 1,
+  "term:payment": 2
+ },
+ "services/core/trust/reconcile/mapping/mapping.go": {
+  "term:debit": 1
+ },
+ "services/core/trust/reconcile/mapping/mapping_test.go": {
+  "term:CREDIT": 7,
+  "term:DEBIT": 8,
+  "term:NGN": 1,
+  "term:credit": 12,
+  "term:debit": 14,
+  "term:fin": 19,
+  "term:ledger": 7,
+  "term:reversal": 2,
+  "term:settlement": 3
+ },
+ "services/core/trust/reconcile/mapping/scope_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/reconcile/mapping/target_versions_test.go": {
+  "term:fin": 13,
+  "term:ledger": 14
+ },
+ "services/core/trust/reconcile/permutation_test.go": {
+  "term:CREDIT": 1,
+  "term:credit": 3,
+  "term:debit": 9,
+  "term:reversal": 3,
+  "term:settlement": 3
+ },
+ "services/core/trust/reconcile/reconcile.go": {
+  "term:reversal": 2,
+  "term:settlement": 1
+ },
+ "services/core/trust/reconcile/window_test.go": {
+  "term:CREDIT": 3,
+  "term:SETTLEMENT": 1,
+  "term:credit": 15,
+  "term:debit": 4,
+  "term:fin": 12,
+  "term:ledger": 9,
+  "term:reversal": 6,
+  "term:settlement": 2
+ },
+ "services/core/trust/recorder/clarify_test.go": {
+  "term:fin": 5
+ },
+ "services/core/trust/recorder/confirmation_spend_test.go": {
+  "term:fin": 13
+ },
+ "services/core/trust/recorder/confirmrequest_test.go": {
+  "term:fin": 25
+ },
+ "services/core/trust/recorder/declined_request_ownership_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/recorder/early_clarify_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/recorder/early_escalate_test.go": {
+  "term:fin": 4
+ },
+ "services/core/trust/recorder/early_reject_test.go": {
+  "term:fin": 1
+ },
+ "services/core/trust/recorder/escalation_link_test.go": {
+  "term:fin": 4
+ },
+ "services/core/trust/recorder/input_key_test.go": {
+  "term:debit": 1,
+  "term:fin": 6
+ },
+ "services/core/trust/recorder/recorder_test.go": {
+  "term:fin": 23,
+  "term:ledger": 2
+ },
+ "services/core/understanding/gate_test.go": {
+  "term:NGN": 2,
+  "term:fin": 15,
+  "term:payment": 5,
+  "term:refund": 1
+ },
+ "services/core/understanding/intentstore/epoch_increment_test.go": {
+  "term:fin": 3
+ },
+ "services/core/understanding/intentstore/epoch_test.go": {
+  "term:fin": 6
+ },
+ "services/core/understanding/intentstore/store_test.go": {
+  "term:customer": 2
+ },
+ "services/core/understanding/interpreter/contradiction_internal_test.go": {
+  "term:NGN": 10
+ },
+ "services/core/understanding/interpreter/contradiction_test.go": {
+  "term:NGN": 12,
+  "term:fin": 3
+ },
+ "services/core/understanding/interpreter/epoch_test.go": {
+  "term:fin": 2
+ },
+ "services/core/understanding/interpreter/interpreter.go": {
+  "term:customer": 1
+ },
+ "services/core/understanding/interpreter/interpreter_test.go": {
+  "term:customer": 2,
+  "term:fin": 8,
+  "term:payment": 4
+ },
+ "services/core/understanding/interpreter/record.go": {
+  "term:customer": 1
+ },
+ "services/core/understanding/interpreter/resumed_test.go": {
+  "term:fin": 1
+ },
+ "services/core/understanding/neutral_test.go": {
+  "term:NGN": 1
+ },
+ "services/core/understanding/packview_test.go": {
+  "term:PAYMENT": 1,
+  "term:fin": 22,
+  "term:payment": 8,
+  "term:refund": 1
+ },
+ "services/core/understanding/resume/resume.go": {
+  "term:customer": 1
+ },
+ "services/core/understanding/resume/resume_test.go": {
+  "term:customer": 1
+ },
+ "services/core/understanding/slotanswer_test.go": {
+  "term:NGN": 2,
+  "term:customer": 1
+ },
+ "services/core/understanding/subject_test.go": {
+  "term:fin": 8,
+  "term:payment": 3
+ },
+ "services/core/workflows/escalate_test.go": {
+  "term:DISPUTE": 2,
+  "term:PAYMENT": 1,
+  "term:fin": 1,
+  "term:ledger": 1
+ },
+ "services/core/workflows/lapse.go": {
+  "term:customer": 1
+ },
+ "services/model/noema_model/evidence/client.py": {
+  "term:beneficiary": 4
+ },
+ "services/model/noema_model/harness/templates.py": {
+  "term:customer": 1
+ },
+ "services/model/noema_model/understanding/pipeline/binding.py": {
+  "term:customer": 1
+ },
+ "services/model/noema_model/understanding/pipeline/catalogue.py": {
+  "term:customer": 6
+ },
+ "services/model/noema_model/understanding/pipeline/steps.py": {
+  "term:customer": 4
+ },
+ "services/model/noema_model/understanding/pipeline/templates.py": {
+  "term:customer": 6
+ },
+ "services/model/noema_model/understanding/resolution/ranking.py": {
+  "term:beneficiary": 2
+ },
+ "services/model/noema_model/understanding/resolution/types.py": {
+  "term:beneficiary": 1
+ },
+ "services/model/tests/support_pipeline.py": {
+  "term:NGN": 2,
+  "term:customer": 2,
+  "term:fin": 2,
+  "term:payment": 1
+ },
+ "services/model/tests/support_swap.py": {
+  "term:NGN": 1,
+  "term:customer": 2,
+  "term:fin": 6,
+  "term:refund": 2
+ },
+ "services/model/tests/test_a772_compile_fix.py": {
+  "term:fin": 4,
+  "term:payment": 1
+ },
+ "services/model/tests/test_bakeoff_live.py": {
+  "term:NGN": 3,
+  "term:fin": 5,
+  "term:payment": 3
+ },
+ "services/model/tests/test_compile_acceptance_build.py": {
+  "term:NGN": 2,
+  "term:beneficiary": 4,
+  "term:fin": 5
+ },
+ "services/model/tests/test_compile_assemble.py": {
+  "term:NGN": 3,
+  "term:customer": 1,
+  "term:fin": 2
+ },
+ "services/model/tests/test_compile_compiler.py": {
+  "term:NGN": 3,
+  "term:fin": 3
+ },
+ "services/model/tests/test_compile_route.py": {
+  "term:NGN": 1,
+  "term:fin": 1,
+  "term:payment": 1
+ },
+ "services/model/tests/test_compile_run6.py": {
+  "term:NGN": 4,
+  "term:customer": 6,
+  "term:fin": 36
+ },
+ "services/model/tests/test_compile_wiring.py": {
+  "term:NGN": 1,
+  "term:fin": 10,
+  "term:payment": 2
+ },
+ "services/model/tests/test_contracts_consumer.py": {
+  "term:NGN": 1,
+  "term:beneficiary": 2
+ },
+ "services/model/tests/test_evidence_client.py": {
+  "term:NGN": 4,
+  "term:beneficiary": 3,
+  "term:fin": 5
+ },
+ "services/model/tests/test_evidence_client_pack.py": {
+  "term:NGN": 4,
+  "term:beneficiary": 1,
+  "term:fin": 6
+ },
+ "services/model/tests/test_harness_call.py": {
+  "term:beneficiary": 2
+ },
+ "services/model/tests/test_harness_decide.py": {
+  "term:customer": 1,
+  "term:payment": 1
+ },
+ "services/model/tests/test_harness_fields.py": {
+  "term:beneficiary": 3
+ },
+ "services/model/tests/test_input_gateway.py": {
+  "term:payment": 1
+ },
+ "services/model/tests/test_intent_gate.py": {
+  "term:NGN": 1
+ },
+ "services/model/tests/test_intron_stt.py": {
+  "term:credit": 2
+ },
+ "services/model/tests/test_intron_tts.py": {
+  "term:credit": 5
+ },
+ "services/model/tests/test_intron_wire.py": {
+  "term:credit": 1
+ },
+ "services/model/tests/test_lexicon.py": {
+  "term:NGN": 1,
+  "term:customer": 2,
+  "term:fin": 5,
+  "term:payment": 1
+ },
+ "services/model/tests/test_lexicon_numerals.py": {
+  "term:NGN": 1,
+  "term:fin": 5,
+  "term:payment": 1
+ },
+ "services/model/tests/test_money_time_properties.py": {
+  "term:NGN": 2,
+  "term:customer": 1,
+  "term:fin": 2,
+  "term:payment": 1
+ },
+ "services/model/tests/test_openai_decisions.py": {
+  "term:customer": 2,
+  "term:payment": 1,
+  "term:refund": 1
+ },
+ "services/model/tests/test_pipeline.py": {
+  "term:NGN": 3,
+  "term:fin": 3,
+  "term:refund": 1
+ },
+ "services/model/tests/test_pipeline_config_loader.py": {
+  "term:fin": 3,
+  "term:payment": 2
+ },
+ "services/model/tests/test_proposer_swap.py": {
+  "term:fin": 2
+ },
+ "services/model/tests/test_qualification_canary.py": {
+  "term:NGN": 1,
+  "term:dispute": 1
+ },
+ "services/model/tests/test_ranking.py": {
+  "term:NGN": 4
+ },
+ "services/model/tests/test_ranking_vectors.py": {
+  "term:NGN": 3,
+  "term:beneficiary": 1
+ },
+ "services/model/tests/test_remedy_gate.py": {
+  "term:customer": 2,
+  "term:fin": 5,
+  "term:payment": 1
+ },
+ "services/model/tests/test_replay_transport.py": {
+  "term:customer": 1
+ },
+ "services/model/tests/test_strict_schema.py": {
+  "term:customer": 2
+ },
+ "services/model/tests/test_trace_continuation.py": {
+  "term:customer": 1
+ },
+ "services/model/tests/test_voice_baseline_run.py": {
+  "term:credit": 1
+ }
+}

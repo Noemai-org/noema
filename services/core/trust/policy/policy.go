@@ -139,7 +139,7 @@ type Version struct {
 	rules         []rule
 }
 
-// PolicyID is the policy's ID, for example fin.pol.
+// PolicyID is the policy's ID: the pack id followed by `.pol`.
 func (v Version) PolicyID() string { return v.policyID }
 
 // Version is the version string, for example 3.1.

@@ -91,10 +91,10 @@ func rowsOf(t testing.TB, tenant string, specs []spec) []chain.Row {
 func story() []spec {
 	return []spec{
 		{"SESSION_VALIDATED", map[string]any{"channel": "TEXT"}},
-		{"INPUT_RECEIVED", map[string]any{"request_id": "req_synth0001", "text_note": "LEAK-CANARY-7731 customer words"}},
-		{"EVIDENCE_READ", map[string]any{"fact_status": "KNOWN", "source": "mock-ledger"}},
-		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth0001", "decision_outcome": "REJECT", "policy_version": "fin.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}, "note": "LEAK-CANARY-5521 free text"}},
-		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth0002", "decision_outcome": "ALLOW", "policy_version": "fin.policy@3.1", "reason_codes": []any{"OK"}}},
+		{"INPUT_RECEIVED", map[string]any{"request_id": "req_synth0001", "text_note": "LEAK-CANARY-7731 caller words"}},
+		{"EVIDENCE_READ", map[string]any{"fact_status": "KNOWN", "source": "mock-source"}},
+		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth0001", "decision_outcome": "REJECT", "policy_version": "x.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}, "note": "LEAK-CANARY-5521 free text"}},
+		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth0002", "decision_outcome": "ALLOW", "policy_version": "x.policy@3.1", "reason_codes": []any{"OK"}}},
 		{"GRANT_ISSUED", map[string]any{"grant_id": "grt_synth0001"}},
 		{"RECEIPT", map[string]any{"receipt_id": "rcp_synth0001", "execution_state": "OUTCOME_UNKNOWN"}},
 		{"VERDICT", map[string]any{"verdict": "FAILED", "verdict_id": "ver_synth0001", "detail": "LEAK-CANARY-9911 detail"}},
@@ -183,7 +183,7 @@ func TestTheExportIsTheExactRangeOfTheSessionTenantsRecordAndVerifiesOffline(t *
 		t.Fatalf("result %+v", res)
 	}
 	// The failed control and the version in force are the allowed members of the DECISION_MADE event, as stored.
-	if got := string(doc.Events[1].Payload); !strings.Contains(got, `"decision_outcome":"REJECT"`) || !strings.Contains(got, `"policy_version":"fin.policy@3.1"`) || !strings.Contains(got, `"EVIDENCE_STALE"`) {
+	if got := string(doc.Events[1].Payload); !strings.Contains(got, `"decision_outcome":"REJECT"`) || !strings.Contains(got, `"policy_version":"x.policy@3.1"`) || !strings.Contains(got, `"EVIDENCE_STALE"`) {
 		t.Fatalf("decision payload %s", got)
 	}
 	if !doc.Events[1].Redacted || doc.Events[1].EventType != "DECISION_MADE" {
@@ -284,13 +284,13 @@ func TestNothingButTheAllowlistLeaves(t *testing.T) { // AGENT-13, A1025: no pri
 		t.Fatal(err)
 	}
 	s := string(out)
-	for _, leak := range []string{"LEAK-CANARY-7731", "LEAK-CANARY-5521", "LEAK-CANARY-9911", "customer words", "req_synth0001", "mock-ledger", "corr_abc123", "dec_0004", "grt_synth0001", "rcp_synth0001",
+	for _, leak := range []string{"LEAK-CANARY-7731", "LEAK-CANARY-5521", "LEAK-CANARY-9911", "caller words", "req_synth0001", "mock-source", "corr_abc123", "dec_0004", "grt_synth0001", "rcp_synth0001",
 		"\"actor\"", "\"object_ref\"", "\"correlation_id\"", "\"body\"", "\"sig_value\"", "schema_version", tenantB} {
 		if strings.Contains(s, leak) {
 			t.Errorf("%q is in the disclosure", leak)
 		}
 	}
-	for _, kept := range []string{"fin.policy@3.1", "EVIDENCE_STALE", "ver_synth0001", `"verdict":"FAILED"`} {
+	for _, kept := range []string{"x.policy@3.1", "EVIDENCE_STALE", "ver_synth0001", `"verdict":"FAILED"`} {
 		if !strings.Contains(s, kept) {
 			t.Errorf("%q, an allowed member, is missing", kept)
 		}

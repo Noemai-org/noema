@@ -149,7 +149,7 @@ func buildWith(t *testing.T, rs *reconcile.RuleSet, specs ...spec) *world {
 	return w
 }
 
-func ledgerPosted() spec {
+func sourcePosted() spec {
 	return spec{source: ledger, payload: map[string]any{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}}}}
 }
 func switchIs(s string) spec { return spec{source: sw, payload: map[string]any{"semantic_status": s}} }
@@ -175,27 +175,27 @@ var _ readseal.Reconciler = (*reconciler.Reconciler)(nil)
 
 // The three sources agree: the real rule set says SUCCESS_CONFIRMED and the answer has a reconciliation id of the shape the snapshot records (letters only: no digit run reaches the Record).
 func TestAgreeingKnownEvidenceIsSuccessConfirmedWithAReconciliationID(t *testing.T) {
-	got := classify(t, build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED")))
+	got := classify(t, build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED")))
 	if got.Classification != "SUCCESS_CONFIRMED" || !idRe.MatchString(got.ReconciliationID) {
 		t.Fatalf("got %+v", got)
 	}
 }
 
 func TestATimedOutSwitchIsExecutionOutcomeUnknown(t *testing.T) {
-	if got := classify(t, build(t, ledgerPosted(), switchIs("TIMED_OUT"), destIs("PENDING"))); got.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
+	if got := classify(t, build(t, sourcePosted(), switchIs("TIMED_OUT"), destIs("PENDING"))); got.Classification != "EXECUTION_OUTCOME_UNKNOWN" {
 		t.Fatalf("got %+v", got)
 	}
 }
 
 // The same evidence in any order gives the same answer (INV-21); a different payload, version or evidence set gives another reconciliation id.
 func TestTheAnswerIsTheSameForTheSameEvidenceInAnyOrderAndTheIDFollowsTheEvidence(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	first := classify(t, w)
 	w.items[0], w.items[2] = w.items[2], w.items[0]
 	if again := classify(t, w); again != first {
 		t.Fatalf("order changed the answer: %+v then %+v", first, again)
 	}
-	other := classify(t, build(t, ledgerPosted(), switchIs("TIMED_OUT"), destIs("CREDITED")))
+	other := classify(t, build(t, sourcePosted(), switchIs("TIMED_OUT"), destIs("CREDITED")))
 	if other.ReconciliationID == first.ReconciliationID {
 		t.Fatal("a different payload gave the same reconciliation id")
 	}
@@ -205,9 +205,9 @@ func TestTheAnswerIsTheSameForTheSameEvidenceInAnyOrderAndTheIDFollowsTheEvidenc
 func TestAbsenceIsUnknownAndNeverASuccess(t *testing.T) {
 	for name, w := range map[string]*world{
 		"a ledger with no posted debit":      build(t, spec{source: ledger, payload: map[string]any{"entries": []any{}}}, switchIs("SUCCESS"), destIs("CREDITED")),
-		"a status the mapping does not list": build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("SOMETHING_NEW")),
+		"a status the mapping does not list": build(t, sourcePosted(), switchIs("SUCCESS"), destIs("SOMETHING_NEW")),
 		"a stale ledger":                     build(t, spec{source: ledger, payload: map[string]any{"entries": []any{}}, status: contracts.EnumsV1FactStatusSTALE}, switchIs("SUCCESS"), destIs("CREDITED")),
-		"an unavailable destination":         build(t, ledgerPosted(), switchIs("SUCCESS"), spec{source: dest, payload: map[string]any{}, status: contracts.EnumsV1FactStatusUNAVAILABLE}),
+		"an unavailable destination":         build(t, sourcePosted(), switchIs("SUCCESS"), spec{source: dest, payload: map[string]any{}, status: contracts.EnumsV1FactStatusUNAVAILABLE}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := classify(t, w); got.Classification != "INSUFFICIENT_EVIDENCE" {
@@ -218,7 +218,7 @@ func TestAbsenceIsUnknownAndNeverASuccess(t *testing.T) {
 }
 
 func TestAPayloadThatIsNotTheSealedOneOrNotAnObjectIsUnknownNotAnError(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	w.st.payloads["pay_a"] = []byte(`{"entries":[{"entry_type":"DEBIT","posting_status":"NOT_POSTED"}]}`) // hash mismatch
 	w.st.payloads["pay_c"] = []byte(`["not","an","object"]`)
 	if got := classify(t, w); got.Classification != "INSUFFICIENT_EVIDENCE" || !idRe.MatchString(got.ReconciliationID) {
@@ -239,7 +239,7 @@ func TestAPayloadOfAnItemThatIsNotKnownIsNotRead(t *testing.T) {
 
 // The store failing is a fault, not an absence: the whole classification is refused, the cause stays reachable, and no text of the store (a connection string) is in the error.
 func TestAStoreFailureIsRefusedAndTheErrorTextCarriesNoStoreText(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	w.st.err = errors.New("dial postgres://trust_rw:s3cret@db.internal:5432/noema: connection refused")
 	_, err := w.rec.Classify(ctx(t), tenant, w.items)
 	if !errors.Is(err, payloadread.ErrUnavailable) {
@@ -253,7 +253,7 @@ func TestAStoreFailureIsRefusedAndTheErrorTextCarriesNoStoreText(t *testing.T) {
 }
 
 func TestThePayloadIsReadAsTheTenantOfTheCallAndAnotherTenantReadsNothing(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	classify(t, w)
 	for _, got := range w.st.tenants {
 		if got != tenant {
@@ -266,7 +266,7 @@ func TestThePayloadIsReadAsTheTenantOfTheCallAndAnotherTenantReadsNothing(t *tes
 }
 
 func TestACallWithoutADeadlineIsRefused(t *testing.T) {
-	w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	if _, err := w.rec.Classify(context.Background(), tenant, w.items); !errors.Is(err, payloadread.ErrNoDeadline) {
 		t.Fatalf("err %v, want ErrNoDeadline", err)
 	}
@@ -288,7 +288,7 @@ func TestAnItemTheReconcilerCannotUseIsRefused(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			w := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+			w := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 			mutate(w)
 			if _, err := w.rec.Classify(ctx(t), tenant, w.items); !errors.Is(err, reconciler.ErrItem) {
 				t.Fatalf("err %v, want ErrItem", err)
@@ -333,7 +333,7 @@ func TestAnEmptyTenantIsRefusedEvenWhenNoPayloadIsRead(t *testing.T) {
 
 // Every item is required (A245): a source that could not answer stops a success the other two would give, because an unavailable required source is itself a rule's condition.
 func TestAnUnavailableSourceStopsASuccessTheOthersWouldGive(t *testing.T) {
-	w := build(t, ledgerPosted(), destIs("CREDITED"), spec{source: sw, payload: map[string]any{}, status: contracts.EnumsV1FactStatusUNAVAILABLE})
+	w := build(t, sourcePosted(), destIs("CREDITED"), spec{source: sw, payload: map[string]any{}, status: contracts.EnumsV1FactStatusUNAVAILABLE})
 	if got := classify(t, w); got.Classification != "INSUFFICIENT_EVIDENCE" {
 		t.Fatalf("got %+v, want INSUFFICIENT_EVIDENCE", got)
 	}
@@ -346,7 +346,7 @@ func TestTheReconciliationIDFollowsTheStatusOfAnItemAndTheMapping(t *testing.T) 
 	if classify(t, stale).ReconciliationID == classify(t, unavailable).ReconciliationID {
 		t.Fatal("two item statuses gave one reconciliation id")
 	}
-	base := build(t, ledgerPosted(), switchIs("SUCCESS"), destIs("CREDITED"))
+	base := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	rs := ruleSet(t)
 	raw := strings.Replace(string(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")), `"mapping_id": "fin.map.v1"`, `"mapping_id": "fin.map.v2"`, 1)
 	m2, err := mapping.Parse([]byte(raw), rs, []string{ledger, sw, dest, "fin.src.case_system"}, "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
@@ -402,7 +402,7 @@ func windowedRuleSet(t *testing.T, seconds int64) *reconcile.RuleSet {
 // A810 (RES-05; REQ-RES-005; interim, relayed): a disagreement still inside its window waits: the answer carries the end of the window, and the classification is the fallback. With no
 // window, or a window that has passed, it carries none.
 func TestADisagreementInsideItsWindowCarriesTheEndOfTheWindow(t *testing.T) {
-	got := classify(t, buildWith(t, windowedRuleSet(t, 600), ledgerPosted(), switchIs("REJECTED"), destIs("CREDITED")))
+	got := classify(t, buildWith(t, windowedRuleSet(t, 600), sourcePosted(), switchIs("REJECTED"), destIs("CREDITED")))
 	if want := read.Add(-time.Minute).Unix() + 600; got.WaitUntil != want || got.Classification != "INSUFFICIENT_EVIDENCE" {
 		t.Fatalf("got %+v, want INSUFFICIENT_EVIDENCE waiting until %d", got, want)
 	}
@@ -410,7 +410,7 @@ func TestADisagreementInsideItsWindowCarriesTheEndOfTheWindow(t *testing.T) {
 
 func TestADisagreementWithNoWindowOrAnExpiredOneDoesNotWait(t *testing.T) {
 	for name, rs := range map[string]*reconcile.RuleSet{"no window": ruleSet(t), "an expired window": windowedRuleSet(t, 1)} {
-		got := classify(t, buildWith(t, rs, ledgerPosted(), switchIs("REJECTED"), destIs("CREDITED")))
+		got := classify(t, buildWith(t, rs, sourcePosted(), switchIs("REJECTED"), destIs("CREDITED")))
 		if got.WaitUntil != 0 || got.Classification != "CONTRADICTORY_STATE" {
 			t.Errorf("%s: got %+v, want CONTRADICTORY_STATE and no wait", name, got)
 		}
@@ -425,9 +425,9 @@ func TestA1067ARenamedClassIsStoredUnderTheNameTheMergedContractLists(t *testing
 		given reconcile.Classification
 		old   string
 	}{
-		{reconcile.OriginAppliedCounterpartUnconfirmed, "DEBIT_POSTED_CREDIT_UNCONFIRMED"},
-		{reconcile.FinalityPending, "SETTLEMENT_PENDING"},
-		{reconcile.CompensationPending, "REVERSAL_PENDING"},
+		{reconcile.OriginAppliedCounterpartUnconfirmed, string(contracts.EnumsV1TransactionClassificationDEBITPOSTEDCREDITUNCONFIRMED)},
+		{reconcile.FinalityPending, string(contracts.EnumsV1TransactionClassificationSETTLEMENTPENDING)},
+		{reconcile.CompensationPending, string(contracts.EnumsV1TransactionClassificationREVERSALPENDING)},
 		{reconcile.CompensationConfirmed, "REVERSED_CONFIRMED"},
 	} {
 		t.Run(string(c.given), func(t *testing.T) {
@@ -448,7 +448,7 @@ func TestA1067ARenamedClassIsStoredUnderTheNameTheMergedContractLists(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := classify(t, buildWith(t, rs, ledgerPosted(), switchIs("TIMED_OUT"), destIs("PENDING")))
+			got := classify(t, buildWith(t, rs, sourcePosted(), switchIs("TIMED_OUT"), destIs("PENDING")))
 			if got.Classification != c.old {
 				t.Fatalf("stored as %q, want %q", got.Classification, c.old)
 			}

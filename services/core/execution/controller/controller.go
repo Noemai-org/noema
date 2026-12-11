@@ -227,7 +227,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	case spend.SlotAnswer != "":
 		return Outcome{SlotHeld: spend.SlotAnswer}, nil // A888, INV-37: the slot is not free; nothing was written, nothing is dispatched, and the grant stays ISSUED
 	case !spend.Spent:
-		return Outcome{}, errors.New(errPrefix + "the ledger neither spent nor refused the grant")
+		return Outcome{}, errors.New(errPrefix + "the grant store neither spent nor refused the grant")
 	}
 	if err := c.at(PointAfterSpend); err != nil {
 		return Outcome{}, err
