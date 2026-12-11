@@ -136,6 +136,149 @@ class Scope(unittest.TestCase):
         self.assertEqual(cfd.main(["scope", "--root", str(root), "--base", "no-such-ref"]), 2)
 
 
+def repo(files: dict):
+    """A git repository with one commit of `files`; returns (root, git, write_and_commit)."""
+    import subprocess
+    root = tree(files)
+
+    def git(*a: str) -> str:
+        return subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(changes: dict) -> str:
+        for rel, text in changes.items():
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text, encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-qm", "c", "--allow-empty")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q")
+    commit({})
+    return root, git, commit
+
+
+def scope(root: Path, base: str, *more: str):
+    """Runs `scope` and returns (exit status, what it printed)."""
+    import contextlib
+    import io
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            code = cfd.main(["scope", "--root", str(root), "--base", base, *more])
+        except SystemExit as e:
+            code = e.code
+    return code, out.getvalue()
+
+
+class PackSchemasAreContracts(unittest.TestCase):
+    """A1148 (a): `packs/schemas/**` is a contract, not pack data."""
+
+    def test_a_pack_schema_with_the_core_does_not_trip_the_check(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/schemas/manifest.v2.json", "services/core/trust/x.go", "contracts/schemas/pack.v3.json"]), [])
+
+    def test_a_pack_schema_changed_with_pack_data_is_named_as_a_contract(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/zed/p.json", "packs/schemas/manifest.v2.json"]), ["packs/schemas/manifest.v2.json"])
+
+    def test_pack_data_with_the_core_is_still_named(self) -> None:
+        self.assertEqual(cfd.scope_violations(["packs/zed/p.json", "packs/schemas/s.json", "services/core/trust/x.go"]), ["packs/schemas/s.json", "services/core/trust/x.go"])
+
+
+MOD = "github.com/Noemai-org/noema/services/core"
+HARNESS = "services/core/adapters/zed_e2e/a_test.go"
+CORE = "services/core/trust/x.go"
+
+
+class E2eDirectoriesAreHarnesses(unittest.TestCase):
+    """A1148 (b), A1169: an `_e2e` directory under adapters is a test harness, not a connector, only if every file in it is a _test.go file and nothing outside tests imports it."""
+
+    def run_change(self, base_files: dict, change: dict):
+        root, _, commit = repo({HARNESS: "package zed_e2e\n", CORE: "package trust\n", **base_files})
+        base = commit({})
+        commit(change)
+        return scope(root, base)
+
+    def change(self):
+        return {HARNESS: "package zed_e2e\n// changed\n", CORE: "package trust\n// changed\n"}
+
+    def test_a_harness_changed_with_the_core_passes(self) -> None:
+        code, out = self.run_change({}, self.change())
+        self.assertEqual(code, 0, out)
+
+    def test_a_directory_with_a_file_that_is_not_a_test_is_still_a_connector(self) -> None:
+        for extra in ("services/core/adapters/zed_e2e/doc.go", "services/core/adapters/zed_e2e/README.md", "services/core/adapters/zed_e2e/sub/x.go"):
+            code, out = self.run_change({extra: "package zed_e2e\n"}, self.change())
+            self.assertEqual(code, 1, extra + out)
+            self.assertIn(CORE, out)
+
+    def test_a_directory_that_code_outside_tests_imports_is_still_a_connector(self) -> None:
+        code, out = self.run_change({"services/core/cmd/core/main.go": f'package main\n\nimport _ "{MOD}/adapters/zed_e2e"\n'}, self.change())
+        self.assertEqual(code, 1, out)
+
+    def test_an_import_from_a_test_file_does_not_count(self) -> None:
+        code, out = self.run_change({"services/core/cmd/core/main_test.go": f'package main\n\nimport _ "{MOD}/adapters/zed_e2e"\n'}, self.change())
+        self.assertEqual(code, 0, out)
+
+    def test_pack_data_changed_with_a_harness_names_the_harness_as_core(self) -> None:
+        root, _, commit = repo({HARNESS: "package zed_e2e\n", "packs/zed/p.json": "{}\n"})
+        base = commit({})
+        commit({HARNESS: "package zed_e2e\n//\n", "packs/zed/p.json": '{"x": 1}\n'})
+        code, out = scope(root, base)
+        self.assertEqual(code, 1, out)
+        self.assertIn(HARNESS, out)
+
+
+EXEMPTIONS = "tools/ci/core_frozen_exemptions.json"
+ENTRY = {"7": {"ruling": "A1148", "reason": "the schema and the core move together"}}
+
+
+class Exemptions(unittest.TestCase):
+    """A1148 (c), A1169: exemptions by pull request number, read from the base branch only, printed when applied, and they skip only the scope rule."""
+
+    def world(self, base_files: dict, head_files: dict = {}):
+        root, _, commit = repo({"packs/zed/p.json": "{}\n", CORE: "package trust\n", **base_files})
+        base = commit({})
+        commit({"packs/zed/p.json": '{"x": 1}\n', CORE: "package trust\n//\n", **head_files})
+        return root, base
+
+    def test_a_listed_pull_request_passes_and_the_exemption_is_printed(self) -> None:
+        root, base = self.world({EXEMPTIONS: json.dumps(ENTRY)})
+        code, out = scope(root, base, "--pr", "7")
+        self.assertEqual(code, 0, out)
+        for part in ("exemption applied", "#7", "A1148", "the schema and the core move together", CORE):
+            self.assertIn(part, out)
+
+    def test_another_pull_request_or_none_is_not_exempt(self) -> None:
+        root, base = self.world({EXEMPTIONS: json.dumps(ENTRY)})
+        for more in (("--pr", "8"), ()):
+            self.assertEqual(scope(root, base, *more)[0], 1, more)
+
+    def test_an_exemption_added_by_the_pull_request_itself_is_not_read(self) -> None:
+        root, base = self.world({}, {EXEMPTIONS: json.dumps(ENTRY)})
+        code, out = scope(root, base, "--pr", "7")
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("exemption applied", out)
+
+    def test_a_base_file_that_cannot_be_read_or_an_entry_without_its_ruling_or_reason_fails(self) -> None:
+        for bad in ("{", "[]", json.dumps({"7": {"ruling": "A1148"}}), json.dumps({"7": {"reason": "r"}}), json.dumps({"x": ENTRY["7"]}), json.dumps({"7": {"ruling": " ", "reason": "r"}})):
+            root, base = self.world({EXEMPTIONS: bad})
+            self.assertEqual(scope(root, base, "--pr", "7")[0], 2, bad)
+
+    def test_the_committed_list_is_the_four_of_a1148(self) -> None:
+        listed = json.loads((Path(__file__).resolve().parent / "core_frozen_exemptions.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(listed), ["1292", "1464", "1466", "1467"])
+        for number, entry in listed.items():
+            self.assertEqual(entry["ruling"], "A1148", number)
+            self.assertTrue(entry["reason"].strip(), number)
+
+    def test_the_workflow_gives_the_number_to_the_scope_step_only_and_still_verifies_the_snapshot(self) -> None:
+        text = Workflow.TEXT
+        self.assertIn('core_frozen_diff.py scope --base "$BASE" --pr "$PR"', text)
+        self.assertIn("PR: ${{ github.event.pull_request.number }}", text)
+        self.assertIn('core_frozen_diff.py verify --before "$RUNNER_TEMP/core-before.json"', text)
+        self.assertEqual(text.count("--pr "), 1)
+
+
 class Workflow(unittest.TestCase):
     """The job enforces the scope on a pull request and compares the built core binary before and after the packs run (TST-07: the same binaries, byte for byte)."""
     TEXT = (Path(__file__).resolve().parents[2] / ".github/workflows/core-frozen-diff.yml").read_text(encoding="utf-8")
