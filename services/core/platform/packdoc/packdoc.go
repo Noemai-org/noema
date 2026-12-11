@@ -19,6 +19,10 @@ import (
 // ErrDecode is returned for a pack that does not decode through the contract of its version, or that the view cannot carry. The cause is wrapped.
 var ErrDecode = errors.New("packdoc: the pack does not decode")
 
+// ErrGovernedWrite is the one ErrDecode a caller may tell apart: a pack.v3 pack that decodes, but declares a capability with a governed write, which this view cannot carry. It is
+// still an ErrDecode; the caller decides only whether to stop or to leave the pack to a reader that can carry it.
+var ErrGovernedWrite = errors.New("packdoc: the pack declares a governed write, which this view cannot carry")
+
 // equalsGrant is the one revalidation comparison the view can carry: it is what a bare name in version 1 means (A869).
 const equalsGrant = "EQUALS_GRANT"
 
@@ -26,6 +30,13 @@ type refusal struct{ cause string }
 
 func (r refusal) Error() string        { return ErrDecode.Error() + ": " + r.cause }
 func (r refusal) Is(target error) bool { return target == ErrDecode }
+
+type governedRefusal struct{}
+
+func (governedRefusal) Error() string { return ErrGovernedWrite.Error() }
+func (governedRefusal) Is(target error) bool {
+	return target == ErrDecode || target == ErrGovernedWrite
+}
 
 func strict(raw []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -124,7 +135,7 @@ func viewOutcomeBinding(b object) error {
 
 func viewCapability(c object) error {
 	if _, governed := c["governed_write"]; governed {
-		return refusal{"a capability declares a governed write, which this view cannot carry"}
+		return governedRefusal{}
 	}
 	reads, ok := c["revalidation_reads"]
 	if !ok {
