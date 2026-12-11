@@ -25,7 +25,7 @@ import (
 // wire_events.go builds the events route of EDG-02 (REQ-API-001; INV-12, INV-21): GET /v1/conversations/{conversation_ref}/events as a stream of sse-event.v1 payloads, read from
 // the Record directly, in chain order, as the tenant's own record_read login (forced row-level security, DEBT-04; the outbox of noema#693 is not needed). The mount line is the final
 // main.go PR's. A conversation is an investigation (inv_...). What the Record holds today is the investigation's state changes, so the feed emits `progress` events with the public
-// stage (publicstage.Of) and nothing else: no Record payload carries the content of a clarification or confirmation card or of a customer answer (see status/EDG-02-wire-events.md),
+// stage (publicstage.Of) and nothing else: no Record payload carries the content of a clarification or confirmation card or of an end-user answer (see status/EDG-02-wire-events.md),
 // and the feed never builds one from anything else. It never emits an internal state, an event payload, or an event of another principal or tenant.
 
 // The settings of the route. Every one is required once the Record reader is configured and none has a default: they are policy numbers of the Architect and the Founders (AGENT-16).
@@ -125,7 +125,7 @@ func buildEvents(env Env, clk clock.Clock, records reconstruct.TenantDBs) (*even
 		return nil, fmt.Errorf("cmd/core: the events route needs the transition table: %w", err)
 	}
 	feed := &recordFeed{read: readVerifiedChain(records), table: table, maxBatch: s.maxBatch, readTimeout: s.readTimeout}
-	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskAccountNumbers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
+	return events.New(events.Options{Feed: feed, Mask: redaction.New().MaskIdentifiers, Wait: waitFor, Clock: clk, Poll: s.poll, MaxStream: s.maxStream,
 		MaxEventBytes: s.maxEventBytes, WriteTimeout: s.writeTimeout, MaxStreams: s.maxStreams, MaxStreamsPerPrincipal: s.perPrincipal, MaxBatch: s.maxBatch})
 }
 
@@ -240,7 +240,11 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 	if corr == "" {
 		return events.Batch{}, events.ErrNotFound
 	}
-	owner := "customer:" + principalID
+	endUser, known := session.PrincipalTypeOf(string(session.RoleEndUser)) // the route is mounted for end-user sessions only; their actor is stored under the Record's kind (A1072)
+	if !known {
+		return events.Batch{}, events.ErrNotFound
+	}
+	owner := chain.StoredKind(endUser) + ":" + principalID
 	inputs := 0
 	var changes []stateChange
 	for _, r := range rows {
@@ -272,7 +276,7 @@ func (f *recordFeed) derive(rows []chain.Row, principalID, ref string, after int
 			return events.Batch{}, errors.New("cmd/core: a recorded state has no public stage")
 		}
 		if stage == prev {
-			continue // two internal states of one public stage are one thing to tell the customer
+			continue // two internal states of one public stage are one thing to tell the end user
 		}
 		prev = stage
 		all = append(all, events.Event{Cursor: int64(len(all) + 1), Progress: &contracts.SseEventV1Progress{At: contracts.CommonV1Timestamp(c.at), State: stage}})

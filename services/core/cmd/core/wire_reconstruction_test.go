@@ -281,7 +281,7 @@ func TestWrongRoleAbsentAndAnotherTenantsCorrelationAreOneNotFound(t *testing.T)
 	h := w.prodLogged(t, iss, discardLog())
 	audit := bearerAs(iss, session.RoleAudit, "ten_aa", "prn_9")
 	cases := map[string]*httptest.ResponseRecorder{
-		"a customer":                             recon(h, bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), reconShared, nil),
+		"a customer":                             recon(h, bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), reconShared, nil),
 		"an approver":                            recon(h, bearerAs(iss, session.RoleApprover, "ten_aa", "prn_2"), reconShared, nil),
 		"ops":                                    recon(h, bearerAs(iss, session.RoleOps, "ten_aa", "prn_3"), reconShared, nil),
 		"audit, an absent correlation":           recon(h, audit, reconAbsent, nil),
@@ -321,7 +321,7 @@ func TestEachReadThatReachesTheHandlerWritesOneRecordAccessedLineAndNothingElseD
 		{"another tenant's correlation", audit, reconOnlyB, "NOT_FOUND_OR_NOT_AUTHORIZED"},
 		{"a malformed correlation", audit, "not-a-correlation", "INPUT_INVALID"},
 		{"ops (the role gate)", bearerAs(iss, session.RoleOps, "ten_aa", "prn_3"), reconShared, ""},
-		{"a customer (the role gate)", bearerAs(iss, session.RoleCustomer, "ten_aa", "prn_1"), reconShared, ""},
+		{"a customer (the role gate)", bearerAs(iss, session.RoleEndUser, "ten_aa", "prn_1"), reconShared, ""},
 		{"a tenant not served (the session layer)", bearerAs(iss, session.RoleAudit, "ten_zz", "prn_9"), reconShared, ""},
 		{"no session (the session layer)", "", reconShared, ""},
 	} {

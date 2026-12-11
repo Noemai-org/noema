@@ -1,0 +1,14 @@
+{
+  "fault_plan_id": "fp_gov_x",
+  "scenario_id": "SCN-GOV-001",
+  "seed": 21,
+  "deterministic": true,
+  "source": "TUSHE",
+  "faults": [
+    {
+      "target": "mock-case",
+      "operation": "create_case",
+      "kind": "commit_then_drop"
+    }
+  ]
+}

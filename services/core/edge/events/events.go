@@ -70,7 +70,7 @@ type Options struct {
 	MaxBatch               int                                              // the most events one Feed answer may hold
 }
 
-// Handler serves Route. Mount it behind session.Middleware and session.RequireRole(customer); it checks the role itself too.
+// Handler serves Route. Mount it behind session.Middleware and session.RequireRole(session.RoleEndUser); it checks the role itself too.
 type Handler struct {
 	o     Options
 	mu    sync.Mutex
@@ -132,7 +132,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, contracts.ErrorsV3ErrorCodeUNAUTHENTICATED, "A session is required.")
 		return
 	}
-	if p.Role != session.RoleCustomer {
+	if p.Role != session.RoleEndUser {
 		fail(w, http.StatusNotFound, contracts.ErrorsV3ErrorCodeNOTFOUNDORNOTAUTHORIZED, "Not found.")
 		return
 	}

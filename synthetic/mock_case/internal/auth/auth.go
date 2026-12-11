@@ -19,9 +19,10 @@ const (
 	None    Identity = iota // no credential, a malformed one, or one mock-case does not know
 	Runtime                 // the core's case adapter
 	Bench                   // the benchmark runner
+	Reader                  // the core's read credential (A1094): GET on the case API only
 )
 
-func (i Identity) String() string { return [...]string{"none", "runtime", "bench"}[i] }
+func (i Identity) String() string { return [...]string{"none", "runtime", "bench", "reader"}[i] }
 
 // Authenticator compares presented credentials against the configured ones. In the legacy mode there are two: the runtime credential and the bench
 // credential. In scoped mode (Architect ruling R4) each tenant has its own runtime credential, the credential names the tenant, and the single runtime
@@ -30,6 +31,7 @@ type Authenticator struct {
 	runtime [32]byte
 	bench   [32]byte
 	tenants []tenantCredential // empty in the legacy mode
+	read    *[32]byte          // nil unless a read credential is configured
 }
 
 type tenantCredential struct {
@@ -78,6 +80,15 @@ func bearerOf(r *http.Request) (string, bool) {
 	return h[len(prefix):], true
 }
 
+// WithReader adds the read credential (A1094). An empty token adds none. In scoped mode it opens nothing: it names no tenant, so it would read every tenant's cases.
+func (a *Authenticator) WithReader(token string) *Authenticator {
+	if token != "" && len(a.tenants) == 0 {
+		d := sha256.Sum256([]byte(token))
+		a.read = &d
+	}
+	return a
+}
+
 // Tenant reports the tenant bound to the presented credential, and false when the credential is not bound to one (the legacy runtime credential, the bench
 // credential, or none).
 func (a *Authenticator) Tenant(r *http.Request) (string, bool) {
@@ -113,6 +124,8 @@ func (a *Authenticator) Identify(r *http.Request) Identity {
 		return Runtime // legacy mode only; in scoped mode the single credential opens nothing
 	case isBench == 1:
 		return Bench
+	case a.read != nil && subtle.ConstantTimeCompare(got[:], a.read[:]) == 1:
+		return Reader
 	}
 	return None
 }

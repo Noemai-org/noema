@@ -31,13 +31,13 @@ const (
 // pages plays the target's answers per query kind. The case system itself is exercised end to end in outcome/e2e; here
 // the point is what the store keeps.
 type pages struct {
-	byKey, byTx []verifier.CasePage
+	byKey, byTx []verifier.TargetPage
 	err         error
 }
 
-func (p *pages) FindCases(_ context.Context, q verifier.CaseQuery) (verifier.CasePage, error) {
+func (p *pages) FindRecords(_ context.Context, q verifier.TargetQuery) (verifier.TargetPage, error) {
 	if p.err != nil {
-		return verifier.CasePage{}, p.err
+		return verifier.TargetPage{}, p.err
 	}
 	list := p.byTx
 	if q.IdempotencyKey != "" {
@@ -87,11 +87,13 @@ type flow struct {
 	build func(verifier.Store) *verifier.Verifier // the same verifier over another store, for a test that watches what the store is asked to write
 }
 
-func theCase(status string) verifier.Case {
-	return verifier.Case{CaseID: "case_1", TenantID: tenant, PrincipalID: "usr_100", IdempotencyKey: theKey, TransactionRef: subject, Status: status, CreatedByIntent: intentID}
+func theCase(status string) verifier.TargetRecord {
+	return verifier.TargetRecord{ID: "case_1", TenantID: tenant, PrincipalID: "usr_100", IdempotencyKey: theKey, SubjectRef: subject, Status: status, CreatedByIntent: intentID}
 }
 
-func done(cs ...verifier.Case) verifier.CasePage { return verifier.CasePage{Items: cs, Complete: true} }
+func done(cs ...verifier.TargetRecord) verifier.TargetPage {
+	return verifier.TargetPage{Items: cs, Complete: true}
+}
 
 func newFlow(t *testing.T, auth verifier.Authenticity, failAppend int32) *flow {
 	t.Helper()
@@ -118,10 +120,10 @@ func newFlowOn(t *testing.T, auth verifier.Authenticity, failAppend int32, pool 
 		recIDs = &failingIDs{inner: gen, n: failAppend}
 	}
 	st := &store.Store{Pool: pool(w, t), Clock: clk, IDs: gen, Rec: &chain.Appender{Clock: clk, IDs: recIDs, Signers: recordsig.For(t, w.admin, "flow", nil, "core-outcome")}, RollbackTimeout: 5 * time.Second}
-	pg := &pages{byKey: []verifier.CasePage{done(theCase("OPEN"))}, byTx: []verifier.CasePage{done(theCase("OPEN"))}}
+	pg := &pages{byKey: []verifier.TargetPage{done(theCase("OPEN"))}, byTx: []verifier.TargetPage{done(theCase("OPEN"))}}
 	keys := crypto.NewKeyRing(map[string][]byte{"k_out": []byte("synthetic-test-key-not-a-secret")})
 	build := func(store verifier.Store) *verifier.Verifier {
-		v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Cases: pg, Store: store, Signer: hmacSigner{keys}, Authenticity: authResult{auth}, Scope: pack.Scope,
+		v, err := verifier.New(verifier.Config{Clock: clk, Waiter: waiter{clk}, IDs: gen, Targets: pg, TargetEntity: "case", Store: store, Signer: hmacSigner{keys}, Authenticity: authResult{auth}, Scope: pack.Scope,
 			Budget: verifier.ReadBudget{Backoffs: []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}, MaxPages: 3}})
 		if err != nil {
 			t.Fatal(err)
@@ -184,7 +186,7 @@ func TestAchievedIsOnTheRecordWithItsReads(t *testing.T) {
 // REQ-VER-003: every other verdict reaches the Record with its RecoveryRequest, and Trust's side is woken by the outbox.
 func TestNotAchievedRaisesOneRecoveryRequestOnTheRecordAndTheOutbox(t *testing.T) {
 	f := newFlow(t, verifier.AuthValid, 0)
-	f.pages.byKey, f.pages.byTx = []verifier.CasePage{done()}, []verifier.CasePage{done()}
+	f.pages.byKey, f.pages.byTx = []verifier.TargetPage{done()}, []verifier.TargetPage{done()}
 	res, err := f.v.Verify(ctx(t), f.req)
 	if err != nil || res.Verdict != verifier.NotAchieved || res.Reason != verifier.ReasonVerifiedAbsent {
 		t.Fatalf("%+v %v", res, err)
@@ -204,7 +206,7 @@ func TestNotAchievedRaisesOneRecoveryRequestOnTheRecordAndTheOutbox(t *testing.T
 // REQ-VER-004, INV-28: a pending verdict has its watch in the database and on the Record.
 func TestPendingExternalIsOnTheRecordWithItsWatch(t *testing.T) {
 	f := newFlow(t, verifier.AuthValid, 0)
-	f.pages.byKey, f.pages.byTx = []verifier.CasePage{done(theCase("CLOSED"))}, []verifier.CasePage{done(theCase("CLOSED"))}
+	f.pages.byKey, f.pages.byTx = []verifier.TargetPage{done(theCase("CLOSED"))}, []verifier.TargetPage{done(theCase("CLOSED"))}
 	now := f.clk.Now()
 	f.req.Definition.Pending = &verifier.Pending{Predicate: "exists(case where case.status == 'CLOSED')", Triggers: []string{"fin.evt.settlement.updated"},
 		NextCheckAt: now.Add(5 * time.Minute), DeadlineAt: now.Add(72 * time.Hour)}
@@ -257,7 +259,7 @@ func TestAFailedRecordAppendStoresNothing(t *testing.T) {
 	for failAt := int32(1); failAt <= 5; failAt++ { // 2 reads + VERDICT + RECOVERY_REQUESTED + WATCH_CREATED
 		t.Run(fmt.Sprintf("append %d", failAt), func(t *testing.T) {
 			f := newFlow(t, verifier.AuthValid, failAt)
-			f.pages.byKey, f.pages.byTx = []verifier.CasePage{done(theCase("CLOSED"))}, []verifier.CasePage{done(theCase("CLOSED"))}
+			f.pages.byKey, f.pages.byTx = []verifier.TargetPage{done(theCase("CLOSED"))}, []verifier.TargetPage{done(theCase("CLOSED"))}
 			now := f.clk.Now()
 			f.req.Definition.Pending = &verifier.Pending{Predicate: "exists(case where case.status == 'CLOSED')", Triggers: []string{"fin.evt.settlement.updated"}, NextCheckAt: now.Add(time.Minute), DeadlineAt: now.Add(time.Hour)}
 			if _, err := f.v.Verify(ctx(t), f.req); err == nil {
@@ -292,7 +294,7 @@ func TestLoadReceiptCarriesTheGrantsCorrelationAndRefusesAForeignTenant(t *testi
 // VERDICT event and one outbox event, and every caller is given that verdict.
 func TestConcurrentDeliveriesOfOneVerificationStoreOneVerdict(t *testing.T) {
 	f := newFlow(t, verifier.AuthValid, 0)
-	f.pages.byKey, f.pages.byTx = []verifier.CasePage{done()}, []verifier.CasePage{done()} // NOT_ACHIEVED, so a request is at stake
+	f.pages.byKey, f.pages.byTx = []verifier.TargetPage{done()}, []verifier.TargetPage{done()} // NOT_ACHIEVED, so a request is at stake
 	const callers = 6
 	results := make([]verifier.Result, callers)
 	errs := make([]error, callers)

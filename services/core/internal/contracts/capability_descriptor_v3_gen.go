@@ -7,6 +7,40 @@ import (
 	"fmt"
 )
 
+// CapabilityDescriptorV3AdapterBinding is generated from capability-descriptor.v3.json#$defs/AdapterBinding.
+// A869 (CON-10): how a capability reaches a target, by reference. connector_ref names a connector of the tenant's pack set (action-connector.v1, CON-11), command is the connector command (the same shape as an action-con...
+type CapabilityDescriptorV3AdapterBinding struct {
+	ConnectorRef string            `json:"connector_ref"`
+	Command      string            `json:"command"`
+	ParamMap     map[string]string `json:"param_map"`
+}
+
+var CapabilityDescriptorV3AdapterBindingShape = objectShape{name: "CapabilityDescriptorV3AdapterBinding", props: map[string]bool{"connector_ref": true, "command": true, "param_map": true}, required: []string{"connector_ref", "command", "param_map"}, nonNull: map[string]bool{"connector_ref": true, "command": true, "param_map": true}, closed: true}
+
+func (t *CapabilityDescriptorV3AdapterBinding) UnmarshalJSON(b []byte) error {
+	raw, err := CapabilityDescriptorV3AdapterBindingShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias CapabilityDescriptorV3AdapterBinding
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: CapabilityDescriptorV3AdapterBinding: %w", err)
+	}
+	_ = raw
+	*t = CapabilityDescriptorV3AdapterBinding(a)
+	return nil
+}
+
+func (t CapabilityDescriptorV3AdapterBinding) MarshalJSON() ([]byte, error) {
+	type alias CapabilityDescriptorV3AdapterBinding
+	a := alias(t)
+	if a.ParamMap == nil {
+		a.ParamMap = map[string]string{}
+	}
+	return json.Marshal(a)
+}
+
 // CapabilityDescriptorV3GovernedWrite is generated from capability-descriptor.v3.json#$defs/GovernedWrite.
 // REQ-CAP-006: one governed write. Every member except `magnitude_bound` is required; `magnitude_bound` is required exactly for a COMPENSATING write.
 type CapabilityDescriptorV3GovernedWrite struct {
@@ -369,6 +403,50 @@ func (t *CapabilityDescriptorV3Retry) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// CapabilityDescriptorV3RevalidationReadsItem is generated from capability-descriptor.v3.json#/properties/revalidation_reads/items.
+type CapabilityDescriptorV3RevalidationReadsItem struct {
+	Name       string                                                `json:"name"`
+	Comparison CapabilityDescriptorV3RevalidationReadsItemComparison `json:"comparison"`
+}
+
+var CapabilityDescriptorV3RevalidationReadsItemShape = objectShape{name: "CapabilityDescriptorV3RevalidationReadsItem", props: map[string]bool{"name": true, "comparison": true}, required: []string{"name", "comparison"}, nonNull: map[string]bool{"name": true, "comparison": true}, closed: true}
+
+func (t *CapabilityDescriptorV3RevalidationReadsItem) UnmarshalJSON(b []byte) error {
+	raw, err := CapabilityDescriptorV3RevalidationReadsItemShape.check(b)
+	if err != nil {
+		return err
+	}
+	type alias CapabilityDescriptorV3RevalidationReadsItem
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("contracts: CapabilityDescriptorV3RevalidationReadsItem: %w", err)
+	}
+	_ = raw
+	*t = CapabilityDescriptorV3RevalidationReadsItem(a)
+	return nil
+}
+
+// CapabilityDescriptorV3RevalidationReadsItemComparison is generated from capability-descriptor.v3.json#/properties/revalidation_reads/items/properties/comparison.
+type CapabilityDescriptorV3RevalidationReadsItemComparison string
+
+const (
+	CapabilityDescriptorV3RevalidationReadsItemComparisonEQUALSGRANT CapabilityDescriptorV3RevalidationReadsItemComparison = "EQUALS_GRANT"
+	CapabilityDescriptorV3RevalidationReadsItemComparisonINSET       CapabilityDescriptorV3RevalidationReadsItemComparison = "IN_SET"
+)
+
+func (e *CapabilityDescriptorV3RevalidationReadsItemComparison) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err != nil {
+		return fmt.Errorf("contracts: CapabilityDescriptorV3RevalidationReadsItemComparison: %w", err)
+	}
+	switch v := CapabilityDescriptorV3RevalidationReadsItemComparison(s); v {
+	case CapabilityDescriptorV3RevalidationReadsItemComparisonEQUALSGRANT, CapabilityDescriptorV3RevalidationReadsItemComparisonINSET:
+		*e = v
+		return nil
+	}
+	return fmt.Errorf("contracts: CapabilityDescriptorV3RevalidationReadsItemComparison: %q is not one of its values", s)
+}
+
 // CapabilityDescriptorV3Verification is generated from capability-descriptor.v3.json#/properties/verification.
 type CapabilityDescriptorV3Verification struct {
 	Method string         `json:"method"`
@@ -395,33 +473,34 @@ func (t *CapabilityDescriptorV3Verification) UnmarshalJSON(b []byte) error {
 // CapabilityDescriptorV3 is generated from capability-descriptor.v3.json.
 // Version 3 (CON-10, PERD v1.32 REQ-CAP-006; AGENT-15): version 2 plus an optional `governed_write` object, the declaration of a governed write: its archetype (COMPENSATING, CONTAINMENT or GUARDED_UPDATE), the slot key...
 type CapabilityDescriptorV3 struct {
-	CapabilityId       CommonV1PackId                            `json:"capability_id"`
-	BusinessMeaning    string                                    `json:"business_meaning"`
-	InputSchema        *string                                   `json:"input_schema,omitempty"`
-	Preconditions      *[]CommonV1Predicate                      `json:"preconditions,omitempty"`
-	Authority          *CapabilityDescriptorV3Authority          `json:"authority,omitempty"`
-	PolicyTemplates    *[]CommonV1PackId                         `json:"policy_templates,omitempty"`
-	RiskClass          string                                    `json:"risk_class"`
-	SideEffectClass    *string                                   `json:"side_effect_class,omitempty"`
-	BlastRadius        *string                                   `json:"blast_radius,omitempty"`
-	Idempotency        *CapabilityDescriptorV3Idempotency        `json:"idempotency,omitempty"`
-	RetrySafety        *EnumsV1RetrySafety                       `json:"retry_safety,omitempty"`
-	ConcurrencyControl *EnumsV1ConcurrencyControl                `json:"concurrency_control,omitempty"`
-	RevalidationReads  *[]string                                 `json:"revalidation_reads,omitempty"`
-	ConsequenceProfile *CapabilityDescriptorV3ConsequenceProfile `json:"consequence_profile,omitempty"`
-	ExpectedOutcome    *CommonV1PackId                           `json:"expected_outcome,omitempty"`
-	Verification       *CapabilityDescriptorV3Verification       `json:"verification,omitempty"`
-	Retry              *CapabilityDescriptorV3Retry              `json:"retry,omitempty"`
-	Recovery           *[]string                                 `json:"recovery,omitempty"`
-	Compensation       *CapabilityDescriptorV3Compensation       `json:"compensation,omitempty"`
-	Audit              *[]string                                 `json:"audit,omitempty"`
-	Limits             *CapabilityDescriptorV3Limits             `json:"limits,omitempty"`
-	Prohibited         bool                                      `json:"prohibited"`
-	InverseMapping     *CapabilityDescriptorV3InverseMapping     `json:"inverse_mapping,omitempty"`
-	GovernedWrite      *CapabilityDescriptorV3GovernedWrite      `json:"governed_write,omitempty"`
+	CapabilityId       CommonV1PackId                                 `json:"capability_id"`
+	BusinessMeaning    string                                         `json:"business_meaning"`
+	InputSchema        *string                                        `json:"input_schema,omitempty"`
+	Preconditions      *[]CommonV1Predicate                           `json:"preconditions,omitempty"`
+	Authority          *CapabilityDescriptorV3Authority               `json:"authority,omitempty"`
+	PolicyTemplates    *[]CommonV1PackId                              `json:"policy_templates,omitempty"`
+	RiskClass          string                                         `json:"risk_class"`
+	SideEffectClass    *string                                        `json:"side_effect_class,omitempty"`
+	BlastRadius        *string                                        `json:"blast_radius,omitempty"`
+	Idempotency        *CapabilityDescriptorV3Idempotency             `json:"idempotency,omitempty"`
+	RetrySafety        *EnumsV1RetrySafety                            `json:"retry_safety,omitempty"`
+	ConcurrencyControl *EnumsV1ConcurrencyControl                     `json:"concurrency_control,omitempty"`
+	RevalidationReads  *[]CapabilityDescriptorV3RevalidationReadsItem `json:"revalidation_reads,omitempty"`
+	ConsequenceProfile *CapabilityDescriptorV3ConsequenceProfile      `json:"consequence_profile,omitempty"`
+	ExpectedOutcome    *CommonV1PackId                                `json:"expected_outcome,omitempty"`
+	Verification       *CapabilityDescriptorV3Verification            `json:"verification,omitempty"`
+	Retry              *CapabilityDescriptorV3Retry                   `json:"retry,omitempty"`
+	Recovery           *[]string                                      `json:"recovery,omitempty"`
+	Compensation       *CapabilityDescriptorV3Compensation            `json:"compensation,omitempty"`
+	Audit              *[]string                                      `json:"audit,omitempty"`
+	Limits             *CapabilityDescriptorV3Limits                  `json:"limits,omitempty"`
+	Prohibited         bool                                           `json:"prohibited"`
+	InverseMapping     *CapabilityDescriptorV3InverseMapping          `json:"inverse_mapping,omitempty"`
+	GovernedWrite      *CapabilityDescriptorV3GovernedWrite           `json:"governed_write,omitempty"`
+	AdapterBinding     *CapabilityDescriptorV3AdapterBinding          `json:"adapter_binding,omitempty"`
 }
 
-var CapabilityDescriptorV3Shape = objectShape{name: "CapabilityDescriptorV3", props: map[string]bool{"capability_id": true, "business_meaning": true, "input_schema": true, "preconditions": true, "authority": true, "policy_templates": true, "risk_class": true, "side_effect_class": true, "blast_radius": true, "idempotency": true, "retry_safety": true, "concurrency_control": true, "revalidation_reads": true, "consequence_profile": true, "expected_outcome": true, "verification": true, "retry": true, "recovery": true, "compensation": true, "audit": true, "limits": true, "prohibited": true, "inverse_mapping": true, "governed_write": true}, required: []string{"capability_id", "business_meaning", "risk_class", "prohibited"}, nonNull: map[string]bool{"capability_id": true, "business_meaning": true, "input_schema": true, "preconditions": true, "authority": true, "policy_templates": true, "risk_class": true, "side_effect_class": true, "blast_radius": true, "idempotency": true, "retry_safety": true, "concurrency_control": true, "revalidation_reads": true, "consequence_profile": true, "expected_outcome": true, "verification": true, "retry": true, "recovery": true, "compensation": true, "audit": true, "limits": true, "prohibited": true, "inverse_mapping": true, "governed_write": true}, closed: true}
+var CapabilityDescriptorV3Shape = objectShape{name: "CapabilityDescriptorV3", props: map[string]bool{"capability_id": true, "business_meaning": true, "input_schema": true, "preconditions": true, "authority": true, "policy_templates": true, "risk_class": true, "side_effect_class": true, "blast_radius": true, "idempotency": true, "retry_safety": true, "concurrency_control": true, "revalidation_reads": true, "consequence_profile": true, "expected_outcome": true, "verification": true, "retry": true, "recovery": true, "compensation": true, "audit": true, "limits": true, "prohibited": true, "inverse_mapping": true, "governed_write": true, "adapter_binding": true}, required: []string{"capability_id", "business_meaning", "risk_class", "prohibited"}, nonNull: map[string]bool{"capability_id": true, "business_meaning": true, "input_schema": true, "preconditions": true, "authority": true, "policy_templates": true, "risk_class": true, "side_effect_class": true, "blast_radius": true, "idempotency": true, "retry_safety": true, "concurrency_control": true, "revalidation_reads": true, "consequence_profile": true, "expected_outcome": true, "verification": true, "retry": true, "recovery": true, "compensation": true, "audit": true, "limits": true, "prohibited": true, "inverse_mapping": true, "governed_write": true, "adapter_binding": true}, closed: true}
 
 func (t *CapabilityDescriptorV3) UnmarshalJSON(b []byte) error {
 	raw, err := CapabilityDescriptorV3Shape.check(b)

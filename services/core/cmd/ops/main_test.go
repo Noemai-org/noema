@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 )
 
 type envMap map[string]string
@@ -14,6 +16,7 @@ func full() envMap {
 		EnvListenAddr: "127.0.0.1:9443", EnvDSNDir: "/run/ops-dsn", EnvKeyDir: "/run/ops-keys", EnvKeyMaxActive: "2",
 		"NOEMA_OPS_TLS_CERT_FILE": "/run/ops-tls/server.crt", "NOEMA_OPS_TLS_KEY_FILE": "/run/ops-tls/server.key", "NOEMA_OPS_CLIENT_CA_FILE": "/run/ops-tls/operator-ca.crt",
 		EnvSwitchTimeoutMS: "5000", EnvHeaderTimeoutMS: "5000", EnvReadTimeoutMS: "10000", EnvIdleTimeoutMS: "30000", EnvMaxHeaderBytes: "8192", EnvWriteTimeoutMS: "10000", EnvMaxCertValidityHours: "24",
+		qualsig.EnvKeyDir: "/run/qualification-keys", qualsig.EnvKeyMaxActive: "2",
 	}
 }
 
@@ -34,7 +37,7 @@ func TestEverySettingIsRequiredAndNamed(t *testing.T) {
 
 // An invalid setting stops the process and names the setting, never its value.
 func TestAnInvalidSettingNamesTheSettingAndNotTheValue(t *testing.T) {
-	for name, bad := range map[string]string{EnvListenAddr: "no-port-secret", EnvKeyMaxActive: "none", EnvSwitchTimeoutMS: "zero", EnvHeaderTimeoutMS: "-5", EnvReadTimeoutMS: "x", EnvIdleTimeoutMS: "99999999", EnvMaxHeaderBytes: "none", EnvWriteTimeoutMS: "none", EnvMaxCertValidityHours: "none"} {
+	for name, bad := range map[string]string{EnvListenAddr: "no-port-secret", EnvKeyMaxActive: "none", EnvSwitchTimeoutMS: "zero", EnvHeaderTimeoutMS: "-5", EnvReadTimeoutMS: "x", EnvIdleTimeoutMS: "99999999", EnvMaxHeaderBytes: "none", EnvWriteTimeoutMS: "none", EnvMaxCertValidityHours: "none", qualsig.EnvKeyMaxActive: "none"} {
 		e := full()
 		e[name] = bad
 		_, err := loadSettings(Env{Getenv: e.get})
