@@ -48,3 +48,8 @@ State: In review (PR below).
 ## Pre-work for the next agent
 - Exact next step: the production `StepFacts` reader fills `RevalidationReads` from the descriptor's `revalidation_reads[].name` in declared order.
 - Do not touch: `record-event.v4` members other than `changed_fact`.
+
+## Session 2026-12-11 19:30 WAT (C2) · neutrality guard after the merge of main
+- The `checks` job failed at `f7e78f5a1` (run 48853891272): after the merge of main the neutrality guard's own test found `writer_versions_test.go` holding 5 hits of `ledger` while main's exemption says 8 (stale), and its blocking ratchet would have found `refusal_reason_test.go` (new in this PR: its package clause, two comment/message words, two currency examples) above the baseline 0.
+- Fix, no check skipped, no baseline raised: the exemption count is lowered 8 to 5 (the guard's own instruction, tightens); the REC-20 ledger tests moved into the package's existing `ledger_test.go` (same assertions; the comment and one message reworded; the example value "NGN 5000" is now "USD 5000", the pattern assertion unchanged), so no new file adds a package-clause hit.
+- Local: `test_neutrality_guard.py` 36 OK; `neutrality_guard.py --base-baseline <main's>` exit 0; `./execution/ledger` ok; lint OK.

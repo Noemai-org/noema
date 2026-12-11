@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,7 +26,6 @@ import (
 type packWireWorld struct {
 	admin *pgxpool.Pool
 	pools map[string]*pgxpool.Pool
-	hash  string
 }
 
 // newPackWireWorld migrates a database with three tenants and binds, as the owner: ten_aa to fin, acct and gwsyn; ten_bb to fin; ten_cc to nothing.
@@ -42,9 +42,8 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 			t.Fatal(err)
 		}
 	}
-	h := ldManifestHash(t)
 	for _, b := range [][2]string{{"ten_aa", "fin@1"}, {"ten_aa", "acct@1"}, {"ten_aa", "gwsyn@1"}, {"ten_bb", "fin@1"}} {
-		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], h); err != nil {
+		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], ldManifestHashOf(t, ldVertical(t, b[1]))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +51,7 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 	for _, id := range []string{"ten_aa", "ten_bb", "ten_cc"} {
 		pools[id] = testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 	}
-	return &packWireWorld{admin: admin, pools: pools, hash: h}
+	return &packWireWorld{admin: admin, pools: pools}
 }
 
 func (w *packWireWorld) in(t *testing.T, env Env, signers map[string]chain.Signer) packSetsIn {
@@ -95,11 +94,8 @@ func TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *
 	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1", "gwsyn@1"}) {
 		t.Fatalf("ten_aa refs %v", got)
 	}
-	want, err := os.ReadFile(psrcPacks() + "/fintech_v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ref := range a.Refs() {
+	for _, ref := range []string{"fin@1", "acct@1", "gwsyn@1"} {
+		want := ldPackFile(t, ref)
 		if got, ok := a.Member(ref, "pack"); !ok || string(got) != string(want) {
 			t.Errorf("%s: the pack member is not the verified file's bytes (found %v)", ref, ok)
 		}
@@ -114,7 +110,8 @@ func TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *
 		t.Error("a tenant with no binding has a set")
 	}
 	wantEvents := []string{
-		"pack_acct_v1 core-trust core-trust acct@1 " + w.hash, "pack_fin_v1 core-trust core-trust fin@1 " + w.hash, "pack_gwsyn_v1 core-trust core-trust gwsyn@1 " + w.hash,
+		"pack_acct_v1 core-trust core-trust acct@1 " + ldManifestHashOf(t, "acct"), "pack_fin_v1 core-trust core-trust fin@1 " + ldManifestHashOf(t, "fin"),
+		"pack_gwsyn_v1 core-trust core-trust gwsyn@1 " + ldManifestHashOf(t, "gwsyn"),
 	}
 	if got := w.loaded(t, "ten_aa"); !reflect.DeepEqual(got, wantEvents) {
 		t.Errorf("ten_aa PACK_LOADED %v; want %v", got, wantEvents)
@@ -134,7 +131,7 @@ func TestNoSetIsBuiltWhenPackLoadedCannotBeAppendedOrAPackDoesNotVerify(t *testi
 	if sets, err := buildPackSets(context.Background(), w.in(t, ldEnv(root), map[string]chain.Signer{})); err == nil || len(sets) != 0 {
 		t.Fatalf("no signer: sets %v, err %v", sets, err)
 	}
-	if err := os.WriteFile(root+"/acct@1/fintech_v1.json", []byte(`{"tampered":true}`), 0o644); err != nil {
+	if err := os.WriteFile(root+"/acct@1/acct_v1.json", []byte(`{"tampered":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	signers := recordsig.For(t, w.admin, "packsets2", nil, "core-trust")
@@ -177,5 +174,49 @@ func TestTheTrustWiringBuildsPackSetsOnlyWithTheRootAndStopsWithoutSigningSettin
 	_, err = wireTrustInputs(trustWiringIn{Env: ldEnv(root), Clock: clk, Tenants: []string{"ten_aa"}})
 	if err == nil || !strings.Contains(err.Error(), EnvTrustKeyDir) || strings.Contains(err.Error(), root) {
 		t.Fatalf("root without signing settings: %v", err)
+	}
+}
+
+// ldBenchSourceOf finds the benchmark-only pack's committed manifest by the pack's own folder, `packs/<dir>/gwsyn/manifest.v1.json`: this is the one test file of the core that may name the
+// pack (A964, A1164), and the core's code never names the directory that holds it (REQ-TST-006), so the directory is found, not written.
+func ldBenchSourceOf(vertical string) (ldSource, bool) {
+	if vertical != "gwsyn" {
+		return ldSource{}, false
+	}
+	found, err := filepath.Glob(filepath.Join(psrcPacks(), "*", vertical, "manifest.v1.json"))
+	if err != nil || len(found) != 1 {
+		return ldSource{}, false
+	}
+	return ldSource{base: filepath.Base(filepath.Dir(filepath.Dir(found[0]))), manifest: vertical + "/manifest.v1.json"}, true
+}
+
+// ldPackFile is the committed pack file of a test ref, read from its own pack directory.
+func ldPackFile(t *testing.T, ref string) []byte {
+	t.Helper()
+	name := map[string]string{"fin": "fintech_v1.json", "acct": "acct_v1.json", "gwsyn": "gwsyn_v1.json"}[ldVertical(t, ref)]
+	src, _ := ldSourceOf(ldVertical(t, ref))
+	b, err := os.ReadFile(filepath.Join(psrcPacks(), src.base, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A1201, INV-16: fin, acct and gwsyn each load under their own ref, and what comes back is that pack's own verified pack file and the hash of its own manifest.
+func TestEachPackLoadsUnderItsOwnRefWithItsOwnManifest(t *testing.T) {
+	l, err := newDirPackLoader(ldEnv(ldRoot(t, "fin@1", "acct@1", "gwsyn@1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"fin@1", "acct@1", "gwsyn@1"} {
+		v, err := l.Load(ref)
+		if err != nil {
+			t.Errorf("%s: %v", ref, err)
+			continue
+		}
+		want := ldPackFile(t, ref)
+		if v.Ref != ref || v.ManifestSHA256 != ldManifestHashOf(t, ldVertical(t, ref)) || string(v.Members["pack"]) != string(want) {
+			t.Errorf("%s: ref %q, hash %q, the pack member is its own file: %v", ref, v.Ref, v.ManifestSHA256, string(v.Members["pack"]) == string(want))
+		}
 	}
 }

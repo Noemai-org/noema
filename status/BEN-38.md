@@ -43,6 +43,19 @@
 - connector-qualification-record.v1 cannot carry an attestation (no member, `additionalProperties: false`), so none is accepted. The contract was not edited.
 - Open: a contract member for an attestation, or probes for the three properties (IL / Architect). Without one, "Done when" cannot show a tier A or B record.
 
+# Session 2026-12-07 · BEN-38 (the live self-test; V)
+
+- What changed: `benchmark/connector_kit/live.py` and `test_live.py`; the kit drives the running `mock_ledger` (A926, A937, A994). Stacked on noema#1207, with noema#1198 merged in.
+- Finding: on the live ledger a dispute hold does not stop a reversal, so the fence is reported missing. Since A996 the kit also needs the target's clock advanced, which the mock cannot do, so the result is tier C. Not changed in the mock: whether a hold must block a reversal is a rule to be ruled.
+- Limit: the in-flight probe waits 0.5 s for the dispatch to reach the target; a read that came earlier would fail the probe, not pass it.
+- Next: read the benchmark job.
+
+# Session 2026-12-07 · BEN-38 (A1017; V)
+
+- What changed: the live adapter advances the mock's clock; with the hold now refusing every writer, every probe holds. Since A1016 (noema#1207) the record is tier C for the three unmeasured properties.
+- Limit: this is a result on a SYNTHETIC mock whose keys never expire; it says nothing about a real target.
+- Next: read the benchmark job.
+
 # Session 2026-12-08 · BEN-38 · A1031
 
 - What changed: probes for the in-flight horizon, finality and other writers in `kit.py`, with defect switches in the double. A sound double is now tier A. `kit.Target.write_as` must accept `BENCH_WRITER`.
@@ -54,3 +67,19 @@
 # Session 2026-12-09 · BEN-38 · A1042
 
 - Tier A only with `synthetic_target=True`; the limit is in the kit's `notes` and its run hash. The record contract has no notes member: IL's next version (#1438) should add one.
+
+# Session 2026-12-10 · BEN-38 · the live self-test on the A1031 kit (BO)
+
+- What changed: main merged (the A1031/A1042 kit). `live.py` refuses to play a writer other than the bench's own, and `live.explain` gives a reason for each probe that does not hold. `NOEMA_PG_BIN` lets the self-test run off Debian.
+- Observed on the running `mock_ledger` (SYNTHETIC, Windows, PostgreSQL 17): held: atomic, dedup, dedup_retention, cross_account_key, payload_binding, read_your_writes, per_original, fenced_writers, independent_verification, authoritative_absence. Unmeasured: in_flight_horizon, finality. Tier C: NO_AUTHORITATIVE_ABSENCE, FINALITY_UNKNOWN.
+- Why unmeasured: `FindEffect` answers NOT_YET_KNOWN while an apply with the key is in the process, whatever the clock says; the dispatch expires only once released.
+- Next (V, target side, if tier A is wanted): a held dispatch past the horizon is dropped and reads ABSENT_AUTHORITATIVE while still held.
+
+# Session 2026-12-10 · BEN-38 · A1112 (BO)
+
+- A1112: "The kit qualifies at tier C: accepted as measured." `python -m benchmark.connector_kit.live --out FILE` writes the measured result; noema#1461 reads it. No tier input exists.
+- Tests: `LiveAdapterLimits.test_the_writer_of_the_result_takes_no_tier`, `LiveLedger.test_the_measured_result_is_written_for_the_report_as_it_was_measured`.
+
+# Session 2026-12-11 · BEN-38 · after noema#1481
+
+- The live test failed 3 of 7 on the merged tree (old expectations). Updated: every probe holds, in-flight horizon measured at 2 s, tier A, nothing missing. 31 kit tests pass locally against PostgreSQL 17.

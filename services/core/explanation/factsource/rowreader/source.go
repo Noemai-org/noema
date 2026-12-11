@@ -48,9 +48,9 @@ type RowsReader interface {
 	Read(ctx context.Context, tenantID, decisionID string) (Rows, error)
 }
 
-// Payments gives the payment facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
-type Payments interface {
-	PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error)
+// Movements gives the movement facts of the resolved subject, scoped to the caller's tenant. It answers for the configured subject kinds (Config.Facts.Kinds); the composition fills it.
+type Movements interface {
+	MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error)
 }
 
 // Locales gives the locale of the conversation the explanation answers; the composition fills it. No locale is defaulted.
@@ -60,23 +60,23 @@ type Locales interface {
 
 // Source implements explanation.FactsSource over a RowsReader.
 type Source struct {
-	cfg      Config
-	reader   RowsReader
-	payments Payments
-	locales  Locales
-	clk      clock.Clock
-	advice   map[string][]string
-	allowed  map[string]bool
+	cfg       Config
+	reader    RowsReader
+	movements Movements
+	locales   Locales
+	clk       clock.Clock
+	advice    map[string][]string
+	allowed   map[string]bool
 }
 
 var _ explanation.FactsSource = (*Source)(nil)
 
 // NewSource refuses a missing seam or clock, an empty label or capability, and a facts configuration that is not complete (factsource.Config.Validate).
-func NewSource(cfg Config, reader RowsReader, payments Payments, locales Locales, clk clock.Clock) (*Source, error) {
+func NewSource(cfg Config, reader RowsReader, movements Movements, locales Locales, clk clock.Clock) (*Source, error) {
 	if cfg.NoWriteOutcome != "" && !outcomeRe.MatchString(cfg.NoWriteOutcome) {
 		return nil, ErrConfig
 	}
-	if reader == nil || payments == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
+	if reader == nil || movements == nil || locales == nil || clk == nil || cfg.Label == "" || cfg.CaseCapability == "" || cfg.Facts.Validate() != nil {
 		return nil, ErrConfig
 	}
 	advice, err := adviceOf(cfg.Advice)
@@ -87,7 +87,7 @@ func NewSource(cfg Config, reader RowsReader, payments Payments, locales Locales
 	if err != nil {
 		return nil, err
 	}
-	return &Source{cfg: cfg, reader: reader, payments: payments, locales: locales, clk: clk, advice: advice, allowed: allowed}, nil
+	return &Source{cfg: cfg, reader: reader, movements: movements, locales: locales, clk: clk, advice: advice, allowed: allowed}, nil
 }
 
 // localesOf validates the pack's allowed locales and returns a private set.
@@ -172,7 +172,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV3{}, err
 	}
 	asOf := s.clk.Now()
-	facts, unknowns, err := s.payment(ctx, sub.TenantID, rows.SubjectRef)
+	facts, unknowns, err := s.movement(ctx, sub.TenantID, rows.SubjectRef)
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}
@@ -280,8 +280,8 @@ func (s *Source) queue(e *Execution) string {
 	return q
 }
 
-// payment asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
-func (s *Source) payment(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+// movement asks the seam for the resolved subject. With none, the configured subject kinds are unknowns and the seam is not asked (no recipient kind: A711).
+func (s *Source) movement(ctx context.Context, tenantID, subject string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	facts, unknowns := []contracts.ExplanationFactsV3FactsItem{}, []contracts.ExplanationFactsV3UnknownsItem{}
 	if subject == "" {
 		for _, k := range s.cfg.Facts.Kinds.Subject() {
@@ -289,7 +289,7 @@ func (s *Source) payment(ctx context.Context, tenantID, subject string) ([]contr
 		}
 		return facts, unknowns, nil
 	}
-	f, u, err := s.payments.PaymentFacts(ctx, tenantID, contracts.CommonV1ResourceRef(subject))
+	f, u, err := s.movements.MovementFacts(ctx, tenantID, contracts.CommonV1ResourceRef(subject))
 	if err != nil {
 		return nil, nil, wrapped(ErrRead, err)
 	}
