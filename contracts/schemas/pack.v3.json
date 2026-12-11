@@ -25,6 +25,21 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$"
     },
+    "resource_kinds": {
+      "description": "A1184, A1187(3): what the pack says about a resource kind, keyed by the kind (a slot's `resource_kind`). Optional; a kind that is not listed is time-bounded.",
+      "type": "object",
+      "propertyNames": {"$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "time_bounded": {
+            "description": "Whether candidates of this kind are searched inside a time window. Absent means true. false: the search has no window, is limited to the signed-in tenant and principal, and an answer that reaches the result cap is incomplete.",
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "intent_nodes": {
       "type": "array",
       "items": {
