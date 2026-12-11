@@ -31,6 +31,12 @@ type packWireWorld struct {
 // newPackWireWorld migrates a database with three tenants and binds, as the owner: ten_aa to fin, acct and gwsyn; ten_bb to fin; ten_cc to nothing.
 func newPackWireWorld(t *testing.T) *packWireWorld {
 	t.Helper()
+	return newPackWireWorldBound(t, nil)
+}
+
+// newPackWireWorldBound binds each ref to its own manifest hash; a ref with no entry gets the synthetic fintech manifest's hash, as in newPackWireWorld.
+func newPackWireWorldBound(t *testing.T, hashes map[string]string) *packWireWorld {
+	t.Helper()
 	admin, dsn := testpg.NewDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -44,7 +50,11 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 	}
 	h := ldManifestHash(t)
 	for _, b := range [][2]string{{"ten_aa", "fin@1"}, {"ten_aa", "acct@1"}, {"ten_aa", "gwsyn@1"}, {"ten_bb", "fin@1"}} {
-		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], h); err != nil {
+		bound := h
+		if own, ok := hashes[b[1]]; ok {
+			bound = own
+		}
+		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], bound); err != nil {
 			t.Fatal(err)
 		}
 	}
