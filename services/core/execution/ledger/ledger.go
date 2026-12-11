@@ -18,8 +18,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
-// changedFactRe is the pattern of changed_fact in record-event.v4 with its maximum length folded in (A1193(c), A1202): the contract's `^[a-z][a-z0-9_.]*$` and a length of at most 64 characters.
-var changedFactRe = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
+// changedFactRe is the pattern of changed_fact in record-event.v4, exactly the contract's (A1207 (3), over A1202): lower-case letters, underscore and dot only, no digit, at most 64 characters.
+var changedFactRe = regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`)
 
 const (
 	errPrefix = "ledger: "

@@ -284,7 +284,7 @@ class RecordEventV5RevalidationFailedPayload(ContractModel):
     reason: ErrorsV4ErrorCode
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
     capability_id: CommonV1PackId | None = Field(default=None)
-    changed_fact: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]*\\Z', max_length=64)] | None = Field(default=None)
+    changed_fact: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z_.]{0,63}\\Z', max_length=64)] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'changed_fact', 'policy_version'])
 
 

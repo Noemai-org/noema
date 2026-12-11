@@ -66,6 +66,8 @@ type PlanStep struct {
 	ConnectorRef     string
 	ConnectorCommand string
 	MinConnectorTier string
+	// RevalidationReads are the descriptor's `revalidation_reads` names in the order the pack declares them (A1207 (5)). A failed revalidation names the first changed fact in this order.
+	RevalidationReads []string
 }
 
 // Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
