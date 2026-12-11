@@ -10,8 +10,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ranker"
-	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 )
 
 // The weights and tolerances below are TEST values (SYNTHETIC), the adopted ones of PERD REQ-AMB-003; the ranker holds none of its own (INV-14, AGENT-16).

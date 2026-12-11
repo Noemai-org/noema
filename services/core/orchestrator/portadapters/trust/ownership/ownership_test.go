@@ -17,9 +17,9 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
-	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 

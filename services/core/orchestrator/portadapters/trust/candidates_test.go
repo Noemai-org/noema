@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
-	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
