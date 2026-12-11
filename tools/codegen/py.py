@@ -209,6 +209,12 @@ class Py:
                 lines.append(f"    {attr}: {ty} = Field({', '.join(args)})")
             else:
                 lines.append(f"    {attr}: {ty}")
+        # An optional member that is not nullable may be absent but never null (A816, Codex on noema#1123): the Go types refuse a present null, so the Pydantic ones do too. `| None` above is
+        # the default of an absent member, not a permission for a present null; ContractModel refuses the members listed here.
+        nonnull = sorted({name for f in o.fields if not f.required and not self.nullable(f.type) for name in {f.prop, py_name(f.prop)[0]}})
+        if nonnull:
+            use.add("typing.ClassVar")
+            lines.append(f"    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset({nonnull!r})")
         if len(lines) == 4:
             lines.append("    pass")
         return "\n".join(lines) + "\n"
@@ -293,9 +299,9 @@ BASE = r'''"""The base of every generated model."""
 
 from __future__ import annotations
 
-from typing import Any, Self
+from typing import Any, ClassVar, Self
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
 # JSON types are not coerced: "1" is not an integer and 1.0 is not an integer. Patterns use the Python regex engine because some
 # contract patterns use look-ahead. Patterns are emitted whole-string anchored (\\A...\\Z, tools/codegen/anchors.py): Python's `$` also matches before
@@ -305,6 +311,17 @@ CONFIG = ConfigDict(strict=True, regex_engine="python-re", populate_by_name=True
 
 class ContractModel(BaseModel):
     model_config = CONFIG
+    # The optional members of the class that are not nullable (their contract names and attribute names): absent is allowed, a present null is not (A816).
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _refuse_a_present_null(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for name in cls.__contract_nonnull__:
+                if name in data and data[name] is None:
+                    raise ValueError(f"{name}: an optional member that is present is never null")
+        return data
 
     @classmethod
     def from_json(cls, data: str | bytes) -> Self:
@@ -321,4 +338,33 @@ def validator_for(tp: Any) -> TypeAdapter[Any]:
     if isinstance(tp, type) and issubclass(tp, BaseModel):
         return TypeAdapter(tp)
     return TypeAdapter(tp, config=CONFIG)
+'''
+
+
+def render_event_versions(table: dict) -> str:
+    """The Python twin of the Go lookup from a Record event type to the schema_version a writer puts on it (contracts/record-event-versions.json; A1136)."""
+    rows = []
+    for event_type in sorted(table["versions"]):
+        e = table["versions"][event_type]
+        versions = [e["schema_version"]] + list(e.get("also_written_as", []))
+        rows.append(f'    "{event_type}": (' + ", ".join(f'"{v}"' for v in versions) + ("," if len(versions) == 1 else "") + "),")
+    return HEADER + '''"""The schema_version a writer puts on a Record event, by event type (contracts/record-event-versions.json, A1136)."""
+
+from __future__ import annotations
+
+# Event type to the version that defines its payload, then the earlier versions still written for an earlier payload form of the same type.
+EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
+''' + "\n".join(rows) + '''
+}
+
+
+def event_minor(event_type: str) -> str | None:
+    """The schema_version a writer puts on an event of this type, or None for a type the table does not list."""
+    versions = EVENT_SCHEMA_VERSIONS.get(event_type)
+    return versions[0] if versions else None
+
+
+def event_schema_versions(event_type: str) -> tuple[str, ...] | None:
+    """Every schema_version a writer may put on an event of this type, or None for a type the table does not list."""
+    return EVENT_SCHEMA_VERSIONS.get(event_type)
 '''

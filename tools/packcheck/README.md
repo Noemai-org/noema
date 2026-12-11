@@ -1,25 +1,74 @@
 # tools/packcheck
 
-Checks a pack before it is loaded (PCK-01, PCK-02, PCK-04; SoT 15.4, REQ-CAP-001, REQ-AG-001, REQ-AG-002).
+Date: 2026-12-06 · Status: built and in CI; the pack checker (validate and manifest commands)
 
-## What is built
+## What this is for
 
-- `python tools/packcheck validate [--conformance] <pack.json>`: exit 1 on any problem. Checks: schema, references, capabilities, predicates (parse and type-check against the pack's evidence descriptors and predicate variables), graphs, routing, reason-code namespaces, and the conformance caps.
-- Graphs load as `action-graph.v2.json` and must be a graph, never a list of endpoints (PCK-04; PERD v1.19 REQ-AG-001, DEC-2026-10-31 D9): every root names a node; every non-root node has an incoming edge; every node has a postcondition; every WRITE node has a precondition; a graph of more than one node is connected by its edges.
-- Roles (A377, interim, relayed): `ROLE:<role>` in a policy rule's `approver_requirement` or a trust profile's `approvals` must name one of the A1 roles (customer, ops, approver, audit); check name `roles`.
-- `checks.py` holds every check (one code path for the command line, the tests and CI); `predicate.py` parses and type-checks predicates.
-- Tests: `test_packcheck.py`, `test_predicate.py`; each crafted bad pack in `packs/fixtures/bad_packs/` names the check that must fail.
+A pack is the data file set that tells the core what a domain's intents, policies, capabilities and action graphs are. Packs are data, never code (SoT section 51). `packcheck` checks a pack before it is loaded: the shape, the references, the predicates, the graphs, the routing and the file manifest. The pack authors and CI call it; the core does not import it. It is one code path (`checks.py`) for the command line, the tests and CI.
 
-- `python tools/packcheck manifest <manifest.json> [<pack-dir>]` (PCK-02, A333): the pack manifest. Fails on a changed SHA-256, a missing file, an unlisted file of a listed kind (the action graphs included), an action graph the pack names and the manifest does not pin or the other way round (A510), an id the manifest names that the file does not carry, and a path that escapes the pack directory (`..`, absolute, symlink). `check_manifest` in `checks.py`; tests in `test_manifest.py`; schema `packs/schemas/manifest.v1.json`.
+## Tasks and requirements
 
-## Constraints
+- PCK-02 – packcheck validate (schema, references, predicate type-checking, freshness, risk class, template coverage) – tasks.csv says Done
+- PCK-04 – Action Graph verification; a flat list fails packcheck – tasks.csv says Done
+- PCK-05 – Convergence windows for every reconciled fact pair; a missing window fails packcheck – tasks.csv says Backlog (the recon-rules check exists in `checks.py`; the row is not marked Done)
+- PCK-07 – Neutrality guards and the pack checker (N10, N11) – tasks.csv says Unassessed
+- PCK-01 – Fintech pack v1 (the pack this checks) – tasks.csv says Done
+- AMB-05 – Clarification timeout and resume (the clarification-times check, A808) – tasks.csv says Backlog, blocked
+- PERD REQs: REQ-CAP-001, REQ-AG-001, REQ-AG-002, REQ-RES-005. SoT: 15.4, BD-08, REQ-CAP-002 (prohibited capabilities).
+- Rulings cited in the code: A333 and A510 (manifest), A377 (roles), A544 (trust routing), A808 (clarification times).
 
-- Packs are data, never code (SoT §51). The grammar and corpus are in `contracts/predicates/`.
+## What is done
+
+- `python tools/packcheck validate [--conformance] [--templates-required] <pack.json>`: exit 1 on any problem. Checks include: schema, references, capabilities, predicates (parse and type-check), graphs, routing, reason-code namespaces, the `understanding` block and `matcher_ref`, write-when, slot questions, disambiguation, and the conformance caps.
+- Graphs load as `action-graph.v2.json` and must be a graph, never a list of endpoints (PCK-04; DEC-2026-10-31 D9): every root names a node; every non-root node has an incoming edge; every node has a postcondition; every WRITE node has a precondition; a graph of more than one node is connected.
+- Roles (A377, interim): `ROLE:<role>` in an approver requirement or trust profile must name one of the four roles (customer, ops, approver, audit); check name `roles`.
+- `python tools/packcheck manifest <manifest.json> [<pack-dir>]` (PCK-02, A333): fails on a changed SHA-256, a missing file, an unlisted file of a listed kind, a graph named by the pack but not pinned (or the reverse, A510), an id the manifest names that the file lacks, and a path that escapes the pack folder. Schema is `packs/schemas/manifest.v1.json`.
+- `trust_routing` (A544): `validate` reads `limits/trust_limits.json` next to the pack and checks the routing it names is the pack's own (escalation reasons, clock phases, freezes, anchors, no duplicate routes). It checks no value for being right.
+- `clarification_times` (A808): the three clarification times must keep the order expiry-option < dormancy < expiry, and expiry must not exceed 259200000 ms (72 hours). The values are the pack's.
+- `predicate.py` parses and type-checks predicates.
+- Tests: `test_packcheck.py`, `test_predicate.py`, `test_manifest.py`, `test_priority_routing.py`. Each crafted bad pack in `packs/fixtures/bad_packs/` (74 files at last count) names the check that must fail. `test_manifest.py` also holds the INV-14 guard that bans a hard-coded evidence-mapping id in core Go.
+
+## What is not done
+
+- The Go predicate evaluator (T6.1) must pass the same corpus. The old README listed this as open; I found no file in `services/core` that records it as done. Not confirmed either way.
+- The old README said "#59 adds the `understanding` and `matcher_ref` checks; they are not on main until it merges". That is stale: `check_understanding` is in `checks.py`. It is removed.
+- `--templates-required` exists in `__main__.py`; `status/PCK-02.md` says enforcement on the real pack moves to EXP-04, which is not recorded as finished.
+
+## Blockers and constraints
+
+- Packs are data, never code (SoT section 51); grammar and corpus are in `contracts/predicates/`.
 - Conformance packs skip only the presence rules for the `understanding` block.
+- `/packs/` and `/contracts/` are protected paths in `.github/CODEOWNERS`. `tools/packcheck` itself is not listed there, but the contracts workflow depends on it.
+- Standard library plus `jsonschema` from the pinned `tools/contracts` environment (no new dependency, AGENT-14).
 
-## Open
+## What it needs
 
-- #59 adds the `understanding` and `matcher_ref` checks; they are not on `main` until it merges.
-- The Go predicate evaluator (T6.1) must pass the same corpus.
+- The pack and schemas under `packs/`.
+- The `.venv-contracts` environment that `make contracts-validate` builds from `tools/contracts/requirements.lock`.
 
-**`trust_routing` (A544).** `packcheck validate` also reads the pack's `limits/trust_limits.json` (next to the pack file, in the folder of its name) and checks that the routing it names is the pack's own: an escalation reason is a catalogue code produced by a state mapping, a phase's is one produced by a clock mapping, a capability allowed under a freeze is declared and not prohibited, an anchor event is a pack clock's and its entity has an evidence descriptor, and no classification, phase or event is routed twice. It checks no value for being right.
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `packs/` | The data it checks (fintech, conformance, fixtures) | [packs](../../packs) |
+| `packs/fixtures/bad_packs` | Crafted bad packs, one per check | [bad_packs](../../packs/fixtures/bad_packs) |
+| `contracts/predicates` | Predicate grammar and shared corpus | [predicates](../../contracts/predicates) |
+| `tools/contracts` | Provides the Python environment and validators | [README](../contracts/README.md) |
+| `Makefile` | `make contracts-validate` runs packcheck on packs | [Makefile](../../Makefile) |
+| `contracts.yml` | The CI workflow that runs it | [contracts.yml](../../.github/workflows/contracts.yml) |
+
+## How to run its tests
+
+From the Makefile (`contracts-validate`), inside the `.venv-contracts` environment:
+
+```
+python -m unittest discover -s tools/packcheck -p 'test_*.py'
+python tools/packcheck validate packs/fintech_v1.json
+python tools/packcheck manifest packs/fintech/manifest.v1.json
+```
+
+I did not run them.
+
+## Sources and gaps
+
+Read: the old README, `__main__.py`, a scan of `checks.py`, the `Makefile`, `status/PCK-02.md`, the tasks.csv rows. Gap: the full list of checks in `checks.py` was not read line by line. tasks.csv says PCK-05 is Backlog although a recon-rules check exists in the code.

@@ -1,56 +1,64 @@
-# record/reconstruct
+# services/core/record/reconstruct
 
-**What it does.** Builds the reconstruction of one correlation from the Record alone and serves it at `GET /v1/reconstructions/{correlation_id}` (PERD §39.4). Task REC-03. Updated 2 Nov 2026.
+Date: 2026-12-06 · Status: built and tested; the route is mounted by `cmd/core` when a Record reader is configured
 
-**REQs.** REQ-AUD-003 (SoT US-12, POC-FR-12, INV-10, INV-11).
+## What this is for
 
-**How it works.**
-- `Build(ctx, db, tenant, correlation)` opens one read-only `REPEATABLE READ` transaction as `record_read`. It reads the tenant's whole chain once through `record_read_chain_t` (migrations `0003` and `0004`), logged in as that tenant's `record_read` login, verifies it from genesis with `chain.VerifyRows`, then builds the body from those same rows. What is served is exactly what was verified.
-- A chain that does not verify gives `ErrIntegrity`, and the handler answers 409 `RECORD_INTEGRITY_FAILURE` with no events (INV-11). A break anywhere in the tenant's chain refuses every correlation of that tenant. That is the safe reading of "the chain verification for that span".
-- The body follows `contracts/schemas/reconstruction.v3.json`:
-  - twelve sections, in the REQ-AUD-003 order;
-  - every Record event of the correlation, in chain order;
-  - one timeline line per event.
+Given one correlation (one customer request and everything that happened to it), this package rebuilds the story from the Record alone and serves it at `GET /v1/reconstructions/{correlation_id}`. An auditor reads it to see what was decided, on what evidence, who acted and what happened. It never calls a model and never serves a fact that is not in a Record payload.
 
-  `chain.head_event_id` and `chain.head_hash` name the correlation's last event. Its hash commits to everything before it, and it does not move when other correlations append, so the same Record always gives the same bytes. The body is canonical JSON (RFC 8785).
-- **Projection** (`project.go`). A table maps each event type to a section, a basis (`EVIDENCE`, `RULE` or `PRINCIPAL_ACTION`) and the payload keys it may contribute as facts. A key that is not listed is never served. A fact outside its contract type or pattern makes the build fail with `ErrUnprojectable` (500 `INTERNAL_SAFETY_BLOCK`), never a partial body. Some event types are in the timeline only, because they carry no fact a section needs or because they are model output: `INTENT_PROPOSED`, and the lifecycle, control-plane, security and provider events. REC-04 fixes the payload schemas this table reads. Until then, this table is the one place that names them. A `DISPATCH_ATTEMPTED` with no `RECEIPT` of the same grant and attempt is an ACTION item in the state `DISPATCHED`; with a receipt, the receipt is the item. The capability of an action is the one the dispatch recorded (`capability_id`), not `logical_action`.
-- **ACTION** comes from `RECEIPT`: one receipt per dispatch attempt, as in the contract's `full_write_case` fixture and the runner's reader. `capability_id` is the capability of the dispatch: the `capability` key of the `DISPATCH_ATTEMPTED` event of that grant and attempt (ruling A117; the execution-limits budget key, so the event carries one name for it), with the receipt's `logical_action` only as the fallback for a Record written before the dispatch carried it. `grant_state` is derived from the Record: `VALID` only when the grant was issued in this correlation, spent once for this attempt, before `expires_at`, for this capability, and not voided first. Otherwise it is `MISSING`, `SPENT`, `EXPIRED` or `UNMATCHED`.
-- **Handler.** The tenant comes from the authenticated caller, never from the path (INV-12). The default authoriser `DenyAll` refuses everything, so nothing reaches the Record until the composition root mounts it with `SessionAuthorizer` (slice 2, below) behind the session check and the role gate. `cmd/core` mounts the route (`compose.go`, `apiRoutes`) for audit only with `SessionAuthorizer` and the access logger, only when a per-tenant Record reader is configured (`Components.Records`; none is set in `main` yet, OD-P-82), so the route stays unreachable until then; a Record reader without an access logger is a startup error (REQ-AUD-003). Only the `audit` role is served (PERD 39.4; A110, DEC-2026-11-08, which supersedes the Architect decision of 1 Nov 2026 that had served ops too: ops has no path to a reconstruction; the handler refuses it by default), and only to a staff principal: `operator`, `auditor`, `regulator` or `admin`. A customer or an approver is refused even if the session carries one of the roles, and so is any principal kind not on that list. **Masking:** every run of more than four digits, in any script (Unicode `Nd`: full-width, Arabic-Indic, Devanagari, or a mix with ASCII; A154), **including a run split by spaces, dots, hyphens, dashes, slashes, underscores, brackets, colons or zero-width characters (the leak scanner's set)** (`1234 5678 9012 3456` is served as `**** **** **** 3456`; a comma ends a run, so `20,000,000` is left alone), in every free-text or scalar fact, in each item of a list fact (`reason_codes`) and in the timeline text, in a served free-text or scalar fact keeps only its last four (`0123456789` is served as `******6789`). References, IDs and enum values are served as written, because their contract patterns constrain them and the reader matches on them; an `_id` fact is served as written only when its value has the contract shape of its own key (`req_`, `int_`, `dec_`, `grt_` and the others in `project.go`) **and** either holds no run of more than four digits or is an ID the core minted (a ULID: 26 Crockford characters) **that an event of the same correlation cites as its object_ref**: the shape alone is not proof, since 26 digits have it, and a `request_id` is chosen by the caller, so it is never exempt; any other value, a pack ID such as `policy_id`, or an `_id` key not listed, is masked like every scalar. An integer fact has at most four digits (a number cannot be masked), so a longer one makes the build fail (`ErrUnprojectable`). The `events` array is the hashed Record and is not altered, so its `actor` (`<kind>:<id>`, the session's pseudonymous `sub`) is served as stored. Error answers:
+## Tasks and requirements
 
-  | Status | Code | When |
-  |---|---|---|
-  | 401 | `UNAUTHENTICATED` | no authenticated session |
-  | 404 | `NOT_FOUND_OR_NOT_AUTHORIZED` | the caller lacks the role, the correlation is unknown, or it belongs to another tenant (one code, so existence does not leak) |
-  | 400 | `INPUT_INVALID` | the correlation ID is malformed |
-  | 409 | `RECORD_INTEGRITY_FAILURE` | the chain did not verify |
-  | 500 | `INTERNAL_SAFETY_BLOCK` | a verified object breaks the contract |
-  | 503 | `DEPENDENCY_UNAVAILABLE` | the database is unavailable, or the tenant the core serves has no Record login (retryable by the contract's code; the text is the one fixed `The Record is not available.`) |
+- REC-03 – Reconstruction endpoint v1 – Done (tasks.csv)
+- REC-04 – payload schemas the projection reads – Done
+- EDG-01 – Core edge (session check, role gate) – In progress, blocked=true
+- STM-01 – Investigation projection (Record access log, `status/STM-01-wire-audit.md`) – Done
+- PERD REQs: REQ-AUD-003 (primary), REQ-API-002, REQ-API-004, REQ-SEC-003, REQ-SEC-004, REQ-EXP-004, REQ-TRU-010, REQ-UI-001. SoT: INV-10, INV-11, INV-12, US-01, US-06.
+- DEBT-04 (the database binds the tenant) and DEBT-03 are debt entries.
 
-  Every request that reaches the handler writes exactly one `RECORD_ACCESSED` line to the access log (STM-01, noema#783): `tenant_id`, `principal`, `role`, `correlation_id` (the correlation read, empty when malformed) and `outcome` (`SERVED` or the error code), never Record content. The composition root (`cmd/core`, `redactedLog`) hands the handler the process logger behind the redactor, so a digit run of more than four is masked. A request the session layer (401) or the role gate (404) refuses never reaches the handler and writes none: the access log shows that the handler ran.
+## What is done
 
-  **One not-found.** A wrong role, an absent correlation and another tenant's correlation are the same answer: status 404, `NOT_FOUND_OR_NOT_AUTHORIZED`, `Not found.`, the same bytes as the edge's role gate writes (the generated `errors.v2` envelope, one encoder), differing only in the response's own correlation ID. That ID is the one the edge minted for the request; the correlation the caller asked for is never echoed in an error (a caller could write a digit run in it). `TestWrongRoleAbsentAndAnotherTenantsCorrelationAreOneNotFound` (`cmd/core`) pins it against the production build.
+- `Build(ctx, db, tenant, correlation)` reads the tenant's whole chain in one read-only REPEATABLE READ transaction as `record_read`, verifies it with `chain.VerifyRows`, and builds the body from those same rows. A chain that does not verify gives `ErrIntegrity` and the handler answers 409 `RECORD_INTEGRITY_FAILURE` with no events.
+- The body follows `contracts/schemas/reconstruction.v3.json`: twelve sections in REQ-AUD-003 order, every event of the correlation in chain order, a timeline, canonical JSON (RFC 8785). Same Record gives the same bytes.
+- `project.go` is the one table mapping event type to section, basis and the payload keys that may become facts. A fact outside its contract type makes the build fail (`ErrUnprojectable`, 500), never a partial body.
+- REC-16 (A1090): the remedy, the approval packet, the work order and the qualification a write relied on are shown from the Record alone: the five `EFFECT_SLOT_*` events and `WORK_ORDER_ISSUED` are ACTION items (the slot's state is the event's own type; a work order must name tier C), `APPROVAL_PACKET_ISSUED`, `APPROVAL_GRANTED`, `APPROVAL_EXPIRED` and `CONNECTOR_QUALIFIED` are AUTHORITY items. A packet is shown by the hash of what the approver saw, served as written (a digest is not masked); no packet text, instruction or signature is in the Record or served. The payloads are record-event.v4 minor 4.3 and the slot payloads of 4.1. No writer produces the new events yet.
+- ACTION items come from `RECEIPT` events; `grant_state` is derived from Record events alone (`VALID`, `MISSING`, `SPENT`, `EXPIRED`, `UNMATCHED`). A dispatch with no receipt is `DISPATCHED`, outcome unknown (INV-07).
+- Handler: only the `audit` role and a staff principal are served; a wrong role, an absent correlation and another tenant's correlation return the same 404 `NOT_FOUND_OR_NOT_AUTHORIZED`. Status codes: 401, 404, 400, 409, 500, 503. Each request that reaches the handler writes one `RECORD_ACCESSED` log line (no Record content). Tenant isolation is the database's: `record_read_chain_t()` takes the tenant from the login.
+- `SessionAuthorizer` builds the caller from the session principal only. Facts are masked with `payloadguard.Mask` / `MaskText`.
+- `cmd/core` mounts the route when `NOEMA_RECORD_READ_DSN_DIR` is set (`recordpools.go`, `compose.go`); a served tenant with no Record login makes `/readyz` fail (A434).
+- Tests: US-01 and US-06 golden files in `testdata/` (data only), seven kinds of tampering refused, tenant isolation, handler refusals, P95 budget. The old README records P95 38.5 ms for a 200-event case on PostgreSQL 17.11; that figure is not re-measured here.
 
-  **Which tenant.** Only the session's, through the tenant's own `record_read` login. A query, a header or a body that names another tenant changes nothing (a body that names one is refused 400 by the edge's body guard). A session of a tenant the core does not serve is refused 401 `SESSION_INVALID` by the session layer before the handler (`session.Verifier`'s tenant set, `EnvTenants`); a served tenant with no Record login is a deployment defect (A434, `DEC-2026-11-20-architect-rulings-a358-a453`): `/readyz` is not ready and names `record logins` (a fixed name, never a tenant ID; `cmd/core`, `recordLoginsPresent`), and a request of that tenant's audit session gets 503 `DEPENDENCY_UNAVAILABLE` with the same fixed text and envelope as the Record's other dependency failures, one `RECORD_ACCESSED` line with that outcome, never a 401 (the caller is authenticated) and never a 500. `TestATenantWithNoRecordLoginIs503DependencyUnavailableAndOneAccessLine` (here) and `TestAServedTenantWithNoRecordLoginIs503DependencyUnavailableInTheRoutesOneEnvelope` and `TestReadyzOfTheProductionBuildFailsForAServedTenantWithNoRecordLogin` (`cmd/core`) pin it. A reader that hands out no error and no handle is treated the same way.
+## What is not done
 
-**Tenant isolation: DEBT-04 option A (slice 2).** The database, not the handler, decides which tenant's chain a connection can read. `record_read_chain_t()` has no tenant argument; it finds the tenant with `session_user`, the login the connection authenticated as (a `tenant_login` row maps each login to one tenant). The handler gets a pool per tenant from `TenantDBs.For(tenant)` and never falls back to another tenant's pool. `TestRecordReadChainDeniesAnotherTenantAtTheDatabase` shows two logins each read only their own chain; the old function that took a tenant is dropped (migration `0005`). What remains before the endpoint is wired into `cmd/core`: tenant provisioning (the logins and their mapping rows, slice 3) and EDG-01's audit role check. A test in `cmd/core` fails if the process imports this package before then.
+- Bit-for-bit decision replay (REQ-EXP-004) (`doc.go`).
+- A verified-head checkpoint for long chains (the whole chain is read per request; REC-05 would help).
+- A reconstruction is "consistent, not authenticated" (ruling A40): signatures are checked by `record/verify`, not here.
 
-**Slice 2, the session Authorizer (11 Nov 2026).** `SessionAuthorizer` builds the `Caller` from the principal that `session.Middleware` put in the request context and from nothing else: the tenant is the token's, the role is the token's one role, and the principal is `<kind>:<sub>` with the kind taken from the role (`ops` is `operator` and `audit` is `auditor`; the handler serves audit only and answers 404 to ops; any other role keeps its own name, which is not a staff kind, so the handler answers 404). A request with no session principal is `ErrUnauthenticated`. Mount it as `session.Middleware`, then `session.RequireRole(audit)`, then the handler; the handler also refuses ops, customers and approvers if the gate is missing. Tenant binding is also the database's: a pool for another tenant than the token's reads a chain whose genesis commits to that other tenant, so verification fails and the handler answers 409 `RECORD_INTEGRITY_FAILURE` with no events (tested; an on-call reader should know this 409 on the reconstruction route can mean a wired pool of the wrong tenant, not tampering: check the pool's login mapping first; `record_login_tenant` is not callable by `record_read`, so `session.CheckTenant` cannot be asked of the database from here).
+## Blockers and constraints
 
-**Subject length.** The edge accepts a `sub` of up to 128 bytes (ruling A1, item 6) and the handler's principal pattern allows an id of 64 characters (PERD 32.1), so a verified audit session with a longer subject is answered 404. That is fail closed; neither limit is changed here (AGENT-16).
+- Protected path `/services/core/record/` (CODEOWNERS), Tier 1.
+- INV-12: tenant from the session only. INV-11: never serve from a chain that fails verification. A model call is forbidden here.
+- A 409 on this route can mean a pool wired to the wrong tenant, not tampering.
+- A `sub` longer than 64 characters is answered 404 (fail closed; limits not changed, AGENT-16).
 
-**Not built here.** The route in `cmd/core` (the composition root, EL); decision replay (REQ-EXP-004); the payload schemas (REC-04). Reading the whole tenant chain per request is simple and measured inside the budget: P95 38.5 ms for a 200-event case in a 400-event chain, on PostgreSQL 17.11. A long-lived tenant chain will need a verified-head checkpoint (REC-05).
+## What it needs
 
-**Tests.** `go test ./record/reconstruct/...` from `services/core/`. They need PostgreSQL server binaries or `NOEMA_TEST_DATABASE_URL`.
-- US-01 and US-06 are appended through the real appender as the tenant's `execution_rw` login and reconstructed as its `record_read` login.
-- The output is reproducible and matches the committed golden files in `testdata/`.
-- Seven kinds of tampering are each refused, including a break in another correlation of the tenant.
-- Tenant isolation; only `record_read` can reconstruct.
-- A receipt whose capability is not a pack ID is refused.
-- The grant-state derivation; facts outside the contract are refused; the enum sets equal `enums.v1.json`.
-- The handler's refusals and codes; the P95 budget.
+The per-tenant `record_read` login files; the `audit` role in the session; an access logger.
 
-`tools/contracts/test_reconstruction_golden.py` validates the golden files against `reconstruction.v3` and recomputes every event hash in Python. Regenerate the golden files with `go test ./record/reconstruct/ -run US0 -update`, and only when a change to the body is intended.
+## Works with
 
-**What a reconstruction proves (ruling A40).** It is *consistent, not authenticated*: the chain verifies from genesis (tamper-evident), but no signature on a Record event is checked yet, so it shows consistency, not who wrote each event. That changes only with DB-side verification of receipts (EXE-08 slice B) and of Record events (REC-08). `chain.verified: true` in the response means the hash chain verified. It means the chain is consistent, not that its writers are authenticated.
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `record/chain` | verified rows | [../chain](../chain/README.md) |
+| `record/payloadguard` | masking of served facts | [../payloadguard](../payloadguard/README.md) |
+| `cmd/core` | mounts the route | [../../cmd/core](../../cmd/core/) |
+| `edge/session` | session and role gate in front | [../../edge/session](../../edge/session/README.md) |
+| Contracts | `reconstruction.v3` | [../../../../contracts](../../../../contracts/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
 
-**What `grant_state` and `execution_state` do and do not say.** `grant_state` is derived from Record events alone. A dispatch with no receipt is projected as `execution_state: DISPATCHED` with `grant_state: VALID`: that says a grant was issued and spent in this correlation, not that the write happened or is fine. With no receipt the outcome is unknown (INV-07) and only a later receipt and an Outcome verdict settle it; read `VALID` as "the grant was in order", never as success. Until DB-side verification of Record events (REC-08, noema#263) is merged and the chain verifier checks signatures, a `GRANT_ISSUED`, `GRANT_SPENT` or `RECEIPT` event appended under a leaked runtime credential would be projected as genuine (DEBT-03); the A40 wording above is the reader's guard.
+## How to run its tests
+
+`cd services/core && go test ./record/reconstruct/...`. Needs PostgreSQL. Update the golden files only for an intended change: `go test ./record/reconstruct/ -run US0 -update`. `tools/contracts/test_reconstruction_golden.py` validates them.
+
+## Sources and gaps
+
+Read: old README, `doc.go`, `cmd/core/compose.go`, `cmd/core/recordpools.go`, tasks.csv. The old note "no Record reader is set in main yet" is stale: `buildRecordReader` exists. Not recorded: whether production sets the DSN directory.

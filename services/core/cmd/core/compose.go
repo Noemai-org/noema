@@ -95,7 +95,7 @@ var rolesAudit = []session.Role{session.RoleAudit}
 func apiRoutes(c Components, ids session.IDs) []edge.Route {
 	var routes []edge.Route
 	if c.Gateway != nil {
-		routes = append(routes, edge.Route{Pattern: inputgateway.Route, Roles: rolesCustomer, Handler: startConversation(c.Gateway.Handler(gatewayIdentity))})
+		routes = append(routes, edge.Route{Pattern: inputgateway.Route, Roles: rolesEndUser, Handler: startConversation(c.Gateway.Handler(gatewayIdentity))})
 	}
 	if c.Investigations != nil {
 		routes = append(routes, investigationRoute(c.Investigations))
@@ -108,7 +108,7 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 		routes = append(routes, confirmationRoute(cfg))
 	}
 	if c.Events != nil {
-		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesCustomer, Handler: c.Events})
+		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesEndUser, Handler: c.Events})
 	}
 	if c.Records != nil {
 		routes = append(routes, edge.Route{
@@ -422,7 +422,9 @@ func trustRequested(env Env) bool {
 
 // composeDeps are the seams of the process composition (STM-01 main): what the production build gets from adapter packages and the real loaders, and what a test replaces.
 type composeDeps struct {
-	LoadKeys         KeyLoader
+	LoadKeys KeyLoader
+	// LoadQualKeys loads the connector qualification key ring's verifying half (A1024); nil is the write path's named gap.
+	LoadQualKeys     QualKeyLoader
 	TrustAdapters    func(env Env, records reconstruct.TenantDBs, clk clock.Clock) (TrustAdapters, error)
 	WorkerDial       func(context.Context, *WorkerConfig) (Connection, error)
 	WorkerActivities func() *workflows.EscalateActivities
@@ -434,6 +436,8 @@ type composeDeps struct {
 	WireTrust func(trustWiringIn) (trustWired, error)
 	// Surfaces are the parts the surfaces lane takes from other tasks (compose_surfaces.go); the zero value names each as a gap.
 	Surfaces SurfaceSeams
+	// WritePath are the parts of the write path that other lanes still build (A707's Dispatcher and Revalidator, the intent and plan sources, the Outcome verifier); the zero value names each as a gap.
+	WritePath writePathSeams
 }
 
 // productionDeps is the real build: the grant keys through keyfiles.Load (INV-29) and the Temporal dial of worker_dial.go. The intake adapters other tasks build, and the worker's
@@ -444,6 +448,7 @@ func productionDeps() composeDeps {
 	pack := memoPackSource(packFromVerified(verified))
 	return composeDeps{
 		LoadKeys:         loadGrantKeys,
+		LoadQualKeys:     loadQualificationKeys,
 		TrustAdapters:    trustAdaptersSource(pack),
 		WorkerDial:       dialTemporal,
 		WorkerActivities: func() *workflows.EscalateActivities { return nil },
@@ -640,12 +645,27 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
-	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, d.Surfaces, logger)
+	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
-		closeSurfaces()
+		closeExec()
 		closeComponents()
 		return p, err
 	}
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: completeWriteSeams(d.WritePath, execParts)})
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfaceSeamsWith(d.Surfaces, wpath), logger)
+	if err != nil {
+		closeSurfaces()
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
+	closeSurfaces = closeBoth(closeSurfaces, closeExec)
 	rw, err := buildComposedWorker(ctx, env, d)
 	if err != nil {
 		closeSurfaces()

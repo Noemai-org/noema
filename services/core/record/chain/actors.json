@@ -7,21 +7,24 @@
     {"name": "core-outcome", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table; read as the own adapter identity of REQ-VER-001 (PERD 29), which names none"},
     {"name": "core-record", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "core-evidence", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
+    {"name": "core-explainer", "section": "A787", "scope": "RUNTIME", "note": "A787 (interim, DEC-2026-11-29-architect-rulings-a784-a793): the explainer's own Record identity, provisioned like core-evidence (A536 two-holder design, MAX_ACTIVE 2); it appends EXPLANATION_RENDERED and EXPLANATION_BLOCKED and renders nothing before it has recorded"},
     {"name": "core-workflows", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "model-service", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table"},
     {"name": "benchmark-runner", "section": "PERD 41.1", "scope": "BENCHMARK_ONLY", "note": "identities table; holds the oracle credential; the core never appends to the Record as this identity, so the core refuses it while the contract lists it"},
-    {"name": "admin", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table, control plane; also a principal kind, with a different meaning (see principal_kinds)"},
-    {"name": "mock-ledger", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-switch", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-destination", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-customer", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-policy", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-case", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"},
-    {"name": "mock-clock", "section": "PERD 34.1", "scope": "RUNTIME", "note": "logical service; per-adapter service identity, REQ-ENV-001 (PERD 34.3)"}
+    {"name": "admin", "section": "PERD 41.1", "scope": "RUNTIME", "note": "identities table, control plane; also a principal kind, with a different meaning (see principal_kinds)"}
   ],
   "not_emitters": [
     {"name": "fault-controller", "section": "PERD 34.1", "reason": "benchmark-only; reached only with benchmark credentials and never reachable from the core, so no runtime Record event can name it"},
     {"name": "fixture-loader", "section": "PERD 34.1", "reason": "benchmark-only; reached only with benchmark credentials and never reachable from the core, so no runtime Record event can name it"}
+  ],
+  "contract_only": [
+    {"name": "mock-ledger", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-switch", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-destination", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-customer", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-policy", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-case", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"},
+    {"name": "mock-clock", "section": "PERD 34.1", "reason": "A928, OD-P-73: a target never writes the Record; record-event.v3 still lists the name"}
   ],
   "principal_kinds": [
     {"name": "customer", "section": "PERD 7; REQ-SEC-001", "note": "an end customer of the enterprise"},

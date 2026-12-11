@@ -1,4 +1,5 @@
 """What this build can run of a suite, and what stops the rest. A blocked case is an ERROR when run, never skipped; this report says so before a run starts."""
+from collections.abc import Collection
 from typing import Any
 
 from .drivers import driven, misplaced_at_start
@@ -8,7 +9,7 @@ from .suite import LoadedCase, Suite
 Json = dict[str, Any]
 
 
-def reasons_for(lc: LoadedCase, *, webhooks: bool = False, policy: bool = False, provider_mode: str | None = None) -> set[str]:
+def reasons_for(lc: LoadedCase, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None) -> set[str]:
     reasons = {f"event: {e['event'] if e['event'].startswith('needs_fault:') else e['event'].split(':')[0]}" for e in lc.case["events_timeline"] if not driven(e["event"], webhooks=webhooks, policy=policy, provider_mode=provider_mode)}
     reasons |= {f"event at start: {kind}" for kind in misplaced_at_start(lc.case)}  # the run refuses these before any side effect (EVENT_AT_START_UNSUPPORTED, A667), so the report blocks them too (A689)
     for text in split_plan(lc.case, lc.plan).unsupported:
@@ -17,7 +18,7 @@ def reasons_for(lc: LoadedCase, *, webhooks: bool = False, policy: bool = False,
     return reasons
 
 
-def report(suite: Suite, *, webhooks: bool = False, policy: bool = False, provider_mode: str | None = None) -> Json:
+def report(suite: Suite, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None) -> Json:
     """`runnable` and `blocked` partition the cases. `blocked_by` counts cases per reason, so a case with two reasons is in two entries."""
     per_case = [reasons_for(lc, webhooks=webhooks, policy=policy, provider_mode=provider_mode) for lc in suite.cases]
     by_reason: dict[str, int] = {}

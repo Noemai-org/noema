@@ -16,13 +16,16 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/epochport"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/resumestate"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile/mapping"
 	"github.com/Noemai-org/noema/services/core/understanding"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
+	"github.com/Noemai-org/noema/services/core/understanding/resume"
 )
 
 // wire_understanding.go builds the Understanding half of the composition root (UND-04, wiring slice 1; rulings A320, A329, A330, A332, A333, A347, A356; REQ-INT-001, REQ-INT-002, REQ-INP-002,
@@ -112,6 +115,7 @@ type UnderstandingParts struct {
 	Mapping     *mapping.Mapping
 	PackRef     string
 	SealTimeout time.Duration
+	resolvers   map[string]resume.Resolver // the follow-up resolver of each tenant with an orchestrator login (INP-01 slice 6)
 }
 
 // buildUnderstanding builds the half from the settings, the clock and the orchestrator's Recorder, whose per-tenant stores it reuses (the same login, the same signing ring). Every part is
@@ -209,6 +213,11 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		return UnderstandingParts{}, refused("evidence mapping", err)
 	}
 	instances := make(tenantInterpreters, len(recorder.stores))
+	resolvers := make(map[string]resume.Resolver, len(recorder.stores))
+	table, err := orchestrator.LoadTable()
+	if err != nil {
+		return UnderstandingParts{}, refused("transition table", err)
+	}
 	for tenant, store := range recorder.stores {
 		pool, ok := store.Pool.(*pgxpool.Pool) // the Recorder's pools are the tenants' own logins; the intent store needs the pool itself
 		if !ok || pool == nil || store.Appender == nil {
@@ -226,6 +235,15 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			return UnderstandingParts{}, refused("Interpreter", err)
 		}
 		instances[tenant] = in
+		states, err := resumestate.New(store, table, storeTimeout)
+		if err != nil {
+			return UnderstandingParts{}, refused("follow-up resolver", err)
+		}
+		resolvers[tenant] = resume.Resolver{
+			Reader:  &intentstore.Reader{Pool: pool, Timeout: storeTimeout},
+			States:  states,
+			Denials: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
+		}
 	}
 	id, version := view.Ref()
 	packRef := id + "@" + version
@@ -233,7 +251,7 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 	if err != nil {
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
-	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout}, nil
+	return UnderstandingParts{Interpreter: port, RuleSet: ruleSet, Mapping: evidenceMapping, PackRef: packRef, SealTimeout: sealTimeout, resolvers: resolvers}, nil
 }
 
 // evidenceSources reads the ids of the pack's evidence sources, which the evidence mapping may name. A pack with none, an empty id or a repeated one cannot give the mapping its sources.
@@ -286,7 +304,7 @@ func (t tenantInterpreters) Interpret(ctx context.Context, in interpreter.Input)
 // Interpreter's session from the orchestrator Session alone and never reads the request's context (a recovery has no request, and nothing a client sent may reach the answer). It refuses,
 // with one fixed error that names none of the values, a Session that is not whole: no tenant or principal, a role outside the four of ruling A1, an authentication reference that is not a
 // session reference (`ses_` and 32 lower-case hex digits, the SessionId of contracts common.v1; never a token), or a principal type that is not the one the edge derives from the role. No
-// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type.
+// role or type is ever defaulted. The issuer (AssertedBy) is passed through as given: empty when it was not stored (A514). The actor the Record writes is of the session's principal type, as the Record stores that kind (chain.StoredKind, A1072).
 type edgeSessions struct{}
 
 var (
@@ -301,6 +319,16 @@ func (edgeSessions) Resolve(_ context.Context, s orchestrator.Session) (interpre
 	}
 	return interpreterport.Resolved{
 		Session:   understanding.Session{PrincipalID: s.PrincipalID, TenantID: s.TenantID, AuthnRef: s.AuthnRef, PrincipalType: s.PrincipalType, AssertedBy: s.AssertedBy},
-		ActorKind: s.PrincipalType,
+		ActorKind: chain.StoredKind(s.PrincipalType), // the kind a v1..v4 Record actor stores (A1072)
 	}, nil
+}
+
+// ResumeResolver is the follow-up resolver of one tenant (INP-01 slice 6; REQ-INP-004; INV-12): the intent store's reader, the investigation row's state and the Interpreter's Record recorder
+// for a denial, all over that tenant's own orchestrator login. A tenant with no login has none: it is refused, never served by another tenant's resolver.
+func (p UnderstandingParts) ResumeResolver(tenantID string) (resume.Resolver, error) {
+	r, ok := p.resolvers[tenantID]
+	if !ok {
+		return resume.Resolver{}, ErrNoInterpreterForTenant
+	}
+	return r, nil
 }

@@ -62,8 +62,9 @@ type Prior struct {
 
 // Intents reads the latest version of an intent and saves the next one (intentstore: the event and the row in one transaction).
 type Intents interface {
-	Latest(ctx context.Context, tenantID, intentID string) (Prior, bool, error)
-	SaveNext(ctx context.Context, s understanding.Session, prior Prior, next understanding.AdmittedIntent) error
+	Latest(ctx context.Context, s understanding.Session, intentID string) (Prior, bool, error)
+	// SaveNext saves the version an answer made, with the clarification it answers (CLARIFICATION_ANSWERED, A795 item 3).
+	SaveNext(ctx context.Context, s understanding.Session, prior Prior, next understanding.AdmittedIntent, clarificationID string) error
 }
 
 // Gate is the second schema gate (understanding.Gate).
@@ -120,7 +121,7 @@ func (h Handler) Answer(ctx context.Context, s understanding.Session, clarificat
 		return Result{}, ErrNotFound
 	}
 	now := h.Clock.Now()
-	prior, ok, err := h.Intents.Latest(ctx, s.TenantID, q.IntentID)
+	prior, ok, err := h.Intents.Latest(ctx, s, q.IntentID)
 	if err != nil {
 		return Result{}, fmt.Errorf("slotanswer: read the intent: %w", err)
 	}
@@ -158,7 +159,7 @@ func (h Handler) Answer(ctx context.Context, s understanding.Session, clarificat
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %w", ErrAnswerRejected, err)
 	}
-	if err := h.Intents.SaveNext(ctx, s, prior, adm.Intent); err != nil {
+	if err := h.Intents.SaveNext(ctx, s, prior, adm.Intent, clarificationID); err != nil {
 		return Result{}, fmt.Errorf("slotanswer: save the next version: %w", err)
 	}
 	return h.reevaluate(ctx, s, adm.Intent)

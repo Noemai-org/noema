@@ -1,0 +1,92 @@
+{
+  "ruleset_id": "acct.recon.rules",
+  "version": 1,
+  "label": "SYNTHETIC",
+  "entities": {
+    "profile": {
+      "state": {
+        "type": "Enum",
+        "values": [
+          "ACTIVE",
+          "SUSPENDED"
+        ]
+      },
+      "contact_updated": {
+        "type": "Enum",
+        "values": [
+          "YES",
+          "NO"
+        ]
+      },
+      "current_channel_kind": {
+        "type": "Enum",
+        "values": [
+          "EMAIL",
+          "PHONE"
+        ]
+      }
+    }
+  },
+  "incompatible": [],
+  "single_valued": [
+    {
+      "entity": "profile",
+      "field": "state"
+    },
+    {
+      "entity": "profile",
+      "field": "contact_updated"
+    },
+    {
+      "entity": "profile",
+      "field": "current_channel_kind"
+    }
+  ],
+  "derived": [],
+  "rules": [
+    {
+      "id": "A1",
+      "classification": "CONTRADICTORY_STATE",
+      "uses": [
+        "contradiction"
+      ],
+      "condition": "exists(contradiction where true)"
+    },
+    {
+      "id": "A2",
+      "classification": "INSUFFICIENT_EVIDENCE",
+      "uses": [
+        "unavailable"
+      ],
+      "condition": "exists(unavailable where unavailable.required == true)"
+    },
+    {
+      "id": "A3",
+      "classification": "SUCCESS_CONFIRMED",
+      "uses": [
+        "profile"
+      ],
+      "condition": "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'YES') and not exists(unavailable where unavailable.required == true)"
+    }
+  ],
+  "fallback": {
+    "id": "A0",
+    "classification": "INSUFFICIENT_EVIDENCE",
+    "uses": []
+  },
+  "certainty": {
+    "SUCCESS_CONFIRMED": 2,
+    "REJECTED_CONFIRMED": 2,
+    "REVERSED_CONFIRMED": 2,
+    "CONTRADICTORY_STATE": 2,
+    "POSSIBLE_DUPLICATE": 2,
+    "DEBIT_POSTED_CREDIT_UNCONFIRMED": 1,
+    "SETTLEMENT_PENDING": 1,
+    "REVERSAL_PENDING": 1,
+    "EXECUTION_OUTCOME_UNKNOWN": 1,
+    "PARTIAL": 1,
+    "EVENT_ORDER_UNCERTAIN": 1,
+    "INSUFFICIENT_EVIDENCE": 1
+  },
+  "pending_markers": []
+}

@@ -151,6 +151,102 @@ def check_record_event_types(schemas: dict) -> list[str]:
     return problems
 
 
+# Registry section 11 (A870, A871, A879) and the two delegation rows (A889): first cell (start) -> enums.v2 definition. The registry is the normative home; enums.v2 and record-event.v4 are compared with it.
+GOVERNED_ROWS = {
+    "Effect state": "EffectState",
+    "Finality": "Finality",
+    "Slot state": "SlotState",
+    "Gate names added by CON-10 part 2": "GovernedWriteGate",
+    "Delegation · `actor_kind`": "ActorKind",
+    "Delegation · `assurance`": "Assurance",
+}
+GOVERNED_EVENT_ROW = "Record event types (governed writes)"
+
+
+def check_governed(schemas: dict, registry_text: str) -> list[str]:
+    """enums.v2 must be enums.v1 plus exactly the registry's section 11 lists; record-event.v4 must be record-event.v3 plus exactly the section 11 event types."""
+    problems = []
+    if "enums.v2.json" not in schemas:
+        return ["enums.v2.json is missing"]
+    rows = parse_rows(registry_text)
+    v1, v2 = schemas["enums.v1.json"]["$defs"], schemas["enums.v2.json"]["$defs"]
+    for name, definition in v1.items():
+        if v2.get(name) != definition:
+            problems.append(f"enums.v2.json {name} differs from enums.v1.json (v2 carries every v1 list unchanged)")
+    added = sorted(set(v2) - set(v1))
+    if added != sorted(GOVERNED_ROWS.values()):
+        problems.append(f"enums.v2.json adds {added}, the registry's section 11 lists {sorted(GOVERNED_ROWS.values())}")
+    for prefix, name in GOVERNED_ROWS.items():
+        key = next((k for k in rows if k.startswith(prefix)), None)
+        if key is None:
+            problems.append(f"the registry has no section 11 row '{prefix}' for {name}")
+            continue
+        want, have = tokens(rows[key], "all"), schema_values(v2.get(name, {}))
+        if want != have:
+            problems.append(f"enums.v2.json {name}: registry {want} vs schema {have}")
+    event_key = next((k for k in rows if k.startswith(GOVERNED_EVENT_ROW)), None)
+    if event_key is None:
+        problems.append(f"the registry has no section 11 row '{GOVERNED_EVENT_ROW}'")
+    elif "record-event.v4.json" not in schemas:
+        problems.append("record-event.v4.json is missing")
+    else:
+        v3 = schemas["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
+        v4 = schemas["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
+        want = tokens(rows[event_key], "all")
+        if v4[: len(v3)] != v3 or v4[len(v3):] != want:
+            problems.append(f"record-event.v4.json RecordEventType: registry section 11 lists {sorted(set(want) - set(v4))} missing from the schema, "
+                            f"the schema lists {sorted(set(v4[len(v3):]) - set(want))} missing from the registry")
+        for name in ("GrantVoidReason",):
+            if schemas["record-event.v4.json"]["$defs"][name]["enum"] != schemas["record-event.v3.json"]["$defs"][name]["enum"]:
+                problems.append(f"record-event.v4.json {name} differs from v3")
+    return problems
+
+
+EVENT_VERSIONS = CONTRACTS / "record-event-versions.json"
+# The payload definitions of the minors 4.1 to 4.4 and the minor that added each (test_con10_record_event_v41.py, test_con10_record_event_v42.py, test_rec16_record_event_v43.py, test_rec18_record_event_v44.py).
+PAYLOAD_MINOR = {
+    "EffectSlotReservedPayload": "4.1", "EffectSlotDispatchedPayload": "4.1", "EffectFindingPayload": "4.2", "ConnectorQualifiedPayload": "4.3", "WorkOrderIssuedPayload": "4.3",
+    "EffectSlotAppliedPayload": "4.4", "EffectSlotUnknownPayload": "4.4", "EffectSlotReleasedPayload": "4.4", "ExposureReservedPayload": "4.4", "ExposureReleasedPayload": "4.4",
+    "ExposureRecordedPayload": "4.4", "PostRemedyWatchOpenedPayload": "4.4", "PostRemedyWatchClosedPayload": "4.4", "IncidentOpenedPayload": "4.4", "RevalidationFailedPayload": "4.4",
+}
+
+
+def check_record_event_versions(schemas: dict, table: dict | None = None) -> list[str]:
+    """record-event-versions.json (A1136): one entry for each type of record-event.v4 and no other; a type with a payload definition carries the minor that added the definition (PAYLOAD_MINOR);
+    a type with none carries the version the chain gives it by default, 3.0 for a type of record-event.v3 and 4.0 for a type only v4 has; every definition named exists; an earlier form never repeats the version."""
+    if table is None:
+        table = json.loads(EVENT_VERSIONS.read_text(encoding="utf-8"))
+    v3 = schemas["record-event.v3.json"]["$defs"]["RecordEventType"]["enum"]
+    v4 = schemas["record-event.v4.json"]["$defs"]["RecordEventType"]["enum"]
+    defs = schemas["record-event.v4.json"]["$defs"]
+    versions = table["versions"] if "versions" in table else table
+    problems = []
+    for t in sorted(set(v4) - set(versions)):
+        problems.append(f"record-event-versions.json has no entry for {t}")
+    for t in sorted(set(versions) - set(v4)):
+        problems.append(f"record-event-versions.json lists {t}, which record-event.v4 does not have")
+    for t, entry in versions.items():
+        got = entry["schema_version"]
+        for key in ("payload", "served"):
+            if key in entry and entry[key] not in defs:
+                problems.append(f"{t}: {key} {entry[key]} is not a definition of record-event.v4")
+        if entry.get("payload") in PAYLOAD_MINOR and entry["schema_version"] != PAYLOAD_MINOR[entry["payload"]]:
+            problems.append(f"{t}: schema_version {got} is not {PAYLOAD_MINOR[entry['payload']]}, the minor that added {entry['payload']}")
+        elif "payload" in entry and entry["payload"] not in PAYLOAD_MINOR:
+            problems.append(f"{t}: payload {entry['payload']} is not a payload definition of a minor 4.1 to 4.4")
+        elif "payload" not in entry and got != ("3.0" if t in v3 else "4.0"):
+            problems.append(f"{t}: with no payload definition the schema_version is the chain default {'3.0' if t in v3 else '4.0'}, not {got}")
+        if got.startswith("3.") and t not in v3:
+            problems.append(f"{t}: schema_version {got} names record-event.v3, which does not have the type")
+        if got in entry.get("also_written_as", []):
+            problems.append(f"{t}: also_written_as repeats the schema_version {got}")
+    return problems
+
+
+TABLE_CHECKS = [("record-event-versions.json against record-event.v4", check_record_event_versions)]  # (label, callable(schemas) -> list[str]); validate.py runs each
+
+
 def check(schemas: dict, _registry) -> list[str]:
     text = REGISTRY.read_text(encoding="utf-8")
-    return check_lists(schemas["enums.v1.json"], text) + check_money(schemas, text) + check_record_event_types(schemas)
+    return (check_lists(schemas["enums.v1.json"], text) + check_money(schemas, text) + check_record_event_types(schemas) + check_governed(schemas, text)
+            + [p for _, fn in TABLE_CHECKS for p in fn(schemas)])

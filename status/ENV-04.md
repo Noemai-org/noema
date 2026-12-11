@@ -501,3 +501,44 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 ## Session 2026-12-01 (fourth) · ENV-04 · A812: the model's environment profile in the bench compose (IL)
 - **Done:** `NOEMA_PROFILE: "bench"` on the model service in `bench-model.yml` (every bench stack includes it). netcheck requires it in the bench profile and refuses `bench` in dev, ci and demo (4 mutations; 358 in all, every one caught). The service's own profile check (`providers/llm/profile.py`) accepts `bench`.
 - **NOT done, and why:** `NOEMA_MODEL_HARNESS_CONFIG`. It names a JSON file of providers, pins, routes and rates, which are founder decisions (AGENT-16; `services/model/README.md`: "No harness configuration is mounted by compose"). A812 does not say which file: `benchmark/decisions/harness-gpt-6-luna.json` and `harness-gpt-6.1-terra.json` point at real endpoints with `credential_env` secrets, and the six per-mode files for the evil provider do not exist. The service also needs `NOEMA_MODEL_MASKING_LIMITS_FILE` and the evil provider's `http://` endpoint, which C2's change (A812) does not yet provide. Needed: the Architect names the file (or C2 writes the six per-mode files), and C2's change merges.
+
+## Session 2026-12-03 · ENV-04 · A787: the core-explainer logins (IL)
+- EL's #1098 (migration 0046) is merged: `provision_emitter_login` accepts `core-explainer`, as it does `admin`. The login is therefore the emitter login `record_emitter__<tenant>__core-explainer`, with its own per-login secret (`emitter_logins/<tenant>__core-explainer`). Built: the group `explainer` in `trust-dsn/init.py` (the `admin` pattern), the job `explainer:/out/explainer` in `trust-dsn-init` (the volume `explainer_dsns` was provisioned in #1112; the core already mounts it read-only), and `BENCH_EMITTERS` now includes `core-explainer`, so `make bench-up` makes the secret, postgres makes the role and `provision-tenants.sh` binds it. netcheck: the job must be in `trust-dsn-init` and in no other service (3 mutations; 437 in all, every one caught). `trust-dsn/test_init.py` has 2 new tests (the login and its file; a missing secret leaves nothing); 20 pass as an unprivileged user.
+- Limit: the default emitter list of `docker-compose.yml`, `secrets_local.sh` and `provision-tenants.sh` stays `core-edge` (their tests pin it), so the bench stack's explainer login is made only through `make bench-up`, which already passes the list; a bench started by hand with `docker compose` and no `NOEMA_EMITTERS` would stop at `trust-dsn-init` for want of the secret.
+- Not run: the database path (`init.sh`, `provision-tenants.sh` against PostgreSQL 17 with pgsodium and migration 0046) and a live stack; CI's compose job is the proof. Also still open: the key's public half is registered by nothing (A810, EL's `tenantinit --identity`).
+
+## Session 2026-12-02 · ENV-04 · A831: the synthetic operator certificate stays within 24 hours (IL)
+- `tls_local.sh`: the operator side (the operator CA, `ops.crt`, `operator-client.crt`) is its own unit and its leaf certificates are valid for 1 day (24 hours exactly; the operator CA for 7 days, a CA is not an operator certificate). It is made again, alone, when a file is missing or the client certificate has less than 2 hours left (`TLS_OPERATOR_MIN_REMAINING_SECONDS`, default 7200, for the test). The service side keeps its 365 days and is untouched by that. `make bench-up` runs the script each time, so a bench run always starts with a fresh operator certificate. Tests: both operator certificates are valid for at most 24 hours (not more, not already expiring), a fresh operator side is kept, a stale one is remade alone (service side checksums equal), the remade set verifies, no CA key is left behind; 2 hand mutants killed (365 days; never remade). Red not observed in CI (A770 queue).
+- Not run: a live `ops` start (the listener's own 24-hour check, `NOEMA_OPS_MAX_CERT_VALIDITY_HOURS` 24, is the runtime proof).
+
+## Session 2026-12-02 · ENV-04 · A828 item 4: the approval token in the bench token issuer (IL)
+- `synthetic-idp issue` takes two new flags, `-auth-ago` (how long before now the approver authenticated; becomes `auth_time`, 0 to 24h) and `-amr` (one to four distinct lower-case method names, e.g. `pwd`, `otp`; becomes `amr`). The audience `approver` is the separate approval token: only for the role `approver` (an agent credential never gets it), and it requires both claims; any other audience refuses both flags, so an ordinary session token never carries them. The core's session verifier rejects an approval token (a test), so the two audiences cannot be mixed up. Trust reading the claims only from the verified token is EL's and C1's side (A828); no verifier of the `approver` audience exists yet.
+- Tests: 2 new (claims and audience; 11 refusals and the plain token carries neither); 7 hand mutants killed. Red not observed in CI (A770 queue). `bench_tokens.sh` and the runner's `--idp-*` arguments are not changed: how the runner asks for an approval token is BO's.
+
+# Session 2026-12-05 WAT · ENV-04 · IL (noema#1146)
+- SR and Codex: an existing 365-day operator certificate was kept (`-checkend` asks time left, not total life). `tls_local.sh` now also remakes the operator side when either certificate is still valid 86401 s from now. Red commit first; red and green run locally with a temporary, uncommitted `pwd -W` shim (this Windows host); `main` merged.
+
+# Session 2026-12-05 WAT (second) · ENV-04 · IL (noema#1146)
+- Architect order of 5 Dec: every run of `tls_local.sh` mints a fresh operator side of at most 24 hours; a longer one is refused and nothing is installed. The service side is kept. A running ops listener must be restarted to trust the new operator CA. `TLS_OPERATOR_MIN_REMAINING_SECONDS` is gone.
+
+# Session 2026-12-10 · ENV-04 (A1094)
+
+## Session summary
+- What changed (PR links): the PR of `fix/ENV-04-bench-credentials`. mock-case takes a read-only credential; the bench core mounts only that one (`mock_case_read_credential`) and is given `NOEMA_CASE_URL` and `NOEMA_CASE_RUNTIME_TOKEN_FILE` (read by the core once #1292's case source merges); `tenant-init-execution` and `tenant-init-outcome` register the two public keys; netcheck pins both, with eight new mutations.
+- Why: A1094. The oracle volume is on no core service (TEN-01).
+- Risks: the bench core now waits for mock-case and the two registrars.
+- Tests added: `readcredential_test.go` (api, config); netcheck mutations.
+
+## Pre-work for the next agent
+- Exact next step: after #1292 merges, a stack check shows the case source reading with this credential.
+
+# Session 2026-12-09 · ENV-04 · database image sources (A1036)
+
+## Session summary
+- What changed: the database image build fetches nothing from github.com. libsodium is the Alpine package at 1.0.22; pgsodium is a committed, SHA-256-pinned archive of commit `a8b8a273`.
+- Why: ruling A1036 (the libsodium download returned 403 and failed a G1 run).
+- Risks: libsodium is held to a version, not to bytes; DEC-2026-11-01 D10 described a verified upstream tarball, which A1036 replaces.
+- Tests added: `tools/ci/test_pgsodium_dockerfile.py` (REQ-NFR-006). It replaces the A530 retry tests, whose download no longer exists.
+
+## Pre-work for the next agent
+- A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".

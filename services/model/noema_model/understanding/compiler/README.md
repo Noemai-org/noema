@@ -1,8 +1,35 @@
-# noema_model/understanding/compiler
+# services/model/noema_model/understanding/compiler
+
+Date: 2026-12-06 · Status: built compile route, assembler, lexicon, pack loader and wiring; off unless configured
+
+## What this is for
+
+The compiler is the HTTP route the core calls: `POST /internal/v1/understanding:compile`. It takes the canonical input and a pack reference, runs the pipeline, assembles an Intent Object proposal, holds it to the schema gate and returns it, or a typed error envelope. It never repairs, signs or hashes a proposal. All data in tests is synthetic.
+
+## Tasks and requirements
+
+Task rows are from `docs/poc/execution/tasks.csv` in the `docs` repository; `current_status` can lag the code.
+
+- UND-05 – Intent Compiler on the pack – tasks.csv says In progress, blocked: true
+- UND-14 – The compile route (the intent route of noema#484) – tasks.csv says In progress, blocked: false
+- UND-16 – The live compile acceptance run (A198) – tasks.csv says In review, blocked: true
+- UND-17 – The core writes source.raw_ref from the INPUT_RECEIVED event (A219 – tasks.csv says Done, blocked: false
+- UND-06 – Lexicon v0 for amounts and times in en-NG and pcm, numeral tables for yo, ha and ig... – tasks.csv says Backlog, blocked: true
+- UND-08 – Provider outage path (PUS-04) – tasks.csv says Backlog, blocked: true
+- DATA-02 – Money and time representation tests – tasks.csv says Backlog, blocked: false
+
+- PERD REQs: REQ-INT-001, REQ-INT-002, REQ-INT-003, REQ-INT-005, REQ-API-002, REQ-AMB-002, REQ-AMB-003, REQ-DATA-002.
+- SoT IDs cited by the code: INV-01, INV-02, INV-12, INV-14, INV-21, INV-29; AGENT-09, AGENT-16; A166, A173, A790, A798 (named in the code).
+
+## What is done
+
+Files: `route.py`, `service.py`, `compiler.py`, `assemble.py`, `lexicon.py`, `packconfig.py`, `failovers.py`, `wiring.py`. Tests: `tests/test_compile_route.py`, `test_compile_compiler.py`, `test_compile_assemble.py`, `test_assemble.py`, `test_compile_wiring.py`, `test_compile_failovers.py`, `test_compile_diagnostics.py`, `test_compile_acceptance_build.py`, `test_compile_acceptance_pool.py`, `test_compile_run6.py`, `test_a772_compile_fix.py`, `test_remedy_gate.py`, `test_lexicon.py`, `test_lexicon_numerals.py`, `test_pipeline_config_loader.py`, `test_money_time_properties.py`.
+
+### Detail kept from the earlier README
 
 The model service's compile route (UND-05, slice 1; REQ-INT-001, REQ-INT-002, REQ-INT-005, REQ-API-002; INV-02, INV-12, AGENT-09). Updated 13 Nov 2026. All data is SYNTHETIC.
 
-**What it does.** `POST /internal/v1/understanding:compile` takes `{canonical_input, pack_ref, open_intent?}` (the core's compile request) and answers `{intent_object, canonical_input}` (plus, only when a provider failed over during the turn, `failovers`: ids and codes for the core's log, A790; `failovers.py`), or an `errors.v2` envelope. `CompileService` calls a `Compiler`, holds its reply to the schema gate (`../gate`) and returns the gated proposal. The route never repairs, signs or hashes a proposal (ruling A166).
+**What it does.** `POST /internal/v1/understanding:compile` takes `{canonical_input, pack_ref, open_intent?}` (the core's compile request) and answers `{intent_object, canonical_input}` (plus, only when a provider failed over during the turn, `failovers`: ids and codes for the core's log, A790, and the same member on the `PROVIDER_UNAVAILABLE` envelope, A798; `failovers.py`), or an `errors.v2` envelope. `CompileService` calls a `Compiler`, holds its reply to the schema gate (`../gate`) and returns the gated proposal. The route never repairs, signs or hashes a proposal (ruling A166).
 
 | Case | Answer | Code |
 |---|---|---|
@@ -42,9 +69,9 @@ An out-of-scope or unclear request compiles to the out-of-scope node with its fl
 
 **The lexicons of a pack (UND-16, run #6; A532).** `load_pack_lexicons(pack, directory)` reads the files the nodes name in `lexicon_refs` (`<directory>/<ref>.json`, its own `lexicon_id` the ref, a ref never a path) and merges them (`merge_lexicons`): they must agree on the offset and the currency, and a word or phrase two of them define must mean the same; anything else is refused. A ref with no file (`yo`, `ha`, `ig` today) is skipped, as it always was; a pack none of whose refs has a file is refused. `fin.lex.pcm` holds the Pidgin phrase `dis morning`; the English file never holds a Pidgin phrase. The file is pack data, minimal and labelled SYNTHETIC (A538). **A request with no time reference is not refused (A535, interim)**: nothing is read, the `when` slot is absent (a `TimeRef` needs the customer's words) or `UNRESOLVED` when the lexicon could not read them, the resource slot is `UNRESOLVED` with no candidate set, and Trust asks. A section of a lexicon file may be absent. **`InputInvalid` carries a closed `reason`** (`InputInvalidReason`: `NOT_FINAL_TRANSCRIPT`, `CANDIDATE_REQUEST_INVALID`, `UNKNOWN_PACK`, `NOT_TEXT_CHANNEL`, `BAD_RECEIVED_AT`, `IDENTITY_INVALID`), for the service's own accounting and the benchmark's failure text; the public answer is `INPUT_INVALID` for all of them and names none.
 
-**The wiring** (`wiring.py`; REQ-INT-001, REQ-API-005, REQ-SEC-002; INV-29, AGENT-16). `create_app` builds the compile service only when `NOEMA_MODEL_COMPILE_CONFIG` names a JSON file; otherwise nothing changes and the route answers 503. With it named, **every member is required and none has a default**: `pack_file`, `lexicon_dir`, `out_of_scope_node`, `timeout_s`, `max_proposal_bytes`, `max_request_bytes`, `evidence` (`endpoint`, `timeout_ms`, `max_response_bytes`) and `evidence_tls` (`cert_file`, `key_file`, `ca_file`); an unknown, repeated or out-of-range member, a pack the catalogue cannot load, or a harness that was not built refuses to start. It also refuses unless `UVICORN_SSL_CERT_REQS` is exactly `2` and the certificate, key and CA settings are set (the image's, noema#568). The Evidence link is the service's own mutual-TLS transport (`NOEMA_MODEL_EVIDENCE_POOL_SIZE`, no default). The pack the gate checks is read from the pack file itself (`<pack_id>@<pack_version>`); no node of it defines an outcome, so a proposal that names one is refused (INV-01). **`DerivedMinter` is a default for noema#580, not an answer to it:** `intent_id` is `int_` and 26 letters of a hash of the tenant, the correlation and the client's request id; `version` 1; `created_at` is `received_at`; `raw_ref` is the neutral marker `unset`, which **the core must overwrite with its own object reference** (the Interpreter adapter, noema#565) before a G1 run: until then a stored intent would carry `unset`. The candidate set id is derived the same way. **Not here:** the core's candidates endpoint (`POST /internal/v1/evidence/candidates`) has no handler yet (`evidence/candidates_api` is only a package comment), so a compile that needs a candidate read answers `PROVIDER_UNAVAILABLE` against a real core until it exists.
+**The wiring** (`wiring.py`; REQ-INT-001, REQ-API-005, REQ-SEC-002; INV-29, AGENT-16). `create_app` builds the compile service only when `NOEMA_MODEL_COMPILE_CONFIG` names a JSON file; otherwise nothing changes and the route answers 503. With it named, **every member is required and none has a default**: `pack_file`, `lexicon_dir`, `out_of_scope_node`, `timeout_s`, `max_proposal_bytes`, `max_request_bytes`, `evidence` (`endpoint`, `timeout_ms`, `max_response_bytes`) and `evidence_tls` (`cert_file`, `key_file`, `ca_file`); an unknown, repeated or out-of-range member, a pack the catalogue cannot load, or a harness that was not built refuses to start. It also refuses unless `UVICORN_SSL_CERT_REQS` is exactly `2` and the certificate, key and CA settings are set (the image's, noema#568). The Evidence link is the service's own mutual-TLS transport (`NOEMA_MODEL_EVIDENCE_POOL_SIZE`, no default). The pack the gate checks is read from the pack file itself (`<pack_id>@<pack_version>`); no node of it defines an outcome, so a proposal that names one is refused (INV-01). **`DerivedMinter` is a default for noema#580, not an answer to it:** `intent_id` is `int_` and 26 letters of a hash of the tenant, the correlation and the client's request id; `version` 1; `created_at` is `received_at`; `raw_ref` is the neutral marker `unset`, which **the core must overwrite with its own object reference** (the Interpreter adapter, noema#565) before a G1 run: until then a stored intent would carry `unset`. The candidate set id is derived the same way. **Not established (2026-12-06):** the earlier README said the core's candidates endpoint (`POST /internal/v1/evidence/candidates`) had no handler. `services/core/evidence/candidates_api/reader.go` now exists; whether the core mounts the route was not checked.
 
-**Preconditions before any PR sets `compile_service` in `main.py`** (Security Reviewer's review of noema#544; none is reachable while no compiler is wired, and the route then answers 503 and compiles nothing):
+**Preconditions the Security Reviewer set on noema#544 (2026-12-06: `main.py` now builds the service through `wiring.py` when `NOEMA_MODEL_COMPILE_CONFIG` is set; item 1 is enforced by `require_mtls_listener`; whether items 2 to 5 were closed was not checked)** (Security Reviewer's review of noema#544; none is reachable while no compiler is wired, and the route then answers 503 and compiles nothing):
 1. **Peer authentication.** Nothing enforces who may call the listener today but the network (`svc_net`, internal). mTLS on the model's listener is tracked on noema#555 and must be closed first. **The wiring below refuses to build a service unless the process's own listener settings require a client certificate** (`require_mtls_listener`); it is not a proof of the peer.
 2. **A concurrency cap** from configuration, and a test that `asyncio.wait_for` cancels the provider call so it cannot leak.
 3. **Masking and validation at this boundary.** A masking guard (A184, `masking-limits.v1`) or the core's stated guarantee that `canonical_input` is already masked; `open_intent` is an unvalidated object passed to the compiler and must be validated; the provider-terms gate (REQ-INT-006).
@@ -52,3 +79,42 @@ An out-of-scope or unclear request compiles to the out-of-scope node with its fl
 5. **Reasons.** The gate's reasons never leave this service (a refusal is `PROVIDER_UNAVAILABLE`). If they are ever logged or recorded, the model-side reason for a model-set identity member (`SHAPE`) moves to the core's `IDENTITY_SET_BY_MODEL` (ruling A195).
 
 **Tests.** `pytest tests/test_compile_route.py tests/test_intent_gate.py` from `services/model/`. `tests/test_money_time_properties.py` (DATA-02, REQ-DATA-002) holds the property tests of conversion and of the local-day windows. `mypy --strict` is clean.
+
+## What is not done
+
+- tasks.csv says UND-05 (In progress, blocked), UND-14 (In progress), UND-16 (In review, blocked: the live compile acceptance run) and UND-06 (Backlog, blocked): the lexicon is a synthetic seed not yet reviewed by native speakers (OQ-12), and `yo`, `ha`, `ig` have no file.
+- `DerivedMinter` is a default for noema#580: the compiler leaves `source.raw_ref` as the marker `unset`, which the core must overwrite (UND-17, tasks.csv Done on the core side; not re-checked here).
+- No live compile run is recorded as passing in this repository folder.
+
+## Blockers and constraints
+
+- INV-12: identity members come only from the canonical input; a proposal carrying `principal_type`, `asserted_by` or `sig` is refused.
+- Wiring refuses to start unless the listener requires a client certificate (`require_mtls_listener`) and every configuration member is present with no default (AGENT-16).
+- A rejected result is never assembled; a mention the lexicon cannot read is left out, never guessed (REQ-INT-003).
+- INV-14: the compiler names no node or slot; pack data does.
+
+## What it needs
+
+A mounted pack file and lexicon directory, the compile configuration file, the harness, the core's candidate-read route and mutual-TLS certificates.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| Schema gate | checks the proposal | [services/model/noema_model/understanding/gate/README.md](../gate/README.md) |
+| Pipeline | classifies and proposes | [services/model/noema_model/understanding/pipeline/README.md](../pipeline/README.md) |
+| Resolution | ranking | [services/model/noema_model/understanding/resolution/README.md](../resolution/README.md) |
+| Evidence client | candidate read | [services/model/noema_model/evidence/README.md](../../evidence/README.md) |
+| Pack lexicons | pack data the lexicon reads | [packs/fintech/lexicons/README.md](../../../../../packs/fintech/lexicons/README.md) |
+| Packs | data the service reads (never imports as code) | [packs/README.md](../../../../../packs/README.md) |
+| benchmark/compile_acceptance | the live compile acceptance harness | [benchmark/compile_acceptance](../../../../../benchmark/compile_acceptance) |
+| CI `bench-live-compile` | live compile run | [.github/workflows/bench-live-compile.yml](../../../../../.github/workflows/bench-live-compile.yml) |
+| CI `model` | runs pytest, mypy and the image build for this folder | [.github/workflows/model.yml](../../../../../.github/workflows/model.yml) |
+
+## How to run its tests
+
+From `services/model/`: `python -m pytest tests/test_compile_route.py tests/test_compile_compiler.py tests/test_assemble.py tests/test_lexicon.py tests/test_compile_wiring.py`. The full suite is `python -m pytest`; CI runs it in `.github/workflows/model.yml`.
+
+## Sources and gaps
+
+Read: the old README (kept; two stale statements corrected as marked), `main.py`, `wiring.py`, tasks.csv. UND-17 is a core-side task per its row.

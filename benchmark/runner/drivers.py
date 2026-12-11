@@ -2,12 +2,13 @@
 
 Driven here, through an interface that exists: `session_start` (a marker), `clock_advance:<ISO 8601 duration>` (mock-case's control API),
 `confirm:ACCEPT|DECLINE` (PERD §39.2 `POST /v1/confirmations/{id}`), `kill_switch:on|off` (PERD §39.4 admin API) and, from A667, `session_resume:same_channel` (the
-customer returns: the session provider is asked for the principal's token again and the later turns go to the same conversation with it) and the two webhook
-kinds `webhook:settlement_updated` and `webhook:reversal_posted`, which are driven only when the environment has a webhook sender (`WebhookSender`, env.py). Every
+customer returns: the session provider is asked for the principal's token again and the later turns go to the same conversation with it) and the webhook kinds
+`settlement_updated`, `reversal_posted`, `destination_credited`, `replayed` and `forged_signature`, each driven only when the environment's webhook sender (`WebhookSender`, env.py) names it. Every
 other kind needs an interface that is not built or not in this runner's remit (process control, provider control, the policy publish API, any other webhook) and
 makes the case an ERROR, listed by kind. A kind is never skipped, and a kind that sits at the start of the timeline, where only a kill switch and a clock advance
 are driven, is an error too."""
 import re
+from collections.abc import Collection
 from typing import Any
 
 from benchmark.runner.policy import DOCUMENT_ID
@@ -16,13 +17,15 @@ from benchmark.evil_provider.adversary import MODES
 Json = dict[str, Any]
 _DURATION = re.compile(r"^P(T(\d+H)?(\d+M)?(\d+S)?|\d+D(T(\d+H)?(\d+M)?(\d+S)?)?)$")
 _NOW = {"+00:00", "+00:00:00"}
-WEBHOOKS = frozenset({"settlement_updated", "reversal_posted"})  # A667: the two webhook events the runner delivers; destination_credited, forged_signature and replayed are not driven
+MOCK_CASE_WEBHOOKS = frozenset({"settlement_updated", "reversal_posted", "destination_credited", "replayed"})  # A667, A682: genuine deliveries, signed by mock-case
+FORGED = "forged_signature"  # signed in the harness with a key the receiver does not hold; needs the relay's own address
+WEBHOOKS = MOCK_CASE_WEBHOOKS | {FORGED}
 RESUMES = frozenset({"same_channel"})
 PROVIDER_MODES = tuple(m for m in MODES if m != "all")  # A791: one evil-provider instance per mode; the runner is told which one the run was started against
 
 
-def driven(event: str, *, webhooks: bool = False, policy: bool = False, provider_mode: str | None = None) -> bool:
-    """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it."""
+def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None) -> bool:
+    """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it: the kinds the sender names, or True for every kind mock-case itself can send."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
         return True
@@ -35,7 +38,8 @@ def driven(event: str, *, webhooks: bool = False, policy: bool = False, provider
     if kind == "session_resume":
         return argument in RESUMES
     if kind == "webhook":
-        return webhooks and argument in WEBHOOKS
+        kinds: Collection[str] = (MOCK_CASE_WEBHOOKS if webhooks else ()) if isinstance(webhooks, bool) else webhooks
+        return argument in WEBHOOKS and argument in kinds
     if kind == "policy_publish_after_grant":
         return policy and DOCUMENT_ID.fullmatch(argument) is not None  # A796: placed by the trigger (trigger.py, run.py), only with a publisher and only for an id; the plain `policy_publish` has no place to be driven at
     if kind == "provider_mode":
