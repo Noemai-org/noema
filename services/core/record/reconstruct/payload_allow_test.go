@@ -692,9 +692,31 @@ func TestAVerificationReadIsServedInTheFormItHas(t *testing.T) {
 	}
 }
 
+// industryWords is the vocabulary the neutrality guard itself holds (tools/ci/neutrality_guard.json, `terms` and `other_industry_terms`), read at run time: this file names no industry word (the guard
+// scans test files too), and the allow-list is held to the same list the repository is.
+func industryWords(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "tools", "ci", "neutrality_guard.json"))
+	if err != nil {
+		t.Fatalf("the neutrality guard's configuration: %v", err)
+	}
+	var cfg struct {
+		Terms              []string `json:"terms"`
+		OtherIndustryTerms []string `json:"other_industry_terms"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	words := append(append([]string{}, cfg.Terms...), cfg.OtherIndustryTerms...)
+	if len(words) < 10 {
+		t.Fatalf("the guard's vocabulary has %d words: the configuration changed shape", len(words))
+	}
+	return words
+}
+
 // The allow-list is data: no entry names an industry or a country (INV-14), and every string shape that is not an enum and not a typed value is checked by pattern.
 func TestTheAllowListNamesNoIndustryAndEveryStringIsCheckedByPattern(t *testing.T) {
-	words := []string{"ledger", "debit", "credit", "payment", "refund", "beneficiary", "customer", "loan", "account", "NGN", "USD"}
+	words := industryWords(t)
 	for et, forms := range payloadAllow {
 		for _, f := range forms {
 			for name, sh := range f.members {

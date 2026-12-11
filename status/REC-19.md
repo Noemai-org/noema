@@ -66,3 +66,14 @@ State: In progress (written by a sub-agent of C2; unreviewed work until C2 verif
 ## Pre-work for the next agent
 - Exact next step: none beyond review.
 - Do not touch: `payload_allow.go` members other than `changed_fact`, `predicate_result`, `capability_id` (optional).
+
+# Session 2026-12-11 20:20 WAT · REC-19 (noema#1503 merged: retarget to main)
+## Session summary
+- What changed (PR: noema#1489): the pull request is retargeted to `main` (noema#1503 merged); `main` merged in, no conflict. The blocking neutrality ratchet of PCK-07 (A1051) failed the branch on nine industry words that `TestTheAllowListNamesNoIndustryAndEveryStringIsCheckedByPattern` carried as a literal list. The test now reads its vocabulary from the guard's own configuration (`tools/ci/neutrality_guard.json`, `terms` and `other_industry_terms`) at run time, so the file names no industry word and the allow-list is held to the whole list the repository is held to (a superset of the old nine). No exemption added, no baseline raised.
+- Why: the guard counts words in test files too, and a new file starts at a count of 0.
+- Risks, and how they are contained: the test now depends on the path `../../../../tools/ci/neutrality_guard.json` (as other tests depend on `contracts/` and `packs/`); a missing file or a vocabulary of fewer than ten words fails the test, it never passes silently. The assertion is the same, over a larger list.
+- Tests added: none new; one edited (disclosed). Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR read.
+- Do not touch: `record/reconstruct/payload_allow.go` members without the contract.
