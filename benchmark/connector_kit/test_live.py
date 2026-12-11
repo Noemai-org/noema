@@ -81,6 +81,15 @@ class LiveLedger(unittest.TestCase):
         self.assertEqual(("A", [], COMMAND), (written["record"]["tier"], written["record"]["missing_guarantees"], written["record"]["command"]))
         self.assertEqual({}, written["reasons"])
 
+    def test_the_tier_refusal_scenario_measures_tier_c_in_partial_commit_mode(self) -> None:
+        """A1183: the tier-refusal scenario uses the partial-commit mode. The flag picks the target's fault, never a tier."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "kit.json"
+            self.assertEqual(0, live.main(["--out", str(out), "--partial-commit"]))
+            written = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual("C", written["record"]["tier"])
+        self.assertIn("NO_ATOMIC_APPLY", written["record"]["missing_guarantees"])
+
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]
         assert isinstance(body, dict)
