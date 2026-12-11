@@ -77,6 +77,8 @@ type trustWired struct {
 	Decisions decisionParts
 	// PackSets is the pack set of each tenant that has bindings (TRU-19, A1141), built and recorded (PACK_LOADED) when NOEMA_PACK_SET_ROOT is given; nil without it. The consumers still take the one pack.
 	PackSets map[string]packset.Set
+	// Routed answers the Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the session's tenant (A1174, A1161); nil without a pack set, and then the single pack answers.
+	Routed *routedTrust
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -230,7 +232,11 @@ func screenGiven(d ScreenDeps) bool {
 
 // fill sets every adapter of the wiring that was built on a and leaves every other field as it was.
 func (w trustWired) fill(a TrustAdapters) TrustAdapters {
-	return w.Decisions.fill(w.Inputs.fill(a))
+	a = w.Decisions.fill(w.Inputs.fill(a))
+	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
+		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+	}
+	return a
 }
 
 // Unbuilt names, in the order of TrustAdapters, the adapters of the wiring that are not built.

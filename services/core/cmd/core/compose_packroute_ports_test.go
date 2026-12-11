@@ -104,7 +104,7 @@ func TestScopeAndAuthorityAnswerFromThePackOfTheTenantThatDeclaresTheNode(t *tes
 func TestTheWriteRuleIsThatOfThePackThatDeclaresTheNodeAndTheSwitchIsAskedForTheTenantOnly(t *testing.T) {
 	rt, sw := routedPorts(t)
 	ctx := routeCtx(t)
-	fin := intake.AdmittedIntent{TenantID: "ten_bb", IntentNode: routeFinNode, Slots: map[string]string{"question_type": "ESCALATION_REQUEST"}}
+	fin := intake.AdmittedIntent{TenantID: "ten_bb", IntentNode: routeFinNode, Slots: map[string]string{"subject_resource": "txn_synth0001", "question_type": "ESCALATION_REQUEST"}}
 	if w, err := rt.NeedsWrite(ctx, fin); err != nil || !w {
 		t.Errorf("NeedsWrite(fin node, ESCALATION_REQUEST) = %v, %v; want true from fin's own write_when", w, err)
 	}
