@@ -1,0 +1,149 @@
+package main
+
+// TRU-19 (N16; REQ-TRU-016, REQ-TRU-013, REQ-OPS-003; INV-14, INV-16; AGENT-13, AGENT-16): the per-ref manifest loader of the tenant pack set. It loads a bound pack from
+// `<root>/<pack_ref>` through its manifest (platform/packload) and returns what it verified, with the SHA-256 of the manifest it read, so that trust/packset can check it against the binding.
+// One pack that does not verify, a ref that is not plain and a missing setting each give no pack. Every pack and value is SYNTHETIC (the fintech pack under /packs, loaded under two refs).
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
+)
+
+func ldManifestHash(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), filepath.FromSlash(psrcManifest)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// ldRoot puts one copy of the synthetic pack under each ref.
+func ldRoot(t *testing.T, refs ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, ref := range refs {
+		if err := os.Rename(psrcCopy(t), filepath.Join(root, ref)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func ldEnv(root string) Env {
+	e := envMap{EnvPackSetRoot: root, EnvPackManifest: psrcManifest, EnvPackMaxBytes: "1048576"}
+	return Env{Getenv: e.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir}
+}
+
+// REQ-TRU-016, INV-16: a pack is loaded by its ref, and what comes back names the ref, the hash of the manifest that was read and the verified bytes of the pack file.
+func TestAPackIsLoadedByItsRefAndCarriesTheHashOfItsManifest(t *testing.T) {
+	l, err := newDirPackLoader(ldEnv(ldRoot(t, "fin@1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := l.Load("fin@1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Ref != "fin@1" || v.ManifestSHA256 != ldManifestHash(t) || string(v.Members["pack"]) != string(want) {
+		t.Fatalf("ref %q, hash %q, pack member is the verified bytes: %v", v.Ref, v.ManifestSHA256, string(v.Members["pack"]) == string(want))
+	}
+}
+
+// REQ-TRU-016: two packs bound to one tenant load into one set, each read only through its own ref, and PACK_LOADED is named for each in the set's order.
+func TestTwoPacksLoadedFromTheirRefsResolveIntoOneSet(t *testing.T) {
+	h := ldManifestHash(t)
+	l, err := newDirPackLoader(ldEnv(ldRoot(t, "fin@1", "acct@1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &fakePackBindings{byTenant: map[string][]packset.Binding{"ten_aa": {{Ref: "fin@1", ManifestSHA256: h}, {Ref: "acct@1", ManifestSHA256: h}}}}
+	rec := &fakePackRecorder{}
+	set, err := composePackSet(context.Background(), "ten_aa", b, l, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := set.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1"}) {
+		t.Fatalf("refs %v", got)
+	}
+	if _, ok := set.Member("fin@2", "pack"); ok {
+		t.Error("a ref that is not bound gave a member")
+	}
+	if len(rec.got) != 2 {
+		t.Errorf("PACK_LOADED recorded for %v", rec.got)
+	}
+}
+
+// INV-16: a binding whose hash is not the hash of the manifest that was loaded fails the whole set, and nothing is recorded.
+func TestABindingWhoseHashIsNotTheLoadedManifestsGivesNoSet(t *testing.T) {
+	h := ldManifestHash(t)
+	l, err := newDirPackLoader(ldEnv(ldRoot(t, "fin@1", "acct@1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &fakePackBindings{byTenant: map[string][]packset.Binding{"ten_aa": {{Ref: "fin@1", ManifestSHA256: h}, {Ref: "acct@1", ManifestSHA256: "sha256:" + strings.Repeat("0", 64)}}}}
+	rec := &fakePackRecorder{}
+	set, err := composePackSet(context.Background(), "ten_aa", b, l, rec)
+	if !errors.Is(err, packset.ErrUnverified) || len(set.Refs()) != 0 || len(rec.got) != 0 {
+		t.Fatalf("refs %v, recorded %v, err %v; want no set, nothing recorded and ErrUnverified", set.Refs(), rec.got, err)
+	}
+}
+
+// REQ-OPS-003, AGENT-13: a pack that does not verify against its manifest is refused, and the error names neither the root nor a path.
+func TestAPackThatDoesNotVerifyIsRefusedAndTheErrorNamesNoPath(t *testing.T) {
+	root := ldRoot(t, "fin@1")
+	if err := os.WriteFile(filepath.Join(root, "fin@1", "fintech_v1.json"), []byte(`{"tampered":true}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l, err := newDirPackLoader(ldEnv(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := l.Load("fin@1")
+	if !errors.Is(err, packload.ErrHash) || v.Members != nil {
+		t.Fatalf("members %v, err %v; want no pack and ErrHash", v.Members, err)
+	}
+	if strings.Contains(err.Error(), root) {
+		t.Errorf("the error names the root: %v", err)
+	}
+}
+
+// AGENT-13: a ref that is not a plain `<vertical>@<version>` is refused before any path is formed from it.
+func TestARefThatIsNotAPlainRefIsNeverUsedAsAPath(t *testing.T) {
+	l, err := newDirPackLoader(ldEnv(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"../fin@1", "fin@1/..", "fin@1\x00", "FIN@1", "fin@01", "", "/etc"} {
+		if v, err := l.Load(ref); !errors.Is(err, packset.ErrMalformed) || v.Members != nil {
+			t.Errorf("%q: members %v, err %v; want ErrMalformed", ref, v.Members, err)
+		}
+	}
+}
+
+// AGENT-16: with no root the loader is a named gap; with a root and some other settings missing, the gap names the others and no value; the single pack's directory setting is no stand-in.
+func TestThePackSetSettingsAreAGapWhenMissingAndNameWhatIsMissing(t *testing.T) {
+	get := func(m envMap) Env { return Env{Getenv: m.get, ReadFile: os.ReadFile, ReadDir: os.ReadDir} }
+	if _, err := newDirPackLoader(get(envMap{EnvPackDir: "/x"})); !errors.Is(err, errPackSetNotConfigured) {
+		t.Fatalf("no root: %v", err)
+	}
+	_, err := newDirPackLoader(get(envMap{EnvPackSetRoot: "/x"}))
+	if !errors.Is(err, errPackSetNotConfigured) || !strings.Contains(err.Error(), EnvPackManifest) || !strings.Contains(err.Error(), EnvPackMaxBytes) || strings.Contains(err.Error(), "/x") {
+		t.Fatalf("root only: %v", err)
+	}
+}

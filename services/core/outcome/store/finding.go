@@ -138,6 +138,16 @@ func (s *FindingStore) write(ctx context.Context, tx pgx.Tx, w effectfinding.Wri
 			return effectfinding.Recorded{}, fmt.Errorf("%sthe slot finding: %w", errPrefix, err)
 		}
 	}
+	if w.Settle {
+		// A1167 (A985): an EFFECT_CONFIRMED finding of an UNKNOWN slot takes it to APPLIED, here, in the finding's own transaction. The database refuses a slot that is not UNKNOWN, and then the finding and
+		// its event go with it. An absent finding never gets here: the writer sets Settle for a confirmed finding only, and this checks it again.
+		if w.Slot == nil || w.Slot.State != effectfinding.SlotEffectConfirmed {
+			return effectfinding.Recorded{}, fmt.Errorf("%sa settle rests on an EFFECT_CONFIRMED slot finding only", errPrefix)
+		}
+		if _, err := tx.Exec(ctx, `SELECT effect_slot_settle($1, $2, $3)`, w.Slot.Key, int32(w.Slot.Epoch), w.ReadID); err != nil {
+			return effectfinding.Recorded{}, fmt.Errorf("%sthe settle of the slot: %w", errPrefix, err)
+		}
+	}
 	if wantsFindingWatch(w) {
 		// the remedy reached ACHIEVED with this finding: its watch opens now, in this transaction, after the finding and its slot finding (A1147)
 		if err := openWatch(ctx, tx, s.Watcher, w.TenantID, w.CorrelationID, w.Watch); err != nil {

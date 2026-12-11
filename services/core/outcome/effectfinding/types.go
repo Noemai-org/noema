@@ -70,6 +70,9 @@ type Request struct {
 	// SlotKey and SlotEpoch name the write's effect slot (A890: every governed write has one).
 	SlotKey   string
 	SlotEpoch int64
+	// SlotWasUnknown says that the caller read the write's slot as UNKNOWN (A1167). Only then does an EFFECT_CONFIRMED finding ask for the settle of the slot to APPLIED (A985, migration 0059), in the
+	// same transaction; a claim the database refuses (the slot is not UNKNOWN) rolls the whole finding back. An EFFECT_ABSENT_CONFIRMED finding never settles, whatever this says.
+	SlotWasUnknown bool
 	// DispatchedAt is the instant of the dispatch the finding is about.
 	DispatchedAt time.Time
 	// SettleWindowSeconds is the pack's settle window and InFlightHorizonSeconds the connector's absence_conditions.in_flight_horizon_seconds (its qualification record). nil is missing, and missing is a fault.
@@ -130,6 +133,8 @@ type Write struct {
 	// Watch is set only for a FOUND finding whose verdict is ACHIEVED and whose request asked for it: the Store opens the watch in the same transaction as the finding and rolls the finding back with
 	// it if the watch cannot open (A1147, EC-E16).
 	Watch *verifier.RemedyWatch
+	// Settle asks the Store to call effect_slot_settle in the transaction that stores the finding (A1167): set only for an EFFECT_CONFIRMED slot finding of a slot the caller read as UNKNOWN.
+	Settle bool
 }
 
 // Recorded is a finding as the Record holds it.

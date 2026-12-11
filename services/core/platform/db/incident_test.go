@@ -224,6 +224,37 @@ func TestAWatchClosesOnALateSuccessOnlyNamingItsOwnIncident(t *testing.T) {
 	}
 }
 
+// INV-37, REQ-AUD-001 (EL's read of noema#1487, nit 3): a LATE_SUCCESS close comes after the INCIDENT_OPENED event of the incident it names, in the chain and in time, as a close with no late
+// success comes after the opening event of its watch. A closing event written before the incident's event, or stamped earlier, is refused.
+func TestALateSuccessClosesOnlyAfterItsIncidentEvent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		closingFirst bool          // the closing event is appended before the incident's event (a lower place in the chain)
+		closingAt    time.Duration // the closing event's instant after the window opened
+	}{
+		"closing event earlier in the chain": {closingFirst: true, closingAt: 20 * time.Minute},
+		"closing event stamped earlier":      {closingFirst: false, closingAt: 5 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newPRWWorld(t)
+			r := w.remedy(t, 1)
+			w.mustOpen(t, r)
+			var closing, ev string
+			if tc.closingFirst {
+				closing = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r.opens.Add(tc.closingAt))
+				ev = w.event(t, w.outA, "ten_a", "core-outcome", "INCIDENT_OPENED", r.opens.Add(10*time.Minute))
+			} else {
+				ev = w.event(t, w.outA, "ten_a", "core-outcome", "INCIDENT_OPENED", r.opens.Add(10*time.Minute))
+				closing = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r.opens.Add(tc.closingAt))
+			}
+			if err := w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev); err != nil {
+				t.Fatal(err)
+			}
+			wantState(t, w.closeWatchH(w.outA, t, r.watch, "LATE_SUCCESS", "inc_1", prwHash, closing), "23")
+			w.mustStayOpen(t, r.watch)
+		})
+	}
+}
+
 // REQ-AUD-001, INV-37 (SR's condition 3): no update or delete path exists for an incident. The only state is OPEN (the column's check says so, and there is no closing column), no function
 // closes an incident, and the owner too is refused every UPDATE, DELETE and TRUNCATE.
 func TestNoPathChangesOrClosesAnIncident(t *testing.T) {
@@ -511,10 +542,74 @@ func TestOpeningAnIncidentAndClosingTheWatchSerialise(t *testing.T) {
 	}
 }
 
-// A1129: the rule holds in a transaction that reads an old snapshot. A close with no late success checks for an incident, and a REPEATABLE READ or SERIALIZABLE transaction would read the
-// incidents as of its first statement, so one committed after it began would be missed; the close is refused in such a transaction (invalid_transaction_state, as the exposure meter is, 0063).
-func TestACloseWithNoLateSuccessIsRefusedOutsideReadCommitted(t *testing.T) {
-	for _, level := range []pgx.TxIsoLevel{pgx.RepeatableRead, pgx.Serializable} {
+// hasIncident reads the watch's flag as the administrator (a superuser, which row security does not bind).
+func (w *prwWorld) hasIncident(t testing.TB, watch string) bool {
+	t.Helper()
+	var f bool
+	if err := w.admin.QueryRow(ctx(t), `SELECT has_incident FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, watch).Scan(&f); err != nil {
+		t.Fatalf("read has_incident of %s: %v", watch, err)
+	}
+	return f
+}
+
+// A1168 (SR's condition, adopted in full), REQ-VER-007, INV-37: opening an incident also writes `has_incident = true` on the watch row, in the same transaction, under the watch-row lock, by every
+// writer (the function, and a writer that skips it: the guard trigger does it). The flag never goes back, and it changes nothing else of the watch.
+func TestOpeningAnIncidentSetsTheFlagOnTheWatchRow(t *testing.T) {
+	for _, how := range []string{"function", "raw writer"} {
+		t.Run(how, func(t *testing.T) {
+			w := newPRWWorld(t)
+			_, incidentRaw := w.rawWriters(t)
+			r, ev := w.lateRemedy(t, 1)
+			if w.hasIncident(t, r.watch) {
+				t.Fatal("a watch with no incident has the flag set")
+			}
+			var err error
+			if how == "function" {
+				err = w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev)
+			} else {
+				err = incidentRaw(w.outA, "inc_1", r.decision, r.slot, ev)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !w.hasIncident(t, r.watch) {
+				t.Fatal("an incident was opened and the watch row does not say so")
+			}
+			w.mustStayOpen(t, r.watch) // the flag is the only change: no result, no closing event, no incident named
+			for name, stmt := range map[string]string{
+				"clear the flag": `UPDATE post_remedy_watch SET has_incident = false`,
+				"clear it and close with no late success": `UPDATE post_remedy_watch SET has_incident = false, state = 'CLOSED', result = 'NO_LATE_SUCCESS'`,
+			} {
+				if _, err := w.admin.Exec(ctx(t), stmt); err == nil {
+					t.Fatalf("%s: the statement went through", name)
+				}
+				if !w.hasIncident(t, r.watch) {
+					t.Fatalf("%s: the flag went back", name)
+				}
+			}
+		})
+	}
+}
+
+// A1168: the CHECK on the watch row refuses a NO_LATE_SUCCESS result when the flag is set, so that a flagged watch cannot hold that result in any row.
+func TestTheWatchRowRefusesNoLateSuccessWhenItsFlagIsSet(t *testing.T) {
+	w := newPRWWorld(t)
+	var def string
+	if err := w.admin.QueryRow(ctx(t), `SELECT coalesce(string_agg(pg_get_constraintdef(oid), ' '), '') FROM pg_constraint WHERE conrelid = 'public.post_remedy_watch'::regclass AND contype = 'c' AND conname = 'post_remedy_watch_no_late_success_with_incident'`).Scan(&def); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(def, "has_incident") || !strings.Contains(def, "NO_LATE_SUCCESS") {
+		t.Fatalf("the CHECK post_remedy_watch_no_late_success_with_incident is missing or does not name the flag and the result: %q", def)
+	}
+	// The guard triggers fire before a CHECK and refuse the same close first, so no statement reaches the constraint while they are on (they are ENABLE ALWAYS). It is read from the catalogue, and the
+	// behaviour it adds is the one TestAMistakenCloseIsRefusedAtEveryIsolationLevel shows: a closer that began before the incident cannot land the close.
+}
+
+// A1168, A1129 (SR's P1 and the isolation-level condition): a closer that took its snapshot BEFORE an incident committed is refused at READ COMMITTED, REPEATABLE READ and SERIALIZABLE. The refusal is
+// not an isolation-level guard: at READ COMMITTED the closer re-reads the watch row and meets the flag; at the two older-snapshot levels both writers update the same row, so the closer gets a
+// serialisation failure (40001) instead of closing. The close with no late success never lands, the watch stays OPEN, and the incident stays.
+func TestAMistakenCloseIsRefusedAtEveryIsolationLevel(t *testing.T) {
+	for _, level := range []pgx.TxIsoLevel{pgx.ReadCommitted, pgx.RepeatableRead, pgx.Serializable} {
 		t.Run(string(level), func(t *testing.T) {
 			w := newPRWWorld(t)
 			r, ev := w.lateRemedy(t, 1)
@@ -525,19 +620,26 @@ func TestACloseWithNoLateSuccessIsRefusedOutsideReadCommitted(t *testing.T) {
 			}
 			defer func() { _ = tx.Rollback(ctx(t)) }()
 			var n int
-			if err := tx.QueryRow(ctx(t), `SELECT count(*) FROM post_remedy_watch_read($1)`, r.watch).Scan(&n); err != nil || n != 1 { // the snapshot is taken here
+			if err := tx.QueryRow(ctx(t), `SELECT count(*) FROM post_remedy_watch_read($1)`, r.watch).Scan(&n); err != nil || n != 1 { // the closer's snapshot is taken here, before the incident
 				t.Fatalf("read: %d (%v)", n, err)
 			}
-			if err := w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev); err != nil { // committed by another transaction after the snapshot
+			if err := w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev); err != nil { // committed by another transaction after that snapshot
 				t.Fatal(err)
 			}
 			_, err = tx.Exec(ctx(t), `SELECT post_remedy_watch_close($1, 'NO_LATE_SUCCESS', NULL, NULL, $2)`, r.watch, closing)
 			if err == nil {
-				t.Fatal("a close with no late success went through in a transaction that did not see the incident")
+				t.Fatalf("%s: a close with no late success went through in a transaction that began before the incident", level)
 			}
-			wantSQLState(t, err, "25000")
+			if level == pgx.ReadCommitted {
+				wantState(t, err, "23")
+			} else {
+				wantSQLState(t, err, "40001")
+			}
 			_ = tx.Rollback(ctx(t))
 			w.mustStayOpen(t, r.watch)
+			if got := countRows(t, w.admin, "incident"); got != 1 {
+				t.Fatalf("%d incidents, want 1", got)
+			}
 		})
 	}
 }

@@ -123,3 +123,18 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Open questions (owner): items 1 to 3 above (Architect).
 - Files to read first: `outcome/postremedy/README.md`, `outcome/store/remedy_watch.go`, `outcome/store/remedy_watch_test.go`.
 - Do not touch: the migrations 0049 to 0064, `record-event.v4.json`, `trust/exposure`.
+
+# Session 2026-12-11 10:30 WAT · OUT-06 (A1167, A1170; main merged, #1490 retargeted to main per A1149)
+
+## Session summary
+- What changed (PR links): #1490. A1149: merged `origin/main`, base now `main`. A1167: the finding writer calls `effect_slot_settle` in the finding's transaction only for an EFFECT_CONFIRMED finding of a slot the caller read as UNKNOWN (`Request.SlotWasUnknown`, `Write.Settle`); an EFFECT_ABSENT_CONFIRMED finding is stored and settles nothing (A1170: the slot keeps its state, DISPATCHED or UNKNOWN); no call for anything else; a false claim is refused by the database and rolls the finding and its event back.
+- Why: rulings A1149, A1167, A1170.
+- Tests added: `store/finding_settle_test.go` (five tests; red `4e8bbd9d2`, local, A770).
+- Debt entries: none. Conflicts raised: none.
+- **Not done: A1156** (cmd/core composes Outcome's watcher and Trust's driver, /readyz lists both; a replayed finding returns the stored verdict and opens a missing watch). No due-watch sweeper exists in Outcome, the window and the sweep period are settings no ruling gives (AGENT-16), and the verdict store has no reader by correlation.
+
+## Pre-work for the next agent
+- Exact next step: callers of `effectfinding.Writer` must set `SlotWasUnknown` from the slot's own row (Outcome's login cannot read `effect_slot`).
+- Files to read first: `outcome/store/finding.go` (`write`), `outcome/effectfinding/writer.go`.
+- Do not touch: 0059.
+
