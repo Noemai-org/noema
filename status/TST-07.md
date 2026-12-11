@@ -47,3 +47,16 @@
 
 ## Pre-work for the next agent
 - Open questions (Architect): `adapters/outcome_e2e/` holds `doc.go` and `README.md`, so it does not qualify as a harness. #1185 has no exemption and changes a connector with the core.
+
+# Session 2026-12-11 12:25 WAT · TST-07 (A1177)
+
+## Session summary
+- What changed (PR links): #1500. `packs/tests/` is not pack data; the scope diff is taken from the merge-base with the live base branch; #1185 is in the exemption list.
+- Why: A1177. PRs failed for other people's merged work (#1185, #1489).
+- Risks: the check is looser for pack tests and for #1185 only, each by ruling.
+- Tests added: `PackTestsAreContractTests`, `TheLiveBase` (REQ-TST-011, INV-14).
+
+## Pre-work for the next agent
+- Exact next step: after #1500 merges, open PRs need a re-run to pick it up.
+- Open questions (owner): none.
+
