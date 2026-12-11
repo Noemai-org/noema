@@ -19,7 +19,7 @@ import checks  # noqa: E402
 # (pack directory, manifest relative to it) of each committed pack.
 REAL = {
     "fin": (PACKS, "fintech/manifest.v2.json"),
-    "acct": (PACKS, "acct/manifest.v1.json"),
+    "acct": (PACKS, "acct/manifest.v2.json"),
     "gwsyn": (PACKS / "benchmark", "gwsyn/manifest.v1.json"),
 }
 

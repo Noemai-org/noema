@@ -16,7 +16,7 @@ V1 = PACKS / "schemas/manifest.v1.json"
 V2 = PACKS / "schemas/manifest.v2.json"
 MANIFESTS = {
     "fin": PACKS / "fintech/manifest.v2.json",  # PCK-07 (A1051): lists the matcher as `party_matcher`
-    "acct": PACKS / "acct/manifest.v1.json",
+    "acct": PACKS / "acct/manifest.v2.json",
     "gwsyn": PACKS / "benchmark/gwsyn/manifest.v1.json",
 }
 
