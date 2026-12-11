@@ -26,7 +26,7 @@ func TestTheGovernedWriteLimitsAreReadFromThePackFileAndNothingElse(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := finality.Limits{Unit: "XTS", ApprovalAbove: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalMagnitudePerDay: 7000, TenantMagnitudePerDay: 90000}
+	want := finality.Limits{Unit: "XTS", ApprovalAbove: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalMagnitudePerDay: 7000, TenantMagnitudePerDay: 90000, WatchWindowSeconds: 3600}
 	if g.Limits != want {
 		t.Errorf("limits %+v; want %+v", g.Limits, want)
 	}
