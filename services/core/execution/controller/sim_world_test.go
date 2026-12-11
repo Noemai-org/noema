@@ -33,7 +33,12 @@ type RecordEntry struct {
 	Type    string
 	GrantID string
 	Detail  string
-	Hash    string
+	// Reason and CapabilityID are the contract-defined members of a refusal (record-event.v4 minor 4.5, A1154): the errors.v4 code and the capability of the refused step.
+	Reason       string
+	CapabilityID string
+	// ChangedFact is the name of the fact kind that changed (A1193(c), A1202): a name, never a value.
+	ChangedFact string
+	Hash        string
 }
 
 // Dispatch is one write attempt as the target saw it.
@@ -88,6 +93,8 @@ type World struct {
 	KillSwitch      bool
 	TargetVersion   string
 	RevalChanged    []string
+	// PlanReads are the capability's revalidation_reads in the pack's declared order (A1207 (5)); the plan step carries them.
+	PlanReads []string
 	// FailAppend, when set, refuses an Append of an event: the Record cannot be written (EC-E16).
 	FailAppend func(controller.Event) error
 	// GovernedWrite makes the stored plan step declare a governed write (capability-descriptor.v3, A943). SlotAnswer, when set, is what the Ledger answers to the slot reservation
@@ -163,6 +170,7 @@ func (w *World) PlanFor() controller.PlanStep {
 	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
 		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+	step.RevalidationReads = w.PlanReads
 	if w.GovernedWrite {
 		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
 	}
@@ -348,12 +356,16 @@ func (w *World) ReceiptID() (string, error) {
 // ---- Ledger ----
 
 func (w *World) appendLocked(typ, grantID, detail string) {
+	w.appendReasonLocked(typ, grantID, detail, "", "", "")
+}
+
+func (w *World) appendReasonLocked(typ, grantID, detail, reason, capabilityID, changedFact string) {
 	prev := ""
 	if n := len(w.Record); n > 0 {
 		prev = w.Record[n-1].Hash
 	}
 	sum := sha256.Sum256([]byte(prev + "|" + typ + "|" + grantID + "|" + detail))
-	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Hash: hex.EncodeToString(sum[:])})
+	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Reason: reason, CapabilityID: capabilityID, ChangedFact: changedFact, Hash: hex.EncodeToString(sum[:])})
 }
 
 // Append implements controller.Ledger.
@@ -368,7 +380,7 @@ func (w *World) Append(_ context.Context, _ string, events ...controller.Event) 
 		}
 	}
 	for _, e := range events {
-		w.appendLocked(e.Type, e.GrantID, e.Detail)
+		w.appendReasonLocked(e.Type, e.GrantID, e.Detail, e.Reason, e.CapabilityID, e.ChangedFact)
 	}
 	return nil
 }
@@ -402,7 +414,7 @@ func (w *World) Spend(_ context.Context, cmd controller.SpendCommand) (controlle
 }
 
 // Void implements controller.Ledger: once per grant.
-func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason) error {
+func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason, refusal *controller.Refusal) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.voids[g.GrantID] != "" || w.statusOf(g.GrantID) != "ISSUED" {
@@ -412,7 +424,11 @@ func (w *World) Void(_ context.Context, g controller.Grant, reason controller.Vo
 		return err
 	}
 	w.voids[g.GrantID] = reason
-	w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	if refusal != nil {
+		w.appendReasonLocked("GRANT_VOIDED", g.GrantID, string(reason), refusal.Reason, refusal.CapabilityID, "")
+	} else {
+		w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	}
 	w.Recovery = append(w.Recovery, g.GrantID)
 	return nil
 }

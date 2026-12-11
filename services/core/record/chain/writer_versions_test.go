@@ -35,8 +35,8 @@ const (
 
 // declaredWriters are the writers whose event type this test cannot resolve from the source. Each names the types it writes (the test checks them against the table) and the reason.
 var declaredWriters = map[string]declared{
-	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT"},
-		reason: "Ledger.Append passes e.Type of a controller.Event; the controller writes these three (execution/controller/controller.go, Event{Type: ...})"},
+	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT"}, versionFromTable: true,
+		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
@@ -44,10 +44,7 @@ var declaredWriters = map[string]declared{
 }
 
 // knownDisagreements are writers on this branch whose version is not the table's. Key: "<file>:<function>:<EVENT_TYPE>".
-var knownDisagreements = map[string]string{
-	"execution/ledger/ledger.go:record:REVALIDATION_FAILED": "owner: the Execution writer (execution/controller, execution/ledger). Today it writes {detail, policy_version} as 3.0; " +
-		"A1139 gives the event the payload RevalidationFailedPayload (reason an errors.v4 code) at 4.4, so the writer must name Event.SchemaVersion 4.4 and write the reason (REC-18 only defines it)",
-}
+var knownDisagreements = map[string]string{}
 
 type declared struct {
 	types  []string
