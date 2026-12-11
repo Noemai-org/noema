@@ -13,7 +13,7 @@ import (
 // the freeze for the check of the plan (T14) too. All data is SYNTHETIC.
 
 func reversal(allowed ...string) *fake {
-	return &fake{rec: Reconciliation{Classification: reconcile.ReversedConfirmed, AllowedUnderFreeze: allowed}}
+	return &fake{rec: Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: allowed}}
 }
 
 func TestAConfirmedReversalSetsFrozenInT10(t *testing.T) {
@@ -42,7 +42,7 @@ func TestTheAllowListDefaultIsEmptyAndRefusesEveryOtherWrite(t *testing.T) {
 }
 
 func TestOtherSettledClassificationsAreNotFrozenByThisRule(t *testing.T) {
-	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.ReversalPending} {
+	for _, c := range []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.CompensationPending} {
 		f := &fake{rec: Reconciliation{Classification: c}}
 		ev := newEv(t, f).withCapability(tWriteCap)
 		_, trace := run(t, ev, decide.T10Reconciliation)

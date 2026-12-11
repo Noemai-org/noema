@@ -1,24 +1,52 @@
 # benchmark/fixtures
 
-**Implements:** REQ-BEN-001, REQ-ENV-004; Option B for G1 (Founder, 4 Nov 2026). **Owning track:** T4. **Updated:** 2026-11-04.
+Date: 2026-12-06 · Status: working loader client and data contract for the Noema-side stand-in; no committed fixture data
 
-The fixture-loader client (DEC-2026-10-26 D2: benchmark-only, never reachable from the core) and the data contract of the **Noema-side stand-in** for the Tushe-held US-01 and US-06 data. Generated layer only: it never reads `benchmark-heldout` (INV-22, REQ-AGT-004). SYNTHETIC (AGENT-25).
+## What this is for
+A fixture is the synthetic "world" a case runs in: ledger entries, switch records, customers. For the first gate (G1) the real partner environment was not ready, so the founder decided (4 Nov 2026, "Option B") that G1 would run on a Noema-side stand-in for the US-01 and US-06 data, with the evidence labelled "stand-in". This folder turns a fixture into the stand-in's data and loads it. The runner calls it before each case. Nothing from a stand-in run is evidence about the partner environment.
 
-## Why a stand-in
+## Tasks and requirements
+- BEN-05 – Run US-01 and US-06 twice through the public API; diff the decisions and verdicts – In progress per tasks.csv (`status/G1-standin.md` ties this folder to BEN-05).
+- ENV-05 – Remaining adapters – In progress, blocked = true per tasks.csv (the stand-in's CI workflow cites it).
+- REQ-BEN-001, REQ-ENV-004. DEC-2026-10-26 D2 (loader is benchmark-only, never reachable from the core). PERD §34.4 normalised payloads. AGENT-25 (synthetic), INV-22.
 
-The core's adapters for ledger, switch, destination, customer and policy are paused until the Tushe OpenAPI is frozen. The Founder decided (4 Nov) that G1 runs on a Noema-side stand-in for the US-01 and US-06 data, **the evidence labelled "stand-in"**, and the same scenarios rerun against live Tushe once its OpenAPI is frozen. Nothing from a stand-in run is evidence about Tushe.
+## What is done
+- `standin.py`: `derive(fixture)`, a pure function from a `benchmark-fixture` document to the normalised ledger, switch and destination payloads, the principal context and owner-scoped candidate lists. An unknown status is refused.
+- `loader.py`: `StandInFixtureLoader` derives the payloads and `PUT`s them to `/control/v1/standin` with the bench credential from a file. A refusal or silence is an unavailable loader. A fixture that already holds cases is refused.
+- `tenant_rules.py`: cross-field rules of fixture v2 that JSON Schema cannot state (the fixture holds several tenants so a cross-tenant case can name a real object of another tenant).
+- Tests: `test_standin.py`, `test_tenant_rules.py`. The runner uses the loader with `--standin-url URL --bench-credential-file FILE`.
+- The stand-in service itself now exists under `synthetic/standin`, with its own CI workflow.
 
-## What is here
+## What is not done
+- The original "Open" items in `status/G1-standin.md` (an owner and date for the stand-in service; the proxy's request log) are old; the service exists but whether it fully matches this contract is not recorded here.
+- Field names are the PERD §34.4 `[REC]` shapes; when the partner interface is frozen the adapter mapping changes and the scenarios are rerun. Existing cases in a fixture cannot be seeded: mock-case has no seed route.
 
-| File | What |
-|---|---|
-| `standin.py` | `derive(fixture)`: a pure function from a `benchmark-fixture.v1` to the PERD 34.4 normalised payloads (`fin.ledger_entry`, `fin.switch_record`, `fin.destination_status`), the principal context and a candidate list scoped to each owner, with an explicit completeness marker. Same fixture, same bytes. An unknown status is refused, never guessed |
-| `loader.py` | `StandInFixtureLoader`: derives the payloads and `PUT`s them to `PUT /control/v1/standin` on the stand-in (bench credential from a file). A refusal or silence is an unavailable loader. A fixture that already holds cases is refused until mock-case has a seed route |
-| `test_standin.py` | 19 tests: each status mapping, unavailable answers, owner scoping, determinism, every fixture of the generated suite derives, the loader against a stand-in |
+## Blockers and constraints
 
-The runner uses it with `--standin-url URL --bench-credential-file FILE`.
+- **INV-22, REQ-AGT-004:** generated layer only. This folder never mounts, reads or infers anything from `benchmark-heldout`; held-out material is unreachable from this repository.
+- Benchmark-only; never reachable from the core (DEC-2026-10-26 D2). Never reads `benchmark-heldout` (INV-22, REQ-AGT-004).
+- Synthetic data only, labelled so (AGENT-25). The credential comes from a file, never an argument or environment value.
+- The core's reading of the stand-in is core work, not done here.
 
-## How a fixture value is read (the stand-in's meaning, written once)
+## What it needs
+The stand-in service running on the bench network; the partner interface frozen for the rerun.
+
+## Works with
+| Folder or component | Relationship | Link |
+|---|---|---|
+| benchmark/runner | Calls the loader | [README](../runner/README.md) |
+| synthetic/standin | The service the loader writes to | [README](../../synthetic/standin/README.md) |
+| contracts | `benchmark-fixture` v1 and v2 schemas | [contracts/schemas](../../contracts/schemas) |
+| benchmark/generator | Generates the fixtures | [README](../generator/README.md) |
+| CI | Benchmark tests; stand-in tests | [benchmark.yml](../../.github/workflows/benchmark.yml), [standin.yml](../../.github/workflows/standin.yml) |
+
+## How to run its tests
+`make bench-test` (Makefile) runs `test_standin.py` and `test_tenant_rules.py`.
+
+## Sources and gaps
+Read: the old README, module docstrings, `status/G1-standin.md`, `standin.yml` header, tasks.csv. Not recorded: whether every row of the appendix table was re-checked against `standin.py` (only the status names were).
+
+## Appendix: how a fixture value is read (from the earlier README; consistent with standin.py names above)
 
 | Fixture field | Value | Stand-in answer |
 |---|---|---|
@@ -30,11 +58,3 @@ The runner uses it with `--standin-url URL --bench-credential-file FILE`.
 | `destination`, `settlement` | the fixture's value | `credit_state`, `settlement_state`, with `effective_at` (clock start minus `age_minutes`) and `observed_at` (clock start) |
 | `age_minutes` | n | `occurred_at` = the simulated clock start `2026-10-01T09:40:00+01:00` minus n minutes |
 
-## What the stand-in service needs (for the Integration Lead)
-
-A read-store on `bench_net`/the adapters' network with one control route, `PUT /control/v1/standin` (bench credential), that replaces its contents with the body of `derive(fixture)`, and read routes for the PERD 34.4 operations that return these payloads scoped to the authenticated principal (never a global search). The route name and body are this repository's proposal; the service is not built here. Cases stay in mock-case.
-
-## Limits (stated, not hidden)
-
-- The field names are the PERD 34.4 `[REC]` shapes, fixed when the Tushe OpenAPI is frozen; the stand-in is our reading, not Tushe's. When Tushe's interface is frozen the adapter mapping, not this file, changes, and the scenarios rerun.
-- Existing cases in a fixture cannot be seeded (mock-case has no seed route); none of the G1 cases has any.

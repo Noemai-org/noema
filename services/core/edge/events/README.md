@@ -1,13 +1,50 @@
-# edge/events
+# services/core/edge/events
 
-**What it does.** The server-sent events route of the public API (EDG-02, ruling A170): `GET /v1/conversations/{conversation_ref}/events` streams `sse-event.v1` payloads (`progress`, `clarification`, `confirmation`, `answer`, `error`; PERD 39.2, `contracts/schemas/sse-event.v1.json`). An `Event` holds a cursor and exactly one payload; the handler sets the payload's `event` name and `schema_version` itself, round-trips it through its generated strict decoder, requires canonical UTC instants, and refuses (as `INTERNAL_SAFETY_BLOCK` in an error event, writing nothing of the event) any text the injected masker would change: the contract's texts carry no run of five or more digits (A154). The three IDs a card carries are checked by their contract shape and exempt. It writes only what a `Feed` returned as committed state (PERD 40), asked as the verified session's principal and tenant (INV-12); a conversation that is not the caller's is the same 404 as one that does not exist (REQ-API-002). `Last-Event-ID` resumes after a cursor; a malformed one is 400. A feed failure after the stream began is an error event `DEPENDENCY_UNAVAILABLE` (retryable); a keepalive comment is sent when a poll returns nothing. Pre-stream errors are the `errors.v3` envelope.
+Date: 2026-12-06 · Status: built and tested; the route is mounted by `cmd/core` when its feed is configured
 
-**REQs.** REQ-API-001, REQ-API-002, REQ-SEC-003. SoT: INV-12, AGENT-13.
+## What this is for
 
-**Not here.** The Feed over the Record is `cmd/core/wire_events.go` (progress events only; no Record payload carries card or answer content yet, see `status/EDG-02-wire-events.md`); the mount line (the final main.go PR).
+It streams a customer's conversation progress to their app as server-sent events: `GET /v1/conversations/{conversation_ref}/events` sends `sse-event.v1` payloads (`progress`, `clarification`, `confirmation`, `answer`, `error`). It writes only what its `Feed` returned as committed state, asked as the verified session's principal and tenant. The customer app depends on it.
 
-**Tests.** `go test ./edge/events/` from `services/core/` (no database).
+## Tasks and requirements
 
-**Lifetime and limits.** A stream never outlives the session's token (the smaller of `MaxStream` and the token's remaining life by the injected clock); a token at its expiry gets 401. Each write has a deadline (`WriteTimeout`) and a failed write ends the stream. Open streams are capped overall and per tenant and principal; a refused stream is the retryable 503 `DEPENDENCY_UNAVAILABLE`. A Feed answer over `MaxBatch` is a bad answer. The handler checks the `customer` role itself. A writer that cannot take a write deadline gets 500 `INTERNAL_SAFETY_BLOCK` and no stream. The response carries `X-Accel-Buffering: no`. Every limit is configuration with no default (AGENT-16).
+- EDG-02 – Core edge: the server-sent events route – In progress, blocked=true (tasks.csv; `status/EDG-02-wire-events.md` says in review noema#726)
+- EDG-01 – session (role and principal) – In progress, blocked=true
+- PERD REQs: REQ-API-001, REQ-API-002, REQ-SEC-003. SoT: INV-12, AGENT-13. Ruling A170, A154.
 
-**Stated limits.** (1) The generated decoders check shape, not patterns or bounds (`internal/contracts/doc.go`): `minItems` and string lengths are the Feed's to satisfy. (2) A session closed or revoked mid-stream is not noticed; only its expiry ends the stream. (3) `MaxBatch` bounds what is written, not what the Feed builds.
+## What is done
+
+- `events.go`: an `Event` holds a cursor and exactly one payload; the handler sets `event` and `schema_version` itself, round-trips through the generated strict decoder, requires canonical UTC instants, and refuses any text the injected masker would change (no run of five or more digits). A conversation that is not the caller's is the same 404 as one that does not exist. `Last-Event-ID` resumes; a malformed one is 400. A feed failure mid-stream is a retryable error event `DEPENDENCY_UNAVAILABLE`; keepalive comments are sent when idle; pre-stream errors use the `errors.v3` envelope.
+- Limits: a stream never outlives the token (smaller of `MaxStream` and remaining token life); each write has a deadline; open streams are capped overall and per principal; a feed answer over `MaxBatch` is a bad answer; the handler checks the end-user role (`session.RoleEndUser`); the response carries `X-Accel-Buffering: no`. Every limit is configuration with no default (`NOEMA_EVENTS_*` settings in `cmd/core/wire_events.go`).
+- The Feed over the Record is `cmd/core/wire_events.go`; the route is mounted in `cmd/core/compose.go`. Tests: `events_test.go`, `frame_limit_test.go`, `payload_ownership_test.go` (no database).
+
+## What is not done
+
+- The feed emits progress events only: no Record payload carries card or answer content yet (`status/EDG-02-wire-events.md`).
+- Stated limits: the generated decoders check shape, not patterns or bounds; a session revoked mid-stream is not noticed; `MaxBatch` bounds what is written, not what the feed builds.
+
+## Blockers and constraints
+
+- INV-12: principal and tenant from the session. Writes only committed state (PERD 40). A writer that cannot take a write deadline gets 500 `INTERNAL_SAFETY_BLOCK` and no stream.
+
+## What it needs
+
+The per-tenant Record reader and the `NOEMA_EVENTS_*` settings, all required once the reader is set.
+
+## Works with
+
+| Folder or component | Relationship | Link |
+|---|---|---|
+| `edge` and `edge/session` | role gate and principal | [../README.md](../README.md) |
+| `cmd/core` | the feed and the mount | [../../cmd/core](../../cmd/core/) |
+| `record/chain` | the feed reads and verifies the chain | [../../record/chain](../../record/chain/README.md) |
+| Contract | `sse-event.v1` | [../../../../contracts/schemas](../../../../contracts/schemas/) |
+| CI | core workflow | [core.yml](../../../../.github/workflows/core.yml) |
+
+## How to run its tests
+
+`cd services/core && go test ./edge/events/` (no database).
+
+## Sources and gaps
+
+Read: old README, `cmd/core/compose.go` and `wire_events.go` greps, `status/EDG-02-wire-events.md`, tasks.csv. The old line "the mount line is a later PR" is replaced by the grep result. Not recorded: how a card or answer event gets its content.

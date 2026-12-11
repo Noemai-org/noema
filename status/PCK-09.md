@@ -46,3 +46,17 @@ State: green locally, not pushed. Authored By: Engineering Lead (EL).
 - Open questions (Architect): none.
 - Files to read first: `packs/acct_v1.json`, `contracts/schemas/pack.v2.json`.
 - Do not touch: the priority-routing member and the manifest pin of the `fintech` pack.
+
+# Session 2026-12-10 WAT · PCK-09 (A1095, IL as co-author, A771)
+
+## Session summary
+- What changed (noema#1170): merged `main` (#1174 has merged; one conflict, `status/TRU-19.md`, both sides kept) and bound both policy variables. `new_channel_kind` is now a required `Reference` slot of the intent (`EMAIL`, `PHONE`). `current_channel_kind` is now a field of the `profile` evidence descriptor (`acct.src.profile_system`), no longer a free variable. The substitution rule is `not exists(profile where profile.id == subject_resource and profile.current_channel_kind == new_channel_kind)`: no row, no field or another kind all refuse.
+- Why: A1095 and SR's NOT READY. With neither variable bound, `null != null` was false and `permit_update` permitted every update.
+- The engine half (refuse a variable nobody gave; bind a `Reference` slot's value) is noema#1475, separate because A1053 bars a pack pull request from touching `services/core`. #1475 merges first.
+- Not done: nothing yet supplies `profile` rows to the policy engine for `acct` (no `acct` connector or evidence list source on `main`). Until one does, the fact source refuses, so no contact update is permitted (fail closed).
+- Tests added (INV-16, INV-14): four in `packs/tests/test_acct_pack.py`, red at `ce212a04`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: an `acct` evidence source that gives `profile.id` and `profile.current_channel_kind`.
+- Do not touch: the equal ranking weights (A981 interim).

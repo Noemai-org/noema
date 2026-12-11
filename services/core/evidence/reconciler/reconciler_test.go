@@ -416,3 +416,42 @@ func TestADisagreementWithNoWindowOrAnExpiredOneDoesNotWait(t *testing.T) {
 		}
 	}
 }
+
+// REQ-RES-001, A1067, AGENT-15: what the Reconciler hands to the sealer is the name the merged contract lists (context-snapshot.v1 names enums.v1), so a sealed byte does not change: a rule set that
+// gives a renamed class by its new name is classified, and the answer is stored under the old name. One case per renamed class; the rule R2 of the shipped set is re-pointed to the class under test
+// (SYNTHETIC change of a test copy; the pack file is not edited). The unchanged eight are stored as themselves (the tests above).
+func TestA1067ARenamedClassIsStoredUnderTheNameTheMergedContractLists(t *testing.T) {
+	for _, c := range []struct {
+		given reconcile.Classification
+		old   string
+	}{
+		{reconcile.OriginAppliedCounterpartUnconfirmed, "DEBIT_POSTED_CREDIT_UNCONFIRMED"},
+		{reconcile.FinalityPending, "SETTLEMENT_PENDING"},
+		{reconcile.CompensationPending, "REVERSAL_PENDING"},
+		{reconcile.CompensationConfirmed, "REVERSED_CONFIRMED"},
+	} {
+		t.Run(string(c.given), func(t *testing.T) {
+			var doc map[string]any
+			if err := json.Unmarshal(mustRead(t, packDir, "recon_rules", "rules.v1.json"), &doc); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range doc["rules"].([]any) {
+				if m := r.(map[string]any); m["id"] == "R2" {
+					m["classification"] = string(c.given)
+				}
+			}
+			raw, err := json.Marshal(doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rs, err := reconcile.ParseRuleSet(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := classify(t, buildWith(t, rs, ledgerPosted(), switchIs("TIMED_OUT"), destIs("PENDING")))
+			if got.Classification != c.old {
+				t.Fatalf("stored as %q, want %q", got.Classification, c.old)
+			}
+		})
+	}
+}

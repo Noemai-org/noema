@@ -204,8 +204,8 @@ class Conformance(unittest.TestCase):
                 self.assertEqual(len(p["outcome_definitions"]), 1)
                 self.assertNotIn("adapters", p)
                 self.assertTrue(p["name"].endswith("(SYNTHETIC, ILLUSTRATIVE)"))
-                for c in p["capabilities"]:  # registered, never executed: reads, or prohibited
-                    self.assertTrue(c["prohibited"] or c["risk_class"] == "R0_read", c["capability_id"])
+                for c in p["capabilities"]:  # registered, never executed: reads, or prohibited; the one exception of SoT 15.4 (v1.13) is TST-07's
+                    self.assertTrue(c["prohibited"] or c["risk_class"] == "R0_read" or (p["pack_id"], c["capability_id"]) == ("tel", "tel.cap.recredit_bundle"), c["capability_id"])
 
 
 class AgainstTheSchema(unittest.TestCase):

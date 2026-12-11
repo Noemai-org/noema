@@ -1,0 +1,250 @@
+{
+  "schema_version": "1.0",
+  "description": "The one table from every Record event type of record-event.v4 to the schema_version a writer puts on an event of that type (A1136, D8; OD-P-187; AGENT-15; [REC] until a decision record adopts it). An event carries the minor version that defines its payload. A type whose payload a payload definition of the minors 4.1 to 4.4 defines carries that minor and names the definition in payload. A type with no such definition carries the version the chain writer gives it when the caller names none (record/chain/version.go): 3.0 for a type of record-event.v3, whose hashed bytes do not change (A1089), and 4.0 for a type only record-event.v4 has. The seven served subsets of minor 4.4 (served) describe what the reconstruction view serves of payloads that writers already store as 3.0; they are not a version of the writer. VERIFICATION_READ has two payload forms, the find_effect finding (4.2) and the target read of the verifier (3.0), so it carries 4.2 and lists 3.0 in also_written_as. Checked by tools/contracts/drift.py and test_rec18_record_event_versions.py against record-event.v4, and, for every writer of the core, by services/core/record/chain/writer_versions_test.go. The Go and Python lookups are generated from this file by tools/codegen. A change to a payload is a new minor of record-event.v4 and a change here, in the same pull request (AGENT-15).",
+  "versions": {
+    "INPUT_RECEIVED": {
+      "schema_version": "3.0"
+    },
+    "INPUT_DEDUPLICATED": {
+      "schema_version": "3.0"
+    },
+    "SESSION_VALIDATED": {
+      "schema_version": "3.0"
+    },
+    "INTENT_PROPOSED": {
+      "schema_version": "3.0"
+    },
+    "INTENT_ADMITTED": {
+      "schema_version": "3.0"
+    },
+    "INTENT_REJECTED_AT_GATE": {
+      "schema_version": "3.0"
+    },
+    "LEXICON_APPLIED": {
+      "schema_version": "3.0"
+    },
+    "CANDIDATES_RESOLVED": {
+      "schema_version": "3.0"
+    },
+    "CLARIFICATION_REQUESTED": {
+      "schema_version": "3.0"
+    },
+    "CLARIFICATION_ANSWERED": {
+      "schema_version": "3.0"
+    },
+    "CLARIFICATION_EXPIRED": {
+      "schema_version": "3.0"
+    },
+    "EVIDENCE_READ": {
+      "schema_version": "3.0"
+    },
+    "EVIDENCE_REFRESHED": {
+      "schema_version": "3.0"
+    },
+    "CONTEXT_SNAPSHOT_SEALED": {
+      "schema_version": "3.0"
+    },
+    "STATE_RECONCILED": {
+      "schema_version": "3.0"
+    },
+    "CONTRADICTION_FREEZE_SET": {
+      "schema_version": "3.0"
+    },
+    "CONTRADICTION_FREEZE_CLEARED": {
+      "schema_version": "3.0"
+    },
+    "SLA_EVALUATED": {
+      "schema_version": "3.0"
+    },
+    "POLICY_EVALUATED": {
+      "schema_version": "3.0"
+    },
+    "DECISION_MADE": {
+      "schema_version": "3.0"
+    },
+    "CONFIRMATION_REQUESTED": {
+      "schema_version": "3.0"
+    },
+    "CONFIRMATION_RECEIVED": {
+      "schema_version": "3.0"
+    },
+    "CONFIRMATION_EXPIRED": {
+      "schema_version": "3.0"
+    },
+    "PLAN_CREATED": {
+      "schema_version": "3.0"
+    },
+    "GRANT_ISSUED": {
+      "schema_version": "3.0"
+    },
+    "GRANT_VOIDED": {
+      "schema_version": "3.0"
+    },
+    "REVALIDATION_PASSED": {
+      "schema_version": "3.0"
+    },
+    "REVALIDATION_FAILED": {
+      "schema_version": "4.4",
+      "payload": "RevalidationFailedPayload"
+    },
+    "GRANT_SPENT": {
+      "schema_version": "3.0",
+      "served": "GrantSpentServedPayload"
+    },
+    "DISPATCH_ATTEMPTED": {
+      "schema_version": "3.0",
+      "served": "DispatchAttemptedServedPayload"
+    },
+    "RECEIPT": {
+      "schema_version": "3.0",
+      "served": "ReceiptServedPayload"
+    },
+    "CIRCUIT_STATE_CHANGED": {
+      "schema_version": "3.0"
+    },
+    "VERIFICATION_READ": {
+      "schema_version": "4.2",
+      "payload": "EffectFindingPayload",
+      "served": "VerificationReadServedPayload",
+      "also_written_as": [
+        "3.0"
+      ]
+    },
+    "VERDICT": {
+      "schema_version": "3.0",
+      "served": "VerdictServedPayload"
+    },
+    "WATCH_CREATED": {
+      "schema_version": "3.0",
+      "served": "WatchCreatedServedPayload"
+    },
+    "WATCH_CHECKED": {
+      "schema_version": "3.0"
+    },
+    "WATCH_CLOSED": {
+      "schema_version": "3.0"
+    },
+    "RECOVERY_REQUESTED": {
+      "schema_version": "3.0",
+      "served": "RecoveryRequestedServedPayload"
+    },
+    "CALLBACK_DELIVERY_ATTEMPTED": {
+      "schema_version": "3.0"
+    },
+    "CALLBACK_DELIVERED": {
+      "schema_version": "3.0"
+    },
+    "CALLBACK_FAILED": {
+      "schema_version": "3.0"
+    },
+    "EXPLANATION_RENDERED": {
+      "schema_version": "3.0"
+    },
+    "EXPLANATION_BLOCKED": {
+      "schema_version": "3.0"
+    },
+    "INVESTIGATION_STATE_CHANGED": {
+      "schema_version": "3.0"
+    },
+    "INVESTIGATION_RESUMED": {
+      "schema_version": "3.0"
+    },
+    "OPS_ALERT_RAISED": {
+      "schema_version": "3.0"
+    },
+    "POLICY_PUBLISHED": {
+      "schema_version": "3.0"
+    },
+    "PACK_LOADED": {
+      "schema_version": "3.0"
+    },
+    "KILL_SWITCH_CHANGED": {
+      "schema_version": "3.0"
+    },
+    "KEY_ROTATED": {
+      "schema_version": "3.0"
+    },
+    "SECURITY_EVENT": {
+      "schema_version": "3.0"
+    },
+    "PROVIDER_FAILOVER": {
+      "schema_version": "3.0"
+    },
+    "MEMORY_OBSERVATION_RECORDED": {
+      "schema_version": "3.0"
+    },
+    "AUDIO_RETAINED": {
+      "schema_version": "3.0"
+    },
+    "CONFIG_CHANGED": {
+      "schema_version": "3.0"
+    },
+    "INBOUND_EVENT_RECEIVED": {
+      "schema_version": "3.0"
+    },
+    "RESOLUTION_POSTED": {
+      "schema_version": "3.0"
+    },
+    "EFFECT_SLOT_RESERVED": {
+      "schema_version": "4.1",
+      "payload": "EffectSlotReservedPayload"
+    },
+    "EFFECT_SLOT_DISPATCHED": {
+      "schema_version": "4.1",
+      "payload": "EffectSlotDispatchedPayload"
+    },
+    "EFFECT_SLOT_APPLIED": {
+      "schema_version": "4.4",
+      "payload": "EffectSlotAppliedPayload"
+    },
+    "EFFECT_SLOT_UNKNOWN": {
+      "schema_version": "4.4",
+      "payload": "EffectSlotUnknownPayload"
+    },
+    "EFFECT_SLOT_RELEASED": {
+      "schema_version": "4.4",
+      "payload": "EffectSlotReleasedPayload"
+    },
+    "APPROVAL_PACKET_ISSUED": {
+      "schema_version": "4.0"
+    },
+    "APPROVAL_GRANTED": {
+      "schema_version": "4.0"
+    },
+    "APPROVAL_EXPIRED": {
+      "schema_version": "4.0"
+    },
+    "EXPOSURE_RESERVED": {
+      "schema_version": "4.4",
+      "payload": "ExposureReservedPayload"
+    },
+    "EXPOSURE_RELEASED": {
+      "schema_version": "4.4",
+      "payload": "ExposureReleasedPayload"
+    },
+    "POST_REMEDY_WATCH_OPENED": {
+      "schema_version": "4.4",
+      "payload": "PostRemedyWatchOpenedPayload"
+    },
+    "POST_REMEDY_WATCH_CLOSED": {
+      "schema_version": "4.4",
+      "payload": "PostRemedyWatchClosedPayload"
+    },
+    "INCIDENT_OPENED": {
+      "schema_version": "4.4",
+      "payload": "IncidentOpenedPayload"
+    },
+    "CONNECTOR_QUALIFIED": {
+      "schema_version": "4.3",
+      "payload": "ConnectorQualifiedPayload"
+    },
+    "EXPOSURE_RECORDED": {
+      "schema_version": "4.4",
+      "payload": "ExposureRecordedPayload"
+    },
+    "WORK_ORDER_ISSUED": {
+      "schema_version": "4.3",
+      "payload": "WorkOrderIssuedPayload"
+    }
+  }
+}

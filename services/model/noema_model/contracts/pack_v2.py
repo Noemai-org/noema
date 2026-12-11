@@ -138,10 +138,10 @@ class PackV2LocaleFormatsItem(ContractModel):
     """PackV2LocaleFormatsItem Source: pack.v2.json#/properties/locale_formats/items"""
 
     model_config = ConfigDict(extra="forbid")
-    locale: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,3}(-[A-Z]{2})?\\Z')]
-    date: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
-    time: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
-    number: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]{1,40}\\Z')]
+    locale: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]+\\Z')]
+    date: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]+\\Z')]
+    time: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]+\\Z')]
+    number: Annotated[str, StringConstraints(pattern='\\A[^\\r\\n]+\\Z')]
 
 
 class PackV2Policy(ContractModel):
@@ -190,10 +190,10 @@ class PackV2CandidateFeaturesItem(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     key: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]{0,63}\\Z')]
-    value_type: PackV2CandidateFeaturesItemValueType | None = Field(default=None)
+    value_type: PackV2CandidateFeaturesItemValueType
     filter: PackV2CandidateFeaturesItemFilter | None = Field(default=None)
-    values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')]], Field(min_length=1, max_length=64)] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'value_type', 'values'])
+    values: Annotated[list[Annotated[str, StringConstraints(pattern='\\A[A-Z][A-Z0-9_]{0,63}\\Z')]], Field(min_length=1)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['filter', 'values'])
 
 
 class PackV2Understanding(ContractModel):
@@ -238,8 +238,8 @@ class PackV2(ContractModel):
     outcome_bindings: Annotated[list[PackV2OutcomeBinding], Field(min_length=1)] | None = Field(default=None)
     explanation_advice: PackV2ExplanationAdvice | None = Field(default=None)
     units: Annotated[list[PackV2UnitsItem], Field(min_length=1)] | None = Field(default=None)
-    candidate_features: Annotated[list[PackV2CandidateFeaturesItem], Field(min_length=1, max_length=32)] | None = Field(default=None)
-    locale_formats: Annotated[list[PackV2LocaleFormatsItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
+    candidate_features: Annotated[list[PackV2CandidateFeaturesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
+    locale_formats: list[PackV2LocaleFormatsItem] | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
