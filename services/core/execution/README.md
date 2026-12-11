@@ -65,6 +65,7 @@ Execution is the part of the core that carries out exactly what one Decision Gra
 | breaker | per-capability circuit breaker and rate limit | [services/core/execution/breaker/README.md](breaker/README.md) |
 | limits | loads limits and budget from pack data | [services/core/execution/limits/README.md](limits/README.md) |
 | recovery | recovery after an uncertain write | [services/core/execution/recovery/README.md](recovery/README.md) |
+| slotsettle | Execution settles its own effect slot from Outcome's verdict, read as Record events (EXE-14, A1113); not wired into `cmd/core` | [services/core/execution/slotsettle/README.md](slotsettle/README.md) |
 | signing | Ed25519 receipt signing | [services/core/execution/signing/README.md](signing/README.md) |
 | controlplane | tenant kill switch control plane | [services/core/execution/controlplane/README.md](controlplane/README.md) |
 | Trust | issues grants; never imported here | [services/core/trust/README.md](../trust/README.md) |

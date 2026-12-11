@@ -80,6 +80,20 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 		if err != nil {
 			return Result{}, false, fmt.Errorf("%sa stored grant is not a document: %w", errPrefix, err)
 		}
+		var head struct {
+			SchemaVersion string `json:"schema_version"`
+		}
+		if err := json.Unmarshal(signed, &head); err != nil {
+			return Result{}, false, fmt.Errorf("%sa stored grant is not a document: %w", errPrefix, err)
+		}
+		if major, _, _ := strings.Cut(head.SchemaVersion, "."); major == "2" { // a governed step's grant (A1116); the version the document names decides how it is read, never the column
+			var g contracts.DecisionGrantV2
+			if err := g.UnmarshalJSON(signed); err != nil {
+				return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v2 document: %w", errPrefix, err)
+			}
+			res.GrantsV2 = append(res.GrantsV2, g)
+			continue
+		}
 		var g contracts.DecisionGrantV1
 		if err := g.UnmarshalJSON(signed); err != nil {
 			return Result{}, false, fmt.Errorf("%sa stored grant is not a decision-grant.v1 document: %w", errPrefix, err)
@@ -89,7 +103,7 @@ func (w *Writer) lookup(ctx context.Context, tx pgx.Tx, k inputKey, state string
 	if err := rows.Err(); err != nil {
 		return Result{}, false, fmt.Errorf("%sread the stored grants: %w", errPrefix, err)
 	}
-	if !sameGrants(res.Grants, r) {
+	if !sameGrants(res, r) {
 		return Result{}, false, ErrDecisionConflict
 	}
 	if r.Decision.Outcome() == decide.Allow {
@@ -130,8 +144,21 @@ func dispositionOf(rec contracts.DecisionRecordV2) string {
 
 // sameGrants reports whether the stored grants are the ones this request asks for: the same number, and for each plan step the same capability, target, params
 // hash and plan hash. Nothing else of a grant (its nonce, window, signature) is compared: those are the stored grant's own.
-func sameGrants(stored []contracts.DecisionGrantV1, r Request) bool {
-	if len(stored) != len(r.Steps) {
+func sameGrants(res Result, r Request) bool {
+	type stored struct {
+		capabilityID, targetRef string
+		paramsHash, planHash    contracts.CommonV1Hash
+		planStep                int64
+		governed                bool
+	}
+	var all []stored
+	for _, g := range res.Grants {
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, false})
+	}
+	for _, g := range res.GrantsV2 {
+		all = append(all, stored{string(g.CapabilityId), string(g.TargetRef), g.ParamsHash, g.PlanHash, g.PlanStep, true})
+	}
+	if len(all) != len(r.Steps) {
 		return false
 	}
 	want := make(map[int64]int, len(r.Steps))
@@ -141,16 +168,17 @@ func sameGrants(stored []contracts.DecisionGrantV1, r Request) bool {
 		}
 		want[s.PlanStep] = i
 	}
-	for _, g := range stored {
-		i, ok := want[g.PlanStep]
+	for _, g := range all {
+		i, ok := want[g.planStep]
 		if !ok {
 			return false
 		}
 		s := r.Steps[i]
-		if string(g.CapabilityId) != s.CapabilityID || string(g.TargetRef) != s.TargetRef || g.ParamsHash != s.ParamsHash || g.PlanHash != s.PlanHash {
+		// a governed step was issued a v2 grant and an ungoverned one a v1 grant, so a retry that changes whether the step is governed is not the same input
+		if g.capabilityID != s.CapabilityID || g.targetRef != s.TargetRef || g.paramsHash != s.ParamsHash || g.planHash != s.PlanHash || g.governed != (s.Slot != nil) {
 			return false
 		}
-		delete(want, g.PlanStep)
+		delete(want, g.planStep)
 	}
 	return len(want) == 0
 }
