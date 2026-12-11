@@ -25,6 +25,18 @@
 - Exact next step: when an `acct` pack lands, add its conformance file under `packs/conformance/`; the loop picks it up. A tenant run of the three packs belongs to DEM-03.
 - Do not touch: the frozen roots, `PROTECTED_PREFIXES` or `CONNECTOR_BASE` without a Founder's approval.
 
+# Session 2026-12-10 WAT · TST-07 fin and acct in one tenant (A1053, A1095)
+
+## Session summary
+- What changed: `core-frozen-diff` validates `packs/acct_v1.json`, binds `fin` and `acct` to one tenant through the core's own `trust/packset.Resolve` (`tools/ci/tst07/`, run from a throwaway module), and compares the core binary of the pull request's base with this change's. Stacked on noema#1187; merges noema#1170's branch for the `acct` pack.
+- Why: A1095 asks for TST-07 with `fin` and `acct` in one tenant.
+- Does not show: a running core that serves both packs. `acct` has no manifest and the composition that loads a tenant's pack set is not built (`trust/packset` says so). No service, database or live stack. `tel` is not run.
+- Tests added (REQ-TST-011, INV-14, INV-16): three in `tools/ci/test_core_frozen_diff.py`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when the pack-set composition exists, run the same two packs in a live stack; add `acct`'s manifest.
+
 # Session 2026-12-11 · TST-07 (A1148, A1169)
 
 ## Session summary
