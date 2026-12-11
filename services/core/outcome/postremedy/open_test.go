@@ -14,6 +14,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 func decodeStrict(t testing.TB, payload string, into any) {
@@ -288,4 +290,29 @@ func TestOpenWatchWhoseAppendFailsLeavesNothing(t *testing.T) {
 		t.Fatalf("control: the same request with a healthy Record opens the watch: %v", err)
 	}
 	w.held(t, 1, 1, 0)
+}
+
+// A1200 (migration 0067): the database refuses a watch of a remedy whose dispatch is not on the Record, and a watch whose opening event is earlier than that dispatch; neither leaves an event or a row.
+func TestOpenWatchOfARemedyWithNoDispatchOnTheRecordWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.noDispatchEvent = true
+	r := w.remedy(t, 1)
+	if res, err := w.writerA().OpenWatch(ctx(t), r.openRequest()); !errors.Is(err, postremedy.ErrRefused) || res != (postremedy.OpenResult{}) {
+		t.Fatalf("%+v %v, want ErrRefused and an empty result", res, err)
+	}
+	w.held(t, 0, 0, 0)
+}
+
+func TestOpenWatchBeforeTheRemedysDispatchWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.noDispatchEvent = true
+	r := w.remedy(t, 1)
+	w.clk.Advance(time.Minute)
+	w.dispatchEvent(t, r.grant2) // the dispatch is on the Record one minute after the instant the writer's own clock gives the opening event
+	early := clock.NewManual(base)
+	wr := &postremedy.Writer{Pool: w.outA, Reader: w.readA, Rec: &chain.Appender{Clock: early, IDs: w.gen, Signers: w.signers}, Clock: early, IDs: w.gen, RollbackTimeout: 5 * time.Second}
+	if res, err := wr.OpenWatch(ctx(t), r.openRequest()); !errors.Is(err, postremedy.ErrRefused) || res != (postremedy.OpenResult{}) {
+		t.Fatalf("%+v %v, want ErrRefused and an empty result", res, err)
+	}
+	w.held(t, 0, 0, 0)
 }

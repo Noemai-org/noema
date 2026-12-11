@@ -68,6 +68,12 @@ func newPRWWorldOn(t *testing.T, admin *pgxpool.Pool, dsn string) *prwWorld {
 // the three governed-write types, which the database does not list either). `at` is the event's own instant.
 func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ string, at time.Time) string {
 	t.Helper()
+	return w.eventOf(t, pool, tenant, emitter, typ, at, "slot_prw1")
+}
+
+// eventOf is event with the object_ref named: a DISPATCH_ATTEMPTED names the grant it spent (A1200).
+func (w *prwWorld) eventOf(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ string, at time.Time, objectRef string) string {
+	t.Helper()
 	tx, err := pool.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +86,7 @@ func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ 
 	}
 	w.n++
 	id := fmt.Sprintf("recev_%s_%d", tenant, w.n)
-	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: "slot_prw1"}
+	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: objectRef}
 	// main now writes a type that only record-event.v4 has with schema_version 4.0 (REC-16, A1090): the column carries the version that is in the signed bytes
 	version := chain.SchemaVersion
 	if !slices.Contains(chain.EventTypes(), typ) {
