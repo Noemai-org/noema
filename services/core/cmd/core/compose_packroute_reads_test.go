@@ -28,7 +28,7 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 	if err != nil || got.Slot == nil || got.Slot.Family != "acct.slot.contact_channel" || got.Slot.Epoch != firstSlotEpoch {
 		t.Fatalf("the acct step: slot %+v, err %v", got.Slot, err)
 	}
-	got, err = steps.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_aa"}, intake.RecordStep{CapabilityID: routeFinCap, TargetRef: "fin.account:A1"})
+	got, err = steps.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_aa"}, intake.RecordStep{CapabilityID: routeFinCap, TargetRef: firstPackID("account:A1")})
 	if err != nil || got.Slot != nil {
 		t.Fatalf("the fin step has no slot: %+v, err %v", got.Slot, err)
 	}
@@ -47,9 +47,9 @@ func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	fin, err := r.StepParamsOf("ten_aa", "fin.cap.route_to_internal_owner")
-	if err != nil || len(fin) != 2 || fin["case_id"] == "" || fin["owner_queue"] == "" {
-		t.Fatalf("fin's binding: %v, err %v", fin, err)
+	first, err := r.StepParamsOf("ten_aa", firstPackID("cap.route_to_internal_owner"))
+	if err != nil || len(first) != 2 || first["case_id"] == "" || first["owner_queue"] == "" {
+		t.Fatalf("fin's binding: %v, err %v", first, err)
 	}
 	acct, err := r.StepParamsOf("ten_aa", routeAcctCap)
 	if err != nil || len(acct) != 0 {
@@ -67,7 +67,7 @@ func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	fin, err := r.EvidenceScopeOf("ten_aa", routeFinCap)
+	first, err := r.EvidenceScopeOf("ten_aa", routeFinCap)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,13 +75,13 @@ func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := fin.Entities["account"]; !ok {
-		t.Fatalf("fin's scope lacks its own entity: %v", fin.Entities)
+	if _, ok := first.Entities["account"]; !ok {
+		t.Fatalf("fin's scope lacks its own entity: %v", first.Entities)
 	}
 	if _, ok := acct.Entities["profile"]; !ok {
 		t.Fatalf("acct's scope lacks its own entity: %v", acct.Entities)
 	}
-	if _, ok := fin.Entities["profile"]; ok {
+	if _, ok := first.Entities["profile"]; ok {
 		t.Fatal("fin's scope holds an acct entity")
 	}
 	if _, ok := acct.Entities["account"]; ok {
@@ -96,7 +96,7 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil {
 		t.Fatal(err)
 	}
-	rp, err := r.PackOfCapability("ten_aa", "fin.cap.create_escalation_case")
+	rp, err := r.PackOfCapability("ten_aa", firstPackID("cap.create_escalation_case"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +104,8 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantLimit, wantDeclared := p.RatePerPrincipalPerHour("fin.cap.create_escalation_case")
-	limit, declared, err := r.RateOf("ten_aa", "fin.cap.create_escalation_case")
+	wantLimit, wantDeclared := p.RatePerPrincipalPerHour(firstPackID("cap.create_escalation_case"))
+	limit, declared, err := r.RateOf("ten_aa", firstPackID("cap.create_escalation_case"))
 	if err != nil || limit != wantLimit || declared != wantDeclared {
 		t.Fatalf("fin rate %d/%v (want %d/%v), err %v", limit, declared, wantLimit, wantDeclared, err)
 	}
