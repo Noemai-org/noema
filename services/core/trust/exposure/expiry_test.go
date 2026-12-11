@@ -51,7 +51,7 @@ func (w *world) exec(t *testing.T, tenant string) *pgxpool.Pool {
 	return testpg.TenantLogin(t, w.admin, w.dsn, "execution_rw", tenant)
 }
 
-// spend is what Execution's spend does to the grant and the ledger, in the SERIALIZABLE transaction it runs in: read the status, insert the spend, mark the grant SPENT. begin runs the first two;
+// spend is what Execution's spend does to the grant and the spend record, in the SERIALIZABLE transaction it runs in: read the status, insert the spend, mark the grant SPENT. begin runs the first two;
 // finish the third and the commit.
 type spending struct {
 	tx      pgx.Tx

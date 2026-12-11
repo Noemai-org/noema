@@ -202,3 +202,14 @@ Decision required from: Architect
 - Open questions (owner): none.
 - Files to read first: `migrations/0065_exposure_grant_expiry.sql` (the function), `trust/exposure/meter.go` (`ReleaseExpiredGrantIn`).
 - Do not touch: 0012, 0014.
+
+# Session 2026-12-11 20:20 WAT · TRU-17 (noema#1503 merged: retarget to main)
+## Session summary
+- What changed (PR: noema#1488): the pull request is retargeted to `main` (noema#1503 merged); `main` merged in, no conflict. The blocking neutrality ratchet of PCK-07 (A1051) now applies to the branch: five hits of `ledger` in comments and one failure message (the new `0065_exposure_grant_expiry.sql`, `boundary_test.go`, `expiry_test.go`, `unspent_test.go`) are reworded to "the spend record"; no exemption added, no baseline raised, no assertion edited.
+- Why: the guard failed the branch against `main`'s baseline (new files carry a count of 0).
+- Risks, and how they are contained: a comment in an unmerged migration changed (the SQL is unchanged). 0065: the first of noema#1501 and noema#1488 to merge keeps it, the other renumbers (A1217).
+- Tests added: none. Regression cases added: none. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent role read; renumber 0065 at merge if noema#1501 merges first.
+- Do not touch: 0012, 0014.

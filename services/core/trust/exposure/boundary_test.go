@@ -100,7 +100,7 @@ func TestTheExposurePackageNamesNoOutcomeTableInItsSQL(t *testing.T) {
 	}
 }
 
-// A1130: nothing reserves from Execution. The reservation is Trust's, in the transaction in which it issues the grant; Execution's ledger holds no call of the meter's functions and no read of its tables.
+// A1130: nothing reserves from Execution. The reservation is Trust's, in the transaction in which it issues the grant; Execution's spend code holds no call of the meter's functions and no read of its tables.
 func TestNothingInExecutionCallsTheMeter(t *testing.T) {
 	root := filepath.Join("..", "..", "execution")
 	checked := 0

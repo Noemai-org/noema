@@ -70,7 +70,7 @@ func TestAnUnspentGrantIsReadFromTheSpendLedgerAndNotFromTheStatus(t *testing.T)
 		t.Fatal(err)
 	}
 	if rep, err := w.driver(tenantA).ProcessExpiredGrants(ctx(t), tenantA, afterExpiry); err != nil || len(rep.Handled) != 0 {
-		t.Fatalf("sweep %+v, %v; want nothing: the ledger says spent", rep, err)
+		t.Fatalf("sweep %+v, %v; want nothing: the spend record says spent", rep, err)
 	}
 	if _, err := w.meter(w.trustA, 0).ReleaseExpiredGrant(ctx(t), expireReq("grt_aa01", afterExpiry)); !errors.Is(err, exposure.ErrGrantNotExpirable) {
 		t.Fatalf("a grant with a spend row: got %v, want ErrGrantNotExpirable", err)
@@ -81,7 +81,7 @@ func TestAnUnspentGrantIsReadFromTheSpendLedgerAndNotFromTheStatus(t *testing.T)
 }
 
 // A1169 (the release takes the grant's row lock, the one a spend's foreign key conflicts with): the release of a grant that Execution ended waits for a transaction that holds that row, and
-// then reads the ledger; it never decides on a read made before the lock.
+// then reads the spend record; it never decides on a read made before the lock.
 func TestTheReleaseOfAnEndedGrantTakesTheGrantRowLockBeforeItReadsTheLedger(t *testing.T) {
 	w := newWorld(t)
 	w.envelope(t, tenantA, unit, 1000)

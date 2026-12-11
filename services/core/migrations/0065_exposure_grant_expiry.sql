@@ -304,7 +304,7 @@ BEGIN
     UPDATE public.decision_grant g SET status = 'EXPIRED' WHERE g.grant_id = p_grant_id AND g.tenant_id = v_tenant;
     v_expired := true;
   ELSIF v_grant.status IN ('EXPIRED', 'VOID') THEN
-    -- A1158, A1169: a grant that Execution ended (0012 lets execution_rw set either status) is read from the ledger, after the grant row lock above, so a spend that began first is seen: the grant's
+    -- A1158, A1169: a grant that Execution ended (0012 lets execution_rw set either status) is read from the spend record, after the grant row lock above, so a spend that began first is seen: the grant's
     -- foreign key from grant_spend takes a key-share lock on the row we hold. A spend row means spent whatever the status says. The status is left as it is (EXPIRED and VOID are final, 0014).
     IF EXISTS (SELECT 1 FROM public.grant_spend s WHERE s.tenant_id = v_tenant AND s.grant_id = p_grant_id) THEN
       RAISE EXCEPTION 'exposure_release_expired_grant: the grant was spent' USING ERRCODE = '23X09';
