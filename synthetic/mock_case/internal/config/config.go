@@ -28,6 +28,8 @@ type Config struct {
 
 	RuntimeToken string // the core's case adapter
 	BenchToken   string // the benchmark runner
+	// ReadToken, when set (MOCK_CASE_READ_TOKEN_FILE, A1094), is the core's own read credential: GET on the case API and nothing else. Never the runtime or the bench credential.
+	ReadToken string
 	// TenantTokens, when set (MOCK_CASE_TENANT_TOKEN_FILES), gives each tenant its own runtime credential (Architect ruling R4, 8 Nov 2026). The credential names
 	// the tenant, and the single RuntimeToken then opens nothing. Empty means the legacy single runtime credential.
 	TenantTokens map[string]string
@@ -107,10 +109,37 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (*C
 	if c.TenantTokens, err = loadTenantTokens(getenv, readFile, c.RuntimeToken, c.BenchToken); err != nil {
 		return nil, err
 	}
+	if err = loadReadToken(getenv, readFile, c); err != nil {
+		return nil, err
+	}
 	if err = loadWebhook(getenv, readFile, c); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// loadReadToken reads the optional read credential (A1094). It must be long enough and differ from every other credential. Its value is never in an error.
+func loadReadToken(getenv func(string) string, readFile func(string) ([]byte, error), c *Config) error {
+	if getenv("MOCK_CASE_READ_TOKEN_FILE") == "" {
+		return nil
+	}
+	token, err := readSecret(getenv, readFile, "MOCK_CASE_READ_TOKEN_FILE")
+	if err != nil {
+		return err
+	}
+	if len(token) < MinTokenBytes {
+		return fmt.Errorf("the read token must be at least %d bytes", MinTokenBytes)
+	}
+	if token == c.RuntimeToken || token == c.BenchToken {
+		return errors.New("the read token must differ from the runtime token and from the bench token (TEN-01)")
+	}
+	for tenant, v := range c.TenantTokens {
+		if token == v {
+			return fmt.Errorf("the read token must differ from the credential of tenant %s", tenant)
+		}
+	}
+	c.ReadToken = token
+	return nil
 }
 
 // loadWebhook reads the two webhook settings (A682): the target URL and the file of the signing secret, both or neither. The secret must differ from every credential mock-case holds,
@@ -127,8 +156,8 @@ func loadWebhook(getenv func(string) string, readFile func(string) ([]byte, erro
 	if err != nil {
 		return err
 	}
-	for name, v := range map[string]string{"runtime token": c.RuntimeToken, "bench token": c.BenchToken} {
-		if secret == v {
+	for name, v := range map[string]string{"runtime token": c.RuntimeToken, "bench token": c.BenchToken, "read token": c.ReadToken} {
+		if v != "" && secret == v {
 			return fmt.Errorf("the webhook signing secret must differ from the %s", name)
 		}
 	}

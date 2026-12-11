@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 )
 
@@ -26,6 +28,8 @@ type Controller struct {
 	Ledger   Ledger
 	Out      Dispatcher
 	IDs      IDs
+	// Quals is the tier gate's source (REQ-EXE-010): the current signed qualification of the plan step's connector command. Required for a governed write: with none, a governed write is refused at bind.
+	Quals Qualifier
 	// StepParams says which params of the plan step the receipt carries (A709). Nil: no receipt carries step_params.
 	StepParams StepParamPolicy
 	// Boundary is called at every step boundary. Production leaves it nil; the crash harness returns ErrCrash.
@@ -55,9 +59,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	}
 	g := sg.Grant
 
-	// E1: signature, under any active key ID.
+	// E1: signature, under any active key ID and the signing label of the grant's own major (A889): a v1 signature never verifies as v2 and the reverse.
 	canon, err := crypto.CanonicalJSON(g)
-	if err != nil || !c.Keys.VerifyWith(sg.Sig.KeyID, crypto.GrantSigningMessage(canon), sg.Sig.Value) {
+	signing := grantSigningMessage(g.SchemaVersion)
+	if err != nil || signing == nil || !c.Keys.VerifyWith(sg.Sig.KeyID, signing(canon), sg.Sig.Value) {
 		return c.void(ctx, g, VoidSignatureInvalid)
 	}
 	if err := c.at(PointAfterE1); err != nil {
@@ -118,6 +123,18 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if !bound(g, step) {
 		return c.void(ctx, g, VoidBindingMismatch)
 	}
+	// REQ-EXE-010: a governed write dispatches only through a connector whose current qualification places the command at a tier the write may use. A shortfall is a refusal that goes back to Trust.
+	if step.GovernedWrite {
+		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		switch {
+		case errors.Is(err, errTierUnbound):
+			return c.void(ctx, g, VoidBindingMismatch)
+		case err != nil:
+			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
+		case v.Action != connector.ActionDispatch:
+			return c.voidTier(ctx, g, VoidBindingMismatch, v)
+		}
+	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
 	stepParams, err := c.stepParams(step)
 	if err != nil {
@@ -145,6 +162,19 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 		}
 		return c.void(ctx, g, VoidStateChanged)
+	}
+	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
+	if step.GovernedWrite {
+		v, err := c.tierVerdict(ctx, tenantID, g, step)
+		if err != nil {
+			return c.void(ctx, g, VoidRevalidationFailed)
+		}
+		if v.Action != connector.ActionDispatch {
+			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: tierFactPrefix + string(v.Reason), PolicyVersion: g.PolicyVersion}); err != nil {
+				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
+			}
+			return c.voidTier(ctx, g, VoidStateChanged, v)
+		}
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
 		return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
@@ -176,7 +206,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	if err := c.at(PointInSpendBeforeCommit); err != nil {
 		return Outcome{}, err
 	}
-	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction})
+	spend, err := c.Ledger.Spend(ctx, SpendCommand{Grant: g, IdempotencyKey: key, LogicalAction: step.KeyFields.LogicalAction, GovernedWrite: step.GovernedWrite})
 	if errors.Is(err, ErrKeyCollision) {
 		// The same key with other parameters is never dispatched (EC-E06): the grant is void and the Ledger
 		// has already raised the security event.
@@ -194,6 +224,8 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidPolicySuperseded) // a newer policy version was published between E4 and the spend (D8, A297)
 	case spend.BudgetSpent:
 		return Outcome{BudgetSpent: true}, nil // nothing was written; the grant stays ISSUED and the database refuses it again each time
+	case spend.SlotAnswer != "":
+		return Outcome{SlotHeld: spend.SlotAnswer}, nil // A888, INV-37: the slot is not free; nothing was written, nothing is dispatched, and the grant stays ISSUED
 	case !spend.Spent:
 		return Outcome{}, errors.New(errPrefix + "the ledger neither spent nor refused the grant")
 	}
@@ -248,12 +280,32 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	return Outcome{Receipt: &rc}, nil
 }
 
+// grantSigningMessage is the message a grant's signature covers, by the major of its schema_version (A889); nil for a major this controller does not know, which verifies as nothing.
+func grantSigningMessage(schemaVersion string) func([]byte) []byte {
+	switch major, _, _ := strings.Cut(schemaVersion, "."); major {
+	case "1":
+		return crypto.GrantSigningMessage
+	case "2":
+		return crypto.GrantV2SigningMessage
+	}
+	return nil
+}
+
+// slotBound is the slot rule of E5 (A943, A890): the slot members exist only on a grant of major 2, and a step that declares `governed_write` needs both, a slot key and an epoch of at least 1.
+func slotBound(g Grant, s PlanStep) bool {
+	hasSlot := g.SlotKey != "" || g.SlotEpoch != 0
+	if hasSlot && !strings.HasPrefix(g.SchemaVersion, "2.") {
+		return false
+	}
+	return !s.GovernedWrite || (g.SlotKey != "" && g.SlotEpoch >= 1)
+}
+
 // bound is E5: every binding of the grant matches the stored plan step and the registry.
 func bound(g Grant, s PlanStep) bool {
 	if s.PlanHash != g.PlanHash || s.Step != g.PlanStep || s.CapabilityID != g.CapabilityID {
 		return false
 	}
-	if !s.Registered || s.Prohibited || !s.AdapterExists {
+	if !s.Registered || s.Prohibited || !s.AdapterExists || !slotBound(g, s) {
 		return false
 	}
 	h, err := crypto.HashOf(s.Params)

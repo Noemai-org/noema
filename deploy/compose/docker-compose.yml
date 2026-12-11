@@ -14,6 +14,8 @@ include:
   - services/webhook-relay.yml
   - services/standin.yml
   - services/bench-runner.yml
+  - services/vellum-bank.yml
+  - services/mock-record.yml
 
 x-core-networks: &core_networks [edge_net, svc_net, data_net, tushe_net]
 x-model-networks: &model_networks [edge_net, svc_net, provider_egress]
@@ -79,7 +81,7 @@ volumes:
 
 services:
   postgres:
-    # PostgreSQL 17.11 with pgsodium (EXE-08 slice B, ruling A2/A16): built from the one pinned Dockerfile (base image by digest, libsodium by SHA-256,
+    # PostgreSQL 17.11 with pgsodium (EXE-08 slice B, ruling A2/A16): built from the one pinned Dockerfile (base image by digest, libsodium from the distro,
     # pgsodium by commit id). The directory is still named spike; moving it is a follow-up that also repoints the CI job. init.sh creates the
     # extension once and disables its event trigger (DEC-2026-11-01 D10a).
     image: noema-postgres:dev

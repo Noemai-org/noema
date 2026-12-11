@@ -31,7 +31,7 @@ def test_the_vendor_chunk_limits_are_the_documented_ones() -> None:
     assert (MIN_CHUNK_BYTES, MAX_CHUNK_BYTES) == (1024, 32 * 1024)
 
 
-@pytest.mark.parametrize("locale,code", [(Locale.EN_NG, "en"), (Locale.PCM, "pcm"), (Locale.YO, "yo"), (Locale.HA, "ha"), (Locale.IG, "ig")])
+@pytest.mark.parametrize("locale,code", [(Locale("en-NG"), "en"), (Locale("pcm"), "pcm"), (Locale("yo"), "yo"), (Locale("ha"), "ha"), (Locale("ig"), "ig")])
 def test_every_locale_of_the_voice_track_has_its_language_code(locale: Locale, code: str) -> None:
     assert LOCALE_CODES[locale] == code
     url = stt_url(BASE, locale)
@@ -40,14 +40,14 @@ def test_every_locale_of_the_voice_track_has_its_language_code(locale: Locale, c
 
 
 def test_the_url_carries_no_key_and_no_other_member() -> None:
-    url = stt_url(BASE, Locale.PCM)
+    url = stt_url(BASE, Locale("pcm"))
     assert "key" not in url.lower() and "token" not in url.lower() and "authorization" not in url.lower()
 
 
 def test_a_base_url_that_is_not_a_secure_websocket_is_refused() -> None:
     for bad in ("ws://example.invalid", "https://example.invalid", "example.invalid", "wss://", ""):
         with pytest.raises(ValueError):
-            stt_url(bad, Locale.PCM)
+            stt_url(bad, Locale("pcm"))
 
 
 def test_an_audio_message_is_base64_pcm_with_its_ack_id() -> None:

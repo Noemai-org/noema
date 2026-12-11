@@ -44,10 +44,13 @@ type PaymentSource struct {
 	r   CandidateReader
 }
 
-// NewPaymentSource refuses a nil reader; the Config is the pack's and the deployment's data (it has no default).
+// NewPaymentSource refuses a nil reader and a Config that is not complete (ErrConfig); the Config is the pack's and the deployment's data (it has no default).
 func NewPaymentSource(cfg Config, r CandidateReader) (*PaymentSource, error) {
 	if r == nil {
 		return nil, ErrNoReader
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, err
 	}
 	return &PaymentSource{cfg: cfg, r: r}, nil
 }
@@ -58,9 +61,9 @@ type readError struct{ cause error }
 func (e *readError) Error() string   { return ErrRead.Error() }
 func (e *readError) Unwrap() []error { return []error{ErrRead, e.cause} }
 
-// PaymentFacts makes payment.amount, account and payment.time of the resolved transaction. No item is three unknowns and no fact (only KNOWN fills a slot, A155; an AMBIGUOUS item is
+// PaymentFacts makes the amount, suffix and time facts of the resolved transaction. No item is three unknowns and no fact (only KNOWN fills a slot, A155; an AMBIGUOUS item is
 // not KNOWN). An item of another tenant or another resource (an empty tenant or resource included), a reader error and a bad request are typed errors with no fact.
-func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem, error) {
+func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	if tenantID == "" || ref == "" {
 		return nil, nil, ErrBadRequest
 	}
@@ -70,7 +73,7 @@ func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref c
 	}
 	if !found {
 		b := newBuilder(time.Time{}, "", contracts.EnumsV1FactStatusUNAVAILABLE)
-		for _, k := range paymentKinds {
+		for _, k := range s.cfg.Kinds.Subject() {
 			b.unknown(k, "SOURCE_NOT_KNOWN")
 		}
 		return b.facts, b.unkn, nil
@@ -86,11 +89,9 @@ func (s *PaymentSource) PaymentFacts(ctx context.Context, tenantID string, ref c
 }
 
 // CaseFacts is the three case kinds as unknowns (A556): nothing here reads a case receipt, a plan or an SLA event, so nothing is invented.
-func (s *PaymentSource) CaseFacts(asOf time.Time, label string) ([]contracts.ExplanationFactsV2FactsItem, []contracts.ExplanationFactsV2UnknownsItem) {
+func (s *PaymentSource) CaseFacts(asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	return Case(s.cfg, CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}, asOf, label)
 }
-
-var paymentKinds = []string{"payment.amount", "account", "payment.time"}
 
 // paymentOf maps the candidate to the masking core's row, carrying only what the three kinds show. The account is the candidate's last four digits and only when they are exactly
 // four ASCII digits; a time that is not RFC 3339 with an offset is the zero time (an unknown); the amount and the currency go through as given, and the core refuses what it cannot

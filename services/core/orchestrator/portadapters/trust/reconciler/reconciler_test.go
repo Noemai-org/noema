@@ -295,8 +295,8 @@ func TestAnUnknownOutcomeEscalatesWithThePacksReasonAndIsNotFrozen(t *testing.T)
 // REQ-RES-002: of the twelve classifications of PERD 22.3 only CONTRADICTORY_STATE freezes, whatever the pack says; the sealed classification is what comes back and the pack's reason
 // is what the pack gave for it.
 func TestOnlyAContradictionFreezesAndEveryClassificationComesBackAsSealed(t *testing.T) {
-	declared := []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.DebitPostedCreditUnconfirmed, reconcile.SettlementPending, reconcile.ReversalPending,
-		reconcile.ReversedConfirmed, reconcile.PossibleDuplicate, reconcile.Partial, reconcile.ExecutionOutcomeUnknown, reconcile.ContradictoryState, reconcile.EventOrderUncertain,
+	declared := []reconcile.Classification{reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed, reconcile.FinalityPending, reconcile.CompensationPending,
+		reconcile.CompensationConfirmed, reconcile.PossibleDuplicate, reconcile.Partial, reconcile.ExecutionOutcomeUnknown, reconcile.ContradictoryState, reconcile.EventOrderUncertain,
 		reconcile.InsufficientEvidence}
 	for _, c := range declared {
 		w := newWorld(t, agree()...)
@@ -315,6 +315,39 @@ func TestOnlyAContradictionFreezesAndEveryClassificationComesBackAsSealed(t *tes
 		}
 		if got.Classification != c || got.Frozen != (c == reconcile.ContradictoryState) || got.EscalateReason != "fin.reason.some_reason" {
 			t.Errorf("%s: got %+v", c, got)
+		}
+	}
+}
+
+// REQ-RES-001, A1067, AGENT-15: a snapshot sealed before the rename holds an old name (context-snapshot.v1 names enums.v1). It is read as its new name, the Reconciler's new answer for it
+// is the same class (no drift), and the pack's reason is found under the new name. One case per renamed class.
+func TestA1067ASnapshotSealedUnderAnOldNameIsReadAsTheNewOne(t *testing.T) {
+	for old, now := range map[string]reconcile.Classification{
+		"DEBIT_POSTED_CREDIT_UNCONFIRMED": reconcile.OriginAppliedCounterpartUnconfirmed,
+		"SETTLEMENT_PENDING":              reconcile.FinalityPending,
+		"REVERSAL_PENDING":                reconcile.CompensationPending,
+		"REVERSED_CONFIRMED":              reconcile.CompensationConfirmed,
+	} {
+		for _, answer := range []string{old, string(now)} { // the Reconciler may answer under either name
+			t.Run(old+"/answered_as_"+answer, func(t *testing.T) {
+				w := newWorld(t, agree()...)
+				w.sealed.Classification = old
+				w.publish()
+				p := pack{reasons: map[reconcile.Classification]string{now: "fin.reason.some_reason"}, allowed: allowed}
+				a, err := reconcilerport.New(reconcilerport.Config{Snapshots: w.store, Classifiers: func(time.Time) (reconcilerport.Classifier, error) {
+					return fixedClassifier{readseal.Classified{ReconciliationID: "rec_synth", Classification: answer}}, nil
+				}, Pack: p, Timeout: time.Second})
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := a.Reconcile(ctx(t), tenant, snapID)
+				if err != nil {
+					t.Fatalf("%v", err)
+				}
+				if got.Classification != now || got.Frozen || got.EscalateReason != "fin.reason.some_reason" {
+					t.Errorf("got %+v, want %s", got, now)
+				}
+			})
 		}
 	}
 }

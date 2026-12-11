@@ -34,8 +34,11 @@ class SessionProvider(Protocol):
 
 
 class WebhookSender(Protocol):
-    """Delivers one webhook event of a case to the environment (A667): `event` is one of `drivers.WEBHOOKS`. It raises when the delivery did not happen; the runner turns that into an ERROR,
-    never a skipped event. The transport behind it (a control endpoint of the environment, or a signed delivery to the relay) is not built here: it is the environment owner's to define."""
+    """Delivers one webhook event of a case to the environment (A667): `event` is one of `kinds`, a subset of `drivers.WEBHOOKS`. It raises when the event did not happen as it must (a genuine
+    delivery not accepted, a forged one not refused); the runner turns that into an ERROR, never a skipped event."""
+
+    @property
+    def kinds(self) -> frozenset[str]: ...
 
     def deliver(self, case_id: str, event: str) -> None: ...
 
