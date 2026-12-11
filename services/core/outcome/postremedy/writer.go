@@ -78,8 +78,11 @@ func (w *Writer) fail(ctx context.Context, tx pgx.Tx, err error) error {
 // instants are the opening and the end of a watch, to the millisecond.
 type instants struct{ opens, closes time.Time }
 
-// maxSeconds is the largest number of seconds a Duration holds.
-const maxSeconds = math.MaxInt64 / int64(time.Second)
+// maxSeconds is the largest number of seconds a Duration holds, and so also of seconds whose milliseconds the database's window holds.
+const (
+	maxSeconds      = math.MaxInt64 / int64(time.Second)
+	millisPerSecond = int64(time.Second / time.Millisecond)
+)
 
 // validate checks an open request before anything is read or written. The window is checked after the members and apart: it is pack data and its absence is its own fault, and so is the absence of
 // the first read. now is the writer's clock for this call: a first read cannot be as of a later instant.
@@ -213,8 +216,9 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenReq
 	if err != nil {
 		return OpenResult{}, err
 	}
-	if _, err := tx.Exec(ctx, `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7, $8)`,
-		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, in.opens, in.closes, eventID); err != nil {
+	// A1194, A1200 (migration 0067): the caller names the window and never an instant; the database reads the opening event's instant and computes where the watch ends.
+	if _, err := tx.Exec(ctx, `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7)`,
+		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, *r.WindowSeconds*millisPerSecond, eventID); err != nil {
 		return OpenResult{}, refusal(err)
 	}
 	res := OpenResult{WatchID: id, EventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}

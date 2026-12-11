@@ -38,8 +38,8 @@ func TestTheDatabaseComputesWhereAWatchEndsFromTheOpeningEventsInstantAndTheWind
 		t.Fatalf("opens %v closes %v, want the event's instant %v and that instant plus %d ms", opens, closes, r.opens, windowMs)
 	}
 	// the instant is the Record's and never the database's clock: prwBase is long past, and the watch is still the three days from it
-	if time.Since(opens) < time.Hour {
-		t.Fatalf("the test's instant %v is not in the past, so it proves nothing about now()", opens)
+	if !opens.Before(time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("the test's instant %v is not long past, so it proves nothing about now()", opens)
 	}
 }
 
@@ -89,7 +89,9 @@ func TestAnOpeningEventEarlierThanTheRemedysDispatchIsRefused(t *testing.T) {
 
 func TestARemedyWithNoDispatchOnTheRecordHasNoWatch(t *testing.T) {
 	w := newPRWWorld(t)
+	w.noDispatch = true
 	r := w.remedy(t, 1) // the slot is DISPATCHED but no DISPATCH_ATTEMPTED is on the Record
+	w.noDispatch = false
 	wantState(t, w.openWindow(t, r, windowMs), "23")
 	other := w.remedy(t, 2)
 	w.dispatched(t, other, other.opens.Add(-time.Minute)) // another grant's dispatch is not this remedy's

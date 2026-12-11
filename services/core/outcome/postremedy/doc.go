@@ -7,7 +7,7 @@
 // Record and releases or keeps the exposure itself (trust/exposure). This package calls no Trust function and holds no Trust privilege; the hand-off is the Record and nothing else.
 //
 // Every write is one transaction on Outcome's own tenant login: the Record event is appended first, and only then does the database function that binds the table row to that event run
-// (post_remedy_watch_open, incident_open, post_remedy_watch_close; migration 0064). If the append fails nothing else happens, and the failed transaction leaves neither an event nor a row. No file here
+// (post_remedy_watch_open, incident_open, post_remedy_watch_close; migrations 0064, 0066 and 0067). If the append fails nothing else happens, and the failed transaction leaves neither an event nor a row. No file here
 // inserts, updates or deletes a table: the functions are the only writers (a test reads the source).
 //
 // The window of a watch is pack and qualification data and has no default here (AGENT-16): a missing or zero one is a fault. Time comes only from the injected clock. An incident is opened only on a late

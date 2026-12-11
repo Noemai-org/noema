@@ -667,7 +667,7 @@ func TestAWatchOpenedAtALateAchievedTakesAnIncidentInTheSameTransaction(t *testi
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx(t)) }()
-	if _, err := tx.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, 1, $4, $5, $6, $7)`, r.watch, r.decision, r.slot, r.grant, r.opens, r.closes, r.opened); err != nil {
+	if _, err := tx.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, 1, $4, $5, $6)`, r.watch, r.decision, r.slot, r.grant, r.closes.Sub(r.opens).Milliseconds(), r.opened); err != nil {
 		t.Fatalf("open the watch of an APPLIED remedy: %v", err)
 	}
 	if _, err := tx.Exec(ctx(t), `SELECT incident_open('inc_1', $1, $2, 1, $3, 9, $4)`, r.decision, r.slot, prwUnit, incidentEvent); err != nil {

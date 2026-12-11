@@ -44,6 +44,8 @@ type prwWorld struct {
 	n       int
 	// provisioned is true once the exposure envelope of ten_a in prwUnit exists (incident_test.go)
 	provisioned bool
+	// noDispatch leaves the next remedies' DISPATCH_ATTEMPTED off the Record (A1200: a remedy with no dispatch on the Record has nothing to watch)
+	noDispatch bool
 }
 
 func newPRWWorld(t *testing.T) *prwWorld {
@@ -135,12 +137,15 @@ func (w *prwWorld) remedy(t *testing.T, n int) remedy {
 	if err := w.advance(w.execA, t, r.slot, 1, "DISPATCHED"); err != nil {
 		t.Fatal(err)
 	}
+	if !w.noDispatch {
+		w.eventOf(t, w.execA, "ten_a", "core-execution", "DISPATCH_ATTEMPTED", r.opens.Add(-time.Minute), r.grant) // the remedy's dispatch is on the Record before its watch opens (A1200)
+	}
 	r.opened = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", r.opens)
 	return r
 }
 
 func (w *prwWorld) open(pool *pgxpool.Pool, t testing.TB, r remedy) error {
-	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7, $8)`, r.watch, r.decision, r.slot, 1, r.grant, r.opens, r.closes, r.opened)
+	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7)`, r.watch, r.decision, r.slot, 1, r.grant, r.closes.Sub(r.opens).Milliseconds(), r.opened) // A1200: the window, never the closing instant
 	return err
 }
 
@@ -247,7 +252,7 @@ func TestAWatchNeedsADispatchedSlotHeldByItsDecisionAndGrant(t *testing.T) {
 	} {
 		x, epoch := r, 1
 		mutate(&x, &epoch)
-		_, err := w.outA.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7, $8)`, x.watch, x.decision, x.slot, epoch, x.grant, x.opens, x.closes, x.opened)
+		_, err := w.outA.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7)`, x.watch, x.decision, x.slot, epoch, x.grant, x.closes.Sub(x.opens).Milliseconds(), x.opened)
 		if err == nil {
 			t.Fatalf("%s: the watch opened", name)
 		}
@@ -705,8 +710,9 @@ func TestATenantBLoginTouchesNothingOfTenantAsWatches(t *testing.T) {
 	if err := w.advance(w.execB, t, "slot_b1", 1, "DISPATCHED"); err != nil {
 		t.Fatal(err)
 	}
+	w.eventOf(t, w.execB, "ten_b", "core-execution", "DISPATCH_ATTEMPTED", prwBase.Add(-time.Minute), "grt_b1")
 	opened := w.event(t, w.outB, "ten_b", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase)
-	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_b1', 1, 'grt_b1', $2, $3, $4)`, r.watch, r.opens, r.closes, opened); err != nil {
+	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_b1', 1, 'grt_b1', $2, $3)`, r.watch, r.closes.Sub(r.opens).Milliseconds(), opened); err != nil {
 		t.Fatalf("tenant B's own watch of the same id: %v", err)
 	}
 	if err := w.outA.QueryRow(ctx(t), `SELECT count(*) FROM post_remedy_watch_list_open(100)`).Scan(&n); err != nil || n != 1 {
@@ -943,17 +949,16 @@ func TestTheWatchMigrationUpgradesADatabaseThatHoldsTheEarlierOnes(t *testing.T)
 // A1182 (EL finding 1 of #1487; REQ-VER-007, REQ-AUD-001; INV-37, INV-11): the watch opens at the instant of its opening Record event and at no other. A caller that names an earlier or later
 // `opens_at` could choose a window that is already over and close the watch with no late success at once, and Trust would release the room on that event. The guard refuses the row.
 func TestAWatchOpensAtTheInstantOfItsOpeningEvent(t *testing.T) {
-	w := newPRWWorld(t)
-	for name, shift := range map[string]time.Duration{"an earlier instant": -2 * time.Hour, "a later instant": time.Hour, "a millisecond off": time.Millisecond} {
+	// A1200: the caller no longer names `opens_at`: the database reads it from the opening event, so no caller can choose an instant that closes the watch at once. Whatever window is asked (an hour
+	// less or more, a millisecond off), the watch opens at the event's instant and nowhere else.
+	for name, shift := range map[string]time.Duration{"an hour shorter": -30 * time.Minute, "an hour longer": time.Hour, "a millisecond off": time.Millisecond} {
+		w := newPRWWorld(t)
 		r := w.remedy(t, 1)
-		r.opens = r.opens.Add(shift)
-		r.closes = r.opens.Add(time.Hour)
-		wantState(t, w.open(w.outA, t, r), "23")
-		if n := countRows(t, w.admin, "post_remedy_watch"); n != 0 {
-			t.Fatalf("%s: %d watches stored", name, n)
+		r.closes = r.opens.Add(time.Hour + shift)
+		w.mustOpen(t, r)
+		var opens time.Time
+		if err := w.admin.QueryRow(ctx(t), `SELECT opens_at FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, r.watch).Scan(&opens); err != nil || !opens.Equal(r.opens) {
+			t.Fatalf("%s: opens_at %v (%v), want the event's instant %v", name, opens, err, r.opens)
 		}
-		w = newPRWWorld(t)
 	}
-	r := w.remedy(t, 1)
-	w.mustOpen(t, r)
 }

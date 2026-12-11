@@ -155,3 +155,19 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Open questions (owner): whether the window length needs a database binding beyond the writer (SR).
 - Files to read first: `migrations/0066_post_remedy_watch_opens_at.sql`, `outcome/postremedy/writer.go` (`validate`, `openedAlready`).
 - Do not touch: `0064` (merged).
+
+# Session 2026-12-11 18:30 WAT · OUT-06 (A1194, A1198, A1200)
+
+## Session summary
+- What changed (PR: the closes_at PR, base main): migration 0067. `post_remedy_watch_open` takes a window in milliseconds; the database computes `opens_at` (the opening event's instant) and `closes_at = opens_at + window_ms`, reads no clock, and refuses a window of zero or less, an opening event that is not a POST_REMEDY_WATCH_OPENED, and an opening event earlier than the remedy's dispatch event. Outcome's writer passes `WindowSeconds * 1000`. `record_event_lookup_by_object` is new.
+- Why: A1194, A1198 (a new migration in its own PR, since #1490 merged), A1200 (no `now()`).
+- Risks, and how they are contained: Tier 1 migration. The order named #1490; #1490 had merged, so this is a new migration as A1198 says. The "remedy's dispatch event" is read as the latest DISPATCH_ATTEMPTED whose object_ref is the slot's grant. A remedy with no such event is refused.
+- Tests added (REQ-VER-007, REQ-AUD-001; INV-37, INV-21): `platform/db/post_remedy_watch_closes_at_test.go`, two in `outcome/postremedy/open_test.go`. The existing watch tests call the new function with a window and their worlds put a DISPATCH_ATTEMPTED on the Record.
+- Regression cases added: red commit `0bf573367`.
+- Debt entries: none. Conflicts raised: the order text and A1198 differ on where the change lands; A1198 is committed and was followed.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent role read of 0067. Renumber if 0065 merges first or the number is taken.
+- Open questions (Architect): the window is passed in whole seconds by `OpenRequest.WindowSeconds`; the pack's `late_arrival_watch_ms` is in milliseconds, so a sub-second value cannot be passed until the request carries milliseconds.
+- Files to read first: `migrations/0067_post_remedy_watch_closes_at.sql`, `outcome/postremedy/writer.go` (`openIn`).
+- Do not touch: `0064`, `0066`.

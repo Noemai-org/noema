@@ -7,6 +7,8 @@ package store_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/internal/recordsig"
+	"github.com/Noemai-org/noema/services/core/internal/sigfixture"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
 	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
@@ -23,6 +26,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -70,12 +74,45 @@ func (w *world) makeRemedySlot(t *testing.T, exec *pgxpool.Pool, state string) {
 	if err := tx.Commit(ctx(t)); err != nil {
 		t.Fatal(err)
 	}
+	if state != "RESERVED" {
+		w.dispatchEvent(t, exec, fGrant)
+	}
 	for _, to := range map[string][]string{"RESERVED": nil, "DISPATCHED": {"DISPATCHED"}, "UNKNOWN": {"DISPATCHED", "UNKNOWN"}}[state] {
 		if _, err := exec.Exec(ctx(t), `SELECT effect_slot_advance($1, 1, $2, $3)`, fSlot, to, fGrant); err != nil {
 			t.Fatalf("advance to %s: %v", to, err)
 		}
 	}
 	time.Sleep(20 * time.Millisecond) // a finding is read strictly after the slot's last transition (A945)
+}
+
+// executionSigner signs as core-execution with the world's own SYNTHETIC key, the one this database already holds for that identity (the receipts are signed with it).
+type executionSigner struct{ k sigfixture.Key }
+
+func (e executionSigner) SignRecordEvent(body map[string]any) (string, string, []byte, error) {
+	jcs, err := crypto.CanonicalJSON(body)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return e.k.ID, hex.EncodeToString(ed25519.Sign(e.k.Priv, append([]byte("noema/record-event/v1\n"), jcs...))), jcs, nil
+}
+
+// dispatchEvent puts the remedy's DISPATCH_ATTEMPTED on the Record as Execution writes it (A1200: the database refuses a watch that opens before it, or for a remedy with none): object_ref is the grant it
+// spent, the instant is an hour before the earliest instant any test here uses for the watch's opening.
+func (w *world) dispatchEvent(t *testing.T, exec *pgxpool.Pool, grant string) {
+	t.Helper()
+	clk := clock.NewManual(verifiedAt.Add(-time.Hour))
+	app := &chain.Appender{Clock: clk, IDs: ids.New(clk, nil), Signers: map[string]chain.Signer{"core-execution": executionSigner{w.key}}}
+	tx, err := exec.Begin(ctx(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := app.Append(ctx(t), tx, chain.Event{TenantID: tenant, CorrelationID: corr, WrittenBy: "core-execution", Actor: "core-execution", EventType: "DISPATCH_ATTEMPTED", ObjectRef: grant}); err != nil {
+		t.Fatalf("DISPATCH_ATTEMPTED of %s: %v", grant, err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // watcherOn is the post-remedy writer on Outcome's own login, with the same appender and clock as the store that uses it.
@@ -230,7 +267,7 @@ func (g *watchGiver) RecordVerdict(c context.Context, w verifier.Write) error {
 func TestAFailedWatchOpenLeavesNoVerdictAndNoEvent(t *testing.T) {
 	check := func(t *testing.T, f *flow) {
 		t.Helper()
-		for _, q := range []string{`SELECT count(*) FROM outcome_verdict`, `SELECT count(*) FROM post_remedy_watch`, `SELECT count(*) FROM outbox_event`, `SELECT count(*) FROM record_event`} {
+		for _, q := range []string{`SELECT count(*) FROM outcome_verdict`, `SELECT count(*) FROM post_remedy_watch`, `SELECT count(*) FROM outbox_event`, `SELECT count(*) FROM record_event WHERE event_type <> 'DISPATCH_ATTEMPTED'`} {
 			if n := f.count(t, q); n != 0 {
 				t.Fatalf("%s = %d after the watch failed to open", q, n)
 			}
