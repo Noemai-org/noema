@@ -24,22 +24,29 @@ import (
 // ldManifestHash is the hash a binding of the fin pack names.
 func ldManifestHash(t *testing.T) string { t.Helper(); return ldManifestHashOf(t, "fin") }
 
-// ldSources is where each vertical's real, committed pack lives under /packs: the base its manifest's paths are relative to, and the manifest. Every one is SYNTHETIC (A1201: each ref is
-// loaded from its own pack, so the id its manifest names is the one its binding names). The benchmark-only pack is found by ldBenchSourceOf, in compose_packset_wire_test.go, the one test file
-// that may name it (A964, A1164).
+// ldSource is where a vertical's real, committed pack lives under /packs: the base its manifest's paths are relative to, and the manifest. Every one is SYNTHETIC (A1201: each ref is loaded
+// from its own pack, so the id its manifest names is the one its binding names). The benchmark-only pack is found by ldBenchSourceOf, in compose_packset_wire_test.go, the one test file that
+// may name it (A964, A1164).
 type ldSource struct{ base, manifest string }
 
-var ldSources = map[string]ldSource{
-	"fin":  {"", "fintech/manifest.v2.json"},
-	"acct": {"", "acct/manifest.v1.json"},
+// ldFolders is each vertical's own folder under /packs. Its manifest is the one `manifest.v<n>.json` there, found and not named, so a pack's manifest can move to a new schema version (as
+// acct's does in #1499) without this test changing.
+var ldFolders = map[string]string{
+	"fin":  "fintech",
+	"acct": "acct",
 }
 
-// ldSourceOf is a vertical's committed pack, from either map.
+// ldSourceOf is a vertical's committed pack, from either map. A folder with no manifest or with two is no source.
 func ldSourceOf(vertical string) (ldSource, bool) {
-	if src, ok := ldSources[vertical]; ok {
-		return src, true
+	folder, ok := ldFolders[vertical]
+	if !ok {
+		return ldBenchSourceOf(vertical)
 	}
-	return ldBenchSourceOf(vertical)
+	found, err := filepath.Glob(filepath.Join(psrcPacks(), folder, "manifest.v*.json"))
+	if err != nil || len(found) != 1 {
+		return ldSource{}, false
+	}
+	return ldSource{base: "", manifest: folder + "/" + filepath.Base(found[0])}, true
 }
 
 // ldVertical is the vertical a test ref names.
