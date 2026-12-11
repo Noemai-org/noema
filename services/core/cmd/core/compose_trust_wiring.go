@@ -163,7 +163,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		return trustWired{}, err
 	}
 	if isNilValue(in.Begin) && isNilValue(in.Facts) { // A788: the seams are built here from the Record reads; a caller that gives its own keeps them
-		if b, f, ferr := buildRecordFacts(in, ti, inputs); ferr != nil {
+		if b, f, ferr := buildRecordFacts(in, ti, inputs, routed); ferr != nil {
 			return trustWired{}, ferr
 		} else if b != nil && f != nil {
 			di.Begin, di.Facts = b, f
