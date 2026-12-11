@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.pull_request.head.sha }}-${{ github.event.action == 'edited' && 'metadata' || 'code' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
@@ -59,6 +59,16 @@ jobs:
           RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: python3 -I tools/ci/gitleaks_range.py "$RUNNER_TEMP/bin/gitleaks" "$RANGE_BASE" "$RANGE_HEAD"
+      # A1106: the same commits as the secret scan, read as base against head. A binary committed by mistake is refused before it can merge.
+      - name: No added file over 1 MB (A1106)
+        if: github.event.action != 'edited'
+        env:
+          RANGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          RANGE_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: python3 -I tools/ci/check_added_file_size.py "$RANGE_BASE" "$RANGE_HEAD"
+      - name: Added-file size check tests
+        if: github.event.action != 'edited'
+        run: python3 -I tools/ci/test_check_added_file_size.py
       - name: Secret scan range tests
         if: github.event.action != 'edited'
         env:
@@ -101,7 +111,7 @@ jobs:
         if: github.event.action != 'edited'
         # Not -I: these tests import `tools.ci...` from the checkout root (a namespace package), which isolated mode would hide.
         run: python3 -m unittest tools.ci.test_check_regression_link tools.ci.test_regression_link_workflow
-      - name: The database image's libsodium download retries and keeps its SHA-256 check (A530)
+      - name: The database image is built with nothing fetched from github.com (A1036)
         if: github.event.action != 'edited'
         run: python3 -I tools/ci/test_pgsodium_dockerfile.py
       - name: Workflow permissions (least privilege, REQ-SEC-007)

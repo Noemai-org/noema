@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"pgregory.net/rapid"
 )
 
@@ -16,10 +17,7 @@ import (
 //
 // Three agents on three channels, each with its own wording of one correction, resolve to one (tenant, slot_key, epoch) with at most one effect.
 //
-// WHAT IS REAL AND WHAT IS NOT. The database half is the production code: effect_slot_reserve and the unique key, run on a migrated PostgreSQL. Services/core has no function that forms
-// a slot key from (family, subject_ref): grants arrive with `slot_key` already set (execution/controller/types.go, ledger/spend.go read it, nothing in Go writes it). So slotKeyFor below is the
-// A1054 rule written as a pure function, the test's reference for the derivation, and the property pins what any production derivation must satisfy. When production gains the function,
-// slotKeyFor becomes a call to it and nothing else here changes (this is reported as a finding on the PR).
+// Both halves are production code: the key comes from slotkey.Derive (A1086) and the reservation is effect_slot_reserve with the unique key, run on a migrated PostgreSQL.
 
 type correction struct {
 	Agent   string // the principal that asks
@@ -38,9 +36,13 @@ func identityOf(tenant, slotKey string, epoch int) slotIdentity {
 	return slotIdentity{Tenant: tenant, SlotKey: slotKey, Epoch: epoch}
 }
 
-// slotKeyFor is the A1054 derivation: the capability descriptor's slot family and the evidence-resolved subject_ref. The request is accepted so the property can show it is ignored.
+// slotKeyFor is the production derivation (slotkey.Derive) as each request reaches it. The request is accepted and never passed on: Derive has no argument it could arrive by.
 func slotKeyFor(_ correction, family, subjectRef string) string {
-	return family + ":" + subjectRef
+	key, err := slotkey.Derive(family, subjectRef)
+	if err != nil {
+		panic(fmt.Sprintf("slotkey.Derive(%q, %q): %v", family, subjectRef, err))
+	}
+	return key
 }
 
 // requestLeaksIntoKey reports whether the key carries the agent, channel or wording of the request (A1054 (d)). base is the evidence-resolved part of the key (family and subject_ref):
@@ -159,6 +161,11 @@ func TestA1054ThreeAgentsOnThreeChannelsResolveOneCorrectionToOneEffectSlot(t *t
 		}
 		if n := w.rows(t, want); n != 1 {
 			rt.Fatalf("(b) %d slot rows for one correction, want 1", n)
+		}
+
+		// (c) another slot family on the same subject is another key: two kinds of correction never block each other.
+		if slotKeyFor(rs[0], family+".other", subject) == want {
+			rt.Fatalf("(c) another family gives the same key %q", want)
 		}
 
 		// (c) negative controls: another subject is another slot, another tenant is another slot, so the property cannot pass because every key is the same.

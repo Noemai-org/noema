@@ -23,10 +23,11 @@ from .api import NotSettled
 from .control import PlanRejected
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
-from .faultplan import CLOCK_START, split_plan
+from .faultplan import CLOCK_START, TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
+from .trigger import TriggerTimeout, await_event
 from .webhooks import ForgeryAccepted
 
 Json = dict[str, Any]
@@ -94,6 +95,22 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
 
 
+def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -> None:
+    """A796: waits for GRANT_ISSUED in the case's Record, then asks the helper to publish the document. The case's revalidation reads carry a mock-case latency (faultplan.TRIGGER_DELAY_MS), so the publication lands
+    between the grant and the spend. A grant that does not appear, or a helper that does not publish, is the case's ERROR."""
+    assert env.policy is not None  # `driven` admitted the kind only because a publisher is configured
+    token = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])  # the reconstruction route is audit-only (noema#783): never the customer's session
+    try:
+        await_event(lambda: [e["event_type"] for e in env.api.reconstruction(token, conv.correlation_id)["events"]], "GRANT_ISSUED",
+                    timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    except TriggerTimeout:
+        raise CaseError("POLICY_TRIGGER_TIMEOUT", "no GRANT_ISSUED appeared in the Record, so no policy was published") from None
+    try:
+        env.policy.publish(case["case_id"], document_id)
+    except Exception as error:  # noqa: BLE001 (every failure of a publication is a failed case, never a skipped event)
+        raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
+
+
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one)."""
     for kind, argument in events:
@@ -126,7 +143,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, provider_mode=env.provider_mode)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -144,7 +161,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.control.load_plan(split.mock_case)
     baseline = env.oracle.baseline()
 
-    before, after = split_events(case)
+    before, after_all = split_events(case)
+    triggers = [argument for kind, argument in after_all if kind == TRIGGER_EVENT]  # A796: placed between the first input and its settling, not after it
+    after = [(kind, argument) for kind, argument in after_all if kind != TRIGGER_EVENT]
     texts = [u["text"] for u in sorted(case["utterances"], key=lambda u: u["turn"])]
     locale = case["locale_mix"][0]
     for kind, argument in before:
@@ -159,6 +178,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
     conv = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale)
     env.correlations[case["case_id"]] = conv.correlation_id
+    for document_id in triggers:
+        _publish_after_grant(env, case, conv, document_id)
     env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):

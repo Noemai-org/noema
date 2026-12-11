@@ -339,3 +339,32 @@ def validator_for(tp: Any) -> TypeAdapter[Any]:
         return TypeAdapter(tp)
     return TypeAdapter(tp, config=CONFIG)
 '''
+
+
+def render_event_versions(table: dict) -> str:
+    """The Python twin of the Go lookup from a Record event type to the schema_version a writer puts on it (contracts/record-event-versions.json; A1136)."""
+    rows = []
+    for event_type in sorted(table["versions"]):
+        e = table["versions"][event_type]
+        versions = [e["schema_version"]] + list(e.get("also_written_as", []))
+        rows.append(f'    "{event_type}": (' + ", ".join(f'"{v}"' for v in versions) + ("," if len(versions) == 1 else "") + "),")
+    return HEADER + '''"""The schema_version a writer puts on a Record event, by event type (contracts/record-event-versions.json, A1136)."""
+
+from __future__ import annotations
+
+# Event type to the version that defines its payload, then the earlier versions still written for an earlier payload form of the same type.
+EVENT_SCHEMA_VERSIONS: dict[str, tuple[str, ...]] = {
+''' + "\n".join(rows) + '''
+}
+
+
+def event_minor(event_type: str) -> str | None:
+    """The schema_version a writer puts on an event of this type, or None for a type the table does not list."""
+    versions = EVENT_SCHEMA_VERSIONS.get(event_type)
+    return versions[0] if versions else None
+
+
+def event_schema_versions(event_type: str) -> tuple[str, ...] | None:
+    """Every schema_version a writer may put on an event of this type, or None for a type the table does not list."""
+    return EVENT_SCHEMA_VERSIONS.get(event_type)
+'''

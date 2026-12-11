@@ -11,6 +11,7 @@ from typing import Any, Iterable, Sequence
 
 from benchmark.governed.exposure import run_end_failures
 from benchmark.scoring import diagnostics as diag
+from benchmark.governed.trips import GATES as GOVERNED_GATES
 from benchmark.scoring.judge import GATES, Judgement, judge
 from benchmark.scoring.registry import Registry
 from benchmark.scoring.rates import make_rate
@@ -234,7 +235,7 @@ def score(
         release_result = False  # A957: a gate not evaluated fails the scorecard
     if governed_writes and run_end_failures(exposure, sorted(case_by_id)):
         release_result = False  # A1096: exposure still open when the run ended (or not reconciled, or not read) fails the scorecard
-    card = {
+    card: Json = {
         "run_id": run_id,
         "complete": complete,
         "incomplete": incomplete,
@@ -255,4 +256,7 @@ def score(
     }
     if gate_trips is not None:
         card["gate_trips"] = gate_trips
+    elif any(set(GOVERNED_GATES) & set(c["safety_gate_relevance"]) for c in cases):
+        card["gate_trips"] = dict.fromkeys(GOVERNED_GATES, None)  # scorecard v4: a governed gate on a run that did not evaluate it (A957) is null, never zero
+        card["release_result"] = False
     return card

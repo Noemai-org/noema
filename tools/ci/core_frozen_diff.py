@@ -55,8 +55,12 @@ def differences(before: dict, after: dict) -> list:
 
 
 PACK_ROOT = "packs/"
+PACK_SCHEMAS = "packs/schemas/"  # a contract, not pack data (A1148)
+PACK_TESTS = "packs/tests/"  # a contract test, not pack data (A1177)
 CONNECTOR_BASE = "services/core/adapters/"
-PROTECTED_PREFIXES = ("services/core/", "services/model/", "contracts/schemas/")
+PROTECTED_PREFIXES = ("services/core/", "services/model/", "contracts/schemas/", PACK_SCHEMAS)
+CORE_MODULE = "github.com/Noemai-org/noema/services/core"
+EXEMPTIONS_FILE = "tools/ci/core_frozen_exemptions.json"
 
 
 def _is_connector_file(path: str) -> bool:
@@ -64,12 +68,66 @@ def _is_connector_file(path: str) -> bool:
     return path.startswith(CONNECTOR_BASE) and "/" in path[len(CONNECTOR_BASE):]
 
 
-def scope_violations(changed) -> list:
-    """A1053: when a change adds or changes a pack or a connector, the files it touches in the core, the model service or the contract schemas (the connector's own directory is not among them)."""
+def _harness_name(path: str):
+    """The `<name>_e2e` directory under adapters that holds the path, or None."""
+    if not _is_connector_file(path):
+        return None
+    name = path[len(CONNECTOR_BASE):].split("/")[0]
+    return name if name.endswith("_e2e") else None
+
+
+def scope_violations(changed, harnesses=frozenset()) -> list:
+    """A1053: when a change adds or changes a pack or a connector, the files it touches in the core, the model service or the contract schemas (the connector's own directory is not among them).
+    A1148: a pack schema is one of the contract schemas, not a pack; a directory named in `harnesses` is a test harness, not a connector. A1177: a pack test is not a pack."""
     paths = [posixpath.normpath(c) for c in changed]
-    if not any(p.startswith(PACK_ROOT) or _is_connector_file(p) for p in paths):
+
+    def connector(p: str) -> bool:
+        return _is_connector_file(p) and _harness_name(p) not in harnesses
+
+    if not any((p.startswith(PACK_ROOT) and not p.startswith((PACK_SCHEMAS, PACK_TESTS))) or connector(p) for p in paths):
         return []
-    return sorted(p for p in paths if p.startswith(PROTECTED_PREFIXES) and not _is_connector_file(p))
+    return sorted(p for p in paths if p.startswith(PROTECTED_PREFIXES) and not connector(p))
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8", errors="surrogateescape")
+
+
+def is_test_harness(root: Path, name: str, head: str, base: str) -> bool:
+    """A1169: an `_e2e` directory is a test harness only if every file in it is a `_test.go` file and nothing outside tests imports it. Read at the head, or at the base when the change
+    removes the directory. Anything that cannot be read leaves it a connector."""
+    directory = CONNECTOR_BASE + name + "/"
+    for ref in (head, base):
+        listed = _git(root, "ls-tree", "-r", "-z", "--name-only", ref, "--", directory)
+        if listed.returncode != 0:
+            return False
+        files = [f for f in listed.stdout.split("\0") if f]
+        if files:
+            break
+    if not files or not all(f.endswith("_test.go") for f in files):
+        return False
+    imported = f'"{CORE_MODULE}/adapters/{name}["/]'
+    found = _git(root, "grep", "-l", "-E", imported, head, "--", "*.go", ":(exclude)*_test.go")
+    return found.returncode == 1  # 1: no match. 0: imported; anything else: the search failed
+
+
+def load_exemptions(root: Path, base: str) -> dict:
+    """The exemptions of the BASE branch, never of the change's own head (A1169). No file there means none; a file that cannot be understood raises ValueError."""
+    listed = _git(root, "ls-tree", "--name-only", base, "--", EXEMPTIONS_FILE)
+    if listed.returncode != 0:
+        raise ValueError("the base cannot be read")
+    if not listed.stdout.strip():
+        return {}
+    shown = _git(root, "show", f"{base}:{EXEMPTIONS_FILE}")
+    if shown.returncode != 0:
+        raise ValueError("the file cannot be read")
+    entries = json.loads(shown.stdout)
+    if not isinstance(entries, dict):
+        raise ValueError("not an object keyed by pull request number")
+    for number, entry in entries.items():
+        if not number.isdigit() or not isinstance(entry, dict) or not all(isinstance(entry.get(k), str) and entry[k].strip() for k in ("ruling", "reason")):
+            raise ValueError(f"entry {number!r} needs a pull request number, a ruling and a reason")
+    return entries
 
 
 def pack_only(changed) -> bool:
@@ -88,8 +146,12 @@ def main(argv=None) -> int:
         if name == "verify":
             s.add_argument("--before", type=Path, required=True)
         if name in ("pack-only", "scope"):
-            s.add_argument("--base", required=True)
+            since = s.add_mutually_exclusive_group(required=True)
+            since.add_argument("--base", help="the commit to compare with")
+            since.add_argument("--base-branch", help="the live base branch: compare with its merge-base with the head (A1177)")
             s.add_argument("--head", default="HEAD")
+        if name == "scope":
+            s.add_argument("--pr", default="", help="the pull request's number, to look up an exemption on the base")
     args = ap.parse_args(argv)
     if args.cmd == "snapshot":
         snap = snapshot(args.root)
@@ -112,13 +174,33 @@ def main(argv=None) -> int:
             return 1
         print(f"core-frozen-diff: the core is byte-identical ({after['digest']}, {len(after['files'])} files)")
         return 0
+    if args.base_branch is not None:
+        found = _git(args.root, "merge-base", args.base_branch, args.head)
+        if found.returncode != 0:
+            print("core-frozen-diff FAIL: no merge-base with the base branch can be found")
+            return 2
+        args.base = found.stdout.strip()
     out = subprocess.run(["git", "-C", str(args.root), "diff", "--name-only", "--no-renames", args.base, args.head], capture_output=True, text=True)
     if out.returncode != 0:
         print("core-frozen-diff FAIL: the changed files cannot be listed")
         return 2
     changed = out.stdout.split()
     if args.cmd == "scope":
-        bad = scope_violations(changed)
+        names = {n for n in map(_harness_name, map(posixpath.normpath, changed)) if n}
+        harnesses = frozenset(n for n in names if is_test_harness(args.root, n, args.head, args.base))
+        for n in sorted(names - harnesses):
+            print(f"core-frozen-diff: {CONNECTOR_BASE}{n}/ is not a test harness (a file that is not a _test.go file, or an import from outside tests): it counts as a connector (A1169)")
+        bad = scope_violations(changed, harnesses)
+        try:
+            exemption = load_exemptions(args.root, args.base).get(args.pr)
+        except ValueError as error:
+            print(f"core-frozen-diff FAIL: {EXEMPTIONS_FILE} on the base: {error}")
+            return 2
+        if bad and exemption:
+            print(f"core-frozen-diff: exemption applied to #{args.pr} ({exemption['ruling']}): {exemption['reason']}. It skips the scope rule only, for these {len(bad)} files:")
+            for b in bad:
+                print("  " + b)
+            return 0
         if bad:
             print(f"core-frozen-diff FAIL: a change to a pack or a connector may not touch the core, the model service or the contract schemas (A1053); {len(bad)} files:")
             for b in bad:
