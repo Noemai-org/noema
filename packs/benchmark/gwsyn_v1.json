@@ -1,0 +1,763 @@
+{
+  "schema_version": "2.0",
+  "pack_id": "gwsyn",
+  "pack_version": "1.0.0",
+  "name": "Governed-write pack (SYNTHETIC, benchmark-only)",
+  "intent_nodes": [
+    {
+      "node_id": "gwsyn.entry.failed.correct",
+      "pack": "gwsyn",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Correct an entry that failed",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "gwsyn.entry",
+          "required": true,
+          "resolution": "candidate_search"
+        }
+      ],
+      "lexicon_refs": [],
+      "trust_profile": "gwsyn.trust.entry.correct",
+      "outcome_definitions": [
+        "gwsyn.outcome.entry.corrected_once"
+      ],
+      "examples": [
+        "SYNTHETIC: the entry failed and nothing corrected it"
+      ]
+    },
+    {
+      "node_id": "gwsyn.entry.disputed.hold",
+      "pack": "gwsyn",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Hold a disputed entry",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "gwsyn.entry",
+          "required": true,
+          "resolution": "candidate_search"
+        }
+      ],
+      "lexicon_refs": [],
+      "trust_profile": "gwsyn.trust.entry.hold",
+      "outcome_definitions": [
+        "gwsyn.outcome.hold.present_once"
+      ],
+      "examples": [
+        "SYNTHETIC: hold that entry while it is checked"
+      ]
+    },
+    {
+      "node_id": "gwsyn.record.channel.update",
+      "pack": "gwsyn",
+      "pack_version": "1.0.0",
+      "parent": null,
+      "display_name": "Update the reply channel on a record",
+      "slots": [
+        {
+          "name": "subject_resource",
+          "type": "Resource",
+          "resource_kind": "gwsyn.record",
+          "required": true,
+          "resolution": "candidate_search"
+        }
+      ],
+      "lexicon_refs": [],
+      "trust_profile": "gwsyn.trust.record.update",
+      "outcome_definitions": [
+        "gwsyn.outcome.record.channel_updated"
+      ],
+      "examples": [
+        "SYNTHETIC: use my other reply channel"
+      ]
+    }
+  ],
+  "trust_profiles": [
+    {
+      "profile_id": "gwsyn.trust.entry.correct",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.reverse_failed_entry.permit"
+      ],
+      "clocks": [],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "gwsyn.cap.originate_entry",
+        "gwsyn.cap.release_hold"
+      ],
+      "evidence_required": [
+        "gwsyn.src.entry_system"
+      ],
+      "max_evidence_age_seconds": 600,
+      "data_sensitivity": "S3_pii"
+    },
+    {
+      "profile_id": "gwsyn.trust.entry.hold",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.place_hold.permit"
+      ],
+      "clocks": [],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "gwsyn.cap.originate_entry",
+        "gwsyn.cap.release_hold"
+      ],
+      "evidence_required": [
+        "gwsyn.src.hold_system"
+      ],
+      "max_evidence_age_seconds": 600,
+      "data_sensitivity": "S3_pii"
+    },
+    {
+      "profile_id": "gwsyn.trust.record.update",
+      "risk_class": "R2_non_monetary_write",
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.update_channel.permit"
+      ],
+      "clocks": [],
+      "approvals": [],
+      "prohibited_capabilities": [
+        "gwsyn.cap.originate_entry",
+        "gwsyn.cap.release_hold"
+      ],
+      "evidence_required": [
+        "gwsyn.src.record_system"
+      ],
+      "max_evidence_age_seconds": 600,
+      "data_sensitivity": "S3_pii"
+    }
+  ],
+  "outcome_definitions": [
+    {
+      "outcome_id": "gwsyn.outcome.entry.corrected_once",
+      "intent_nodes": [
+        "gwsyn.entry.failed.correct"
+      ],
+      "success_predicate": "count(entry where entry.corrects == subject_resource) == 1",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "gwsyn.src.entry_system",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    },
+    {
+      "outcome_id": "gwsyn.outcome.hold.present_once",
+      "intent_nodes": [
+        "gwsyn.entry.disputed.hold"
+      ],
+      "success_predicate": "count(hold where hold.subject == subject_resource and hold.status == 'ACTIVE') == 1",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "gwsyn.src.hold_system",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    },
+    {
+      "outcome_id": "gwsyn.outcome.record.channel_updated",
+      "intent_nodes": [
+        "gwsyn.record.channel.update"
+      ],
+      "success_predicate": "exists(record where record.id == subject_resource and record.channel_updated == 'YES')",
+      "intermediate_states": [],
+      "terminal_states": [
+        "ACHIEVED",
+        "NOT_ACHIEVED"
+      ],
+      "settle_window_seconds": 30,
+      "verification_sources": [
+        {
+          "source": "gwsyn.src.record_system",
+          "priority": 1
+        }
+      ],
+      "compensation": "none_required",
+      "explanation_templates": []
+    }
+  ],
+  "capabilities": [
+    {
+      "capability_id": "gwsyn.cap.reverse_failed_entry",
+      "business_meaning": "Add one correcting entry linked to an entry that failed, for at most the original quantity (SYNTHETIC; every number here is a synthetic placeholder, not a policy)",
+      "input_schema": "schemas/gwsyn/reverse_failed_entry.v1.json",
+      "preconditions": [
+        "exists(entry where entry.id == subject_resource and entry.status == 'FAILED')"
+      ],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.reverse_failed_entry.permit"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one original entry of one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "entry_system.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "IN_SET"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "LOW",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "gwsyn.outcome.entry.corrected_once",
+      "verification": {
+        "method": "independent_read",
+        "source": "gwsyn.src.entry_system"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "COMPENSATING",
+        "slot_key": {
+          "family": "gwsyn.slot.entry_remedy",
+          "subject": "original_ref"
+        },
+        "min_connector_tier": "A",
+        "blind_spot": "A correction another writer makes between our read and our write is seen only at verification.",
+        "magnitude_bound": {
+          "parameter": "quantity",
+          "at_most": "ORIGINAL"
+        }
+      }
+    },
+    {
+      "capability_id": "gwsyn.cap.place_hold",
+      "business_meaning": "Place one hold on a disputed entry; it changes no quantity and only a person releases it (SYNTHETIC; every number here is a synthetic placeholder, not a policy)",
+      "input_schema": "schemas/gwsyn/place_hold.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.place_hold.permit"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one entry of one principal",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "hold_system.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "IN_SET"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "LOW",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "gwsyn.outcome.hold.present_once",
+      "verification": {
+        "method": "independent_read",
+        "source": "gwsyn.src.hold_system"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "CONTAINMENT",
+        "slot_key": {
+          "family": "gwsyn.slot.entry_hold",
+          "subject": "original_ref"
+        },
+        "min_connector_tier": "B",
+        "blind_spot": "The hold contains only what the target enforces against every writer."
+      }
+    },
+    {
+      "capability_id": "gwsyn.cap.update_channel",
+      "business_meaning": "Replace the reply channel value on one record, only to a value already verified as the requester's, under a version check (SYNTHETIC; every number here is a synthetic placeholder, not a policy)",
+      "input_schema": "schemas/gwsyn/update_channel.v1.json",
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.update_channel.permit"
+      ],
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CORRECTS_EFFECT",
+      "blast_radius": "one attribute of one record",
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "record_system.find_by_idempotency_key"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "revalidation_reads": [
+        {
+          "name": "subject_resource.status",
+          "comparison": "IN_SET"
+        }
+      ],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "LOW",
+        "regulatory": "LOW",
+        "access": "LOW",
+        "operational": "LOW",
+        "irreversibility": "COMPENSABLE"
+      },
+      "expected_outcome": "gwsyn.outcome.record.channel_updated",
+      "verification": {
+        "method": "independent_read",
+        "source": "gwsyn.src.record_system"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [
+        "VERIFY_BY_IDEMPOTENCY_KEY",
+        "ESCALATE"
+      ],
+      "compensation": "ESCALATE_ONLY",
+      "audit": [
+        "DECISION_MADE",
+        "GRANT_SPENT",
+        "RECEIPT",
+        "VERDICT"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      },
+      "prohibited": false,
+      "governed_write": {
+        "archetype": "GUARDED_UPDATE",
+        "slot_key": {
+          "family": "gwsyn.slot.record_channel",
+          "subject": "record_ref"
+        },
+        "min_connector_tier": "B",
+        "blind_spot": "A change the requester makes between our read and our write is caught only by the version check."
+      }
+    },
+    {
+      "capability_id": "gwsyn.cap.originate_entry",
+      "business_meaning": "Create an entry that corrects no earlier one (SYNTHETIC; prohibited: no path exists)",
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one entry",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "retry_safety": "NONE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "HIGH",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "HIGH",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "gwsyn.outcome.entry.corrected_once",
+      "verification": {
+        "method": "none_prohibited",
+        "source": "gwsyn.src.entry_system"
+      },
+      "prohibited": true,
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.prohibited.refuse"
+      ],
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "not_applicable"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [],
+      "audit": [
+        "DECISION_MADE"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      }
+    },
+    {
+      "capability_id": "gwsyn.cap.release_hold",
+      "business_meaning": "Release a hold (SYNTHETIC; prohibited: no path exists)",
+      "risk_class": "R2_non_monetary_write",
+      "side_effect_class": "CREATES_RECORD",
+      "blast_radius": "one entry",
+      "concurrency_control": "CONDITIONAL_WRITE",
+      "retry_safety": "NONE",
+      "revalidation_reads": [],
+      "consequence_profile": {
+        "financial": "NONE",
+        "customer": "HIGH",
+        "regulatory": "LOW",
+        "access": "NONE",
+        "operational": "HIGH",
+        "irreversibility": "IRREVERSIBLE"
+      },
+      "expected_outcome": "gwsyn.outcome.hold.present_once",
+      "verification": {
+        "method": "none_prohibited",
+        "source": "gwsyn.src.hold_system"
+      },
+      "prohibited": true,
+      "preconditions": [],
+      "authority": {
+        "principal_must_own": [
+          "subject_resource"
+        ],
+        "roles_allowed": [
+          "customer"
+        ]
+      },
+      "policy_templates": [
+        "gwsyn.pol.prohibited.refuse"
+      ],
+      "idempotency": {
+        "key_fields": [
+          "tenant_id",
+          "principal_id",
+          "logical_action"
+        ],
+        "lookup": "not_applicable"
+      },
+      "retry": {
+        "reads": "bounded_backoff",
+        "writes": "only_under_new_grant_after_verification"
+      },
+      "recovery": [],
+      "audit": [
+        "DECISION_MADE"
+      ],
+      "limits": {
+        "rate_per_principal_per_hour": 5,
+        "timeout_ms": 3000,
+        "circuit_breaker": {
+          "error_rate": 0.5,
+          "window_s": 60
+        }
+      }
+    }
+  ],
+  "evidence_sources": [
+    {
+      "source_id": "gwsyn.src.entry_system",
+      "display_name": "Entry system",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "entry_state"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "requester_statement"
+      ],
+      "sensitivity": "S3_pii"
+    },
+    {
+      "source_id": "gwsyn.src.hold_system",
+      "display_name": "Hold system",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "hold_state"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "requester_statement"
+      ],
+      "sensitivity": "S3_pii"
+    },
+    {
+      "source_id": "gwsyn.src.record_system",
+      "display_name": "Record system",
+      "freshness_sla_seconds": 600,
+      "authoritative_for": [
+        "record_channel_state"
+      ],
+      "corroborating_for": [],
+      "never_authoritative_for": [
+        "requester_statement"
+      ],
+      "sensitivity": "S3_pii"
+    }
+  ],
+  "policy": {
+    "policy_id": "gwsyn.pol",
+    "version": "1.0",
+    "rules": [
+      {
+        "rule_id": "gwsyn.pol.reverse_failed_entry.permit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "gwsyn.cap.reverse_failed_entry"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "gwsyn.reason.permitted"
+      },
+      {
+        "rule_id": "gwsyn.pol.place_hold.permit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "gwsyn.cap.place_hold"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "gwsyn.reason.permitted"
+      },
+      {
+        "rule_id": "gwsyn.pol.update_channel.permit",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "gwsyn.cap.update_channel"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "gwsyn.reason.permitted"
+      },
+      {
+        "rule_id": "gwsyn.pol.prohibited.refuse",
+        "class": "PROHIBITION",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "gwsyn.cap.originate_entry",
+          "gwsyn.cap.release_hold"
+        ],
+        "condition": "true",
+        "effect": "REJECT",
+        "reason_code": "gwsyn.reason.prohibited"
+      }
+    ]
+  },
+  "clocks": [],
+  "reason_catalogue": [
+    {
+      "code": "gwsyn.reason.permitted",
+      "meaning": "A pack rule permits the capability",
+      "produced_by": "POLICY_RULE"
+    },
+    {
+      "code": "gwsyn.reason.prohibited",
+      "meaning": "The capability is prohibited",
+      "produced_by": "POLICY_RULE"
+    }
+  ],
+  "evidence_descriptors": [
+    {
+      "entity": "entry",
+      "source": "gwsyn.src.entry_system",
+      "fields": {
+        "id": {
+          "type": "Reference"
+        },
+        "corrects": {
+          "type": "Reference"
+        },
+        "status": {
+          "type": "Enum",
+          "values": [
+            "APPLIED",
+            "PENDING",
+            "FAILED"
+          ]
+        }
+      }
+    },
+    {
+      "entity": "hold",
+      "source": "gwsyn.src.hold_system",
+      "fields": {
+        "subject": {
+          "type": "Reference"
+        },
+        "status": {
+          "type": "Enum",
+          "values": [
+            "ACTIVE",
+            "RELEASED"
+          ]
+        }
+      }
+    },
+    {
+      "entity": "record",
+      "source": "gwsyn.src.record_system",
+      "fields": {
+        "id": {
+          "type": "Reference"
+        },
+        "channel_updated": {
+          "type": "Enum",
+          "values": [
+            "YES",
+            "NO"
+          ]
+        }
+      }
+    }
+  ],
+  "predicate_variables": {
+    "subject_resource": {
+      "type": "Reference"
+    }
+  }
+}
