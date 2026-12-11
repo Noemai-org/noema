@@ -120,16 +120,16 @@ func TestTheSettingsGiveNothingNameTheMissingOneOrBuildTheReaderAndDialNothing(t
 	if r, g, err := caseread.Build(env(nil)); r != nil || len(g) != 0 || err != nil {
 		t.Fatalf("none: reader %v, gaps %v, err %v", r, g, err)
 	}
-	if r, g, err := caseread.Build(env(map[string]string{caseread.EnvURL: "http://case.invalid:8080"})); r != nil || err != nil || len(g) != 1 || g[0] != caseread.EnvRuntimeTokenFile {
+	if r, g, err := caseread.Build(env(map[string]string{caseread.EnvURL: "http://case.invalid:8080"})); r != nil || err != nil || len(g) != 1 || g[0] != caseread.EnvReadTokenFile {
 		t.Fatalf("url only: reader %v, gaps %v, err %v", r, g, err)
 	}
-	if r, g, err := caseread.Build(env(map[string]string{caseread.EnvRuntimeTokenFile: "/synthetic/token"})); r != nil || err != nil || len(g) != 1 || g[0] != caseread.EnvURL {
+	if r, g, err := caseread.Build(env(map[string]string{caseread.EnvReadTokenFile: "/synthetic/token"})); r != nil || err != nil || len(g) != 1 || g[0] != caseread.EnvURL {
 		t.Fatalf("token only: reader %v, gaps %v, err %v", r, g, err)
 	}
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer srv.Close()
-	r, g, err := caseread.Build(env(map[string]string{caseread.EnvURL: srv.URL, caseread.EnvRuntimeTokenFile: tokenFile(t)}))
+	r, g, err := caseread.Build(env(map[string]string{caseread.EnvURL: srv.URL, caseread.EnvReadTokenFile: tokenFile(t)}))
 	if r == nil || len(g) != 0 || err != nil || calls.Load() != 0 {
 		t.Fatalf("both: reader %v, gaps %v, err %v, requests %d; want a reader and nothing dialled", r, g, err, calls.Load())
 	}
@@ -138,8 +138,8 @@ func TestTheSettingsGiveNothingNameTheMissingOneOrBuildTheReaderAndDialNothing(t
 // AGENT-13: a setting that cannot be applied is an error that names the settings and quotes no URL, path or token.
 func TestASettingThatCannotBeAppliedIsAnErrorThatQuotesNoValue(t *testing.T) {
 	for name, m := range map[string]map[string]string{
-		"a URL that is not http(s)":   {caseread.EnvURL: "ftp://user:pw-marker@host.invalid", caseread.EnvRuntimeTokenFile: tokenFile(t)},
-		"a token file that is absent": {caseread.EnvURL: "http://case.invalid:8080", caseread.EnvRuntimeTokenFile: "/synthetic/absent-marker/token"},
+		"a URL that is not http(s)":   {caseread.EnvURL: "ftp://user:pw-marker@host.invalid", caseread.EnvReadTokenFile: tokenFile(t)},
+		"a token file that is absent": {caseread.EnvURL: "http://case.invalid:8080", caseread.EnvReadTokenFile: "/synthetic/absent-marker/token"},
 	} {
 		r, _, err := caseread.Build(env(m))
 		if r != nil || err == nil {

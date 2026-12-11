@@ -91,7 +91,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 		return s, nil, err
 	}
 	if reader == nil && len(caseGaps) == 0 {
-		caseGaps = []string{caseread.EnvURL, caseread.EnvRuntimeTokenFile}
+		caseGaps = []string{caseread.EnvURL, caseread.EnvReadTokenFile}
 	}
 	for _, n := range caseGaps {
 		gaps = append(gaps, "execution: "+n+" missing")

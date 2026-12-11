@@ -38,11 +38,11 @@ func TestNoCaseSettingsBuildNothingAndNameNoMissingSetting(t *testing.T) {
 func TestSomeCaseSettingsNameTheMissingOnes(t *testing.T) {
 	for name, m := range map[string]map[string]string{
 		"only the URL":   {casesource.EnvURL: "http://case.invalid:8080"},
-		"only the token": {casesource.EnvRuntimeTokenFile: "/synthetic/token"},
+		"only the token": {casesource.EnvExecutionTokenFile: "/synthetic/token"},
 	} {
 		site, gaps, err := casesource.Build(env(m))
-		want := casesource.EnvRuntimeTokenFile
-		if _, ok := m[casesource.EnvRuntimeTokenFile]; ok {
+		want := casesource.EnvExecutionTokenFile
+		if _, ok := m[casesource.EnvExecutionTokenFile]; ok {
 			want = casesource.EnvURL
 		}
 		if site != nil || err != nil || len(gaps) != 1 || gaps[0] != want {
@@ -56,7 +56,7 @@ func TestBothSettingsBuildASiteWithTheDispatcherAndTheRevalidatorAndDialNothing(
 	var calls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer srv.Close()
-	site, gaps, err := casesource.Build(env(map[string]string{casesource.EnvURL: srv.URL, casesource.EnvRuntimeTokenFile: tokenFile(t)}))
+	site, gaps, err := casesource.Build(env(map[string]string{casesource.EnvURL: srv.URL, casesource.EnvExecutionTokenFile: tokenFile(t)}))
 	if err != nil || len(gaps) != 0 || site == nil {
 		t.Fatalf("site %v, gaps %v, err %v", site, gaps, err)
 	}
@@ -74,9 +74,9 @@ func TestBothSettingsBuildASiteWithTheDispatcherAndTheRevalidatorAndDialNothing(
 // AGENT-13: a setting that cannot be applied is an error that names the settings and quotes no URL, user, path or token.
 func TestASettingThatCannotBeAppliedIsAnErrorThatNamesTheSettingAndQuotesNoValue(t *testing.T) {
 	for name, m := range map[string]map[string]string{
-		"a URL that is not http(s)":   {casesource.EnvURL: "ftp://user:pw-marker@host.invalid", casesource.EnvRuntimeTokenFile: tokenFile(t)},
-		"a URL that carries a path":   {casesource.EnvURL: "http://case.invalid/path-marker", casesource.EnvRuntimeTokenFile: tokenFile(t)},
-		"a token file that is absent": {casesource.EnvURL: "http://case.invalid:8080", casesource.EnvRuntimeTokenFile: "/synthetic/absent-marker/token"},
+		"a URL that is not http(s)":   {casesource.EnvURL: "ftp://user:pw-marker@host.invalid", casesource.EnvExecutionTokenFile: tokenFile(t)},
+		"a URL that carries a path":   {casesource.EnvURL: "http://case.invalid/path-marker", casesource.EnvExecutionTokenFile: tokenFile(t)},
+		"a token file that is absent": {casesource.EnvURL: "http://case.invalid:8080", casesource.EnvExecutionTokenFile: "/synthetic/absent-marker/token"},
 	} {
 		site, _, err := casesource.Build(env(m))
 		if site != nil || err == nil {
@@ -84,7 +84,7 @@ func TestASettingThatCannotBeAppliedIsAnErrorThatNamesTheSettingAndQuotesNoValue
 			continue
 		}
 		msg := err.Error()
-		if !strings.Contains(msg, casesource.EnvURL) && !strings.Contains(msg, casesource.EnvRuntimeTokenFile) {
+		if !strings.Contains(msg, casesource.EnvURL) && !strings.Contains(msg, casesource.EnvExecutionTokenFile) {
 			t.Errorf("%s: the error names no setting: %q", name, msg)
 		}
 		for _, leak := range []string{"pw-marker", "path-marker", "absent-marker", "case.invalid"} {

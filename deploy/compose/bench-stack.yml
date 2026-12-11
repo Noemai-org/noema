@@ -92,7 +92,9 @@ services:
       # The case service the core reads (A1094): mock-case's case API with the core's own SYNTHETIC read credential (GET only), from a volume that holds nothing else. Never the
       # runtime credential and never the bench one, which opens the oracle (TEN-01). The core reads these once the case source is composed (noema#1292).
       NOEMA_CASE_URL: "http://mock-case:8090"
-      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case-read/token
+      NOEMA_CASE_READ_TOKEN_FILE: /run/case-read/token
+      # A1223: the Execution side (Dispatcher, Revalidator) reads its own credential, never the read one. mock-case's execution credential, its volume and the netcheck rule for it are IL's (A771); until they land the core names this setting as a gap.
+      NOEMA_CASE_EXECUTION_TOKEN_FILE: /run/case-exec/token
       # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
       # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
       # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
