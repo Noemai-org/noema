@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/payloadread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/internal/testpg"
 	"github.com/Noemai-org/noema/services/core/migrations"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -118,7 +120,19 @@ type tiCandidates struct {
 	fail  error
 }
 
-func (s *tiCandidates) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+func (s *tiCandidates) Read(ctx context.Context, wire contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	req, unknown := fieldstest.V1Request(wire)
+	if len(unknown) > 0 || wire.SchemaVersion != "2.0" {
+		return contracts.CandidatesResponseV3{}, fmt.Errorf("not a request v2 over the pack's fields: version %q, unknown %v", wire.SchemaVersion, unknown)
+	}
+	out, err := s.read(ctx, req)
+	if err != nil {
+		return contracts.CandidatesResponseV3{}, err
+	}
+	return fieldstest.Answer(out), nil
+}
+
+func (s *tiCandidates) read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
 	if err := ctx.Err(); err != nil {
 		return contracts.CandidatesResponseV2{}, err
 	}

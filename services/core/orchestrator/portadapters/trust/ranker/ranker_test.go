@@ -2,6 +2,7 @@ package ranker_test
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ranker"
 	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 // The weights and tolerances below are TEST values (SYNTHETIC), the adopted ones of PERD REQ-AMB-003; the ranker holds none of its own (INV-14, AGENT-16).
@@ -17,10 +19,12 @@ const packJSON = `{"understanding":{"ranking":{"features":[{"id":"amount","kind"
 
 var t0 = time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
 
-func row(id string, amount int64, at time.Time, num, den int64, alias bool) contracts.CandidatesResponseV2Candidate {
-	a := alias
-	return contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: contracts.MoneyV1MinorAmount(amount), Currency: "NGN", OccurredAt: contracts.CommonV1Timestamp(at.Format(time.RFC3339)),
-		CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: num, Denominator: den}, BeneficiaryAliasMatch: &a}
+func row(id string, amount int64, at time.Time, num, den int64, alias bool) contracts.CandidatesResponseV3Candidate {
+	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: contracts.MoneyV1MinorAmount(amount), Currency: "NGN", OccurredAt: contracts.CommonV1Timestamp(at.Format(time.RFC3339)),
+		CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: num, Denominator: den}})
+	known := contracts.CandidatesResponseV3Attribute{Key: "known_party", ValueType: contracts.CandidatesResponseV3AttributeValueTypeBOOLEAN, Value: contracts.CandidatesResponseV3AttributeValue(strconv.FormatBool(alias))}
+	c.Attributes = append(c.Attributes, known)
+	return c
 }
 
 func terms() trustport.CandidateSearch {
@@ -34,7 +38,7 @@ func TestAnExactCandidateScoresTheSumOfItsFeaturesWeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Rank(context.Background(), terms(), []contracts.CandidatesResponseV2Candidate{row("cand_1", 100000, t0, 1, 1, true)})
+	got, err := r.Rank(context.Background(), terms(), []contracts.CandidatesResponseV3Candidate{row("cand_1", 100000, t0, 1, 1, true)})
 	if err != nil || len(got) != 1 || got[0].ScoreBP != 9000 {
 		t.Fatalf("scores %v, err %v; want 9000 bp (0.35+0.25+0.20+0.10)", got, err)
 	}
@@ -45,7 +49,7 @@ func TestTheRampsAreExactAndRoundDown(t *testing.T) {
 	r, _ := ranker.New([]byte(packJSON))
 	half := row("cand_h", 100500, t0, 0, 1, false) // half the tolerance of 1%: amount 0.5
 	late := row("cand_l", 100000, t0.Add(time.Hour+3600*time.Second), 0, 1, false)
-	got, err := r.Rank(context.Background(), terms(), []contracts.CandidatesResponseV2Candidate{half, late})
+	got, err := r.Rank(context.Background(), terms(), []contracts.CandidatesResponseV3Candidate{half, late})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,13 +64,13 @@ func TestTheRampsAreExactAndRoundDown(t *testing.T) {
 // A feature with nothing to compare scores 0: no amount, a currency that differs, no surface, no window.
 func TestAFeatureWithNothingToCompareScoresZero(t *testing.T) {
 	r, _ := ranker.New([]byte(packJSON))
-	got, _ := r.Rank(context.Background(), trustport.CandidateSearch{}, []contracts.CandidatesResponseV2Candidate{row("cand_1", 100000, t0, 1, 1, false)})
+	got, _ := r.Rank(context.Background(), trustport.CandidateSearch{}, []contracts.CandidatesResponseV3Candidate{row("cand_1", 100000, t0, 1, 1, false)})
 	if got[0].ScoreBP != 0 {
 		t.Errorf("score %d, want 0", got[0].ScoreBP)
 	}
 	other := terms()
 	other.Unit = "USD"
-	got, _ = r.Rank(context.Background(), other, []contracts.CandidatesResponseV2Candidate{row("cand_1", 100000, t0, 0, 1, false)})
+	got, _ = r.Rank(context.Background(), other, []contracts.CandidatesResponseV3Candidate{row("cand_1", 100000, t0, 0, 1, false)})
 	if got[0].ScoreBP != 2000 { // temporal only
 		t.Errorf("currency mismatch score %d, want 2000", got[0].ScoreBP)
 	}
@@ -75,7 +79,7 @@ func TestAFeatureWithNothingToCompareScoresZero(t *testing.T) {
 // INV-21: the same input gives the same scores, in the order of the rows.
 func TestTheSameInputGivesTheSameScores(t *testing.T) {
 	r, _ := ranker.New([]byte(packJSON))
-	rows := []contracts.CandidatesResponseV2Candidate{row("cand_1", 100500, t0, 1, 3, true), row("cand_2", 99000, t0.Add(-5*time.Hour), 2, 3, false)}
+	rows := []contracts.CandidatesResponseV3Candidate{row("cand_1", 100500, t0, 1, 3, true), row("cand_2", 99000, t0.Add(-5*time.Hour), 2, 3, false)}
 	first, _ := r.Rank(context.Background(), terms(), rows)
 	for i := 0; i < 1000; i++ {
 		again, _ := r.Rank(context.Background(), terms(), rows)
@@ -107,7 +111,7 @@ func TestTheTemporalGapIsRoundedUpToWholeSeconds(t *testing.T) {
 	at := tm.From.Add(-1500 * time.Millisecond)
 	row := row("cand_1", 1, at, 0, 1, false)
 	row.OccurredAt = contracts.CommonV1Timestamp(at.Format("2006-01-02T15:04:05.000Z07:00"))
-	got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV2Candidate{row})
+	got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV3Candidate{row})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +141,7 @@ func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
 			for _, num := range []int64{0, 1, 2, 3} {
 				at := t0.Add(offset)
 				c := row("cand_1", amount, at, num, 3, offset%2 == 0)
-				got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV2Candidate{c})
+				got, err := r.Rank(context.Background(), tm, []contracts.CandidatesResponseV3Candidate{c})
 				if err != nil {
 					t.Fatal(err)
 				}

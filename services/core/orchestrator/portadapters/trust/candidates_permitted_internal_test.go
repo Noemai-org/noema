@@ -6,10 +6,11 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 func TestACandidateIsHeldToThePacksValues(t *testing.T) {
-	c := contracts.CandidatesResponseV2Candidate{Currency: "XTS", Direction: "OUTGOING"}
+	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{Currency: "XTS", Direction: "OUTGOING"})
 	for name, tc := range map[string]struct {
 		permitted map[string][]string
 		want      bool
