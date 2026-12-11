@@ -109,7 +109,7 @@ var payloadTable = map[string][]payloadForm{
 				"decision_id":     {kind: "string", pats: []string{`^dec_[0-9A-Za-z]{2,32}$`}},
 				"limit_magnitude": {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
 				"magnitude":       {kind: "integer", lo: 1, hi: maxSafeInt, hasHi: true},
-				"reason":          {kind: "string", enum: []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"}},
+				"reason":          {kind: "string", enum: []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED", "GRANT_VOIDED"}},
 				"unit":            {kind: "string", pats: []string{`^[A-Z]{3}$`, `^[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*$`}},
 				"used_magnitude":  {kind: "integer", hi: maxSafeInt, hasHi: true},
 			},
@@ -126,6 +126,21 @@ var payloadTable = map[string][]payloadForm{
 				"used_magnitude":  {kind: "integer", hi: maxSafeInt, hasHi: true},
 			},
 			required: []string{"decision_id", "limit_magnitude", "magnitude", "unit", "used_magnitude"},
+		},
+	},
+	"GRANT_VOIDED": {
+		{def: "GrantVoidedPayload",
+			members: map[string]shape{
+				"capability_id":  {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
+				"from_status":    {kind: "string", enum: []string{"ISSUED", "SPENT"}},
+				"grant_id":       {kind: "string", pats: []string{`^grt_[0-9A-Za-z]{2,32}$`}},
+				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
+				"reason":         {kind: "string", enum: []string{"INTENT_SUPERSEDED", "STATE_CHANGED", "POLICY_SUPERSEDED", "SIGNATURE_INVALID", "EXPIRED", "BINDING_MISMATCH", "WRITES_DISABLED", "REVALIDATION_UNAVAILABLE", "REJECTED_STALE_VERSION"}},
+				"receipt_id":     {kind: "string", pats: []string{`^rcp_[0-9A-Za-z]{2,32}$`}},
+				"refusal_reason": {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
+				"to_status":      {kind: "string", enum: []string{"VOID"}},
+			},
+			required: []string{"from_status", "grant_id", "reason", "to_status"},
 		},
 	},
 	"GRANT_SPENT": {
@@ -204,10 +219,11 @@ var payloadTable = map[string][]payloadForm{
 	"REVALIDATION_FAILED": {
 		{def: "RevalidationFailedPayload",
 			members: map[string]shape{
+				"capability_id":  {kind: "string", pats: []string{`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`}},
 				"policy_version": {kind: "string", pats: []string{`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`}},
 				"reason":         {kind: "string", enum: []string{"INPUT_INVALID", "SCHEMA_INVALID", "UNKNOWN_ENUM_VALUE", "SESSION_INVALID", "UNAUTHENTICATED", "NOT_FOUND_OR_NOT_AUTHORIZED", "REQUEST_ID_REUSED", "AMBIGUOUS_TARGET", "STALE_CANDIDATE_SET", "EVIDENCE_UNAVAILABLE", "EVIDENCE_STALE", "CONTRADICTORY_STATE", "POLICY_STALE", "GRANT_INVALID", "GRANT_EXPIRED", "GRANT_ALREADY_SPENT", "CONFIRMATION_EXPIRED", "CONFIRMATION_BINDING_MISMATCH", "APPROVER_NOT_ELIGIBLE", "CAPABILITY_PROHIBITED", "CAPABILITY_NOT_REGISTERED", "IDEMPOTENCY_CONFLICT", "DUPLICATE_CREATE", "REJECTED_STALE_VERSION", "TARGET_RATE_LIMITED", "TARGET_TIMEOUT", "OUTCOME_UNKNOWN", "POSTCONDITION_UNVERIFIED", "RECORD_INTEGRITY_FAILURE", "WRITES_DISABLED", "PROVIDER_UNAVAILABLE", "DEPENDENCY_UNAVAILABLE", "CALLBACK_DELIVERY_FAILED", "INTERNAL_SAFETY_BLOCK", "REMEDY_SLOT_TAKEN", "ORIGINAL_EFFECT_CONFIRMED", "ALREADY_CORRECTED", "FINALITY_NOT_ESTABLISHED", "EXPOSURE_ENVELOPE_FULL", "CONNECTOR_TIER_INSUFFICIENT", "CONTACT_OWNERSHIP_UNVERIFIED", "MAGNITUDE_EXCEEDS_BOUND", "AMBIGUOUS_SUBJECT"}},
 			},
-			required: []string{"reason"},
+			required: []string{"capability_id", "reason"},
 		},
 	},
 	"VERDICT": {

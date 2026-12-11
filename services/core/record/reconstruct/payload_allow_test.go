@@ -97,6 +97,9 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 		}
 		return out
 	}
+	if c, ok := node["const"].(string); ok && node["type"] == nil { // a string constant is a one-value enum (to_status of GrantVoidedPayload, minor 4.5)
+		return shape{kind: "string", enum: []string{c}}
+	}
 	out := shape{kind: node["type"].(string)}
 	if p, ok := node["pattern"].(string); ok {
 		out.pats = []string{p}
@@ -295,8 +298,8 @@ func TestAnEventTypeWithNoContractPayloadHasNoEntryInTheAllowList(t *testing.T) 
 			t.Errorf("%s served a payload", et)
 		}
 	}
-	if n := len(payloadAllow); n != 21 {
-		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 21", n)
+	if n := len(payloadAllow); n != 22 {
+		t.Errorf("the allow-list serves %d event types; the contract defines the payload of 22", n)
 	}
 }
 

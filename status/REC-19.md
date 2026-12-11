@@ -35,3 +35,20 @@ State: In progress (written by a sub-agent of C2; unreviewed work until C2 verif
 - Open questions (owner): OD-P-184 (the Steward and the Architect).
 - Files to read first: `services/core/record/reconstruct/payload.go`, `payload_allow.go`, `contracts/schemas/reconstruction.v4.json`.
 - Do not touch: `reconstruction.v3.json` (digest-pinned); the definitions of record-event.v4 4.0 to 4.4.
+
+# Session 2026-12-11 15:30 WAT · REC-19 (round 4: minor 4.5, A1154, A1182)
+
+## Session summary
+- What changed (PR link: noema#1489): the branch merged `feat/REC-20-reason-on-refusals` (noema#1503, minor 4.5). The allow-list serves `capability_id` on REVALIDATION_FAILED (required), the new GRANT_VOIDED entry (`GrantVoidedPayload`) and the release reason GRANT_VOIDED; `reconstruction.v4.json` binds GRANT_VOIDED to its definition (edited in place, the file is unmerged); golden file, fixtures, the two count assertions (21 to 22 served types) and the schema-constant helper of the test are updated.
+- Why: A1182 (4.5 carries the reason and the capability; #1489 serves the members).
+- Risks, and how they are contained: Tier 1 (record, contracts). Nothing is served that the contract does not list; the allow-list test reads the schema.
+- Tests added (REQ-AUD-003, REQ-AUD-004; INV-12, INV-14; AGENT-15): `TestAGrantVoidedIsServedWithTheRefusalAndTheCapabilityWhenItHasThem` and the extended allow-list, golden and python tests, committed red first (`0306d4c28`).
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none for this task beyond review; merge order is noema#1503 before this pull request.
+- Open questions (owner): the `errors.v4` code for a changed fact at E7 is recorded as EVIDENCE_STALE (Architect).
+- Files to read first: `services/core/record/reconstruct/payload_allow.go`, `contracts/README.md` (4.5).
+- Do not touch: the definitions of record-event.v4 4.0 to 4.4.

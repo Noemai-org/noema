@@ -88,6 +88,7 @@
       "event_type": "REVALIDATION_FAILED",
       "payload": {
         "reason": "CONNECTOR_TIER_INSUFFICIENT",
+        "capability_id": "synth.cap.apply_effect",
         "policy_version": "synth.policy@1.0"
       }
     }

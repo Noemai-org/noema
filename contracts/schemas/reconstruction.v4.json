@@ -729,6 +729,7 @@
             "EXPOSURE_RELEASED",
             "EXPOSURE_RESERVED",
             "GRANT_SPENT",
+            "GRANT_VOIDED",
             "INCIDENT_OPENED",
             "POST_REMEDY_WATCH_CLOSED",
             "POST_REMEDY_WATCH_OPENED",
@@ -956,6 +957,25 @@
             "properties": {
               "payload": {
                 "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/GrantSpentServedPayload"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": {
+                "const": "GRANT_VOIDED"
+              }
+            },
+            "required": [
+              "event_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "payload": {
+                "$ref": "https://contracts.noema.invalid/record-event.v4.json#/$defs/GrantVoidedPayload"
               }
             }
           }

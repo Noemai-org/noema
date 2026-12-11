@@ -21,7 +21,7 @@ RE4 = SCHEMAS["record-event.v4.json"]
 RE_ID = "https://contracts.noema.invalid/record-event.v4.json#/$defs/"
 GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "payloads_served.json"
 
-# The event types that have a contract payload in record-event.v4.json (4.1 to 4.4, REVALIDATION_FAILED of A1139), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
+# The event types that have a contract payload in record-event.v4.json (4.1 to 4.5, REVALIDATION_FAILED of A1139, GRANT_VOIDED of A1182), and the definition that holds each. VERIFICATION_READ is the union of the target-read form and the find_effect finding.
 BOUND = {
     "EFFECT_SLOT_RESERVED": "EffectSlotReservedPayload", "EFFECT_SLOT_DISPATCHED": "EffectSlotDispatchedPayload", "EFFECT_SLOT_APPLIED": "EffectSlotAppliedPayload",
     "EFFECT_SLOT_UNKNOWN": "EffectSlotUnknownPayload", "EFFECT_SLOT_RELEASED": "EffectSlotReleasedPayload", "CONNECTOR_QUALIFIED": "ConnectorQualifiedPayload",
@@ -29,7 +29,7 @@ BOUND = {
     "EXPOSURE_RECORDED": "ExposureRecordedPayload", "POST_REMEDY_WATCH_OPENED": "PostRemedyWatchOpenedPayload", "POST_REMEDY_WATCH_CLOSED": "PostRemedyWatchClosedPayload",
     "INCIDENT_OPENED": "IncidentOpenedPayload", "DISPATCH_ATTEMPTED": "DispatchAttemptedServedPayload", "GRANT_SPENT": "GrantSpentServedPayload", "RECEIPT": "ReceiptServedPayload",
     "VERIFICATION_READ": "VerificationReadServedPayload", "VERDICT": "VerdictServedPayload", "WATCH_CREATED": "WatchCreatedServedPayload", "RECOVERY_REQUESTED": "RecoveryRequestedServedPayload",
-    "REVALIDATION_FAILED": "RevalidationFailedPayload",
+    "REVALIDATION_FAILED": "RevalidationFailedPayload", "GRANT_VOIDED": "GrantVoidedPayload",
 }
 WORDS = re.compile(r"ledger|customer|payment|refund|debit|credit|beneficiar|settlement|dispute|\bloan|reversal|\bNGN\b|account", re.I)
 
@@ -114,9 +114,9 @@ class ReconstructionV4(unittest.TestCase):
 
     def test_a_revalidation_failed_entry_carries_an_error_code_and_never_text(self):
         # A1139: the reason is a code of errors.v4, so the view serves the refusal from a contract-defined member; the closed payload refuses the free text of the earlier writer.
-        entry = {"record_event_id": "recev_2001", "event_type": "REVALIDATION_FAILED", "payload": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "synth.policy@1.0"}}
+        entry = {"record_event_id": "recev_2001", "event_type": "REVALIDATION_FAILED", "payload": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "capability_id": "synth.cap.apply_effect", "policy_version": "synth.policy@1.0"}}
         self.assertEqual(v4_errors(entry, "PayloadEntry"), [])
-        for payload in ({"reason": "QUALIFICATION_MISSING"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT", "detail": "a fact changed"}, {"policy_version": "synth.policy@1.0"}):
+        for payload in ({"reason": "QUALIFICATION_MISSING"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT", "detail": "a fact changed"}, {"policy_version": "synth.policy@1.0"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT"}):
             self.assertTrue(v4_errors({**entry, "payload": payload}, "PayloadEntry"), payload)
 
     def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
