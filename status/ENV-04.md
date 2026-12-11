@@ -520,3 +520,14 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 # Session 2026-12-05 WAT (second) · ENV-04 · IL (noema#1146)
 - Architect order of 5 Dec: every run of `tls_local.sh` mints a fresh operator side of at most 24 hours; a longer one is refused and nothing is installed. The service side is kept. A running ops listener must be restarted to trust the new operator CA. `TLS_OPERATOR_MIN_REMAINING_SECONDS` is gone.
+
+# Session 2026-12-09 · ENV-04 · database image sources (A1036)
+
+## Session summary
+- What changed: the database image build fetches nothing from github.com. libsodium is the Alpine package at 1.0.22; pgsodium is a committed, SHA-256-pinned archive of commit `a8b8a273`.
+- Why: ruling A1036 (the libsodium download returned 403 and failed a G1 run).
+- Risks: libsodium is held to a version, not to bytes; DEC-2026-11-01 D10 described a verified upstream tarball, which A1036 replaces.
+- Tests added: `tools/ci/test_pgsodium_dockerfile.py` (REQ-NFR-006). It replaces the A530 retry tests, whose download no longer exists.
+
+## Pre-work for the next agent
+- A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
