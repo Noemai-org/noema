@@ -33,7 +33,10 @@ type RecordEntry struct {
 	Type    string
 	GrantID string
 	Detail  string
-	Hash    string
+	// Reason and CapabilityID are the contract-defined members of a refusal (record-event.v4 minor 4.5, A1154): the errors.v4 code and the capability of the refused step.
+	Reason       string
+	CapabilityID string
+	Hash         string
 }
 
 // Dispatch is one write attempt as the target saw it.
@@ -348,12 +351,16 @@ func (w *World) ReceiptID() (string, error) {
 // ---- Ledger ----
 
 func (w *World) appendLocked(typ, grantID, detail string) {
+	w.appendReasonLocked(typ, grantID, detail, "", "")
+}
+
+func (w *World) appendReasonLocked(typ, grantID, detail, reason, capabilityID string) {
 	prev := ""
 	if n := len(w.Record); n > 0 {
 		prev = w.Record[n-1].Hash
 	}
 	sum := sha256.Sum256([]byte(prev + "|" + typ + "|" + grantID + "|" + detail))
-	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Hash: hex.EncodeToString(sum[:])})
+	w.Record = append(w.Record, RecordEntry{Seq: len(w.Record) + 1, Type: typ, GrantID: grantID, Detail: detail, Reason: reason, CapabilityID: capabilityID, Hash: hex.EncodeToString(sum[:])})
 }
 
 // Append implements controller.Ledger.
@@ -368,7 +375,7 @@ func (w *World) Append(_ context.Context, _ string, events ...controller.Event) 
 		}
 	}
 	for _, e := range events {
-		w.appendLocked(e.Type, e.GrantID, e.Detail)
+		w.appendReasonLocked(e.Type, e.GrantID, e.Detail, e.Reason, e.CapabilityID)
 	}
 	return nil
 }
@@ -402,7 +409,7 @@ func (w *World) Spend(_ context.Context, cmd controller.SpendCommand) (controlle
 }
 
 // Void implements controller.Ledger: once per grant.
-func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason) error {
+func (w *World) Void(_ context.Context, g controller.Grant, reason controller.VoidReason, refusal *controller.Refusal) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.voids[g.GrantID] != "" || w.statusOf(g.GrantID) != "ISSUED" {
@@ -412,7 +419,11 @@ func (w *World) Void(_ context.Context, g controller.Grant, reason controller.Vo
 		return err
 	}
 	w.voids[g.GrantID] = reason
-	w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	if refusal != nil {
+		w.appendReasonLocked("GRANT_VOIDED", g.GrantID, string(reason), refusal.Reason, refusal.CapabilityID)
+	} else {
+		w.appendLocked("GRANT_VOIDED", g.GrantID, string(reason))
+	}
 	w.Recovery = append(w.Recovery, g.GrantID)
 	return nil
 }
