@@ -933,3 +933,21 @@ func TestTheWatchMigrationUpgradesADatabaseThatHoldsTheEarlierOnes(t *testing.T)
 		t.Fatalf("the new tables hold %d rows after the upgrade (%v)", n, err)
 	}
 }
+
+// A1182 (EL finding 1 of #1487; REQ-VER-007, REQ-AUD-001; INV-37, INV-11): the watch opens at the instant of its opening Record event and at no other. A caller that names an earlier or later
+// `opens_at` could choose a window that is already over and close the watch with no late success at once, and Trust would release the room on that event. The guard refuses the row.
+func TestAWatchOpensAtTheInstantOfItsOpeningEvent(t *testing.T) {
+	w := newPRWWorld(t)
+	for name, shift := range map[string]time.Duration{"an earlier instant": -2 * time.Hour, "a later instant": time.Hour, "a millisecond off": time.Millisecond} {
+		r := w.remedy(t, 1)
+		r.opens = r.opens.Add(shift)
+		r.closes = r.opens.Add(time.Hour)
+		wantState(t, w.open(w.outA, t, r), "23")
+		if n := countRows(t, w.admin, "post_remedy_watch"); n != 0 {
+			t.Fatalf("%s: %d watches stored", name, n)
+		}
+		w = newPRWWorld(t)
+	}
+	r := w.remedy(t, 1)
+	w.mustOpen(t, r)
+}
