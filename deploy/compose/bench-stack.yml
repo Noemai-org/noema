@@ -255,7 +255,6 @@ services:
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
       - core_trust_keys:/run/core-trust-keys:ro
-      - mock_case_runtime_credential:/run/case/runtime:ro
       - explainer_dsns:/run/explainer-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
       - input_hash:/run/input-hash:ro
