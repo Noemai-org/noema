@@ -224,6 +224,37 @@ func TestAWatchClosesOnALateSuccessOnlyNamingItsOwnIncident(t *testing.T) {
 	}
 }
 
+// INV-37, REQ-AUD-001 (EL's read of noema#1487, nit 3): a LATE_SUCCESS close comes after the INCIDENT_OPENED event of the incident it names, in the chain and in time, as a close with no late
+// success comes after the opening event of its watch. A closing event written before the incident's event, or stamped earlier, is refused.
+func TestALateSuccessClosesOnlyAfterItsIncidentEvent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		closingFirst bool          // the closing event is appended before the incident's event (a lower place in the chain)
+		closingAt    time.Duration // the closing event's instant after the window opened
+	}{
+		"closing event earlier in the chain": {closingFirst: true, closingAt: 20 * time.Minute},
+		"closing event stamped earlier":      {closingFirst: false, closingAt: 5 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newPRWWorld(t)
+			r := w.remedy(t, 1)
+			w.mustOpen(t, r)
+			var closing, ev string
+			if tc.closingFirst {
+				closing = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r.opens.Add(tc.closingAt))
+				ev = w.event(t, w.outA, "ten_a", "core-outcome", "INCIDENT_OPENED", r.opens.Add(10*time.Minute))
+			} else {
+				ev = w.event(t, w.outA, "ten_a", "core-outcome", "INCIDENT_OPENED", r.opens.Add(10*time.Minute))
+				closing = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_CLOSED", r.opens.Add(tc.closingAt))
+			}
+			if err := w.openIncident(w.outA, t, "inc_1", r.decision, r.slot, 1, prwUnit, 7, ev); err != nil {
+				t.Fatal(err)
+			}
+			wantState(t, w.closeWatchH(w.outA, t, r.watch, "LATE_SUCCESS", "inc_1", prwHash, closing), "23")
+			w.mustStayOpen(t, r.watch)
+		})
+	}
+}
+
 // REQ-AUD-001, INV-37 (SR's condition 3): no update or delete path exists for an incident. The only state is OPEN (the column's check says so, and there is no closing column), no function
 // closes an incident, and the owner too is refused every UPDATE, DELETE and TRUNCATE.
 func TestNoPathChangesOrClosesAnIncident(t *testing.T) {
