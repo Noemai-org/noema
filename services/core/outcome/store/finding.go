@@ -71,12 +71,13 @@ func (s *FindingStore) Find(ctx context.Context, tenantID, correlationID, readID
 			return effectfinding.Recorded{}, false, fmt.Errorf("%sthe event %s is not this tenant's finding", errPrefix, r.EventID)
 		}
 		var p struct {
-			Answer effectverify.Kind `json:"finding_answer"`
+			Answer          effectverify.Kind `json:"finding_answer"`
+			PredicateResult string            `json:"predicate_result"`
 		}
 		if json.Unmarshal([]byte(*r.Payload), &p) != nil || p.Answer == "" {
 			return effectfinding.Recorded{}, false, fmt.Errorf("%sthe event %s holds no finding", errPrefix, r.EventID)
 		}
-		return effectfinding.Recorded{EventID: r.EventID, Answer: p.Answer}, true, nil
+		return effectfinding.Recorded{EventID: r.EventID, Answer: p.Answer, PredicateResult: p.PredicateResult}, true, nil
 	}
 	return effectfinding.Recorded{}, false, nil
 }
