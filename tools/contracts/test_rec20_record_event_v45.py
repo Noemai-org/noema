@@ -67,7 +67,7 @@ class TheTableAndTheDefinitions(unittest.TestCase):
     def test_changed_fact_is_a_fact_kind_name_and_never_a_value(self):  # A1193(c), A1202, AGENT-13
         p = defs()["RevalidationFailedPayload"]["properties"]["changed_fact"]
         self.assertEqual(p["type"], "string")
-        self.assertEqual(p["pattern"], "^[a-z][a-z0-9_.]*$")
+        self.assertEqual(p["pattern"], "^[a-z][a-z_.]{0,63}$")
         self.assertIsInstance(p["maxLength"], int)
         self.assertLessEqual(p["maxLength"], 64)
         for name in ("case_status", "case_version", "open_cases", "existing_complaint_reference", "reversal_observed", "a", "policy.bound_limit"):

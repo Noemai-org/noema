@@ -93,6 +93,8 @@ type World struct {
 	KillSwitch      bool
 	TargetVersion   string
 	RevalChanged    []string
+	// PlanReads are the capability's revalidation_reads in the pack's declared order (A1207 (5)); the plan step carries them.
+	PlanReads []string
 	// FailAppend, when set, refuses an Append of an event: the Record cannot be written (EC-E16).
 	FailAppend func(controller.Event) error
 	// GovernedWrite makes the stored plan step declare a governed write (capability-descriptor.v3, A943). SlotAnswer, when set, is what the Ledger answers to the slot reservation
@@ -168,6 +170,7 @@ func (w *World) PlanFor() controller.PlanStep {
 	step := controller.PlanStep{PlanHash: hashOf("plan-1"), Step: 1, CapabilityID: Capability, Registered: true, AdapterExists: true,
 		Params: PlanParams(), TimeoutMS: 3000, Conditional: true, GovernedWrite: w.GovernedWrite,
 		KeyFields: controller.KeyFields{TransactionID: "TX1", LogicalAction: "sim.action.create_case", ReasonCode: "CREDIT_MISSING", PolicyScope: "sim.pol", LogicalResolutionEpoch: "0"}}
+	step.RevalidationReads = w.PlanReads
 	if w.GovernedWrite {
 		step.ConnectorRef, step.ConnectorCommand, step.MinConnectorTier = "sim-conn", "sim.cmd.create_case", tierOrA(w.MinTier)
 	}
