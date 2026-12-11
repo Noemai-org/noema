@@ -240,5 +240,111 @@ class Ratchet(unittest.TestCase):
         self.assertEqual(run("--write-baseline"), 1)
 
 
+class Exemptions(unittest.TestCase):
+    """A1189 (a): a test file that plants a term on purpose, or holds real source paths, is exempt by file + term + count, each with a reason. A new term or a higher count still fails."""
+
+    FILE = "services/core/x/x_test.go"
+
+    def cfg(self, count: int = 2, path: str = FILE, term: str = "payment", reason: str = "plants the term on purpose") -> dict:
+        return {**TERM_CONFIG, "exempt_terms": [{"path": path, "term": term, "count": count, "reason": reason}]}
+
+    def counts(self, text: str, cfg: dict) -> dict:
+        return ng.baseline_of(ng.scan(tree({self.FILE: text}), cfg))
+
+    def test_the_exempt_count_is_removed_and_nothing_above_it(self) -> None:
+        two = 'package x\n\n// payment\nvar a = "payment"\n'
+        self.assertEqual(self.counts(two, self.cfg()), {})
+        three = two + "// payment\n"
+        now = self.counts(three, self.cfg())
+        self.assertEqual(now, {self.FILE: {"term:payment": 1}})
+        self.assertTrue(ng.ratchet(now, {})[0])
+
+    def test_another_term_in_the_same_file_is_not_exempt(self) -> None:
+        text = 'package x\n\n// payment\nvar a = "payment"\n// loan\n'
+        self.assertEqual(self.counts(text, self.cfg()), {self.FILE: {"term:loan": 1}})
+
+    def test_an_exemption_above_the_actual_count_is_stale(self) -> None:
+        root = tree({self.FILE: 'package x\n\n// payment\n'})
+        self.assertTrue(any("stale" in m for m in ng.exemption_problems(root, self.cfg(count=2))))
+        self.assertEqual(ng.exemption_problems(root, self.cfg(count=1)), [])
+        self.assertTrue(any("stale" in m for m in ng.exemption_problems(tree({}), self.cfg(count=1))))
+
+    def test_only_a_test_file_with_a_reason_and_a_positive_count_can_be_exempt(self) -> None:
+        root = tree({"services/core/x/x.go": 'package x\n\n// payment\n', self.FILE: 'package x\n\n// payment\n'})
+        self.assertTrue(any("not a test file" in m for m in ng.exemption_problems(root, self.cfg(count=1, path="services/core/x/x.go"))))
+        self.assertTrue(any("reason" in m for m in ng.exemption_problems(root, self.cfg(count=1, reason=" "))))
+        self.assertTrue(any("count" in m for m in ng.exemption_problems(root, self.cfg(count=0))))
+        self.assertTrue(any("count" in m for m in ng.exemption_problems(root, self.cfg(count=True))))
+
+    def test_a_non_test_file_is_never_exempted_by_the_scan(self) -> None:
+        path = "services/core/x/x.go"
+        root = tree({path: 'package x\n\n// payment\n'})
+        self.assertEqual(ng.baseline_of(ng.scan(root, self.cfg(count=1, path=path))), {path: {"term:payment": 1}})
+
+    def test_the_committed_exemptions_are_the_three_files_and_every_one_is_a_test_file(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+        entries = config["exempt_terms"]
+        self.assertEqual({e["path"] for e in entries}, {"services/core/internal/neutralpack/neutralpack_test.go", "services/model/tests/test_neutralpack.py", "services/core/record/chain/writer_versions_test.go"})
+        for e in entries:
+            with self.subTest(e["path"]):
+                self.assertTrue(ng.is_test_file(e["path"]))
+                self.assertTrue(e["reason"].strip())
+                self.assertIsInstance(e["count"], int)
+        self.assertEqual(ng.exemption_problems(root, config), [])
+
+    def test_a_run_with_an_exemption_problem_fails(self) -> None:
+        import contextlib
+        import io
+        root = tree({self.FILE: 'package x\n\n// payment\n'})
+        cfg, bl = root / "cfg.json", root / "base.json"
+        cfg.write_text(json.dumps({**self.cfg(count=5), "blocking": True}), encoding="utf-8")
+        bl.write_text("{}", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ng.main(["--root", str(root), "--config", str(cfg), "--baseline", str(bl)]), 1)
+
+
+class SeededRoots(unittest.TestCase):
+    """A1189 (b): a newly scanned root is recorded at today's counts once; afterwards it only ratchets down."""
+
+    SEEDED = {"packs/schemas": "A1189: recorded once at today's counts"}
+    NEW = {"packs/schemas/a.v1.json": {"term:payment": 3}}
+
+    def test_growth_under_a_seeded_root_is_allowed_only_while_the_old_baseline_has_nothing_under_it(self) -> None:
+        self.assertEqual(ng.growth(self.NEW, {"a.go": {"term:loan": 1}}, self.SEEDED), [])
+        self.assertTrue(ng.growth(self.NEW, {"a.go": {"term:loan": 1}}))
+        seeded = {"packs/schemas/a.v1.json": {"term:payment": 3}}
+        self.assertTrue(ng.growth({"packs/schemas/a.v1.json": {"term:payment": 4}}, seeded, self.SEEDED))
+        self.assertTrue(ng.growth({**seeded, "packs/schemas/b.v1.json": {"term:payment": 1}}, seeded, self.SEEDED))
+        self.assertEqual(ng.growth({"packs/schemas/a.v1.json": {"term:payment": 2}}, seeded, self.SEEDED), [])
+
+    def test_growth_outside_a_seeded_root_still_fails(self) -> None:
+        self.assertTrue(ng.growth({"services/core/x.go": {"term:loan": 1}}, {"a.go": {"term:loan": 1}}, self.SEEDED))
+
+    def test_write_baseline_seeds_a_new_root_once_and_then_refuses_growth(self) -> None:
+        import contextlib
+        import io
+        root = tree({"packs/schemas/a.v1.json": json.dumps({"description": "a payment"})})
+        cfg, bl = root / "cfg.json", root / "base.json"
+        cfg.write_text(json.dumps({**TERM_CONFIG, "blocking": True, "schema_roots": ["packs/schemas"], "seeded_roots": self.SEEDED}), encoding="utf-8")
+        bl.write_text(json.dumps({"services/core/x/x.go": {"term:loan": 1}}), encoding="utf-8")
+
+        def run(*extra: str) -> int:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return ng.main(["--root", str(root), "--config", str(cfg), "--baseline", str(bl), *extra])
+
+        self.assertEqual(run("--write-baseline"), 0)
+        self.assertEqual(json.loads(bl.read_text(encoding="utf-8"))["packs/schemas/a.v1.json"], {"term:payment": 1})
+        (root / "packs/schemas/a.v1.json").write_text(json.dumps({"description": "a payment, a payment"}), encoding="utf-8")
+        self.assertEqual(run("--write-baseline"), 1)
+
+    def test_the_committed_config_scans_packs_schemas_and_seeds_it(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertIn("packs/schemas", config["schema_roots"])
+        self.assertIn("packs/schemas", config["seeded_roots"])
+        self.assertTrue(config["seeded_roots"]["packs/schemas"].strip())
+
+
 if __name__ == "__main__":
     unittest.main()
