@@ -377,7 +377,8 @@ func validPayloads() map[string]map[string]any {
 		"VERDICT":             {"reason": "PREDICATE_TRUE", "verification_id": "vrf_synth0001", "verdict": verdictDoc()},
 		"WATCH_CREATED":       {"watch_id": "wat_synth0001", "verdict_id": "ver_synth0001", "next_check_at": tsA, "deadline_at": tsB},
 		"RECOVERY_REQUESTED":  {"recovery_request_id": "rrq_synth0001", "verdict_id": "ver_synth0001", "reason": "PREDICATE_FALSE"},
-		"REVALIDATION_FAILED": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "policy_version": "synth.policy@1.0"},
+		"REVALIDATION_FAILED": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "capability_id": capA, "policy_version": "synth.policy@1.0"},
+		"GRANT_VOIDED":        {"grant_id": "grt_synth0001", "reason": "BINDING_MISMATCH", "from_status": "ISSUED", "to_status": "VOID", "refusal_reason": "CONNECTOR_TIER_INSUFFICIENT", "capability_id": capA},
 	}
 }
 
@@ -594,7 +595,7 @@ func TestAWatchThatClosedWithALateSuccessServesBothMembersAndIsUnservableWithout
 
 // A1130: the third release trigger (a grant that expired unspent) is a member of the enum, and a reason of none of the three is not served.
 func TestAnExposureReleasedForAnExpiredGrantIsServed(t *testing.T) {
-	for _, reason := range []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"} {
+	for _, reason := range []string{"WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED", "GRANT_VOIDED"} {
 		out, _ := servePayload("EXPOSURE_RELEASED", with(validPayloads()["EXPOSURE_RELEASED"], "reason", reason))
 		if out.omitted || out.dropped != 0 || out.payload["reason"] != reason {
 			t.Errorf("%s: %+v", reason, out)
@@ -613,7 +614,7 @@ func TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4(t *testing.T) {
 		t.Fatal("errors.v4 holds no error code")
 	}
 	for _, code := range codes {
-		out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": code})
+		out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": code, "capability_id": "synth.cap.apply_effect"})
 		if out.omitted || out.dropped != 0 || out.payload["reason"] != code {
 			t.Errorf("%s: %+v", code, out)
 		}
@@ -627,8 +628,11 @@ func TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4(t *testing.T) {
 			t.Errorf("served %s, which the contract does not define", name)
 		}
 	}
-	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"policy_version": "synth.policy@1.0"}); !out.omitted {
+	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"policy_version": "synth.policy@1.0", "capability_id": "synth.cap.apply_effect"}); !out.omitted {
 		t.Errorf("a failed revalidation with no reason was served: %+v", out)
+	}
+	if out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "CONNECTOR_TIER_INSUFFICIENT"}); !out.omitted { // A1182: the capability is required (minor 4.5)
+		t.Errorf("a failed revalidation with no capability was served: %+v", out)
 	}
 }
 
@@ -666,5 +670,25 @@ func TestTheAllowListNamesNoIndustryAndEveryStringIsCheckedByPattern(t *testing.
 				}
 			}
 		}
+	}
+}
+
+// A1154, A1182 (minor 4.5): a grant voided by a connector tier refusal is served with the code and the capability; a plain void is served without them, and nothing the contract does not list
+// (not even free text) is served.
+func TestAGrantVoidedIsServedWithTheRefusalAndTheCapabilityWhenItHasThem(t *testing.T) {
+	full := validPayloads()["GRANT_VOIDED"]
+	out, _ := servePayload("GRANT_VOIDED", full)
+	if out.omitted || out.dropped != 0 || out.payload["refusal_reason"] != "CONNECTOR_TIER_INSUFFICIENT" || out.payload["capability_id"] != full["capability_id"] || out.payload["reason"] != "BINDING_MISMATCH" {
+		t.Fatalf("%+v", out)
+	}
+	plain := map[string]any{"grant_id": "grt_synth0001", "reason": "INTENT_SUPERSEDED", "from_status": "ISSUED", "to_status": "VOID"}
+	if out, _ := servePayload("GRANT_VOIDED", plain); out.omitted || out.dropped != 0 || len(out.payload) != 4 {
+		t.Errorf("a plain void: %+v", out)
+	}
+	if out, _ := servePayload("GRANT_VOIDED", with(full, "detail", "a free text", "refusal_reason", "NOT_AN_ERROR_CODE")); out.payload["detail"] != nil || out.payload["refusal_reason"] != nil {
+		t.Errorf("a free-text member or a code of no enum was served: %+v", out)
+	}
+	if out, _ := servePayload("GRANT_VOIDED", map[string]any{"reason": "INTENT_SUPERSEDED"}); !out.omitted {
+		t.Errorf("a void with no grant, from_status or to_status was served: %+v", out)
 	}
 }
