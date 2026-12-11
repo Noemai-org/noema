@@ -93,6 +93,11 @@ class CaseState(unittest.TestCase):
             exposure_figure(RECONCILED)
         self.assertEqual("NOT_EVALUATED", case_exposure(RECONCILED)["state"])
 
+    def test_exposure_events_under_the_contracts_names_are_not_read_until_their_writer_is_on_main(self) -> None:
+        # C2, A1114: record-event.v4 minor 4.4 names decision_id, unit and magnitude; noema#1488 is open. Not read, so NOT_EVALUATED, never a figure.
+        events = [{"event_id": "evt_1", "seq": 1, "event_type": "EXPOSURE_RESERVED", "at": "2026-12-01T09:00:00Z", "payload": {"decision_id": "dec_1", "unit": "MINOR", "magnitude": 100, "used_magnitude": 100, "limit_magnitude": 500}}]
+        self.assertEqual("NOT_EVALUATED", case_exposure(events)["state"])
+
     def test_a_record_with_no_payloads_or_no_events_is_not_evaluated_never_zero(self) -> None:
         served = [{k: v for k, v in e.items() if k != "payload"} for e in RECONCILED]
         for events in ([], served, [{"event_id": "e", "seq": 1, "event_type": "INPUT_RECEIVED"}]):

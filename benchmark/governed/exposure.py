@@ -1,5 +1,5 @@
 """BEN-37 (REQ-TST-013; A870, A893, A1096): the exposure figure of a case from its EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED events. Pure.
-It reads slot_key and amount_minor, and only if extract.ALLOWED lists them (A1096). No contract defines an exposure payload and C2 has confirmed none, so today a case with exposure events is NOT_EVALUATED.
+It reads slot_key and amount_minor, and only if extract.ALLOWED lists them (A1096). C2 (11 Dec 2026) says the Record stores neither: record-event.v4 minor 4.4 defines the exposure payloads under other names (decision_id, unit, magnitude), the meter is keyed by decision and not by slot, and the writer (noema#1488) is not on main. So today a case with exposure events is NOT_EVALUATED, and the figure is not rewritten to the contract's names until that writer merges.
 Amounts are integer minor units; a currency member is refused, so no figure can claim one.
 Per slot, what is released plus what is recorded (the room a late success keeps taken, A893) accounts for what was reserved:
 - all of it: RECONCILED.

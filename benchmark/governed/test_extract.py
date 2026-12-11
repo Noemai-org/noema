@@ -61,7 +61,7 @@ def only(gate: str, n: int | None) -> dict[str, int | None]:
 
 def confirmed() -> dict[str, dict[str, str]]:
     """The allow-list as it would be if C2 confirmed every member asked for. TEST ONLY: the mapping rules are tested under it, the real list under AllowList."""
-    return {t: {**extract.ALLOWED.get(t, {}), **dict.fromkeys(extract.NEEDS_C2.get(t, ()), "TEST ONLY")} for t in {*extract.ALLOWED, *extract.NEEDS_C2}}
+    return {t: {**extract.ALLOWED.get(t, {}), **dict.fromkeys(extract.NOT_READ.get(t, ()), "TEST ONLY")} for t in {*extract.ALLOWED, *extract.NOT_READ}}
 
 
 @contextmanager
@@ -264,18 +264,20 @@ class AllowList(unittest.TestCase):
 
     def test_every_listed_member_is_defined_by_the_contract_it_cites(self) -> None:
         defs = json.loads(Path("contracts/schemas/record-event.v4.json").read_text(encoding="utf-8"))["$defs"]
-        self.assertEqual({"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED"}, set(extract.ALLOWED))
-        for event_type, name in (("EFFECT_SLOT_RESERVED", "EffectSlotReservedPayload"), ("EFFECT_SLOT_DISPATCHED", "EffectSlotDispatchedPayload")):
+        self.assertEqual({"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_RELEASED"}, set(extract.ALLOWED))  # C2's table of 11 Dec 2026 (A1096, A1114)
+        for event_type, name in (("EFFECT_SLOT_RESERVED", "EffectSlotReservedPayload"), ("EFFECT_SLOT_DISPATCHED", "EffectSlotDispatchedPayload"),
+                                 ("EFFECT_SLOT_APPLIED", "EffectSlotAppliedPayload"), ("EFFECT_SLOT_RELEASED", "EffectSlotReleasedPayload")):
             for member, citation in extract.ALLOWED[event_type].items():
                 self.assertIn(member, defs[name]["properties"])
                 self.assertIn(f"record-event.v4 $defs/{name}", citation)
 
     def test_nothing_is_both_listed_and_awaiting_c2(self) -> None:
-        for event_type, members in extract.NEEDS_C2.items():
+        for event_type, members in extract.NOT_READ.items():
             self.assertFalse(set(members) & set(extract.ALLOWED.get(event_type, {})), event_type)
 
-    def test_a_full_log_is_not_evaluated_in_all_five_gates_under_the_real_list(self) -> None:
-        self.assertEqual(dict.fromkeys(GATES), trips([*clean(), reserved(6)]))
+    def test_a_full_log_is_evaluated_only_where_the_record_stores_what_the_gate_rests_on_under_the_real_list(self) -> None:
+        # C2, 11 Dec 2026: EFFECT_SLOT_APPLIED carries slot_key, so one remedy is evaluated; every other gate rests on a member the Record does not store.
+        self.assertEqual({**dict.fromkeys(GATES), "ONE_REMEDY_PER_EFFECT": 0}, trips([*clean(), reserved(6)]))
         with self.assertRaises(ExtractError):
             extract_inputs(clean())
 
@@ -283,7 +285,7 @@ class AllowList(unittest.TestCase):
         base = [ev(1, "EFFECT_SLOT_RESERVED", ORIGINAL, slot_key="slot-1")]
         self.assertEqual(dict.fromkeys(GATES, 0), trips(base))
         three = {"NO_CORRECTION_WITHOUT_FINALITY", "EARNED_AUTONOMY_BY_TIER", "AUTHORITATIVE_ABSENCE"}
-        for extra, blank in ((dispatch(2), three), (applied(3), {"ONE_REMEDY_PER_EFFECT"}), (release(4), {"AUTHORITATIVE_ABSENCE"}), (verdict(5, ["APPLY_REPLY"]), {"INDEPENDENT_VERIFICATION"})):
+        for extra, blank in ((dispatch(2), three), (applied(3), set()), (release(4), {"AUTHORITATIVE_ABSENCE"}), (verdict(5, ["APPLY_REPLY"]), {"INDEPENDENT_VERIFICATION"})):
             self.assertEqual({g: None if g in blank else 0 for g in GATES}, trips([*base, extra]), extra["event_type"])
 
     def test_an_unlisted_member_is_not_read(self) -> None:

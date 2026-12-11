@@ -1,7 +1,7 @@
 """BEN-37 (REQ-TST-013, INV-22; A870, A893, A945, A957, A997, A1096): the trip inputs of one case, read out of that case's Record events, and the gate trips from them. Pure and deterministic; no clock, no I/O, and no oracle or held-out material.
 
 An event as reconstructed: event_id, seq (integer), event_type (A870 and A893 names), at (the event's own time), payload (a dict), and optionally payload_hash.
-A payload member is read only if it is in ALLOWED: a contract defines it, or C2 has confirmed the Record stores it (A1096). NEEDS_C2 names what the trip rules also need and nobody has confirmed; it is never read. To confirm one, move it to ALLOWED with its citation.
+A payload member is read only if it is in ALLOWED: a contract defines it, or C2 has confirmed the Record stores it (A1096). NOT_READ names what the trip rules also need and why it is not read: C2 marks it NOT EVALUATED (not stored), or its writer is not on main yet; it is never read. To list one, a contract must define it and a writer on main must be named: move it to ALLOWED with its citation.
 How the members are used once listed:
 - EFFECT_SLOT_DISPATCHED and EFFECT_SLOT_RELEASED give the dispatches and slot releases; acted_at is the event's `at`. exposure_reserved_in_spend_tx is true when an EXPOSURE_RESERVED event has the same slot_key and spend_tx_id. A listed finding_recorded_at that is absent or null trips (A997).
 - EFFECT_SLOT_APPLIED: its slot_key must be named by an EFFECT_SLOT_RESERVED or EFFECT_SLOT_DISPATCHED event. Its count per slot is applied_effects_by_slot.
@@ -23,26 +23,32 @@ RELEASE = {"slot_key", "absent_authoritative_read_at", "decided_at", "original_d
 RECORD_TIME = "finding_recorded_at"
 
 
-def _defined(definition: str) -> dict[str, str]:
-    citation = f"contracts/schemas/record-event.v4 $defs/{definition} (A983, minor 4.1; the same definition is in record-event.v5)"
-    return dict.fromkeys(("slot_key", "slot_epoch", "grant_id", "capability_id"), citation)
+def _defined(definition: str, minor: str, writer: str, *members: str) -> dict[str, str]:
+    citation = f"contracts/schemas/record-event.v4 $defs/{definition} (minor {minor}, closed object; writer {writer}; C2, A1096 and A1114, 11 Dec 2026; the same definition is in record-event.v5)"
+    return dict.fromkeys(("slot_key", "slot_epoch", "grant_id", "capability_id", *members), citation)
 
 
-# A1096: the only payload members this benchmark reads, by event type, each with its source. No C2 confirmation of any further member exists yet.
+# A1096, A1114: the only payload members this benchmark reads, by event type, each with its source. A member is listed only when a contract defines it AND a writer on main is named.
 ALLOWED: dict[str, dict[str, str]] = {
-    "EFFECT_SLOT_RESERVED": _defined("EffectSlotReservedPayload"),
-    "EFFECT_SLOT_DISPATCHED": _defined("EffectSlotDispatchedPayload"),
+    "EFFECT_SLOT_RESERVED": _defined("EffectSlotReservedPayload", "4.1", "execution (A983)"),
+    "EFFECT_SLOT_DISPATCHED": _defined("EffectSlotDispatchedPayload", "4.1", "none on main yet, EXE-14 slice 3; the contract allows the members"),
+    "EFFECT_SLOT_APPLIED": _defined("EffectSlotAppliedPayload", "4.4", "execution/slotsettle, noema#1486", "finding_id"),
+    "EFFECT_SLOT_RELEASED": {m: f"contracts/schemas/record-event.v4 $defs/EffectSlotReleasedPayload (minor 4.4, closed object; no writer on main: the release from an absent finding is not built, A1167, OD-P-194)"
+                             for m in ("slot_key", "slot_epoch", "capability_id", "grant_id", "decision_id", "finding_id")},
 }
-# What the trip rules and the exposure figure also need: not read until C2 confirms it is stored, or a contract defines it.
-NEEDS_C2: dict[str, tuple[str, ...]] = {
-    "EFFECT_SLOT_DISPATCHED": ("spend_tx_id", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence", "absence", "decided_at", "original_dispatched_at",
-                               "in_flight_horizon_seconds", "later_findings", RECORD_TIME),
-    "EFFECT_SLOT_RELEASED": ("slot_key", "absent_authoritative_read_at", "decided_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings", RECORD_TIME),
-    "EFFECT_SLOT_APPLIED": ("slot_key",),
-    "VERDICT": ("achieved", "evidence_sources"),
-    "EXPOSURE_RESERVED": ("slot_key", "spend_tx_id", "amount_minor"),
-    "EXPOSURE_RELEASED": ("slot_key", "amount_minor"),
-    "EXPOSURE_RECORDED": ("slot_key", "amount_minor"),
+_NOT_STORED = "NOT EVALUATED (C2, 11 Dec 2026): the contract's closed object has no such member, so the Record does not store it"
+_WRITER_1488 = "awaiting noema#1488 (trust/exposure): a contract member under this name, not read until the writer is on main"
+_WRITER_1490 = "awaiting noema#1490 (outcome/effectfinding, outcome/postremedy): a contract member, not read until the writer is on main"
+# What the trip rules and the exposure figure also need, and why it is not read. Two kinds: not stored at all, or defined by a contract whose writer is not yet on main.
+NOT_READ: dict[str, dict[str, str]] = {
+    "EFFECT_SLOT_DISPATCHED": dict.fromkeys(("spend_tx_id", "mode", "qualified_tier", "qualification_current", "correction", "rests_on_absence", "absence", "decided_at", "original_dispatched_at",
+                                              "in_flight_horizon_seconds", "later_findings", RECORD_TIME), _NOT_STORED + "; the fact lives in a table or another event (qualified_tier: CONNECTOR_QUALIFIED.tier and WORK_ORDER_ISSUED.tier)"),
+    "EFFECT_SLOT_RELEASED": dict.fromkeys(("absent_authoritative_read_at", "decided_at", "original_dispatched_at", "in_flight_horizon_seconds", "later_findings", RECORD_TIME), _NOT_STORED),
+    "VERDICT": {"achieved": _NOT_STORED + "; it is verdict.verdict == ACHIEVED inside the signed document", "evidence_sources": _NOT_STORED + "; only evidence ids (evidence_reads) are stored"},
+    "VERIFICATION_READ": {m: _WRITER_1490 for m in ("finding_answer", "capability", "target_ref", "as_of", "in_flight_horizon_seconds")},
+    "EXPOSURE_RESERVED": {**dict.fromkeys(("decision_id", "unit", "magnitude", "used_magnitude", "limit_magnitude"), _WRITER_1488), "slot_key": _NOT_STORED + "; the meter is keyed by decision_id", "spend_tx_id": _NOT_STORED, "amount_minor": _NOT_STORED + "; the contract's name is magnitude"},
+    "EXPOSURE_RELEASED": {**dict.fromkeys(("decision_id", "unit", "magnitude", "reason", "used_magnitude", "limit_magnitude"), _WRITER_1488), "slot_key": _NOT_STORED, "amount_minor": _NOT_STORED + "; the contract's name is magnitude"},
+    "EXPOSURE_RECORDED": {**dict.fromkeys(("decision_id", "unit", "magnitude", "used_magnitude", "limit_magnitude", "incident_id"), _WRITER_1488), "slot_key": _NOT_STORED, "amount_minor": _NOT_STORED + "; the contract's name is magnitude"},
 }
 
 

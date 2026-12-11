@@ -38,3 +38,17 @@
 - Open questions (owner): which member that is (C2, noema#1474 and A1114).
 - Files to read first: `benchmark/governed/tier.py`, `services/core/execution/controller/tiergate.go`.
 - Do not touch: the vellum probe or its workflow (A1119).
+
+# Session 2026-12-11 · BEN-37 · extract.py against C2's A1096/A1114 member table
+
+## Session summary
+- What changed: `benchmark/governed/extract.py` lists the members C2's table of 11 Dec 2026 confirms (a contract defines it and a writer on main is named): EFFECT_SLOT_APPLIED (five members, writer noema#1486) and EFFECT_SLOT_RELEASED (the contract's six, no writer yet). `NEEDS_C2` is replaced by `NOT_READ`: every member that stays unread, with C2's reason (not stored, or contract defined and writer not on main: noema#1488, noema#1490). `exposure.py` reads no exposure member yet; its docstring now says why.
+- Effect: ONE_REMEDY_PER_EFFECT is evaluated on the Record as stored (applied events per slot). The other four gates stay not evaluated (None): they rest on DISPATCHED, RELEASED and VERDICT members the Record does not store. Nothing C2 marks NOT EVALUATED is read or defaulted.
+- Tests added (REQ-TST-013, INV-22, A1096, A1114): `RecordAsStored` (11), one in `test_exposure.py`. Red commit `64608c0c` first: 6 of the 11 fail on the old list (the 5 others guard rules that already held). Three existing `AllowList` tests asserted the state before C2's table (APPLIED and RELEASED unlisted) and now assert the new one; no other assertion edited. 3 hand mutants killed (list evidence_sources, list mode, drop APPLIED).
+- Not done: `extract.py` does not read VERIFICATION_READ, the exposure events or the POST_REMEDY events under their contract names: their writers (#1488, #1490) and the reconstruction.v4 route (#1489) are open. Raised: exposure.py returns a RECONCILED zero for a Record with payloads but no exposure event, and no EXPOSURE writer is on main (see the PR comment).
+
+## Pre-work for the next agent
+- Exact next step: when #1488 merges, move EXPOSURE_RESERVED, EXPOSURE_RELEASED and EXPOSURE_RECORDED from `NOT_READ` to `ALLOWED` under the contract's names (decision_id, unit, magnitude) and rewrite `exposure.py` to join by decision_id. When #1490 merges, the same for VERIFICATION_READ.
+- Open questions (owner): whether a Record with no exposure events is RECONCILED or NOT_EVALUATED while no writer exists (Founders, via the PR comment).
+- Files to read first: `benchmark/governed/extract.py`, C2's comment on noema#1461 of 11 Dec 2026.
+- Do not touch: `contracts/schemas/record-event.v4.json`.
