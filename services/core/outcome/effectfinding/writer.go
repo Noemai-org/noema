@@ -133,6 +133,7 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectAbsentConfirmed, AsOf: in.Finding.AsOf}
 	case effectverify.Found:
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectConfirmed, AsOf: in.Finding.AsOf}
+		write.Settle = r.SlotWasUnknown // A1167: only a confirmed finding of an UNKNOWN slot settles it; an absent finding never does
 	}
 	rec, err := w.cfg.Store.Record(ctx, write)
 	if errors.Is(err, ErrAlreadyRecorded) {
