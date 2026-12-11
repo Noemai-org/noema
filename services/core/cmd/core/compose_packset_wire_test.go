@@ -25,7 +25,6 @@ import (
 type packWireWorld struct {
 	admin *pgxpool.Pool
 	pools map[string]*pgxpool.Pool
-	hash  string
 }
 
 // newPackWireWorld migrates a database with three tenants and binds, as the owner: ten_aa to fin, acct and gwsyn; ten_bb to fin; ten_cc to nothing.
@@ -42,9 +41,8 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 			t.Fatal(err)
 		}
 	}
-	h := ldManifestHash(t)
 	for _, b := range [][2]string{{"ten_aa", "fin@1"}, {"ten_aa", "acct@1"}, {"ten_aa", "gwsyn@1"}, {"ten_bb", "fin@1"}} {
-		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], h); err != nil {
+		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, b[0], b[1], ldManifestHashOf(t, ldVertical(t, b[1]))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -52,7 +50,7 @@ func newPackWireWorld(t *testing.T) *packWireWorld {
 	for _, id := range []string{"ten_aa", "ten_bb", "ten_cc"} {
 		pools[id] = testpg.TenantLogin(t, admin, dsn, "trust_rw", id)
 	}
-	return &packWireWorld{admin: admin, pools: pools, hash: h}
+	return &packWireWorld{admin: admin, pools: pools}
 }
 
 func (w *packWireWorld) in(t *testing.T, env Env, signers map[string]chain.Signer) packSetsIn {
@@ -95,11 +93,11 @@ func TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *
 	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1", "gwsyn@1"}) {
 		t.Fatalf("ten_aa refs %v", got)
 	}
-	want, err := os.ReadFile(psrcPacks() + "/fintech_v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, ref := range a.Refs() {
+	for ref, packFile := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json", "gwsyn@1": "benchmark/gwsyn_v1.json"} {
+		want, err := os.ReadFile(psrcPacks() + "/" + packFile)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got, ok := a.Member(ref, "pack"); !ok || string(got) != string(want) {
 			t.Errorf("%s: the pack member is not the verified file's bytes (found %v)", ref, ok)
 		}
@@ -114,7 +112,8 @@ func TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *
 		t.Error("a tenant with no binding has a set")
 	}
 	wantEvents := []string{
-		"pack_acct_v1 core-trust core-trust acct@1 " + w.hash, "pack_fin_v1 core-trust core-trust fin@1 " + w.hash, "pack_gwsyn_v1 core-trust core-trust gwsyn@1 " + w.hash,
+		"pack_acct_v1 core-trust core-trust acct@1 " + ldManifestHashOf(t, "acct"), "pack_fin_v1 core-trust core-trust fin@1 " + ldManifestHashOf(t, "fin"),
+		"pack_gwsyn_v1 core-trust core-trust gwsyn@1 " + ldManifestHashOf(t, "gwsyn"),
 	}
 	if got := w.loaded(t, "ten_aa"); !reflect.DeepEqual(got, wantEvents) {
 		t.Errorf("ten_aa PACK_LOADED %v; want %v", got, wantEvents)
@@ -134,7 +133,7 @@ func TestNoSetIsBuiltWhenPackLoadedCannotBeAppendedOrAPackDoesNotVerify(t *testi
 	if sets, err := buildPackSets(context.Background(), w.in(t, ldEnv(root), map[string]chain.Signer{})); err == nil || len(sets) != 0 {
 		t.Fatalf("no signer: sets %v, err %v", sets, err)
 	}
-	if err := os.WriteFile(root+"/acct@1/fintech_v1.json", []byte(`{"tampered":true}`), 0o644); err != nil {
+	if err := os.WriteFile(root+"/acct@1/acct_v1.json", []byte(`{"tampered":true}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	signers := recordsig.For(t, w.admin, "packsets2", nil, "core-trust")
