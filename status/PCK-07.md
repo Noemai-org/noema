@@ -121,6 +121,7 @@ State: PR open; see the session section below.
 ## Pre-work for the next agent
 - Exact next step: SR reads #1185; then #1467 retargets to `main`.
 - Do not touch: the exemptions' counts without lowering them in the same change.
+
 # Session 2026-12-11 · PCK-07 · manifest.v2 and the bound manifest id (A1190, A1201; V)
 
 ## Session summary
@@ -138,3 +139,7 @@ State: PR open; see the session section below.
 - Open questions (owner): the pack set reads every ref's manifest at one path (`NOEMA_PACK_MANIFEST`), so a deployment must place acct's and gwsyn's manifests at fin's path inside their ref directories (C1, TRU-19).
 - Files to read first: `tools/packcheck/checks.py` (`MANIFEST_KIND_LAYOUT`, `_manifest_id_problems`), `platform/packload/packload.go` (`LoadAs`), `cmd/core/compose_packset_load.go`.
 - Do not touch: `packs/schemas/manifest.v1.json` (kept unchanged for the record).
+
+# Session 2026-12-11 (second) · PCK-07 · IL (A1204, noema#1185)
+- `exempt_files` is gone. A merged migration and a published contract are exempt by file + term + count with `locked` (`merged_migration` under `services/core/migrations/`, `published_contract` under `contracts/schemas/`) and a reason; any other non-test file is refused. `fault-plan.v4.json`: ledger 1, customer 1. `0050_connector_qualification.sql`: ledger 1. Red `d1bc77c09`.
+- Main (#1507) added hits the guard had not seen: `packs/schemas/manifest.v2.json` described the old constant by name (one word reworded; V's file, schema unchanged) and `compose_packset_load_test.go` names real manifest ids to prove an error does not leak them (a test-file exemption, fin x 1).

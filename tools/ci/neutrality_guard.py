@@ -22,13 +22,13 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
   pack_namespace_literal a string literal shaped <pack>.cap., <pack>.pol. or <pack>.src. in core or model code, whatever the pack
   pack_id_compared       a pack id compared with ==, != or `case` in core or model code
 
-`exempt_files` (path -> reason) removes the `term` findings of a file whose words are fixed by a source the build cannot edit: a merged migration (forward-only, AGENTS section 7) or a name issued by an external partner. Each entry needs a reason; the run prints the list. Behaviour rules still apply to those files.
 
 A1189 adds two narrow mechanisms, neither of which can hide new code:
 
-  exempt_terms  a list of {path, term, count, reason}. It removes at most `count` findings of one term from one TEST file whose words are planted on purpose (a negative test) or are real source
-                paths. Another term, or a count above the entry, in the same file is a finding. The run fails when a path is not a test file, a reason is empty, a count is not a positive integer,
-                or the file holds fewer than `count` (the entry is stale: lower it).
+  exempt_terms  a list of {path, term, count, reason[, locked]}. It removes at most `count` findings of one term from one file: a TEST file whose words are planted on purpose (a negative test) or are real source
+                paths, or (A1204) a file that cannot be edited, marked `locked`: `merged_migration` (a services/core/migrations/*.sql file, forward-only) or `published_contract` (a contracts/schemas/*.json file
+                already issued). There is no whole-file exemption. Another term, or a count above the entry, in the same file is a finding. The run fails when a path is not a test file, a reason is empty, a count is not a positive integer,
+                a non-test path is not locked or is not where its lock says, or the file holds fewer than `count` (the entry is stale: lower it).
   seeded_roots  {root: reason}. A root newly added to the scan is recorded in the baseline once, at today's counts: growth is allowed under it only while the old baseline holds nothing under it.
                 From the next baseline on, it ratchets down like every other path.
 
@@ -201,6 +201,18 @@ def is_test_file(rel: str) -> bool:
     return name.endswith("_test.go") or name.endswith("_test.py") or (name.startswith("test_") and name.endswith(".py"))
 
 
+LOCKED_PLACES = {"merged_migration": ("services/core/migrations/", ".sql"), "published_contract": ("contracts/schemas/", ".json")}
+
+
+def _locked_ok(path: str, locked) -> bool:
+    place = LOCKED_PLACES.get(locked) if isinstance(locked, str) else None
+    return place is not None and path.startswith(place[0]) and path.endswith(place[1]) and "/" not in path[len(place[0]):]
+
+
+def _exemptable(e: dict) -> bool:
+    return isinstance(e.get("path"), str) and (is_test_file(e["path"]) or _locked_ok(e["path"], e.get("locked")))
+
+
 def _go_literals(text: str):
     """(line, value) of every string literal outside comments."""
     out, i, line, n = [], 0, 1, len(text)
@@ -292,7 +304,7 @@ def _go_imports(text: str):
 
 
 def scan(root: Path, config: dict) -> list:
-    """The findings after the exemptions of the config (A1189): `exempt_files` by file, `exempt_terms` by file, term and count, test files only."""
+    """The findings after the exemptions of the config (A1189, A1204): `exempt_terms` by file, term and count; a test file, or a file that cannot be edited (`locked`)."""
     findings = _raw_scan(root, config)
     budget = {(e["path"], e["term"]): e["count"] for e in config.get("exempt_terms", []) if _valid_entry(e)}
     kept = []
@@ -306,16 +318,18 @@ def scan(root: Path, config: dict) -> list:
 
 
 def _valid_entry(e: dict) -> bool:
-    return isinstance(e.get("path"), str) and is_test_file(e["path"]) and isinstance(e.get("term"), str) and isinstance(e.get("count"), int) and not isinstance(e["count"], bool) and e["count"] > 0
+    return _exemptable(e) and isinstance(e.get("term"), str) and isinstance(e.get("count"), int) and not isinstance(e["count"], bool) and e["count"] > 0
 
 
 def exemption_problems(root: Path, config: dict) -> list:
-    """Why `exempt_terms` is wrong: a path that is not a test file, an empty reason, a bad count, or an entry above what the file holds (stale)."""
+    """Why `exempt_terms` is wrong: `exempt_files` is still present (A1204 replaced it), a path that is neither a test file nor a locked file, an empty reason, a bad count, or an entry above what the file holds (stale)."""
     problems, raw = [], None
+    if "exempt_files" in config:
+        problems.append("exempt_files is gone (A1204): list the file's terms and counts in exempt_terms, with `locked` for a merged migration or a published contract")
     for e in config.get("exempt_terms", []):
         label = f"{e.get('path')} / {e.get('term')}"
-        if not isinstance(e.get("path"), str) or not is_test_file(e["path"]):
-            problems.append(f"exempt_terms {label}: not a test file; only a test file can be exempt")
+        if not _exemptable(e):
+            problems.append(f"exempt_terms {label}: not a test file and not a file that cannot be edited (`locked` is merged_migration under services/core/migrations/ or published_contract under contracts/schemas/)")
             continue
         if not isinstance(e.get("reason"), str) or not e["reason"].strip():
             problems.append(f"exempt_terms {label}: a written reason is required")
@@ -390,8 +404,6 @@ def _raw_scan(root: Path, config: dict) -> list:
             rel = p.relative_to(root).as_posix()
             if p.is_file() and p.suffix.lower() in CODE_SUFFIXES and not rel.startswith("packs/tests/"):
                 findings.append(Finding("pack_code", rel, 1, "an executable file in a pack"))
-    exempt = config.get("exempt_files", {})
-    findings = [f for f in findings if f.kind != "term" or f.path not in exempt]
     return sorted(findings, key=lambda f: (f.kind, f.path, f.line))
 
 
@@ -464,9 +476,7 @@ def main(argv=None) -> int:
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
     for e in config.get("exempt_terms", []):
-        print(f"neutrality-guard: {e.get('count')} x '{e.get('term')}' exempt in {e.get('path')}: {e.get('reason')}")
-    for ex, why in sorted(config.get("exempt_files", {}).items()):
-        print(f"neutrality-guard: term findings exempt in {ex}: {why}")
+        print(f"neutrality-guard: {e.get('count')} x '{e.get('term')}' exempt in {e.get('path')}{' (' + e['locked'] + ')' if e.get('locked') else ''}: {e.get('reason')}")
     print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
     old = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
     if args.write_baseline and problems:

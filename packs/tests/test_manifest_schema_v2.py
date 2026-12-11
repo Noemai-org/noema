@@ -15,7 +15,7 @@ PACKS = Path(__file__).resolve().parents[1]
 V1 = PACKS / "schemas/manifest.v1.json"
 V2 = PACKS / "schemas/manifest.v2.json"
 MANIFESTS = {
-    "fin": PACKS / "fintech/manifest.v1.json",
+    "fin": PACKS / "fintech/manifest.v2.json",  # PCK-07 (A1051): lists the matcher as `party_matcher`
     "acct": PACKS / "acct/manifest.v1.json",
     "gwsyn": PACKS / "benchmark/gwsyn/manifest.v1.json",
 }
@@ -48,7 +48,9 @@ class ManifestSchemaV2(unittest.TestCase):
         for key in ("$id", "title", "description"):
             v1.pop(key), v2.pop(key)
         v1["properties"].pop("manifest_id"), v2["properties"].pop("manifest_id")
-        self.assertEqual(v1, v2)
+        # PCK-07 (A1051, additive): v2 also takes the matcher kind's neutral name, `party_matcher`, wherever it takes `recipient_matcher`; undoing that one addition leaves v1.
+        undone = json.dumps(v2).replace('{"enum": ["recipient_matcher", "party_matcher"]}', '{"const": "recipient_matcher"}').replace('"recipient_matcher", "party_matcher"]', '"recipient_matcher"]')
+        self.assertEqual(v1, json.loads(undone))
 
     def test_v1_is_kept_unchanged(self):
         self.assertEqual(load(V1)["properties"]["manifest_id"], {"const": "fin.manifest"})

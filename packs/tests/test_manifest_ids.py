@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "tools/packcheck"))
 import checks  # noqa: E402
 # (pack directory, manifest relative to it) of each committed pack.
 REAL = {
-    "fin": (PACKS, "fintech/manifest.v1.json"),
+    "fin": (PACKS, "fintech/manifest.v2.json"),
     "acct": (PACKS, "acct/manifest.v1.json"),
     "gwsyn": (PACKS / "benchmark", "gwsyn/manifest.v1.json"),
 }

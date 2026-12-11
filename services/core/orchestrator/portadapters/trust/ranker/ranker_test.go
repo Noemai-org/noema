@@ -51,8 +51,9 @@ func TestADeclaredExpectedValueReachesTheCategoricalFeature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	unit := terms().Unit
 	cand := func(id, direction string) contracts.CandidatesResponseV3Candidate {
-		return fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: 100000, Currency: "NGN", Direction: contracts.CandidatesResponseV2CandidateDirection(direction),
+		return fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: 100000, Currency: contracts.MoneyV1CurrencyCode(unit), Direction: contracts.CandidatesResponseV2CandidateDirection(direction),
 			OccurredAt: contracts.CommonV1Timestamp(t0.Format(time.RFC3339)), CounterpartyRef: "cp_1"})
 	}
 	rows := []contracts.CandidatesResponseV3Candidate{cand("cand_out", "OUTGOING"), cand("cand_in", "INCOMING")}
