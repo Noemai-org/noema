@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from benchmark.governed.bench_tenant import DATA, TenantRefused, check_bindings, pack_refs
+from packs.tests.test_gwsyn_pack import may_name
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 TENANT = "ten_gwsynbench"
@@ -33,7 +34,8 @@ class BenchTenant(unittest.TestCase):
         out = subprocess.run(["git", "ls-files", "-z", "--", "deploy", "services", ".github", "Makefile"], cwd=ROOT, capture_output=True, check=True).stdout.decode()
         paths = [p for p in out.split("\0") if p and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
-        self.assertEqual([p for p in paths if TENANT.encode() in (ROOT / p).read_bytes() or b"gwsyn" in (ROOT / p).read_bytes()], [])
+        # The tenant is used nowhere. The pack's name is allowed only where A1164 allows it: V's connector and C1's loader test.
+        self.assertEqual([p for p in paths if TENANT.encode() in (ROOT / p).read_bytes() or (b"gwsyn" in (ROOT / p).read_bytes() and not may_name(p))], [])
 
 
 if __name__ == "__main__":
