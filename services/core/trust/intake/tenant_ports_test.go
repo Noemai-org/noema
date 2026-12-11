@@ -4,8 +4,6 @@ import (
 	"context"
 	"reflect"
 	"testing"
-
-	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
 // A1174 (TRU-19): the tenant of the session reaches the two ports that read a pack, so that a router can answer from the pack of that tenant and never from another's.
@@ -30,7 +28,7 @@ type tenantCapabilities struct {
 
 func (c *tenantCapabilities) Check(ctx context.Context, tenantID, id, role string) (Capability, error) {
 	c.tenants = append(c.tenants, tenantID)
-	return c.f13.Check(ctx, id, role)
+	return c.f13.Check(ctx, tenantID, id, role)
 }
 
 // T6 asks the authority about the tenant of the session, with the node of the intent.
@@ -38,8 +36,7 @@ func TestT6TheAuthorityIsAskedWithTheTenantOfTheSession(t *testing.T) {
 	a := &tenantAuthority{}
 	ev := newEv(t, &fake{})
 	ev.svc.Ports.Authority = a
-	_, trace := run(t, ev, decide.T6TechnicalAuthority)
-	wentOn(t, "T6 with an authority that allows the role", trace, decide.T6TechnicalAuthority)
+	ev.t6(tctx(t))
 	if !reflect.DeepEqual(a.tenants, []string{tTenant}) || !reflect.DeepEqual(a.nodes, []string{tNode}) {
 		t.Errorf("the authority was asked about tenants %v and nodes %v, want [%s] and [%s]", a.tenants, a.nodes, tTenant, tNode)
 	}

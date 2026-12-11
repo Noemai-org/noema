@@ -76,7 +76,7 @@ func (c Capabilities) Requested(ctx context.Context, a intake.AdmittedIntent) (i
 // Check is the registry's answer for one capability ID and the session's role (A255). RoleAllowed is true only for a registered capability that is not prohibited and whose
 // descriptor lists the role, exactly (no case folding, no trimming; an empty role is never listed). A prohibited capability is never allowed, whatever its descriptor lists
 // (BD-08: no adapter, no callable path); an unknown capability is not registered.
-func (c Capabilities) Check(ctx context.Context, capabilityID, role string) (intake.Capability, error) {
+func (c Capabilities) Check(ctx context.Context, _, capabilityID, role string) (intake.Capability, error) {
 	if err := c.usable(ctx); err != nil {
 		return intake.Capability{}, err
 	}
