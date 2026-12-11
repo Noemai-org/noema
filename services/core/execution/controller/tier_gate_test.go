@@ -185,7 +185,7 @@ func TestAQualificationThatLapsesBetweenBindAndE7IsARefusalAtE7(t *testing.T) { 
 		t.Errorf("reads %d, want one at bind and one at E7", len(w.QualReads))
 	}
 	got := recordTypes(w)
-	if len(got) != 2 || got[0] != "REVALIDATION_FAILED:connector_tier:CONNECTOR_TIER_C" || got[1] != "GRANT_VOIDED:STATE_CHANGED" {
+	if len(got) != 2 || got[0] != "REVALIDATION_FAILED:" || got[1] != "GRANT_VOIDED:STATE_CHANGED" { // A1154: the shortfall is the event's reason member, not free text in Detail
 		t.Errorf("Record %v: REVALIDATION_FAILED names the shortfall, then the grant is voided", got)
 	}
 }
@@ -313,5 +313,68 @@ func TestAVoidedGrantIsNeverRevivedByALaterQualification(t *testing.T) { // AGEN
 	}
 	if !strings.Contains(strings.Join(recordTypes(w), "|"), "GRANT_VOIDED:BINDING_MISMATCH") {
 		t.Errorf("Record %v", recordTypes(w))
+	}
+}
+
+func refusalEvents(w *World) []RecordEntry {
+	var out []RecordEntry
+	for _, e := range w.Snapshot().Record {
+		if e.Reason != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// A1154, A1182 (REQ-EXE-010; record-event.v4 minor 4.5): a connector that is steadily tier C refuses the write at bind, and the refusal is one Record event, the void, whose reason is the contract's
+// CONNECTOR_TIER_INSUFFICIENT (the gate's own CONNECTOR_TIER_C maps to it; no new code) and whose capability is the refused step's.
+func TestASteadilyTierCConnectorsWriteIsRefusedAtBindWithOneEventThatNamesItsReasonAndCapability(t *testing.T) {
+	w, c := tierWorld(t, nil)
+	w.Qual = qual(connector.TierC, w, time.Hour)
+	g := autonomousGrant(w)
+	out, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID)
+	if err != nil || out.Void != controller.VoidBindingMismatch || out.Connector.Reason != connector.ReasonTierC {
+		t.Fatalf("%+v %v", out, err)
+	}
+	nothingWritten(t, w, "tier C at bind")
+	got := refusalEvents(w)
+	if len(got) != 1 || got[0].Type != "GRANT_VOIDED" || got[0].Reason != "CONNECTOR_TIER_INSUFFICIENT" || got[0].CapabilityID != g.Grant.CapabilityID {
+		t.Fatalf("events with a reason: %+v, want one GRANT_VOIDED with CONNECTOR_TIER_INSUFFICIENT and the capability %s", got, g.Grant.CapabilityID)
+	}
+}
+
+// A1154: the same connector re-qualified to tier C after bind is refused at E7: one REVALIDATION_FAILED carries the reason and the capability; the void that follows carries none, so the Record
+// holds the refusal once.
+func TestAConnectorThatBecomesTierCAfterBindIsRefusedAtE7WithOneEventThatNamesItsReasonAndCapability(t *testing.T) {
+	w, c := tierWorld(t, nil)
+	w.Qual = qual(connector.TierA, w, time.Hour)
+	c.Boundary = func(p controller.Point) error {
+		if p == controller.PointAfterE6 {
+			w.setQual(qual(connector.TierC, w, time.Hour))
+		}
+		return nil
+	}
+	g := autonomousGrant(w)
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	got := refusalEvents(w)
+	if len(got) != 1 || got[0].Type != "REVALIDATION_FAILED" || got[0].Reason != "CONNECTOR_TIER_INSUFFICIENT" || got[0].CapabilityID != g.Grant.CapabilityID {
+		t.Fatalf("events with a reason: %+v, want one REVALIDATION_FAILED with CONNECTOR_TIER_INSUFFICIENT and the capability %s", got, g.Grant.CapabilityID)
+	}
+}
+
+// A1154: a fact that changed at E7 is the other cause of REVALIDATION_FAILED; its reason is the contract's EVIDENCE_STALE, and the capability is the step's.
+func TestARevalidationThatFindsAChangedFactWritesEvidenceStaleAndTheCapability(t *testing.T) {
+	w, c := tierWorld(t, nil)
+	w.Qual = qual(connector.TierA, w, time.Hour)
+	w.Mutate(func(w *World) { w.RevalChanged = []string{"ownership"} })
+	g := autonomousGrant(w)
+	if _, err := c.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+		t.Fatal(err)
+	}
+	got := refusalEvents(w)
+	if len(got) != 1 || got[0].Type != "REVALIDATION_FAILED" || got[0].Reason != "EVIDENCE_STALE" || got[0].CapabilityID != g.Grant.CapabilityID {
+		t.Fatalf("events with a reason: %+v, want one REVALIDATION_FAILED with EVIDENCE_STALE and the capability %s", got, g.Grant.CapabilityID)
 	}
 }

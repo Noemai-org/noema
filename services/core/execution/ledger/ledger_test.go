@@ -145,7 +145,7 @@ func TestAVoidGrantRaisesOneRecoveryRequestAndNeverDispatches(t *testing.T) {
 func TestAVoidGrantThatPassesTheChecksIsNeverSpent(t *testing.T) {
 	w := newWorld(t)
 	g := w.issue(t, 1)
-	if err := w.led.Void(ctx(t), g, controller.VoidStateChanged); err != nil {
+	if err := w.led.Void(ctx(t), g, controller.VoidStateChanged, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := mustExecute(t, w, g.GrantID)
