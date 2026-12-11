@@ -53,12 +53,13 @@ jobs:
       - name: Scope (A1053), a pull request that changes a pack or a connector may not touch the core, the model service or the contract schemas
         if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          # A1177: the live base branch, not the commit the pull request was opened against: work merged since is not this change's.
+          BASE_REF: ${{ github.base_ref }}
           # A1148: an exemption is looked up by this number in the BASE branch's list (A1169); it skips this step's rule only.
           PR: ${{ github.event.pull_request.number }}
-        run: python3 -I tools/ci/core_frozen_diff.py scope --base "$BASE" --pr "$PR"
+        run: python3 -I tools/ci/core_frozen_diff.py scope --base-branch "origin/$BASE_REF" --pr "$PR"
       - name: Is this change pack-only? (a pull request)
         if: github.event_name == 'pull_request'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: python3 -I tools/ci/core_frozen_diff.py pack-only --base "$BASE"
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 -I tools/ci/core_frozen_diff.py pack-only --base-branch "origin/$BASE_REF"
