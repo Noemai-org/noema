@@ -284,13 +284,14 @@ class Exemptions(unittest.TestCase):
         root = tree({path: 'package x\n\n// payment\n'})
         self.assertEqual(ng.baseline_of(ng.scan(root, self.cfg(count=1, path=path))), {path: {"term:payment": 1}})
 
-    def test_the_committed_exemptions_are_three_test_files_and_two_files_that_cannot_be_edited(self) -> None:
+    def test_the_committed_exemptions_are_four_test_files_and_two_files_that_cannot_be_edited(self) -> None:
         root = Path(__file__).resolve().parents[2]
         config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
         self.assertNotIn("exempt_files", config)
         entries = config["exempt_terms"]
         self.assertEqual({e["path"] for e in entries if ng.is_test_file(e["path"])},
-                         {"services/core/internal/neutralpack/neutralpack_test.go", "services/model/tests/test_neutralpack.py", "services/core/record/chain/writer_versions_test.go"})
+                         {"services/core/internal/neutralpack/neutralpack_test.go", "services/model/tests/test_neutralpack.py", "services/core/record/chain/writer_versions_test.go",
+                          "services/core/cmd/core/compose_packset_load_test.go"})
         self.assertEqual({e["path"]: e["locked"] for e in entries if not ng.is_test_file(e["path"])},
                          {"contracts/schemas/fault-plan.v4.json": "published_contract", "services/core/migrations/0050_connector_qualification.sql": "merged_migration"})
         for e in entries:
