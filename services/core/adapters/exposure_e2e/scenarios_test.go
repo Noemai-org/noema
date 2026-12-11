@@ -262,14 +262,16 @@ func TestA1147aTheOriginalsLateSuccessBeforeTheWatchOpensIsCaughtAtOnceAndTrustN
 	}
 	w.mustReserve(t, r.dec, 300)
 
-	res, err := w.findingRig(t).Record(ctx(t), w.findingRequest(r, "evr_remedy3", w.firstRead(postremedy.AnswerFound, unit, 400)))
+	req := w.findingRequest(r, "evr_remedy3", w.firstRead(postremedy.AnswerFound, unit, 400))
+	req.SlotWasUnknown = true // the caller read the remedy's slot as UNKNOWN (A1167)
+	res, err := w.findingRig(t).Record(ctx(t), req)
 	if err != nil || res.Verdict != verifier.Achieved || res.Answer != effectverify.Found || res.Replayed {
 		t.Fatalf("the A985 finding: %+v %v, want an ACHIEVED verdict on a FOUND finding", res, err)
 	}
-	// CONFLICT with the brief (reported): the merged finding store records the EFFECT_CONFIRMED finding and opens the watch, but nothing calls effect_slot_settle, so the slot is not moved to APPLIED
-	// by this path (status/OUT-06.md, "A FOUND finding does not settle the slot"). The slot must at least never be released.
-	if s := w.slotState(t, r, 2); s == "RELEASED" {
-		t.Fatalf("the remedy's slot is %s after EFFECT_CONFIRMED", s)
+	// A1167 (the only assertion edited, A1138): the finding writer settles the UNKNOWN remedy slot to APPLIED in the finding's own transaction, because the finding is EFFECT_CONFIRMED. Before A1167 nothing
+	// called effect_slot_settle on this path and this line asserted that the slot was not APPLIED.
+	if s := w.slotState(t, r, 2); s != "APPLIED" {
+		t.Fatalf("the remedy's slot is %s after EFFECT_CONFIRMED, want APPLIED", s)
 	}
 	var found int
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM effect_slot_finding WHERE tenant_id = $1 AND slot_key = $2 AND slot_epoch = 2 AND effect_state = 'EFFECT_CONFIRMED'`, tenantA, r.slot).Scan(&found); err != nil || found != 1 {
@@ -432,9 +434,9 @@ func TestA1129AMistakenNoLateSuccessCloseWithAnIncidentIsRefusedByTheDatabaseAnd
 	if used, _ := w.meterRead(t); used != 450 {
 		t.Fatalf("meter used %d, want 450: the room stays taken and the excess is counted", used)
 	}
-	// INV-21: the next run says the same and writes nothing more
-	if _, err := d.ProcessWatchClosed(c, tenantA); !errors.Is(err, exposure.ErrIncidentOnWatch) {
-		t.Fatalf("second run: %v, want ErrIncidentOnWatch again", err)
+	// INV-21, A1159: the refusal was recorded once; the next run skips the watch with no error and writes nothing more (this assertion changed with A1159, which is not the A1167 flip above)
+	if rep2, err := d.ProcessWatchClosed(c, tenantA); err != nil || len(rep2.Handled) != 1 || rep2.Handled[0].Action != exposure.AlreadyHandled {
+		t.Fatalf("second run: %+v, %v, want the watch skipped as AlreadyHandled", rep2, err)
 	}
 	w.chainIs(t, step{"EXPOSURE_RESERVED", emitterTru},
 		outcomeStep("POST_REMEDY_WATCH_OPENED"), outcomeStep("VERIFICATION_READ"), outcomeStep("INCIDENT_OPENED"), outcomeStep("POST_REMEDY_WATCH_CLOSED"), trustStep("EXPOSURE_RECORDED"))
