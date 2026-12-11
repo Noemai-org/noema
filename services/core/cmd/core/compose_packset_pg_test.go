@@ -162,7 +162,7 @@ func TestOnlyTheFourArgumentBindExistsAndItRefusesNoLocale(t *testing.T) { // RE
 	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM pg_proc WHERE proname = 'bind_tenant_pack'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("%d bind_tenant_pack functions (%v); want the one of four arguments", n, err)
 	}
-	for _, locale := range []*string{nil, ptr("")} {
+	for _, locale := range []*string{nil, textPtr("")} {
 		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_l', 'fintech@1', $1, $2)`, digestOne, locale); err == nil {
 			t.Errorf("a binding with locale %v was made", locale)
 		}
@@ -172,7 +172,7 @@ func TestOnlyTheFourArgumentBindExistsAndItRefusesNoLocale(t *testing.T) { // RE
 	}
 }
 
-func ptr(s string) *string { return &s }
+func textPtr(s string) *string { return &s }
 
 // A tenant carries one locale: a second locale is refused whichever of the two is bound first, a second pack in the same locale binds, and only the first binding is written on a refusal.
 func TestASecondLocaleForATenantIsRefusedInEitherBindOrder(t *testing.T) { // REQ-TRU-016, REQ-CTX
