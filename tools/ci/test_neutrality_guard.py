@@ -177,11 +177,14 @@ class Terms(unittest.TestCase):
         self.assertIn("term", [k for k, _ in found(tree({"services/core/adapters/fin.go": 'package adapters\n\n// a payment\n'}))])
         self.assertIn("term", [k for k, _ in found(tree({"services/core/trust/adapters/acme/a.go": 'package acme\n\n// a payment\n'}))])
 
-    def test_an_exempt_file_loses_its_term_findings_only_and_only_that_file(self) -> None:
-        cfg = {**TERM_CONFIG, "exempt_files": {"services/core/migrations/0001_a.sql": "merged, forward-only"}}
+    def test_a_locked_file_is_exempt_by_term_and_count_only_and_only_that_file(self) -> None:
+        # A1204: a merged migration is exempt by file + term + count like a test file, not as a whole file.
+        entry = {"path": "services/core/migrations/0001_a.sql", "term": "debit", "count": 1, "locked": "merged_migration", "reason": "merged migration"}
+        cfg = {**TERM_CONFIG, "exempt_terms": [entry]}
         files = {"services/core/migrations/0001_a.sql": "-- debit side\nSELECT 1;\n", "services/core/migrations/0002_b.sql": "-- debit side\nSELECT 1;\n"}
-        got = found(tree(files), cfg)
-        self.assertEqual(got, [("term", "services/core/migrations/0002_b.sql")])
+        self.assertEqual(found(tree(files), cfg), [("term", "services/core/migrations/0002_b.sql")])
+        more = {**files, "services/core/migrations/0001_a.sql": "-- debit side\n-- debit again\nSELECT 1;\n"}
+        self.assertIn(("term", "services/core/migrations/0001_a.sql"), found(tree(more), cfg))
 
     def test_generated_files_are_not_scanned_their_contract_is(self) -> None:
         self.assertEqual(found(tree({"services/core/internal/contracts/a_gen.go": 'package contracts\n\n// payment\n', "services/model/noema_model/contracts/a.py": "# payment\n"})), [])
@@ -281,17 +284,39 @@ class Exemptions(unittest.TestCase):
         root = tree({path: 'package x\n\n// payment\n'})
         self.assertEqual(ng.baseline_of(ng.scan(root, self.cfg(count=1, path=path))), {path: {"term:payment": 1}})
 
-    def test_the_committed_exemptions_are_the_three_files_and_every_one_is_a_test_file(self) -> None:
+    def test_the_committed_exemptions_are_three_test_files_and_two_files_that_cannot_be_edited(self) -> None:
         root = Path(__file__).resolve().parents[2]
         config = json.loads((root / "tools" / "ci" / "neutrality_guard.json").read_text(encoding="utf-8"))
+        self.assertNotIn("exempt_files", config)
         entries = config["exempt_terms"]
-        self.assertEqual({e["path"] for e in entries}, {"services/core/internal/neutralpack/neutralpack_test.go", "services/model/tests/test_neutralpack.py", "services/core/record/chain/writer_versions_test.go"})
+        self.assertEqual({e["path"] for e in entries if ng.is_test_file(e["path"])},
+                         {"services/core/internal/neutralpack/neutralpack_test.go", "services/model/tests/test_neutralpack.py", "services/core/record/chain/writer_versions_test.go"})
+        self.assertEqual({e["path"]: e["locked"] for e in entries if not ng.is_test_file(e["path"])},
+                         {"contracts/schemas/fault-plan.v4.json": "published_contract", "services/core/migrations/0050_connector_qualification.sql": "merged_migration"})
         for e in entries:
-            with self.subTest(e["path"]):
-                self.assertTrue(ng.is_test_file(e["path"]))
+            with self.subTest(e["path"], term=e["term"]):
                 self.assertTrue(e["reason"].strip())
                 self.assertIsInstance(e["count"], int)
         self.assertEqual(ng.exemption_problems(root, config), [])
+
+    def test_a_non_test_file_is_exempt_only_when_it_cannot_be_edited_and_sits_where_such_a_file_sits(self) -> None:
+        path = "services/core/migrations/0001_a.sql"
+        root = tree({path: "-- debit side\nSELECT 1;\n", "services/core/x/x.go": "package x\n\n// debit\n", "contracts/schemas/a.v1.json": json.dumps({"description": "a debit"})})
+
+        def problems(**e) -> list:
+            entry = {"path": path, "term": "debit", "count": 1, "reason": "merged migration", **e}
+            return ng.exemption_problems(root, {**TERM_CONFIG, "exempt_terms": [entry]})
+
+        self.assertEqual(problems(locked="merged_migration"), [])
+        self.assertTrue(any("cannot be edited" in m for m in problems()))
+        self.assertTrue(any("cannot be edited" in m for m in problems(locked="anything else")))
+        self.assertTrue(any("merged_migration" in m for m in problems(path="services/core/x/x.go", locked="merged_migration")))
+        self.assertTrue(any("published_contract" in m for m in problems(path="services/core/migrations/0001_a.sql", locked="published_contract")))
+        self.assertEqual(problems(path="contracts/schemas/a.v1.json", locked="published_contract", reason="published contract, not editable"), [])
+
+    def test_the_whole_file_exemption_is_gone(self) -> None:
+        root = tree({})
+        self.assertTrue(any("exempt_files" in m for m in ng.exemption_problems(root, {**TERM_CONFIG, "exempt_files": {"a.go": "x"}})))
 
     def test_a_run_with_an_exemption_problem_fails(self) -> None:
         import contextlib
