@@ -116,24 +116,23 @@ class ManifestV2(unittest.TestCase):
         target.write_text(json.dumps(doc, indent=2), encoding="utf-8")
         return root, target
 
-    def test_a_v2_manifest_lists_party_matcher_and_passes(self):
-        root, path = self.build("party_matcher", "manifest.v2.json")
+    def test_a_v3_manifest_lists_party_matcher_and_passes(self):
+        root, path = self.build("party_matcher", "manifest.v3.json")
         self.assertEqual(checks.check_manifest(path, root), [])
 
-    def test_a_v2_manifest_refuses_the_old_kind_and_a_v1_manifest_refuses_the_new_one(self):
-        root, path = self.build("recipient_matcher", "manifest.v2.json")
+    def test_a_v3_manifest_refuses_the_old_kind_and_a_v2_manifest_refuses_the_new_one(self):
+        root, path = self.build("recipient_matcher", "manifest.v3.json")
         self.assertTrue(checks.check_manifest(path, root))
-        root, path = self.build("party_matcher", "manifest.v1.json")
+        root, path = self.build("party_matcher", "manifest.v2.json")
         self.assertTrue(checks.check_manifest(path, root))
 
-    def test_the_manifest_schema_takes_party_matcher_beside_recipient_matcher_and_v1_is_frozen(self):
-        # A1205: the schema is V's manifest.v2.json (its id rule and loader check are V's); PCK-07 adds only the kind's neutral name, additively.
-        v1 = json.loads((ROOT / "packs/schemas/manifest.v1.json").read_text(encoding="utf-8"))
-        v2 = json.loads((ROOT / "packs/schemas/manifest.v2.json").read_text(encoding="utf-8"))
-        self.assertNotIn("party_matcher", json.dumps(v1))
-        self.assertIn("party_matcher", json.dumps(v2))
-        self.assertIn("recipient_matcher", json.dumps(v2))
-        root, path = self.build("party_matcher", "manifest.v2.json")
+    def test_manifest_v3_takes_party_matcher_and_v2_and_v1_are_unchanged(self):
+        # A1210: manifest.v3.json is manifest.v2.json plus the matcher kind's neutral name; v2 and v1 name no `party_matcher`.
+        schemas = {n: json.dumps(json.loads((ROOT / f"packs/schemas/manifest.{n}.json").read_text(encoding="utf-8"))) for n in ("v1", "v2", "v3")}
+        self.assertNotIn("party_matcher", schemas["v1"] + schemas["v2"])
+        self.assertIn("party_matcher", schemas["v3"])
+        self.assertIn("recipient_matcher", schemas["v3"])
+        root, path = self.build("party_matcher", "manifest.v3.json")
         doc = json.loads(path.read_text(encoding="utf-8"))
         doc["manifest_id"] = "other.manifest"
         path.write_text(json.dumps(doc, indent=2), encoding="utf-8")

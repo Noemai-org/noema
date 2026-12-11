@@ -14,9 +14,10 @@ import jsonschema
 PACKS = Path(__file__).resolve().parents[1]
 V1 = PACKS / "schemas/manifest.v1.json"
 V2 = PACKS / "schemas/manifest.v2.json"
+V3 = PACKS / "schemas/manifest.v3.json"  # A1210: a manifest file named manifest.v3.json is read at it
 MANIFESTS = {
-    "fin": PACKS / "fintech/manifest.v2.json",  # PCK-07 (A1051): lists the matcher as `party_matcher`
-    "acct": PACKS / "acct/manifest.v2.json",
+    "fin": PACKS / "fintech/manifest.v3.json",
+    "acct": PACKS / "acct/manifest.v3.json",
     "gwsyn": PACKS / "benchmark/gwsyn/manifest.v1.json",
 }
 
@@ -26,8 +27,8 @@ def load(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def errors(doc) -> list:
-    return list(jsonschema.Draft202012Validator(load(V2)).iter_errors(doc))
+def errors(doc, schema=V2) -> list:
+    return list(jsonschema.Draft202012Validator(load(schema)).iter_errors(doc))
 
 
 class ManifestSchemaV2(unittest.TestCase):
@@ -48,11 +49,7 @@ class ManifestSchemaV2(unittest.TestCase):
         for key in ("$id", "title", "description"):
             v1.pop(key), v2.pop(key)
         v1["properties"].pop("manifest_id"), v2["properties"].pop("manifest_id")
-        # PCK-07 (A1051, additive): v2 also takes the matcher kind's neutral name, `party_matcher`, wherever it takes `recipient_matcher`; EXP-07 (A1151, additive): v2 also lists at
-        # most one `explanation_vocabulary` file. Undoing those two additions (the kind and its line in the kind's description) leaves v1.
-        undone = json.dumps(v2).replace('{"enum": ["recipient_matcher", "party_matcher"]}', '{"const": "recipient_matcher"}').replace('"recipient_matcher", "party_matcher", "explanation_vocabulary"]', '"recipient_matcher"]')
-        undone = undone.replace("; at most one `explanation_vocabulary` file (A1151).", ".")
-        self.assertEqual(v1, json.loads(undone))
+        self.assertEqual(v1, v2)
 
     def test_v1_is_kept_unchanged(self):
         self.assertEqual(load(V1)["properties"]["manifest_id"], {"const": "fin.manifest"})
@@ -62,7 +59,7 @@ class ManifestSchemaV2(unittest.TestCase):
             with self.subTest(pack=name):
                 doc = load(path)
                 self.assertEqual(doc["manifest_id"], f"{name}.manifest")
-                self.assertEqual([e.message for e in errors(doc)], [])
+                self.assertEqual([e.message for e in errors(doc, V3 if path.name == "manifest.v3.json" else V2)], [])
 
     def test_an_id_off_the_shape_is_refused(self):
         doc = load(MANIFESTS["acct"])
@@ -71,6 +68,15 @@ class ManifestSchemaV2(unittest.TestCase):
                 d = copy.deepcopy(doc)
                 d["manifest_id"] = bad
                 self.assertTrue(errors(d), f"{bad!r} was accepted")
+
+
+class ManifestSchemaV3Vocabulary(unittest.TestCase):
+    """EXP-07 (A1151, A1210): a pack's explanation vocabulary is pinned from manifest version 3. Versions 1 and 2 are kept as they are, so neither names the kind."""
+
+    def test_only_v3_lists_the_explanation_vocabulary_kind(self):
+        v1, v2, v3 = (json.dumps(load(p)) for p in (V1, V2, V3))
+        self.assertNotIn("explanation_vocabulary", v1 + v2)
+        self.assertIn('"party_matcher", "explanation_vocabulary"]', v3)
 
 
 if __name__ == "__main__":

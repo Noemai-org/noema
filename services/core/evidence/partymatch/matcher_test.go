@@ -288,7 +288,7 @@ func TestNoNameLeavesThroughAnErrorAndHostileTextIsJustLetters(t *testing.T) {
 // The shipped pack serves the matcher's data through packload (the manifest kind of A710) and the verified bytes load: what the core runs is what the manifest pins. The shipped manifest is at or above the
 // gate (version 5) and lists the file.
 func TestTheShippedPackServesItsVerifiedMatcherDataAndItLoads(t *testing.T) {
-	p, err := packload.Load(packs, "fintech/manifest.v2.json", 1<<20)
+	p, err := packload.Load(packs, "fintech/manifest.v3.json", 1<<20)
 	if err != nil {
 		t.Fatal(err)
 	}

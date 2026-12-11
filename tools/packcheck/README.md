@@ -64,7 +64,7 @@ From the Makefile (`contracts-validate`), inside the `.venv-contracts` environme
 ```
 python -m unittest discover -s tools/packcheck -p 'test_*.py'
 python tools/packcheck validate packs/fintech_v1.json
-python tools/packcheck manifest packs/fintech/manifest.v2.json
+python tools/packcheck manifest packs/fintech/manifest.v3.json
 ```
 
 I did not run them.

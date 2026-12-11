@@ -91,7 +91,8 @@ class TheContractIsClosedAndNeutral(unittest.TestCase):
             self.assertIsNone(re.search(rf"\b{word}", text), word)
 
     def test_the_manifest_can_list_it(self):
-        manifest = json.loads((ROOT / "packs/schemas/manifest.v2.json").read_text(encoding="utf-8"))
+        # A1210: the vocabulary is pinned from manifest version 3; v2 is kept as main has it.
+        manifest = json.loads((ROOT / "packs/schemas/manifest.v3.json").read_text(encoding="utf-8"))
         self.assertIn("explanation_vocabulary", manifest["properties"]["files"]["items"]["properties"]["kind"]["enum"])
 
 

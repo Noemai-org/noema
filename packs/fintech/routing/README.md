@@ -29,7 +29,7 @@ When a case is escalated, someone must decide how urgent it is and which interna
 | Folder or component | Relationship | Link |
 |---|---|---|
 | Schema | Shape of the table | [`../../schemas/priority_routing.v1.json`](../../schemas/priority_routing.v1.json) |
-| Manifest | Pins the file | [`../manifest.v2.json`](../manifest.v2.json) |
+| Manifest | Pins the file | [`../manifest.v3.json`](../manifest.v3.json) |
 | Reader | Looks up a phase | [`../../../services/core/platform/priorityrouting`](../../../services/core/platform/priorityrouting) |
 | Pack loader | Verifies bytes | [`../../../services/core/platform/packload`](../../../services/core/platform/packload) |
 | packcheck | Checks every phase has an entry | [`../../../tools/packcheck`](../../../tools/packcheck) |

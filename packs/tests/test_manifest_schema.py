@@ -1,4 +1,4 @@
-"""The pack manifest schema (PCK-02; A333, A332): packs/schemas/manifest.v1.json and the committed packs/fintech/manifest.v2.json.
+"""The pack manifest schema (PCK-02; A333, A332): packs/schemas/manifest.v1.json and the committed packs/fintech/manifest.v3.json.
 
 The schema is closed (additionalProperties false at every level), the digest is 64 lowercase hex digits, a path is a plain relative path
 with no `.` or `..` component, and the two ids the core expects are named as `<id>@<version>`. The path rules that need the disk (missing
@@ -13,7 +13,7 @@ import jsonschema
 
 PACKS = Path(__file__).resolve().parents[1]
 SCHEMA = PACKS / "schemas/manifest.v1.json"
-MANIFEST = PACKS / "fintech/manifest.v2.json"
+MANIFEST = PACKS / "fintech/manifest.v3.json"
 HEX = "0123456789abcdef" * 4
 
 
@@ -116,10 +116,10 @@ class ManifestSchema(unittest.TestCase):
 
     def test_the_real_manifest_and_a_good_one_validate(self):
         self.assertEqual(errors(good()), [])
-        self.assertTrue(MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
-        # PCK-07 (A1051): the committed manifest is read at version 2 of the schema, which lists `party_matcher`; version 1 stays frozen and keeps its own tests on synthetic manifests
-        v2 = json.loads((PACKS / "schemas/manifest.v2.json").read_text(encoding="utf-8"))
-        self.assertEqual(list(jsonschema.Draft202012Validator(v2).iter_errors(json.loads(MANIFEST.read_text(encoding="utf-8")))), [])
+        self.assertTrue(MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
+        # PCK-07 (A1051): the committed manifest is read at version 3 of the schema (A1210), which lists `party_matcher`; version 1 stays frozen and keeps its own tests on synthetic manifests
+        v3 = json.loads((PACKS / "schemas/manifest.v3.json").read_text(encoding="utf-8"))
+        self.assertEqual(list(jsonschema.Draft202012Validator(v3).iter_errors(json.loads(MANIFEST.read_text(encoding="utf-8")))), [])
 
     def test_kinds_are_a_closed_list(self):
         kinds = schema()["properties"]["files"]["items"]["properties"]["kind"]["enum"]

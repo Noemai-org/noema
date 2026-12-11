@@ -30,7 +30,7 @@ func ldManifestHash(t *testing.T) string { t.Helper(); return ldManifestHashOf(t
 type ldSource struct{ base, manifest string }
 
 // ldFolders is each vertical's own folder under /packs. Its manifest is the one `manifest.v<n>.json` there, found and not named, so a pack's manifest can move to a new schema version (as
-// acct's does in #1499) without this test changing.
+// fin's and acct's do to manifest.v3.json, A1210) without this test changing.
 var ldFolders = map[string]string{
 	"fin":  "fintech",
 	"acct": "acct",

@@ -13,7 +13,7 @@ When the systems involved in a payment disagree (money left an account, but the 
 
 ## What is done
 - `rules.v1.json`: id `fin.recon.rules`, version 2, label SYNTHETIC; 5 entities, 7 rules (R1 to R7) and a fallback R0 giving `INSUFFICIENT_EVIDENCE`; `incompatible`, `single_valued`, `derived`, `certainty` and `pending_markers` sections.
-- Pinned in [`../manifest.v2.json`](../manifest.v2.json) with kind `recon_rules`; the manifest names `fin.recon.rules@2`. The evidence mapping names the same rule set.
+- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `recon_rules`; the manifest names `fin.recon.rules@2`. The evidence mapping names the same rule set.
 - Template coverage uses these classifications: every rule plus the fallback needs a template per outcome ([`../templates/`](../templates/README.md)).
 
 ## What is not done
@@ -33,7 +33,7 @@ When the systems involved in a payment disagree (money left an account, but the 
 |---|---|---|
 | Evidence mapping | Produces the rows these rules read | [`../evidence_mapping/`](../evidence_mapping/README.md) |
 | Templates | One text per classification | [`../templates/`](../templates/README.md) |
-| Manifest | Pins this file | [`../manifest.v2.json`](../manifest.v2.json) |
+| Manifest | Pins this file | [`../manifest.v3.json`](../manifest.v3.json) |
 | Reconciler | Consumer | [`../../../services/core/orchestrator/portadapters/trust/reconciler`](../../../services/core/orchestrator/portadapters/trust/reconciler) |
 | packcheck | Validates | [`../../../tools/packcheck`](../../../tools/packcheck) |
 | CI | `contracts` workflow | [`../../../.github/workflows/contracts.yml`](../../../.github/workflows/contracts.yml) |
@@ -42,5 +42,5 @@ When the systems involved in a payment disagree (money left an account, but the 
 `make contracts-validate`. Reconciler tests: `cd services/core && go test ./orchestrator/portadapters/trust/reconciler`. Not run in this session.
 
 ## Sources and gaps
-- Read: the JSON file's structure, the old README, `manifest.v2.json`, `git log`, tasks.csv.
+- Read: the JSON file's structure, the old README, `manifest.v3.json`, `git log`, tasks.csv.
 - Contradiction: tasks.csv PCK-05 Backlog versus code at rule-set version 2 with windows. The old README said the folder was empty; that was stale.
