@@ -73,6 +73,11 @@ type Components struct {
 	// InjectionFailures counts noema_injection_record_failures_total (A704): a flagged payload whose Record event failed. It is not a component, and is nil while the injection screen is
 	// not built (a limit or the pack's patterns are missing, a named gap of the Trust adapters that read the screen).
 	InjectionFailures *recordFailureCounter
+	// OutcomeWatch is the sweep loop of the post-remedy watch, the REQ-VER-004 fallback of the Temporal timer (STM-01, A1191); it is required, and nil until it can be built whole.
+	OutcomeWatch *outcomeWatch
+	// OutcomeWatchUnbuilt names the Outcome watch settings that are missing (A1191): /readyz names each after "outcome watch" as "outcome watch: NAME missing" (fixed text, no value). Not a
+	// component; empty when all four are given.
+	OutcomeWatchUnbuilt []string
 }
 
 // Env is the process's configuration source, injected so that tests do not touch the real environment. Nothing read through it has a default (AGENT-16).
@@ -163,6 +168,7 @@ func missing(c Components, api http.Handler) []string {
 		{"input gateway", c.Gateway != nil},
 		{"confirmation route", c.Confirmations != nil},
 		{"events route", c.Events != nil},
+		{"outcome watch", c.OutcomeWatch != nil},
 	}
 	var names []string
 	for _, p := range parts {
@@ -173,6 +179,11 @@ func missing(c Components, api http.Handler) []string {
 		if p.name == "interpreter" {
 			for _, n := range c.UnderstandingUnbuilt {
 				names = append(names, "interpreter: "+n+" missing")
+			}
+		}
+		if p.name == "outcome watch" {
+			for _, n := range c.OutcomeWatchUnbuilt {
+				names = append(names, "outcome watch: "+n+" missing")
 			}
 		}
 		if p.name == "trust" {
@@ -314,6 +325,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 	}
 	if closeEvRec != nil {
 		closers = append(closers, closeEvRec)
+	}
+	// A1191: the Outcome watch's four settings are required with no default; an absent one is a named gap, an invalid one stops the process.
+	if gap, err := checkOutcomeWatch(env); err != nil {
+		closeAll()
+		return Components{}, TrustParts{}, closeAll, err
+	} else {
+		c.OutcomeWatchUnbuilt = gap
 	}
 	screen, err := buildInjectionScreen(env, d.Verified, c.AccessLog, evRec)
 	if err != nil {

@@ -374,3 +374,6 @@ func TestTheAnswerIsSavedWithTheClarificationItAnswers(t *testing.T) {
 		t.Errorf("saved for %q; want clr_01ABC", r.savedFor)
 	}
 }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (r *rig) After(time.Duration) <-chan time.Time { panic("synthetic clock: After is not used here") }

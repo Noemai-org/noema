@@ -283,3 +283,37 @@ Updated 2026-11-07. Plan task STM-01: owner C1+AG; REQ-STM-001; needs REC-01; do
 - What changed: `orchestrator.ReceiptBudgetSpent`; `portadapters/executor` returns it for `Outcome.BudgetSpent` (it was an error); `RunWrite` stops with `ErrRecoveryBudgetSpent` on it without verifying and without a new decision, leaving the investigation at PLANNED.
 - Tests (REQ-RCV-003; INV-03, AGENT-08): `TestASpentDispatchBudgetIsItsOwnReceiptClass` (adapter), `TestASpentDispatchBudgetIsItsOwnReceiptClassThatStopsTheRunWithoutVerifying` (runner); red first (two failed locally, then in CI).
 - For EL / the Architect: there is no arrow from PLANNED to a hand-over (HANDED_TO_TEAM) in `transitions.yaml`; A216 says EL files a change request and nothing is invented here.
+
+# Session 2026-12-11 17:00 WAT · STM-01 (A1156, A1181, A1187: the watch window, the verdict reader, the sweep)
+
+## Session summary
+- What changed (PR link: see the pull request that carries this file; stacked on noema#1493): (1) `trust/finality`: `Limits.WatchWindowSeconds` is the pack's `late_arrival_watch_ms` (A1187, `ParseLimits` fills it) and a set without it is not whole (`ErrNoWatchWindow`, an `ErrLimits`), so `Admit` refuses a governed remedy before dispatch; (2) `outcome/store`: `Store.VerdictsByCorrelation`, the tenant-scoped verdict reader of A1181; (3) `outcome/postremedy`: `Writer.SweepDue`, Outcome's watcher step (closes every due watch with NO_LATE_SUCCESS through `CloseWatch`; a watch that a late success or an incident forbids closing stays open and is named).
+- Why: A1187 (replaces A1181's window), A1181 (verdict reader by correlation), A1156 (Outcome's watcher).
+- Risks, and how they are contained: Tier 1 (trust, outcome). Two existing expectations changed (the limits helper `a873` and the parsed `Limits` want gain the window). The sweep adds no table write (the functions of 0064 only) and no timer: nothing here sleeps.
+- Tests added (REQ-TRU-014, REQ-VER-007, REQ-SEC-004, REQ-AUD-001; INV-32, INV-37, INV-12): `limits_watch_test.go`, `verdicts_by_correlation_test.go`, `sweep_test.go`, each committed red first.
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none. NOT done, with the decision each needs: see "Open questions".
+
+## Pre-work for the next agent
+- Exact next step: compose the two sweeps in `cmd/core` (not done): the Trust driver (`exposure.Driver`: `ProcessWatchClosed` and `ProcessExpiredGrants` per served tenant, over the tenant's Trust login, a record read login and a core-trust appender, as `buildConfirmationRoute` builds one) and Outcome's watcher (`SweepDue` per tenant), each with a required period setting that has no default, and name both in `/readyz` until built. The expiry sweep must not run in a core before noema#1503 (GRANT_VOIDED, 4.5) and noema#1488 have merged (A1187, condition 1).
+- Open questions (owner): (1) `cmd/core` has no Outcome login set and no core-outcome Record key setting: the names of those settings (Architect or Steward); (2) a replay of a stored finding "returns its stored verdict" (A1156): the finding payload (`EffectFindingPayload`, 4.2) does not hold the predicate result and no verdict row is written for a finding, so there is no stored verdict to return; options: add the predicate result to the finding payload in a minor, or write a verdict row with the finding (Architect); (3) how the sweep waits between runs (the core has no ticker and `clock.Clock` has no wait).
+- Files to read first: `outcome/postremedy/sweep.go`, `trust/exposure/expiry.go`, `cmd/core/compose_confirmations.go`.
+- Do not touch: 0064 to 0066 (forward-only).
+
+# Session 2026-12-11 19:30 WAT · STM-01 (A1191: the Outcome watch composition, first part)
+
+## Session summary
+- What changed (PR: noema#1506, stacked on #1493): (1) `platform/clock`: `Clock.After(d)`; `System` waits for real, `Manual` fires it when advanced (never by waiting) and has `Pending()` for tests; the pinned clocks (`readingAt`, `fixedClock`) never fire it and the test fakes panic if it is called. (2) `outcome/postremedy/sweeper.go`: `Sweeper`, one goroutine, stopped by its context, waits on `After(Every)` and sweeps each tenant in order under a per-tenant deadline; a failed sweep goes to the required `OnError` and stops nothing; every value is required and there is no default. (3) `cmd/core/compose_outcomewatch.go`: the four settings `NOEMA_OUTCOME_DSN_DIR` (already the Execution slice's setting, shared), `NOEMA_OUTCOME_KEY_DIR`, `NOEMA_OUTCOME_KEY_MAX_ACTIVE`, `NOEMA_OUTCOME_WATCH_SWEEP_MS`: a missing one is a named /readyz gap ("outcome watch: NAME missing"), an invalid one stops the process naming the setting only; `Components.OutcomeWatch` and `OutcomeWatchUnbuilt`.
+- Why: A1191.
+- Risks, and how they are contained: Tier 1 (outcome, composition). `Clock` gained a method, so every implementer changed (listed in the PR body). Nothing is switched on: `Components.OutcomeWatch` stays nil, so /readyz names "outcome watch" until the open decisions below are made. The sweep is not started anywhere.
+- Tests added (REQ-VER-004, REQ-VER-007, REQ-SEC-004; INV-21, INV-29, AGENT-16): `clock_after_test.go`, `sweeper_test.go`, `compose_outcomewatch_test.go`; red first (commit `2d8160d5c`).
+- Regression cases added: the same.
+- Debt entries (proposed; the register is in the docs repository and the number is the Steward's): the Temporal timer is the primary closer of a watch; this sweep loop is the REQ-VER-004 fallback; owner C2 (STM-01); Tier 1 proposed; retired when the Temporal timer closes watches in the benchmark profile.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: build the writer per served tenant and start the loop (one goroutine, context-stopped), once the three values below are decided.
+- Open questions (Architect): (1) `postremedy.Writer.RollbackTimeout` is required and "the deployment owner's to set"; A1191 names no setting for it. (2) The per-tenant sweep deadline (`Sweeper.Timeout`) and the page limit of `SweepDue` have no setting either. Smallest safe default proposed: no default; one new setting each, or a ruling that reuses an existing one. (3) The Trust driver's expiry sweep (`ProcessWatchClosed`, `ProcessExpiredGrants`) is not composed: it needs the same decision for its own bounds. (4) "Replay reads predicate_result from the Record" is done in #1503 (`Recorded.PredicateResult`, `ErrNoStoredVerdict`), not here.
+- Files to read first: `outcome/postremedy/sweeper.go`, `cmd/core/compose_outcomewatch.go`, `cmd/core/execution.go`.
+- Do not touch: 0064 to 0067.

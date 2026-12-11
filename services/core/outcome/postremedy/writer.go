@@ -321,3 +321,6 @@ func readWatchFrom(ctx context.Context, q queryRower, id string) (watchRow, bool
 }
 
 var _ queryRower = (*pgxpool.Pool)(nil)
+
+// After never fires: this clock is pinned to one instant and nothing waits on it.
+func (f fixedClock) After(time.Duration) <-chan time.Time { return nil }

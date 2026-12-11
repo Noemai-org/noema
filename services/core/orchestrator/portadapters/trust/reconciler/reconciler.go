@@ -242,3 +242,6 @@ func verify(s Sealed) error {
 	}
 	return nil
 }
+
+// After never fires: this clock is pinned to one instant and nothing waits on it.
+func (r readingAt) After(time.Duration) <-chan time.Time { return nil }
