@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
@@ -50,6 +51,9 @@ type Store struct {
 	// RollbackTimeout bounds the rollback after a failed write. It must be positive: the value is a safety parameter that the deployment owner
 	// sets (no default is chosen here, REQ-AGT-005), and a store without one refuses to write rather than roll back without a limit.
 	RollbackTimeout time.Duration
+	// Watcher opens the post-remedy watch of an ACHIEVED remedy verdict in the verdict's own transaction (A1132). It must share this store's pool and Record appender. A verdict that asks for a
+	// watch is refused, with nothing written, when it is nil.
+	Watcher *postremedy.Writer
 }
 
 var _ verifier.Store = (*Store)(nil)
@@ -131,6 +135,9 @@ func (s *Store) RecordVerdict(ctx context.Context, w verifier.Write) error {
 	if s.RollbackTimeout <= 0 {
 		return errors.New(errPrefix + "the store needs a positive rollback timeout")
 	}
+	if wantsWatch(w) && s.Watcher == nil {
+		return errNoWatcher
+	}
 	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("%sbegin: %w", errPrefix, err)
@@ -209,7 +216,13 @@ func (s *Store) write(ctx context.Context, tx pgx.Tx, w verifier.Write) error {
 	if w.Watch != nil {
 		payload := map[string]any{"watch_id": w.Watch.WatchID, "verdict_id": v.VerdictID, "next_check_at": w.Watch.NextCheckAt.UTC().Format(verifier.TimestampLayout),
 			"deadline_at": w.Watch.DeadlineAt.UTC().Format(verifier.TimestampLayout), "triggers": w.Watch.Triggers}
-		return s.record(ctx, tx, v, eventWatch, "", w.Watch.WatchID, payload)
+		if err := s.record(ctx, tx, v, eventWatch, "", w.Watch.WatchID, payload); err != nil {
+			return err
+		}
+	}
+	if wantsWatch(w) {
+		// the remedy's watch is opened in this transaction, after the verdict and its event, and a failure of it takes the verdict with it (A1132, EC-E16)
+		return openWatch(ctx, tx, s.Watcher, v.TenantID, v.CorrelationID, w.RemedyWatch)
 	}
 	return nil
 }
