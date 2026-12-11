@@ -1,0 +1,9 @@
+{
+  "decision_id": "dec_synth0001",
+  "unit": "synth.unit.item_count",
+  "magnitude": 5,
+  "incident_id": "inc_synth0001",
+  "used_magnitude": 5,
+  "limit_magnitude": 100,
+  "note": "x"
+}

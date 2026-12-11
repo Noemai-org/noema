@@ -1,0 +1,18 @@
+{
+  "1292": {
+    "ruling": "A1148",
+    "reason": "the manifest entries the core needs to load the pack"
+  },
+  "1464": {
+    "ruling": "A1148",
+    "reason": "the connector and the core code depend on each other"
+  },
+  "1466": {
+    "ruling": "A1148",
+    "reason": "the manifest entries the core needs to load the pack"
+  },
+  "1467": {
+    "ruling": "A1148",
+    "reason": "a pack schema migration; a legacy reader would put domain terms back into the core"
+  }
+}
