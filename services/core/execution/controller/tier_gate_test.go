@@ -393,3 +393,30 @@ func TestARevalidationThatFindsAChangedFactNamesTheFactKindAndATierRefusalNamesN
 		t.Fatalf("events with a reason: %+v, want one REVALIDATION_FAILED naming the first changed fact, ownership", got)
 	}
 }
+
+// A1207 (5): the member names the first changed fact in the order the pack declares the capability's revalidation reads, not the order the revalidator happened to find them. A changed fact the pack
+// does not declare comes after the declared ones, in the revalidator's order; with no declared reads the revalidator's order stands.
+func TestTheChangedFactNamedIsTheFirstInThePacksDeclaredOrder(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		reads, changed []string
+		want           string
+	}{
+		{"declared order wins over found order", []string{"case_version", "ownership"}, []string{"ownership", "case_version"}, "case_version"},
+		{"an undeclared fact comes after the declared ones", []string{"case_version"}, []string{"ownership", "case_version"}, "case_version"},
+		{"none declared among the changed: the revalidator's order", []string{"elsewhere"}, []string{"ownership", "case_version"}, "ownership"},
+		{"no declared reads: the revalidator's order", nil, []string{"ownership", "case_version"}, "ownership"},
+	} {
+		w, ctl := tierWorld(t, nil)
+		w.Qual = qual(connector.TierA, w, time.Hour)
+		w.Mutate(func(w *World) { w.RevalChanged, w.PlanReads = c.changed, c.reads })
+		g := autonomousGrant(w)
+		if _, err := ctl.Execute(ctx(t), TenantID, g.Grant.GrantID); err != nil {
+			t.Fatal(err)
+		}
+		got := refusalEvents(w)
+		if len(got) != 1 || got[0].ChangedFact != c.want {
+			t.Errorf("%s: events %+v, want changed_fact %q", c.name, got, c.want)
+		}
+	}
+}

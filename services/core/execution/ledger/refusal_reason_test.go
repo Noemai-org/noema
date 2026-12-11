@@ -89,8 +89,8 @@ func TestARevalidationFailureWritesTheChangedFactKindNameAndNeverAValue(t *testi
 }
 
 func TestAChangedFactThatIsAValueIsNotWrittenAsTheMember(t *testing.T) {
-	pattern := regexp.MustCompile(`^[a-z][a-z0-9_.]*$`)
-	for _, value := range []string{"1234", "250000.00", "NGN 5000", "0123456789", "****1234", "Case_Version", "case version", "balance is 5000", "", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
+	pattern := regexp.MustCompile(`^[a-z][a-z_.]{0,63}$`) // A1207 (3): no digit at all
+	for _, value := range []string{"1234", "250000.00", "NGN 5000", "0123456789", "****1234", "Case_Version", "case version", "acct_4521", "case_version_2", "a1", "balance is 5000", "", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
 		w := newWorld(t)
 		g := w.issue(t, 1)
 		if err := w.led.Append(ctx(t), tenant, controller.Event{Type: "REVALIDATION_FAILED", GrantID: g.GrantID, Reason: "EVIDENCE_STALE", CapabilityID: capab, ChangedFact: value}); err != nil {
@@ -103,7 +103,7 @@ func TestAChangedFactThatIsAValueIsNotWrittenAsTheMember(t *testing.T) {
 			t.Errorf("%q: the refusal itself: %d events, want 1", value, got)
 		}
 	}
-	if pattern.MatchString("1234") || pattern.MatchString("NGN 5000") {
+	if pattern.MatchString("1234") || pattern.MatchString("NGN 5000") || pattern.MatchString("acct_4521") {
 		t.Fatal("the pattern of A1202 admits a value")
 	}
 }
