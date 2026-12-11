@@ -1,12 +1,30 @@
 package exposuree2e_test
 
+// This directory holds the end-to-end test of Outcome's post-remedy events leading Trust's driver to release or keep the room of an exposure reservation, through the Record only (A1138; REQ-TRU-014,
+// REQ-VER-007, REQ-AUD-001; INV-37, INV-11, INV-32, INV-38; tasks TRU-17, OUT-06 slice 3, OUT-07). It has no production code and no doc.go or README.md: its notes are these comments (A1177).
+//
+// It lives under adapters/ for the reason outcome_e2e does: the architecture lint (import-boundary) forbids trust, execution and outcome from importing each other, in test files too, and this test must
+// hold Outcome's writers (outcome/postremedy and the finding store) and Trust's Meter and Driver (trust/exposure) in one place. The hand-off in the tests is the Record and nothing else: Outcome writes
+// with its own tenant login, Trust's Driver reads the tenant's verified Record rows with its own login, and no object passes from one to the other. SYNTHETIC data only (AGENT-25).
+//
+// Scenarios (scenarios_test.go, replays_test.go, powers_test.go), each starting from a real reservation made through Trust's Meter:
+//   1. NO_LATE_SUCCESS close: Trust writes EXPOSURE_RELEASED{WATCH_CLOSED} and a reservation of the freed size is admitted.
+//   2. LATE_SUCCESS close after an incident: nothing is released; the excess is recorded as EXPOSURE_RECORDED; a new reservation is refused when over the cap.
+//   3. The A985 finding (EFFECT_CONFIRMED, FOUND) of an UNKNOWN slot settles it to APPLIED and opens the watch in its own transaction (A1167); an immediate late success of the original closes it
+//      LATE_SUCCESS; Trust's Driver never releases.
+//   4. A NO_LATE_SUCCESS close of a watch with an incident is refused by the database (SQLSTATE 23000) and by Trust's recheck; the incident is recorded once per watch and then skipped (A1159).
+//   5. An unspent expired grant is released by Trust and a spent grant's reservation is not (A1130).
+//   6. Every opener, closer and driver run again, the Driver three at once: no event or row twice.
+//   7. Each login's refusal on the other's tables and functions (42501); another tenant sees nothing.
+// Not run end to end: the verdict store's opener (A1132) needs the verifier's receipt world. The find_effect port is a fixed answer (the connector's answer as data); no failure mode is mocked. The test
+// clock is the real instant plus a forward offset (driftClock). To run: from services/core, go test ./adapters/exposure_e2e/... -count=1 (needs PostgreSQL with pgsodium through internal/testpg).
+
 // TRU-17, A1138 (SoT 51, AGENT-19; INV-38, INV-14): the two production packages still meet only in the Record and the contract. This package, the composition layer of the test, is the one place that
 // imports both; neither production package imports the other or this package, directly or through anything else they import, and this package has no production code.
 
 import (
 	"go/parser"
 	"go/token"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
@@ -102,7 +120,7 @@ func TestNoFileOfEitherPackageNamesTheOtherPowerOrThisPackage(t *testing.T) {
 	}
 }
 
-// This package is a test package: its only non-test Go file is doc.go, which holds no code, and it imports nothing of the repository outside services/core.
+// This package is a test package: it has no non-test Go file at all (A1177), and it imports nothing of the repository outside services/core.
 func TestThisPackageHasNoProductionCode(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -112,15 +130,6 @@ func TestThisPackageHasNoProductionCode(t *testing.T) {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		if f != "doc.go" {
-			t.Errorf("%s is production code in a package that has none", f)
-		}
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(string(b), "\nimport") || strings.Contains(string(b), "\nfunc ") {
-			t.Errorf("%s holds code", f)
-		}
+		t.Errorf("%s is a non-test Go file in a package that has none", f)
 	}
 }
