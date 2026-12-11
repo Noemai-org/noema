@@ -307,7 +307,8 @@ func TestAMalformedWatchIdIsRefusedAndOneRemedyHasOneWatch(t *testing.T) {
 	wantSQLState(t, w.open(w.outA, t, r), "23505") // the replay
 	second := r
 	second.watch = "prw_second"
-	second.opened = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase)
+	second.opened = w.eventP(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase, "slot_prw1", map[string]any{"post_remedy_watch_id": second.watch, "decision_id": r.decision, "slot_key": r.slot, "grant_id": r.grant,
+		"opens_at": prwBase.Format(prwStamp), "closes_at": r.closes.Format(prwStamp)})
 	wantSQLState(t, w.open(w.outA, t, second), "23505") // a second watch of the same remedy
 	if n := countRows(t, w.admin, "post_remedy_watch"); n != 1 {
 		t.Fatalf("%d watches, want 1", n)

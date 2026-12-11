@@ -213,9 +213,9 @@ func (w *Writer) openIn(ctx context.Context, tx pgx.Tx, now time.Time, r OpenReq
 	if err != nil {
 		return OpenResult{}, err
 	}
-	// A1194, A1200 (migration 0067): the caller names the window and never an instant; the database reads the opening event's instant and computes where the watch ends.
-	if _, err := tx.Exec(ctx, `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7)`,
-		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, *r.WindowMS, eventID); err != nil {
+	// A1217 (migration 0067): the writer computed closes_at once, from the pack's window, and wrote both times in the event; the database takes neither a window nor an instant and copies both from it.
+	if _, err := tx.Exec(ctx, `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6)`,
+		id, r.DecisionID, r.SlotKey, int32(r.SlotEpoch), r.GrantID, eventID); err != nil {
 		return OpenResult{}, refusal(err)
 	}
 	res := OpenResult{WatchID: id, EventID: eventID, OpensAt: in.opens, ClosesAt: in.closes}

@@ -171,3 +171,19 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Open questions (Architect): none. The window is `window_ms` end to end (A1207 (10)); the stacked PRs (#1506) that name `WindowSeconds` follow when they merge this one.
 - Files to read first: `migrations/0067_post_remedy_watch_closes_at.sql`, `outcome/postremedy/writer.go` (`openIn`).
 - Do not touch: `0064`, `0066`.
+
+# Session 2026-12-11 20:00 WAT · OUT-06 (A1217, replaces A1211's window wording)
+
+## Session summary
+- What changed (PR: #1508): migration 0067 rewritten (unmerged, so no forward-only issue). `post_remedy_watch_open` takes neither `window_ms` nor `closes_at` and copies `opens_at` and `closes_at` from the opening event's payload in the Record; refusals: `closes_at` not later than `opens_at`, no or malformed times (the Timestamp shape is matched before the cast: `timestamptz` reads `tomorrow` and `now`, which would read the clock), a row whose times differ from the event's (a second guard trigger, whoever inserts), and the two of A1200 kept (not a POST_REMEDY_WATCH_OPENED; opening before the remedy's dispatch or none on the Record). The named index `record_event_type_object_idx (tenant_id, event_type, object_ref)` is added (A1211, kept by A1217). The writer already wrote both times in the event; it no longer passes the window.
+- Why: A1217. The window is Outcome's, computed once from the manifest-verified pack value (A1187) and signed into the Record; the database copies it, so a replay gives the same watch (INV-21).
+- Risks, and how they are contained: Tier 1 migration. The payload column is read as the Record's (its hash is in the signed body; chain verification, not this function, proves the column). The dispatch guard compares the payload's `opens_at` (the watch's own start) with the dispatch event; 0066's guard (opens_at is the event's own instant) is kept, so in the writer's output the two coincide. No contract change: record-event.v5 `PostRemedyWatchOpenedPayload` requires both times (read: `contracts/schemas/record-event.v5.json`).
+- Tests added (REQ-VER-007, REQ-AUD-001; INV-37, INV-21): `platform/db/post_remedy_watch_closes_at_test.go` (copy, no window or instant callable, closes not later than opens refused, no or malformed times refused, a row with other times refused whoever writes it, dispatch guards, the named index); the test world's opening event carries the payload. Disclosed edits: the window cases of `TestAWatchHasAWindowAndOneRemedyHasOneWatch` moved to the new file (renamed `TestAMalformedWatchIdIsRefusedAndOneRemedyHasOneWatch`); two tests build the event with the window instead of passing it.
+- Regression cases added: red commit `5961e170b` (local failure recorded in its message).
+- Debt entries: none. Conflicts raised: none (A1217 replaces A1211's wording; recorded in `DEC-2026-12-11-ruling-a1217`).
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent role read of 0067. Renumber if the number is taken (the first of #1501 and #1488 to merge keeps 0065; this file follows it). #1506 merges this PR's `WindowMS` change after #1508 merges.
+- Open questions (Architect): none.
+- Files to read first: `migrations/0067_post_remedy_watch_closes_at.sql`, `outcome/postremedy/writer.go` (`openIn`).
+- Do not touch: `0064`, `0066`.
