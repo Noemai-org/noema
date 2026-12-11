@@ -98,7 +98,7 @@ type Store struct {
 	pool *pgxpool.Pool
 
 	mu       sync.Mutex
-	inFlight map[string]int // idempotency keys with an apply that has started and not ended: find_effect may not call them absent (INV-37)
+	inFlight map[string]map[int64]int // by idempotency key, how many applies that have started and not ended arrived at each clock reading: find_effect may not call a key absent while one of them can still land (INV-37)
 
 	hookBetweenReads func() // nil outside tests: widens the window between the two reads of ReadState
 	hookAfterExpiry  func() // nil outside tests: runs between the horizon check of Apply and its commit
@@ -119,7 +119,7 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 		pool.Close()
 		return nil, err
 	}
-	return &Store{pool: pool, inFlight: map[string]int{}}, nil
+	return &Store{pool: pool, inFlight: map[string]map[int64]int{}}, nil
 }
 
 // Close releases the pool.
@@ -258,28 +258,42 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	return State{Facts: facts, VersionToken: token(version), Corrections: corr, AsOf: asOf}, true, nil
 }
 
-func (s *Store) enter(key string) {
+func (s *Store) enter(key string, arrived int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.inFlight[key]++
+	if s.inFlight[key] == nil {
+		s.inFlight[key] = map[int64]int{}
+	}
+	s.inFlight[key][arrived]++
 }
 
-func (s *Store) leave(key string) {
+func (s *Store) leave(key string, arrived int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.inFlight[key]--; s.inFlight[key] == 0 {
+	if s.inFlight[key][arrived]--; s.inFlight[key][arrived] == 0 {
+		delete(s.inFlight[key], arrived)
+	}
+	if len(s.inFlight[key]) == 0 {
 		delete(s.inFlight, key)
 	}
 }
 
+// pending says whether an apply with that key can still land. One the clock has carried past the in-flight horizon never will (A1031, A1117): Apply refuses it at its horizon check,
+// and Advance waits for every apply already past that check, so it has committed before the clock reads later.
 func (s *Store) pending(key string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.inFlight[key] > 0
+	now := s.advanced.Load()
+	for arrived := range s.inFlight[key] {
+		if now-arrived <= InFlightHorizonSeconds {
+			return true
+		}
+	}
+	return false
 }
 
-// FindEffect says ABSENT_AUTHORITATIVE only when no apply with that key is in flight (INV-37, A894): one that has started in this
-// process, or holds the key's database lock, could still commit, so the answer is NOT_YET_KNOWN. The session lock is taken before
+// FindEffect says ABSENT_AUTHORITATIVE only when no apply with that key can still land (INV-37, A894, A1117): one that has started in
+// this process inside the horizon, or holds the key's database lock, could still commit, so the answer is NOT_YET_KNOWN. The session lock is taken before
 // the snapshot begins, so an apply that finished earlier is visible in it.
 func (s *Store) FindEffect(ctx context.Context, key string) (FindResult, error) {
 	if s.pending(key) {
@@ -344,9 +358,9 @@ func isUnique(err error) bool {
 // Apply runs one command in one transaction. The checks run in the order of the contract's results: a known key (duplicate or
 // conflict), the command and subject, the slot, the version, the command's own rule, and only then the write.
 func (s *Store) Apply(ctx context.Context, r ApplyRequest) (ApplyResult, error) {
-	s.enter(r.IdempotencyKey)
-	defer s.leave(r.IdempotencyKey)
 	arrived := s.advanced.Load()
+	s.enter(r.IdempotencyKey, arrived)
+	defer s.leave(r.IdempotencyKey, arrived)
 	if r.Wait != nil {
 		r.Wait()
 	}
