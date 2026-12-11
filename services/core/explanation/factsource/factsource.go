@@ -116,7 +116,7 @@ func (b *builder) why() string {
 	return "SOURCE_NOT_KNOWN"
 }
 
-// MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. A row that is not KNOWN gives three unknowns and no fact (A155: only
+// MovementFacts makes the amount, the identifier suffix and the time of the subject, under the configured kinds. With no amount kind there is no amount (A1151). A row that is not KNOWN gives an unknown for each kind and no fact (A155: only
 // KNOWN fills a slot). With unusable kinds nothing is emitted, so a template slot cannot be filled and the explanation is blocked.
 func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem) {
 	if !cfg.Kinds.usable() {
@@ -129,10 +129,12 @@ func MovementFacts(cfg Config, p Movement, asOf time.Time, label string) ([]cont
 		}
 		return b.facts, b.unkn
 	}
-	if v, ok := amount(cfg, p); ok {
-		b.add(cfg.Kinds.Amount, v)
-	} else {
-		b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
+	if cfg.Kinds.Amount != "" {
+		if v, ok := amount(cfg, p); ok {
+			b.add(cfg.Kinds.Amount, v)
+		} else {
+			b.unknown(cfg.Kinds.Amount, "FIELD_UNUSABLE")
+		}
 	}
 	if d := suffixDigits(p.AccountRef, 4); d != "" && cfg.Formats.suffix() {
 		b.add(cfg.Kinds.Suffix, strings.Replace(cfg.Formats.Suffix, "{digits}", d, 1))

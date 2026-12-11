@@ -22,6 +22,8 @@ import ts  # noqa: E402
 
 ROOT = HERE.parents[1]
 SCHEMA_DIR = "contracts/schemas"
+# A pack component schema the services hold types for is a contract too (A1148, A1151); it is named here one by one.
+PACK_CONTRACTS = ("packs/schemas/explanation_vocabulary.v1.json",)
 GO_DIR = "services/core/internal/contracts"
 PY_DIR = "services/model/noema_model/contracts"
 # Not "contracts/": tools/ci/check_image_files.py refuses that path fragment in the ui image (the repository-level contracts directory must not ship in it).
@@ -41,6 +43,11 @@ def load_schemas(root: Path = ROOT) -> dict[str, dict]:
         out[p.name] = json.loads(p.read_text(encoding="utf-8"))
     if not out:
         raise ir.GenerationError(f"no schemas in {root / SCHEMA_DIR}")
+    for rel in PACK_CONTRACTS:
+        p = root / rel
+        if p.name in out:
+            raise ir.GenerationError(f"{rel} has the name of a schema in {SCHEMA_DIR}")
+        out[p.name] = json.loads(p.read_text(encoding="utf-8"))
     return out
 
 

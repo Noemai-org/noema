@@ -2,7 +2,7 @@ package factsource
 
 // The words and shapes of a fact value are data the caller reads from the pack (EXP-07, N7 and N8; INV-14, AGENT-04, AGENT-16): the fact kinds, each unit's money patterns, the
 // digit grouping, the suffix words and the time layouts. Nothing here has a default. A member that is missing, or that would drop or change a figure, makes no fact (INV-13).
-// No contract defines the pack members that fill these (status/EXP-07.md).
+// pack.v2 gives the units and formats (frompack.go) and the explanation vocabulary the kinds and the suffix word (vocabulary.go).
 
 import (
 	"errors"
@@ -40,9 +40,14 @@ const (
 
 var kindShape = regexp.MustCompile(`\A[a-z][a-z0-9_.]*\z`) // explanation-facts.v3 kind
 
-// Subject lists the three kinds of the resolved subject.
-func (k Kinds) Subject() []string { return []string{k.Amount, k.Suffix, k.Time} }
-func (k Kinds) ofCase() []string  { return []string{k.CaseRef, k.CaseTeam, k.CaseClock} }
+// Subject lists the kinds of the resolved subject. A pack with no amounts has no Amount kind (A1151), and then there are two.
+func (k Kinds) Subject() []string {
+	if k.Amount == "" {
+		return []string{k.Suffix, k.Time}
+	}
+	return []string{k.Amount, k.Suffix, k.Time}
+}
+func (k Kinds) ofCase() []string { return []string{k.CaseRef, k.CaseTeam, k.CaseClock} }
 
 func (k Kinds) usable() bool {
 	seen := map[string]bool{}
@@ -57,7 +62,7 @@ func (k Kinds) usable() bool {
 
 // Validate refuses a Config that could not make every kind: it is for the constructors, so that a bad pack is refused at start and not found as unknowns later.
 func (c Config) Validate() error {
-	if !c.Kinds.usable() || c.Zone == nil || len(c.Units) == 0 || !c.Formats.grouping() || !c.Formats.suffix() || !c.Formats.times() {
+	if !c.Kinds.usable() || c.Zone == nil || (c.Kinds.Amount != "" && len(c.Units) == 0) || !c.Formats.grouping() || !c.Formats.suffix() || !c.Formats.times() {
 		return ErrConfig
 	}
 	for code, u := range c.Units {

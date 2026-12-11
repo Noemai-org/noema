@@ -99,6 +99,11 @@ class Lexicon:
     amount_pattern: "re.Pattern[str]"
 
     @classmethod
+    def nothing(cls) -> "Lexicon":
+        """The lexicon of a pack with nothing a lexicon reads (A1184): it holds no word, so it can read no amount and no time."""
+        return cls("none", "0", 0, "", 1, (), {}, {}, {}, {}, frozenset(), frozenset(), hashlib.sha256(b"").hexdigest(), re.compile(r"(?!)"))
+
+    @classmethod
     def from_file(cls, path: Path) -> "Lexicon":
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -201,6 +206,7 @@ def merge_lexicons(parts: Sequence[Lexicon]) -> Lexicon:
                    uncertain, joiners, digest, _amount_pattern(words, tuple(multipliers)))
 
 
+_LEXICON_SLOT_TYPES = frozenset({"Quantity", "TimeRef"})  # the slot types the normaliser reads from the lexicon's words
 _REF = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
 
 
@@ -210,12 +216,16 @@ def load_pack_lexicons(pack: Mapping[str, Any], directory: Path) -> Lexicon:
     A ref is a plain id, never a path: the file is `<directory>/<ref>.json` and its own `lexicon_id` must be the ref. A ref with no file is skipped, as the refs for the languages with no lexicon yet always were
     (`yo`, `ha`, `ig` at this point), and their ids are named once in a warning at start-up so a declared language with no file is visible; a pack none of whose refs has a file is refused. A file the pack does not name is never read."""
     refs: list[str] = []
+    needs_one = False
     for node in require_mapping(pack, "pack").get("intent_nodes") or []:
+        needs_one = needs_one or any(require_mapping(s, "pack.intent_nodes[].slots[]").get("type") in _LEXICON_SLOT_TYPES for s in require_mapping(node, "pack.intent_nodes[]").get("slots") or [])
         for ref in require_mapping(node, "pack.intent_nodes[]").get("lexicon_refs") or []:
             if not isinstance(ref, str) or _REF.fullmatch(ref) is None:
                 raise ConfigError("pack.lexicon_refs: expected plain lexicon ids")
             if ref not in refs:
                 refs.append(ref)
+    if not refs and not needs_one:
+        return Lexicon.nothing()  # A1184: no slot of this pack is read from words
     parts: list[Lexicon] = []
     without_file: list[str] = []
     for ref in refs:
