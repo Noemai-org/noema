@@ -132,7 +132,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		case err != nil:
 			return Outcome{}, fmt.Errorf("%sread qualification: %w", errPrefix, err)
 		case v.Action != connector.ActionDispatch:
-			return c.voidTier(ctx, g, VoidBindingMismatch, v)
+			return c.voidTier(ctx, g, VoidBindingMismatch, v, &Refusal{Reason: tierRefusalCode, CapabilityID: step.CapabilityID})
 		}
 	}
 	// A709: the receipt's step_params are settled before the spend, so a policy or a param that cannot be disclosed stops the run with nothing spent or dispatched.
@@ -158,7 +158,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		return c.void(ctx, g, VoidRevalidationFailed)
 	}
 	if !rev.Passed {
-		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: joinFacts(rev.ChangedFacts), PolicyVersion: g.PolicyVersion}); err != nil {
+		if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: changedFactCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
 			return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 		}
 		return c.void(ctx, g, VoidStateChanged)
@@ -170,10 +170,10 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 			return c.void(ctx, g, VoidRevalidationFailed)
 		}
 		if v.Action != connector.ActionDispatch {
-			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Detail: tierFactPrefix + string(v.Reason), PolicyVersion: g.PolicyVersion}); err != nil {
+			if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationFailed, GrantID: g.GrantID, Reason: tierRefusalCode, CapabilityID: step.CapabilityID, PolicyVersion: g.PolicyVersion}); err != nil {
 				return Outcome{}, fmt.Errorf("%sappend: %w", errPrefix, err)
 			}
-			return c.voidTier(ctx, g, VoidStateChanged, v)
+			return c.voidTier(ctx, g, VoidStateChanged, v, nil) // the refusal is on the Record once, in REVALIDATION_FAILED above
 		}
 	}
 	if err := c.Ledger.Append(ctx, tenantID, Event{Type: eventRevalidationPassed, GrantID: g.GrantID, PolicyVersion: g.PolicyVersion}); err != nil {
@@ -352,21 +352,15 @@ func cloneValue(v any) any {
 }
 
 func (c *Controller) void(ctx context.Context, g Grant, reason VoidReason) (Outcome, error) {
-	if err := c.Ledger.Void(ctx, g, reason); err != nil {
+	return c.voidWith(ctx, g, reason, nil)
+}
+
+// voidWith is void for a refusal of a capability: the refusal's reason and capability go on the GRANT_VOIDED event (A1154).
+func (c *Controller) voidWith(ctx context.Context, g Grant, reason VoidReason, refusal *Refusal) (Outcome, error) {
+	if err := c.Ledger.Void(ctx, g, reason, refusal); err != nil {
 		return Outcome{}, fmt.Errorf("%svoid: %w", errPrefix, err)
 	}
 	return Outcome{Void: reason}, nil
-}
-
-func joinFacts(f []string) string {
-	out := ""
-	for i, s := range f {
-		if i > 0 {
-			out += ","
-		}
-		out += s
-	}
-	return out
 }
 
 // receipt builds and signs the Execution Receipt. The receipt never says succeeded.
