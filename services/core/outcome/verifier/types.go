@@ -90,6 +90,33 @@ type Request struct {
 	Bindings       map[string]string // reference variables of the predicate (subject_resource, intent_id, ...), from the plan and the intent
 	TransactionRef string            // the subject whose records are read
 	QueryableByKey bool              // the capability's retry safety is QUERYABLE_BY_KEY
+	// RemedyWatch asks that the post-remedy watch of this verification's decision be opened if, and only if, the verdict is ACHIEVED (A1132, A1147). The verifier hands it to its Store with an ACHIEVED
+	// verdict and with no other; it opens nothing itself. nil asks for none.
+	RemedyWatch *RemedyWatch
+}
+
+// RemedyWatch is the watch of a remedy, to be opened by the Store in the transaction that stores the remedy's ACHIEVED verdict. It mirrors the members of postremedy.OpenRequest that the composition
+// supplies (the tenant and the correlation are the verdict's own): this package cannot import postremedy, which Outcome's stores do. Every member is the caller's, and none has a default.
+type RemedyWatch struct {
+	DecisionID    string
+	SlotKey       string
+	SlotEpoch     int64
+	GrantID       string
+	WindowSeconds *int64
+	// FirstRead is the answer of find_effect for the ORIGINAL's key. It is required: a watch with none is refused by the Store.
+	FirstRead *OriginalRead
+}
+
+// OriginalRead mirrors postremedy.FirstRead: the answer of find_effect for the original's key, and, for a FOUND answer, the effect it realised.
+type OriginalRead struct {
+	CorrelationID          string
+	Answer                 string
+	Capability             string
+	TargetRef              string
+	AsOf                   time.Time
+	InFlightHorizonSeconds *int64
+	Unit                   string
+	Magnitude              int64
 }
 
 // Result is what a verification decided and stored.
@@ -250,6 +277,9 @@ type Write struct {
 	RecoveryRequestID string // set exactly when the verdict is not ACHIEVED
 	Watch             *WatchRow
 	SignatureInvalid  bool // raise SECURITY_EVENT SIGNATURE_INVALID for the receipt
+	// RemedyWatch is set only for an ACHIEVED verdict whose request asked for it (A1132): the Store opens the watch in the same transaction as the verdict and rolls the verdict back with it if the
+	// watch cannot open. A Store never opens one for another verdict, whatever it is handed.
+	RemedyWatch *RemedyWatch
 }
 
 // Store loads the receipt a verification starts from and stores its result.
