@@ -84,3 +84,23 @@ func TestAnEqualityFilterKeepsOnlyTheRowsWithThatValue(t *testing.T) {
 		t.Fatalf("%v: %s", err, raw)
 	}
 }
+
+// A pack may declare a filter on a field whose role the reader has no way to filter by. Asking with it is refused, not skipped (A1153: this case catches that fault).
+func TestADeclaredFilterTheReaderHasNoWayToApplyIsRefused(t *testing.T) {
+	const bare = `{"key":"account_last4","value_type":"STRING","source_role":"CONTAINER_SUFFIX"}`
+	pack := strings.Replace(fieldstest.Pack, bare, `{"key":"account_last4","value_type":"STRING","filter":"EQUALS","source_role":"CONTAINER_SUFFIX"}`, 1)
+	tb, err := candidatefields.Parse([]byte(pack))
+	if err != nil || pack == fieldstest.Pack {
+		t.Fatalf("the table: %v", err)
+	}
+	s := world()
+	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: tb})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := fieldstest.Request(request())
+	req.Filters["account_last4"] = contracts.CandidatesRequestV2Filter(`{"kind":"EQUALS","value":"4321"}`)
+	if _, err := r.Read(context.Background(), req); !errors.Is(err, candidates_api.ErrRequest) || len(s.got) != 0 {
+		t.Errorf("err %v, source calls %d", err, len(s.got))
+	}
+}
