@@ -83,3 +83,51 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): none.
 - Files to read first: `services/core/platform/db/tenant_pack_set_test.go`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-08 13:40 WAT · TRU-19 (noema#1165: SR's P1, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1165. The bindings reader reads `tenant_pack_set_of_login()` (migration 0054 as merged: A920 removed the direct SELECT), and takes no tenant from the caller: the argument is ignored and the tenant is the login's. The branch already carries the current 0054 through `main` (the Steward's merge `c4c130de`), and this PR adds no migration.
+- Why: SR's P1 at `e725d9aa`: against the merged 0054 the reader's direct query is refused by the database. The tests had never applied the migrations (`relation "tenant" does not exist` on a clean run), so they could not have shown it; they now do (`migratedDatabase`).
+- Risks, and how they are contained: a caller that names another tenant now gets its own login's set, not an empty one. The caller (`composePackSet`) passes the session's tenant, so the two agree in production; the test pins that another tenant's set is never returned.
+- Tests added (REQ-TRU-016, INV-12): the three DB tests now run on the migrated schema; red `cdbd0b08` (all three read-through-the-table cases fail with the fixed read-failure text) and `eb332457` (one assertion edited: a login asked for another tenant's set gets its own two bindings, not none).
+- Regression cases added: the same.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: the per-ref manifest loader and the PACK_LOADED appender (EL); SR re-reads at the new head.
+- Open questions (owner): none.
+- Files to read first: `services/core/cmd/core/compose_packset_pg.go`, `services/core/migrations/0054_tenant_pack_set.sql`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-10 18:05 WAT · TRU-19 (noema#1165: the per-ref manifest loader, C1 as co-author under A1021, ruling A1122 item 2)
+
+## Session summary
+- What changed (PR links): noema#1165. `platform/packload.Pack` carries `ManifestSHA256` (`sha256:` and 64 hex digits of the manifest bytes it read and verified). New `cmd/core/compose_packset_load.go`: `dirPackLoader` (the `packSetLoader` of EL's seam) loads `<NOEMA_PACK_SET_ROOT>/<pack_ref>` through the manifest and returns `packset.Verified`; a ref that is not a plain `<vertical>@<version>` is refused before any path is formed. A duplicate PR (noema#1485, cut from `main` with a same-named composition) was dropped in favour of this branch.
+- Why: A1122 item 2 (one live core serves `fin` and `acct` for one tenant); EL's composition and bindings reader were already here, and its "next" was this loader.
+- Risks, and how they are contained: one new setting, `NOEMA_PACK_SET_ROOT`, no default (a gap that names what is missing, never a value; [OPEN] text sent to the Steward). The loader returns a pack or none; no error carries the root or a path. `go list -deps ./cmd/core` lists `platform/packload` and `trust/packset` (A882).
+- Tests added (REQ-TRU-016, REQ-TRU-013, REQ-OPS-003, INV-16, AGENT-13, AGENT-16): `TestAPackIsLoadedByItsRefAndCarriesTheHashOfItsManifest`, `TestTwoPacksLoadedFromTheirRefsResolveIntoOneSet`, `TestABindingWhoseHashIsNotTheLoadedManifestsGivesNoSet`, `TestAPackThatDoesNotVerifyIsRefusedAndTheErrorNamesNoPath`, `TestARefThatIsNotAPlainRefIsNeverUsedAsAPath`, `TestThePackSetSettingsAreAGapWhenMissingAndNameWhatIsMissing`, `TestAVerifiedPackCarriesTheSHA256OfTheManifestItWasLoadedFrom`.
+- Regression cases added: the same. Red `90e94b781`.
+- Debt entries: none. Conflicts raised: none (the overlap with noema#1485 is closed by dropping that PR).
+
+## Pre-work for the next agent
+- Exact next step: the `PACK_LOADED` appender (`packSetRecorder`; payload and emitter are an [OPEN] item) and wiring `composePackSet` into `cmd/core` once the root is set.
+- Open questions (owner): `Verified.RiskSignals` has no pack member to read yet (pack.v3, Architect).
+- Files to read first: `services/core/cmd/core/compose_packset.go`, `compose_packset_load.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-10 20:40 WAT · TRU-19 (noema#1165: A1141, the appender and the wiring, C1 as co-author under A1021)
+
+## Session summary
+- What changed (PR links): noema#1165. New `cmd/core/compose_packset_wire.go`: `buildPackSets` (bindings as each tenant's own Trust login, `dirPackLoader`, `composePackSet`, `packLoadedRecorder` appending `PACK_LOADED` as `core-trust` in the tenant's transaction), `wirePackSets` called from `wireTrustInputs` (`trustWired.PackSets`), only with `NOEMA_PACK_SET_ROOT`. A tenant with no binding has no set. No migration.
+- Why: A1141 (finish TRU-19: the appender, `composePackSet` wired into `cmd/core`, a test where one core serves `fin`, `acct` and `gwsyn` for one tenant).
+- Risks, and how they are contained: PACK_LOADED has no payload contract (PERD names version and checksum only); the payload is `pack_ref` and `manifest_sha256`, the precedent of POLICY_PUBLISHED, and an [OPEN] entry says so. If the append fails no set is built (EC-E16). A failing tenant stops the whole build, so no partial sets are used. The real `acct` and `gwsyn` packs carry no manifest of their own yet, so the test serves three refs from SYNTHETIC copies of the fintech pack.
+- Tests added (REQ-TRU-016, REQ-AUD-001, REQ-SEC-004; INV-12, INV-14, INV-16; EC-E16; AGENT-16): `TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach`, `TestNoSetIsBuiltWhenPackLoadedCannotBeAppendedOrAPackDoesNotVerify`, `TestWithNoPackSetRootThereAreNoSetsAndAMissingSettingStopsTheComposition`, `TestTheTrustWiringBuildsPackSetsOnlyWithTheRootAndStopsWithoutSigningSettings`. Reds `38688e77c`, `ac7ec6773`.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: route a capability to the pack that owns it, so the trust, evidence and write-path consumers read `PackSets[tenant]` instead of the one pack; bind the bench tenant's packs at provisioning (`bind_tenant_pack`, owner only).
+- Open questions (owner): the `PACK_LOADED` payload members (Architect); manifests for the real `acct` (EL) and `gwsyn` (BO) packs.
+- Files to read first: `services/core/cmd/core/compose_packset_wire.go`, `compose_packset.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
