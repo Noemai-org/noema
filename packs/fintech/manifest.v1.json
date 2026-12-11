@@ -83,6 +83,11 @@
       "kind": "recipient_matcher",
       "path": "fintech/lexicons/recipient_matcher.json",
       "sha256": "f25ced415656da1f9fd506d203125ea93248ab399cc068a7597205ca9ee2c242"
+    },
+    {
+      "kind": "explanation_vocabulary",
+      "path": "fintech/explanation/vocabulary.json",
+      "sha256": "655226c7f390828ae3d53055be5c4c227ceec2dce78654155c8306613f2570ae"
     }
   ]
 }
