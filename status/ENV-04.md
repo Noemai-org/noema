@@ -531,3 +531,14 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 
 ## Pre-work for the next agent
 - Exact next step: after #1292 merges, a stack check shows the case source reading with this credential.
+
+# Session 2026-12-09 · ENV-04 · database image sources (A1036)
+
+## Session summary
+- What changed: the database image build fetches nothing from github.com. libsodium is the Alpine package at 1.0.22; pgsodium is a committed, SHA-256-pinned archive of commit `a8b8a273`.
+- Why: ruling A1036 (the libsodium download returned 403 and failed a G1 run).
+- Risks: libsodium is held to a version, not to bytes; DEC-2026-11-01 D10 described a verified upstream tarball, which A1036 replaces.
+- Tests added: `tools/ci/test_pgsodium_dockerfile.py` (REQ-NFR-006). It replaces the A530 retry tests, whose download no longer exists.
+
+## Pre-work for the next agent
+- A pgsodium or libsodium bump follows `deploy/spike/pgsodium/README.md`, "Pins".
