@@ -36,7 +36,7 @@ type Subject struct{ TenantID, PrincipalID string }
 // FactsSource builds the explanation facts of a recorded decision for the caller's tenant (A155). The real source is the orchestrator's (STM-01); it is the only
 // part that reads the Record and the Evidence Layer, so this package reads neither.
 type FactsSource interface {
-	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV2, error)
+	Facts(ctx context.Context, s Subject, decisionID string) (contracts.ExplanationFactsV3, error)
 }
 
 // Event is what the Recorder appends. Rendered is EXPLANATION_RENDERED, otherwise EXPLANATION_BLOCKED. A blocked event carries Rules and never Text.

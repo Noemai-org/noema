@@ -36,6 +36,9 @@ volumes:
   # `core-explainer.ed25519.<n>.key` in a volume of its own. No login job is listed yet: the database refuses the identity `core-explainer` until EL's migration (signing_key and tenant_login.emitter), so the directory stays empty.
   explainer_dsns: {}
   explainer_keys: {}
+  # The connector qualification HMAC key ring (A1024, A1046; EXE-15): `qualification.hmac.1.key`, written once by core-keys-init at mode 0400 owned by the core's user. The core reads it read-only to VERIFY a
+  # qualification record's signature; the ops process (the optional bench-ops.yml overlay) reads it read-only to SIGN one. No other service mounts it.
+  qualification_keys: {}
   # The operator DSN (the superuser's, A527) and the core-trust signing key (A445): each written once by its one-shot at mode 0400 owned by uid 65532. The DSN is read by tenant-init only; the key
   # directory by tenant-init and policy-publish only, read-only. The core mounts neither.
   operator_dsn: {}
@@ -57,6 +60,9 @@ secrets:
     file: ./secrets/core_evidence_ed25519_seed_1
   core_explainer_ed25519_seed_1:
     file: ./secrets/core_explainer_ed25519_seed_1
+  # The connector qualification HMAC key (A1024, A1046). Held by core-keys-init only.
+  core_qualification_hmac_1:
+    file: ./secrets/core_qualification_hmac_1
   # The migration password's private copy (A536): the same value as noema_migrator_password, mode 0400, owned by the host user. Held by the two one-shots that hold the migration password (migrate and
   # tenants-provision), which run as that user; postgres reads the mode-644 original.
   migrator_password_file:
@@ -83,6 +89,10 @@ services:
       NOEMA_STANDIN_TENANT_ID: "${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
       NOEMA_STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      # The case service the core reads (A1094): mock-case's case API with the core's own SYNTHETIC read credential (GET only), from a volume that holds nothing else. Never the
+      # runtime credential and never the bench one, which opens the oracle (TEN-01). The core reads these once the case source is composed (noema#1292).
+      NOEMA_CASE_URL: "http://mock-case:8090"
+      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case-read/token
       # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
       # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
       # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
@@ -170,6 +180,10 @@ services:
       NOEMA_EXECUTION_KEY_MAX_ACTIVE: "2"
       NOEMA_OUTCOME_KEY_DIR: /run/outcome-keys
       NOEMA_OUTCOME_KEY_MAX_ACTIVE: "2"
+      # A1024, A1046 (EXE-15), SYNTHETIC bench values, no default in code (AGENT-16): the connector qualification key ring the core VERIFIES with (never signs) and its rotation overlap, 2 as the other rings'; the
+      # Architect confirms the number. netcheck pins both.
+      NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys
+      NOEMA_QUALIFICATION_KEY_MAX_ACTIVE: "2"
       # A714 (interim; docs/decisions/DEC-2026-11-26-architect-rulings-a704-a720.md), bench only, resource limits and timeouts, no default in code (AGENT-16). The events route's eight settings
       # are A658's table; a missing or out-of-range one fails the start. The Execution timeouts are execute 10000 and rollback 5000 (ms); the plan text bound is 256 bytes (A705).
       NOEMA_EVENTS_POLL_MS: "2000"
@@ -202,6 +216,7 @@ services:
       - outcome_dsns:/run/outcome-dsn:ro
       - execution_keys:/run/execution-keys:ro
       - outcome_keys:/run/outcome-keys:ro
+      - qualification_keys:/run/qualification-keys:ro
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
       - explainer_dsns:/run/explainer-dsn:ro
@@ -209,6 +224,7 @@ services:
       - input_hash:/run/input-hash:ro
       - standin_runtime_credential:/run/standin/runtime:ro
       - standin_principal_key:/run/standin/principal:ro
+      - mock_case_read_credential:/run/case-read:ro
       - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
@@ -218,6 +234,12 @@ services:
         condition: service_completed_successfully
       policy-publish:
         condition: service_completed_successfully
+      tenant-init-execution:
+        condition: service_completed_successfully
+      tenant-init-outcome:
+        condition: service_completed_successfully
+      mock-case:
+        condition: service_healthy
       hostility-proxy:
         condition: service_healthy
       standin:
@@ -273,11 +295,11 @@ services:
     cap_add: [CHOWN, DAC_READ_SEARCH, FOWNER, SETUID, SETGID]
     environment:
       CORE_KEYS_SRC: /run/secrets
-      CORE_KEYS_FILES: "core_workflows_ed25519_seed_1=/out/orchestrator/core-workflows.ed25519.1.key core_edge_ed25519_seed_1=/out/edge/core-edge.ed25519.1.key input_hash_key=/out/input-hash/key core_execution_ed25519_seed_1=/out/execution/core-execution.ed25519.1.key core_outcome_ed25519_seed_1=/out/outcome/core-outcome.ed25519.1.key core_evidence_ed25519_seed_1=/out/evidence/core-evidence.ed25519.1.key core_explainer_ed25519_seed_1=/out/explainer/core-explainer.ed25519.1.key"
+      CORE_KEYS_FILES: "core_workflows_ed25519_seed_1=/out/orchestrator/core-workflows.ed25519.1.key core_edge_ed25519_seed_1=/out/edge/core-edge.ed25519.1.key input_hash_key=/out/input-hash/key core_execution_ed25519_seed_1=/out/execution/core-execution.ed25519.1.key core_outcome_ed25519_seed_1=/out/outcome/core-outcome.ed25519.1.key core_evidence_ed25519_seed_1=/out/evidence/core-evidence.ed25519.1.key core_explainer_ed25519_seed_1=/out/explainer/core-explainer.ed25519.1.key core_qualification_hmac_1=/out/qualification/qualification.hmac.1.key"
       CORE_KEYS_UID: "65532"
       CORE_KEYS_GID: "65532"
     command: ["python3", "-I", "/init/init.py"]
-    secrets: [core_workflows_ed25519_seed_1, core_edge_ed25519_seed_1, input_hash_key, core_execution_ed25519_seed_1, core_outcome_ed25519_seed_1, core_evidence_ed25519_seed_1, core_explainer_ed25519_seed_1]
+    secrets: [core_workflows_ed25519_seed_1, core_edge_ed25519_seed_1, input_hash_key, core_execution_ed25519_seed_1, core_outcome_ed25519_seed_1, core_evidence_ed25519_seed_1, core_explainer_ed25519_seed_1, core_qualification_hmac_1]
     volumes:
       - ./core-keys/init.py:/init/init.py:ro
       - orchestrator_keys:/out/orchestrator
@@ -287,6 +309,7 @@ services:
       - outcome_keys:/out/outcome
       - evidence_keys:/out/evidence
       - explainer_keys:/out/explainer
+      - qualification_keys:/out/qualification
   # One-shot, as root, no network (A527): turns the superuser's password secret into the one DSN file tenant-init reads (mode 0400, owner 65532). The migration login's password is not here: it belongs to
   # the migrate one-shot and postgres alone. It prints the file name, never the password. If it fails, tenant-init does not run.
   operator-dsn-init:
@@ -444,6 +467,54 @@ services:
     volumes:
       - operator_dsn:/run/operator-dsn:ro
       - core_trust_keys:/run/core-trust-keys:ro
+  # Two one-shots (A1094): register the core-execution and core-outcome PUBLIC keys, so the database can verify a receipt and an outcome verdict (migration 0013, noema_sig.verify). Each
+  # is tenant-init with its own --identity and mounts only that identity's key directory, read-only (A564: the Execution and Outcome keys stay apart). The core waits for both.
+  tenant-init-execution:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/execution-keys", "--key-max-active", "1", "--identity", "execution"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - execution_keys:/run/execution-keys:ro
+  tenant-init-outcome:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/outcome-keys", "--key-max-active", "1", "--identity", "outcome"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - outcome_keys:/run/outcome-keys:ro
   # One-shot (A445): publishes the pack's policy for the bench tenant, signed by core-trust and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
   # under its own entrypoint, as nonroot, on data_net only, with the tenant's Trust login DSN file and the key directory read-only. It runs after tenant-init (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.

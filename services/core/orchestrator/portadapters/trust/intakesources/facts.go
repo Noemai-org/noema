@@ -25,6 +25,8 @@ const (
 	statusSuffix = ".status"
 	// resourceSlot is the slot type that carries a resolved reference (intent-slot.v2 SlotType).
 	resourceSlot = "Resource"
+	// referenceSlot is the slot type that carries one value of the node's closed vocabulary or a registry ID (intent-slot.v2 SlotType).
+	referenceSlot = "Reference"
 	// epochVariable is the variable that is the intent's logical resolution epoch (PERD 27.2): it is not a slot's.
 	epochVariable = "logical_resolution_epoch"
 )
@@ -36,7 +38,7 @@ var slotName = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 var slotStatuses = []decide.SlotStatus{decide.SlotResolved, decide.SlotUnresolved, decide.SlotAmbiguous, decide.SlotAbsent}
 
 // Facts implements intakeadapters.FactSource. It gives only the facts it can read, each read and none assumed. From the stored intent of the query: a variable `<slot>` is the resolved
-// reference of the intent's slot of that name, a variable `<slot>.status` is that slot's status, and the variable `logical_resolution_epoch` is the epoch stored with the intent
+// reference of the intent's Resource slot of that name, or the value of its Reference slot of that name, a variable `<slot>.status` is that slot's status, and the variable `logical_resolution_epoch` is the epoch stored with the intent
 // version. From the sealed snapshot of the query (only with WithLists): the list entities the lists serve, each read from the snapshot's item that holds the list, as the tenant (INV-19:
 // a list that cannot be known is an error and never an empty list). A variable no slot carries, and every entity the lists do not serve, has no source here and is refused by name.
 // A variable is sourced from the slot of the same name, so the reader names no slot and no industry (INV-14).
@@ -87,6 +89,7 @@ type storedSlot struct {
 	Type        string  `json:"type"`
 	Status      *string `json:"status"`
 	ResolvedRef *string `json:"resolved_ref"`
+	Value       *string `json:"value"`
 }
 
 // ask is one variable the rules read and the slot it is sourced from.
@@ -240,6 +243,14 @@ func slotFact(a ask, raw json.RawMessage) (predicate.Value, error) {
 			return predicate.Value{}, refuse("the slot has no status")
 		}
 		return predicate.Enum(*s.Status), nil
+	}
+	// A1095: a Reference slot gives its vocabulary value, as an enum the pack's declared values then check. It is what the person asked for, never what an enterprise system holds.
+	// A status that is present must be RESOLVED.
+	if s.Type == referenceSlot {
+		if s.Value == nil || *s.Value == "" || (s.Status != nil && !resolved) {
+			return predicate.Value{}, refuse("the slot has no resolved value")
+		}
+		return predicate.Enum(*s.Value), nil
 	}
 	if s.Type != resourceSlot || !resolved {
 		return predicate.Value{}, refuse("the slot has no resolved reference")

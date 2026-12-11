@@ -35,10 +35,10 @@ type Kinds struct{ Amount, Suffix, Time, CaseRef, CaseTeam, CaseClock string }
 
 const (
 	maxExponent = 4
-	maxKind     = 60 // the fact id is a four-character prefix and the kind, at most 64 (explanation-facts.v2)
+	maxKind     = 60 // the fact id is a four-character prefix and the kind, at most 64 (explanation-facts.v3)
 )
 
-var kindShape = regexp.MustCompile(`\A[a-z][a-z0-9_.]*\z`) // explanation-facts.v2 kind
+var kindShape = regexp.MustCompile(`\A[a-z][a-z0-9_.]*\z`) // explanation-facts.v3 kind
 
 // Subject lists the three kinds of the resolved subject.
 func (k Kinds) Subject() []string { return []string{k.Amount, k.Suffix, k.Time} }

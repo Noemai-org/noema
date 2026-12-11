@@ -36,15 +36,15 @@ func slotTemplates(t *testing.T, text string) explanation.Templates {
 	return tpl.WithMaskingLimits(packMaskingLimits(t)) // a template without the loaded limit blocks every text (A154)
 }
 
-func withFacts(items ...contracts.ExplanationFactsV2FactsItem) contracts.ExplanationFactsV2 {
+func withFacts(items ...contracts.ExplanationFactsV3FactsItem) contracts.ExplanationFactsV3 {
 	f := facts(outcome, class)
 	f.CorrelationId = "corr_t1"
 	f.Facts = items
 	return f
 }
 
-func fact(id, kind, status, value string) contracts.ExplanationFactsV2FactsItem {
-	return contracts.ExplanationFactsV2FactsItem{FactId: id, Kind: kind, FactStatus: contracts.ExplanationFactsV2FactsItemFactStatus(status), ValueMasked: value, SourceLabel: "SYNTHETIC ledger"}
+func fact(id, kind, status, value string) contracts.ExplanationFactsV3FactsItem {
+	return contracts.ExplanationFactsV3FactsItem{FactId: id, Kind: kind, FactStatus: contracts.ExplanationFactsV3FactsItemFactStatus(status), ValueMasked: value, SourceLabel: "SYNTHETIC ledger"}
 }
 
 const known = "KNOWN"
@@ -74,7 +74,7 @@ func TestASlotIsFilledFromTheOneKnownFactOfItsKind(t *testing.T) {
 // A slot that cannot be filled from exactly one KNOWN fact is an error, never a guess: none, two of the kind, INFERRED, empty, or a value that carries a brace.
 func TestASlotThatCannotBeFilledFromOneKnownFactIsRefused(t *testing.T) {
 	tpl := slotTemplates(t, "Your transfer of {fact:payment.amount} has settled.")
-	cases := map[string]contracts.ExplanationFactsV2{
+	cases := map[string]contracts.ExplanationFactsV3{
 		"no fact of the kind":    withFacts(fact("f1", "account", known, "ending 0001")),
 		"two facts of the kind":  withFacts(fact("f1", "payment.amount", known, "NGN 5,000"), fact("f2", "payment.amount", known, "NGN 6,000")),
 		"an inferred fact":       withFacts(fact("f1", "payment.amount", "INFERRED", "NGN 5,000")),
