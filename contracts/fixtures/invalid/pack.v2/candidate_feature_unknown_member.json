@@ -370,6 +370,7 @@
   "candidate_features": [
     {
       "key": "amount",
+      "value_type": "INTEGER",
       "label": "x"
     }
   ]

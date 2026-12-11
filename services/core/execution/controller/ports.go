@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/Noemai-org/noema/services/core/execution/connector"
 )
 
 // Everything below is a port: the controller owns the order of the protocol and the rules about what may
@@ -56,6 +58,20 @@ type PlanStep struct {
 	KeyFields     KeyFields
 	TimeoutMS     int64 // from the capability descriptor
 	Conditional   bool  // CONDITIONAL_WRITE: send the grant's target versions as expected versions
+	// GovernedWrite is true when the capability's descriptor (capability-descriptor.v3) declares `governed_write` (A943). Its grant must then carry a slot key and a slot epoch.
+	GovernedWrite bool
+	// ConnectorRef and ConnectorCommand are the descriptor v3 `adapter_binding.connector_ref` and `.command` of the capability: the connector and command whose current qualification places the write at a
+	// tier (REQ-EXE-010). MinConnectorTier is `governed_write.min_connector_tier` (A, B or C): the lowest tier at which the write may be dispatched. All three are required of a governed write: a step
+	// with any of them empty or unknown is refused at bind, never read as a default (INV-03, AGENT-16).
+	ConnectorRef     string
+	ConnectorCommand string
+	MinConnectorTier string
+}
+
+// Qualifier reads the current, signature-verified qualification of one connector command for one tenant (REQ-EXE-010, REQ-OPS-006; A953, A1024). It returns nil with no error when there is none,
+// or when the newest record does not verify, and an error when the read cannot be made. The tier comes from here and from nowhere else: never from a request, a grant or a parameter (INV-34).
+type Qualifier interface {
+	Qualification(ctx context.Context, tenantID, connectorRef, command string) (*connector.Qualification, error)
 }
 
 // KeyFields are the PERD 27.2 inputs that the plan and grant supply; the attempt is never one of them.
@@ -80,16 +96,19 @@ type SpendCommand struct {
 	Grant          Grant
 	IdempotencyKey string
 	LogicalAction  string
+	// GovernedWrite: reserve the grant's effect slot in this same transaction (A943, A888); the idempotency key is the slot holder's logical key (A1005), and a grant that names a slot key reserves its slot whether or not this is set.
+	GovernedWrite bool
 }
 
 // SpendResult is the answer of E8.
 type SpendResult struct {
 	Spent            bool
-	Replay           bool  // the grant ID or its nonce was already spent
-	WritesDisabled   bool  // the kill switch was read inside the transaction and was on
-	PolicySuperseded bool  // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
-	BudgetSpent      bool  // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
-	Attempt          int64 // the attempt number of this dispatch for the key
+	Replay           bool   // the grant ID or its nonce was already spent
+	WritesDisabled   bool   // the kill switch was read inside the transaction and was on
+	PolicySuperseded bool   // the grant's policy has a newer published version, read inside the transaction (D8, A297): nothing was written
+	BudgetSpent      bool   // the database refused the dispatch event: the key's budget is used up (ruling A153); nothing was written
+	Attempt          int64  // the attempt number of this dispatch for the key
+	SlotAnswer       string // the slot of a governed write was not free (REMEDY_SLOT_TAKEN, VERIFY_BY_KEY, ALREADY_CORRECTED, or SLOT_EPOCH_STALE when the grant's epoch is not the one reserved, A1005): nothing was written (A888, INV-37)
 }
 
 // Event is a Record event (PERD section 32.2). The Record never acts.

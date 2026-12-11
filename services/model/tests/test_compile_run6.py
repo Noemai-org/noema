@@ -41,6 +41,8 @@ from noema_model.harness import ABSTAIN
 from noema_model.understanding.resolution import Candidate
 from tests.support import run
 from tests.support_pipeline import (
+    FIN_CATALOGUE,
+    fin_slots,
     G_A,
     GOOD_MENTIONS,
     NODE,
@@ -120,11 +122,11 @@ def test_the_pack_loader_merges_the_lexicons_the_nodes_name_and_reads_the_pidgin
     now = datetime(2026, 11, 16, 12, 30, tzinfo=UTC)
     for text, phrase in (("Wetin happen to the 20k wey I send Tunde dis morning?", "dis morning"), ("Where is the 20k I sent to Tunde this morning?", "this morning")):
         proposal = Proposal(intent_node=NODE, reference_slots={}, mentions={"when": _mention(phrase)}, ambiguity_flags=(), locale="en-NG", code_switching=False, probabilities={})
-        window = Normaliser(merged, now).normalise(make_input(text), proposal).window
+        window = Normaliser(merged, now, FIN_CATALOGUE).normalise(make_input(text), proposal).window
         assert window == (datetime(2026, 11, 16, 4, 0, tzinfo=UTC), datetime(2026, 11, 16, 11, 0, tzinfo=UTC)), phrase  # 05:00 to 12:00 at +01:00
     only_english = Lexicon.from_file(EN_FILE)
     proposal = Proposal(intent_node=NODE, reference_slots={}, mentions={"when": _mention("dis morning")}, ambiguity_flags=(), locale="pcm", code_switching=False, probabilities={})
-    assert Normaliser(only_english, now).normalise(make_input("x dis morning"), proposal).window is None  # the English file alone has no such phrase
+    assert Normaliser(only_english, now, FIN_CATALOGUE).normalise(make_input("x dis morning"), proposal).window is None  # the English file alone has no such phrase
 
 
 def _mention(surface: str) -> Any:
@@ -315,7 +317,7 @@ def test_the_reasons_are_a_closed_set() -> None:
 
 
 def _no_window(inp: Any, proposal: Proposal) -> NormalisedSlots:
-    return NormalisedSlots(amount_minor=None, currency=None, amount_uncertain=False, window=None, counterparty_surface=None, expected_direction=None)
+    return fin_slots()
 
 
 def piped(norm: Any = normaliser, source: Any = None, **over: Any) -> Any:
@@ -472,5 +474,5 @@ def test_using_the_loaded_lexicon_logs_nothing_more(tmp_path: Path, caplog: pyte
     now = datetime(2026, 11, 16, 12, 30, tzinfo=UTC)
     proposal = Proposal(intent_node=NODE, reference_slots={}, mentions={"when": _mention("this morning")}, ambiguity_flags=(), locale="en-NG", code_switching=False, probabilities={})
     for _ in range(3):
-        Normaliser(lexicon, now).normalise(make_input("where is it this morning"), proposal)
+        Normaliser(lexicon, now, FIN_CATALOGUE).normalise(make_input("where is it this morning"), proposal)
     assert _skipped_records(caplog) == []  # per request: silent

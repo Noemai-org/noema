@@ -1,0 +1,7 @@
+{
+  "decision_id": "dec_synth0001",
+  "unit": "synth.unit.item_count",
+  "magnitude": 5,
+  "reason": "WATCH_CLOSED",
+  "used_magnitude": 5
+}

@@ -37,7 +37,9 @@ from noema_model.understanding.pipeline import (
 )
 from noema_model.understanding.resolution import ResolutionState
 from tests.support import run
+from noema_model.understanding.pipeline import PartyReading
 from tests.support_pipeline import (
+    fin_query,
     G_A,
     GOOD_MENTIONS,
     FakeSource,
@@ -127,7 +129,7 @@ def query(**over: Any) -> CandidateQuery:
         amount_range=(1_980_000, 2_020_000), currency="NGN",
         time_window=(utc("2026-10-01T07:00:00+00:00"), utc("2026-10-01T11:00:00+00:00")), counterparty_surface="Ada",
     )
-    return CandidateQuery(**{**base, **over})
+    return fin_query(**{**base, **over})
 
 
 def test_the_request_equals_the_published_fixtures() -> None:
@@ -473,7 +475,8 @@ def test_with_no_time_window_nothing_is_read_and_the_turn_is_proposed_unresolved
     source = FakeSource((candidate("a"),))
 
     def no_window(inp: Any, proposal: Any) -> Any:
-        return replace(normaliser(inp, proposal), window=None)
+        got = normaliser(inp, proposal)
+        return replace(got, slots={k: v for k, v in got.slots.items() if k != "when"})
 
     harness, _ = harness_for(good_model())
     result = run(run_pipeline(make_input(), pipeline_config(), harness, source, no_window, no_errors))
@@ -494,7 +497,8 @@ def _surface_normaliser(surface: str) -> Any:
     from dataclasses import replace
 
     def normalise(inp: Any, proposal: Any) -> Any:
-        return replace(normaliser(inp, proposal), counterparty_surface=surface)
+        got = normaliser(inp, proposal)
+        return replace(got, slots={**got.slots, "counterparty": PartyReading(surface)})
 
     return normalise
 
@@ -566,3 +570,10 @@ def test_the_drop_the_filter_bug_fails_the_suite(tmp_path: Path) -> None:
         'filters["counterparty_surface"] = _surface(query.counterparty_surface)\n        if not filters["counterparty_surface"]:\n            del filters["counterparty_surface"]', 1))
     mutant = run_suite()
     assert mutant.returncode != 0, "the drop-the-filter bug passed the suite:\n" + mutant.stdout[-800:]
+
+
+@pytest.mark.parametrize("currency", ["KES\n", "\nKES"])
+def test_a_currency_with_a_line_break_is_refused_in_the_v1_request(currency: str) -> None:
+    """A pattern means the whole string: Python's `$` also matches before a final line break (A138; Codex P2 on noema#1215)."""
+    with pytest.raises(CandidateRequestInvalid):
+        build_request(query(currency=currency))

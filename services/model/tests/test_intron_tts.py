@@ -15,6 +15,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
+from noema_model.providers.speech.locales import LOCALES
 from noema_model.providers.speech.base import AudioCodec, Locale, PipelineMode, ProviderCapabilities, Support
 from noema_model.providers.speech.errors import ProviderError, ProviderFailure
 from noema_model.providers.speech.intron_tts import IntronTextToSpeech, Voice
@@ -24,8 +25,8 @@ from noema_model.providers.speech.tts import SpeechSynthesizer, SynthesisRequest
 from tests.support import run
 
 KEY = "synthetic-synthetic-synthetic"  # a placeholder with no entropy, so the secret scanner has nothing to flag
-CAPS = ProviderCapabilities("intron", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in Locale), None, Support.YES, "pinned-1", True)
-VOICES = {Locale.PCM: Voice("pcm", "pidgin", "female"), Locale.YO: Voice("yo", "yoruba", "male"), Locale.EN_NG: Voice("en", "yoruba", "female")}
+CAPS = ProviderCapabilities("intron", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in map(Locale, LOCALES)), None, Support.YES, "pinned-1", True)
+VOICES = {Locale("pcm"): Voice("pcm", "pidgin", "female"), Locale("yo"): Voice("yo", "yoruba", "male"), Locale("en-NG"): Voice("en", "yoruba", "female")}
 GUARD_S = 5.0
 RATE = 48000
 LONG = "We found your transfer of fifty thousand naira. It was credited this morning, and the receipt for it is ready for you to read now."  # over 100 characters
@@ -98,7 +99,7 @@ def adapter(server: Server, *, fail_connect: Exception | None = None, poll_s: fl
     return IntronTextToSpeech(capabilities=CAPS, connect=connect, base_url="wss://example.invalid", api_key=lambda: KEY, voices=VOICES, poll_s=poll_s)
 
 
-def speak(server: Server, text: str, locale: Locale = Locale.PCM) -> list[object]:
+def speak(server: Server, text: str, locale: Locale = Locale("pcm")) -> list[object]:
     async def call() -> list[object]:
         return [chunk async for chunk in adapter(server).synthesize(SynthesisRequest(text=text, locale=locale, model_version="pinned-1"))]
 
@@ -205,9 +206,9 @@ def test_the_key_is_only_in_the_authorization_header() -> None:
 def test_the_voice_comes_from_the_locale_and_a_locale_without_a_voice_is_refused_before_anything_is_sent() -> None:
     server = Server()
     with pytest.raises(ProviderError) as caught:
-        speak(server, "Short enough to send at once.", Locale.HA)
+        speak(server, "Short enough to send at once.", Locale("ha"))
     assert caught.value.kind is ProviderFailure.REJECTED and server.sent == [] and server.url == ""
-    speak(Server(), "Short enough to send at once.", Locale.YO)
+    speak(Server(), "Short enough to send at once.", Locale("yo"))
 
 
 @pytest.mark.parametrize("reply,kind", [
@@ -248,7 +249,7 @@ def test_a_stream_that_ends_with_no_audio_is_not_a_success() -> None:
 @pytest.mark.parametrize("error", [OSError("refused"), TimeoutError(), ConnectionClosed()])
 def test_a_connection_that_cannot_be_made_is_unavailable(error: Exception) -> None:
     async def call() -> None:
-        async for _ in adapter(Server(), fail_connect=error).synthesize(SynthesisRequest("Short enough to send at once.", Locale.PCM, "pinned-1")):
+        async for _ in adapter(Server(), fail_connect=error).synthesize(SynthesisRequest("Short enough to send at once.", Locale("pcm"), "pinned-1")):
             pass
 
     with pytest.raises(ProviderError) as caught:
@@ -267,7 +268,7 @@ def test_a_caller_that_stops_listening_closes_the_connection() -> None:
     server = Server()
 
     async def call() -> None:
-        stream = adapter(server).synthesize(SynthesisRequest(LONG, Locale.PCM, "pinned-1"))
+        stream = adapter(server).synthesize(SynthesisRequest(LONG, Locale("pcm"), "pinned-1"))
         await stream.__anext__()
         await stream.aclose()  # type: ignore[attr-defined]
 
