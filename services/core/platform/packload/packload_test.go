@@ -535,3 +535,25 @@ func TestTheManifestBoundsAreInclusive(t *testing.T) {
 		t.Errorf("an expected id of 128 characters: %v", err)
 	}
 }
+
+// TRU-19 (REQ-TRU-016, INV-16): a loaded pack carries the SHA-256 of the manifest bytes that were read and verified, as `sha256:` and 64 lower-case hex digits: it is what a tenant's
+// binding names, so the loader never reads the manifest a second time to hash it.
+func TestAVerifiedPackCarriesTheSHA256OfTheManifestItWasLoadedFrom(t *testing.T) {
+	w := newWorld(t)
+	p, err := w.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(w.dir, filepath.FromSlash(manifestRel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "sha256:" + sum(string(raw)); p.ManifestSHA256 != want {
+		t.Errorf("manifest hash %q; want %q", p.ManifestSHA256, want)
+	}
+	w.list[0].Sha = sum("another pack") // a pack that does not verify carries no hash
+	w.seal()
+	if bad, err := w.load(); err == nil || bad.ManifestSHA256 != "" {
+		t.Errorf("a refused pack: hash %q, err %v", bad.ManifestSHA256, err)
+	}
+}

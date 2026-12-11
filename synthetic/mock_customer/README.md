@@ -13,6 +13,8 @@ A separate Go module with its own Dockerfile, its own PostgreSQL database and it
 
 The read credential cannot apply and the write credential cannot read (`403`). A request to `apply` is refused `400` unless it is a valid `action-connector.v1` apply request.
 
+Each record also says `status`, `contact_updated` and `current_channel_kind`, which the `acct` profile evidence source reads (A1117).
+
 Commands: `acct.cap.update_contact_channel` (email or phone, to the one value per channel the enterprise has verified; otherwise `CONTACT_OWNERSHIP_UNVERIFIED`). Nothing else: no credential, factor or policy change.
 
 **Not in this slice.** The Record emitter (`mock-ledger`, `mock-customer` in the contract fixtures): no committed document says how a mock writes to the Record, so none is written (open question in `status/ENV-23.md`). No fault injection (FaultPlan v3 is ENV-21). No Compose profile, network or netcheck rule, and no CI job (`deploy/` and `.github/` are Tier 1). The qualification kit's self-test is ENV-22's. No separate database roles (mock_case's admin and app split) yet.

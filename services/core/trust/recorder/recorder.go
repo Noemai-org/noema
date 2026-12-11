@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -187,6 +186,8 @@ type NewClarification struct {
 type Result struct {
 	Record contracts.DecisionRecordV2
 	Grants []contracts.DecisionGrantV1
+	// GrantsV2 are the decision-grant.v2 grants of the governed steps (A1116, A1086): a step carrying a Slot is issued one and no v1 grant. A write's grants are Grants and GrantsV2 together, one per step.
+	GrantsV2 []contracts.DecisionGrantV2
 	// ConfirmationRequestID is the cfr_ ID the writer minted for Request.ConfirmationRequest; empty when none was asked for, and empty when a stored decision of the same input was
 	// returned (A186): that decision's request, if it created one, is in the Record.
 	ConfirmationRequestID string
@@ -442,29 +443,24 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		}
 		s.TenantID, s.CorrelationID, s.DecisionID, s.IntentHash, s.PolicyID = r.TenantID, r.CorrelationID, decisionID, r.IntentHash, r.PolicyID
 		s.ConfirmationEventID = r.ConfirmationEventID // the grant follows the confirmation the decision spent; the caller's own claim on the step is not used
-		g, err := w.Issuer.Issue(d, s)
+		g, err := w.issue(d, s)
 		if err != nil {
 			return Result{}, fmt.Errorf("%sgrant %d: %w", errPrefix, i, err)
 		}
-		graw, err := signedPart(g)
-		if err != nil {
-			return Result{}, fmt.Errorf("%smarshal grant: %w", errPrefix, err)
-		}
-		expires, err := time.Parse(time.RFC3339, string(g.ExpiresAt))
-		if err != nil {
-			return Result{}, fmt.Errorf("%sgrant expiry: %w", errPrefix, err)
-		}
-		id, version, _ := strings.Cut(g.PolicyVersion, "@")
 		if _, err := tx.Exec(ctx, `INSERT INTO decision_grant (grant_id, tenant_id, decision_id, nonce, json, policy_id, policy_version, expires_at, sig_key_id, sig_value)
 			VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)`,
-			string(g.GrantId), r.TenantID, decisionID, g.Nonce, string(graw), id, version, expires, g.Sig.KeyId, g.Sig.Value); err != nil {
+			g.id, r.TenantID, decisionID, g.nonce, string(g.doc), g.policyID, g.policyVersion, g.expires, g.sigKeyID, g.sigValue); err != nil {
 			return Result{}, fmt.Errorf("%sinsert grant %d: %w", errPrefix, i, err)
 		}
-		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "GRANT_ISSUED", ObjectRef: string(g.GrantId),
+		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "GRANT_ISSUED", ObjectRef: g.id,
 			Payload: grantIssued(g, decisionID, r.ConfirmationEventID)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend GRANT_ISSUED %d: %w", errPrefix, i, err)
 		}
-		res.Grants = append(res.Grants, g)
+		if g.v2 != nil {
+			res.GrantsV2 = append(res.GrantsV2, *g.v2)
+		} else {
+			res.Grants = append(res.Grants, *g.v1)
+		}
 	}
 	return res, nil
 }
@@ -495,7 +491,7 @@ func checkReservations(r Request) error {
 
 // signedPart is the grant document as it is stored in decision_grant.json: the document without its sig member. That is the part the signature covers and the form Execution
 // decodes (controller.Grant, strictly, and rebuilds its canonical JSON from it). The signature itself is stored in sig_key_id and sig_value, and lookup puts it back.
-func signedPart(g contracts.DecisionGrantV1) ([]byte, error) {
+func signedPart(g any) ([]byte, error) {
 	raw, err := json.Marshal(g)
 	if err != nil {
 		return nil, err
@@ -703,8 +699,8 @@ func planMatches(r Request) bool {
 }
 
 // grantIssued is the payload of GRANT_ISSUED: the grant, its decision, its step and its expiry, and the confirmation event the grant follows when there is one.
-func grantIssued(g contracts.DecisionGrantV1, decisionID, confirmationEventID string) map[string]any {
-	p := map[string]any{"grant_id": string(g.GrantId), "decision_id": decisionID, "capability_id": string(g.CapabilityId), "plan_step": g.PlanStep, "expires_at": string(g.ExpiresAt)}
+func grantIssued(g issuedGrant, decisionID, confirmationEventID string) map[string]any {
+	p := map[string]any{"grant_id": g.id, "decision_id": decisionID, "capability_id": g.capabilityID, "plan_step": g.planStep, "expires_at": g.expiresAt}
 	if confirmationEventID != "" {
 		p["confirmation_event_id"] = confirmationEventID
 	}

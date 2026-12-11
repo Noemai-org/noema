@@ -1,0 +1,485 @@
+// Package native is the Action Connector client for a target that serves action-connector.v1 itself, over HTTP (A1117; REQ-CAP-007, REQ-ENV-009). What differs between two uses of it is data,
+// the Binding: which resource kind lives on which target, which command and parameters a pack command becomes there, and which facts make the fields of each evidence entity. The package holds
+// no pack name. SYNTHETIC targets only: an answer that is not labelled synthetic is not read (AGENT-25).
+//
+// It only translates: no retry, no policy. Silence from a target is never an effect and never an absence (INV-37), and a read never uses the write credential (INV-38).
+//
+// May import: the standard library and internal/contracts.
+package native
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
+)
+
+// Target is one system: where it is, the files that hold its two credentials, and the client to reach it with. With no WriteTokenFile nothing can be written there.
+type Target struct {
+	BaseURL        string
+	ReadTokenFile  string
+	WriteTokenFile string
+	HTTP           *http.Client
+}
+
+// Binding is the data of one connector.
+type Binding struct {
+	Kinds    map[string]string  `json:"kinds"`    // resource kind to target name
+	Commands map[string]Command `json:"commands"` // by the pack's command ID
+	Entities map[string]Entity  `json:"entities"` // by evidence entity
+}
+
+// Command is what one pack command becomes on its target. Subject names the pack parameter that must hold the subject's own ID; Rename gives the target's name of each other parameter;
+// Drop lists parameters the target takes another way; Lookup fills one target parameter from a fact of the subject. A parameter named by none of them refuses the apply.
+type Command struct {
+	Kind    string            `json:"kind"`
+	Target  string            `json:"target_command"`
+	Subject string            `json:"subject_param"`
+	Rename  map[string]string `json:"rename"`
+	Drop    []string          `json:"drop"`
+	Lookup  *Lookup           `json:"lookup"`
+}
+
+// Lookup sets the target parameter To to the subject's fact FactPrefix plus the value of the pack parameter From. A subject with no such fact is refused: the value is never taken from the caller.
+type Lookup struct {
+	From       string `json:"from"`
+	FactPrefix string `json:"fact_prefix"`
+	To         string `json:"to"`
+}
+
+// Entity is how one evidence entity is read from a subject of Kind. With When, the entity exists only while that fact has that value. Corrections adds one row per correction of one command.
+type Entity struct {
+	Kind        string           `json:"kind"`
+	IDField     string           `json:"id_field"`
+	When        *When            `json:"when"`
+	Fields      map[string]Field `json:"fields"`
+	Corrections *Corrections     `json:"corrections"`
+}
+
+// When is a fact and the value it must have.
+type When struct {
+	Fact   string `json:"fact"`
+	Equals any    `json:"equals"`
+}
+
+// Field is a constant, or a fact read through Values. A fact that is absent or not listed leaves the field unset (INV-19).
+type Field struct {
+	Const  string            `json:"const"`
+	Fact   string            `json:"fact"`
+	Values map[string]string `json:"values"`
+}
+
+// Corrections is the rows made from the subject's corrections: the target command that makes one, the field that links it to the subject, and its constant fields.
+type Corrections struct {
+	Command string            `json:"target_command"`
+	Link    string            `json:"link_field"`
+	Fields  map[string]string `json:"fields"`
+}
+
+// ParseBinding reads a binding, refusing a member it does not know.
+func ParseBinding(raw []byte) (Binding, error) {
+	var b Binding
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&b); err != nil {
+		return Binding{}, fmt.Errorf("native: binding: %w", err)
+	}
+	return b, nil
+}
+
+// Reading is what a read of one entity about one subject came to: its rows (none is a real answer), the target's own time, and the hash of the bytes received.
+type Reading struct {
+	Rows      []map[string]any
+	AsOf      string
+	RawHash   string
+	Synthetic bool
+}
+
+type target struct {
+	base, read, write string
+	http              *http.Client
+}
+
+// Connector serves one tenant.
+type Connector struct {
+	tenant  contracts.CommonV1TenantId
+	binding Binding
+	targets map[string]target
+}
+
+const (
+	maxBody                                 = 1 << 20
+	schema  contracts.CommonV1SchemaVersion = "1.0"
+)
+
+var errConfig = errors.New("native: the connector is not completely configured")
+
+// New refuses a missing tenant, a kind with no target, a command or entity of an unbound kind, a target with no read credential, and a write credential that is the read credential.
+func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]Target) (*Connector, error) {
+	if tenant == "" || len(binding.Kinds) == 0 {
+		return nil, errConfig
+	}
+	c := &Connector{tenant: tenant, binding: binding, targets: map[string]target{}}
+	for _, name := range binding.Kinds {
+		in, ok := targets[name]
+		u, err := url.Parse(in.BaseURL)
+		if !ok || err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || in.HTTP == nil {
+			return nil, errConfig
+		}
+		out := target{base: strings.TrimRight(in.BaseURL, "/")}
+		if out.read, err = secret(in.ReadTokenFile); err != nil {
+			return nil, err
+		}
+		if in.WriteTokenFile != "" {
+			if out.write, err = secret(in.WriteTokenFile); err != nil {
+				return nil, err
+			}
+			if out.write == out.read {
+				return nil, errConfig
+			}
+		}
+		client := *in.HTTP
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse } // a credential never follows a redirect
+		out.http = &client
+		c.targets[name] = out
+	}
+	for _, cmd := range binding.Commands {
+		if binding.Kinds[cmd.Kind] == "" || cmd.Target == "" || cmd.Subject == "" {
+			return nil, errConfig
+		}
+	}
+	for _, e := range binding.Entities {
+		if binding.Kinds[e.Kind] == "" || e.IDField == "" {
+			return nil, errConfig
+		}
+	}
+	return c, nil
+}
+
+func secret(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", errors.New("native: a credential file cannot be read") // the path is not printed
+	}
+	s := strings.TrimSpace(string(raw))
+	if s == "" {
+		return "", errConfig
+	}
+	return s, nil
+}
+
+// of is the target that holds a subject, with the subject's kind and ID.
+func (c *Connector) of(ref string) (t target, kind, id string, ok bool) {
+	kind, id, found := strings.Cut(ref, ":")
+	name, bound := c.binding.Kinds[kind]
+	if !found || !bound || id == "" {
+		return target{}, "", "", false
+	}
+	return c.targets[name], kind, id, true
+}
+
+type answer struct {
+	status    int
+	body      []byte
+	synthetic bool
+}
+
+func (c *Connector) call(ctx context.Context, t target, method, path, token string, body []byte) (answer, error) {
+	req, err := http.NewRequestWithContext(ctx, method, t.base+path, bytes.NewReader(body))
+	if err != nil {
+		return answer{}, errors.New("native: the request cannot be built")
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res, err := t.http.Do(req)
+	if err != nil {
+		return answer{}, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
+	if err != nil || len(raw) > maxBody {
+		return answer{status: res.StatusCode}, errors.New("native: the answer cannot be read")
+	}
+	a := answer{status: res.StatusCode, body: raw}
+	for name, v := range res.Header {
+		if strings.HasSuffix(name, "-Synthetic") && len(v) == 1 && v[0] == "true" {
+			a.synthetic = true
+		}
+	}
+	return a, nil
+}
+
+// state reads a subject with the read credential. The state names the target's commands.
+func (c *Connector) state(ctx context.Context, t target, ref string) (contracts.ActionConnectorV1ReadStateResponse, answer, error) {
+	var s contracts.ActionConnectorV1ReadStateResponse
+	a, err := c.call(ctx, t, http.MethodGet, "/v1/records/"+url.PathEscape(ref)+"?tenant_id="+url.QueryEscape(string(c.tenant)), t.read, nil)
+	switch {
+	case err != nil:
+		return s, a, fmt.Errorf("native: the target did not answer: %w", err)
+	case a.status != http.StatusOK:
+		return s, a, fmt.Errorf("native: the read answered %d", a.status)
+	case !a.synthetic:
+		return s, a, errors.New("native: the answer is not labelled synthetic")
+	}
+	if err := json.Unmarshal(a.body, &s); err != nil {
+		return s, a, fmt.Errorf("native: the read does not match the contract: %w", err)
+	}
+	return s, a, nil
+}
+
+// packCommand is the pack's name of a target command on a kind of subject, or the target's own name where the binding has none.
+func (c *Connector) packCommand(kind, targetCommand string) string {
+	for id, cmd := range c.binding.Commands {
+		if cmd.Kind == kind && cmd.Target == targetCommand {
+			return id
+		}
+	}
+	return targetCommand
+}
+
+// ReadState reads one subject, with its corrections named as the pack names them.
+func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
+	t, kind, _, ok := c.of(string(req.SubjectRef))
+	if req.TenantId != c.tenant || !ok {
+		return contracts.ActionConnectorV1ReadStateResponse{}, errors.New("native: another tenant or a subject the connector does not hold")
+	}
+	s, _, err := c.state(ctx, t, string(req.SubjectRef))
+	if err != nil {
+		return contracts.ActionConnectorV1ReadStateResponse{}, err
+	}
+	for i := range s.Corrections {
+		s.Corrections[i].Command = c.packCommand(kind, s.Corrections[i].Command)
+	}
+	return s, nil
+}
+
+// Read gives the rows of one evidence entity about one subject.
+func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref string) (Reading, error) {
+	spec, known := c.binding.Entities[entity]
+	t, kind, _, ok := c.of(ref)
+	if tenant != c.tenant || !known || !ok || kind != spec.Kind {
+		return Reading{}, errors.New("native: another tenant, or no such entity of that subject")
+	}
+	s, a, err := c.state(ctx, t, ref)
+	if err != nil {
+		return Reading{}, err
+	}
+	facts := map[string]any{}
+	for name, raw := range s.State {
+		var v any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return Reading{}, errors.New("native: a fact does not parse")
+		}
+		facts[name] = v
+	}
+	sum := sha256.Sum256(a.body)
+	out := Reading{Rows: []map[string]any{}, AsOf: string(s.AsOf), RawHash: "sha256:" + hex.EncodeToString(sum[:]), Synthetic: true}
+	if spec.When == nil || facts[spec.When.Fact] == spec.When.Equals {
+		row := map[string]any{spec.IDField: ref}
+		for name, f := range spec.Fields {
+			if f.Const != "" {
+				row[name] = f.Const
+				continue
+			}
+			if said, ok := facts[f.Fact].(string); ok {
+				if v, listed := f.Values[said]; listed {
+					row[name] = v
+				}
+			}
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	if cs := spec.Corrections; cs != nil {
+		for _, done := range s.Corrections {
+			if done.Command != cs.Command {
+				continue
+			}
+			row := map[string]any{spec.IDField: string(done.IdempotencyKey), cs.Link: ref}
+			for name, v := range cs.Fields {
+				row[name] = v
+			}
+			out.Rows = append(out.Rows, row)
+		}
+	}
+	return out, nil
+}
+
+func encode(v any) []byte {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		panic("native: a response type does not marshal: " + err.Error()) // the types are generated structs of strings
+	}
+	return raw
+}
+
+func refused(code string) contracts.ActionConnectorV1ApplyResponse {
+	return encode(contracts.ActionConnectorV1ApplyResponseOption4{SchemaVersion: schema, Operation: "apply", Kind: "response", Result: "REFUSED", Code: code})
+}
+
+func unknown(class contracts.ActionConnectorV1ApplyResponseOption5TransportClass) contracts.ActionConnectorV1ApplyResponse {
+	return encode(contracts.ActionConnectorV1ApplyResponseOption5{SchemaVersion: schema, Operation: "apply", Kind: "response", Result: "TRANSPORT_UNKNOWN", TransportClass: class})
+}
+
+// renamed rewrites the command of the effect an answer carries, under whichever member holds it.
+func (c *Connector) renamed(kind string, body []byte) ([]byte, error) {
+	var m map[string]any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
+		return nil, err
+	}
+	for _, member := range []string{"effect", "existing"} {
+		if e, ok := m[member].(map[string]any); ok {
+			if cmd, ok := e["command"].(string); ok {
+				e["command"] = c.packCommand(kind, cmd)
+			}
+		}
+	}
+	return json.Marshal(m)
+}
+
+// Apply sends one governed write. A command, subject or parameter the binding does not hold is refused and nothing is sent.
+func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	if req.TenantId != c.tenant {
+		return refused("TENANT_MISMATCH")
+	}
+	cmd, ok := c.binding.Commands[req.Command]
+	if !ok {
+		return refused("UNKNOWN_COMMAND")
+	}
+	t, kind, id, ok := c.of(string(req.SubjectRef))
+	if !ok || kind != cmd.Kind {
+		return refused("SUBJECT_MISMATCH")
+	}
+	if t.write == "" {
+		return refused("READ_ONLY")
+	}
+	given := map[string]json.RawMessage{}
+	for name, v := range req.Params {
+		given[name] = json.RawMessage(v)
+	}
+	var subject string
+	if json.Unmarshal(given[cmd.Subject], &subject) != nil || subject != id {
+		return refused("SUBJECT_MISMATCH") // never apply to a subject the grant does not name (A886)
+	}
+	params := map[string]any{"subject": id}
+	for name, v := range given {
+		switch {
+		case name == cmd.Subject || slices.Contains(cmd.Drop, name):
+		case cmd.Rename[name] != "":
+			params[cmd.Rename[name]] = v
+		default:
+			return refused("PARAMETER_INVALID")
+		}
+	}
+	if l := cmd.Lookup; l != nil {
+		var key string
+		if json.Unmarshal(given[l.From], &key) != nil || key == "" {
+			return refused("PARAMETER_INVALID")
+		}
+		s, _, err := c.state(ctx, t, string(req.SubjectRef))
+		if err != nil {
+			return refused("SUBJECT_NOT_READABLE") // nothing was sent
+		}
+		var value string
+		if json.Unmarshal(s.State[l.FactPrefix+key], &value) != nil || value == "" {
+			return refused("VALUE_UNVERIFIED")
+		}
+		params[l.To] = value
+	}
+	body, err := json.Marshal(map[string]any{"schema_version": schema, "operation": "apply", "kind": "request", "tenant_id": c.tenant, "subject_ref": req.SubjectRef, "command": cmd.Target,
+		"idempotency_key": req.IdempotencyKey, "expected_version": req.ExpectedVersion, "slot_key": req.SlotKey, "params": params})
+	if err != nil {
+		return refused("PARAMETER_INVALID")
+	}
+	a, err := c.call(ctx, t, http.MethodPost, "/v1/apply", t.write, body)
+	var timeout interface{ Timeout() bool }
+	switch {
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassTIMEOUT)
+	case err != nil:
+		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassCONNECTIONRESET)
+	case a.status == http.StatusBadRequest || a.status == http.StatusUnauthorized || a.status == http.StatusForbidden:
+		return refused("TARGET_REJECTED") // refused before the target's store
+	case a.status != http.StatusOK:
+		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassSERVERERROR)
+	}
+	out, err := c.renamed(kind, a.body)
+	var checked contracts.ActionConnectorV1ApplyResponse
+	if err != nil || !a.synthetic || json.Unmarshal(out, &checked) != nil {
+		return unknown(contracts.ActionConnectorV1ApplyResponseOption5TransportClassUNPARSEABLE)
+	}
+	return checked
+}
+
+// FindEffect passes on the target's answer. Anything else, silence included, is NOT_YET_KNOWN (INV-37).
+func (c *Connector) FindEffect(ctx context.Context, req contracts.ActionConnectorV1FindEffectRequest) contracts.ActionConnectorV1FindEffectResponse {
+	notYet := contracts.ActionConnectorV1FindEffectResponse(encode(contracts.ActionConnectorV1FindEffectResponseOption3{SchemaVersion: schema, Operation: "find_effect", Kind: "response", Result: "NOT_YET_KNOWN"}))
+	t, kind, _, ok := c.of(string(req.SubjectRef))
+	if req.TenantId != c.tenant || !ok {
+		return notYet
+	}
+	q := url.Values{"tenant_id": {string(c.tenant)}, "subject_ref": {string(req.SubjectRef)}}
+	a, err := c.call(ctx, t, http.MethodGet, "/v1/effects/"+url.PathEscape(string(req.IdempotencyKey))+"?"+q.Encode(), t.read, nil)
+	if err != nil || a.status != http.StatusOK || !a.synthetic {
+		return notYet
+	}
+	out, err := c.renamed(kind, a.body)
+	var checked contracts.ActionConnectorV1FindEffectResponse
+	if err != nil || json.Unmarshal(out, &checked) != nil {
+		return notYet
+	}
+	return checked
+}
+
+// Describe is what the targets declare about the bound commands, under the pack's names. Where two targets differ the weaker statement is kept: the longer horizon, any consistency that is
+// not read-your-writes, and every writer and finality statement of both.
+func (c *Connector) Describe(ctx context.Context) (contracts.ActionConnectorV1DescribeResponse, error) {
+	out := contracts.ActionConnectorV1DescribeResponse{SchemaVersion: schema, Operation: "describe", Kind: "response"}
+	asked := map[string]contracts.ActionConnectorV1DescribeResponse{}
+	for _, id := range slices.Sorted(maps.Keys(c.binding.Commands)) {
+		cmd := c.binding.Commands[id]
+		name := c.binding.Kinds[cmd.Kind]
+		d, done := asked[name]
+		if !done {
+			t := c.targets[name]
+			a, err := c.call(ctx, t, http.MethodGet, "/v1/describe", t.read, nil)
+			if err != nil || a.status != http.StatusOK || !a.synthetic || json.Unmarshal(a.body, &d) != nil {
+				return out, errors.New("native: a target did not describe itself")
+			}
+			asked[name] = d
+			out.InFlightHorizonSeconds = max(out.InFlightHorizonSeconds, d.InFlightHorizonSeconds)
+			if len(asked) == 1 || d.StatusRead.Consistency != "READ_YOUR_WRITES" {
+				out.StatusRead = d.StatusRead
+			}
+			out.OtherWriters = append(out.OtherWriters, d.OtherWriters...)
+			out.Finality = append(out.Finality, d.Finality...)
+			out.TimeSemantics = d.TimeSemantics
+		}
+		i := slices.IndexFunc(d.Commands, func(x contracts.ActionConnectorV1DescribeResponseCommandsItem) bool { return x.Command == cmd.Target })
+		if i < 0 {
+			return out, errors.New("native: a target does not offer a bound command")
+		}
+		item := d.Commands[i]
+		item.Command = id
+		out.Commands = append(out.Commands, item)
+	}
+	if out.OtherWriters == nil {
+		out.OtherWriters = []contracts.ActionConnectorV1DescribeResponseOtherWritersItem{}
+	}
+	return out, nil
+}
