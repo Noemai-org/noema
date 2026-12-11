@@ -1,6 +1,6 @@
 """The voice locales, read from locales.json and validated against the provider map (VOI-19, N15, REQ-UND-002, INV-14).
 
-No locale is written in code. `locales.json` is the configured list, in the order reports use; `intron_locales.json` is the provider map: each locale the adapter supports and the
+No locale is written in code. Both files are deployment config in `deploy/speech/` (A1070). `locales.json` is the configured list, in the order reports use; `intron_locales.json` is the provider map: each locale the adapter supports and the
 code its wire takes (docs/voice/intron-docs-notes-DRAFT.md). A configured locale the provider map does not support is refused at load, and nothing is defaulted. The capability
 matrix is checked against the same list (matrix.py): every row has a cell for every configured locale and no other.
 """
@@ -11,10 +11,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 
-from noema_model.platform.config import ConfigError, reject_unknown, require_int, require_mapping
+from noema_model.platform.config import ConfigError, config_dir, reject_unknown, require_int, require_mapping
 
-LOCALES_PATH = Path(__file__).with_name("locales.json")
-PROVIDER_MAP_PATH = Path(__file__).with_name("intron_locales.json")
+LOCALES_PATH = config_dir("deploy", "speech", "locales.json")
+PROVIDER_MAP_PATH = config_dir("deploy", "speech", "intron_locales.json")
 _CODE = re.compile(r"[A-Za-z]+(-[A-Za-z]+)*")  # a tag or a vendor code is put into a URL: letters and hyphens only
 
 

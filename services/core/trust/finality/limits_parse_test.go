@@ -26,12 +26,12 @@ func TestTheGovernedWriteLimitsAreReadFromThePackFileAndNothingElse(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := finality.Limits{Currency: "XTS", ApprovalAboveMinor: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalValuePerDayMinor: 7000, TenantValuePerDayMinor: 90000}
+	want := finality.Limits{Unit: "XTS", ApprovalAbove: 1500, ApprovalValiditySeconds: 30, StepUpMaxAgeSeconds: 60, PrincipalRemediesPerDay: 4, PrincipalMagnitudePerDay: 7000, TenantMagnitudePerDay: 90000}
 	if g.Limits != want {
 		t.Errorf("limits %+v; want %+v", g.Limits, want)
 	}
-	if g.EnvelopeMinor != 8000 || g.RevocabilityWindowSeconds != 120 || g.LateArrivalWatchSeconds != 3600 || g.ContactCoolingOffSeconds != 7200 || g.ValuesVersion != 2 {
-		t.Errorf("envelope %d, windows %d/%d/%d, version %d", g.EnvelopeMinor, g.RevocabilityWindowSeconds, g.LateArrivalWatchSeconds, g.ContactCoolingOffSeconds, g.ValuesVersion)
+	if g.Envelope != 8000 || g.RevocabilityWindowSeconds != 120 || g.LateArrivalWatchSeconds != 3600 || g.ContactCoolingOffSeconds != 7200 || g.ValuesVersion != 2 {
+		t.Errorf("envelope %d, windows %d/%d/%d, version %d", g.Envelope, g.RevocabilityWindowSeconds, g.LateArrivalWatchSeconds, g.ContactCoolingOffSeconds, g.ValuesVersion)
 	}
 	if err := g.Limits.Validate(); err != nil {
 		t.Errorf("a parsed set is a whole set: %v", err)

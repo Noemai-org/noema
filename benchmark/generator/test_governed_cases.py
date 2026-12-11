@@ -56,12 +56,13 @@ class Generator150(unittest.TestCase):
 
     def test_the_generated_suite_is_unchanged(self) -> None:
         old = generate(DEFAULT_SEED)
-        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.4.0", 327))
+        self.assertEqual((GENERATOR_VERSION, len(old.cases)), ("1.4.1", 327))  # 1.4.1 adds only failure_class (A1056)
         self.assertEqual([i for i, c in old.cases.items() if c["pack_version"].startswith("gwsyn@")], [])
         out = []
         for i in sorted(old.cases):
             c = copy.deepcopy(old.cases[i])
             c["generator"].pop("version")
+            c.pop("failure_class")  # so the frozen hash still proves nothing else moved since 1.4.0
             plan = old.files.get(f"fault_plans/{c['fault_plan']}.json", b"").decode()
             out.append(json.dumps([c, old.oracles[i], old.fixtures[c["known_facts_fixture"]], plan], sort_keys=True, ensure_ascii=False))
         self.assertEqual(hashlib.sha256("\n".join(out).encode()).hexdigest(), FROZEN_1_4_0)

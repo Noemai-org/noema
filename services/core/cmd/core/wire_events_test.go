@@ -68,7 +68,7 @@ func evCtx(t *testing.T) context.Context {
 }
 
 func princ(tenant, id string) session.Principal {
-	return session.Principal{Tenant: tenant, ID: id, Role: session.RoleCustomer}
+	return session.Principal{Tenant: tenant, ID: id, Role: session.RoleEndUser}
 }
 
 func ownRows() []chain.Row {

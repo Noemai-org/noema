@@ -12,10 +12,11 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from noema_model.voice.parameters import PARAMETERS
 from noema_model.voice.study_config import STUDY
 
 SLOTS = ("amount", "counterparty", "time")
-MIN_SUBSET_SESSIONS = 50  # VOI-06: "first half (at least 50 sessions)"; plan row, not a threshold of this module
+MIN_SUBSET_SESSIONS = PARAMETERS.min_subset_sessions  # VOI-06: "first half (at least 50 sessions)"; plan row, not a threshold of this module
 RESOLVER_ROLE = "native_speaker_tester"
 _LOCALES = frozenset(STUDY.locales)
 

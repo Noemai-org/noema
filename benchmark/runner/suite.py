@@ -67,7 +67,7 @@ def load_suite(root: Path, contracts: Contracts | None = None) -> Suite:
         case = _load(Path(root) / "cases" / f"{case_id}.json")
         if sha256_of(case) != entry["sha256"]:
             raise SuiteError(f"{case_id}: the case file changed since the manifest was written")
-        errors = contracts.errors("benchmark-case.v3", case)
+        errors = contracts.errors("benchmark-case.v4", case)
         if errors:
             invalid.append((case_id, errors))
             continue

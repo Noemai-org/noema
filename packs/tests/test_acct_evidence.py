@@ -1,0 +1,67 @@
+"""PCK-09 (A1165, A1141, A1109): `acct` carries its own manifest, evidence mapping and reconciliation rules in its own directory. Run: python -m unittest discover -s packs/tests
+
+Proves REQ-RES-001, REQ-OPS-003, INV-14, INV-19, INV-21, AGENT-16: the manifest pins the SHA-256 of the pack file, the mapping and the rules in the form `platform/packload` reads; the mapping
+reads only the fields the pack declares; success is answered only on a positive read, and everything else stays INSUFFICIENT_EVIDENCE. The certainty tiers are copied, not chosen here. SYNTHETIC.
+"""
+import hashlib
+import json
+import unittest
+from pathlib import Path
+
+PACKS = Path(__file__).resolve().parent.parent
+PACK = "acct_v1.json"
+MANIFEST = "acct/manifest.v1.json"
+MAPPING = "acct/evidence_mapping/mapping.v1.json"
+RULES = "acct/recon_rules/rules.v1.json"
+
+
+def load(path: str) -> dict:
+    return json.loads((PACKS / path).read_text(encoding="utf-8"))
+
+
+class Manifest(unittest.TestCase):
+    def test_it_names_the_pack_and_the_ids_the_files_carry(self) -> None:
+        m, mapping, rules = load(MANIFEST), load(MAPPING), load(RULES)
+        self.assertEqual(sorted(m), ["expected", "files", "label", "manifest_id", "note", "version"])
+        self.assertEqual((m["manifest_id"], m["version"], m["label"]), ("acct.manifest", 1, "SYNTHETIC"))
+        self.assertEqual(m["expected"], {"evidence_mapping_id": f"{mapping['mapping_id']}@{mapping['version']}", "recon_rule_set_id": f"{rules['ruleset_id']}@{rules['version']}"})
+
+    def test_it_pins_the_bytes_of_the_pack_the_mapping_and_the_rules(self) -> None:
+        files = load(MANIFEST)["files"]
+        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES)])
+        for f in files:
+            self.assertEqual(f["sha256"], hashlib.sha256((PACKS / f["path"]).read_bytes()).hexdigest(), f["path"])
+
+
+class Mapping(unittest.TestCase):
+    def test_it_reads_only_what_the_pack_declares_and_every_enum_value(self) -> None:
+        declared = {(d["entity"], d["source"]): d["fields"] for d in load(PACK)["evidence_descriptors"]}
+        rows = load(MAPPING)["rows"]
+        self.assertEqual([(r["entity"], r["source"]) for r in rows], list(declared))
+        for row in rows:
+            fields = declared[(row["entity"], row["source"])]
+            for name, spec in row["fields"].items():
+                self.assertIn(spec["path"], fields, name)
+                self.assertEqual(sorted(spec["map"]), sorted(fields[spec["path"]]["values"]), name)
+
+    def test_it_is_written_for_the_rule_set_and_gives_only_its_vocabulary(self) -> None:
+        mapping, rules = load(MAPPING), load(RULES)
+        self.assertEqual(mapping["ruleset"], f"{rules['ruleset_id']}@{rules['version']}")
+        for row in mapping["rows"]:
+            for name, spec in row["fields"].items():
+                self.assertEqual(sorted(set(spec["map"].values())), sorted(rules["entities"][row["entity"]][name]["values"]), name)
+
+
+class Rules(unittest.TestCase):
+    def test_success_needs_a_positive_read_and_nothing_else_confirms_anything(self) -> None:
+        rules = load(RULES)
+        self.assertEqual([(r["id"], r["classification"]) for r in rules["rules"]], [("A1", "CONTRADICTORY_STATE"), ("A2", "INSUFFICIENT_EVIDENCE"), ("A3", "SUCCESS_CONFIRMED")])
+        self.assertEqual(rules["rules"][2]["condition"], "exists(profile where profile.status == 'KNOWN' and profile.contact_updated == 'YES') and not exists(unavailable where unavailable.required == true)")
+        self.assertEqual(rules["fallback"]["classification"], "INSUFFICIENT_EVIDENCE")
+
+    def test_the_certainty_tiers_are_the_fintech_rule_sets_own(self) -> None:  # AGENT-16: no number is chosen here
+        self.assertEqual(load(RULES)["certainty"], load("fintech/recon_rules/rules.v1.json")["certainty"])
+
+
+if __name__ == "__main__":
+    unittest.main()

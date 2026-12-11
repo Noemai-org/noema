@@ -391,6 +391,31 @@ func TestTheStepIsAGovernedWriteExactlyWhenTheDescriptorDeclaresOne(t *testing.T
 	}
 }
 
+// EXE-15 (REQ-EXE-010; INV-03): the step carries the connector and command the descriptor's adapter_binding names and the descriptor's own `min_connector_tier`, so the Controller's tier gate reads
+// the qualification of exactly that command at exactly the declared floor. Nothing is defaulted here: a descriptor with no governed_write gives a step with no floor.
+func TestTheStepCarriesTheConnectorBindingAndTheDescriptorsMinimumTier(t *testing.T) {
+	for fixture, want := range map[string]string{"governed_compensating.json": "", "governed_containment.json": "", "governed_guarded_update.json": ""} {
+		g := plsGoverned(t, fixture)
+		want = string(g.MinConnectorTier)
+		if want != "A" && want != "B" && want != "C" {
+			t.Fatalf("%s: fixture tier %q", fixture, want)
+		}
+		w := plsWorldOf(t)
+		w.facts.f.Governed, w.facts.f.GovernedWrite = g, true
+		w.facts.f.ConnectorRef, w.facts.f.ConnectorCommand = "x-conn", "x.cmd.create_case"
+		step, err := w.src.Plan(plsDeadline(t), w.grant)
+		if err != nil || step.ConnectorRef != "x-conn" || step.ConnectorCommand != "x.cmd.create_case" || step.MinConnectorTier != want {
+			t.Errorf("%s: Plan = %+v, %v; want the binding and the floor %q", fixture, step, err, want)
+		}
+	}
+	w := plsWorldOf(t)
+	w.facts.f.ConnectorRef, w.facts.f.ConnectorCommand = "x-conn", "x.cmd.create_case"
+	step, err := w.src.Plan(plsDeadline(t), w.grant)
+	if err != nil || step.GovernedWrite || step.MinConnectorTier != "" {
+		t.Errorf("a step that is not a governed write: Plan = %+v, %v; want no floor", step, err)
+	}
+}
+
 // A984: a step whose descriptor declares `governed_write` while its flag is false is refused, and so is a flag with no declaration. Either could let a governed write skip the slot or
 // a plain write take one. No step is returned.
 func TestADescriptorAndItsGovernedWriteFlagMustAgree(t *testing.T) {
