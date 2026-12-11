@@ -20,12 +20,12 @@ type ExpiredGrant struct {
 // ExpiryReport lists what one sweep did, in the order of the grants' expiry.
 type ExpiryReport struct{ Handled []ExpiredGrant }
 
-// The sweep's candidates: the tenant's grants that are still ISSUED, are at or past their expiry, were never spent and whose decision holds an unreleased reservation. The grant's own correlation
+// The sweep's candidates (A1158): the tenant's grants that ended unspent, that is, grants still ISSUED at or past their expiry, and grants Execution already set to EXPIRED or VOID, whenever; none was ever spent (grant_spend, A1169) and the decision holds an unreleased reservation. The grant's own correlation
 // comes from its signed document, so the event joins the decision's chain of causes. Trust reads its own table (decision_grant) and the reservation tables, and Execution's grant_spend, which
 // Trust may select from; it reads no Outcome table. A grant whose decision reserved nothing, or whose room is already released, is left alone.
 const qExpiredCandidates = `SELECT g.grant_id, g.decision_id, coalesce(g.json->>'correlation_id', '')
 	FROM decision_grant g
-	WHERE g.tenant_id = $1 AND g.status = 'ISSUED' AND g.expires_at <= $2
+	WHERE g.tenant_id = $1 AND ((g.status = 'ISSUED' AND g.expires_at <= $2) OR g.status IN ('EXPIRED', 'VOID'))
 	  AND EXISTS (SELECT 1 FROM exposure_entry x WHERE x.tenant_id = g.tenant_id AND x.decision_id = g.decision_id
 	              AND NOT EXISTS (SELECT 1 FROM exposure_release r WHERE r.tenant_id = x.tenant_id AND r.decision_id = x.decision_id))
 	  AND NOT EXISTS (SELECT 1 FROM grant_spend s WHERE s.tenant_id = g.tenant_id AND s.grant_id = g.grant_id)

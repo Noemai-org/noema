@@ -6,7 +6,7 @@
 -- 1. A third release reason, GRANT_EXPIRED (record-event.v4 minor 4.4 carries it). The CHECK of exposure_release admits it. `exposure_release()` still refuses it (23514): the only writer of a
 --    release row with this reason is exposure_release_expired_grant() below, in the same call that moves the grant to EXPIRED. No other role can write the row (no privilege; the insert policy is the
 --    definer's).
--- 2. exposure_release_expired_grant(grant, now), SECURITY DEFINER, executable by trust_rw only, READ COMMITTED only (25000), the tenant of the login (42501). In ONE call it (a) takes
+-- 2. exposure_release_expired_grant(grant, now) (A1158: any grant that ended unspent, whoever set EXPIRED or VOID; A1169: never spent is read from grant_spend under the grant row lock; EXPIRED and VOID are final, so a released grant never returns to ISSUED), SECURITY DEFINER, executable by trust_rw only, READ COMMITTED only (25000), the tenant of the login (42501). In ONE call it (a) takes
 --    SELECT ... FOR UPDATE on the grant row, (b) refuses unless the grant is ISSUED, was never spent (no grant_spend row) and its expiry is at or before `now` (23X09; 23X08 when the tenant has no such
 --    grant), (c) moves it to EXPIRED, and (d) releases the decision's reservation with the reason GRANT_EXPIRED. The grant's UPDATE needs a row policy for the definer (FORCE row security, 0012): one
 --    policy, tenant-scoped, TO CURRENT_USER, whose WITH CHECK admits only the status EXPIRED; no policy for a power role is widened and no table privilege is granted. A replay on an EXPIRED grant
@@ -303,7 +303,13 @@ BEGIN
     END IF;
     UPDATE public.decision_grant g SET status = 'EXPIRED' WHERE g.grant_id = p_grant_id AND g.tenant_id = v_tenant;
     v_expired := true;
-  ELSIF v_grant.status <> 'EXPIRED' THEN
+  ELSIF v_grant.status IN ('EXPIRED', 'VOID') THEN
+    -- A1158, A1169: a grant that Execution ended (0012 lets execution_rw set either status) is read from the ledger, after the grant row lock above, so a spend that began first is seen: the grant's
+    -- foreign key from grant_spend takes a key-share lock on the row we hold. A spend row means spent whatever the status says. The status is left as it is (EXPIRED and VOID are final, 0014).
+    IF EXISTS (SELECT 1 FROM public.grant_spend s WHERE s.tenant_id = v_tenant AND s.grant_id = p_grant_id) THEN
+      RAISE EXCEPTION 'exposure_release_expired_grant: the grant was spent' USING ERRCODE = '23X09';
+    END IF;
+  ELSE
     RAISE EXCEPTION 'exposure_release_expired_grant: the grant is %, not an unspent grant', v_grant.status USING ERRCODE = '23X09';
   END IF;
   SELECT * INTO v_entry FROM public.exposure_entry x WHERE x.tenant_id = v_tenant AND x.decision_id = v_grant.decision_id;

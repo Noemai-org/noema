@@ -168,3 +168,21 @@ Decision required from: Architect
 - Open questions (owner): more than one reservation per decision (Architect); narrowing Execution's grant-status policy (Architect); the number of the migration at merge (Steward, A34).
 - Files to read first: `services/core/migrations/0065_exposure_grant_expiry.sql` (the header), `services/core/trust/exposure/README.md`, `services/core/trust/exposure/expiry.go`.
 - Do not touch: migrations 0052, 0061, 0063, `execution/ledger/spend.go`.
+
+# Session 2026-12-11 09:30 WAT · TRU-17 (A1158, A1159, A1169)
+
+## Session summary
+- What changed (PR links): #1488, migration 0065 edited in place (unmerged). A1158 and A1169: `exposure_release_expired_grant` also releases the room of a grant Execution set to EXPIRED or VOID (never spent, read from `grant_spend` after the grant row lock; the status is left as set, so a released grant never returns to ISSUED); the sweep's candidates include those grants. A1159: the driver records ErrIncidentOnWatch once per watch (the run that records the late success) and skips the watch afterwards as AlreadyHandled, with no error.
+- Why: rulings A1158, A1159, A1169 of DEC-2026-12-11-rulings-a1148-a1166.
+- Risks, and how they are contained: a VOID grant with a spend row is refused by the ledger read; the row lock is the same one Execution's spend conflicts with.
+- Tests added (REQ-TRU-014; INV-32, INV-21): `TestAGrantEndedUnspentByExecutionReleasesItsRoomWhoeverSetIt`, `TestAnUnspentGrantIsReadFromTheSpendLedgerAndNotFromTheStatus`, `TestTheReleaseOfAnEndedGrantTakesTheGrantRowLockBeforeItReadsTheLedger`, `TestAGrantWhoseRoomWasReleasedNeverReturnsToIssued`; the two incident-on-watch tests now assert the skip on runs 2 and 3 (red `f0f3628d5`).
+- Regression cases added: the above.
+- Debt entries: none.
+- Conflicts raised: none. The reason of a release for a VOID grant is GRANT_EXPIRED (no new enum; the contract has three reasons): say if the Architect wants a fourth.
+
+## Pre-work for the next agent
+- Exact next step: A1156 (cmd/core composes the watcher and the driver) is not done.
+- Open questions (owner): the reason name for a VOID grant's release (Architect).
+- Files to read first: `trust/exposure/watch.go` (`incidentOnWatch`), `expiry.go`, `0065`.
+- Do not touch: 0012, 0014.
+
