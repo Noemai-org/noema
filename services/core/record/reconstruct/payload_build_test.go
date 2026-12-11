@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 )
@@ -42,7 +43,11 @@ func memChain(t *testing.T, tenantID, corr string, evs []memEvent) []chain.Row {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ce := chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: e.by, Actor: e.by, EventType: e.typ, ObjectRef: e.ref, Payload: payload}
+		sv := chain.SchemaVersion
+		if minor, ok := contracts.EventMinor(e.typ); ok {
+			sv = minor // the version the contract table gives the type (A1136): the column and the signed body say the same
+		}
+		ce := chain.Event{TenantID: tenantID, CorrelationID: corr, WrittenBy: e.by, Actor: e.by, EventType: e.typ, ObjectRef: e.ref, Payload: payload, SchemaVersion: sv}
 		id := fmt.Sprintf("recev_mem%04d", i)
 		body := chain.Body(ce, id, int64(i+1), prev, ph, at.Add(time.Duration(i)*time.Second))
 		hash, err := chain.Hash(prev, body)
@@ -54,7 +59,7 @@ func memChain(t *testing.T, tenantID, corr string, evs []memEvent) []chain.Row {
 			t.Fatal(err)
 		}
 		row := chain.Row{Seq: int64(i + 1), EventID: id, PrevHash: prev, Hash: hash, WrittenBy: e.by, Actor: e.by, EventType: e.typ, ObjectRef: e.ref, PayloadHash: ph,
-			CorrelationID: corr, SchemaVersion: chain.SchemaVersion, Body: string(bodyJSON)}
+			CorrelationID: corr, SchemaVersion: sv, Body: string(bodyJSON)}
 		if s, ok := canon.(string); ok {
 			row.Payload = &s
 		}
