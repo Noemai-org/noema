@@ -521,6 +521,17 @@ Updated 2026-11-06. Plan task ENV-04 (owner IL+AG; REQ-ENV-001, REQ-NFR-006). Ru
 # Session 2026-12-05 WAT (second) · ENV-04 · IL (noema#1146)
 - Architect order of 5 Dec: every run of `tls_local.sh` mints a fresh operator side of at most 24 hours; a longer one is refused and nothing is installed. The service side is kept. A running ops listener must be restarted to trust the new operator CA. `TLS_OPERATOR_MIN_REMAINING_SECONDS` is gone.
 
+# Session 2026-12-10 · ENV-04 (A1094)
+
+## Session summary
+- What changed (PR links): the PR of `fix/ENV-04-bench-credentials`. mock-case takes a read-only credential; the bench core mounts only that one (`mock_case_read_credential`) and is given `NOEMA_CASE_URL` and `NOEMA_CASE_RUNTIME_TOKEN_FILE` (read by the core once #1292's case source merges); `tenant-init-execution` and `tenant-init-outcome` register the two public keys; netcheck pins both, with eight new mutations.
+- Why: A1094. The oracle volume is on no core service (TEN-01).
+- Risks: the bench core now waits for mock-case and the two registrars.
+- Tests added: `readcredential_test.go` (api, config); netcheck mutations.
+
+## Pre-work for the next agent
+- Exact next step: after #1292 merges, a stack check shows the case source reading with this credential.
+
 # Session 2026-12-09 · ENV-04 · database image sources (A1036)
 
 ## Session summary
