@@ -75,8 +75,15 @@ type RecipientMatcher interface {
 	Match(surface, name string) (Match, error)
 }
 
-// Config is everything the reader needs; nothing has a default (AGENT-16).
+// PartyHistory says whether the principal has dealt with a party before. Like the matcher, it is given the name and returns nothing of it (A676). How far back "before" reaches is the
+// implementation's configuration; this package holds no window.
+type PartyHistory interface {
+	Known(ctx context.Context, scope adapters.Scope, name string) (bool, error)
+}
+
+// Config is everything the reader needs; nothing has a default (AGENT-16). Parties may be nil: the field of the party-known role is then left out and scores nothing.
 type Config struct {
+	Parties      PartyHistory
 	Source       adapters.Transactions // the principal-scoped candidate search
 	Matcher      RecipientMatcher      // the recipient match, computed in core from the request's counterparty_surface
 	ReadTimeout  time.Duration         // the deadline of the search; from configuration, zero refuses
