@@ -28,6 +28,8 @@ import (
 
 // Pack is a verified pack: the bytes each digest covers and the ids the manifest names (`<id>@<version>`, as the files carry them).
 type Pack struct {
+	// ManifestSHA256 is `sha256:` and the 64 lower-case hex digits of the manifest bytes that were read and verified: the value a tenant's pack binding names (TRU-19). It is empty for a refused load.
+	ManifestSHA256  string
 	Pack            []byte
 	EvidenceMapping []byte
 	ReconRules      []byte
@@ -190,7 +192,8 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 			return Pack{}, err
 		}
 	}
-	p := Pack{Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
+	manifestSum := sha256.Sum256(raw)
+	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
