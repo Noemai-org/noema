@@ -82,3 +82,16 @@ State: PR open; see the session section below.
 - Open questions (Architect): the five conflicts; the owners of `context-snapshot.v2`, `recon-rule-set.v2`, `trust-limits.v4`, `reconstruction.v4`, `pack.v3`, `integration-contract.v3`, and of the `actors.json` mock names.
 - Files to read first: `trust/reconcile/legacy_names.go`, `record/chain/principal_kind.go`, `migrations/0063_exposure_unit.sql` (header), `contracts/README.md` (the 10 Dec 2026 sections).
 - Do not touch: merged migrations, record-event v1 to v4, enums v1 and v2, money v1 and v2, `packs/`.
+
+# Session 2026-12-11 · PCK-07 · IL (A1189, noema#1185)
+
+## Session summary
+- What changed (PR links): #1185. (a) `exempt_terms` in `neutrality_guard.json`: file + term + count + reason, test files only, for `neutralpack_test.go`, `test_neutralpack.py` (each plants NGN, fin, ledger, payment once, on purpose) and `writer_versions_test.go` (ledger x 8, real source paths). A new term, or a count above the entry, in those files is still a finding; an entry above what the file holds, a non-test path, an empty reason or a bad count fails the run. (b) `packs/schemas` joins `schema_roots` and is recorded once through `seeded_roots` (36 hits in 17 files); growth under a seeded root is allowed only while the old baseline holds nothing under it. (c) The 3 stale counts are lowered (`limits_test.go` fin, `budget_test.go` fin, `finality_test.go` NGN: 41 hits). `remedy_watch_test.go` (new on main) uses a neutral trigger name.
+- Why: A1189. Nothing non-test is exempt and no existing count is raised.
+- Risks, and how they are contained: the exemption can only hide the planted or path-bound words of three test files by exact count; the seed is one-time by construction; the baseline's CODEOWNERS line is unchanged.
+- Tests added (INV-14; REQ-TST-011): 13 in `test_neutrality_guard.py` (class Exemptions, class SeededRoots), red first as `f81f4406`.
+- Regression cases added: the same tests. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads #1185; then #1467 retargets to `main`.
+- Do not touch: the exemptions' counts without lowering them in the same change.

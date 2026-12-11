@@ -24,6 +24,14 @@ kind than its baseline (a new hit), and also when it has fewer (the baseline is 
 
 `exempt_files` (path -> reason) removes the `term` findings of a file whose words are fixed by a source the build cannot edit: a merged migration (forward-only, AGENTS section 7) or a name issued by an external partner. Each entry needs a reason; the run prints the list. Behaviour rules still apply to those files.
 
+A1189 adds two narrow mechanisms, neither of which can hide new code:
+
+  exempt_terms  a list of {path, term, count, reason}. It removes at most `count` findings of one term from one TEST file whose words are planted on purpose (a negative test) or are real source
+                paths. Another term, or a count above the entry, in the same file is a finding. The run fails when a path is not a test file, a reason is empty, a count is not a positive integer,
+                or the file holds fewer than `count` (the entry is stale: lower it).
+  seeded_roots  {root: reason}. A root newly added to the scan is recorded in the baseline once, at today's counts: growth is allowed under it only while the old baseline holds nothing under it.
+                From the next baseline on, it ratchets down like every other path.
+
 Connector directories (`connector_roots`, each subdirectory of them, rooted) and generated files are excluded; the contracts they come from are scanned.
 
 Usage: neutrality_guard.py [--root DIR] [--config FILE] [--baseline FILE] [--write-baseline] [--base-baseline FILE]
@@ -188,6 +196,11 @@ def _is_code_path(rel: str) -> bool:
     return True
 
 
+def is_test_file(rel: str) -> bool:
+    name = rel.rsplit("/", 1)[-1]
+    return name.endswith("_test.go") or name.endswith("_test.py") or (name.startswith("test_") and name.endswith(".py"))
+
+
 def _go_literals(text: str):
     """(line, value) of every string literal outside comments."""
     out, i, line, n = [], 0, 1, len(text)
@@ -279,6 +292,45 @@ def _go_imports(text: str):
 
 
 def scan(root: Path, config: dict) -> list:
+    """The findings after the exemptions of the config (A1189): `exempt_files` by file, `exempt_terms` by file, term and count, test files only."""
+    findings = _raw_scan(root, config)
+    budget = {(e["path"], e["term"]): e["count"] for e in config.get("exempt_terms", []) if _valid_entry(e)}
+    kept = []
+    for f in findings:
+        key = (f.path, f.detail)
+        if f.kind == "term" and budget.get(key, 0) > 0:
+            budget[key] -= 1
+            continue
+        kept.append(f)
+    return kept
+
+
+def _valid_entry(e: dict) -> bool:
+    return isinstance(e.get("path"), str) and is_test_file(e["path"]) and isinstance(e.get("term"), str) and isinstance(e.get("count"), int) and not isinstance(e["count"], bool) and e["count"] > 0
+
+
+def exemption_problems(root: Path, config: dict) -> list:
+    """Why `exempt_terms` is wrong: a path that is not a test file, an empty reason, a bad count, or an entry above what the file holds (stale)."""
+    problems, raw = [], None
+    for e in config.get("exempt_terms", []):
+        label = f"{e.get('path')} / {e.get('term')}"
+        if not isinstance(e.get("path"), str) or not is_test_file(e["path"]):
+            problems.append(f"exempt_terms {label}: not a test file; only a test file can be exempt")
+            continue
+        if not isinstance(e.get("reason"), str) or not e["reason"].strip():
+            problems.append(f"exempt_terms {label}: a written reason is required")
+        if not isinstance(e.get("count"), int) or isinstance(e.get("count"), bool) or e["count"] <= 0:
+            problems.append(f"exempt_terms {label}: count must be a positive integer")
+            continue
+        if raw is None:
+            raw = _raw_scan(root, config)
+        have = sum(1 for f in raw if f.kind == "term" and f.path == e["path"] and f.detail == e.get("term"))
+        if have < e["count"]:
+            problems.append(f"exempt_terms {label}: stale, the file holds {have} and the entry exempts {e['count']}; lower it")
+    return problems
+
+
+def _raw_scan(root: Path, config: dict) -> list:
     vocab = vocabulary(root)
     findings = []
     layer = [l.strip("/") for l in config.get("l3_layer", [])]
@@ -366,9 +418,19 @@ def ratchet(now: dict, baseline: dict):
     return new, stale
 
 
-def growth(candidate: dict, old: dict) -> list:
-    """What makes `candidate` larger than `old`: the baseline can only shrink."""
-    return [f"{path}: {key} {n} > {old.get(path, {}).get(key, 0)}" for path, kinds in sorted(candidate.items()) for key, n in sorted(kinds.items()) if n > old.get(path, {}).get(key, 0)]
+def _seeding(path: str, old: dict, seeded) -> bool:
+    """True when `path` is under a seeded root that the old baseline holds nothing under: the one time a root is recorded at today's counts (A1189)."""
+    for root in seeded or {}:
+        prefix = root.strip("/") + "/"
+        if path.startswith(prefix):
+            return not any(p.startswith(prefix) for p in old)
+    return False
+
+
+def growth(candidate: dict, old: dict, seeded=None) -> list:
+    """What makes `candidate` larger than `old`: the baseline can only shrink, except that a seeded root is recorded once."""
+    return [f"{path}: {key} {n} > {old.get(path, {}).get(key, 0)}" for path, kinds in sorted(candidate.items()) if not _seeding(path, old, seeded)
+            for key, n in sorted(kinds.items()) if n > old.get(path, {}).get(key, 0)]
 
 
 def mode(config: dict) -> str:
@@ -394,23 +456,30 @@ def main(argv=None) -> int:
     except PacksUnreadable as e:
         print(f"neutrality-guard FAIL: {e}; the guard cannot judge the tree (mode {m})")
         return 1
+    problems = exemption_problems(args.root, config)
+    for pr in problems:
+        print(f"neutrality-guard FAIL: {pr}")
     now = baseline_of(found)
     counts = {}
     for f in found:
         counts[f.kind] = counts.get(f.kind, 0) + 1
+    for e in config.get("exempt_terms", []):
+        print(f"neutrality-guard: {e.get('count')} x '{e.get('term')}' exempt in {e.get('path')}: {e.get('reason')}")
     for ex, why in sorted(config.get("exempt_files", {}).items()):
         print(f"neutrality-guard: term findings exempt in {ex}: {why}")
     print(f"neutrality-guard: mode {m}; {len(found)} findings {json.dumps(counts, sort_keys=True)}")
     old = json.loads(baseline_path.read_text(encoding="utf-8")) if baseline_path.is_file() else {}
+    if args.write_baseline and problems:
+        return 1
     if args.write_baseline:
-        if baseline_path.is_file() and (grew := growth(now, old)):
+        if baseline_path.is_file() and (grew := growth(now, old, config.get("seeded_roots"))):
             print("neutrality-guard FAIL: the baseline can only shrink; these counts are above it:")
             print("\n".join("  " + g for g in grew[:50]))
             return 1
         baseline_path.write_text(json.dumps(now, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         print(f"neutrality-guard: baseline written, {sum(sum(v.values()) for v in now.values())} hits in {len(now)} files")
         return 0
-    rc = 0
+    rc = 1 if problems else 0
     if args.base_baseline is not None and args.base_baseline.is_file():
         base = json.loads(args.base_baseline.read_text(encoding="utf-8"))
         if grew := growth(old, base):
