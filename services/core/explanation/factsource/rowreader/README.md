@@ -15,7 +15,7 @@ This is the part of the explainer's facts source that reads the database. `Reade
 
 - A case reference needs an ACKNOWLEDGED receipt with its acknowledgement and an ACHIEVED verdict. The outcome comes from the verdict's own definition; the classification from the sealed snapshot.
 - Which row explains (A727): a verdict row of the decision's own grant wins (the latest verdict of a receipt; two differing verdicts at one instant refuse the whole read). With no verdict, only an ALLOW record with no grant of its own and a configured no-write outcome (`Config.NoWriteOutcome`) is explained from the record. A decision with its own grant and no verdict is `ErrNoVerdict`; a record outcome outside the seven is `ErrMismatch`.
-- It does not re-check signatures (INV-29). Payment facts and locale come from seams the composition fills. Tests: `read_db_test.go` (database), `source_test.go`, `main_test.go`.
+- It does not re-check signatures (INV-29). Payment facts and locale come from seams the composition fills; the locale must be one of `Config.Locales`, the set the pack allows (`explanation-facts.v3`). Tests: `read_db_test.go` (database), `source_test.go`, `main_test.go`.
 
 ## What is not done
 

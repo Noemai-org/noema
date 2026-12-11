@@ -22,7 +22,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="${{ github.event.pull_request.base.sha }}"
-            if git diff --name-only "$base" HEAD | grep -qE '^(services/model/|benchmark/compile_acceptance/|benchmark/requirements\.lock|\.github/workflows/model\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+            if git diff --name-only "$base" HEAD | grep -qE '^(services/model/|deploy/speech/|benchmark/voice/|benchmark/compile_acceptance/|benchmark/requirements\.lock|\.github/workflows/model\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
           else
             echo run=true >> "$GITHUB_OUTPUT"
           fi

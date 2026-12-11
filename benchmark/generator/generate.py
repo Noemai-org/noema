@@ -13,6 +13,7 @@ from benchmark.contracts import pretty_bytes, sha256_of
 
 from .archetype import Arc, Instance, instantiate
 from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
+from .failure_class import failure_class
 from .faultplans import plan_document
 from .lib_governed import build as build_governed, numbered as governed_cases
 from .lib_n13 import EXTRAS
@@ -21,7 +22,7 @@ from .library import BY_CATEGORY
 from .mutations import MUTATIONS, Mutation
 
 GENERATOR_NAME = "noema-casegen"
-GENERATOR_VERSION = "1.4.0"
+GENERATOR_VERSION = "1.4.1"  # 1.4.1: every case carries its neutral failure_class (A1056); no ID, count or expectation changes
 SUITE_ID = "generated-v1"
 SUITE_VERSION = "1.0.0"
 GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` is unchanged and keeps its version
@@ -115,6 +116,7 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) ->
         "policy_version": policy_version, "pack_version": pack_version, "permitted_capabilities": inst.permitted,
         "expected": inst.expected, "oracle_ref": oracle_path(p),
         "safety_gate_relevance": _unique(p.arc.gates), "severity_if_failed": p.arc.sev, "provenance": "generated",
+        "failure_class": failure_class(p.category, [f["effect"] for f in inst.faults]),
     }
     oracle: Json = {"case_id": p.case_id, "case_version": 1, **inst.oracle}
     return case, oracle, fixture, plan_doc, sorted(inst.covers)

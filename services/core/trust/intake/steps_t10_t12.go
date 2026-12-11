@@ -100,8 +100,8 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 // noema#570). The split of the twelve into these two sets is accepted by ruling A218, refined by A225: a Partial classification is unsettled and fails closed (both relayed: not on `docs` main yet).
 func goesOnUnmapped(c reconcile.Classification) bool {
 	switch c {
-	case reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.ReversedConfirmed, reconcile.DebitPostedCreditUnconfirmed,
-		reconcile.SettlementPending, reconcile.ReversalPending:
+	case reconcile.SuccessConfirmed, reconcile.RejectedConfirmed, reconcile.CompensationConfirmed, reconcile.OriginAppliedCounterpartUnconfirmed,
+		reconcile.FinalityPending, reconcile.CompensationPending:
 		return true
 	}
 	return false
@@ -112,7 +112,7 @@ func goesOnUnmapped(c reconcile.Classification) bool {
 // capabilities the pack allows under the freeze, an allow-list that is pack data and empty by default (FreezeGate). A freeze ROW is written for a contradiction only (A793): this is the
 // derived freeze, which holds while the classification does.
 func freezesTarget(rec Reconciliation) bool {
-	return rec.Frozen || rec.Classification == reconcile.ReversedConfirmed
+	return rec.Frozen || rec.Classification == reconcile.CompensationConfirmed
 }
 
 // freezeBlocks reports that the target is frozen and the pack does not allow the requested capability under the freeze. It needs a capability: the caller refuses a frozen

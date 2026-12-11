@@ -9,6 +9,7 @@ import asyncio
 
 import pytest
 
+from noema_model.providers.speech.locales import LOCALES
 from noema_model.providers.speech.base import (
     AudioChunk,
     AudioCodec,
@@ -23,9 +24,9 @@ from noema_model.voice.answer import DeliveryMode, deliver_answer
 from tests.support import MASKING, run
 
 GUARD_S = 5.0  # a hang is a test failure, not a stuck CI job
-CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in Locale),
+CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), tuple((loc, Support.YES) for loc in map(Locale, LOCALES)),
                             None, Support.YES, "v1", True)
-REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale.PCM, model_version="v1")
+REQUEST = SynthesisRequest(text="We found your transfer.", locale=Locale("pcm"), model_version="v1")
 
 
 def chunk(i: int) -> AudioChunk:

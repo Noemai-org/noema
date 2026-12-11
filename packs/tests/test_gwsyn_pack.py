@@ -18,6 +18,8 @@ ARCHETYPES = {"COMPENSATING", "CONTAINMENT", "GUARDED_UPDATE"}
 # Words of an industry, a country or the synthetic enterprise. Matched as whole words of every identifier and sentence (`_`, `.` and `-` split words). `financial` is a member
 # name of capability-descriptor.v3 and is allowed only as that member; RISK_CLASS is the core's own closed risk-class name and is allowed only as that exact value.
 RISK_CLASS = "R2_non_monetary_write"
+# The core's own closed set of classifications (enums.v1), which a rule set must name whole (A1096). Allowed as those exact values only.
+CLASSIFICATIONS = frozenset(json.loads((Path(__file__).resolve().parent.parent.parent / "contracts/schemas/enums.v1.json").read_text(encoding="utf-8"))["$defs"]["TransactionClassification"]["enum"])
 FORBIDDEN = {
     "vellum", "fineract", "bank", "banking", "fintech", "fin", "payment", "payments", "money", "monetary", "debit", "credit", "recredit", "refund", "charge", "ledger", "loan",
     "wallet", "transfer", "transaction", "beneficiary", "switch", "settlement", "currency", "telecom", "tel", "bundle", "airtime", "subscriber", "sim", "insurance", "insurer",
@@ -39,12 +41,15 @@ def words(value: object) -> Iterator[str]:
     """Every word of every key and string of a JSON document."""
     if isinstance(value, dict):
         for k, v in value.items():
+            if k in CLASSIFICATIONS:
+                yield from words(v)
+                continue
             yield from words(v) if k == "financial" else words(k)
             yield from words(v) if k != "financial" else ()
     elif isinstance(value, list):
         for v in value:
             yield from words(v)
-    elif isinstance(value, str) and value != RISK_CLASS:
+    elif isinstance(value, str) and value != RISK_CLASS and value not in CLASSIFICATIONS:
         yield from (w for w in re.split(r"[^a-z0-9]+", value.lower()) if w)
 
 
@@ -101,13 +106,22 @@ class Archetypes(unittest.TestCase):
 class Neutral(unittest.TestCase):
     def test_no_industry_country_or_enterprise_word(self) -> None:  # INV-14, A964
         files = sorted(HOME.rglob("*.json"))
-        self.assertEqual(len(files), 4, files)  # the pack and its three input schemas
+        self.assertEqual(len(files), 7, files)  # the pack, its three input schemas, and its manifest, evidence mapping and reconciliation rules (A1096, A1141)
         for path in files:
             found = FORBIDDEN & set(words(json.loads(path.read_text(encoding="utf-8"))))
             self.assertEqual(found, set(), path.name)
 
     def test_the_word_check_sees_the_words_it_forbids(self) -> None:
         self.assertEqual(FORBIDDEN & set(words({"a": ["fin.cap.x", "Vellum bank"], "refund_ref": 1})), {"fin", "vellum", "bank", "refund"})
+
+
+# A1164: V's connector for the bench pack (noema#1482), and C1's loader test, which binds the ref `gwsyn@1` to a copy of the fintech pack. Nothing else outside the pack names it.
+CONNECTOR_DIR = "services/core/adapters/gwsyn/"
+LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
+
+
+def may_name(path: str) -> bool:
+    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST
 
 
 class InNoTenantsPackSet(unittest.TestCase):
@@ -119,11 +133,17 @@ class InNoTenantsPackSet(unittest.TestCase):
         paths = [p for p in out.split("\0") if p and not p.startswith(("packs/benchmark/", "packs/tests/")) and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
         named = [p for p in paths if b"gwsyn" in (ROOT / p).read_bytes() or b"packs/benchmark" in (ROOT / p).read_bytes()]
-        self.assertEqual(named, [])
+        self.assertEqual([p for p in named if not may_name(p)], [])
 
-    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # the manifest kind "pack" globs packs/fintech_v*.json
+    def test_only_the_connector_and_the_loader_wiring_test_may_name_it(self) -> None:  # A1164
+        for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go"):
+            self.assertTrue(may_name(path), path)
+        for path in ("services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
+                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v1.json"):
+            self.assertFalse(may_name(path), path)
+
+    def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # A964
         self.assertEqual([p.name for p in (ROOT / "packs").glob("gwsyn*")], [])
-        self.assertFalse((HOME / "manifest.v1.json").exists())
 
 
 class PackCheck(unittest.TestCase):

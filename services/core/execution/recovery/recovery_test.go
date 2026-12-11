@@ -54,7 +54,7 @@ func ctx(t *testing.T) context.Context {
 // REQ-RCV-001: Trust's ALLOW is passed on as an authorised retry that carries Trust's decision; recovery starts no write.
 func TestAnAllowFromTrustAuthorisesARetryAndStartsNothing(t *testing.T) {
 	tr := &trust{dec: recovery.Decision{DecisionID: "dec_9", Outcome: "ALLOW"}}
-	h := recovery.Handler{Trust: tr, Alerts: &alerts{}}
+	h := recovery.Handler{Trust: tr, Alerts: &alerts{}, Findings: always(absence())} // RCV-05: a retry also needs an authoritative absence
 	res, err := h.Handle(ctx(t), req())
 	if err != nil {
 		t.Fatal(err)
