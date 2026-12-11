@@ -25,6 +25,7 @@ const MaxCandidates = 20
 const (
 	schemaVersion  = "3.0"         // candidates-response.v3 (A905, AGENT-15; A676): the pack's attributes; no name of any kind leaves the read
 	requestMajor   = "2."          // candidates-request.v2: filters keyed by the pack's fields
+	openMajor      = "3."          // candidates-request.v3: the same search with no time window (A1184)
 	maxSurfaceRune = 64            // maxLength of counterparty_surface in the contract
 	maxMatchPart   = 1_000_000_000 // the contract's bound on a share's numerator and denominator
 	// maxMinorAmount is the maximum of money.v1 MinorAmount (2^53-1). The generated Go type (`MoneyV1MinorAmount`, an int64) carries no bound, so the bound lives here and a test reads it from
@@ -88,6 +89,8 @@ type Config struct {
 	Matcher      RecipientMatcher      // the recipient match, computed in core from the request's counterparty_surface
 	ReadTimeout  time.Duration         // the deadline of the search; from configuration, zero refuses
 	ResourceKind string                // the pack's <vertical>.<kind> of the resource this reader serves
+	// Unbounded is set only when the pack marks the resource kind `time_bounded: false` (A1184); the reader then answers ReadUnbounded. The zero value is time-bounded.
+	Unbounded bool
 	// Fields is the pack's candidate table: which field each value the source returns fills, by its role (A1108). This reader holds no field's name.
 	Fields candidatefields.Table
 }
@@ -115,7 +118,34 @@ func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV2) (co
 	if !r.ok {
 		return none, refuse(ErrConfig, nil)
 	}
-	s, scope, err := r.query(req)
+	if !strings.HasPrefix(req.SchemaVersion, requestMajor) {
+		return none, refuse(ErrRequest, nil)
+	}
+	return r.answer(ctx, req, false)
+}
+
+// ReadUnbounded is Read for a resource kind that is not time-bounded (A1184, A1187(3)): the search has no window, is the request's tenant and principal only, and a result that reaches
+// MaxCandidates is incomplete, since more may lie past it. A reader of a time-bounded kind refuses it.
+func (r Reader) ReadUnbounded(ctx context.Context, req contracts.CandidatesRequestV3) (contracts.CandidatesResponseV3, error) {
+	none := contracts.CandidatesResponseV3{}
+	if !r.ok {
+		return none, refuse(ErrConfig, nil)
+	}
+	if !r.cfg.Unbounded || !strings.HasPrefix(req.SchemaVersion, openMajor) {
+		return none, refuse(ErrRequest, nil)
+	}
+	filters := make(map[string]contracts.CandidatesRequestV2Filter, len(req.Filters))
+	for key, f := range req.Filters {
+		filters[key] = contracts.CandidatesRequestV2Filter(f)
+	}
+	return r.answer(ctx, contracts.CandidatesRequestV2{SchemaVersion: req.SchemaVersion, TenantId: req.TenantId, CorrelationId: req.CorrelationId, PrincipalRef: req.PrincipalRef,
+		ResourceKind: req.ResourceKind, Filters: filters}, true)
+}
+
+// answer runs one checked search and shapes its rows. open is a search with no window.
+func (r Reader) answer(ctx context.Context, req contracts.CandidatesRequestV2, open bool) (contracts.CandidatesResponseV3, error) {
+	none := contracts.CandidatesResponseV3{}
+	s, scope, err := r.query(req, open)
 	if err != nil {
 		return none, err
 	}
@@ -135,7 +165,7 @@ func (r Reader) Read(ctx context.Context, req contracts.CandidatesRequestV2) (co
 	if len(page.Items) > MaxCandidates {
 		return none, refuse(ErrTooMany, nil)
 	}
-	if !page.Complete || page.NextCursor != "" {
+	if !page.Complete || page.NextCursor != "" || (open && len(page.Items) == MaxCandidates) {
 		return none, refuse(ErrIncomplete, nil)
 	}
 	out, err := r.shape(req, s, page.Items)
@@ -182,10 +212,10 @@ type search struct {
 }
 
 // query checks the request and builds the search. Every filter is on a field of the pack's table, of the kind the table gives it, and its role says what it filters; one this reader cannot
-// apply is a refusal, never ignored. No window, no read (REQ-AMB-002).
-func (r Reader) query(req contracts.CandidatesRequestV2) (search, adapters.Scope, error) {
+// apply is a refusal, never ignored. No window, no read (REQ-AMB-002), unless the search is open: then a window is not taken at all (A1184).
+func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, adapters.Scope, error) {
 	bad := func() (search, adapters.Scope, error) { return search{}, adapters.Scope{}, refuse(ErrRequest, nil) }
-	if !strings.HasPrefix(req.SchemaVersion, requestMajor) || !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) ||
+	if !tenantRe.MatchString(string(req.TenantId)) || !principalRe.MatchString(string(req.PrincipalRef)) ||
 		!correlRe.MatchString(string(req.CorrelationId)) || req.ResourceKind != r.cfg.ResourceKind {
 		return bad()
 	}
@@ -200,7 +230,7 @@ func (r Reader) query(req contracts.CandidatesRequestV2) (search, adapters.Scope
 			return bad()
 		}
 		switch {
-		case f.Role == sourceread.RoleOccurredAt && head.Kind == "WINDOW":
+		case f.Role == sourceread.RoleOccurredAt && head.Kind == "WINDOW" && !open:
 			var w contracts.CandidatesRequestV2WindowFilter
 			if json.Unmarshal(raw, &w) != nil || !window(string(w.From), string(w.To)) {
 				return bad()
@@ -236,7 +266,7 @@ func (r Reader) query(req contracts.CandidatesRequestV2) (search, adapters.Scope
 			return bad()
 		}
 	}
-	if !windowed || s.query.Validate() != nil {
+	if !(windowed || open) || s.query.Validate() != nil {
 		return bad()
 	}
 	return s, adapters.Scope{TenantID: string(req.TenantId), PrincipalID: string(req.PrincipalRef)}, nil

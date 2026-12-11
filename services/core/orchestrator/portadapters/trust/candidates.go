@@ -44,6 +44,8 @@ var (
 	ErrCandidatesNotNeeded = errors.New("trustport: the intent needs no candidates")
 	// ErrCandidatesNoWindow is returned when the intent gives no usable time window. Nothing is read (REQ-AMB-002).
 	ErrCandidatesNoWindow = errors.New("trustport: the intent gives no time window to search")
+	// ErrCandidatesIncomplete is returned when a search with no time window reaches its cap: there may be more, so what came back is not the list, and one row in it is not the single match (A1187(3)).
+	ErrCandidatesIncomplete = errors.New("trustport: the candidates search reached its bound and is incomplete")
 	// ErrCandidatesRead is returned when the candidates read fails.
 	ErrCandidatesRead = errors.New("trustport: the candidates could not be read")
 	// ErrCandidatesRank is returned when the ranking or the labelling port fails.
@@ -63,6 +65,12 @@ func refuseCandidates(kind, cause error) error { return &candidatesError{kind: k
 // adapters); this package never reaches an enterprise system.
 type CandidateReader interface {
 	Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error)
+}
+
+// UnboundedCandidateReader is the same read for a resource kind the pack marks as not time-bounded (A1184): candidates-request.v3, which has no window. It is held to the session's
+// tenant and principal as the windowed read is.
+type UnboundedCandidateReader interface {
+	ReadUnbounded(ctx context.Context, req contracts.CandidatesRequestV3) (contracts.CandidatesResponseV3, error)
 }
 
 // CandidateIntents reads one stored intent as the adapter's tenant; intentstore.Reader is the real one.
@@ -107,6 +115,8 @@ type CandidateNode struct {
 	// ReferenceSlot is the slot of type Resource that candidate search resolves; TimeSlot, AmountSlot and PartySlot are the slots the search reads (AmountSlot and PartySlot
 	// may be empty). ResourceKind is the pack's `<vertical>.<kind>` of the resource.
 	ReferenceSlot, ResourceKind, TimeSlot, AmountSlot, PartySlot string
+	// Unbounded is set only when the pack marks the resource kind `time_bounded: false` (A1184). Such a node has no TimeSlot and its search no window. The zero value is time-bounded.
+	Unbounded bool
 	// MaxRaw is the pack's bound on raw candidates (at most the contract's twenty).
 	MaxRaw int
 	// TimeToleranceSeconds and AmountToleranceBP are the pack's tolerances; the amount one is in basis points.
@@ -149,12 +159,14 @@ var _ intake.Candidates = Candidates{}
 const (
 	// candBPUnit is a whole in basis points. candMaxRaw is the contract's maxItems of candidates-response. candMaxSurfaceRunes is the contract's maxLength of a party's
 	// surface text. candMaxMinor is the contract's MinorAmount maximum. candSchemaVersion is the version of the request this adapter sends.
-	candBPUnit           = 10_000
-	candMaxRaw           = 20
-	candMaxSurfaceRunes  = 64
-	candMaxMinor         = 9007199254740991
-	candSchemaVersion    = "2.0"
-	candValuePlaceholder = "{value}"
+	candBPUnit          = 10_000
+	candMaxRaw          = 20
+	candMaxSurfaceRunes = 64
+	candMaxMinor        = 9007199254740991
+	candSchemaVersion   = "2.0"
+	// candWindowlessVersion is the version of the request of a search with no window (candidates-request.v3).
+	candWindowlessVersion = "3.0"
+	candValuePlaceholder  = "{value}"
 	// The two filter kinds of candidates-request.v2 this adapter asks with.
 	candFilterWindow = "WINDOW"
 	candFilterRange  = "RANGE"
@@ -183,7 +195,7 @@ func NewCandidates(cfg CandidatesConfig) (Candidates, error) {
 	}
 	nodes := make(map[string]CandidateNode, len(cfg.Nodes))
 	for id, n := range cfg.Nodes {
-		if id == "" || !n.usable() {
+		if _, windowless := cfg.Reader.(UnboundedCandidateReader); id == "" || !n.usable() || (n.Unbounded && !windowless) {
 			return Candidates{}, ErrConfig
 		}
 		n.Disambiguation = candCloneDisambiguation(n.Disambiguation)
@@ -194,7 +206,13 @@ func NewCandidates(cfg CandidatesConfig) (Candidates, error) {
 }
 
 func (n CandidateNode) usable() bool {
-	slots := []string{n.ReferenceSlot, n.TimeSlot}
+	if n.Unbounded && (n.TimeSlot != "" || n.TimeToleranceSeconds != 0) {
+		return false
+	}
+	slots := []string{n.ReferenceSlot}
+	if !n.Unbounded {
+		slots = append(slots, n.TimeSlot)
+	}
 	for _, s := range []string{n.AmountSlot, n.PartySlot} {
 		if s != "" {
 			slots = append(slots, s)
@@ -217,7 +235,7 @@ func (n CandidateNode) usable() bool {
 	return n.searchable() && candPermittedUsable(n.Permitted) && candDisambiguationUsable(n.Disambiguation)
 }
 
-// searchable says that the table has a field the search can ask for the time by and, when the node reads a quantity, one it can ask for the quantity by (A1108). Without them the search
+// searchable says that the table has a field the search can ask for the time by (unless the kind is not time-bounded) and, when the node reads a quantity, one it can ask for the quantity by (A1108). Without them the search
 // could only be made wider than the intent asked, so the node is not built.
 func (n CandidateNode) searchable() bool {
 	asks := func(role sourceread.SourceRole, filter string) bool {
@@ -228,7 +246,7 @@ func (n CandidateNode) searchable() bool {
 		f, ok := n.Fields.Field(key)
 		return ok && f.Filter == filter
 	}
-	return asks(sourceread.RoleOccurredAt, candFilterWindow) && (n.AmountSlot == "" || asks(sourceread.RoleQuantityMinor, candFilterRange))
+	return (n.Unbounded || asks(sourceread.RoleOccurredAt, candFilterWindow)) && (n.AmountSlot == "" || asks(sourceread.RoleQuantityMinor, candFilterRange))
 }
 
 // candPermittedUsable says that the pack declares at least one closed field and no field with an empty set or an empty value.
@@ -272,7 +290,7 @@ func candCloneDisambiguation(d intake.Disambiguation) intake.Disambiguation {
 }
 
 // ScopedCandidates is the T7 read. Nothing is read until the context has a deadline, the tenant and the principal are the session's and of the contract's shape, the intent is the
-// session's and needs candidates, and the intent gives a time window.
+// session's and needs candidates, and the intent gives a time window (unless the pack marks the resource kind as not time-bounded).
 func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
 	none := intake.TargetCandidates{}
 	if !c.ready {
@@ -312,7 +330,7 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if err != nil {
 		return none, refuseCandidates(ErrCandidatesRead, err)
 	}
-	resp, err := c.reader.Read(ctx, req)
+	resp, err := c.read(ctx, req, node)
 	if err != nil {
 		return none, refuseCandidates(ErrCandidatesRead, err)
 	}
@@ -320,11 +338,31 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if err != nil {
 		return none, err
 	}
+	if node.Unbounded && len(rows) >= node.MaxRaw {
+		return none, refuseCandidates(ErrCandidatesIncomplete, nil)
+	}
 	ranked, err := c.rankAndLabel(ctx, tm.search, rows, node)
 	if err != nil {
 		return none, err
 	}
 	return intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}, nil
+}
+
+// read asks the windowed read, or, for a node that is not time-bounded, the windowless one with the same tenant, principal, kind and filters.
+func (c Candidates) read(ctx context.Context, req contracts.CandidatesRequestV2, n CandidateNode) (contracts.CandidatesResponseV3, error) {
+	if !n.Unbounded {
+		return c.reader.Read(ctx, req)
+	}
+	windowless, ok := c.reader.(UnboundedCandidateReader)
+	if !ok {
+		return contracts.CandidatesResponseV3{}, ErrConfig
+	}
+	filters := make(map[string]contracts.CandidatesRequestV3Filter, len(req.Filters))
+	for key, f := range req.Filters {
+		filters[key] = contracts.CandidatesRequestV3Filter(f)
+	}
+	return windowless.ReadUnbounded(ctx, contracts.CandidatesRequestV3{SchemaVersion: candWindowlessVersion, TenantId: req.TenantId, CorrelationId: req.CorrelationId,
+		PrincipalRef: req.PrincipalRef, ResourceKind: req.ResourceKind, Filters: filters})
 }
 
 // candTerms is what the stored intent says about the search, and the range the search will use.
@@ -367,17 +405,19 @@ func candReadTerms(doc []byte, principalID string, n CandidateNode) (candTerms, 
 		return s, true, nil
 	}
 	var t candTerms
-	ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, whose type is not a time reference
-	if err != nil {
-		return candTerms{}, err
+	if !n.Unbounded {
+		ts, _, err := slot(n.TimeSlot) // an absent slot is the zero slot, whose type is not a time reference
+		if err != nil {
+			return candTerms{}, err
+		}
+		from, to, ok := candWindow(ts.Window)
+		if ts.Type != "TimeRef" || !ok {
+			return candTerms{}, refuseCandidates(ErrCandidatesNoWindow, nil)
+		}
+		t.search.From, t.search.To = from, to
+		tol := time.Duration(n.TimeToleranceSeconds) * time.Second
+		t.from, t.to = from.Add(-tol), to.Add(tol)
 	}
-	from, to, ok := candWindow(ts.Window)
-	if ts.Type != "TimeRef" || !ok {
-		return candTerms{}, refuseCandidates(ErrCandidatesNoWindow, nil)
-	}
-	t.search.From, t.search.To = from, to
-	tol := time.Duration(n.TimeToleranceSeconds) * time.Second
-	t.from, t.to = from.Add(-tol), to.Add(tol)
 	if n.AmountSlot != "" {
 		as, present, err := slot(n.AmountSlot)
 		if err != nil {
@@ -449,7 +489,7 @@ func (t *candTerms) readAmount(s candStoredSlot, toleranceBP int) error {
 	return nil
 }
 
-// candSearchRequest asks under the pack's own field names, found by role (A1108): the window always, the quantity's range when the intent gives one. The words said about the other party are never sent.
+// candSearchRequest asks under the pack's own field names, found by role (A1108): the window unless the kind is not time-bounded, the quantity's range when the intent gives one. The words said about the other party are never sent.
 func candSearchRequest(tenantID, principalID, correlationID string, n CandidateNode, t candTerms) (contracts.CandidatesRequestV2, error) {
 	req := contracts.CandidatesRequestV2{
 		SchemaVersion: candSchemaVersion, TenantId: contracts.CommonV1TenantId(tenantID), CorrelationId: contracts.CommonV1CorrelationId(correlationID),
@@ -467,11 +507,14 @@ func candSearchRequest(tenantID, principalID, correlationID string, n CandidateN
 		req.Filters[key] = contracts.CandidatesRequestV2Filter(raw)
 		return nil
 	}
-	err := add(sourceread.RoleOccurredAt, struct {
-		Kind string `json:"kind"`
-		From string `json:"from"`
-		To   string `json:"to"`
-	}{candFilterWindow, t.from.UTC().Format(time.RFC3339Nano), t.to.UTC().Format(time.RFC3339Nano)})
+	var err error
+	if !n.Unbounded {
+		err = add(sourceread.RoleOccurredAt, struct {
+			Kind string `json:"kind"`
+			From string `json:"from"`
+			To   string `json:"to"`
+		}{candFilterWindow, t.from.UTC().Format(time.RFC3339Nano), t.to.UTC().Format(time.RFC3339Nano)})
+	}
 	if err == nil && t.ranged {
 		err = add(sourceread.RoleQuantityMinor, struct {
 			Kind string `json:"kind"`

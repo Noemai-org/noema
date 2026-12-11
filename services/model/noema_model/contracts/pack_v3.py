@@ -155,6 +155,14 @@ class PackV3Policy(ContractModel):
     rules: list[PolicyRuleV2]
 
 
+class PackV3ResourceKindsValue(ContractModel):
+    """PackV3ResourceKindsValue Source: pack.v3.json#/properties/resource_kinds/additionalProperties"""
+
+    model_config = ConfigDict(extra="forbid")
+    time_bounded: bool | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['time_bounded'])
+
+
 class PackV3UnitsItem(ContractModel):
     """PackV3UnitsItem Source: pack.v3.json#/properties/units/items"""
 
@@ -244,6 +252,7 @@ class PackV3(ContractModel):
     pack_version: CommonV1Semver
     name: Annotated[str, StringConstraints(min_length=1)]
     tenant_zone: Annotated[str, StringConstraints(pattern='\\A[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*\\Z')] | None = Field(default=None)
+    resource_kinds: dict[str, PackV3ResourceKindsValue] | None = Field(default=None)
     intent_nodes: Annotated[list[IntentNodeV2], Field(min_length=1)]
     trust_profiles: Annotated[list[TrustProfileV1], Field(min_length=1)]
     outcome_definitions: list[OutcomeDefinitionV1]
@@ -265,7 +274,7 @@ class PackV3(ContractModel):
     units: Annotated[list[PackV3UnitsItem], Field(min_length=1)] | None = Field(default=None)
     candidate_features: Annotated[list[PackV3CandidateFeaturesItem], Field(min_length=1, max_length=16)] | None = Field(default=None)
     locale_formats: list[PackV3LocaleFormatsItem] | None = Field(default=None)
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['action_graph_files', 'archetype_bindings', 'candidate_features', 'case_reasons', 'evidence_descriptors', 'explanation_advice', 'handoff_routes', 'locale_formats', 'outcome_bindings', 'predicate_variables', 'resource_kinds', 'routing_allowlist', 'tenant_zone', 'understanding', 'units'])
 
 
 PackV3OutcomeBinding.model_rebuild()
@@ -282,5 +291,6 @@ PackV3CaseReasonsItem.model_rebuild()
 PackV3HandoffRoutesItem.model_rebuild()
 PackV3LocaleFormatsItem.model_rebuild()
 PackV3Policy.model_rebuild()
+PackV3ResourceKindsValue.model_rebuild()
 PackV3UnitsItem.model_rebuild()
 PackV3.model_rebuild()

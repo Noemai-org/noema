@@ -67,6 +67,9 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 		Understanding struct {
 			Ranking nodeRanking `json:"ranking"`
 		} `json:"understanding"`
+		Kinds map[string]struct {
+			TimeBounded *bool `json:"time_bounded"`
+		} `json:"resource_kinds"`
 	}
 	if err := json.Unmarshal(pack, &doc); err != nil {
 		return nil, fmt.Errorf("%w: not a pack document", errCandidateNodes)
@@ -91,12 +94,21 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 		if n.Disambiguation.Strategy != rankedStrategy {
 			continue
 		}
-		node, ok := slotsOf(n.Slots)
-		if !ok {
-			return nil, fmt.Errorf("%w: a node needs one searched resource, one time slot, and at most one quantity and one party slot", errCandidateNodes)
+		node, times, ok := slotsOf(n.Slots)
+		// A1187(3): only a kind that says `time_bounded: false` is searched without a window.
+		kind := doc.Kinds[node.ResourceKind].TimeBounded
+		node.Unbounded = kind != nil && !*kind
+		wantTimes := 1
+		if node.Unbounded {
+			wantTimes = 0
 		}
-		if node.TimeToleranceSeconds, ok = timeTolerance(ranking, fields); !ok {
-			return nil, fmt.Errorf("%w: no temporal tolerance for the time field", errCandidateNodes)
+		if !ok || times != wantTimes {
+			return nil, fmt.Errorf("%w: a node needs one searched resource, one time slot unless its kind is not time-bounded (then none), and at most one quantity and one party slot", errCandidateNodes)
+		}
+		if !node.Unbounded {
+			if node.TimeToleranceSeconds, ok = timeTolerance(ranking, fields); !ok {
+				return nil, fmt.Errorf("%w: no temporal tolerance for the time field", errCandidateNodes)
+			}
 		}
 		if node.AmountSlot != "" {
 			if node.AmountToleranceBP, ok = quantityTolerance(ranking, fields); !ok {
@@ -121,8 +133,8 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 	return nodes, nil
 }
 
-// slotsOf picks the node's slots by their type. Two slots of one type is not a choice the core makes.
-func slotsOf(slots []nodeSlot) (trustport.CandidateNode, bool) {
+// slotsOf picks the node's slots by their type and counts its time slots. Two slots of one type is not a choice the core makes.
+func slotsOf(slots []nodeSlot) (trustport.CandidateNode, int, bool) {
 	var n trustport.CandidateNode
 	count := map[string]int{}
 	for _, s := range slots {
@@ -140,7 +152,7 @@ func slotsOf(slots []nodeSlot) (trustport.CandidateNode, bool) {
 		}
 		count[s.Type]++
 	}
-	return n, count["Resource"] == 1 && count["TimeRef"] == 1 && count["Quantity"] <= 1 && count["Party"] <= 1
+	return n, count["TimeRef"], count["Resource"] == 1 && count["Quantity"] <= 1 && count["Party"] <= 1
 }
 
 func timeTolerance(r nodeRanking, fields candidatefields.Table) (int, bool) {
