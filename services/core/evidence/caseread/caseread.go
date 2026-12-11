@@ -15,8 +15,8 @@ import (
 
 // The settings are the case Site's (A1047): the same two, no default.
 const (
-	EnvURL              = "NOEMA_CASE_URL"
-	EnvRuntimeTokenFile = "NOEMA_CASE_RUNTIME_TOKEN_FILE"
+	EnvURL           = "NOEMA_CASE_URL"
+	EnvReadTokenFile = "NOEMA_CASE_READ_TOKEN_FILE"
 )
 
 // Reader implements verifier.TargetReader over the case adapter. Of the adapter it uses only the find: it holds no way to write and none to read one case. It is the connector's adapter, so it is
@@ -67,18 +67,18 @@ func kindOf(err error) verifier.ReadKind {
 // Build builds the reader from the two case settings. With none of them it returns no reader, no gap names and no error (the composition names its own gap). With one it returns the name of the
 // missing one. A setting that cannot be applied is an error that names the settings and quotes no URL, path or token (AGENT-13). Nothing is dialled here.
 func Build(getenv func(string) string) (verifier.TargetReader, []string, error) {
-	url, token := getenv(EnvURL), getenv(EnvRuntimeTokenFile)
+	url, token := getenv(EnvURL), getenv(EnvReadTokenFile)
 	switch {
 	case url == "" && token == "":
 		return nil, nil, nil
 	case url == "":
 		return nil, []string{EnvURL}, nil
 	case token == "":
-		return nil, []string{EnvRuntimeTokenFile}, nil
+		return nil, []string{EnvReadTokenFile}, nil
 	}
 	c, err := synthetic_tushe.NewCaseClient(url, token, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("caseread: the case settings cannot be applied (%s, %s)", EnvURL, EnvRuntimeTokenFile)
+		return nil, nil, fmt.Errorf("caseread: the case settings cannot be applied (%s, %s)", EnvURL, EnvReadTokenFile)
 	}
 	return Reader{Cases: c}, nil, nil
 }

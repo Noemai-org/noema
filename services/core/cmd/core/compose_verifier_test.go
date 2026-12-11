@@ -35,7 +35,7 @@ func vEnv(t *testing.T, over map[string]string) Env {
 		t.Fatal(err)
 	}
 	m := map[string]string{
-		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_RUNTIME_TOKEN_FILE": tok,
+		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_READ_TOKEN_FILE": tok,
 		EnvExplainerCaseCapability: "fin.cap.create_escalation_case", EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
@@ -101,9 +101,9 @@ func TestSomeVerifierSettingsNameTheMissingOnesInFixedText(t *testing.T) {
 
 // The case settings are the reader's: with the verifier's settings given and the case's absent, the two case names are the gap.
 func TestWithoutTheCaseSettingsTheVerifierNamesThem(t *testing.T) {
-	e := vOver(vOver(vEnv(t, nil), "NOEMA_CASE_URL", ""), "NOEMA_CASE_RUNTIME_TOKEN_FILE", "")
+	e := vOver(vOver(vEnv(t, nil), "NOEMA_CASE_URL", ""), "NOEMA_CASE_READ_TOKEN_FILE", "")
 	s, gaps, err := completeVerifierSeam(e, vIn(t, "ten_aa"), writePathSeams{})
-	want := "execution: NOEMA_CASE_URL missing|execution: NOEMA_CASE_RUNTIME_TOKEN_FILE missing"
+	want := "execution: NOEMA_CASE_URL missing|execution: NOEMA_CASE_READ_TOKEN_FILE missing"
 	if err != nil || strings.Join(gaps, "|") != want || s.Verifier != nil {
 		t.Fatalf("verifier %v, gaps %q, err %v; want %q", s.Verifier, strings.Join(gaps, "|"), err, want)
 	}
