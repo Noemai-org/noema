@@ -50,10 +50,6 @@
   "airline",
   "merchant"
  ],
- "exempt_files": {
-  "contracts/schemas/fault-plan.v4.json": "fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)",
-  "services/core/migrations/0050_connector_qualification.sql": "merged migration, forward-only and never edited after merge; a comment word"
- },
  "seeded_roots": {
   "packs/schemas": "A1189: pack schemas are contracts and are scanned from this change; the root is recorded in the baseline once, at today's counts, and ratchets down from then on"
  },
@@ -111,6 +107,33 @@
    "term": "ledger",
    "count": 8,
    "reason": "real source paths of the Record's writers (execution/ledger and its identifiers) that the test must name to pin them; the file cannot be neutral without losing the pin (A1189)"
+  },
+  {
+   "path": "contracts/schemas/fault-plan.v4.json",
+   "term": "ledger",
+   "count": 1,
+   "locked": "published_contract",
+   "reason": "published contract, not editable: fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)"
+  },
+  {
+   "path": "contracts/schemas/fault-plan.v4.json",
+   "term": "customer",
+   "count": 1,
+   "locked": "published_contract",
+   "reason": "published contract, not editable: fault-target service names are fixed by PERD 34.1 and the Tushe specification (frozen external record)"
+  },
+  {
+   "path": "services/core/migrations/0050_connector_qualification.sql",
+   "term": "ledger",
+   "count": 1,
+   "locked": "merged_migration",
+   "reason": "merged migration, forward-only and never edited after merge; a comment word"
+  },
+  {
+   "path": "services/core/cmd/core/compose_packset_load_test.go",
+   "term": "fin",
+   "count": 1,
+   "reason": "a negative test that names the real manifest ids to prove the loader's error does not leak them (A1204)"
   }
  ]
 }

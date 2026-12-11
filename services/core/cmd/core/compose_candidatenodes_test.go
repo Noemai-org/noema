@@ -64,6 +64,9 @@ func TestTheCandidateNodesComeFromThePack(t *testing.T) {
 }
 
 // AGENT-16: nothing is defaulted. A pack that leaves out or doubles what a node needs gives no nodes.
+//
+// Codex P2 on noema#1467 (compose_candidatenodes.go:110) moved two cases out of this table: a ranking with no tolerance feature, or no temporal feature, is valid and builds (the cases are in
+// TestARankingWithoutATemporalOrToleranceFeatureStillBuildsANode, which also pins that a declared feature that is not usable is still refused).
 func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 	for name, edit := range map[string][2]string{
 		"no time slot":               {`{"name":"when","type":"TimeRef"},`, ``},
@@ -72,8 +75,6 @@ func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 		"no raw bound":               {`"max_raw_candidates":20,`, ``},
 		"no floor":                   {`"absolute_floor":"0.70",`, ``},
 		"a floor finer than a basis": {`"absolute_floor":"0.70"`, `"absolute_floor":"0.700001"`},
-		"a quantity with no band":    {`"kind":"tolerance"`, `"kind":"categorical"`},
-		"a time with no band":        {`"kind":"temporal"`, `"kind":"categorical"`},
 		"no field table":             {`"source_role":"OCCURRED_AT"`, `"source_role":"NOT_A_ROLE"`},
 		"no options key":             {`"options_key":"zed.options",`, ``},
 		"nothing ranks":              {`"strategy":"ranked_candidates"`, `"strategy":"ask"`},
@@ -84,5 +85,24 @@ func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 		if nodes, err := candidateNodes([]byte(strings.Replace(nodePack, edit[0], edit[1], 1)), ceilings.MaxLabelDigitRun); err == nil {
 			t.Errorf("%s: got %d nodes, want an error", name, len(nodes))
 		}
+	}
+}
+
+// Codex P2 on noema#1467 (ranker.go:126): the node's `expected_values` from the pack are carried into the candidate node.
+func TestTheNodesExpectedValuesComeFromThePack(t *testing.T) {
+	pack := strings.Replace(nodePack, `"options_key":"zed.options",`, `"options_key":"zed.options","party_matcher":{"matcher_ref":"zed/m.json","expected_values":{"measure":"XTA"}},`, 1)
+	if pack == nodePack {
+		t.Fatal("the edit did not apply")
+	}
+	nodes, err := candidateNodes([]byte(pack), ceilings.MaxLabelDigitRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nodes["zed.item.investigate"].Expected; len(got) != 1 || got["measure"] != "XTA" {
+		t.Errorf("expected values %v, want measure=XTA", got)
+	}
+	plain, err := candidateNodes([]byte(nodePack), ceilings.MaxLabelDigitRun)
+	if err != nil || len(plain["zed.item.investigate"].Expected) != 0 {
+		t.Errorf("a node with none declared: %v, %v", plain["zed.item.investigate"].Expected, err)
 	}
 }

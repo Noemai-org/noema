@@ -122,7 +122,8 @@ func hasWindow(terms trustport.CandidateSearch) bool {
 	return !terms.From.IsZero() && !terms.To.IsZero()
 }
 
-// target is what the request describes, for the features that have something to compare with. A label feature has none here: the search carries no expected label.
+// target is what the request describes, for the features that have something to compare with. A label feature's wanted label is the node's declared expected value for the attribute it reads;
+// with none declared it has nothing to compare and scores 0.
 func (r *Ranker) target(terms trustport.CandidateSearch) candidaterank.Target {
 	wanted := map[string]candidaterank.Wanted{}
 	for _, f := range r.cfg.Features {
@@ -131,6 +132,10 @@ func (r *Ranker) target(terms trustport.CandidateSearch) candidaterank.Target {
 			wanted[f.ID] = candidaterank.Wanted{Quantity: &candidaterank.Quantity{Minor: terms.AmountMinor, Currency: terms.Unit}}
 		case f.Kind == candidaterank.KindTemporal && hasWindow(terms):
 			wanted[f.ID] = candidaterank.Wanted{Window: &candidaterank.Window{From: terms.From, To: terms.To}}
+		case f.Kind == candidaterank.KindCategorical:
+			if label, ok := terms.Expected[r.fields[f.ID]]; ok {
+				wanted[f.ID] = candidaterank.Wanted{Label: &label}
+			}
 		}
 	}
 	return candidaterank.Target{Wanted: wanted}

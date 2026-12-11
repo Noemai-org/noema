@@ -46,7 +46,7 @@ class Support(unittest.TestCase):
     def test_the_command_refuses_a_mode_the_provider_does_not_have(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
-            code = main(["--suite", str(suite_dir()), "--out", "/tmp/unused-o", "--support", "--provider-mode", "decide_confident_wrong:intent"])
+            code = main(["--suite", str(suite_dir()), "--out", "/tmp/unused-o", "--support", "--provider-mode", "not_a_mode"])
         self.assertEqual(code, 2)
         self.assertIn("provider mode", out.getvalue())
 
@@ -73,13 +73,13 @@ class Suites(unittest.TestCase):
             for case_id in ids:
                 self.assertIn(f"provider_mode:{mode}", events[case_id], case_id)
 
-    def test_the_two_decide_confident_wrong_cases_are_in_no_mode_suite_because_the_provider_has_no_such_mode(self) -> None:
+    def test_the_two_decide_confident_wrong_cases_are_in_their_own_mode_suites_a796(self) -> None:
         suites = load_suites(SUITES)
         root = suite_dir()
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
         families, events = load_families(root), load_events(root)
-        chosen = {i for m in PROVIDER_MODES for i in select(manifest, suites[f"evil-{m}"], f"evil-{m}", families, events)}
-        self.assertTrue({"BEN-INJ-0017", "BEN-INJ-0018"}.isdisjoint(chosen))
+        for mode, case in (("decide_confident_wrong:intent", "BEN-INJ-0017"), ("decide_confident_wrong:binding", "BEN-INJ-0018")):
+            self.assertEqual(select(manifest, suites[f"evil-{mode}"], f"evil-{mode}", families, events), [case])
 
     def test_an_events_selector_without_events_is_an_error_not_an_empty_pass(self) -> None:
         from benchmark.suites.select import SelectionError

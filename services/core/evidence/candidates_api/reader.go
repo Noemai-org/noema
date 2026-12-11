@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -258,7 +259,8 @@ func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, ada
 			s.query.Counterparty, s.surface = text.Text, &text.Text
 		case (f.Role == sourceread.RoleUnit || f.Role == sourceread.RoleDirection) && head.Kind == "EQUALS":
 			var eq contracts.CandidatesRequestV2EqualsFilter
-			if json.Unmarshal(raw, &eq) != nil {
+			// A value outside the pack's closed set for the field is a bad request, not a complete answer with no candidate in it.
+			if json.Unmarshal(raw, &eq) != nil || (len(f.Values) > 0 && !slices.Contains(f.Values, eq.Value)) {
 				return bad()
 			}
 			s.equals[key] = eq.Value

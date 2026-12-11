@@ -115,7 +115,7 @@ class Neutral(unittest.TestCase):
         self.assertEqual(FORBIDDEN & set(words({"a": ["fin.cap.x", "Vellum bank"], "refund_ref": 1})), {"fin", "vellum", "bank", "refund"})
 
 
-# A1164: V's connector for the bench pack (noema#1482), and C1's loader test, which binds the ref `gwsyn@1` to a copy of the fintech pack. Nothing else outside the pack names it.
+# A1164: V's connector for the bench pack (noema#1482), and C1's loader test, which binds the ref `gwsyn@1` to this pack (to a copy of the fintech pack before A1201). Nothing else outside the pack names it.
 CONNECTOR_DIR = "services/core/adapters/gwsyn/"
 LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
 

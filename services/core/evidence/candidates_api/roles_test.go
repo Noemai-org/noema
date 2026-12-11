@@ -85,6 +85,18 @@ func TestAnEqualityFilterKeepsOnlyTheRowsWithThatValue(t *testing.T) {
 	}
 }
 
+// Codex P2 on noema#1467 (reader.go:264), REQ-AMB-002: an equality value outside the pack's closed set for the field is a refused request, never a complete empty answer, and nothing is read.
+func TestAnEqualityValueOutsideThePacksValueSetIsRefusedNotAnEmptyAnswer(t *testing.T) {
+	for _, value := range []string{"SIDEWAYS", "incoming", ""} {
+		s := world()
+		req := fieldstest.Request(request())
+		req.Filters["direction"] = contracts.CandidatesRequestV2Filter(`{"kind":"EQUALS","value":"` + value + `"}`)
+		if _, err := reader(t, s).r.Read(context.Background(), req); !errors.Is(err, candidates_api.ErrRequest) || len(s.got) != 0 {
+			t.Errorf("value %q: err %v, source calls %d", value, err, len(s.got))
+		}
+	}
+}
+
 // A pack may declare a filter on a field whose role the reader has no way to filter by. Asking with it is refused, not skipped (A1153: this case catches that fault).
 func TestADeclaredFilterTheReaderHasNoWayToApplyIsRefused(t *testing.T) {
 	const bare = `{"key":"account_last4","value_type":"STRING","source_role":"CONTAINER_SUFFIX"}`
