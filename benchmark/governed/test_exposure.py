@@ -98,6 +98,29 @@ class CaseState(unittest.TestCase):
         events = [{"event_id": "evt_1", "seq": 1, "event_type": "EXPOSURE_RESERVED", "at": "2026-12-01T09:00:00Z", "payload": {"decision_id": "dec_1", "unit": "MINOR", "magnitude": 100, "used_magnitude": 100, "limit_magnitude": 500}}]
         self.assertEqual("NOT_EVALUATED", case_exposure(events)["state"])
 
+    def test_a_record_with_payloads_and_no_exposure_event_is_not_evaluated_while_no_writer_is_on_main(self) -> None:
+        # A1222: no EXPOSURE writer is on main (noema#1488 is open), so the Record cannot hold an exposure event and its silence proves nothing. Never a reconciled zero.
+        other = [{"event_id": "evt_1", "seq": 1, "event_type": "INPUT_RECEIVED", "at": "2026-12-01T09:00:00Z", "object_ref": "obj_1", "payload": {}}]
+        got = case_exposure(other)
+        self.assertEqual("NOT_EVALUATED", got["state"])
+        self.assertIn("no EXPOSURE writer", got["reason"])
+        self.assertNotIn("reserved_minor", got)
+        with self.assertRaises(ExposureNotRead):
+            exposure_figure(other)
+        with self.assertRaises(ExposureNotRead):
+            exposure_figure([])
+
+    def test_such_a_case_fails_the_run_end_check_as_not_evaluated(self) -> None:
+        other = [{"event_id": "evt_1", "seq": 1, "event_type": "INPUT_RECEIVED", "at": "2026-12-01T09:00:00Z", "object_ref": "obj_1", "payload": {}}]
+        failures = run_end_failures({"c1": case_exposure(other)}, ["c1"])
+        self.assertEqual(1, len(failures))
+        self.assertIn("NOT EVALUATED", failures[0])
+
+    def test_once_the_exposure_members_are_listed_a_record_with_no_exposure_event_is_a_reconciled_zero(self) -> None:
+        other = [{"event_id": "evt_1", "seq": 1, "event_type": "INPUT_RECEIVED", "at": "2026-12-01T09:00:00Z", "object_ref": "obj_1", "payload": {}}]
+        with swapped(extract, "ALLOWED", confirmed()):
+            self.assertEqual("RECONCILED", case_exposure(other)["state"])
+
     def test_a_record_with_no_payloads_or_no_events_is_not_evaluated_never_zero(self) -> None:
         served = [{k: v for k, v in e.items() if k != "payload"} for e in RECONCILED]
         for events in ([], served, [{"event_id": "e", "seq": 1, "event_type": "INPUT_RECEIVED"}]):
