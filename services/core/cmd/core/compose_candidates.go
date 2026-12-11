@@ -99,7 +99,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's recipient matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
+	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client.Candidates(), Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
 	if err != nil {
 		return out, inputsFail("the candidates read cannot be built", err)
 	}

@@ -15,21 +15,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
-
-// CaseSources are the two list sources of a case read: the case list and the complaint list, as the pack's evidence descriptors give them. They may name the same source id; the
-// resource kinds tell the two lists apart.
-type CaseSources struct{ Case, Complaint Source }
 
 func (r *Reader) casesConfigured() error {
 	switch {
-	case r.Cases == nil || r.CaseRecords == nil || r.Rec == nil || r.Clock == nil:
+	case r.Reads == nil || r.Rec == nil || r.Clock == nil:
 		return errors.New(prefix + "the reader is not configured for the case lists")
 	case r.ReadTimeout <= 0:
 		return errors.New(prefix + "the reader needs a positive read timeout from configuration")
@@ -38,7 +33,7 @@ func (r *Reader) casesConfigured() error {
 	case !readByAllowed[r.ReadBy]:
 		return fmt.Errorf("%sread_by %q is not allowed", prefix, r.ReadBy)
 	}
-	for _, s := range []Source{r.CaseSources.Case, r.CaseSources.Complaint} {
+	for _, s := range []Source{r.Lists.Primary, r.Lists.Dependent} {
 		if err := s.check(); err != nil {
 			return err
 		}
@@ -52,7 +47,7 @@ func (r *Reader) casesConfigured() error {
 // the complaint list is recorded as an explicit UNKNOWN item with no payload and no bytes, never left out and never an empty "none" (A473, interim, relayed, recorded in docs#216, not yet
 // merged; INV-19). An empty list marked complete from a source that answered is "no cases": no complaint is read and no complaint item is recorded. An error is returned only for a request or configuration the reader refuses before reading, and for a failure to record (nothing further is read after it, EC-E16); the items
 // recorded before that failure are returned with the error.
-func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
+func (r *Reader) ReadCases(ctx context.Context, scope sourceread.Scope, correlationID, transactionRef string) ([]layer.Item, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New(prefix + "the context needs a deadline")
 	}
@@ -77,7 +72,7 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
 	var items []layer.Item
-	obs, caseIDs, noCases := r.caseList(ctx, scope, transactionRef, base(r.CaseSources.Case))
+	obs, caseIDs, noCases := r.caseList(ctx, scope, transactionRef, base(r.Lists.Primary))
 	item, err := r.Rec.Record(ctx, obs)
 	if err != nil {
 		return items, fmt.Errorf("%srecord: %w", prefix, err)
@@ -87,13 +82,13 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 		if noCases {
 			return items, nil
 		}
-		item, err = r.Rec.Record(ctx, r.malformed(base(r.CaseSources.Complaint), adapters.Provenance{})) // no provenance: no bytes were received for this list
+		item, err = r.Rec.Record(ctx, r.malformed(base(r.Lists.Dependent), sourceread.Provenance{})) // no provenance: no bytes were received for this list
 		if err != nil {
 			return items, fmt.Errorf("%srecord: %w", prefix, err)
 		}
 		return append(items, item), nil
 	}
-	item, err = r.Rec.Record(ctx, r.complaintList(ctx, scope, caseIDs, base(r.CaseSources.Complaint)))
+	item, err = r.Rec.Record(ctx, r.complaintList(ctx, scope, caseIDs, base(r.Lists.Dependent)))
 	if err != nil {
 		return items, fmt.Errorf("%srecord: %w", prefix, err)
 	}
@@ -101,11 +96,10 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 }
 
 // pageSound is what every page must satisfy: its marker agrees with its cursor (complete has none, incomplete has one) and its provenance can back an item.
-func (r *Reader) pageProvenance(rawHash string) adapters.Provenance {
-	return adapters.Provenance{RawHash: rawHash, DataSource: r.DataSource, Synthetic: r.Synthetic}
+func (r *Reader) pageProvenance(p sourceread.Provenance) sourceread.Provenance {
+	p.DataSource, p.Synthetic = r.DataSource, r.Synthetic
+	return p
 }
-
-func markerAgrees(complete bool, nextCursor string) bool { return complete == (nextCursor == "") }
 
 func parseInstant(s string) (time.Time, bool) {
 	t, err := time.Parse(time.RFC3339, s) // a zone is required: an instant, not a wall clock
@@ -118,89 +112,99 @@ func (r *Reader) sized(payload map[string]any) bool {
 	return err == nil && len(raw) <= r.MaxPayloadBytes
 }
 
-// caseList reads and records-ready the case list. It returns the ids of the cases only when the list is usable and marked complete and has at least one case; noCases is true only
-// for a usable list marked complete with no case in it (the source answered: there are no cases).
-func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
+// caseList reads and records-ready the primary list. It returns the keys of its records only when the list is usable and marked complete and has at least one record; noCases is true
+// only for a usable list marked complete with no record in it (the source answered: there are none).
+func (r *Reader) caseList(ctx context.Context, scope sourceread.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: ref})
+	got, err := r.Reads.Read(cctx, scope, sourceread.Target{Source: r.Lists.Primary.ID, ResourceKind: r.Lists.Primary.ResourceKind}, ref)
 	if err != nil {
 		return r.failed(o, err), nil, false
 	}
-	prov := r.pageProvenance(page.RawHash)
-	if !markerAgrees(page.Complete, page.NextCursor) {
+	prov := r.pageProvenance(got.Provenance)
+	if got.Unavailable {
+		return r.unavailable(o, prov), nil, false
+	}
+	if got.Malformed {
 		return r.malformed(o, prov), nil, false
 	}
-	recs := append([]adapters.CaseRecord(nil), page.Items...)
-	sort.Slice(recs, func(i, j int) bool { return recs[i].CaseID < recs[j].CaseID })
-	rows := make([]any, 0, len(recs))
-	ids = make([]string, 0, len(recs))
 	var latest time.Time
-	for i, c := range recs {
-		at, ok := parseInstant(c.CreatedAt)
-		switch {
-		case !ok, !recordRefRe.MatchString(c.CaseID), c.Status == "", c.TenantID != scope.TenantID, c.PrincipalID != scope.PrincipalID, c.TransactionRef != ref,
-			i > 0 && recs[i-1].CaseID == c.CaseID:
+	for _, row := range got.Rows {
+		at, ok := instantOf(row, "created_at")
+		if !ok {
 			return r.malformed(o, prov), nil, false
 		}
-		if at.After(latest) {
-			latest = at
-		}
-		ids = append(ids, c.CaseID)
-		rows = append(rows, map[string]any{"case_id": c.CaseID, "reference": c.Reference, "status": c.Status, "owner_queue": c.OwnerQueue, "priority": c.Priority,
-			"transaction_ref": c.TransactionRef, "reason_code": c.ReasonCode, "created_by_intent": c.CreatedByIntent, "epoch": c.Epoch, "created_at": c.CreatedAt})
+		latest = laterOf(latest, at)
 	}
-	payload := map[string]any{"items": rows, "complete": page.Complete}
+	payload := map[string]any{"items": got.Rows, "complete": got.Complete}
+	if got.Rows == nil {
+		payload["items"] = []any{}
+	}
 	if !r.sized(payload) {
 		return r.malformed(o, prov), nil, false
 	}
 	if latest.IsZero() {
 		latest = r.Clock.Now()
 	}
-	o = r.answered(o, prov, latest, page.Complete, payload) // an empty list marked complete is "no case"; any other unfinished list is UNKNOWN
-	if o.Read.Class != layer.ReadOK || !page.Complete {
+	o = r.answered(o, prov, latest, got.Complete, payload) // an empty list marked complete is "none"; any other unfinished list is UNKNOWN
+	if o.Read.Class != layer.ReadOK || !got.Complete {
 		return o, nil, false
 	}
-	return o, ids, len(ids) == 0
+	return o, got.Keys, got.Empty
 }
 
-// complaintList reads the complaints of each case (one read per case, in case-id order) and merges them into one list that is complete only if every read was.
-func (r *Reader) complaintList(ctx context.Context, scope adapters.Scope, caseIDs []string, o layer.Observation) layer.Observation {
+// instantOf reads one text instant out of a row the connector layer normalised.
+func instantOf(row any, key string) (time.Time, bool) {
+	m, ok := row.(map[string]any)
+	if !ok {
+		return time.Time{}, false
+	}
+	s, ok := m[key].(string)
+	if !ok {
+		return time.Time{}, false
+	}
+	return parseInstant(s)
+}
+
+// complaintList reads the dependent list of each primary record (one read per record, in key order) and merges them into one list that is complete only if every read was.
+func (r *Reader) complaintList(ctx context.Context, scope sourceread.Scope, caseIDs []string, o layer.Observation) layer.Observation {
 	rows := []any{}
 	complete := true
 	var latest time.Time
 	var hashes []string
 	for _, caseID := range caseIDs {
-		page, err := r.readComplaints(ctx, scope, caseID)
+		cctx, cancel := r.call(ctx)
+		got, err := r.Reads.Read(cctx, scope, sourceread.Target{Source: r.Lists.Dependent.ID, ResourceKind: r.Lists.Dependent.ResourceKind}, caseID)
+		cancel()
 		if err != nil {
 			return r.failed(o, err)
 		}
-		hashes = append(hashes, page.RawHash)
-		prov := r.pageProvenance(page.RawHash)
-		if !markerAgrees(page.Complete, page.NextCursor) {
+		hashes = append(hashes, got.Provenance.RawHash)
+		prov := r.pageProvenance(got.Provenance)
+		if got.Unavailable {
+			return r.unavailable(o, prov)
+		}
+		if got.Malformed {
 			return r.malformed(o, prov)
 		}
-		recs := append([]adapters.ComplaintRecord(nil), page.Items...)
-		sort.Slice(recs, func(i, j int) bool { return recs[i].ComplaintRef < recs[j].ComplaintRef })
-		for i, c := range recs {
-			started, ok1 := parseInstant(c.ClockStartedAt)
-			logged, ok2 := parseInstant(c.LoggedAt)
-			switch {
-			case !ok1, !ok2, !recordRefRe.MatchString(c.ComplaintRef), c.CaseID != caseID, c.TenantID != scope.TenantID, i > 0 && recs[i-1].ComplaintRef == c.ComplaintRef:
+		for _, row := range got.Rows {
+			started, ok1 := instantOf(row, "clock_started_at")
+			logged, ok2 := instantOf(row, "logged_at")
+			if !ok1 || !ok2 {
 				return r.malformed(o, prov)
 			}
 			latest = laterOf(latest, started, logged)
-			rows = append(rows, map[string]any{"complaint_ref": c.ComplaintRef, "case_id": c.CaseID, "logged_at": c.LoggedAt, "clock_started_at": c.ClockStartedAt})
+			rows = append(rows, row)
 		}
-		complete = complete && page.Complete
+		complete = complete && got.Complete
 	}
-	// One page's hash is the hash of the bytes received; several are combined into one digest of their hashes, in case-id order, so the item names every page it was made from.
+	// One page's hash is the hash of the bytes received; several are combined into one digest of their hashes, in key order, so the item names every page it was made from.
 	rawHash := hashes[0]
 	if len(hashes) > 1 {
 		sum := sha256.Sum256([]byte(strings.Join(hashes, "\n")))
 		rawHash = "sha256:" + hex.EncodeToString(sum[:])
 	}
-	prov := r.pageProvenance(rawHash)
+	prov := r.pageProvenance(sourceread.Provenance{RawHash: rawHash})
 	payload := map[string]any{"items": rows, "complete": complete}
 	if !r.sized(payload) {
 		return r.malformed(o, prov)
@@ -218,10 +222,4 @@ func laterOf(a time.Time, others ...time.Time) time.Time {
 		}
 	}
 	return a
-}
-
-func (r *Reader) readComplaints(ctx context.Context, scope adapters.Scope, caseID string) (adapters.ComplaintPage, error) {
-	cctx, cancel := r.call(ctx)
-	defer cancel()
-	return r.CaseRecords.FindComplaints(cctx, adapters.RecordQuery{TenantID: scope.TenantID, CaseID: caseID})
 }

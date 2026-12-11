@@ -65,15 +65,12 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 		return portread.Source{}, fmt.Errorf("standinsource: the pack has no evidence source for %s", setting)
 	}
 	var out portread.Sources
-	var err error
-	if out.Ledger, err = build(NameLedger, s.Ledger); err != nil {
-		return portread.Sources{}, err
-	}
-	if out.Switch, err = build(NameSwitch, s.Switch); err != nil {
-		return portread.Sources{}, err
-	}
-	if out.Destination, err = build(NameDestination, s.Destination); err != nil {
-		return portread.Sources{}, err
+	for _, x := range []struct{ setting, id string }{{NameLedger, s.Ledger}, {NameSwitch, s.Switch}, {NameDestination, s.Destination}} {
+		src, err := build(x.setting, x.id)
+		if err != nil {
+			return portread.Sources{}, err
+		}
+		out = append(out, src)
 	}
 	return out, nil
 }

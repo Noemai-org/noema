@@ -27,7 +27,10 @@ func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, sw, d := got.Ledger, got.Switch, got.Destination
+	if len(got) != 3 {
+		t.Fatalf("got %d sources, want 3", len(got))
+	}
+	l, sw, d := got[0], got[1], got[2]
 	if l.ID != "acme.src.ledger" || l.Authority != layer.AuthAuthoritative || l.Fact != "debit_posted" || l.Limit != 300*time.Second || l.Sensitivity != "S3_financial_pii" || l.ResourceKind != "acme.thing" {
 		t.Errorf("ledger %+v", l)
 	}
@@ -81,7 +84,7 @@ func TestADescriptorAuthoritativeForOneFactAndCorroboratingForAnotherIsReadForTh
 	if err != nil {
 		t.Fatalf("err %v; want the source", err)
 	}
-	if sw := got.Switch; sw.Authority != layer.AuthAuthoritative || sw.Fact != "switch_result" || sw.Limit != 90*time.Second {
+	if sw := got[1]; sw.Authority != layer.AuthAuthoritative || sw.Fact != "switch_result" || sw.Limit != 90*time.Second {
 		t.Errorf("switch %+v; want authoritative for switch_result with its own limit", sw)
 	}
 }

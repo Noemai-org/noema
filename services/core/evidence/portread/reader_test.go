@@ -16,6 +16,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 var (
@@ -92,12 +93,20 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
-		Destination: mk("fin.src.destination", "beneficiary_credited")}
+	return portread.Sources{mk("fin.src.core_ledger", "debit_posted_or_reversed"), mk("fin.src.switch", "switch_processing_result"), mk("fin.src.destination", "beneficiary_credited")}
+}
+
+// topology is the pack's topology of the test sources: which target each logical read answers.
+func topology() adapters.Topology {
+	tx := func(id string) sourceread.Target {
+		return sourceread.Target{Source: id, ResourceKind: "fin.transaction"}
+	}
+	return adapters.Topology{Ledger: tx("fin.src.core_ledger"), Switch: tx("fin.src.switch"), Destination: tx("fin.src.destination"),
+		CaseList: sourceread.Target{Source: "fin.src.case_system", ResourceKind: "fin.case"}, ComplaintList: sourceread.Target{Source: "fin.src.case_system", ResourceKind: "fin.complaint_ref"}}
 }
 
 func reader(p *ports, rec *recorder) *portread.Reader {
-	return &portread.Reader{Ledger: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
+	return &portread.Reader{Reads: &adapters.ReadSources{Ledger: p, Switch: p, Destination: p, Topology: topology()}, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
 		DataSource: "stand-in", Synthetic: true}
 }
 
@@ -200,8 +209,8 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 func TestACorroboratingSourceNeverConfersKnown(t *testing.T) {
 	p, rec := healthy(), &recorder{}
 	r := reader(p, rec)
-	r.Sources.Switch.Authority = layer.AuthCorroborating
-	r.Sources.Switch.Fact = "beneficiary_credited"
+	r.Sources[1].Authority = layer.AuthCorroborating
+	r.Sources[1].Fact = "beneficiary_credited"
 	if _, err := run(t, r); err != nil {
 		t.Fatal(err)
 	}
@@ -311,10 +320,10 @@ func TestARequestOrConfigurationTheReaderRefusesReadsNothing(t *testing.T) {
 		"no read timeout":                 func(r *portread.Reader) { r.ReadTimeout = 0 },
 		"a read_by outside the list":      func(r *portread.Reader) { r.ReadBy = "EVERYONE" },
 		"no recorder":                     func(r *portread.Reader) { r.Rec = nil },
-		"a source with no freshness":      func(r *portread.Reader) { r.Sources.Switch.Limit = 0 },
-		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Ledger.Fact = "" },
-		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Ledger.ResourceKind = "fin/transaction" },
-		"a sensitivity off the shape":     func(r *portread.Reader) { r.Sources.Destination.Sensitivity = "secret" },
+		"a source with no freshness":      func(r *portread.Reader) { r.Sources[1].Limit = 0 },
+		"an authoritative source no fact": func(r *portread.Reader) { r.Sources[0].Fact = "" },
+		"a resource kind with a path":     func(r *portread.Reader) { r.Sources[0].ResourceKind = "fin/transaction" },
+		"a sensitivity off the shape":     func(r *portread.Reader) { r.Sources[2].Sensitivity = "secret" },
 	}
 	for name, mutate := range bad {
 		p, rec := healthy(), &recorder{}

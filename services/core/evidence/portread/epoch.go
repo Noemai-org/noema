@@ -13,7 +13,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // statusClosed is the status of a case verified closed in the case system (PERD 28.2). The case system's own word, never a Noema state.
@@ -24,12 +24,12 @@ var ErrEpochUnknown = errors.New(prefix + "the case list gives no usable epoch")
 
 // NextEpoch reads the transaction's case list once, in the session's scope, and returns the logical resolution epoch of a new intent about it. It records nothing. An error that is
 // not ErrEpochUnknown is a request or configuration the reader refuses before reading.
-func (r *Reader) NextEpoch(ctx context.Context, scope adapters.Scope, transactionRef string) (int, error) {
+func (r *Reader) NextEpoch(ctx context.Context, scope sourceread.Scope, transactionRef string) (int, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return 0, errors.New(prefix + "the context needs a deadline")
 	}
 	switch {
-	case r.Cases == nil:
+	case r.Reads == nil:
 		return 0, errors.New(prefix + "the reader has no case port")
 	case r.ReadTimeout <= 0:
 		return 0, errors.New(prefix + "the reader needs a positive read timeout from configuration")
@@ -45,24 +45,31 @@ func (r *Reader) NextEpoch(ctx context.Context, scope adapters.Scope, transactio
 	}
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: transactionRef})
-	if err != nil || !page.Complete || !markerAgrees(page.Complete, page.NextCursor) {
+	got, err := r.Reads.Read(cctx, scope, sourceread.Target{Source: r.Lists.Primary.ID, ResourceKind: r.Lists.Primary.ResourceKind}, transactionRef)
+	if err != nil || got.Unavailable || got.Malformed || !got.Complete {
 		return 0, ErrEpochUnknown
 	}
 	var highest int64
-	seen := make(map[string]bool, len(page.Items))
-	for _, c := range page.Items {
-		if !recordRefRe.MatchString(c.CaseID) || seen[c.CaseID] || c.Status == "" || c.TenantID != scope.TenantID || c.PrincipalID != scope.PrincipalID || c.TransactionRef != transactionRef {
+	seen := make(map[string]bool, len(got.Rows))
+	for _, row := range got.Rows {
+		m, ok := row.(map[string]any)
+		if !ok {
 			return 0, ErrEpochUnknown
 		}
-		seen[c.CaseID] = true
-		if c.Status != statusClosed {
+		id, _ := m["case_id"].(string)
+		status, _ := m["status"].(string)
+		epoch, _ := m["epoch"].(int64)
+		if seen[id] || status == "" {
+			return 0, ErrEpochUnknown
+		}
+		seen[id] = true
+		if status != statusClosed {
 			continue
 		}
-		if c.Epoch < 1 || c.Epoch >= maxEpoch {
+		if epoch < 1 || epoch >= maxEpoch {
 			return 0, ErrEpochUnknown
 		}
-		highest = max(highest, c.Epoch)
+		highest = max(highest, epoch)
 	}
 	return int(highest) + 1, nil
 }
