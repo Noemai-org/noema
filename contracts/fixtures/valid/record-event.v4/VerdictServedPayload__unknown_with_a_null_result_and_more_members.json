@@ -1,0 +1,17 @@
+{
+  "reason": "READS_EXHAUSTED",
+  "verification_id": "vrf_synth0001",
+  "verdict": {
+    "verdict": "UNKNOWN",
+    "verdict_id": "ver_synth0001",
+    "receipt_id": "rcp_synth0001",
+    "evidence_reads": [],
+    "predicate_result": null,
+    "verified_at": "2026-12-10T10:00:06Z",
+    "sig": {
+      "key_id": "k",
+      "value": "v"
+    }
+  },
+  "receipt_signature": "sig_not_served"
+}

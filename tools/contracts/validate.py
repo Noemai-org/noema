@@ -329,7 +329,19 @@ def check_inventory(schemas: dict[str, dict]) -> list[str]:
 
 import drift  # noqa: E402  (sits next to this file)
 
-CHECKS = [("enum drift (state-registry.md, currencies.json)", drift.check)]  # (label, callable(schemas, registry) -> list[str])
+def check_event_versions_file(schemas: dict[str, dict], registry: Registry) -> list[str]:
+    """contracts/record-event-versions.json (A1136) is a document of record-event-versions.v1.json; drift.py then holds its content to record-event.v4."""
+    path = CONTRACTS / "record-event-versions.json"
+    try:
+        document = load_strict(path)
+    except (OSError, ValueError) as exc:
+        return [f"record-event-versions.json: {exc}"]
+    return [f"record-event-versions.json: {'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:120]}"
+            for e in sorted(validator_for("record-event-versions.v1", schemas, registry).iter_errors(document), key=lambda e: list(map(str, e.absolute_path)))[:5]]
+
+
+CHECKS = [("record-event-versions.json against its schema", check_event_versions_file),
+          ("enum drift (state-registry.md, currencies.json, record-event-versions.json)", drift.check)]  # (label, callable(schemas, registry) -> list[str])
 
 
 def run_all() -> int:

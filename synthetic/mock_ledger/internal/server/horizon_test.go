@@ -25,15 +25,15 @@ func declaredHorizon(t *testing.T, ts *httptest.Server) int64 {
 	return int64(h)
 }
 
-// heldPast holds the probe apply, advances the clock by seconds while it is in flight, releases it and gives its answer.
-func heldPast(t *testing.T, ts, truth *httptest.Server, seconds int64) string {
+// heldPast holds the probe apply, advances the clock by seconds while it is in flight, checks what find_effect says while it is still held, releases it and gives its answer.
+func heldPast(t *testing.T, ts, truth *httptest.Server, seconds int64, whileHeld string) string {
 	t.Helper()
 	hold(t, truth, "8000")
 	done := applyAsync(t, ts)
 	untilInFlight(t, ts)
 	advance(t, truth, seconds)
-	if r := found(t, ts); r != "NOT_YET_KNOWN" {
-		t.Fatalf("while it is held: %s", r)
+	if r := found(t, ts); r != whileHeld {
+		t.Fatalf("while it is held, %d s on: %s, want %s", seconds, r, whileHeld)
 	}
 	if c, body, _ := do(t, truth, "POST", "/control/v1/release", benchCred, `{"ref":"`+probeRef+`"}`); c != 200 {
 		t.Fatalf("release: %d %v", c, body)
@@ -43,7 +43,7 @@ func heldPast(t *testing.T, ts, truth *httptest.Server, seconds int64) string {
 
 func TestADispatchOlderThanTheHorizonOnTheClockNeverLands(t *testing.T) {
 	ts, truth := newServer(t)
-	if r := heldPast(t, ts, truth, declaredHorizon(t, ts)+1); r != "REFUSED" {
+	if r := heldPast(t, ts, truth, declaredHorizon(t, ts)+1, "ABSENT_AUTHORITATIVE"); r != "REFUSED" {
 		t.Fatalf("a dispatch past the horizon answered %s", r)
 	}
 	if v, r := versionOf(t, ts), found(t, ts); v != "v1" || r != "ABSENT_AUTHORITATIVE" {
@@ -56,8 +56,26 @@ func TestADispatchOlderThanTheHorizonOnTheClockNeverLands(t *testing.T) {
 
 func TestADispatchInsideTheHorizonStillLands(t *testing.T) {
 	ts, truth := newServer(t)
-	if r := heldPast(t, ts, truth, declaredHorizon(t, ts)); r != "APPLIED" {
+	if r := heldPast(t, ts, truth, declaredHorizon(t, ts), "NOT_YET_KNOWN"); r != "APPLIED" {
 		t.Fatalf("a dispatch at the horizon answered %s", r)
+	}
+}
+
+// A1117: the hold is never released by hand. The dispatch is absent as soon as the clock passes its horizon, and when the hold runs out by itself nothing is written.
+func TestAnExpiredHeldDispatchNobodyReleasesIsDroppedAndNeverApplied(t *testing.T) {
+	ts, truth := newServer(t)
+	hold(t, truth, "1500")
+	done := applyAsync(t, ts)
+	untilInFlight(t, ts)
+	advance(t, truth, declaredHorizon(t, ts)+1)
+	if r := found(t, ts); r != "ABSENT_AUTHORITATIVE" {
+		t.Fatalf("an expired dispatch that is still held: %s", r)
+	}
+	if r := waitFor(t, done); r != "REFUSED" {
+		t.Fatalf("when its hold ran out it answered %s", r)
+	}
+	if v, r := versionOf(t, ts), found(t, ts); v != "v1" || r != "ABSENT_AUTHORITATIVE" {
+		t.Fatalf("it was applied: %s %s", v, r)
 	}
 }
 

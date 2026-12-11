@@ -1,0 +1,5 @@
+{
+  "recovery_request_id": "x",
+  "verdict_id": "ver_synth0001",
+  "reason": "READS_EXHAUSTED"
+}
