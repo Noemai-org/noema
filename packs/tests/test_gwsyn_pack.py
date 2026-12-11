@@ -115,6 +115,15 @@ class Neutral(unittest.TestCase):
         self.assertEqual(FORBIDDEN & set(words({"a": ["fin.cap.x", "Vellum bank"], "refund_ref": 1})), {"fin", "vellum", "bank", "refund"})
 
 
+# A1164: V's connector for the bench pack (noema#1482), and C1's loader test, which binds the ref `gwsyn@1` to a copy of the fintech pack. Nothing else outside the pack names it.
+CONNECTOR_DIR = "services/core/adapters/gwsyn/"
+LOADER_TEST = "services/core/cmd/core/compose_packset_wire_test.go"
+
+
+def may_name(path: str) -> bool:
+    return path.startswith(CONNECTOR_DIR) or path == LOADER_TEST
+
+
 class InNoTenantsPackSet(unittest.TestCase):
     """A964: never in any tenant's pack set. A tenant gets a pack from what a deployment mounts or publishes and what a manifest pins, so no tracked file of those places may name it."""
 
