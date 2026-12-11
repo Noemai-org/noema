@@ -26,7 +26,7 @@ BIG = 9007199254740991
 PINNED = {
     "EffectSlotReservedPayload": "c670bcef3470ea51000878e3b2e50dd00cf1d3421eef7060e54c1354aec17725",
     "EffectSlotDispatchedPayload": "d382fc95bb5a09aa19fbfc9ca6de18ac3c744c3913e9b1f61766c7c2a98f97b3",
-    "EffectFindingPayload": "58fd9129157dc35a93010e0ccbbb13f24d98509c2f312064b505fbafb78efd15",
+    "EffectFindingPayload": "1cba4b0eaf375c09b823a04233562cc93822b135438ac6dd1d37dc7ae032eda1",  # 4.5 (A1192, A1193(d)) adds the optional predicate_result: the only change to this definition since 4.2 (test_rec20 holds it)
     "ConnectorQualifiedPayload": "80f1297b6fb6dbafde3a7ca55005a93ea26d4c4ba7485d91279fe02624b41e25",
     "WorkOrderIssuedPayload": "2c3cc241a74f9f00de1eaf7079f343b8ec4b0cbd294f92cf6488c824bb92fbe2",
 }
@@ -46,10 +46,10 @@ NEW = {
     "PostRemedyWatchOpenedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "grant_id", "opens_at", "closes_at"},
     "PostRemedyWatchClosedPayload": {"post_remedy_watch_id", "decision_id", "slot_key", "closed_at", "result", "incident_id", "evidence_hash"},
     "IncidentOpenedPayload": {"incident_id", "decision_id", "slot_key", "unit", "magnitude", "opened_at", "kind"},
-    "RevalidationFailedPayload": {"reason", "policy_version"},  # A1139: the reason of a failed revalidation is a contract-defined member
+    "RevalidationFailedPayload": {"reason", "policy_version", "capability_id", "changed_fact"},  # A1139: the reason of a failed revalidation is a contract-defined member; 4.5 (A1154, A1182, A1193) adds capability_id and changed_fact, both optional
 }
 # A1133: incident_id and evidence_hash of POST_REMEDY_WATCH_CLOSED are required exactly when the result is LATE_SUCCESS and refused otherwise, so neither is unconditionally required.
-OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id", "evidence_hash"}, "RevalidationFailedPayload": {"policy_version"}}
+OPTIONAL = {"PostRemedyWatchClosedPayload": {"incident_id", "evidence_hash"}, "RevalidationFailedPayload": {"policy_version", "capability_id", "changed_fact"}}  # optional from 4.5 (A1193(a), (c))
 # Part B: the served subsets, open objects (the members the reconstruction view serves, A1110), every member required.
 SERVED = {
     "DispatchAttemptedServedPayload": {"idempotency_key", "attempt", "params_hash", "capability", "target_ref"},
@@ -62,7 +62,7 @@ SERVED = {
 }
 UNION = "VerificationReadServedPayload"  # VERIFICATION_READ: the target-read form (above) or the find_effect finding of 4.2
 HELPERS = {"ExposureUnit", "PostRemedyWatchId", "IncidentId", "FindingId", "VerifierReason", "VerdictServedDocument"}
-ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS
+ALL_NEW = set(NEW) | set(SERVED) | {UNION} | HELPERS | {"GrantVoidedPayload"}  # GrantVoidedPayload joined at 4.5 (A1154)
 # What the writers store and the view must never serve: a single-use secret, target data, a signature, a logical-action text, the watch's trigger list.
 NEVER_SERVED = {"nonce", "logical_action", "query", "items", "receipt_signature", "sig", "triggers"}
 REASONS = ["PREDICATE_TRUE", "VERIFIED_ABSENT", "PREDICATE_FALSE", "POSTCONDITION_UNVERIFIED", "PENDING_CONDITION", "READS_EXHAUSTED", "INCOMPLETE_READ", "MALFORMED_READ", "READ_REFUSED",
@@ -145,7 +145,7 @@ class ThePartANewEventsAreClosedObjects(unittest.TestCase):
 
     def test_the_release_reasons_are_the_three_of_exposure_release(self):  # 0063 exposure_release: WATCH_CLOSED and REMEDY_UNDONE; A1130 adds the third release trigger, the expiry of a grant that was never spent
         d = defs()["ExposureReleasedPayload"]
-        self.assertEqual(d["properties"]["reason"]["enum"], ["WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED"])
+        self.assertEqual(d["properties"]["reason"]["enum"], ["WATCH_CLOSED", "REMEDY_UNDONE", "GRANT_EXPIRED", "GRANT_VOIDED"])  # GRANT_VOIDED joined at 4.5 (A1182)
         for needle in ("A1130", "GRANT_EXPIRED", "never spent"):
             self.assertIn(needle, d["description"])
         for version in ("v4", "v5"):
@@ -178,10 +178,10 @@ class ThePartANewEventsAreClosedObjects(unittest.TestCase):
         for version in ("v4", "v5"):
             for code in codes:
                 with self.subTest(version=version, code=code):
-                    self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": code}), [])
+                    self.assertEqual(errs(version, "RevalidationFailedPayload", {"reason": code, "capability_id": "syn.cap.write"}), [])
             for refused in ("QUALIFICATION_MISSING", "CONNECTOR_TIER_C", "STATE_CHANGED", "connector_tier:CONNECTOR_TIER_C", ""):  # what the writer says today, and the void reason: none is an errors.v4 code
                 with self.subTest(version=version, refused=refused):
-                    self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": refused}), [])
+                    self.assertNotEqual(errs(version, "RevalidationFailedPayload", {"reason": refused, "capability_id": "syn.cap.write"}), [])
 
     def test_the_watch_and_incident_ids_follow_the_id_shape_and_the_closing_result_is_two_values(self):  # PERD 32.3: <prefix>_<ULID>; the two prefixes are [REC] (OD-P-184)
         self.assertEqual(defs()["PostRemedyWatchId"]["pattern"], "^prw_[0-9A-Za-z]{2,32}$")
