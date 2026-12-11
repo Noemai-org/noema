@@ -83,10 +83,16 @@ func TestAWatchClosedWithNoLateSuccessReleasesNothingWhenTheRecordHoldsAnInciden
 	if p != want {
 		t.Fatalf("payload %+v, want %+v", p, want)
 	}
-	// INV-21: the next run says the same and writes nothing more
+	// A1159, INV-21: ErrIncidentOnWatch is recorded once for the watch; the next runs skip it, say so, and write nothing more
 	before := len(w.events(t, tenantA, evReserved, evReleased, evRecorded))
-	if _, err := d.ProcessWatchClosed(ctx(t), tenantA); !errors.Is(err, exposure.ErrIncidentOnWatch) {
-		t.Fatalf("second run: got %v, want ErrIncidentOnWatch", err)
+	for run := 2; run <= 3; run++ {
+		rep2, err := d.ProcessWatchClosed(ctx(t), tenantA)
+		if err != nil {
+			t.Fatalf("run %d: got %v, want no error: the refusal was recorded once and the watch is skipped", run, err)
+		}
+		if len(rep2.Handled) != 1 || rep2.Handled[0].Action != exposure.AlreadyHandled {
+			t.Fatalf("run %d: report %+v, want the watch skipped as AlreadyHandled", run, rep2)
+		}
 	}
 	if after := len(w.events(t, tenantA, evReserved, evReleased, evRecorded)); after != before {
 		t.Fatalf("%d exposure events after the second run, %d before", after, before)
@@ -113,6 +119,13 @@ func TestAnIncidentWithinTheReservationStillBlocksTheReleaseOfAMistakenClose(t *
 	}
 	if _, err := w.meter(w.trustA, 0).Release(ctx(t), exposure.ReleaseRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: "dec_aa01", Reason: exposure.WatchClosed}); !errors.Is(err, exposure.ErrLateSuccessRecorded) {
 		t.Fatalf("a direct release after the late success: got %v, want ErrLateSuccessRecorded", err)
+	}
+	// A1159: the incident is within the reservation, so no event marks it; the next run still skips the watch and does not raise the refusal again
+	for run := 2; run <= 3; run++ {
+		rep2, err := w.driver(tenantA).ProcessWatchClosed(ctx(t), tenantA)
+		if err != nil || len(rep2.Handled) != 1 || rep2.Handled[0].Action != exposure.AlreadyHandled {
+			t.Fatalf("run %d: %+v, %v; want the watch skipped as AlreadyHandled with no error", run, rep2, err)
+		}
 	}
 }
 

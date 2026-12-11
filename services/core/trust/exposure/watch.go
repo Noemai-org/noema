@@ -60,7 +60,7 @@ type Driver struct {
 //
 // A close with no late success is never released while the Record holds an INCIDENT_OPENED of core-outcome for the decision (A1129). The check is made in the release transaction itself, after it
 // holds the Record's chain head and before it calls the meter, so an incident cannot be appended between the read and the release; the Record is read, never Outcome's tables (A1113). A close that
-// the Record contradicts is the typed error ErrIncidentOnWatch on every run, and the incident's late success is recorded instead.
+// the Record contradicts is the typed error ErrIncidentOnWatch on the run that records the incident's late success instead (A1159); the runs after it skip the watch as AlreadyHandled.
 func (d Driver) ProcessWatchClosed(ctx context.Context, tenantID string) (Report, error) {
 	if d.Rows == nil || d.Meter == nil {
 		return Report{}, ErrConfig
@@ -229,10 +229,11 @@ func (d Driver) incidentsOn(ctx context.Context, tenantID, decision string) ([]i
 }
 
 // incidentOnWatch handles a close the Record contradicts: nothing is released; the late success of each incident of the decision is recorded, when the Record does not hold it yet (A1129, A1134).
-// The returned error is ErrIncidentOnWatch every time, joined with any refusal of the recording: the contradiction is escalated, not absorbed.
+// The returned error is ErrIncidentOnWatch on the run that records, joined with any refusal of the recording: the contradiction is escalated once, not absorbed and not repeated (A1159).
 func (d Driver) incidentOnWatch(ctx context.Context, tenantID string, v view, h Handled, c closedWatch, found []incident, cause error) (Handled, error) {
 	h.Action = IncidentOnWatch
 	errs := []error{cause}
+	fresh := false // A1159: this run recorded something for the watch; a run that finds everything recorded already only skips it
 	for _, inc := range found {
 		if v.recorded[inc.id] {
 			continue
@@ -242,9 +243,17 @@ func (d Driver) incidentOnWatch(ctx context.Context, tenantID string, v view, h 
 			errs = append(errs, fmt.Errorf("incident %s: %w", inc.id, err))
 			continue
 		}
+		if res.Replayed {
+			continue // the meter held it already (an incident within its reservation writes no event)
+		}
+		fresh = true
 		if h.ExposureEventID == "" {
 			h.ExposureEventID = res.EventID
 		}
+	}
+	if !fresh && len(errs) == 1 {
+		h.Action = AlreadyHandled // A1159: the refusal was recorded on an earlier run; the watch is skipped, with no error and nothing written
+		return h, nil
 	}
 	return h, errors.Join(errs...)
 }
