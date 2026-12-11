@@ -857,7 +857,8 @@ func TestOnlyTheThreeWritersChangeTheWatchAndIncidentTables(t *testing.T) {
 		}
 		got = append(got, n)
 	}
-	if want := "incident_open,post_remedy_watch_close,post_remedy_watch_open"; strings.Join(got, ",") != want {
+	// A1168: opening an incident also writes the watch row (has_incident), and the guard trigger of the incident table does it for every writer, so that function is the fourth
+	if want := "incident_guard,incident_open,post_remedy_watch_close,post_remedy_watch_open"; strings.Join(got, ",") != want {
 		t.Fatalf("functions that write the tables: %v, want %s", got, want)
 	}
 }
