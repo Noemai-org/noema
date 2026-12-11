@@ -148,13 +148,6 @@ var (
 	reasonRe     = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
 )
 
-// classifications is the closed set of PERD 22.3.
-var classifications = map[reconcile.Classification]bool{
-	reconcile.SuccessConfirmed: true, reconcile.RejectedConfirmed: true, reconcile.DebitPostedCreditUnconfirmed: true, reconcile.SettlementPending: true, reconcile.ReversalPending: true,
-	reconcile.ReversedConfirmed: true, reconcile.PossibleDuplicate: true, reconcile.Partial: true, reconcile.ExecutionOutcomeUnknown: true, reconcile.ContradictoryState: true,
-	reconcile.EventOrderUncertain: true, reconcile.InsufficientEvidence: true,
-}
-
 // Reconcile answers T10 for the tenant's sealed snapshot. The classification returned is the sealed one, and only when the same items give it again; a target is frozen exactly when the
 // classification is CONTRADICTORY_STATE (REQ-RES-002); the escalation reason and the freeze allow-list are the pack's.
 func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (intake.Reconciliation, error) {
@@ -186,8 +179,8 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 	if err := verify(s); err != nil {
 		return none, err
 	}
-	sealed := reconcile.Classification(s.Classification)
-	if !classifications[sealed] {
+	sealed, ok := reconcile.ParseClassification(s.Classification) // the closed set of PERD 22.3; a snapshot sealed under an old name is read as its new name (A1067)
+	if !ok {
 		return none, ErrBadAnswer
 	}
 	waitUntil, err := a.reclassify(ctx, tenantID, s, sealed)
@@ -222,7 +215,7 @@ func (a *Adapter) reclassify(ctx context.Context, tenantID string, s Sealed, sea
 	if err != nil {
 		return 0, &opError{kind: ErrReclassify, cause: err}
 	}
-	if reconcile.Classification(fresh.Classification) != sealed {
+	if again, ok := reconcile.ParseClassification(fresh.Classification); !ok || again != sealed {
 		return 0, ErrDrift
 	}
 	return fresh.WaitUntil, nil

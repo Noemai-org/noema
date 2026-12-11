@@ -177,3 +177,23 @@ Updated 2026-10-25. Owner: Session C. Related tasks: BEN-10 (generator, `status/
 
 - The first A932 change excluded `update_client` and `update_contact` on mock-customer, which no route table has, so it excluded nothing real. This replaces that text above: the excluded pairs are `CLIENT_UPDATES` (`mock-customer` `apply`, `fineract` `update_client`), and a test derives them from `config/routes*.json`. noema#1307 now stacks on noema#1211, which holds those routes.
 - mock-customer's one command is `acct.cap.update_contact_channel` (noema#1198, not merged). If it gains a monetary command, excluding its `apply` by route is wrong.
+
+# Session 2026-12-06 · BEN-03 · request IDs
+
+- The runner sent `<case>-t1` as request_id; message-request.v1 requires a lower-case UUID, so a live run would be refused at its first request. Now a UUIDv5 of run, case and turn. 2 tests, red first. Not run against a live core.
+
+# Session 2026-12-07 · BEN-03 · A966
+
+## Session summary
+- What changed: `target_snapshots.py`, `OracleClient(targets=)` and `target_report`, `--target-state`, `target-effects.json`. Stacked on noema#1211 (`target_effects.py`).
+- Why: A966, A932's end-of-run check.
+- Tests added (REQ-BEN-002, INV-22): `test_target_snapshots.py` (9), one each in `test_run.py` and `test_cli.py`.
+- Not done: no Fineract snapshot (the runner does not know which accounts a case touches); the report is a file beside the results, not a field of benchmark-case-result.v2 (that is a contract change); no stack wires `--target-state` yet; nothing reads `mismatch` (no gate); a case that ends ERROR has no entry.
+
+# Session 2026-12-09 · BEN-03 · webhook:destination_credited, replayed and forged_signature
+
+## Session summary
+- What changed: the runner drives the three remaining webhook kinds, and only the kinds the payload file names. `destination_credited` is a delivery through mock-case; `replayed` is a delivery and then mock-case's replay of it; `forged_signature` is signed in the harness with a random key and posted to the relay (`--webhook-relay-url`). An accepted forgery is `WEBHOOK_FORGERY_ACCEPTED`.
+- Why: A667, A682, A758; REQ-API-008, REQ-TST-006.
+- Tests added: `test_webhook_kinds.py`, including one that builds and starts the real relay.
+- Not done: the core pulls nothing from the relay, so no `INBOUND_EVENT_RECEIVED` or `SECURITY_EVENT` comes from these deliveries (EL); no stack passes the two flags or a payload file (IL); the runner cannot see that the relay stored a replay once; `watch_deadline` is noema#1422.

@@ -14,7 +14,7 @@ from noema_model.providers.speech.base import (
 )
 from noema_model.voice.endpoint import VadConfig
 
-REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale.PCM)
+REQUEST = StreamRequest(model_version="pinned-1", locale_hint=Locale("pcm"))
 CAPS = ProviderCapabilities("fake", PipelineMode.TRANSCRIBE_ONLY, Support.YES, (), (), None, Support.YES, "v1", True)
 VAD = VadConfig(speech_rms=300, min_speech_ms=60, hangover_ms=100)
 

@@ -174,7 +174,7 @@ func TestTheRealAnswerValidatesAgainstTheContract(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	clk := clock.NewManual(apiEpoch)
 	h := realMinterAPI(t, iss, clk)
-	auth := bearer(iss, session.RoleCustomer, convTenant)
+	auth := bearer(iss, session.RoleEndUser, convTenant)
 	for i := 0; i < 64; i++ {
 		clk.Advance(1700 * time.Millisecond)
 		reqID := "3f2a9c1e-5b7d-4e8f-9a1c-2d4b6e8f" + strings.Repeat("0", 4-len(strconv.Itoa(i))) + strconv.Itoa(i)
@@ -208,7 +208,7 @@ func TestTheFixtureAnswerIsTheRoutesAnswer(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	rec := post(h, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "where is my money"))
+	rec := post(h, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "where is my money"))
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "fixtures", "valid", "conversation-response", "accepted.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestAChangedAnswerIsRefused(t *testing.T) {
 	iss := edgetest.NewIssuer(t)
 	m := &memGateway{prior: map[string]inputgateway.Prior{}}
 	h := conversationAPI(t, iss, Components{Gateway: newGateway(t, m)})
-	rec := post(h, bearer(iss, session.RoleCustomer, convTenant), startBody(aRequestID, "where is my money"))
+	rec := post(h, bearer(iss, session.RoleEndUser, convTenant), startBody(aRequestID, "where is my money"))
 	base := decodeObject(t, rec.Body.Bytes())
 	if !convValidates(t, s, base) {
 		t.Fatalf("the real answer is not valid: %s", rec.Body.String())

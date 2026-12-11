@@ -42,3 +42,7 @@ From the repository root: `make env-mock-case-test`. Inside the module, `go test
 ## Sources and gaps
 
 - Read: the package's Go files and doc comment, test names, the module README. I did not run any test.
+
+## The read credential (A1094)
+
+`MOCK_CASE_READ_TOKEN_FILE` (optional) is the core's own read credential: `GET` and `HEAD` on the case API, nothing else. It writes nothing, does not open the truth and control API, must differ from every other credential, and opens nothing when each tenant has its own credential, because it names no tenant.

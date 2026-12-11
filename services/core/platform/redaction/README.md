@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built and installed on the core's logger and events 
 
 ## What this is for
 
-The mandatory redactor of the core (ruling A154, PERD 44.2). No digit run longer than four may reach a log, trace or event. `MaskAccountNumbers` masks longer runs to asterisks plus the last four, in any Unicode script and across any number of separators (the Record append guard's set). `Handler(inner)` wraps an `slog.Handler` so no message or attribute reaches it unmasked; `FilterAttributes` is the trace attribute filter. A value under a secret-looking key (`token`, `password`, `authorization`, ...) or one it cannot read safely becomes `[REDACTED]`. Strings are also scanned for bearer tokens and `secret = value` pairs.
+The mandatory redactor of the core (ruling A154, PERD 44.2). No digit run longer than four may reach a log, trace or event. `MaskIdentifiers` masks longer runs to asterisks plus the last four, in any Unicode script and across any number of separators (the Record append guard's set). `Handler(inner)` wraps an `slog.Handler` so no message or attribute reaches it unmasked; `FilterAttributes` is the trace attribute filter. A value under a secret-looking key (`token`, `password`, `authorization`, ...) or one it cannot read safely becomes `[REDACTED]`. Strings are also scanned for bearer tokens and `secret = value` pairs.
 
 ## Tasks and requirements
 
@@ -14,8 +14,8 @@ The mandatory redactor of the core (ruling A154, PERD 44.2). No digit run longer
 
 ## What is done
 
-- `redaction.go`: `New()` (takes no threshold), `MaskAccountNumbers`, `Handler`, `FilterAttributes`, `Exemptions()` (typed ID, RFC 3339 timestamp, and numeric fields ending `_minor`, `_count`, `_bytes`, duration keys). Depth 8 and 4096-member bounds on containers.
-- Installed in `cmd/core`: `compose.go` wraps the process logger (`redaction.New().Handler(...)`) and `wire_events.go` passes `MaskAccountNumbers` to the events route. (The old README said it was not installed; the code now does.)
+- `redaction.go`: `New()` (takes no threshold), `MaskIdentifiers`, `Handler`, `FilterAttributes`, `Exemptions()` (typed ID, RFC 3339 timestamp, and numeric fields ending `_minor`, `_count`, `_bytes`, duration keys). Depth 8 and 4096-member bounds on containers.
+- Installed in `cmd/core`: `compose.go` wraps the process logger (`redaction.New().Handler(...)`) and `wire_events.go` passes `MaskIdentifiers` to the events route. (The old README said it was not installed; the code now does.)
 - Tests: `redaction_test.go`, `separators_test.go` (compares every code point with the Record guard). `edge/session/no_echo_test.go` checks a refused request echoes no run of five digits.
 
 ## What is not done
