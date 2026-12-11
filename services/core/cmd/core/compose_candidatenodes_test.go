@@ -55,7 +55,7 @@ func TestTheCandidateNodesComeFromThePack(t *testing.T) {
 	if p := n.Permitted["measure"]; len(p) != 1 || p[0] != "XTA" || len(n.Permitted) != 1 {
 		t.Errorf("permitted %v", n.Permitted)
 	}
-	if a := n.Disambiguation.AttributeOrder; len(a) != 1 || a[0].Name != "occurred_at" || a[0].QuestionKey != "zed.by_time" || a[0].LabelTemplate != "{attr:occurred_at}" {
+	if a := n.Disambiguation.AttributeOrder; len(a) != 1 || a[0].Name != "occurred_at" || a[0].QuestionKey != "zed.by_time" || a[0].LabelTemplate != "{value}" {
 		t.Errorf("attribute order %v", a)
 	}
 	if _, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: "ten_alpha", Intents: stubIntents{}, Reader: stubReader{}, Ranker: stubRanker{}, Labeller: stubLabeller{}, Nodes: nodes}); err != nil {
