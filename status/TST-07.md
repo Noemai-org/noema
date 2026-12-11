@@ -24,3 +24,14 @@
 ## Pre-work for the next agent
 - Exact next step: when an `acct` pack lands, add its conformance file under `packs/conformance/`; the loop picks it up. A tenant run of the three packs belongs to DEM-03.
 - Do not touch: the frozen roots, `PROTECTED_PREFIXES` or `CONNECTOR_BASE` without a Founder's approval.
+
+# Session 2026-12-11 · TST-07 (A1148, A1169)
+
+## Session summary
+- What changed (PR links): #1497. `packs/schemas/**` counts as a contract; an `_e2e` directory under adapters is a harness only if it holds `_test.go` files alone and nothing outside tests imports it; exemptions by PR number in `tools/ci/core_frozen_exemptions.json`, read from the base.
+- Why: A1148 and A1169.
+- Risks: an exemption reaches a PR only once the list is on that PR's base branch.
+- Tests added: `tools/ci/test_core_frozen_diff.py`.
+
+## Pre-work for the next agent
+- Open questions (Architect): `adapters/outcome_e2e/` holds `doc.go` and `README.md`, so it does not qualify as a harness. #1185 has no exemption and changes a connector with the core.
