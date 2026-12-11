@@ -39,3 +39,10 @@ State: In review (A5 built: noema#1466; this card carries the start card of noem
 ## Pre-work for the next agent
 - Exact next step: remaining forbidden imports are connector builders (`evidence/caseread` ×2, `evidence/standinsource`, `execution/casesource`) and `execution/bridge` ×4; they need a guard-config decision in #1185 or a separate task.
 - Do not touch: the 5 `pack_id_literal` and the `classification_set` finding (not EVD-07).
+
+# Session 2026-12-11 · EVD-07 (the gwsyn read source)
+
+- What changed: `adapters/gwsyn/source.go`: gwsyn's read source behind `sourceread.SourceReader`. It takes an ownership check and is not built without one. SYNTHETIC.
+- Why: the core reads gwsyn evidence through the generic port; C1 composes it in `cmd/core`.
+- Tests added (REQ-CTX-001, INV-11, INV-12, INV-19): `adapters/gwsyn/source_test.go`. Red 113164e2.
+- Not done: nothing composes it; the ownership data comes with that composition (C1).

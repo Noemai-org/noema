@@ -1,7 +1,7 @@
 // Package gwsyn is the connector and read source of the benchmark-only synthetic governed-write pack (A964, A1117): the native connector with this folder's binding. Entries and holds live
 // on the synthetic ledger, records on the synthetic record system. No release of a hold is bound, so none can be sent. SYNTHETIC.
 //
-// May import: adapters/native and internal/contracts.
+// May import: adapters/native, internal/contracts and platform/sourceread.
 package gwsyn
 
 import (
