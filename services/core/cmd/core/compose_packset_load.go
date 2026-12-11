@@ -2,7 +2,8 @@ package main
 
 // compose_packset_load.go is the per-ref manifest loader of the tenant pack set (TRU-19, N16; REQ-TRU-016, REQ-TRU-013, REQ-OPS-003; INV-14, INV-16; AGENT-13, AGENT-16). It loads a bound
 // pack from `<NOEMA_PACK_SET_ROOT>/<pack_ref>` through its manifest (platform/packload: every file pinned by its SHA-256) and returns what it verified with the SHA-256 of the manifest it read;
-// trust/packset checks that hash against the tenant's binding. A pack that does not verify, a ref that is not a plain `<vertical>@<version>` or a missing setting gives no pack. The manifest path and the
+// trust/packset checks that hash against the tenant's binding. The manifest must name the pack the ref names, `<vertical>.manifest` (A1201): the id comes from the binding, never a fixed one.
+// A pack that does not verify, a manifest that names another pack, a ref that is not a plain `<vertical>@<version>` or a missing setting gives no pack. The manifest path and the
 // size bound are the single pack's own settings (NOEMA_PACK_MANIFEST, NOEMA_PACK_MAX_BYTES); the root is the one new setting, and it has no default. No error carries a root, a path or a pack's content.
 
 import (
@@ -25,6 +26,9 @@ var errPackSetNotConfigured = errors.New("cmd/core: the tenant pack set is not a
 
 // plainRef is the one form a ref may have before a path is formed from it: no separator, no dot and no control character (the same form as the database's check).
 var plainRef = regexp.MustCompile(`\A[a-z][a-z0-9_]*@[1-9][0-9]{0,8}\z`)
+
+// manifestIDSuffix makes a vertical into the id of its manifest (manifest.v2, A1190): the ref `x@1` is loaded only through a manifest whose id is `x.manifest` (A1201).
+const manifestIDSuffix = ".manifest"
 
 // dirPackLoader loads packs from sub-directories of a root.
 type dirPackLoader struct {
@@ -62,7 +66,8 @@ func (l dirPackLoader) Load(ref string) (packset.Verified, error) {
 	if !plainRef.MatchString(ref) {
 		return packset.Verified{}, fmt.Errorf("%w: a ref", packset.ErrMalformed)
 	}
-	p, err := packload.Load(filepath.Join(l.root, ref), l.manifest, l.bound)
+	vertical, _, _ := strings.Cut(ref, "@")
+	p, err := packload.LoadAs(filepath.Join(l.root, ref), l.manifest, vertical+manifestIDSuffix, l.bound)
 	if err != nil {
 		return packset.Verified{}, fmt.Errorf("cmd/core: the pack %s cannot be loaded: %w", ref, err)
 	}

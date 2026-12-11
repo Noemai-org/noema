@@ -119,8 +119,8 @@ const (
 func dbStory(canary string) []spec {
 	return []spec{
 		{"SESSION_VALIDATED", map[string]any{"channel": "TEXT"}},
-		{"INPUT_RECEIVED", map[string]any{"request_id": "req_synth01", "text_note": canary + " customer words"}},
-		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth01", "decision_outcome": "REJECT", "policy_version": "fin.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}, "note": canary + " note"}},
+		{"INPUT_RECEIVED", map[string]any{"request_id": "req_synth01", "text_note": canary + " caller words"}},
+		{"DECISION_MADE", map[string]any{"decision_id": "dec_synth01", "decision_outcome": "REJECT", "policy_version": "x.policy@3.1", "reason_codes": []any{"EVIDENCE_STALE"}, "note": canary + " note"}},
 		{"VERDICT", map[string]any{"verdict": "FAILED", "verdict_id": "ver_synth01"}},
 	}
 }

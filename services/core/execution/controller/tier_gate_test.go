@@ -309,7 +309,7 @@ func TestAVoidedGrantIsNeverRevivedByALaterQualification(t *testing.T) { // AGEN
 		t.Fatalf("%+v %v: a voided grant is never revived by a later qualification", out, err)
 	}
 	if s := w.Snapshot(); !out.Replayed || len(s.Dispatches) != 0 || len(s.Spent) != 0 || len(s.Effects) != 0 {
-		t.Fatalf("%+v: the ledger answers a replay for a void grant, and nothing is spent or dispatched: %+v", out, s)
+		t.Fatalf("%+v: the spend store answers a replay for a void grant, and nothing is spent or dispatched: %+v", out, s)
 	}
 	if !strings.Contains(strings.Join(recordTypes(w), "|"), "GRANT_VOIDED:BINDING_MISMATCH") {
 		t.Errorf("Record %v", recordTypes(w))

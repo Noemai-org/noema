@@ -19,3 +19,4 @@
 /.gitleaks.toml             @OladiranOlatunde @noemai-systems
 /benchmark/                 @OladiranOlatunde @noemai-systems
 /benchmark/qualification/records/  @OladiranOlatunde @noemai-systems
+/tools/ci/neutrality_baseline.json  @noemai-systems
