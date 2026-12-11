@@ -36,20 +36,16 @@ class LiveLedger(unittest.TestCase):
         cls.ledger.start()
 
     def test_the_record_carries_only_what_was_measured_on_the_reference_ledger(self) -> None:
-        """A996, A1017, A1031, A1042: every probe holds, the other writers' among them, except the two this target cannot support. Its status read never calls a held dispatch absent, so the in-flight
-        horizon is unmeasured, finality with it, and the record is tier C. Each unmeasured probe carries its reason."""
+        """A996, A1017, A1031, A1042: every probe holds. Since noema#1481 the target drops a held dispatch past its horizon and calls it absent, so the in-flight horizon and finality are measured
+        and the synthetic target is tier A (A1042: tier A for synthetic targets only)."""
         result = run(self.ledger, "crash_midway")
         observations, body = result["observations"], result["record"]
         assert isinstance(observations, dict) and isinstance(body, dict)
-        reasons = live.explain(observations)
-        print("\nlive mock_ledger (SYNTHETIC): " + json.dumps({"observations": observations, "reasons": reasons, "tier": body["tier"], "missing_guarantees": body["missing_guarantees"]}), file=sys.stderr)
-        self.assertEqual({"in_flight_horizon": "unmeasured", "finality": "unmeasured"}, {k: v for k, v in observations.items() if v != "held"})
-        self.assertEqual("held", observations["fenced_writers"])
-        self.assertEqual({"in_flight_horizon", "finality"}, set(reasons))
-        self.assertIn("NOT_YET_KNOWN", reasons["in_flight_horizon"])
-        self.assertIn("in-flight horizon", reasons["finality"])
-        self.assertEqual(("C", ["NO_AUTHORITATIVE_ABSENCE", "FINALITY_UNKNOWN"], 3601), (body["tier"], body["missing_guarantees"], body["absence_conditions"]["dedup_window_seconds"]))
-        self.assertEqual(31536000, body["absence_conditions"]["in_flight_horizon_seconds"])  # the longest the record allows, never the declared one
+        print("\nlive mock_ledger (SYNTHETIC): " + json.dumps({"observations": observations, "tier": body["tier"], "missing_guarantees": body["missing_guarantees"], "absence_conditions": body["absence_conditions"]}), file=sys.stderr)
+        self.assertEqual({}, {k: v for k, v in observations.items() if v != "held"})
+        self.assertEqual({}, live.explain(observations))
+        self.assertEqual(("A", [], 3601), (body["tier"], body["missing_guarantees"], body["absence_conditions"]["dedup_window_seconds"]))
+        self.assertLess(body["absence_conditions"]["in_flight_horizon_seconds"], 31536000)  # measured now, not the longest the record allows
         signed = {**body, "sig": {"key_id": "test-key", "algorithm": "HMAC-SHA256", "value": "0" * 64}}
         self.assertEqual([], [e for e in Contracts().errors("connector-qualification-record.v1", signed) if not e.startswith("sig")])
 
@@ -64,7 +60,7 @@ class LiveLedger(unittest.TestCase):
         self.assertEqual(("NOT_YET_KNOWN", "FOUND"), (during, target.find_effect("k-held-dispatch")["result"]))
 
     def test_a_dispatch_past_the_horizon_on_the_targets_clock_never_lands(self) -> None:
-        """A1031: the dispatch does expire, but the status read says so only after the release. While it is held, past the horizon, the answer is still NOT_YET_KNOWN: that is why the kit cannot measure it."""
+        """A1031, noema#1481: past the horizon the held dispatch is dropped. The status read says absent while it is still held, and after the release nothing has landed."""
         target = self.ledger.target("crash_midway")
         subject = target.new_subject()
         horizon = target.describe()["in_flight_horizon_seconds"]
@@ -74,7 +70,7 @@ class LiveLedger(unittest.TestCase):
             held = target.find_effect("k-expired-dispatch")["result"]
         finally:
             target.release_in_flight()
-        self.assertEqual(("NOT_YET_KNOWN", "ABSENT_AUTHORITATIVE", 0), (held, target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
+        self.assertEqual(("ABSENT_AUTHORITATIVE", "ABSENT_AUTHORITATIVE", 0), (held, target.find_effect("k-expired-dispatch")["result"], target.true_effects(subject)))
 
     def test_the_measured_result_is_written_for_the_report_as_it_was_measured(self) -> None:
         """A1112: the report reads the kit's own file; nobody types a tier."""
@@ -82,8 +78,8 @@ class LiveLedger(unittest.TestCase):
             out = Path(tmp) / "kit.json"
             self.assertEqual(0, live.main(["--out", str(out)]))
             written = json.loads(out.read_text(encoding="utf-8"))
-        self.assertEqual(("C", ["NO_AUTHORITATIVE_ABSENCE", "FINALITY_UNKNOWN"], COMMAND), (written["record"]["tier"], written["record"]["missing_guarantees"], written["record"]["command"]))
-        self.assertEqual({"in_flight_horizon", "finality"}, set(written["reasons"]))
+        self.assertEqual(("A", [], COMMAND), (written["record"]["tier"], written["record"]["missing_guarantees"], written["record"]["command"]))
+        self.assertEqual({}, written["reasons"])
 
     def test_a_partial_commit_is_reported_as_no_atomic_apply(self) -> None:
         body = run(self.ledger, "apply_partial")["record"]

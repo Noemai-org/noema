@@ -79,3 +79,7 @@
 
 - A1112: "The kit qualifies at tier C: accepted as measured." `python -m benchmark.connector_kit.live --out FILE` writes the measured result; noema#1461 reads it. No tier input exists.
 - Tests: `LiveAdapterLimits.test_the_writer_of_the_result_takes_no_tier`, `LiveLedger.test_the_measured_result_is_written_for_the_report_as_it_was_measured`.
+
+# Session 2026-12-11 · BEN-38 · after noema#1481
+
+- The live test failed 3 of 7 on the merged tree (old expectations). Updated: every probe holds, in-flight horizon measured at 2 s, tier A, nothing missing. 31 kit tests pass locally against PostgreSQL 17.

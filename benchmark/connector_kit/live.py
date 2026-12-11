@@ -33,10 +33,8 @@ RETRY_HORIZON_SECONDS, VALID_DAYS = 3600, 30  # the self-test's SYNTHETIC run se
 IN_FLIGHT_SETTLE = 0.5  # seconds for a dispatched request to reach the mock before the probe reads; a read that comes too early fails the probe, never passes it
 UNEXPLAINED = ("_version", "hold", "outside_edit")  # members a hold or another writer changes, not a correction
 # Why a probe does not hold on `mock_ledger`, for the limits that are known. `test_live.py` observes the first one on the running target.
-LIMITS = {
-    ("in_flight_horizon", "unmeasured"): "mock_ledger answers NOT_YET_KNOWN for a held dispatch at every reading of its clock, past its own horizon too; it confirms absence only after the dispatch is released",
-    ("finality", "unmeasured"): "not run: it watches the absence that the in-flight horizon measurement confirms, and that measurement confirmed none",
-}
+# Known limits of the live target, by (probe, observation). None since noema#1481: every probe holds.
+LIMITS: dict[tuple[str, str], str] = {}
 
 
 def explain(observations: dict[str, str]) -> dict[str, str]:
