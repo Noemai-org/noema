@@ -66,6 +66,8 @@ func (r Request) validate() error {
 		problem = "the in-flight horizon"
 	case r.MaxAge < 0:
 		problem = "the freshness limit"
+	case r.RemedyWatch != nil && (r.RemedyWatch.SlotKey != r.SlotKey || r.RemedyWatch.SlotEpoch != r.SlotEpoch):
+		problem = "the remedy watch (it is not of the slot this read is about)"
 	}
 	if problem != "" {
 		return fmt.Errorf("%w: %s", ErrRequest, problem)
@@ -106,7 +108,7 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 	if rec, ok, err := w.cfg.Store.Find(ctx, r.TenantID, r.CorrelationID, r.ReadID); err != nil {
 		return Result{}, fmt.Errorf("%sthe finding of the read could not be looked up: %w", errPrefix, err)
 	} else if ok {
-		return replayed(rec), nil
+		return replayed(rec)
 	}
 
 	answer, readErr := w.cfg.Reader.FindEffect(ctx, Query{TenantID: r.TenantID, SubjectRef: r.SubjectRef, IdempotencyKey: r.IdempotencyKey})
@@ -122,12 +124,16 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 	}
 
 	write := Write{TenantID: r.TenantID, CorrelationID: r.CorrelationID, ReadID: r.ReadID,
-		Finding: Finding{Answer: d.Answer, Capability: r.Capability, TargetRef: r.TargetRef, AsOf: in.Finding.AsOf, InFlightHorizonSeconds: *r.InFlightHorizonSeconds}}
+		Finding: Finding{Answer: d.Answer, Capability: r.Capability, TargetRef: r.TargetRef, AsOf: in.Finding.AsOf, InFlightHorizonSeconds: *r.InFlightHorizonSeconds, PredicateResult: string(d.Verdict)}}
+	if d.Verdict == verifier.Achieved && d.Answer == effectverify.Found {
+		write.Watch = r.RemedyWatch
+	}
 	switch d.Answer {
 	case effectverify.AbsentAuthoritative:
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectAbsentConfirmed, AsOf: in.Finding.AsOf}
 	case effectverify.Found:
 		write.Slot = &SlotFinding{Key: r.SlotKey, Epoch: r.SlotEpoch, State: SlotEffectConfirmed, AsOf: in.Finding.AsOf}
+		write.Settle = r.SlotWasUnknown // A1167: only a confirmed finding of an UNKNOWN slot settles it; an absent finding never does
 	}
 	rec, err := w.cfg.Store.Record(ctx, write)
 	if errors.Is(err, ErrAlreadyRecorded) {
@@ -136,7 +142,7 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 		if ferr != nil || !ok {
 			return Result{}, fmt.Errorf("%sthe read has a finding that cannot be found: %w", errPrefix, errors.Join(err, ferr))
 		}
-		return replayed(other), nil
+		return replayed(other)
 	}
 	if err != nil {
 		return Result{}, fmt.Errorf("%sthe finding could not be recorded: %w", errPrefix, err)
@@ -145,9 +151,13 @@ func (w *Writer) Record(ctx context.Context, r Request) (Result, error) {
 	return res, nil
 }
 
-// replayed is the result of a read that already had its finding: the first delivery's, with no verdict (the payload does not hold what the verdict rests on).
-func replayed(rec Recorded) Result {
-	return Result{Answer: rec.Answer, EventID: rec.EventID, Replayed: true}
+// replayed is the result of a read that already had its finding: the first delivery's, with the verdict the finding stored (A1192, A1156). The verdict is read from the Record and never decided again, and a
+// finding that holds none is an error (ErrNoStoredVerdict), never a result with no verdict. The reason is not stored, so it is not returned.
+func replayed(rec Recorded) (Result, error) {
+	if rec.PredicateResult == "" {
+		return Result{}, fmt.Errorf("%sthe finding %s: %w", errPrefix, rec.EventID, ErrNoStoredVerdict)
+	}
+	return Result{Verdict: verifier.Verdict(rec.PredicateResult), Answer: rec.Answer, AbsenceProven: rec.Answer == effectverify.AbsentAuthoritative, EventID: rec.EventID, Replayed: true}, nil
 }
 
 // findingOf turns the connector's answer into the finding effectverify reads. The predicate result of a FOUND effect is whether it is the effect of the command the write carried; with no expected command, or

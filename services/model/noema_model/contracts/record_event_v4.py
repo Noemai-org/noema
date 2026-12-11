@@ -289,8 +289,9 @@ class RecordEventV4RevalidationFailedPayload(ContractModel):
     model_config = ConfigDict(extra="forbid")
     reason: ErrorsV4ErrorCode
     policy_version: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*@[0-9]+\\.[0-9]+(\\.[0-9]+)?\\Z')] | None = Field(default=None)
-    capability_id: CommonV1PackId
-    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['policy_version'])
+    capability_id: CommonV1PackId | None = Field(default=None)
+    changed_fact: Annotated[str, StringConstraints(pattern='\\A[a-z][a-z0-9_.]*\\Z', max_length=64)] | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['capability_id', 'changed_fact', 'policy_version'])
 
 
 class RecordEventV4SecurityKind(StrEnum):
@@ -387,6 +388,8 @@ class RecordEventV4EffectFindingPayload(ContractModel):
     target_ref: CommonV1ResourceRef
     as_of: CommonV1Timestamp
     in_flight_horizon_seconds: Annotated[int, Field(ge=0)]
+    predicate_result: EnumsV3Verdict | None = Field(default=None)
+    __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['predicate_result'])
 
 
 class RecordEventV4EffectSlotAppliedPayload(ContractModel):

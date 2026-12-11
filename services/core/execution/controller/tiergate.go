@@ -66,3 +66,12 @@ func (c *Controller) voidTier(ctx context.Context, g Grant, reason VoidReason, v
 	out.Connector = v
 	return out, nil
 }
+
+// firstFact is the name of the first fact kind that changed: the member changed_fact of REVALIDATION_FAILED (A1193(c)). A revalidation names its facts in a fixed order, so the first is the same for the
+// same change. The empty string is no member.
+func firstFact(facts []string) string {
+	if len(facts) == 0 {
+		return ""
+	}
+	return facts[0]
+}
