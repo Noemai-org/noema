@@ -179,3 +179,18 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Open questions (owner): the gwsyn-declares-no-locales reading and the three-argument form carrying no locale (Architect, docs#314).
 - Files to read first: `services/core/trust/packset/packset.go`, `migrations/0065_tenant_pack_set_locale.sql`, `deploy/compose/postgres/provision-tenants.sh`.
 - Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
+
+# Session 2026-12-11 19:00 WAT · TRU-19 (noema#1501: A1195, the tenant with no bound locale; C1)
+
+## Session summary
+- What changed (PR links): noema#1501. `cmd/core/compose_tenant_locales.go`: `tenantLocales` (a `rowreader.Locales`) gives an explanation the tenant's bound locale and returns `errNoTenantLocale` for a tenant with no set or no bound locale; it is on `trustWired.Locales`. `make bench-up` passes `NOEMA_TENANT_LOCALES` for each bench tenant (`BENCH_TENANT_LOCALES`, SYNTHETIC `en-NG`). Red `f80f1f1fd`, green `68b887a99`.
+- Why: A1195 accepted the two readings of A1174 on the condition that a tenant with no bound locale gets no explanation.
+- Risks, and how they are contained: no caller yet (the explanation composition is not in `cmd/core`); when it lands it must take `trustWired.Locales` as its `rowreader.Locales`.
+- Tests added (REQ-TRU-016, REQ-CTX; INV-12): `compose_tenant_locales_test.go` (the bound locale; no bound locale, no set, nil and empty maps; the fixed text) and `test_bench_tenants.py`.
+- Regression cases added: the same. Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: compose V's gwsyn source (noema#1504) after #1466 merges and G1 passes; it must not build without the ownership check (A1195). The explanation composition takes `Locales` from `trustWired`.
+- Open questions (owner): none new.
+- Files to read first: `services/core/cmd/core/compose_tenant_locales.go`.
+- Do not touch: `services/core/migrations/0054_tenant_pack_set.sql`.
