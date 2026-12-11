@@ -52,6 +52,8 @@ func full() Components {
 		Confirmations: &confirmationRouteConfig{},
 		// The events route (GET /v1/conversations/{conversation_ref}/events, EDG-02) is part of the slice too.
 		Events: &events.Handler{},
+		// The Outcome watch (A1191): its sweep is part of the slice too.
+		OutcomeWatch: &outcomeWatch{},
 	}
 }
 
