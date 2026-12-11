@@ -1,0 +1,118 @@
+package main
+
+// TRU-19 (A1161; N16; REQ-TRU-016, REQ-TRU-012, REQ-CAP-006, REQ-EXE-009; INV-12, INV-14, INV-16, INV-37; AGENT-13): the reads a capability needs, each against the pack of the tenant's set
+// that declares it: the slot of a governed step and its step params (the write path), the evidence scope (evidence) and the declared rate (Trust). SYNTHETIC packs as in
+// compose_packroute_test.go.
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+)
+
+// A1161, A1116, REQ-CAP-006, REQ-EXE-009, INV-37 (write path): the slot of a governed step is read from the pack that declares the step's capability, for the tenant of the snapshot. The
+// acct capability is governed and gets acct's own family; the fin capability declares none and gets no slot; a tenant not bound to acct is refused for the acct capability, never given
+// another pack's answer.
+func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *testing.T) {
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := &innerSteps{}
+	steps := routedSlotSteps{Inner: inner, Router: r}
+	ctx := context.Background()
+	got, err := steps.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_aa"}, intake.RecordStep{CapabilityID: routeAcctCap, TargetRef: "acct.contact:C1"})
+	if err != nil || got.Slot == nil || got.Slot.Family != "acct.slot.contact_channel" || got.Slot.Epoch != firstSlotEpoch {
+		t.Fatalf("the acct step: slot %+v, err %v", got.Slot, err)
+	}
+	got, err = steps.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_aa"}, intake.RecordStep{CapabilityID: routeFinCap, TargetRef: "fin.account:A1"})
+	if err != nil || got.Slot != nil {
+		t.Fatalf("the fin step has no slot: %+v, err %v", got.Slot, err)
+	}
+	if _, err := steps.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_bb"}, intake.RecordStep{CapabilityID: routeAcctCap, TargetRef: "acct.contact:C1"}); !errors.Is(err, errPackRouteUnknown) {
+		t.Fatalf("a tenant not bound to acct: got %v, want errPackRouteUnknown", err)
+	}
+	if len(inner.got) != 2 {
+		t.Fatalf("the inner source was asked %d times, want the two steps that were routed", len(inner.got))
+	}
+}
+
+// A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its escalation capability;
+// acct binds none, and a capability of acct is never answered with fin's.
+func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin, err := r.StepParamsOf("ten_aa", "fin.cap.create_escalation_case")
+	if err != nil || len(fin) == 0 {
+		t.Fatalf("fin's binding: %v, err %v", fin, err)
+	}
+	acct, err := r.StepParamsOf("ten_aa", routeAcctCap)
+	if err != nil || len(acct) != 0 {
+		t.Fatalf("acct binds none: %v, err %v", acct, err)
+	}
+	if _, err := r.StepParamsOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
+		t.Fatalf("an unbound capability: %v", err)
+	}
+}
+
+// A1161, A438 (evidence): the evidence scope a capability is read against is the descriptors of the pack that declares it. fin describes fin's entities and acct acct's, and neither holds
+// the other's.
+func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing.T) {
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fin, err := r.EvidenceScopeOf("ten_aa", routeFinCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acct, err := r.EvidenceScopeOf("ten_aa", routeAcctCap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fin.Entities["account"]; !ok {
+		t.Fatalf("fin's scope lacks its own entity: %v", fin.Entities)
+	}
+	if _, ok := acct.Entities["profile"]; !ok {
+		t.Fatalf("acct's scope lacks its own entity: %v", acct.Entities)
+	}
+	if _, ok := fin.Entities["profile"]; ok {
+		t.Fatal("fin's scope holds an acct entity")
+	}
+	if _, ok := acct.Entities["account"]; ok {
+		t.Fatal("acct's scope holds a fin entity")
+	}
+}
+
+// A1161, REQ-TRU-012 (Trust): the rate a capability declares is read from the pack that declares it. The fin read is the fin pack's own; the acct pack is pack.v2, which trustpack cannot
+// decode, so Trust refuses it (errPackRouteNoTrustPack) and never answers it from another pack.
+func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPackItCannotDecode(t *testing.T) {
+	r, err := newPackRouter(routeWorld(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp, err := r.PackOfCapability("ten_aa", "fin.cap.create_escalation_case")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := rp.TrustPack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLimit, wantDeclared := p.RatePerPrincipalPerHour("fin.cap.create_escalation_case")
+	limit, declared, err := r.RateOf("ten_aa", "fin.cap.create_escalation_case")
+	if err != nil || limit != wantLimit || declared != wantDeclared {
+		t.Fatalf("fin rate %d/%v (want %d/%v), err %v", limit, declared, wantLimit, wantDeclared, err)
+	}
+	if _, _, err := r.RateOf("ten_aa", routeAcctCap); !errors.Is(err, errPackRouteNoTrustPack) {
+		t.Fatalf("acct: got %v, want errPackRouteNoTrustPack", err)
+	}
+	if _, _, err := r.RateOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
+		t.Fatalf("an unbound tenant: got %v, want errPackRouteUnknown", err)
+	}
+}
