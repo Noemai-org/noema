@@ -51,7 +51,7 @@ Every string input has a `maxLength` and is refused when empty. No string is lon
 | Tool facade | Publishes the tools | [`../../synthetic/toolfacade`](../../synthetic/toolfacade/README.md) |
 | Mock case | Request bodies the case writes follow | [`../../synthetic/mock_case`](../../synthetic/mock_case/README.md) |
 | Pack tests | `test_input_schemas.py`, `test_manifest_schema.py` | [`../tests/`](../tests/README.md) |
-| Manifest | Validated against `manifest.v1.json` | [`../fintech/manifest.v2.json`](../fintech/manifest.v2.json) |
+| Manifest | Validated against `manifest.v1.json` | [`../fintech/manifest.v3.json`](../fintech/manifest.v3.json) |
 | CI | `contracts` and `toolfacade` workflows | [`../../.github/workflows/contracts.yml`](../../.github/workflows/contracts.yml), [`../../.github/workflows/toolfacade.yml`](../../.github/workflows/toolfacade.yml) |
 
 ## How to run its tests

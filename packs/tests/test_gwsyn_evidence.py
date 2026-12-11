@@ -180,7 +180,7 @@ class HoldAndRecord(unittest.TestCase):
 
 class BenchTenantOnly(unittest.TestCase):
     def test_the_shipped_tenant_manifest_pins_nothing_of_it(self) -> None:  # A964
-        text = (PACKS / "fintech/manifest.v2.json").read_text(encoding="utf-8")
+        text = (PACKS / "fintech/manifest.v3.json").read_text(encoding="utf-8")
         self.assertNotIn("gwsyn", text)
         self.assertNotIn("benchmark/", text)
 

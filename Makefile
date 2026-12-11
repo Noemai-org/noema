@@ -50,8 +50,8 @@ contracts-validate:
 	.venv-contracts/bin/python -m unittest discover -s packs/tests -p 'test_*.py'
 	.venv-contracts/bin/python -m unittest discover -s tools/packcheck -p 'test_*.py'
 	.venv-contracts/bin/python tools/packcheck validate packs/fintech_v1.json
-	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v2.json
-	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v1.json
+	.venv-contracts/bin/python tools/packcheck manifest packs/fintech/manifest.v3.json
+	.venv-contracts/bin/python tools/packcheck manifest packs/acct/manifest.v3.json
 	for p in packs/conformance/*.json; do .venv-contracts/bin/python tools/packcheck validate --conformance $$p || exit 1; done
 	.venv-contracts/bin/python tools/codegen/shape_refusals.py --check
 

@@ -12,7 +12,7 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACK = ROOT / "packs" / "fintech_v1.json"
-MANIFEST = ROOT / "packs" / "fintech" / "manifest.v2.json"
+MANIFEST = ROOT / "packs" / "fintech" / "manifest.v3.json"
 
 
 def pack() -> dict:

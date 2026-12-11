@@ -42,7 +42,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v2.json"
+const undManifestRel = "fintech/manifest.v3.json"
 
 // undPackFiles is the real pack's manifest and every file it lists (A510, A544, A645, A843, A644, A1151: the graphs, the limits, the injection patterns, the routing, the matcher and any
 // explanation vocabulary are pinned too). The list is read from the committed manifest, so a member the pack adds is copied without this test changing.
@@ -496,7 +496,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v2.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v3.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}

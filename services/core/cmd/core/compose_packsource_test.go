@@ -27,7 +27,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
-const psrcManifest = "fintech/manifest.v2.json"
+const psrcManifest = "fintech/manifest.v3.json"
 
 func psrcPacks() string { return filepath.Join("..", "..", "..", "..", "packs") }
 
