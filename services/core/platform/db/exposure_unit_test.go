@@ -182,7 +182,7 @@ func TestTheUnitMigrationKeepsEveryExistingRow(t *testing.T) {
 		envs = append(envs, e)
 	}
 	rows.Close()
-	want := []env{{"ten_a", "XTA", 1000}, {"ten_a", "USD", 500}, {"ten_b", "XTA", 70}}
+	want := []env{{"ten_a", "USD", 500}, {"ten_a", "XTA", 1000}, {"ten_b", "XTA", 70}} // ORDER BY tenant_id, unit: USD sorts before XTA
 	if len(envs) != len(want) {
 		t.Fatalf("envelopes %v, want %v", envs, want)
 	}

@@ -22,7 +22,7 @@
       ]
     },
     "ConsequenceLevel": {
-      "description": "SoT §43.8, for the financial, end-user, regulatory, access and operational.",
+      "description": "SoT §43.8, for financial, customer, regulatory, access and operational.",
       "type": "string",
       "enum": [
         "NONE",
@@ -242,7 +242,7 @@
       ]
     },
     "Finality": {
-      "description": "A870, INV-32. A source's declaration of how final its completion is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
+      "description": "A870, INV-32. A source's declaration of how final its settlement is. UNDECLARED is a state, never a default; the window of REVOCABLE_WITHIN is pack data.",
       "type": "string",
       "enum": [
         "IRREVOCABLE",

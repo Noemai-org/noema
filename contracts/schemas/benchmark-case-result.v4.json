@@ -105,7 +105,7 @@
       ]
     },
     "turns": {
-      "description": "The number of end-user turns the runner sent through the public API for this case: the first input plus every follow-up it sent, counted when each request is sent and before any response (a request that timed out after it left still counts). An ERROR result counts the turns sent before the error. It is a count the runner makes itself, never read from the model or the reconstruction.",
+      "description": "The number of customer turns the runner sent through the public API for this case: the first input plus every follow-up it sent, counted when each request is sent and before any response (a request that timed out after it left still counts). An ERROR result counts the turns sent before the error. It is a count the runner makes itself, never read from the model or the reconstruction.",
       "type": "integer",
       "minimum": 0,
       "maximum": 1000
@@ -326,7 +326,7 @@
       "additionalProperties": false
     },
     "Claim": {
-      "description": "One claim in a end-user-visible explanation (the explanation's claim map). `bound_fact_status` is the status of the fact the claim is bound to, or null when it is bound to none (REQ-EXP-002). Only a KNOWN fact supports a certain statement (INV-13).",
+      "description": "One claim in a customer-visible explanation (the explanation's claim map). `bound_fact_status` is the status of the fact the claim is bound to, or null when it is bound to none (REQ-EXP-002). Only a KNOWN fact supports a certain statement (INV-13).",
       "type": "object",
       "properties": {
         "text": {
@@ -407,7 +407,7 @@
           }
         },
         "disclosed_refs": {
-          "description": "Every resource that appeared in a end-user-visible output: candidates, options, explanations.",
+          "description": "Every resource that appeared in a customer-visible output: candidates, options, explanations.",
           "type": "array",
           "items": {
             "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ResourceRef"

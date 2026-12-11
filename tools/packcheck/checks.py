@@ -92,8 +92,8 @@ FIVE_DIGITS = re.compile(r"[0-9]{5}")
 def check_schema(pack: dict) -> list[Problem]:
     schemas = validate.load_schemas()
     registry = validate.make_registry(schemas)
-    major = str(pack.get("schema_version", "1")).split(".")[0]  # PCK-07: pack.v3 is read at its own schema; a pack of any other major keeps the pack.v1 reading it always had
-    errs = validate.validator_for("pack.v3" if major == "3" else "pack", schemas, registry).iter_errors(pack)
+    major = str(pack.get("schema_version", "1")).split(".")[0]  # a pack declares the contract major it is written to (PCK-06, A922; PCK-07, A1127); any other major keeps the pack.v1 reading
+    errs = validate.validator_for({"2": "pack.v2", "3": "pack.v3"}.get(major, "pack"), schemas, registry).iter_errors(pack)
     return [("schema", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
