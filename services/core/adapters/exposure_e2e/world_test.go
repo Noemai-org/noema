@@ -406,7 +406,7 @@ func (w *world) firstRead(answer, u string, magnitude int64) *postremedy.FirstRe
 
 // openRequest is the request to open the remedy's watch now, with a first read of the original that found it absent (A1147: the first read is required and has no default).
 func (w *world) openRequest(r remedy) postremedy.OpenRequest {
-	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, OpensAt: w.clk.Now(), WindowSeconds: i64(windowSecs),
+	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowSeconds: i64(windowSecs),
 		FirstRead: w.firstRead(postremedy.AnswerAbsentAuthoritative, "", 0)}
 }
 

@@ -19,7 +19,7 @@ var errNoWatcher = errors.New(errPrefix + "a watch was asked for and the store h
 // is the caller's and none has a default.
 func openRequest(tenantID, correlationID string, rw *verifier.RemedyWatch) postremedy.OpenRequest {
 	req := postremedy.OpenRequest{TenantID: tenantID, CorrelationID: correlationID, DecisionID: rw.DecisionID, SlotKey: rw.SlotKey, SlotEpoch: rw.SlotEpoch, GrantID: rw.GrantID,
-		OpensAt: rw.OpensAt, WindowSeconds: rw.WindowSeconds}
+		WindowSeconds: rw.WindowSeconds}
 	if f := rw.FirstRead; f != nil {
 		req.FirstRead = &postremedy.FirstRead{CorrelationID: f.CorrelationID, Answer: f.Answer, Capability: f.Capability, TargetRef: f.TargetRef, AsOf: f.AsOf,
 			InFlightHorizonSeconds: f.InFlightHorizonSeconds, Unit: f.Unit, Magnitude: f.Magnitude}

@@ -6,7 +6,6 @@ package verifier_test
 import (
 	"reflect"
 	"testing"
-	"time"
 
 	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
@@ -14,7 +13,7 @@ import (
 func theRemedyWatch() *verifier.RemedyWatch {
 	h := int64(60)
 	win := int64(3600)
-	return &verifier.RemedyWatch{DecisionID: "dec_synth1", SlotKey: "ex.record|rec_synth1", SlotEpoch: 2, GrantID: "grt_synth1", OpensAt: t0.Add(time.Minute), WindowSeconds: &win,
+	return &verifier.RemedyWatch{DecisionID: "dec_synth1", SlotKey: "ex.record|rec_synth1", SlotEpoch: 2, GrantID: "grt_synth1", WindowSeconds: &win,
 		FirstRead: &verifier.OriginalRead{CorrelationID: "corr_original1", Answer: "ABSENT_AUTHORITATIVE", Capability: "ex.cap.write_record", TargetRef: "ex.record:rec_synth1", AsOf: t0, InFlightHorizonSeconds: &h}}
 }
 

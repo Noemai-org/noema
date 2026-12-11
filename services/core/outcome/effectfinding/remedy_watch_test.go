@@ -17,7 +17,7 @@ import (
 func theWatch() *verifier.RemedyWatch {
 	h := int64(60)
 	win := int64(3600)
-	return &verifier.RemedyWatch{DecisionID: "dec_synth1", SlotKey: slotKey, SlotEpoch: 1, GrantID: "grt_synth1", OpensAt: readAt, WindowSeconds: &win,
+	return &verifier.RemedyWatch{DecisionID: "dec_synth1", SlotKey: slotKey, SlotEpoch: 1, GrantID: "grt_synth1", WindowSeconds: &win,
 		FirstRead: &verifier.OriginalRead{CorrelationID: "corr_original1", Answer: "ABSENT_AUTHORITATIVE", Capability: capability, TargetRef: targetRef, AsOf: dispatched, InFlightHorizonSeconds: &h}}
 }
 

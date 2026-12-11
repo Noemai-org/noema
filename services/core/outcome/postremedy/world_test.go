@@ -123,14 +123,14 @@ type remedy struct {
 }
 
 // openRequest is the request to open the remedy's watch with a first read of the original that found it absent (A1147: the first read is required and has no default).
-func (r remedy) openRequest(opens time.Time) postremedy.OpenRequest {
-	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, OpensAt: opens, WindowSeconds: i64(windowSecs),
+func (r remedy) openRequest() postremedy.OpenRequest {
+	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowSeconds: i64(windowSecs),
 		FirstRead: absentRead()}
 }
 
 // lateOpenRequest is openRequest whose first read found the original: its late success happened before the watch opened (A1147 (a)). The realised magnitude and unit are the caller's.
 func (r remedy) lateOpenRequest(opens time.Time, u string, magnitude int64) postremedy.OpenRequest {
-	q := r.openRequest(opens)
+	q := r.openRequest()
 	q.FirstRead = foundRead(u, magnitude)
 	return q
 }
@@ -371,7 +371,7 @@ func (w *world) slotFindings(t testing.TB) int {
 // open opens the watch of the remedy at the manual clock's instant.
 func (w *world) open(t *testing.T, r remedy) postremedy.OpenResult {
 	t.Helper()
-	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest(w.clk.Now()))
+	res, err := w.writerA().OpenWatch(ctx(t), r.openRequest())
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

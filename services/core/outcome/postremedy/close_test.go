@@ -494,7 +494,7 @@ func TestARecordThatDoesNotVerifyIsNotBelieved(t *testing.T) {
 		t.Errorf("close on a chain that does not verify: %v, want ErrUnreadableRecord", err)
 	}
 	r2 := w.remedy(t, 2)
-	if _, err := wr.OpenWatch(ctx(t), r2.openRequest(base)); !errors.Is(err, postremedy.ErrUnreadableRecord) {
+	if _, err := wr.OpenWatch(ctx(t), r2.openRequest()); !errors.Is(err, postremedy.ErrUnreadableRecord) {
 		t.Errorf("open on a chain that does not verify: %v, want ErrUnreadableRecord", err)
 	}
 	w.held(t, 1, 1, 0)

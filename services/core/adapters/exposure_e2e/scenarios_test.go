@@ -243,7 +243,7 @@ func (w *world) findingRig(t *testing.T) *effectfinding.Writer {
 // is the caller's.
 func (w *world) findingRequest(r remedy, readID string, first *postremedy.FirstRead) effectfinding.Request {
 	now := w.clk.Now()
-	rw := &verifier.RemedyWatch{DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, OpensAt: now, WindowSeconds: i64(windowSecs)}
+	rw := &verifier.RemedyWatch{DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowSeconds: i64(windowSecs)}
 	rw.FirstRead = &verifier.OriginalRead{CorrelationID: first.CorrelationID, Answer: first.Answer, Capability: first.Capability, TargetRef: first.TargetRef, AsOf: first.AsOf,
 		InFlightHorizonSeconds: first.InFlightHorizonSeconds, Unit: first.Unit, Magnitude: first.Magnitude}
 	return effectfinding.Request{TenantID: tenantA, CorrelationID: corr, ReadID: readID, Capability: capability, TargetRef: targetRef, SubjectRef: targetRef,
