@@ -40,15 +40,15 @@ func TestTheSlotOfAGovernedStepIsReadFromThePackThatDeclaresItsCapability(t *tes
 	}
 }
 
-// A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its escalation capability;
+// A1161, A774 (write path): the plan params a capability's outcome binding discloses are read from the pack that declares the capability. fin binds params of its routing capability;
 // acct binds none, and a capability of acct is never answered with fin's.
 func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T) {
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fin, err := r.StepParamsOf("ten_aa", "fin.cap.create_escalation_case")
-	if err != nil || len(fin) == 0 {
+	fin, err := r.StepParamsOf("ten_aa", "fin.cap.route_to_internal_owner")
+	if err != nil || len(fin) != 2 || fin["case_id"] == "" || fin["owner_queue"] == "" {
 		t.Fatalf("fin's binding: %v, err %v", fin, err)
 	}
 	acct, err := r.StepParamsOf("ten_aa", routeAcctCap)
