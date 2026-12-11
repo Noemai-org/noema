@@ -44,6 +44,30 @@ func TestAnExactCandidateScoresTheSumOfItsFeaturesWeights(t *testing.T) {
 	}
 }
 
+// Codex P2 on noema#1467 (ranker.go:126), REQ-AMB-003: a node's declared expected value for an attribute is the wanted label of the categorical feature that reads it. Without it the feature
+// scores 0 for every candidate; with it a candidate that has the value scores the feature's weight and one that has another value scores 0.
+func TestADeclaredExpectedValueReachesTheCategoricalFeature(t *testing.T) {
+	r, err := ranker.New([]byte(packJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cand := func(id, direction string) contracts.CandidatesResponseV3Candidate {
+		return fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: 100000, Currency: "NGN", Direction: contracts.CandidatesResponseV2CandidateDirection(direction),
+			OccurredAt: contracts.CommonV1Timestamp(t0.Format(time.RFC3339)), CounterpartyRef: "cp_1"})
+	}
+	rows := []contracts.CandidatesResponseV3Candidate{cand("cand_out", "OUTGOING"), cand("cand_in", "INCOMING")}
+	none, err := r.Rank(context.Background(), terms(), rows)
+	if err != nil || none[0].ScoreBP != none[1].ScoreBP {
+		t.Fatalf("no expected value: scores %v, err %v; want equal", none, err)
+	}
+	want := terms()
+	want.Expected = map[string]string{"direction": "OUTGOING"}
+	got, err := r.Rank(context.Background(), want, rows)
+	if err != nil || got[0].ScoreBP-got[1].ScoreBP != 1000 || got[0].ScoreBP != none[0].ScoreBP+1000 {
+		t.Fatalf("scores %v (without: %v), err %v; want the expected direction to add the feature's 1000 bp and the other to add nothing", got, none, err)
+	}
+}
+
 // The amount feature falls in a straight line to 0 at the tolerance; the temporal one over the pack's seconds; both round the score DOWN.
 func TestTheRampsAreExactAndRoundDown(t *testing.T) {
 	r, _ := ranker.New([]byte(packJSON))

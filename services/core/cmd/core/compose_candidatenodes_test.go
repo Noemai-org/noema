@@ -86,3 +86,22 @@ func TestAPackThatCannotFillACandidateNodeGivesNone(t *testing.T) {
 		}
 	}
 }
+
+// Codex P2 on noema#1467 (ranker.go:126): the node's `expected_values` from the pack are carried into the candidate node.
+func TestTheNodesExpectedValuesComeFromThePack(t *testing.T) {
+	pack := strings.Replace(nodePack, `"options_key":"zed.options",`, `"options_key":"zed.options","party_matcher":{"matcher_ref":"zed/m.json","expected_values":{"measure":"XTA"}},`, 1)
+	if pack == nodePack {
+		t.Fatal("the edit did not apply")
+	}
+	nodes, err := candidateNodes([]byte(pack), ceilings.MaxLabelDigitRun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nodes["zed.item.investigate"].Expected; len(got) != 1 || got["measure"] != "XTA" {
+		t.Errorf("expected values %v, want measure=XTA", got)
+	}
+	plain, err := candidateNodes([]byte(nodePack), ceilings.MaxLabelDigitRun)
+	if err != nil || len(plain["zed.item.investigate"].Expected) != 0 {
+		t.Errorf("a node with none declared: %v, %v", plain["zed.item.investigate"].Expected, err)
+	}
+}
