@@ -77,6 +77,8 @@ type trustWired struct {
 	Decisions decisionParts
 	// PackSets is the pack set of each tenant that has bindings (TRU-19, A1141), built and recorded (PACK_LOADED) when NOEMA_PACK_SET_ROOT is given; nil without it. The consumers still take the one pack.
 	PackSets map[string]packset.Set
+	// Locales gives an explanation the locale its tenant is bound to, and refuses a tenant with none (A1195); the explanation composition takes it as its rowreader.Locales.
+	Locales tenantLocales
 	// Routed answers the Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the session's tenant (A1174, A1161); nil without a pack set, and then the single pack answers.
 	Routed *routedTrust
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
@@ -176,7 +178,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Routed: routed, Reasons: map[string][]string{}}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, Reasons: map[string][]string{}}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
