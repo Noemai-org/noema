@@ -244,6 +244,7 @@ class LedgerProcess:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m benchmark.connector_kit.live")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--partial-commit", action="store_true", help="A1183: the tier-refusal scenario. The midway fault commits a part, so the kit measures tier C. It sets no tier.")
     args = parser.parse_args(argv)
     missing = missing_tools()
     if missing:
@@ -251,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     ledger = LedgerProcess()
     try:
         ledger.start()
-        result = qualify(ledger.target("crash_midway"), connector_id=CONNECTOR, command=COMMAND, retry_horizon_seconds=RETRY_HORIZON_SECONDS, valid_days=VALID_DAYS,
+        result = qualify(ledger.target("apply_partial" if args.partial_commit else "crash_midway"), connector_id=CONNECTOR, command=COMMAND, retry_horizon_seconds=RETRY_HORIZON_SECONDS, valid_days=VALID_DAYS,
                          now=datetime.now(timezone.utc), synthetic_target=True)
     finally:
         ledger.stop()

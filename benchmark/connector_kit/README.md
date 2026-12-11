@@ -26,3 +26,5 @@ A control the target does not offer (clock, dispatch hold, record hold, outside 
 Pass `synthetic_target=True` only for a synthetic target; without it the tier is capped at B (`UNFENCED_OTHER_WRITERS`). Finality is probed for the absent and applied states alone, and fencing only against writers the bench can play. The limit is returned in `notes` and bound into `kit_run_sha256`: `connector-qualification-record.v1` has no member for it.
 
 Since noema#1481 the live `mock_ledger` drops a held dispatch past its in-flight horizon, so every probe holds and the kit measures tier A on it (synthetic target only, A1042). The earlier tier C result (A1112) was measured before that change.
+
+Tier-refusal scenario (A1183): `python -m benchmark.connector_kit.live --out FILE --partial-commit` measures tier C.
