@@ -2,7 +2,8 @@
 
 packcheck reads `packs/schemas/manifest.v2.json`, in which a manifest's id is any `<name>.manifest`. A pattern accepts any id of that shape, so packcheck also checks that the id is
 the pinned pack file's own `pack_id` with `.manifest`: never a fixed id. The folder each kind of file lives in is the manifest's own pack folder (fintech, acct, gwsyn), so the same
-check covers every pack. Each test copies the real files into a temporary tree and breaks one thing. All data SYNTHETIC.
+check covers every pack. Each test copies the real files into a temporary tree and breaks one thing. It lives in packs/tests because it names the benchmark-only pack,
+which nothing outside the pack's own tests, its connector and the TRU-19 wiring test may name (A964, A1164). All data SYNTHETIC.
 """
 import json
 import shutil
@@ -11,11 +12,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import checks  # noqa: E402
-
-ROOT = Path(__file__).resolve().parent.parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 PACKS = ROOT / "packs"
+sys.path.insert(0, str(ROOT / "tools/packcheck"))
+import checks  # noqa: E402
 # (pack directory, manifest relative to it) of each committed pack.
 REAL = {
     "fin": (PACKS, "fintech/manifest.v1.json"),

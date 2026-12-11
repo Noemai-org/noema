@@ -29,7 +29,9 @@ import (
 // Pack is a verified pack: the bytes each digest covers and the ids the manifest names (`<id>@<version>`, as the files carry them).
 type Pack struct {
 	// ManifestSHA256 is `sha256:` and the 64 lower-case hex digits of the manifest bytes that were read and verified: the value a tenant's pack binding names (TRU-19). It is empty for a refused load.
-	ManifestSHA256  string
+	ManifestSHA256 string
+	// ManifestID is the id the verified manifest names, `<name>.manifest` (manifest.v2, A1190). It is empty for a refused load.
+	ManifestID      string
 	Pack            []byte
 	EvidenceMapping []byte
 	ReconRules      []byte
@@ -62,6 +64,8 @@ var (
 	ErrUnlisted = errors.New("packload: a file of a listed kind is not listed")
 	ErrID       = errors.New("packload: a file carries another id than the manifest expects")
 	ErrGraph    = errors.New("packload: the action graphs the pack names are not the ones the manifest pins")
+	// ErrManifestID is a manifest that verifies but names another pack than the one the caller expects (A1201: the tenant's binding names it).
+	ErrManifestID = errors.New("packload: the manifest names another pack than the one expected")
 )
 
 // Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing` or `recipient_matcher`), never a path, a digest or content.
@@ -107,9 +111,9 @@ var (
 	pathRe = regexp.MustCompile(`\A[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\z`)
 	// digestRe is a SHA-256 in lower-case hex.
 	digestRe = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
-	// idRe is `<id>@<version>`, as manifest.v1 spells the ids the core expects; manifestIDRe is the id of the manifest itself.
+	// idRe is `<id>@<version>`, as the manifest spells the ids the core expects; manifestIDRe is the id of the manifest itself, `<name>.manifest` (manifest.v2, A1190).
 	idRe         = regexp.MustCompile(`\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*@[1-9][0-9]{0,8}\z`)
-	manifestIDRe = regexp.MustCompile(`\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\z`)
+	manifestIDRe = regexp.MustCompile(`\A[a-z][a-z0-9_]*\.manifest\z`)
 	// versionRe is a file's own version as an integer literal: a string, a fraction and a boolean are not one.
 	versionRe = regexp.MustCompile(`\A[1-9][0-9]{0,8}\z`)
 	// familyRe splits the name of a listed file that sits in the pack directory itself into the part that names its family and a version: `x_v1.json` is of the family `x_v`.
@@ -193,7 +197,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 		}
 	}
 	manifestSum := sha256.Sum256(raw)
-	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
+	p := Pack{ManifestSHA256: "sha256:" + hex.EncodeToString(manifestSum[:]), ManifestID: *doc.ManifestID, Pack: bytesOf[kindPack], EvidenceMapping: bytesOf[kindMapping], ReconRules: bytesOf[kindRules], PriorityRouting: bytesOf[kindPriority], RecipientMatcher: bytesOf[kindMatcher],
 		EvidenceMappingID: *doc.Expected.MappingID, ReconRuleSetID: *doc.Expected.RulesID}
 	if err := checkIDs(p); err != nil {
 		return Pack{}, err
@@ -216,7 +220,24 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 	return p, nil
 }
 
-// decodeManifest reads the manifest exactly as manifest.v1 has it: every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
+// LoadAs is Load for a caller that knows which pack it is loading (A1201): the tenant's binding names it, and manifestID is that pack's `<name>.manifest`. A manifest that verifies but names
+// another id is refused (ErrManifestID) and nothing of it is returned. An expected id off the shape is the caller's configuration (ErrConfig), refused before anything is read. The expected id is
+// always the caller's; this package fixes none.
+func LoadAs(dir, manifest, manifestID string, maxBytes int64) (Pack, error) {
+	if !manifestIDRe.MatchString(manifestID) {
+		return Pack{}, refuse(ErrConfig, "")
+	}
+	p, err := Load(dir, manifest, maxBytes)
+	if err != nil {
+		return Pack{}, err
+	}
+	if p.ManifestID != manifestID {
+		return Pack{}, refuse(ErrManifestID, kindManifest)
+	}
+	return p, nil
+}
+
+// decodeManifest reads the manifest exactly as manifest.v2 has it (manifest.v1 with any `<name>.manifest` as its id, A1190): every required member, none unknown, none repeated, the label SYNTHETIC, a positive version, the expected ids in
 // their shape, exactly one file of each of the three single kinds, any number of action graphs (the pack file's own list decides which, in Load), each with its digest and a path that is not listed twice.
 func decodeManifest(raw []byte) (manifestDoc, error) {
 	bad := refuse(ErrManifest, kindManifest)

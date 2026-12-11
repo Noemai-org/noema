@@ -77,13 +77,13 @@ func TestLoadAsTheIdTheManifestNamesLoadsTheVerifiedPack(t *testing.T) {
 // A1201: a manifest that verifies but names another pack than the one the caller expects is refused with ErrManifestID, and the refusal names neither id, the directory nor a path.
 func TestLoadAsAnotherIdThanTheManifestsIsRefused(t *testing.T) {
 	w := newWorld(t)
-	p, err := packload.LoadAs(w.dir, manifestRel, "other.manifest", bound)
+	p, err := packload.LoadAs(w.dir, manifestRel, "elsewhere.manifest", bound)
 	wantErr(t, "another id", err, packload.ErrManifestID, p)
 	if p.ManifestID != "" || p.ManifestSHA256 != "" {
 		t.Errorf("a refused pack carries id %q, hash %q", p.ManifestID, p.ManifestSHA256)
 	}
 	if err != nil {
-		for _, s := range []string{"other", "demo", w.dir, manifestRel} {
+		for _, s := range []string{"elsewhere", "demo", w.dir, manifestRel} {
 			if strings.Contains(err.Error(), s) {
 				t.Errorf("the refusal names %q: %v", s, err)
 			}

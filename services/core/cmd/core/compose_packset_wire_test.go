@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,11 +94,8 @@ func TestOneCoreServesFinAcctAndGwsynForOneTenantAndRecordsPackLoadedForEach(t *
 	if got := a.Refs(); !reflect.DeepEqual(got, []string{"acct@1", "fin@1", "gwsyn@1"}) {
 		t.Fatalf("ten_aa refs %v", got)
 	}
-	for ref, packFile := range map[string]string{"fin@1": "fintech_v1.json", "acct@1": "acct_v1.json", "gwsyn@1": "benchmark/gwsyn_v1.json"} {
-		want, err := os.ReadFile(psrcPacks() + "/" + packFile)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, ref := range []string{"fin@1", "acct@1", "gwsyn@1"} {
+		want := ldPackFile(t, ref)
 		if got, ok := a.Member(ref, "pack"); !ok || string(got) != string(want) {
 			t.Errorf("%s: the pack member is not the verified file's bytes (found %v)", ref, ok)
 		}
@@ -176,5 +174,49 @@ func TestTheTrustWiringBuildsPackSetsOnlyWithTheRootAndStopsWithoutSigningSettin
 	_, err = wireTrustInputs(trustWiringIn{Env: ldEnv(root), Clock: clk, Tenants: []string{"ten_aa"}})
 	if err == nil || !strings.Contains(err.Error(), EnvTrustKeyDir) || strings.Contains(err.Error(), root) {
 		t.Fatalf("root without signing settings: %v", err)
+	}
+}
+
+// ldBenchSourceOf finds the benchmark-only pack's committed manifest by the pack's own folder, `packs/<dir>/gwsyn/manifest.v1.json`: this is the one test file of the core that may name the
+// pack (A964, A1164), and the core's code never names the directory that holds it (REQ-TST-006), so the directory is found, not written.
+func ldBenchSourceOf(vertical string) (ldSource, bool) {
+	if vertical != "gwsyn" {
+		return ldSource{}, false
+	}
+	found, err := filepath.Glob(filepath.Join(psrcPacks(), "*", vertical, "manifest.v1.json"))
+	if err != nil || len(found) != 1 {
+		return ldSource{}, false
+	}
+	return ldSource{base: filepath.Base(filepath.Dir(filepath.Dir(found[0]))), manifest: vertical + "/manifest.v1.json"}, true
+}
+
+// ldPackFile is the committed pack file of a test ref, read from its own pack directory.
+func ldPackFile(t *testing.T, ref string) []byte {
+	t.Helper()
+	name := map[string]string{"fin": "fintech_v1.json", "acct": "acct_v1.json", "gwsyn": "gwsyn_v1.json"}[ldVertical(t, ref)]
+	src, _ := ldSourceOf(ldVertical(t, ref))
+	b, err := os.ReadFile(filepath.Join(psrcPacks(), src.base, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A1201, INV-16: fin, acct and gwsyn each load under their own ref, and what comes back is that pack's own verified pack file and the hash of its own manifest.
+func TestEachPackLoadsUnderItsOwnRefWithItsOwnManifest(t *testing.T) {
+	l, err := newDirPackLoader(ldEnv(ldRoot(t, "fin@1", "acct@1", "gwsyn@1")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"fin@1", "acct@1", "gwsyn@1"} {
+		v, err := l.Load(ref)
+		if err != nil {
+			t.Errorf("%s: %v", ref, err)
+			continue
+		}
+		want := ldPackFile(t, ref)
+		if v.Ref != ref || v.ManifestSHA256 != ldManifestHashOf(t, ldVertical(t, ref)) || string(v.Members["pack"]) != string(want) {
+			t.Errorf("%s: ref %q, hash %q, the pack member is its own file: %v", ref, v.Ref, v.ManifestSHA256, string(v.Members["pack"]) == string(want))
+		}
 	}
 }

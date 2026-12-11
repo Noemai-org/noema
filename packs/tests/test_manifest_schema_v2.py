@@ -40,7 +40,7 @@ class ManifestSchemaV2(unittest.TestCase):
         """A1190: the title stops naming `fin`; manifest_id is the pattern, not a constant."""
         s = load(V2)
         self.assertNotIn("fin", s["title"].lower())
-        self.assertEqual(s["properties"]["manifest_id"], {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.manifest$"})
+        self.assertEqual(s["properties"]["manifest_id"], {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.manifest$", "not": {"pattern": "\n"}})  # `$` also matches before a final newline
 
     def test_v2_differs_from_v1_only_in_the_id_rule_the_title_and_the_description(self):
         """AGENT-15: one change per version; everything else a manifest may say is as it was, so no manifest that v1 accepted with a v1 id is refused by v2."""
