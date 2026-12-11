@@ -18,6 +18,7 @@ import (
 type shape struct {
 	kind     string // "string", "integer", "boolean", "array" or "object"
 	pats     []string
+	maxLen   int // the contract's maxLength of a string member, 0 for none
 	enum     []string
 	lo, hi   int64
 	hasHi    bool
@@ -212,6 +213,9 @@ func (sh shape) stringFits(s string) bool {
 		if s == e {
 			return true
 		}
+	}
+	if sh.maxLen > 0 && len(s) > sh.maxLen {
+		return false
 	}
 	for _, re := range sh.res {
 		if re.MatchString(s) {

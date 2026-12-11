@@ -116,8 +116,11 @@ class ReconstructionV4(unittest.TestCase):
         # A1139: the reason is a code of errors.v4, so the view serves the refusal from a contract-defined member; the closed payload refuses the free text of the earlier writer.
         entry = {"record_event_id": "recev_2001", "event_type": "REVALIDATION_FAILED", "payload": {"reason": "CONNECTOR_TIER_INSUFFICIENT", "capability_id": "synth.cap.apply_effect", "policy_version": "synth.policy@1.0"}}
         self.assertEqual(v4_errors(entry, "PayloadEntry"), [])
-        for payload in ({"reason": "QUALIFICATION_MISSING"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT", "detail": "a fact changed"}, {"policy_version": "synth.policy@1.0"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT"}):
+        for payload in ({"reason": "QUALIFICATION_MISSING"}, {"reason": "CONNECTOR_TIER_INSUFFICIENT", "detail": "a fact changed"}, {"policy_version": "synth.policy@1.0"}, {"reason": "EVIDENCE_STALE", "changed_fact": "250000.00"}):
             self.assertTrue(v4_errors({**entry, "payload": payload}, "PayloadEntry"), payload)
+        # A1193(a), (c): an event from before 4.5 has no capability_id and is accepted; a changed fact is a kind name
+        for payload in ({"reason": "CONNECTOR_TIER_INSUFFICIENT"}, {"reason": "EVIDENCE_STALE", "capability_id": "synth.cap.apply_effect", "changed_fact": "case_version"}):
+            self.assertEqual(v4_errors({**entry, "payload": payload}, "PayloadEntry"), [], payload)
 
     def test_the_golden_payloads_of_the_view_validate_and_cover_every_event_type(self):
         golden = json.loads(GOLDEN.read_text())

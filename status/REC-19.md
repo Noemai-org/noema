@@ -52,3 +52,17 @@ State: In progress (written by a sub-agent of C2; unreviewed work until C2 verif
 - Open questions (owner): the `errors.v4` code for a changed fact at E7 is recorded as EVIDENCE_STALE (Architect).
 - Files to read first: `services/core/record/reconstruct/payload_allow.go`, `contracts/README.md` (4.5).
 - Do not touch: the definitions of record-event.v4 4.0 to 4.4.
+
+# Session 2026-12-11 17:30 WAT · REC-19 (A1193, A1192)
+
+## Session summary
+- What changed (PR: noema#1489): merged #1503's new head (capability_id optional, `changed_fact`, `predicate_result`). The allow-list serves `changed_fact` (pattern and a 64-character maximum, new `maxLen` on a shape) and `predicate_result` (the `Verdict` enum); `capability_id` of REVALIDATION_FAILED is no longer required, so an event from before 4.5 is served whole. A fixture of a pre-4.5 payload entry is valid.
+- Why: A1193(a) ("reconstruction accepts pre-4.5 events without it"), A1193(c), A1192.
+- Risks, and how they are contained: serving paths (Tier 1). A value that is not a fact kind's name is dropped by the pattern and the guard of A184, never masked.
+- Tests added (REQ-AUD-001; INV-14, AGENT-13): `TestAChangedFactIsServedAsAKindNameAndNeverAsAValue`, `TestAFindingServesItsPredicateResultWhenItIsAVerdictAndIsServedWholeWithoutOne`, `TestARevalidationFailedServesItsReasonAsACodeOfErrorsV4` (edited: a failure with no capability is now served), `test_rec19_reconstruction_v4.py`.
+- Regression cases added: red commit before the green (local failures in its message).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: none beyond review.
+- Do not touch: `payload_allow.go` members other than `changed_fact`, `predicate_result`, `capability_id` (optional).

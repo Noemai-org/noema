@@ -104,6 +104,10 @@ func (s schemaSet) shapeOf(t *testing.T, node map[string]any, cur string) shape 
 	if p, ok := node["pattern"].(string); ok {
 		out.pats = []string{p}
 	}
+	if v, ok := node["maxLength"].(json.Number); ok { // changed_fact (minor 4.5, A1202)
+		n, _ := v.Int64()
+		out.maxLen = int(n)
+	}
 	if e, ok := node["enum"].([]any); ok {
 		for _, v := range e {
 			out.enum = append(out.enum, v.(string))
@@ -646,7 +650,7 @@ func TestAChangedFactIsServedAsAKindNameAndNeverAsAValue(t *testing.T) {
 	if good.omitted || good.dropped != 0 || good.payload["changed_fact"] != "case_version" {
 		t.Fatalf("a fact kind's name: %+v", good)
 	}
-	for _, value := range []string{"250000.00", "****1234", "0123456789", "Case Version", "balance is 5000", ""} {
+	for _, value := range []string{"250000.00", "****1234", "0123456789", "Case Version", "balance is 5000", "", strings.Repeat("a", 65)} {
 		out, _ := servePayload("REVALIDATION_FAILED", map[string]any{"reason": "EVIDENCE_STALE", "capability_id": "synth.cap.apply_effect", "changed_fact": value})
 		if _, served := out.payload["changed_fact"]; served {
 			t.Errorf("%q was served as changed_fact", value)
