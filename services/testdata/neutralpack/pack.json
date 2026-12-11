@@ -1,0 +1,22 @@
+{
+  "label": "SYNTHETIC",
+  "kind": "neutral_example_pack",
+  "note": "Industry-neutral synthetic example pack for core and model unit tests (A1074, D8). Opaque names only. Not a real pack, not loadable by the pack loader, carries no pack id.",
+  "archetypes": ["CREATE_WORK_ITEM", "ROUTE_WORK_ITEM", "APPEND_EVIDENCE", "LOG_REFERENCE"],
+  "capabilities": [
+    {"cap": "cap_a", "archetype": "CREATE_WORK_ITEM", "min_tier": 1},
+    {"cap": "cap_b", "archetype": "ROUTE_WORK_ITEM", "min_tier": 2},
+    {"cap": "cap_c", "archetype": "APPEND_EVIDENCE", "min_tier": 1},
+    {"cap": "cap_d", "archetype": "LOG_REFERENCE", "min_tier": 1}
+  ],
+  "units": ["UAA", "UBB"],
+  "parties": [{"party_ref": "party_1", "role": "requester"}, {"party_ref": "party_2", "role": "counterparty"}],
+  "subjects": [{"subject_ref": "subj_1", "kind": "item"}, {"subject_ref": "subj_2", "kind": "item"}],
+  "sources": [{"source": "source_a", "kind": "primary"}, {"source": "source_b", "kind": "secondary"}],
+  "source_records": [
+    {"source": "source_a", "record_ref": "rec_1", "subject_ref": "subj_1", "magnitude": 100, "unit": "UAA"},
+    {"source": "source_b", "record_ref": "rec_2", "subject_ref": "subj_1", "magnitude": 100, "unit": "UAA"},
+    {"source": "source_b", "record_ref": "rec_3", "subject_ref": "subj_2", "magnitude": 40, "unit": "UBB"}
+  ],
+  "effects": [{"effect_ref": "eff_1", "subject_ref": "subj_1", "magnitude": 100, "unit": "UAA", "state": "PENDING"}]
+}

@@ -18,14 +18,17 @@ This is Outcome's door to the database. It loads the receipt a verification star
 
 ## What is done
 
+- The remedy's post-remedy watch (`remedy_watch.go`; OUT-06 slice 3 round 3, A1132, A1147). `Store.Watcher` and `FindingStore.Watcher` (an `outcome/postremedy.Writer` on the same pool and appender) open the watch with `Writer.OpenIn` in the SAME transaction: `RecordVerdict` after the VERDICT event (and the recovery and watch events), only when the verdict is ACHIEVED and `Write.RemedyWatch` is set (never for UNKNOWN, NOT_ACHIEVED or PENDING_EXTERNAL, whatever the Write says); `FindingStore.Record` after the finding and its slot finding, only for a FOUND finding that carries `Write.Watch` (set by `effectfinding.Writer` only when that read makes the verdict ACHIEVED: the remedy reaching ACHIEVED late, A985). A watch that cannot open fails the transaction: no verdict, no finding, no event. A store asked for a watch with no `Watcher` stores nothing. The composition supplies, per remedy: the decision, slot key and epoch, grant, `opens_at`, the window (pack data) and the first read of the original (`verifier.RemedyWatch`, `verifier.OriginalRead`); none has a default.
+- `FindingStore.Find` and `FindingStore.Record` (`finding.go`; OUT-06 slice 2, A1091): `Record` is one transaction on Outcome's own login that appends the `VERIFICATION_READ` (4.2, `core-outcome`) first and then calls `effect_slot_record_effect_finding` with the event as its read reference; if either fails, both are rolled back, and a duplicate of the finding id is `effectfinding.ErrAlreadyRecorded`. `Find` reads the tenant's chain as its `record_read` login, verifies it and answers from the event. Tests: `finding_test.go`.
 - `Store.LoadReceipt`, `FindVerdict`, `RecordVerdict` (`store.go`); `Reader.Load` builds the request facts (`reader.go`).
 - The database function `outcome_record_verdict` is the only write path (`doc.go`); a login not mapped to a tenant stores nothing (`boundary_test.go`, `tenant_binding_test.go`).
 - Migration 0048 reads the intent epoch for the verification (A798, `migration_test.go`).
-- Tests: `flow_test.go`, `cleanup_test.go`, `main_test.go`, `world_test.go`, `reader_test.go`.
+- Tests: `remedy_watch_test.go`, `flow_test.go`, `cleanup_test.go`, `main_test.go`, `world_test.go`, `reader_test.go`.
 
 ## What is not done
 
-- The watch is stored as a row only; durable watches are OUT-03 (Backlog).
+- The watch of a PENDING_EXTERNAL verdict is stored as a row only; durable watches are OUT-03 (Backlog).
+- `cmd/core` does not build either `Watcher` and nothing supplies `RemedyWatch` yet.
 
 ## Blockers and constraints
 
