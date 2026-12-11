@@ -124,7 +124,14 @@ class InNoTenantsPackSet(unittest.TestCase):
         paths = [p for p in out.split("\0") if p and not p.startswith(("packs/benchmark/", "packs/tests/")) and not p.endswith(".md")]
         self.assertGreater(len(paths), 500)
         named = [p for p in paths if b"gwsyn" in (ROOT / p).read_bytes() or b"packs/benchmark" in (ROOT / p).read_bytes()]
-        self.assertEqual(named, [])
+        self.assertEqual([p for p in named if not may_name(p)], [])
+
+    def test_only_the_connector_and_the_loader_wiring_test_may_name_it(self) -> None:  # A1164
+        for path in ("services/core/adapters/gwsyn/gwsyn.go", "services/core/adapters/gwsyn/binding.json", "services/core/cmd/core/compose_packset_wire_test.go"):
+            self.assertTrue(may_name(path), path)
+        for path in ("services/core/adapters/gwsyn_x/a.go", "services/core/adapters/gwsyn.go", "services/core/adapters/fin/a.go", "services/core/cmd/core/main.go",
+                     "services/core/cmd/core/compose_packset_wire.go", "deploy/compose/services/core.yml", "packs/fintech/manifest.v1.json"):
+            self.assertFalse(may_name(path), path)
 
     def test_the_pack_file_is_outside_the_folder_of_tenant_packs(self) -> None:  # A964
         self.assertEqual([p.name for p in (ROOT / "packs").glob("gwsyn*")], [])
