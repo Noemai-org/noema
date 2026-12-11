@@ -91,11 +91,27 @@ def _webhook(env: RunEnv, case: Json, argument: str) -> None:
         raise CaseError("WEBHOOK_DELIVERY_FAILED", f"webhook:{argument} was not delivered ({error.__class__.__name__})") from None
 
 
+def _watch_deadline(env: RunEnv, conv: Any) -> None:
+    """Waits until the core's own Record of the case shows its watch closed (A1001). The runner moves no clock of the core (REQ-TST-006); a closure not seen in the time given is the case's ERROR."""
+    assert env.watch_timeout_s is not None  # `driven` admitted the kind only because the run gave a time
+    started = env.now()
+    while True:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)
+        if any(event.get("event_type") == "WATCH_CLOSED" for event in body.get("events", [])):
+            return
+        left = env.watch_timeout_s - (env.now() - started)
+        if left <= 0:
+            raise CaseError("WATCH_DEADLINE_NOT_OBSERVED", f"the Record showed no closed watch within {env.watch_timeout_s:g}s")
+        env.sleep(min(env.watch_poll_s, left))
+
+
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one)."""
     for kind, argument in events:
         if kind == "webhook":
             _webhook(env, case, argument)
+        elif kind == "watch_deadline":
+            _watch_deadline(env, conv)
         elif kind == "session_resume":
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
@@ -123,7 +139,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, provider_mode=env.provider_mode)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, provider_mode=env.provider_mode, watch=env.watch_timeout_s is not None)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)

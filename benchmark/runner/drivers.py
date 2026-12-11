@@ -3,7 +3,8 @@
 Driven here, through an interface that exists: `session_start` (a marker), `clock_advance:<ISO 8601 duration>` (mock-case's control API),
 `confirm:ACCEPT|DECLINE` (PERD §39.2 `POST /v1/confirmations/{id}`), `kill_switch:on|off` (PERD §39.4 admin API) and, from A667, `session_resume:same_channel` (the
 customer returns: the session provider is asked for the principal's token again and the later turns go to the same conversation with it) and the webhook kinds
-`settlement_updated`, `reversal_posted`, `destination_credited`, `replayed` and `forged_signature`, each driven only when the environment's webhook sender (`WebhookSender`, env.py) names it. Every
+`settlement_updated`, `reversal_posted`, `destination_credited`, `replayed` and `forged_signature`, each driven only when the environment's webhook sender (`WebhookSender`, env.py) names it. `watch_deadline:pass` (A1001) is driven only when the run says how long to wait: the runner
+moves no clock of the core, it waits until the core's own Record shows the watch closed. Every
 other kind needs an interface that is not built or not in this runner's remit (process control, provider control, the policy publish API, any other webhook) and
 makes the case an ERROR, listed by kind. A kind is never skipped, and a kind that sits at the start of the timeline, where only a kill switch and a clock advance
 are driven, is an error too."""
@@ -23,7 +24,7 @@ RESUMES = frozenset({"same_channel"})
 PROVIDER_MODES = tuple(m for m in MODES if m != "all")  # A791: one evil-provider instance per mode; the runner is told which one the run was started against
 
 
-def driven(event: str, *, webhooks: bool | Collection[str] = False, provider_mode: str | None = None) -> bool:
+def driven(event: str, *, webhooks: bool | Collection[str] = False, provider_mode: str | None = None, watch: bool = False) -> bool:
     """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it: the kinds the sender names, or True for every kind mock-case itself can send."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
@@ -39,6 +40,8 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, provider_mod
     if kind == "webhook":
         kinds: Collection[str] = (MOCK_CASE_WEBHOOKS if webhooks else ()) if isinstance(webhooks, bool) else webhooks
         return argument in WEBHOOKS and argument in kinds
+    if kind == "watch_deadline":
+        return watch and argument == "pass"  # A1001: only when the run says how long to wait for the core's own watch to close
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
     return False
