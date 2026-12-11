@@ -42,7 +42,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v2.json"
+const undManifestRel = "fintech/manifest.v3.json"
 
 var undPackFiles = []string{"fintech_v1.json", undManifestRel, "fintech/evidence_mapping/mapping.v1.json", "fintech/recon_rules/rules.v1.json",
 	"fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
@@ -481,7 +481,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v2.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v3.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}

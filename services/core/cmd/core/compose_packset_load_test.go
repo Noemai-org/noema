@@ -30,8 +30,8 @@ func ldManifestHash(t *testing.T) string { t.Helper(); return ldManifestHashOf(t
 type ldSource struct{ base, manifest string }
 
 var ldSources = map[string]ldSource{
-	"fin":  {"", "fintech/manifest.v2.json"},
-	"acct": {"", "acct/manifest.v1.json"},
+	"fin":  {"", "fintech/manifest.v3.json"},
+	"acct": {"", "acct/manifest.v3.json"},
 }
 
 // ldSourceOf is a vertical's committed pack, from either map.

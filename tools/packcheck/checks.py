@@ -962,6 +962,7 @@ def check_conformance(pack: dict) -> list[Problem]:
     return out
 
 
+MANIFEST_SCHEMA_V3 = ROOT / "packs/schemas/manifest.v3.json"  # PCK-07 (A1051, A1210): v2 plus the matcher kind's neutral name `party_matcher`; a manifest file named manifest.v3.json is read at it
 MANIFEST_SCHEMA = ROOT / "packs/schemas/manifest.v2.json"  # A1190, A1201: the manifest's id is any `<name>.manifest`; which one is checked against the pinned pack file (below)
 # Where each kind of file the manifest lists lives, relative to the pack directory: (folder, glob), for the pack whose own folder is `{folder}` (the folder the manifest sits in, for
 # example `fintech` or `acct`; A1201, so the same check covers every pack and names none). A kind is every file the glob finds under the folder (recursively), so a second mapping or rule set cannot sit
@@ -973,7 +974,7 @@ MANIFEST_KIND_LAYOUT = {
     "action_graph": ("{folder}/graph", "*.json"),  # A510
     "limits": ("{folder}/limits", "*.json"),  # A544: every limits file of the folder is pinned
     "recipient_matcher": ("{folder}/lexicons", "recipient_matcher*.json"),  # A710: exactly one from manifest version 5, none or one below it; the folder also holds the pack's other lexicons, so only a file of the matcher's own name stem is of this kind
-    "party_matcher": ("{folder}/lexicons", "party_matcher*.json"),  # PCK-07 (A1051): the neutral name of the matcher kind, read in a manifest file named manifest.v2.json; the rules are the same as `recipient_matcher`'s
+    "party_matcher": ("{folder}/lexicons", "party_matcher*.json"),  # PCK-07 (A1051): the neutral name of the matcher kind, read in a manifest file named manifest.v3.json; the rules are the same as `recipient_matcher`'s
     "injection_patterns": ("{folder}/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("{folder}/routing", "*.json"),  # PCK-09, A644: at most one
 }
@@ -1194,10 +1195,10 @@ def check_manifest(manifest_path: Path, root: Path) -> list[Problem]:
         out.append(("manifest", f"a manifest of version {version} must list its limits files (A579); it lists none"))
         named.add(("files",))
     out += _injection_problems(doc)
-    v2 = manifest_path.name == "manifest.v2.json"
+    v2 = manifest_path.name == "manifest.v3.json"  # the schema version a manifest declares is its file name's (A1210); every earlier name is read at manifest.v2.json
     matcher_kind = "party_matcher" if v2 else "recipient_matcher"
     out += _matcher_problems(doc, matcher_kind)
-    errs = sorted(validate.StrictValidator(validate.load_strict(MANIFEST_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    errs = sorted(validate.StrictValidator(validate.load_strict(MANIFEST_SCHEMA_V3 if v2 else MANIFEST_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
     errs = [e for e in errs if tuple(map(str, e.absolute_path)) not in named]
     if errs or out:
         return out + [("manifest", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]

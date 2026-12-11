@@ -78,7 +78,7 @@ func (l dirPackLoader) Load(ref string) (packset.Verified, error) {
 func membersOf(p packload.Pack) map[string][]byte {
 	out := map[string][]byte{}
 	for name, b := range map[string][]byte{"pack": p.Pack, "evidence_mapping": p.EvidenceMapping, "recon_rules": p.ReconRules, "priority_routing": p.PriorityRouting,
-		"party_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns} {
+		"recipient_matcher": p.RecipientMatcher, "injection_patterns": p.InjectionPatterns} {
 		if b != nil {
 			out[name] = b
 		}

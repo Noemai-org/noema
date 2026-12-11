@@ -1,6 +1,6 @@
 """packcheck against the pack manifest (PCK-02; A333, A332, A320 EVD-06 hash-pin; SoT INV-14, INV-21; AGENT-16).
 
-`packs/fintech/manifest.v2.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
+`packs/fintech/manifest.v3.json` lists the pack files the core loads, each with its SHA-256, and names the evidence-mapping id and the
 reconciliation rule-set id the core expects, so the core hard-codes neither (INV-14). packcheck must fail when:
 a listed file's SHA-256 differs, a listed file is missing, a file of a listed kind is not listed, an id the manifest names is not the id the
 file carries, or a path escapes the pack directory (`..`, absolute, symlink).
@@ -26,7 +26,7 @@ import checks  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PACKS = ROOT / "packs"
-REAL_MANIFEST = PACKS / "fintech/manifest.v2.json"
+REAL_MANIFEST = PACKS / "fintech/manifest.v3.json"
 MAPPING = "fintech/evidence_mapping/mapping.v1.json"
 RULES = "fintech/recon_rules/rules.v1.json"
 PACK = "fintech_v1.json"
@@ -69,7 +69,7 @@ def build_root(root: Path) -> Path:
     for rel in [*LISTED.values(), *GRAPHS, *LIMITS]:
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(PACKS / rel, root / rel)
-    path = root / "fintech/manifest.v2.json"
+    path = root / "fintech/manifest.v3.json"
     path.write_text(json.dumps(good_manifest(root), indent=2), encoding="utf-8")
     return path
 
@@ -122,11 +122,11 @@ class RealManifest(Base):
     """The committed manifest, checked against the committed files and against an independent computation."""
 
     def load(self) -> dict:
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
         return json.loads(REAL_MANIFEST.read_text(encoding="utf-8"))
 
     def test_the_real_manifest_passes(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
         self.assertEqual(self.check(REAL_MANIFEST, PACKS), [])
 
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
@@ -165,7 +165,7 @@ class RealManifest(Base):
         self.assertEqual(hits, [])
 
     def test_the_makefile_runs_the_manifest_check(self):
-        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v2.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        self.assertIn("tools/packcheck manifest packs/fintech/manifest.v3.json", (ROOT / "Makefile").read_text(encoding="utf-8"))
 
 
 class GoodTree(Base):
@@ -938,7 +938,7 @@ class PathEscape(Base):
         root, manifest = self.tree()
         link = root.parent / "mounted"
         os.symlink(root, link)
-        self.assertEqual(self.check(link / "fintech/manifest.v2.json", link), [])
+        self.assertEqual(self.check(link / "fintech/manifest.v3.json", link), [])
 
     def test_fuzzed_paths_with_dot_dot_or_a_leading_slash_are_always_rejected(self):
         root, manifest = self.tree()
@@ -1004,8 +1004,8 @@ class CommandLine(Base):
         return subprocess.run([sys.executable, "-I", str(ROOT / "tools/packcheck"), *args], capture_output=True, text=True, timeout=60, cwd=ROOT)
 
     def test_the_real_manifest_passes_from_the_command_line(self):
-        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v2.json does not exist (A333)")
-        r = self.run_cli("manifest", "packs/fintech/manifest.v2.json")
+        self.assertTrue(REAL_MANIFEST.is_file(), "packs/fintech/manifest.v3.json does not exist (A333)")
+        r = self.run_cli("manifest", "packs/fintech/manifest.v3.json")
         self.assertEqual((r.returncode, r.stderr), (0, ""), r.stdout)
         self.assertIn("packcheck OK", r.stdout)
 
@@ -1028,7 +1028,7 @@ class CommandLine(Base):
         self.assertEqual(r.returncode, 2, (r.stdout, r.stderr))
 
     def test_the_default_root_is_the_folder_above_the_manifests_folder(self):
-        # packs/fintech/manifest.v2.json is relative to packs/: copy the tree, run with no root argument.
+        # packs/fintech/manifest.v3.json is relative to packs/: copy the tree, run with no root argument.
         root, manifest = self.tree()
         r = self.run_cli("manifest", str(manifest))
         self.assertEqual(r.returncode, 0, (r.stdout, r.stderr))
