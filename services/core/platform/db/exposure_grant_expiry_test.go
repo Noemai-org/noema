@@ -215,6 +215,7 @@ func TestOnlyTheExpiryFunctionMovesAGrantToExpiredAndReleasesItsRoom(t *testing.
 	}
 	for _, q := range []string{
 		`INSERT INTO exposure_release (tenant_id, decision_id, reason) VALUES ('ten_a', 'dec_1', 'GRANT_EXPIRED')`,
+		`INSERT INTO exposure_release (tenant_id, decision_id, reason) VALUES ('ten_a', 'dec_1', 'GRANT_VOIDED')`,
 		`UPDATE exposure_release SET reason = 'GRANT_EXPIRED'`,
 		`DELETE FROM exposure_release`,
 	} {
@@ -222,10 +223,12 @@ func TestOnlyTheExpiryFunctionMovesAGrantToExpiredAndReleasesItsRoom(t *testing.
 			t.Errorf("trust_rw ran %q", q)
 		}
 	}
-	if _, _, err := w.release("dec_1", "GRANT_EXPIRED"); err == nil {
-		t.Fatal("exposure_release accepted GRANT_EXPIRED: only the expiry function may release for it")
-	} else {
-		wantSQLState(t, err, "23514")
+	for _, reason := range []string{"GRANT_EXPIRED", "GRANT_VOIDED"} {
+		if _, _, err := w.release("dec_1", reason); err == nil {
+			t.Fatalf("exposure_release accepted %s: only the expiry function may release for it", reason)
+		} else {
+			wantSQLState(t, err, "23514")
+		}
 	}
 	if s := w.status(t, "grt_1"); s != "ISSUED" {
 		t.Fatalf("the grant is %s after every refused attempt", s)
@@ -235,13 +238,13 @@ func TestOnlyTheExpiryFunctionMovesAGrantToExpiredAndReleasesItsRoom(t *testing.
 	if err := w.admin.QueryRow(ctx(t), `SELECT string_agg(pg_get_constraintdef(oid), ' ') FROM pg_constraint WHERE conrelid = 'public.exposure_release'::regclass AND contype = 'c'`).Scan(&def); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []string{"GRANT_EXPIRED", "WATCH_CLOSED", "REMEDY_UNDONE"} {
+	for _, r := range []string{"GRANT_EXPIRED", "GRANT_VOIDED", "WATCH_CLOSED", "REMEDY_UNDONE"} {
 		if !strings.Contains(def, r) {
 			t.Errorf("the reason check %q does not admit %s", def, r)
 		}
 	}
-	if strings.Count(def, "'") != 6 {
-		t.Errorf("the reason check %q admits more than the three reasons", def)
+	if strings.Count(def, "'") != 8 {
+		t.Errorf("the reason check %q admits more than the four reasons", def)
 	}
 }
 
@@ -384,5 +387,29 @@ func TestTheExcessTableIsInsertOnlyTenantScopedAndTrustsOwn(t *testing.T) {
 	var triggers int
 	if err := w.admin.QueryRow(ctx(t), `SELECT count(*) FROM pg_trigger WHERE tgrelid = 'public.exposure_excess'::regclass AND NOT tgisinternal`).Scan(&triggers); err != nil || triggers < 2 {
 		t.Fatalf("%d triggers, %v; want the immutability and truncate guards", triggers, err)
+	}
+}
+
+// A1182: the room of a grant that Execution voided is released with its own reason, GRANT_VOIDED, never GRANT_EXPIRED: a void is not an expiry, and the Record must say which one gave the room back. The
+// grant's status stays VOID (final, 0014); only the room moves.
+func TestTheRoomOfAVoidGrantIsReleasedWithTheReasonGrantVoided(t *testing.T) {
+	w := newXpWorld(t)
+	w.metered(t)
+	if _, err := w.execA.Exec(ctx(t), `UPDATE decision_grant SET status = 'VOID' WHERE grant_id = 'grt_1'`); err != nil {
+		t.Fatal(err)
+	}
+	e, err := w.expire(t, w.trustA, "grt_1", xpExpiry.Add(-time.Hour)) // a void grant needs no expiry to have passed
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.GrantExpired || !e.RoomReleased {
+		t.Fatalf("the answer %+v: the grant was not moved (it is VOID already) and the room is released", e)
+	}
+	if s := w.status(t, "grt_1"); s != "VOID" {
+		t.Fatalf("the grant is %s, want VOID", s)
+	}
+	var reason string
+	if err := w.admin.QueryRow(ctx(t), `SELECT reason FROM exposure_release WHERE decision_id = 'dec_1'`).Scan(&reason); err != nil || reason != "GRANT_VOIDED" {
+		t.Fatalf("release reason %q, %v; want GRANT_VOIDED", reason, err)
 	}
 }
