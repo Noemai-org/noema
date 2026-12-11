@@ -366,7 +366,7 @@ def oneshot_problems(profile, name, svc, held, vols):
         if [str(c).upper() for c in (svc.get("cap_drop") or [])] != ["ALL"] or svc.get("cap_add") or not svc.get("read_only"):
             bad.append(f"{profile}: {name} must drop ALL capabilities, add none and have a read-only root filesystem (A353)")
         fixed = dict(PSQL_ENV_FIXED, PGUSER=want["pguser"], PGPASSFILE=want["passfile"])
-        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
+        extra = {"NOEMA_TENANTS"} | ({"NOEMA_EMITTERS", "NOEMA_POLICY_PUBLISHER", "NOEMA_TENANT_PACKS", "NOEMA_TENANT_LOCALES", "NOEMA_PACK_SET_ROOT", "NOEMA_PACK_SET_MANIFESTS"} if name == TENANTS_PROVISION else set())  # A799: the publisher's login mapping is asked for by the overlay only
         if not isinstance(env, dict) or set(env) != set(fixed) | extra or any(str(env.get(k)) != v for k, v in fixed.items()):
             bad.append(f"{profile}: {name}'s environment must be exactly {sorted(set(fixed) | extra)} with {fixed}: the login, the host and the password FILE, never a password (A527, A353)")
         deps = svc.get("depends_on") or {}
