@@ -147,6 +147,9 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if !reconciliationRe.MatchString(class.ReconciliationID) || !classificationRe.MatchString(class.Classification) {
 		return orchestrator.EvidenceRef{}, ErrIncomplete
 	}
+	for _, it := range items {
+		println("DIAG item", it.Source, string(it.Status), "class", class.Classification)
+	}
 	ids, unavailable := make([]string, len(items)), false
 	for i, it := range items {
 		ids[i] = it.EvidenceID
