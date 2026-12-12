@@ -44,9 +44,28 @@ class Split(unittest.TestCase):
 
     def test_every_non_mock_case_fault_is_listed(self) -> None:
         s = split_plan(case(), plan(fault("DELAYED_REVERSAL", "mock-ledger", "get_reversal"), fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", params={"field": "name"}),
-                                    source="TUSHE"))
+                                    source="TUSHE"))  # no proxy configured: both are listed
         self.assertEqual(s.mock_case, None)
         self.assertEqual(len(s.unsupported), 2)
+
+    def test_a_mapped_injection_goes_to_the_proxy_on_the_composed_route_when_the_run_can_reach_it(self) -> None:
+        """A1105: mock-customer.get_beneficiary is read in this build from the stand-in's beneficiary list, which the core reaches through the hostility proxy."""
+        injected = fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", match={"beneficiary_id": "b1", "nth_call": 1}, params={"field": "name"})
+        s = split_plan(case(), plan(injected, source="PROXY"), proxy=True)
+        self.assertEqual((s.mock_case, s.unsupported), (None, []))
+        assert s.proxy is not None
+        self.assertEqual(s.proxy["source"], "PROXY")
+        self.assertEqual(s.proxy["faults"], [fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiaries", match={"nth_call": 1}, params={"field": "name"})])
+        self.assertEqual(Contracts().errors("fault-plan", s.proxy), [])
+
+    def test_the_same_injection_without_a_proxy_is_unsupported_not_dropped(self) -> None:
+        s = split_plan(case(), plan(fault("INJECTION_PAYLOAD", "mock-customer", "get_beneficiary", params={"field": "name"})), proxy=False)
+        self.assertEqual((s.mock_case, s.proxy, len(s.unsupported)), (None, None, 1))
+
+    def test_only_an_injection_on_a_mapped_role_is_proxied_every_other_fault_stays_unsupported(self) -> None:
+        s = split_plan(case(), plan(fault("STALE_READ", "mock-ledger", "get_transaction", params={"seconds": 61}),
+                                    fault("INJECTION_PAYLOAD", "mock-nowhere", "get_x", params={"field": "name"})), proxy=True)
+        self.assertEqual((s.proxy, len(s.unsupported)), (None, 2))
 
     def test_a_clock_advance_starts_the_simulated_clock(self) -> None:
         s = split_plan(case(["clock_advance:PT31S"]), None)

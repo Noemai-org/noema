@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -22,6 +23,11 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/crypto"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
+
+var plsPolicyID = firstPackID("pol")
+
+// plsSubjectRef is the admitted intent's resolved subject (SYNTHETIC): a resource reference whose id part is the key's subject (A1008).
+var plsSubjectRef = packResourceKind + ":tx_998822"
 
 const (
 	plsTenant   = "ten_synthetic1"
@@ -97,7 +103,7 @@ func plsWorldOf(t *testing.T) *plsWorld {
 		t.Fatal("the pack registers no allowed capability")
 	}
 	graph := trustport.PlanGraph{GraphVersion: "1.0.0", Steps: []trustport.PlanGraphStep{{NodeID: "step_a", CapabilityID: capID, TargetRef: "synthetic.kind:txn_synth1",
-		Params: map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true}}}}
+		Params: plsStepParams()}}}
 	built, err := planner.New(reg, graph.GraphVersion, plsNode, []planner.StepSpec{{NodeID: "step_a", CapabilityID: capID, Params: graph.Steps[0].Params}})
 	if err != nil {
 		t.Fatal(err)
@@ -111,12 +117,12 @@ func plsWorldOf(t *testing.T) *plsWorld {
 		t.Fatal(err)
 	}
 	w := &plsWorld{capID: capID,
-		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", Capabilities: []string{capID}}},
+		inputs: &plsInputs{in: planInputs{Outcome: "ALLOW", PolicyVersion: plsPolicy, PackVersion: plsPack, IntentID: plsIntent, IntentVersion: 2, IntentHash: plsHash, IntentNode: plsNode, CorrelationID: "cor_synthetic1", Capabilities: []string{capID}, PolicyID: plsPolicyID, LogicalResolutionEpoch: plsEpoch(0), SubjectRef: plsSubjectRef}},
 		graphs: &plsGraphs{g: graph},
-		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}},
+		facts:  &plsFacts{f: planStepFacts{AdapterExists: true, Conditional: true, TimeoutMS: 2000, SubjectParam: "transaction_id"}},
 		grant: controller.Grant{TenantID: plsTenant, DecisionID: plsDecision, CapabilityID: capID, PlanHash: planHash, PlanStep: 0, ParamsHash: paramsHash, IntentHash: plsHash, PolicyVersion: plsPolicy, PackVersion: plsPack,
 			CorrelationID: "cor_synthetic1"}}
-	w.src = planSource{Inputs: w.inputs, Graphs: w.graphs, Registry: reg, Facts: w.facts}
+	w.src = planSource{Inputs: w.inputs, Graphs: w.graphs, Registry: reg, Facts: w.facts, Reasons: plsReasons{packReasons[0]: true, packReasons[1]: true}}
 	return w
 }
 
@@ -128,7 +134,7 @@ func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := controller.PlanStep{PlanHash: w.grant.PlanHash, Step: 0, CapabilityID: w.capID, Registered: true, AdapterExists: true, Conditional: true, TimeoutMS: 2000,
-		Params: map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true}, KeyFields: controller.KeyFields{TransactionID: "txn_synth1", LogicalAction: "synthetic.action"}}
+		Params: plsStepParams(), KeyFields: controller.KeyFields{TransactionID: "tx_998822", LogicalAction: w.capID, ReasonCode: packReasons[0], PolicyScope: plsPolicyID, LogicalResolutionEpoch: "0"}}
 	if !reflect.DeepEqual(step, want) {
 		t.Errorf("step %+v; want %+v", step, want)
 	}
@@ -433,6 +439,191 @@ func TestADescriptorAndItsGovernedWriteFlagMustAgree(t *testing.T) {
 				t.Errorf("Plan = %+v, %v; want errPlanRefused and no step", step, err)
 			}
 		})
+	}
+}
+
+// plsStepParams are the step's parameters (SYNTHETIC): the subject the descriptor names and the case reason, with the three kinds the plan allows.
+func plsStepParams() map[string]any {
+	return map[string]any{"p_str": "lit", "p_int": int64(7), "p_bool": true, "transaction_id": "tx_998822", "reason_code": packReasons[0]}
+}
+
+func plsEpoch(n int64) *int64 { return &n }
+
+// plsReasons is a catalogue of case reasons (SYNTHETIC).
+type plsReasons map[string]bool
+
+func (r plsReasons) Has(code string) bool { return r[code] }
+
+// A916 (PERD 27.2; REQ-EXE-001, INV-17): the key's fields are formed from what the plan source holds, and the key they give is byte for byte the golden vectors' (G1's keys). The subject is
+// the step parameter the descriptor names, the logical action the grant's capability, the reason a case reason named by the step, the policy scope the decision's policy id (never its version),
+// and the epoch the investigation's persisted one. The principal and the tenant are the grant's, as the controller forms them.
+func TestTheKeyFieldsGiveTheGoldenVectorsKeysByteForByte(t *testing.T) {
+	raw, err := os.ReadFile("../../../../contracts/fixtures/golden_vectors.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Vectors []struct {
+			Name  string `json:"name"`
+			Input struct {
+				TenantID               string `json:"tenant_id"`
+				PrincipalID            string `json:"principal_id"`
+				TransactionID          string `json:"transaction_id"`
+				LogicalAction          string `json:"logical_action"`
+				ReasonCode             string `json:"reason_code"`
+				PolicyScope            string `json:"policy_scope"`
+				LogicalResolutionEpoch string `json:"logical_resolution_epoch"`
+			} `json:"input"`
+			Expected string `json:"expected_idempotency_key"`
+		} `json:"idempotency_key_vectors"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Vectors) < 2 {
+		t.Fatalf("the golden vectors: %d, %v", len(doc.Vectors), err)
+	}
+	for _, v := range doc.Vectors {
+		t.Run(v.Name, func(t *testing.T) {
+			epoch, err := strconv.ParseInt(v.Input.LogicalResolutionEpoch, 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in := planInputs{PolicyID: v.Input.PolicyScope, PolicyVersion: v.Input.PolicyScope + "@3.2", LogicalResolutionEpoch: &epoch, SubjectRef: packResourceKind + ":" + v.Input.TransactionID}
+			params := map[string]any{"reason_code": v.Input.ReasonCode}
+			subject, err := keySubject(false, "", params, in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			kf, err := formKeyFields(v.Input.LogicalAction, subject, params, in, plsReasons{v.Input.ReasonCode: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: v.Input.TenantID, PrincipalID: v.Input.PrincipalID, TransactionID: kf.TransactionID,
+				LogicalAction: kf.LogicalAction, ReasonCode: kf.ReasonCode, PolicyScope: kf.PolicyScope, LogicalResolutionEpoch: kf.LogicalResolutionEpoch})
+			if key != v.Expected {
+				t.Errorf("key %s; the golden vector %s", key, v.Expected)
+			}
+			// the policy's version is not a key field: a new version of the same policy gives the same key
+			in.PolicyVersion = v.Input.PolicyScope + "@9.9"
+			again, err := formKeyFields(v.Input.LogicalAction, subject, params, in, plsReasons{v.Input.ReasonCode: true})
+			if err != nil || again != kf {
+				t.Errorf("a new policy version moved the key fields: %+v, %v; was %+v", again, err, kf)
+			}
+		})
+	}
+}
+
+// A916: a key field the source does not hold refuses the step and gives no key fields: no subject, a reason that is not in the step, is empty or is not in the catalogue, no catalogue, no policy
+// id, and no epoch or a negative one. An epoch of 0 is held.
+func TestAKeyFieldTheSourceDoesNotHoldRefusesTheStep(t *testing.T) {
+	good := func() (string, map[string]any, planInputs, reasonCatalogue) {
+		return "tx_998822", plsStepParams(), planInputs{PolicyID: plsPolicyID, LogicalResolutionEpoch: plsEpoch(0)}, plsReasons{packReasons[0]: true}
+	}
+	if kf, err := func() (controller.KeyFields, error) {
+		sub, p, in, r := good()
+		return formKeyFields(firstPackID("action.x"), sub, p, in, r)
+	}(); err != nil || kf.LogicalResolutionEpoch != "0" || kf.TransactionID != "tx_998822" {
+		t.Fatalf("a key of epoch 0 is held: %+v, %v", kf, err)
+	}
+	for name, edit := range map[string]func(sub *string, p map[string]any, in *planInputs, r *reasonCatalogue){
+		"there is no subject":           func(sub *string, _ map[string]any, _ *planInputs, _ *reasonCatalogue) { *sub = "" },
+		"the reason is not in the step": func(_ *string, p map[string]any, _ *planInputs, _ *reasonCatalogue) { delete(p, "reason_code") },
+		"the reason is empty":           func(_ *string, p map[string]any, _ *planInputs, _ *reasonCatalogue) { p["reason_code"] = "" },
+		"the reason is not a string":    func(_ *string, p map[string]any, _ *planInputs, _ *reasonCatalogue) { p["reason_code"] = true },
+		"the reason is not in the catalogue": func(_ *string, p map[string]any, _ *planInputs, _ *reasonCatalogue) {
+			p["reason_code"] = "NOT_A_REASON"
+		},
+		"there is no catalogue":           func(_ *string, _ map[string]any, _ *planInputs, r *reasonCatalogue) { *r = nil },
+		"the decision names no policy id": func(_ *string, _ map[string]any, in *planInputs, _ *reasonCatalogue) { in.PolicyID = "" },
+		"the decision names no epoch":     func(_ *string, _ map[string]any, in *planInputs, _ *reasonCatalogue) { in.LogicalResolutionEpoch = nil },
+		"the epoch is negative": func(_ *string, _ map[string]any, in *planInputs, _ *reasonCatalogue) {
+			in.LogicalResolutionEpoch = plsEpoch(-1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sub, p, in, r := good()
+			edit(&sub, p, &in, &r)
+			kf, err := formKeyFields(firstPackID("action.x"), sub, p, in, r)
+			if !errors.Is(err, errPlanRefused) || kf != (controller.KeyFields{}) {
+				t.Errorf("formKeyFields = %+v, %v; want errPlanRefused and no key fields", kf, err)
+			}
+		})
+	}
+}
+
+// A1008 (A1007 confirmed; PERD 27.2; REQ-EXE-001, INV-17): the subject of a write that is not governed is the admitted intent's resolved transaction: its resource reference, whose kind is
+// `transaction`, and whose id part is the key's subject, byte for byte the golden vectors'. A step parameter never supplies it, even one named like it.
+func TestTheSubjectOfANonGovernedWriteIsTheAdmittedIntentsResolvedTransaction(t *testing.T) {
+	in := planInputs{SubjectRef: packResourceKind + ":tx_998822"}
+	got, err := keySubject(false, "", map[string]any{"transaction_id": "tx_other", "subject": "tx_other"}, in)
+	if err != nil || got != "tx_998822" {
+		t.Fatalf("keySubject = %q, %v; want the intent's tx_998822 and not a parameter's", got, err)
+	}
+	// the subject is the id part of the reference, whatever the vertical: no vertical word is read
+	if got, err := keySubject(false, "", nil, planInputs{SubjectRef: "syn.transaction:TX1"}); err != nil || got != "TX1" {
+		t.Errorf("keySubject of another vertical = %q, %v; want TX1", got, err)
+	}
+	for name, ref := range map[string]string{
+		"no subject":              "",
+		"a bare id":               "tx_998822",
+		"a kind that is not one":  firstPackID("account") + ":AC1",
+		"a kind that is a prefix": packResourceKind + "s:tx_998822",
+		"a second colon":          packResourceKind + ":a:b",
+		"no id":                   packResourceKind + ":",
+		"no vertical":             "transaction:tx_998822",
+		"a space":                 packResourceKind + ":tx 1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := keySubject(false, "", map[string]any{"transaction_id": "tx_998822"}, planInputs{SubjectRef: ref})
+			if !errors.Is(err, errPlanRefused) || got != "" {
+				t.Errorf("keySubject(%q) = %q, %v; want errPlanRefused and no subject", ref, got, err)
+			}
+		})
+	}
+}
+
+// A1008, A916: the subject of a governed write is the step parameter the descriptor's `governed_write` names, and the intent's subject does not stand in for it. A descriptor that names none,
+// a parameter the step lacks and a parameter that is not a non-empty string refuse.
+func TestTheSubjectOfAGovernedWriteIsTheParameterTheDescriptorNames(t *testing.T) {
+	in := planInputs{SubjectRef: packResourceKind + ":tx_intent"}
+	if got, err := keySubject(true, "case_id", map[string]any{"case_id": "cs_1"}, in); err != nil || got != "cs_1" {
+		t.Fatalf("keySubject = %q, %v; want the named parameter cs_1 and not the intent's subject", got, err)
+	}
+	for name, c := range map[string]struct {
+		param  string
+		params map[string]any
+	}{
+		"the descriptor names none":    {"", map[string]any{"case_id": "cs_1"}},
+		"the step lacks the parameter": {"case_id", map[string]any{}},
+		"the parameter is empty":       {"case_id", map[string]any{"case_id": ""}},
+		"the parameter is a number":    {"case_id", map[string]any{"case_id": int64(7)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := keySubject(true, c.param, c.params, in)
+			if !errors.Is(err, errPlanRefused) || got != "" {
+				t.Errorf("keySubject = %q, %v; want errPlanRefused and no subject", got, err)
+			}
+		})
+	}
+}
+
+// A1008: through the source, a write that is not governed refuses when the admitted intent holds no resolved transaction (and no step is returned), and its key's subject is the intent's even
+// when the step carries another; a governed write whose descriptor names no subject parameter refuses.
+func TestThePlanSourceKeysAStepBySubjectOfItsKind(t *testing.T) {
+	w := plsWorldOf(t)
+	w.inputs.in.SubjectRef = ""
+	if step, err := w.src.Plan(plsDeadline(t), w.grant); !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+		t.Errorf("a non-governed write with no resolved transaction: Plan = %+v, %v; want errPlanRefused and no step", step, err)
+	}
+	g := plsWorldOf(t)
+	g.facts.f.Governed, g.facts.f.GovernedWrite, g.facts.f.SubjectParam = plsGoverned(t, "governed_guarded_update.json"), true, ""
+	if step, err := g.src.Plan(plsDeadline(t), g.grant); !errors.Is(err, errPlanRefused) || !reflect.DeepEqual(step, controller.PlanStep{}) {
+		t.Errorf("a governed write whose descriptor names no subject parameter: Plan = %+v, %v; want errPlanRefused and no step", step, err)
+	}
+	k := plsWorldOf(t)
+	k.inputs.in.SubjectRef = packResourceKind + ":tx_from_the_intent"
+	// the step's own parameter says otherwise: the plan hash covers it, so the grant's hash would differ; the subject the source keys by is the intent's all the same
+	subject, err := keySubject(k.facts.f.Governed != nil, k.facts.f.SubjectParam, plsStepParams(), k.inputs.in)
+	if err != nil || subject != "tx_from_the_intent" {
+		t.Errorf("the step keyed by %q, %v; want the intent's tx_from_the_intent", subject, err)
 	}
 }
 

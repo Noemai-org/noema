@@ -978,6 +978,7 @@ MANIFEST_KIND_LAYOUT = {
     "injection_patterns": ("{folder}/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("{folder}/routing", "*.json"),  # PCK-09, A644: at most one
     "explanation_vocabulary": ("{folder}/explanation", "*.json"),  # A1151: at most one
+    "explanation_templates": ("{folder}/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
 }
 PACK_FOLDER = re.compile(r"^[a-z][a-z0-9_]*$")  # a pack's own folder: a plain name, so it is safe in a path and in a glob
 MANIFEST_ID_SUFFIX = ".manifest"  # A1190: a manifest's id is its pack's id and this

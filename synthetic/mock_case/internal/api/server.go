@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,7 +64,7 @@ func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
 		}
 	}
 	if len(cfg.TenantTokens) == 0 {
-		a = a.WithReader(cfg.ReadToken)
+		a = a.WithReader(cfg.ReadToken).WithExecutor(cfg.ExecutionToken)
 	}
 	srv := &Server{cfg: cfg, st: st, engine: faultplan.NewEngine(), auth: a, log: log, clk: clock.System{}}
 	srv.hooks = buildHooks(srv)
@@ -163,8 +164,9 @@ func (s *Server) gate(want auth.Identity, open map[string]bool, next http.Handle
 			return
 		}
 		got := s.auth.Identify(r)
-		reads := got == auth.Reader && want == auth.Runtime && (r.Method == http.MethodGet || r.Method == http.MethodHead) // A1094: the case API, reading only
-		if got != want && !reads {
+		reads := got == auth.Reader && want == auth.Runtime && (r.Method == http.MethodGet || r.Method == http.MethodHead)                          // A1094: the case API, reading only
+		executes := got == auth.Executor && want == auth.Runtime && (r.Method == http.MethodGet || r.Method == http.MethodHead || executorWrite(r)) // A1223: reading, and the two case writes
+		if got != want && !reads && !executes {
 			status, code, msg := 401, "UNAUTHENTICATED", "a valid credential is required"
 			if got != auth.None {
 				status, code, msg = 403, "FORBIDDEN", "this credential does not open this API"
@@ -176,6 +178,20 @@ func (s *Server) gate(want auth.Identity, open map[string]bool, next http.Handle
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// executorWrite is the one pair of writes the execution credential opens besides reading (A1223): POST /v1/cases (create a case) and POST /v1/cases/{case_id}/route (route it),
+// the two the core's case connector makes. Every other write (complaints, evidence) and every other method is refused.
+func executorWrite(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	if r.URL.Path == "/v1/cases" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/cases/")
+	id, tail, found := strings.Cut(rest, "/")
+	return ok && found && id != "" && tail == "route"
 }
 
 func correlationID(r *http.Request) string {

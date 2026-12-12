@@ -42,6 +42,7 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
+      BENCH_OVERLAY: -f ui/browser-stack/compose.reconstruction.yml
       CGO_ENABLED: "0"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -74,7 +75,7 @@ jobs:
           set +e
           run_id="${GIVEN_RUN_ID:-g1-stack-gh$GITHUB_RUN}"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out benchmark/out/joblog
           # Nothing the runner, the generator or the scorer prints reaches the job log: their output goes to files under benchmark/out/joblog, which the leak scan reads and the upload
@@ -117,8 +118,13 @@ jobs:
             # The five IdP flags (--idp-key, --idp-binary, --idp-kid, --idp-audience, --tenant-id) are what `make bench-tokens` wrote to runner-args, host paths mapped to the runner's mount (A517): one source for
             # the run, the probes and both re-reads. A missing file leaves them empty and the runner refuses for its required flags; nothing falls back to a default.
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
-            $compose exec -T bench-runner python -m benchmark.runner \
-              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" \
+            # A1082: the G1 evidence is the cases that cover US-01 or US-06 (suite g1, BEN-05), not the whole suite: the cases the runner cannot drive yet have no correlation id, and a run with one such case
+            # could never be probed (evidence.log: "not every case of the run has a correlation id"). The selection is the one `python -m benchmark.suites list g1` prints, ids only.
+            $compose exec -T bench-runner sh -c 'python -m benchmark.suites list g1 --suite /bench-out/suite | head -n -1 > /bench-out/g1-selection.txt' >> benchmark/out/joblog/runner.log 2>&1
+            sel=$?
+            [ "$sel" -eq 0 ] || echo "::error::the G1 selection could not be made (exit $sel); the runner is not started"
+            [ "$sel" -ne 0 ] || $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" --only-file /bench-out/g1-selection.txt \
               --api-url http://core:8080 \
               --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
               --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
@@ -126,6 +132,7 @@ jobs:
               --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
               $idp_args >> benchmark/out/joblog/runner.log 2>&1
             code=$?
+            [ "$sel" -eq 0 ] || code=2
           fi
           # A collector that exited during the run invalidates it: the counters would read an empty or stale file as zero accesses. NOT RUN, never scored.
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
@@ -134,9 +141,11 @@ jobs:
           # The scorer decides the result when the run ran (Codex P1 on noema#444). Runner exit 0 or 1 is scored, as `make bench` does; 2 (bad input) and 3 (NOT RUN) are never
           # scored. The scorer exits 0 only when the run is complete and Tier 0 is all zero (SoT 38.3), so that exit becomes the recorded code and a non-zero Tier 0 fails the job.
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
+            # The scorer reads exactly the selected cases (the subset of the suite), as `python -m benchmark.suites run` does.
+            $compose exec -T bench-runner python -c 'import sys; from pathlib import Path; from benchmark.suites.subset import subset_suite; ids = Path("/bench-out/g1-selection.txt").read_text().split(); subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/g1-subset"), "g1")' >> benchmark/out/joblog/scorer.log 2>&1
             $compose exec -T bench-runner python -m benchmark.scoring \
-              --cases /bench-out/suite/cases --oracles /bench-out/suite/oracle --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --manifest /bench-out/suite/manifest.json --run-id "$run_id" --out /bench-out/score >> benchmark/out/joblog/scorer.log 2>&1
+              --cases /bench-out/g1-subset/cases --oracles /bench-out/g1-subset/oracles --results /bench-out/run/results \
+              --pack packs/fintech_v1.json --manifest /bench-out/g1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
             score_code=$?
             code="$score_code"
           fi
@@ -157,13 +166,18 @@ jobs:
       # private directory, the path deploy/compose/README.md documents and FE reads). They stop working after 15 minutes, so this is the step right before the browser checks. Never uploaded or scanned.
       - name: Issue the journey tokens for the browser checks (A683, 15 minutes)
         if: always() && inputs.playwright
-        run: make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
+        run: |
+          make bench-journey-tokens BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
+          # A1046: and the one audit token of the reconstruction check, in the same private directory.
+          make bench-audit-token BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES"
       - id: playwright
         name: Browser checks against the stack (Playwright, opt-in; not evidence for G1)
         if: always() && inputs.playwright
         working-directory: ui
         env:
           NOEMA_UI_URL: http://127.0.0.1:8082
+          NOEMA_UI_E2E_RUN_DIR: ../benchmark/out/run
+          NOEMA_UI_E2E_AUDIT_TOKEN_FILE: ../benchmark/out/idp/tokens/usr_g1audit
         run: |
           set +e
           if [ ! -f playwright.stack.config.mjs ]; then
@@ -181,7 +195,7 @@ jobs:
         if: always() && inputs.mode == 'full'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/evidence benchmark/out/joblog
           $compose exec -T bench-runner python -m benchmark.runner.evidence fault-plans --suite /bench-out/suite --run /bench-out/run --out /bench-out/evidence --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" >> benchmark/out/joblog/evidence.log 2>&1
@@ -199,7 +213,7 @@ jobs:
         if: always() && inputs.mode == 'full'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           $compose restart core >> benchmark/out/joblog/restart.log 2>&1
@@ -210,7 +224,7 @@ jobs:
         if: always() && inputs.mode == 'full' && steps.restart.outputs.restart == '0'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           # The five IdP flags come from the file `make bench-tokens` wrote (A517: the G1 stack uses the IdP provider); its host paths map to the runner's mount.
@@ -223,7 +237,7 @@ jobs:
         if: always() && inputs.mode == 'full' && steps.recovery.outputs.recovery == '0'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           # The five IdP flags come from the file `make bench-tokens` wrote (A517: the G1 stack uses the IdP provider); its host paths map to the runner's mount.
@@ -238,7 +252,7 @@ jobs:
         if: always() && inputs.mode == 'full'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           $compose exec -T bench-runner python -m benchmark.runner.package_artifacts --run /bench-out/run --sha "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --probes /bench-out/evidence/negative-probes.json >> benchmark/out/joblog/package.log 2>&1
@@ -250,12 +264,14 @@ jobs:
         run: |
           set +e
           collected=0
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
-          mkdir -p benchmark/out/service-logs
+          mkdir -p benchmark/out/service-logs benchmark/out/joblog
+          # A1123: what /readyz says at the end of the run, whatever the mode: its reasons are fixed text with no value, so a gap that unmounts a route (a 404 on every start) is named in the job log.
+          $compose exec -T bench-runner python -c 'import http.client as h; c = h.HTTPConnection("core", 8080, timeout=5); c.request("GET", "/readyz"); r = c.getresponse(); print(r.status); print(r.read(4096).decode("utf-8", "replace"))' >> benchmark/out/joblog/readyzfinal.log 2>&1
           for svc in core model hostility-proxy standin; do
             # A service whose log could not be collected leaves an empty file that the scan would pass: the failure is recorded and the Result step fails on it (Codex P2 on noema#591).
-            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
+            $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1 # A1124: always, before bench-down, whatever the job status
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
           done
           # A stack-check whose start failed before the run step never made the two collector files, and the scan refuses a file it is told to read and cannot find (exit 2): the service logs were then not
@@ -275,7 +291,7 @@ jobs:
         if: always() && inputs.mode == 'full'
         run: |
           set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog
           $compose exec -T bench-runner python -m benchmark.runner.evidence record-access --probes /bench-out/evidence/negative-probes.json --log /bench-out/service-logs/core.log \
@@ -399,11 +415,19 @@ jobs:
         if: always()
         env:
           SCAN: ${{ steps.scan.outputs.scan }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           if [ "${SCAN:-missing}" = 0 ]; then
             for f in benchmark/out/joblog/*.log; do [ -f "$f" ] && { echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; }; done
-            # A stack-check that fails has no other place to say why: the tail of the core's own log, from the file the scan has just read (the job-log scan reads it again here). Never in a full run.
-            [ "$MODE" = stack-check ] && [ -s benchmark/out/service-logs/core.log ] && { echo "::group::core.log, last 80 lines"; tail -n 80 benchmark/out/service-logs/core.log; echo "::endgroup::"; }
+            # A stack-check, or a run that has failed, has no other place to say why: the last 300 lines of the core's own log, from the file the scan has just read (the job-log scan reads it
+            # again here; the lines went through the core's redactor). A full run that has not failed shows none (A1104: the 503 of run 48566282076 left no reason in the job log).
+            # A1124: the job's own status is still "success" here (the Result step that fails it comes later), so the test is the run's own words: INCOMPLETE, or a case that errored.
+            need_tail=0
+            { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && need_tail=1
+            grep -qE '^(INCOMPLETE|error x[0-9]+:|Traceback)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
+            if [ "$need_tail" = 1 ]; then
+              if [ -s benchmark/out/service-logs/core.log ]; then echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; else echo "core.log was not collected or is empty: see service-logs/core.err"; fi
+            fi
             true
           else
             echo "The run output is not shown: the leak scan did not pass (exit ${SCAN:-missing}); the files are in the artifact only if it did."

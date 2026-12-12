@@ -365,7 +365,7 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 		return false, nil // a continuation is one step with one grant (A335)
 	}
 	for _, s := range p.Steps {
-		c, err := e.svc.Ports.Capabilities.Check(ctx, s.CapabilityID, e.req.Session.Role)
+		c, err := e.svc.Ports.Capabilities.Check(ctx, e.req.Session.TenantID, s.CapabilityID, e.req.Session.Role)
 		if err != nil {
 			return false, err
 		}

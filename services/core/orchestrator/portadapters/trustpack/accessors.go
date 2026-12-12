@@ -3,6 +3,7 @@ package trustpack
 import (
 	"encoding/json"
 	"regexp"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -84,4 +85,20 @@ func (p *Pack) document() (contracts.PackV1, error) {
 		return contracts.PackV1{}, packErr("the pack does not decode: %v", err)
 	}
 	return doc, nil
+}
+
+// DescriptorsV3 are the pack's capability descriptors at capability-descriptor.v3, as a pack at schema major 3 carries them (they hold `governed_write` and the adapter binding), decoded again
+// from the verified bytes on every call so the caller owns them. A pack of another major has none (false), and so does a nil or zero Pack.
+func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) {
+	if !p.usable() || len(p.raw) == 0 {
+		return nil, false
+	}
+	var doc struct {
+		SchemaVersion string                             `json:"schema_version"`
+		Capabilities  []contracts.CapabilityDescriptorV3 `json:"capabilities"`
+	}
+	if json.Unmarshal(p.raw, &doc) != nil || !strings.HasPrefix(doc.SchemaVersion, "3.") {
+		return nil, false
+	}
+	return doc.Capabilities, true
 }

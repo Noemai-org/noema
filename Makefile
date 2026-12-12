@@ -64,7 +64,7 @@ codegen-check:
 	python3 -I -m unittest discover -s tools/codegen -p 'test_*.py'
 
 # Benchmark (session C; T4 of DEC-2026-10-20). Targets are prefixed bench-.
-.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
+.PHONY: bench-test bench-venv bench-reproduce bench bench-live bench-tokens bench-tokens-test bench-journey-tokens bench-audit-token bench-us bench-chaos bench-evil bench-full bench-smoke-30 bench-g1
 BENCH_VENV := .venv-bench
 BENCH_PY := $(BENCH_VENV)/bin/python
 BENCH_SEED ?= 20261020
@@ -126,6 +126,17 @@ bench-journey-tokens:
 	@test -f "$(BENCH_JOURNEYS)" || { echo "bench-journey-tokens: $(BENCH_JOURNEYS) does not exist (noema#962 has not merged)" >&2; exit 2; }
 	@principals="$$(python3 -I deploy/compose/journey_principals.py "$(BENCH_JOURNEYS)" --expect "$(BENCH_JOURNEY_COUNT)")" || exit $$?; \
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_PRINCIPALS="$$principals" BENCH_TOKEN_TTL=15m $(MAKE) bench-tokens
+
+# make bench-audit-token (A1046, A1123): the one audit token of the reconstruction check. It is one more token from the issuer, the key and the binary that `make bench-up` already made: it never runs
+# bench-tokens again, which rewrites core.env and runner-args. 15 minutes, in $(BENCH_OUT)/idp/tokens, mode 0400. BENCH_TENANT is the stack's (a make variable, as for bench-up); kid and audience are bench-tokens' defaults.
+BENCH_AUDIT_PRINCIPAL ?= usr_g1audit
+bench-audit-token:
+	@idp="$(abspath $(BENCH_OUT))/idp"; \
+	test -n "$(BENCH_TENANT)" || { echo "bench-audit-token: BENCH_TENANT is required" >&2; exit 2; }; \
+	test -x "$$idp/synthetic-idp" && test -s "$$idp/key/private.pem" || { echo "bench-audit-token: no issuer or key under $$idp; run make bench-up first" >&2; exit 2; }; \
+	mkdir -p "$$idp/tokens" && chmod 700 "$$idp/tokens" && \
+	( umask 077; "$$idp/synthetic-idp" issue -key "$$idp/key/private.pem" -kid "$${BENCH_KID:-bench-k1}" -aud "$${BENCH_AUDIENCE:-noema-core}" -tenant "$(BENCH_TENANT)" -principal "$(BENCH_AUDIT_PRINCIPAL)" -role audit -ttl 15m > "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" ) && \
+	chmod 400 "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" && mv -f "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL).new" "$$idp/tokens/$(BENCH_AUDIT_PRINCIPAL)"
 
 bench-tokens-test:
 	sh deploy/compose/test_bench_tokens.sh
@@ -235,13 +246,21 @@ BENCH_OPS = $(if $(NOEMA_BENCH_OPS),-f deploy/compose/bench-ops.yml)
 BENCH_EMITTERS = $(if $(NOEMA_BENCH_OPS),core-edge core-explainer admin,core-edge core-explainer)
 # The optional bench policy publisher overlay (A796, A799): only when NOEMA_BENCH_POLICY_PUBLISHER is set (the 3.2 document, `benchmark/policies/fintech_v1_policy_3_2.json` of noema#1109, and its hash are pinned in the overlay, A805). It also makes the publisher's own login per tenant, which postgres makes only on a fresh data volume (`make reset` first).
 BENCH_PUBLISHER = $(if $(NOEMA_BENCH_POLICY_PUBLISHER),-f deploy/compose/bench-policy-publisher.yml)
-BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) --profile bench
+# BENCH_OVERLAY: more Compose files for one run, given by the caller (the G1 workflow adds the reconstruction check's viewer, A1046); empty by default.
+BENCH_OVERLAY ?=
+BENCH_COMPOSE = docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $(BENCH_INTRON) $(BENCH_OPS) $(BENCH_PUBLISHER) $(BENCH_OVERLAY) --profile bench
 # BENCH_MAX_BODY_BYTES has no default: the body limit is not an approved number, so a person gives it. bench-up refuses without it and makes the synthetic IdP first (bench-tokens), because
 # the core mounts its public key. Compose interpolates the variable for every command, so bench-down gets a placeholder when none is given (it uses no value).
 BENCH_TENANT ?= ten_alpha
 # One tenant list for the secret step and for Compose: NOEMA_TENANTS in the shell, else in Compose's .env, else the stand-in tenant (bench_tenants.sh). postgres makes a login per tenant of it and secrets_local.sh a secret per tenant of it.
 BENCH_TENANTS = $(shell sh deploy/compose/bench_tenants.sh "$(BENCH_TENANT)")
-BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)"
+# A1195: a locale for each bench tenant, set explicitly (SYNTHETIC; en-NG is declared by the fin and acct packs). provision-tenants.sh binds it with the tenant's packs; a tenant is never given a default in the core.
+BENCH_TENANT_LOCALES ?= $(foreach t,$(BENCH_TENANTS),$(t)=en-NG)
+# A1174, A1180, A1187 (SYNTHETIC bench values, set explicitly; the core has no default): every bench tenant is bound to the fin pack set. The mounts are in bench-stack.yml; the manifest path only locates the manifest, and provision-tenants.sh pins its hash.
+BENCH_TENANT_PACKS ?= $(foreach t,$(BENCH_TENANTS),$(t)=fin@1)
+BENCH_PACK_SET_ROOT ?= /run/pack-set
+BENCH_PACK_SET_MANIFESTS ?= fin@1=fintech/manifest.v3.json
+BENCH_ENV = NOEMA_BENCH_OUT=$(abspath $(BENCH_OUT)) NOEMA_BENCH_UID=$$(id -u) NOEMA_BENCH_GID=$$(id -g) NOEMA_BENCH_MAX_BODY_BYTES=$(or $(BENCH_MAX_BODY_BYTES),1) STANDIN_TENANT_ID=$(BENCH_TENANT) NOEMA_TENANTS="$(BENCH_TENANTS)" NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANT_LOCALES="$(BENCH_TENANT_LOCALES)" NOEMA_TENANT_PACKS="$(BENCH_TENANT_PACKS)" NOEMA_PACK_SET_ROOT="$(BENCH_PACK_SET_ROOT)" NOEMA_PACK_SET_MANIFESTS="$(BENCH_PACK_SET_MANIFESTS)"
 .PHONY: bench-up bench-down
 bench-up:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-up: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }

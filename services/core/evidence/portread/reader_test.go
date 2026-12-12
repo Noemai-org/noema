@@ -92,12 +92,12 @@ func sources() portread.Sources {
 	mk := func(id, fact string) portread.Source {
 		return portread.Source{ID: id, Fact: fact, Authority: layer.AuthAuthoritative, Limit: 300 * time.Second, Sensitivity: "S3_financial_pii", ResourceKind: "fin.transaction"}
 	}
-	return portread.Sources{Ledger: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
+	return portread.Sources{Primary: mk("fin.src.core_ledger", "debit_posted_or_reversed"), Switch: mk("fin.src.switch", "switch_processing_result"),
 		Destination: mk("fin.src.destination", "beneficiary_credited")}
 }
 
 func reader(p *ports, rec *recorder) *portread.Reader {
-	return &portread.Reader{Ledger: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
+	return &portread.Reader{Primary: p, Switch: p, Destination: p, Sources: sources(), Rec: rec, Clock: clock.NewManual(epoch), ReadBy: "TRUST", ReadTimeout: 5 * time.Second,
 		DataSource: "stand-in", Synthetic: true}
 }
 
@@ -312,8 +312,8 @@ func TestARequestOrConfigurationTheReaderRefusesReadsNothing(t *testing.T) {
 		"a read_by outside the list":      func(r *portread.Reader) { r.ReadBy = "EVERYONE" },
 		"no recorder":                     func(r *portread.Reader) { r.Rec = nil },
 		"a source with no freshness":      func(r *portread.Reader) { r.Sources.Switch.Limit = 0 },
-		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Ledger.Fact = "" },
-		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Ledger.ResourceKind = "fin/transaction" },
+		"an authoritative source no fact": func(r *portread.Reader) { r.Sources.Primary.Fact = "" },
+		"a resource kind with a path":     func(r *portread.Reader) { r.Sources.Primary.ResourceKind = "fin/transaction" },
 		"a sensitivity off the shape":     func(r *portread.Reader) { r.Sources.Destination.Sensitivity = "secret" },
 	}
 	for name, mutate := range bad {

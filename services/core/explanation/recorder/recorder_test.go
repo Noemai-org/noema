@@ -1,7 +1,7 @@
 package recorder_test
 
 // EXP-01 slice 5 (ruling A155; REQ-EXP-002, REQ-AUD-001, REQ-AUD-002, REQ-AUD-003; INV-11, INV-12; EC-E16): the Record-backed Recorder of the Explainer. A real PostgreSQL
-// with every migration, the tenant's core-edge emitter login that appends, and the tenant's record_read login that the reconstruction reads. All data is SYNTHETIC.
+// with every migration, the tenant's core-explainer emitter login that appends (A787), and the tenant's record_read login that the reconstruction reads. All data is SYNTHETIC.
 
 import (
 	"context"
@@ -85,7 +85,7 @@ func newWorld(t *testing.T) *world {
 		if _, err := admin.Exec(ctx(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, 'Synthetic')`, id); err != nil {
 			t.Fatal(err)
 		}
-		w.edge[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-edge")
+		w.edge[id] = testpg.EmitterLogin(t, admin, dsn, id, "core-explainer")
 		w.read[id] = testpg.TenantLogin(t, admin, dsn, "record_read", id)
 	}
 	return w
@@ -142,8 +142,8 @@ func blocked(rules ...string) explanation.Event {
 	return explanation.Event{CorrelationID: corr, Rules: rules}
 }
 
-// REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-edge in the tenant of the login, with the claim as the reconstruction reads it.
-func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testing.T) {
+// REQ-AUD-002: a rendered explanation is EXPLANATION_RENDERED, written by core-explainer in the tenant of the login, with the claim as the reconstruction reads it.
+func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreExplainer(t *testing.T) {
 	w := newWorld(t)
 	if err := w.recorder(tenantA).AppendExplanation(ctx(t), subject, rendered("Your transfer of NGN 5,000 has settled.", "f1")); err != nil {
 		t.Fatal(err)
@@ -153,10 +153,10 @@ func TestARenderedExplanationIsAppendedAsExplanationRenderedByCoreEdge(t *testin
 		t.Fatalf("%d events, want 1", len(evs))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-edge" || e.TenantID != tenantA || e.Corr != corr || e.ObjectRef != "exp_c1" {
+	if e.WrittenBy != "core-explainer" || e.TenantID != tenantA || e.Corr != corr || e.ObjectRef != "exp_c1" {
 		t.Errorf("event %+v", e)
 	}
-	if e.Actor != "core-edge" {
+	if e.Actor != "core-explainer" {
 		t.Errorf("actor %q: no authenticated person caused the event, so it is the emitter's own identity", e.Actor)
 	}
 	claims, _ := e.Payload["claims"].([]any)
@@ -220,7 +220,7 @@ func TestABlockedExplanationIsAppendedAsExplanationBlockedWithRuleCodesAndNoText
 		t.Fatalf("events %+v", w.events("EXPLANATION_BLOCKED", "EXPLANATION_RENDERED"))
 	}
 	e := evs[0]
-	if e.WrittenBy != "core-edge" || e.Actor != "core-edge" || e.ObjectRef != "exp_c1" || e.Corr != corr {
+	if e.WrittenBy != "core-explainer" || e.Actor != "core-explainer" || e.ObjectRef != "exp_c1" || e.Corr != corr {
 		t.Errorf("event %+v", e)
 	}
 	if e.Payload["rule"] != "FORBIDDEN_CLAIM" {

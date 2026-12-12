@@ -92,7 +92,9 @@ services:
       # The case service the core reads (A1094): mock-case's case API with the core's own SYNTHETIC read credential (GET only), from a volume that holds nothing else. Never the
       # runtime credential and never the bench one, which opens the oracle (TEN-01). The core reads these once the case source is composed (noema#1292).
       NOEMA_CASE_URL: "http://mock-case:8090"
-      NOEMA_CASE_RUNTIME_TOKEN_FILE: /run/case-read/token
+      NOEMA_CASE_READ_TOKEN_FILE: /run/case-read/token
+      # A1223: the Execution side (Dispatcher, Revalidator) reads its own SYNTHETIC credential, never the read one: mock-case's execution credential (GET and the connector's two case writes), from a volume that holds nothing else.
+      NOEMA_CASE_EXECUTION_TOKEN_FILE: /run/case-exec/token
       # The session settings of the protected /v1 API (EDG-01; all six or none, no defaults, AGENT-16): the synthetic IdP's PUBLIC key under its key id, the audience, the one tenant,
       # the pack's session limits, and the body limit, which a person gives at dispatch (no value is approved in the repository). `make bench-tokens` makes the key pair under
       # $NOEMA_BENCH_OUT/idp: the core mounts the public key only, never the private key or the issuer binary, which only the runner reads.
@@ -121,6 +123,15 @@ services:
       NOEMA_EXPLAINER_DSN_DIR: /run/explainer-dsn
       NOEMA_EXPLAINER_KEY_FILE: /run/explainer-keys/core-explainer.ed25519.1.key
       NOEMA_EXPLAINER_KEY_MAX_ACTIVE: "2"
+      # A1000: the Evidence adapter's slot, resource kind and source roles. Required together, no default in code (AGENT-16), opaque to the core (INV-14). The bench profile's values name what the
+      # fintech pack (NOEMA_PACK_MANIFEST) declares: the intent slot that holds the transaction, the kind its reference must have, and the three evidence sources the transaction is read from.
+      NOEMA_EVIDENCE_TRANSACTION_SLOT: "subject_resource"
+      NOEMA_EVIDENCE_RESOURCE_KIND: "fin.transaction"
+      NOEMA_EVIDENCE_SOURCE_PRIMARY: "fin.src.core_ledger"
+      NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
+      NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
+      # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
+      NOEMA_CURRENCIES_FILE: /run/contracts/currencies.json
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).
       NOEMA_EVIDENCE_RECORD_TIMEOUT_MS: "5000"
       # The bench settings with no default in code (A356, interim, relayed; docs/decisions/DEC-2026-11-19-architect-rulings-a341-a357.md): the Architect's values, for the bench profile only. They collect
@@ -145,6 +156,11 @@ services:
       NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
       NOEMA_PACK_MAX_BYTES: "1048576"
       NOEMA_PACK_MAX_DEPTH: "32"
+      # A1174, A1180, A1187 (bench; no default in code, AGENT-16): the tenants' pack sets. Off while NOEMA_PACK_SET_ROOT is empty. To switch them on, set it to /run/pack-set (below, each pack is mounted
+      # read-only at /run/pack-set/<ref>) and NOEMA_PACK_SET_MANIFESTS to `<ref>=<path under that mount>` for each ref, which only LOCATES a manifest: the core refuses a pack whose manifest hash is not
+      # the one the tenant is bound to, and a path that leaves the mount. The same settings, with NOEMA_TENANT_PACKS and NOEMA_TENANT_LOCALES, bind the tenants in tenants-provision.
+      NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
+      NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
       # The gateway, worker and recovery settings (A477, interim, relayed; docs#213): the Architect's bench values, Compose only, no default in code (AGENT-16). Durations are Go durations. Workers is 1
       # because the model service's pool is 6 and one pipeline uses 5 in flight (a second concurrent pipeline would be refused locally). The loaders refuse ACTIVITY_TIMEOUT <= RUN_TIMEOUT and
       # RECOVERY_IDLE <= RUN_TIMEOUT, so a live run cannot be picked up twice; netcheck checks the same ordering in the table.
@@ -180,6 +196,12 @@ services:
       NOEMA_EXECUTION_KEY_MAX_ACTIVE: "2"
       NOEMA_OUTCOME_KEY_DIR: /run/outcome-keys
       NOEMA_OUTCOME_KEY_MAX_ACTIVE: "2"
+      # A1047 (the Outcome verifier, noema#1441): the read budget and the two bounds the verifier takes as required settings with no default in code (AGENT-16). The values are SYNTHETIC bench
+      # values, mine, for the Founder to confirm: three retries after waits of 200, 400 and 800 ms, at most 5 pages of one query, a 5 s rollback and a 30 s bound for one verification.
+      NOEMA_OUTCOME_READ_BACKOFFS_MS: "200,400,800"
+      NOEMA_OUTCOME_READ_MAX_PAGES: "5"
+      NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS: "5000"
+      NOEMA_OUTCOME_VERIFY_TIMEOUT_MS: "30000"
       # A1024, A1046 (EXE-15), SYNTHETIC bench values, no default in code (AGENT-16): the connector qualification key ring the core VERIFIES with (never signs) and its rotation overlap, 2 as the other rings'; the
       # Architect confirms the number. netcheck pins both.
       NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys
@@ -204,8 +226,23 @@ services:
       NOEMA_TRUST_GRANT_LIFETIME_MS: "600000"
       NOEMA_TRUST_RECORD_LIFETIME_MS: "600000"
       NOEMA_TRUST_TX_TIMEOUT_MS: "10000"
+      # A1047: the core-trust Record ring, read-only, synthetic keys only (A527 is lifted for the core in this profile): the Evidence seal and the freeze row append under it; written by core-trust-keys-init (A445).
+      NOEMA_TRUST_KEY_DIR: /run/core-trust-keys
+      NOEMA_TRUST_KEY_MAX_ACTIVE: "1"
+      # A1046, A1047: the explainer's bench values (SYNTHETIC; the zone is the pack's tenant_zone and the capability is the one whose receipt acknowledges a case). The bound is a read bound of this run, not a safety threshold.
+      NOEMA_EXPLAINER_TIMEOUT_MS: "2000"
+      NOEMA_EXPLAINER_SOURCE_LABEL: "Synthetic core ledger"
+      NOEMA_EXPLAINER_ZONE: "Africa/Lagos"
+      NOEMA_EXPLAINER_LOOKBACK_HOURS: "720" # SYNTHETIC bench value: how far back the explainer searches for the resolved transaction (A1047)
+      NOEMA_EXPLAINER_CASE_CAPABILITY: "fin.cap.create_escalation_case"
+      NOEMA_EXPLAINER_QUEUE_PARAM: "owner_queue"
+      NOEMA_EXPLAINER_NO_WRITE_OUTCOME: "fin.outcome.exception.status_explained"
     volumes:
       - ../../packs:/run/packs:ro
+      - ../../contracts/currencies.json:/run/contracts/currencies.json:ro
+      # The pack set root (A1180): one read-only mount per pack ref; a manifest's file paths are relative to the directory its pack's manifest names, one pack per mount.
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
       - trust_dsns:/run/trust-dsn:ro
       - record_read_dsns:/run/record-read-dsn:ro
       - orchestrator_dsns:/run/orchestrator-dsn:ro
@@ -219,12 +256,14 @@ services:
       - qualification_keys:/run/qualification-keys:ro
       - evidence_dsns:/run/evidence-dsn:ro
       - evidence_keys:/run/evidence-keys:ro
+      - core_trust_keys:/run/core-trust-keys:ro
       - explainer_dsns:/run/explainer-dsn:ro
       - explainer_keys:/run/explainer-keys:ro
       - input_hash:/run/input-hash:ro
       - standin_runtime_credential:/run/standin/runtime:ro
       - standin_principal_key:/run/standin/principal:ro
       - mock_case_read_credential:/run/case-read:ro
+      - mock_case_execution_credential:/run/case-exec:ro
       - ${NOEMA_BENCH_OUT:?set by make bench-up}/idp/key/public.pem:/run/idp/public.pem:ro
       - ../../packs/fintech/limits/session_limits.json:/run/idp/session_limits.json:ro
     depends_on:
@@ -232,11 +271,21 @@ services:
         condition: service_completed_successfully
       core-keys-init:
         condition: service_completed_successfully
+      core-trust-keys-init:
+        condition: service_completed_successfully
       policy-publish:
         condition: service_completed_successfully
       tenant-init-execution:
         condition: service_completed_successfully
       tenant-init-outcome:
+        condition: service_completed_successfully
+      tenant-init-edge:
+        condition: service_completed_successfully
+      tenant-init-workflows:
+        condition: service_completed_successfully
+      tenant-init-evidence:
+        condition: service_completed_successfully
+      tenant-init-explainer:
         condition: service_completed_successfully
       mock-case:
         condition: service_healthy
@@ -436,12 +485,19 @@ services:
       NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
       NOEMA_EMITTERS: "${NOEMA_EMITTERS:-core-edge}"
       NOEMA_POLICY_PUBLISHER: "${NOEMA_POLICY_PUBLISHER:-}"
+      # A1174, A1180: the tenants' pack sets. `<tenant>=<ref>,<ref>` and `<tenant>=<code>`, no default (a tenant with packs and no locale stops the script); the root and the manifests are the core's.
+      NOEMA_TENANT_PACKS: "${NOEMA_TENANT_PACKS:-}"
+      NOEMA_TENANT_LOCALES: "${NOEMA_TENANT_LOCALES:-}"
+      NOEMA_PACK_SET_ROOT: "${NOEMA_PACK_SET_ROOT:-}"
+      NOEMA_PACK_SET_MANIFESTS: "${NOEMA_PACK_SET_MANIFESTS:-}"
     secrets: [migrator_password_file]
     depends_on:
       tenants-create:
         condition: service_completed_successfully
     volumes:
       - ./postgres/provision-tenants.sh:/scripts/provision-tenants.sh:ro
+      - ../../packs:/run/pack-set/fin@1:ro
+      - ../../packs:/run/pack-set/acct@1:ro
   # One-shot (A484, A489): registers the core-trust PUBLIC key in signing_key (key_register) and creates no tenant row. It runs from the core image under its own entrypoint, as the image's nonroot user,
   # on data_net only, with the superuser DSN file and the key directory read-only. There is no --tenant: tenant rows have one creator, create-tenants.sh. It prints two counts, never a key.
   tenant-init:
@@ -515,6 +571,99 @@ services:
     volumes:
       - operator_dsn:/run/operator-dsn:ro
       - outcome_keys:/run/outcome-keys:ro
+  # A1094 (the same one-shot for each other identity the core writes the Record as): registers the PUBLIC keys of the gateway (edge), the orchestrator (workflows), the Evidence Layer and the explainer, so the database can verify what each signs (noema_sig.verify). Without them the gateway's first write is refused: signature not verified (run 48926814974).
+  tenant-init-edge:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/edge-keys", "--key-max-active", "1", "--identity", "edge"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - edge_keys:/run/edge-keys:ro
+  tenant-init-workflows:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/workflows-keys", "--key-max-active", "1", "--identity", "workflows"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - orchestrator_keys:/run/workflows-keys:ro
+  tenant-init-evidence:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/evidence-keys", "--key-max-active", "1", "--identity", "evidence"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - evidence_keys:/run/evidence-keys:ro
+  tenant-init-explainer:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/explainer-keys", "--key-max-active", "1", "--identity", "explainer"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - explainer_keys:/run/explainer-keys:ro
   # One-shot (A445): publishes the pack's policy for the bench tenant, signed by core-trust and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
   # under its own entrypoint, as nonroot, on data_net only, with the tenant's Trust login DSN file and the key directory read-only. It runs after tenant-init (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.

@@ -53,7 +53,7 @@ func NewAuthority(p *Pack) (Authority, error) {
 
 // RoleAllowed answers T6. The role is matched exactly (no case folding, no trimming) and an empty role is never allowed. A node with no trust profile, an unknown node and an empty
 // node allow no role; a profile that lists no role allows none.
-func (a Authority) RoleAllowed(ctx context.Context, intentNode, role string) (bool, error) {
+func (a Authority) RoleAllowed(ctx context.Context, _, intentNode, role string) (bool, error) {
 	if !a.pack.usable() {
 		return false, ErrConfig
 	}

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -111,7 +112,7 @@ func (w *dbWorld) seal(t *testing.T, evidence *pgxpool.Pool, tenant, snapshotID,
 // intent plants the admitted intent as the migrating role would see it (the orchestrator's insert is not this reader's concern).
 func (w *dbWorld) intent(t *testing.T, tenant, intentID, hash, subject string) {
 	t.Helper()
-	doc := map[string]any{"intent_id": intentID, "tenant_id": tenant, "correlation_id": corr, "version": 1, "status": "VALIDATED", "intent_node": node,
+	doc := map[string]any{"intent_id": intentID, "tenant_id": tenant, "correlation_id": corr, "version": 1, "status": "VALIDATED", "intent_node": node, "source": map[string]any{"locale_detected": []string{"pcm", "en-NG"}},
 		"slots": map[string]any{subjectKey: map[string]any{"type": "Resource", "status": "RESOLVED", "resolved_ref": subject}}}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -173,7 +174,7 @@ func TestDBTheReaderReturnsWhatTheRowsHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.DecisionID != decision || got.CorrelationID != corr || got.Classification != "EXECUTION_OUTCOME_UNKNOWN" || got.SubjectRef != string(txnRef) || len(got.Executions) != 1 {
+	if got.DecisionID != decision || got.CorrelationID != corr || got.Classification != "EXECUTION_OUTCOME_UNKNOWN" || got.SubjectRef != string(txnRef) || !slices.Equal(got.Detected, []string{"pcm", "en-NG"}) || len(got.Executions) != 1 {
 		t.Fatalf("rows = %+v", got)
 	}
 	e := got.Executions[0]
@@ -255,7 +256,7 @@ func TestDBAnotherTenantsRowsOfTheSameCorrelationAreNeverRead(t *testing.T) {
 	w.decision(t, tenantB, "dec_bcase01", "evs_bcase01")
 	w.grant(t, tenantB, "dec_bcase01", "grt_b001", "syn.cap.other", corr)
 	got, err := w.reader.Read(ctx(t), tenantA, decision)
-	if err != nil || got.SubjectRef != string(txnRef) || len(got.Executions) != 1 || got.Executions[0].GrantID != grantOne {
+	if err != nil || got.SubjectRef != string(txnRef) || !slices.Equal(got.Detected, []string{"pcm", "en-NG"}) || len(got.Executions) != 1 || got.Executions[0].GrantID != grantOne {
 		t.Fatalf("%+v %v", got, err)
 	}
 }

@@ -125,3 +125,34 @@ func TestAGovernedWriteIsTheOneRefusalACallerCanTellApart(t *testing.T) {
 		t.Fatalf("the real pack: %v", err)
 	}
 }
+
+// A1230, A869 (capability-descriptor.v3): a pack.v3 capability may carry an adapter_binding; the view reads the pack and keeps its other members, and the binding itself is read from the
+// pack's own bytes by whoever dispatches (`AdapterBindings`), never dropped without a trace. A binding the contract does not allow is still refused.
+func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
+	bound := edited(t, func(d map[string]any) {
+		c := d["capabilities"].([]any)[0].(map[string]any)
+		c["adapter_binding"] = map[string]any{"connector_ref": "x.system", "command": "do_it", "param_map": map[string]any{"a": "b"}}
+	})
+	view, err := packdoc.Decode(bound)
+	if err != nil {
+		t.Fatalf("a v3 capability with an adapter binding: %v, want it read", err)
+	}
+	if len(view.Capabilities) == 0 {
+		t.Fatal("the view lost its capabilities")
+	}
+	got, err := packdoc.AdapterBindings(bound)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("bindings %v, %v; want the one binding", got, err)
+	}
+	for id, b := range got {
+		if id == "" || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
+			t.Errorf("binding %q = %+v", id, b)
+		}
+	}
+	bad := edited(t, func(d map[string]any) {
+		d["capabilities"].([]any)[0].(map[string]any)["adapter_binding"] = map[string]any{"connector_ref": "x.system"}
+	})
+	if _, err := packdoc.Decode(bad); !errors.Is(err, packdoc.ErrDecode) {
+		t.Errorf("an incomplete binding: got %v, want ErrDecode", err)
+	}
+}

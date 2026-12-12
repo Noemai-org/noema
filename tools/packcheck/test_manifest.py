@@ -132,7 +132,8 @@ class RealManifest(Base):
     def test_it_is_labelled_synthetic_and_lists_exactly_the_five_kinds(self):
         doc = self.load()
         self.assertEqual(doc["label"], "SYNTHETIC")
-        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher", "explanation_vocabulary")}, LISTED)
+        self.assertEqual({f["kind"]: f["path"] for f in doc["files"] if f["kind"] not in ("action_graph", "limits", "priority_routing", "party_matcher", "explanation_templates", "explanation_vocabulary")}, LISTED)
+        self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "explanation_templates"), ["fintech/templates/en-NG.forbidden.json", "fintech/templates/en-NG.json"])  # A1046
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "explanation_vocabulary"], ["fintech/explanation/vocabulary.json"])  # A1151
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
@@ -155,7 +156,7 @@ class RealManifest(Base):
 
     def test_every_json_file_of_a_listed_kind_is_listed(self):
         listed = {f["path"] for f in self.load()["files"]}
-        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/explanation") for p in (PACKS / d).rglob("*.json")}
+        found = {str(p.relative_to(PACKS)) for d in ("fintech/evidence_mapping", "fintech/recon_rules", "fintech/graph", "fintech/limits", "fintech/context", "fintech/routing", "fintech/templates", "fintech/explanation") for p in (PACKS / d).rglob("*.json")}
         found |= {p.name for p in PACKS.glob("fintech_v*.json")}
         found |= {str(p.relative_to(PACKS)) for p in (PACKS / "fintech/lexicons").glob("party_matcher*.json")}  # A710: the folder also holds other lexicons; only the matcher's own name stem is of the kind
         self.assertEqual(found, listed)

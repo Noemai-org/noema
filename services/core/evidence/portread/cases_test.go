@@ -535,7 +535,7 @@ func TestARequestOrConfigurationTheCaseReadRefusesReadsNothing(t *testing.T) {
 
 func TestTheCaseReadDoesNotNeedTheTransactionPortsAndTheTransactionReadDoesNotNeedTheCasePorts(t *testing.T) {
 	g := csNew()
-	g.r.Ledger, g.r.Switch, g.r.Destination = nil, nil, nil
+	g.r.Primary, g.r.Switch, g.r.Destination = nil, nil, nil
 	if items, err := g.run(t); err != nil || len(items) != 2 {
 		t.Errorf("the case read needs no ledger, switch or destination: items %d, err %v", len(items), err)
 	}

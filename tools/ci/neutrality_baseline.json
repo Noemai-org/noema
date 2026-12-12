@@ -538,7 +538,7 @@
  "services/core/evidence/portread/cases_test.go": {
   "term:DEBIT": 1,
   "term:fin": 9,
-  "term:ledger": 2,
+  "term:ledger": 1,
   "term:payment": 2
  },
  "services/core/evidence/portread/doc.go": {
@@ -550,7 +550,7 @@
  "services/core/evidence/portread/reader.go": {
   "forbidden_import": 1,
   "term:credit": 9,
-  "term:ledger": 14,
+  "term:ledger": 8,
   "term:settlement": 3
  },
  "services/core/evidence/portread/reader_test.go": {
@@ -559,7 +559,7 @@
   "term:credit": 6,
   "term:debit": 2,
   "term:fin": 5,
-  "term:ledger": 53,
+  "term:ledger": 49,
   "term:reversal": 2,
   "term:settlement": 4
  },
@@ -570,7 +570,7 @@
   "term:beneficiary": 1,
   "term:debit": 1,
   "term:fin": 4,
-  "term:ledger": 3
+  "term:ledger": 1
  },
  "services/core/evidence/readseal/readseal.go": {
   "forbidden_import": 1

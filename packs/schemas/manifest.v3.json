@@ -44,14 +44,14 @@
     "files": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 16,
+      "maxItems": 32,
       "contains": {"properties": {"kind": {"const": "injection_patterns"}}, "required": ["kind"]},
       "minContains": 0,
       "maxContains": 1,
       "items": {
         "type": "object",
         "properties": {
-          "kind": {"enum": ["pack", "evidence_mapping", "recon_rules", "action_graph", "limits", "injection_patterns", "priority_routing", "recipient_matcher", "party_matcher", "explanation_vocabulary"], "description": "One `pack`, one `evidence_mapping` and one `recon_rules` file; `action_graph` once for each path the pack file names in `action_graph_files` (A510), and for no other; `limits` once for each limits file of the pack's limits folder (A544), every one of them; one `injection_patterns` file from manifest version 4, none or one below it (A645, A664); at most one `priority_routing` file (PCK-09, A644); one `recipient_matcher` file (the recipient matcher's data) from manifest version 5, none or one below it (A710); at most one `explanation_vocabulary` file (A1151)."},
+          "kind": {"enum": ["pack", "evidence_mapping", "recon_rules", "action_graph", "limits", "injection_patterns", "priority_routing", "explanation_templates", "recipient_matcher", "party_matcher", "explanation_vocabulary"], "description": "`explanation_templates` once for each file of the pack's templates folder, the template file and the forbidden-claim file of each locale; additive, no version gate (A1046). One `pack`, one `evidence_mapping` and one `recon_rules` file; `action_graph` once for each path the pack file names in `action_graph_files` (A510), and for no other; `limits` once for each limits file of the pack's limits folder (A544), every one of them; one `injection_patterns` file from manifest version 4, none or one below it (A645, A664); at most one `priority_routing` file (PCK-09, A644); one `recipient_matcher` file (the recipient matcher's data) from manifest version 5, none or one below it (A710); at most one `explanation_vocabulary` file (A1151)."},
           "path": {
             "type": "string",
             "minLength": 1,
