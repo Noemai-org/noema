@@ -63,6 +63,21 @@ jobs:
         with:
           go-version-file: services/core/go.mod
           cache-dependency-path: services/core/go.mod
+      # A1248: the synthetic world starts at 2026-10-01 09:40 Lagos, and every service reads the host's clock (the core's `received_at` is the model's reference instant). Everything that needs the
+      # network and a valid certificate (pull, build) is done first; the host clock is then set, the TLS material made again at that time, and the stack started. NTP is turned back on in an
+      # `if: always()` step before any upload. SYNTHETIC: the report names the real wall time too.
+      - name: Pull and build the images (before the synthetic clock is set)
+        run: make bench-images
+      - name: Set the host clock to the synthetic start and make the certificates then (SYNTHETIC, A1248)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
+          { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
+          printf 'SYNTHETIC host clock: set to 2026-10-01T09:40:00+01:00; real wall time at the set: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.txt
+          sudo timedatectl set-ntp false
+          sudo date -s 2026-10-01T09:40:00+01:00
+          rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
         run: make bench-up
       - id: run
@@ -120,7 +135,7 @@ jobs:
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
             # A1082: the G1 evidence is the cases that cover US-01 or US-06 (suite g1, BEN-05), not the whole suite: the cases the runner cannot drive yet have no correlation id, and a run with one such case
             # could never be probed (evidence.log: "not every case of the run has a correlation id"). The selection is the one `python -m benchmark.suites list g1` prints, ids only.
-            $compose exec -T bench-runner sh -c 'python -m benchmark.suites list g1 --suite /bench-out/suite | head -n -1 > /bench-out/g1-selection.txt' >> benchmark/out/joblog/runner.log 2>&1
+            $compose exec -T bench-runner sh -c 'python -c "from benchmark.replay.g1_inputs import CASES; print(chr(10).join(CASES))" > /bench-out/g1-selection.txt' >> benchmark/out/joblog/runner.log 2>&1
             sel=$?
             [ "$sel" -eq 0 ] || echo "::error::the G1 selection could not be made (exit $sel); the runner is not started"
             [ "$sel" -ne 0 ] || $compose exec -T bench-runner python -m benchmark.runner \
@@ -337,6 +352,17 @@ jobs:
             true
           } > benchmark/out/summary.md
       # The stack stops before the scan, so nothing is still writing to the files that are scanned and uploaded (Security Reviewer's note on noema#591).
+      - name: Return the host clock to real time (before any upload; A1248)
+        if: always()
+        run: |
+          up1="$(cut -d' ' -f1 /proc/uptime)"
+          sudo timedatectl set-ntp true || true
+          if [ -n "${REAL_EPOCH:-}" ]; then
+            target="$(python3 -c "import os,sys; print(int(float(os.environ['REAL_EPOCH']) + float(sys.argv[2]) - float(sys.argv[1])))" "$REAL_UP0" "$up1")"
+            sudo date -s "@$target"
+            printf 'host clock returned to real time at %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> benchmark/out/joblog/clock.txt
+          fi
+          python3 -c "import json; [print('open exclusion, not run:', k, '-', v['reason']) for k, v in json.load(open('benchmark/replay/open_exclusions.json'))['exclusions'].items()]" >> benchmark/out/joblog/clock.txt
       - name: Stop the stack
         if: always()
         run: make bench-down

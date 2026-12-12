@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 Json = dict[str, Any]
-CLOCK_START = "2026-10-01T09:40:00+01:00"  # the start of the PERD §37.1 example, SYNTHETIC; every case's simulated clock starts here
+CLOCK_START = "2026-10-01T09:40:00+01:00"  # the start of the PERD §37.1 example, SYNTHETIC: the pinned default of the pure builders; a live run starts the targets at the host's time (A1248, host_start)
 MOCK_CASE = "mock-case"
 # A1105: a fault that names a service this build does not compose is mapped by ROLE to the composed source that plays it, and is applied by the hostility proxy, which the
 # core's reads of that source pass through. The role is the pair (target, operation): the beneficiary a customer holds is read from the stand-in's beneficiary list, the
@@ -39,7 +39,7 @@ def has_policy_trigger(case: Json) -> bool:
     return any(e["event"].partition(":")[0] == TRIGGER_EVENT for e in case["events_timeline"])
 
 
-def split_plan(case: Json, plan: Json | None, *, proxy: bool = False) -> Split:
+def split_plan(case: Json, plan: Json | None, *, proxy: bool = False, start: str = CLOCK_START) -> Split:
     """`proxy` says the run can reach the hostility proxy's control API; without it a mapped fault is unsupported, as before."""
     unsupported: list[str] = []
     faults: list[Json] = []
@@ -62,5 +62,5 @@ def split_plan(case: Json, plan: Json | None, *, proxy: bool = False) -> Split:
         return Split(None, proxy_doc, unsupported)
     doc: Json = {"fault_plan_id": plan_id, "scenario_id": case["case_id"], "seed": seed, "deterministic": True, "source": "MOCK_CASE", "faults": faults}
     if clock:
-        doc["clock"] = {"start": CLOCK_START}
+        doc["clock"] = {"start": start}
     return Split(doc, proxy_doc, unsupported)

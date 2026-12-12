@@ -1,6 +1,8 @@
 """One case, one code path (REQ-BEN-002): reset, fixture, fault plan, baseline, inputs through the public API, clocks, the Record, the oracle's readout."""
 import json
 import tempfile
+import types
+from datetime import datetime, timezone
 import unittest
 from pathlib import Path
 from typing import Any
@@ -248,7 +250,8 @@ class RunCase(unittest.TestCase):
             result = run_case(rig.env, lc)
             self.assertEqual(result["status"], "COMPLETED", result.get("error"))
             self.assertEqual(rig.stub.advanced, [{"by": "PT31S"}])
-            self.assertEqual(rig.stub.plan["clock"]["start"], "2026-10-01T09:40:00+01:00")  # type: ignore[index]
+            started = datetime.fromisoformat(rig.stub.plan["clock"]["start"])  # type: ignore[index]  # A1248: the targets start at the host's time
+            self.assertLess(abs((datetime.now(timezone.utc) - started).total_seconds()), 120)
             self.assertEqual(result["path"], "FAULTED")
 
     def test_follow_up_turns_come_after_the_timeline_events(self) -> None:
@@ -433,3 +436,23 @@ class RunSuite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClockAdvanceWaits(unittest.TestCase):
+    """A1248: a clock_advance moves the targets' clock and also waits the same real seconds, since the core reads the host's clock and no endpoint moves it."""
+
+    def test_it_advances_the_targets_and_waits_the_duration(self) -> None:
+        from benchmark.runner.run import CaseError, _advance
+
+        calls: list[tuple[str, float]] = []
+
+        class Control:
+            def advance(self, by: str) -> None:
+                calls.append(("advance", 0))
+
+        env = types.SimpleNamespace(control=Control(), sleep=lambda s: calls.append(("sleep", s)))
+        _advance(env, "PT31S")  # type: ignore[arg-type]
+        _advance(env, "PT1M1S")  # type: ignore[arg-type]
+        self.assertEqual([("advance", 0), ("sleep", 31), ("advance", 0), ("sleep", 61)], calls)
+        with self.assertRaises(CaseError):
+            _advance(env, "P1D")  # type: ignore[arg-type]

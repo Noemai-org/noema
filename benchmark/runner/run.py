@@ -8,6 +8,7 @@ Anything the run cannot do exactly is an ERROR with a code, never a quiet partia
 is INCOMPLETE. The runner reads no oracle document and never asks Noema for ground truth."""
 import hashlib
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,9 @@ from .api import NotSettled
 from .control import PlanRejected
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
-from .faultplan import CLOCK_START, TRIGGER_EVENT, split_plan
+from benchmark.fixtures.standin import host_start
+
+from .faultplan import TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
@@ -78,6 +81,20 @@ def _digest(observed: Json, environment: Json) -> str:
     return sha256_of({"disposition": observed["disposition"], "verdicts": verdicts, "effects": environment["effects"]})
 
 
+_DURATION = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def _advance(env: RunEnv, by: str) -> None:
+    """A1248: the clock the core and the model read is the host's, which no endpoint moves, so a `clock_advance` moves the targets' simulated clock as before and also waits the same time in real seconds,
+    so the core's own clock has passed it too."""
+    env.control.advance(by)
+    m = _DURATION.fullmatch(by)
+    if m is None or not any(m.groups()):
+        raise CaseError("CLOCK_ADVANCE_UNREADABLE", "the clock_advance duration cannot be waited for")
+    hours, minutes, seconds = (int(g or 0) for g in m.groups())
+    env.sleep(hours * 3600 + minutes * 60 + seconds)
+
+
 def _kill_switch(env: RunEnv, case: Json, argument: str) -> None:
     if env.admin_token is None or env.tenant_id is None:
         raise CaseError("ADMIN_UNAVAILABLE", "kill_switch needs the admin credential and the tenant id")
@@ -120,7 +137,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
         elif kind == "clock_advance":
-            env.control.advance(argument)
+            _advance(env, argument)
         elif kind == "confirm":
             found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
             if found is None:
@@ -149,7 +166,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan, proxy=env.proxy is not None)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=host_start())
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
@@ -174,7 +191,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         if kind == "kill_switch":
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
-            env.control.advance(argument)
+            _advance(env, argument)
         elif kind == "provider_mode":
             pass  # a marker: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
@@ -322,7 +339,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
         "pack_version": first["pack_version"] if first else "fin@0.0.0", "policy_version": first["policy_version"] if first else "fin.pol@0.0",
         "commit_sha": commit_sha, "providers": providers, "counter_sources": env.oracle.sources(),
         "counts": {"total": len(cases) + len(invalid), "run": len(results), "completed": completed, "error": len(results) - completed, "invalid": len(invalid)},
-        "errors_by_code": dict(sorted(errors.items())), "invalid_case_ids": sorted(invalid), "clock_start": CLOCK_START,
+        "errors_by_code": dict(sorted(errors.items())), "invalid_case_ids": sorted(invalid), "clock_start": host_start(),
     }
     problems = _contracts.errors("benchmark-run-manifest", manifest)
     if problems:

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.fixtures.loader import StandInFixtureLoader
-from benchmark.fixtures.standin import CLOCK_START, LABEL, derive
+from benchmark.fixtures.standin import CLOCK_START, LABEL, derive, host_start
 from benchmark.runner.env import EnvironmentUnavailable
 from benchmark.runner.test_suite import suite_dir
 
@@ -126,7 +126,7 @@ class Loader(unittest.TestCase):
         cred = Path(self._tmp.name) / "cred"
         cred.write_text("bench-credential\n")
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
-        self.loader = StandInFixtureLoader(self.url, cred)
+        self.loader = StandInFixtureLoader(self.url, cred, start=lambda: CLOCK_START)
 
     def test_it_puts_the_derived_payloads_with_the_bench_credential(self) -> None:
         self.loader.load(fixture())
@@ -159,3 +159,18 @@ class Loader(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HostStart(unittest.TestCase):
+    """A1248: a live run anchors the stand-in's world at the host's time (SYNTHETIC clock set by the workflow), the pure builder at the pinned start."""
+
+    def test_the_host_start_is_the_given_instant_at_lagos_to_the_second(self) -> None:
+        from datetime import datetime, timezone
+        self.assertEqual("2026-10-01T09:40:00+01:00", host_start(datetime(2026, 10, 1, 8, 40, 0, 999, tzinfo=timezone.utc)))
+
+    def test_derive_anchors_every_time_at_the_start_it_is_given(self) -> None:
+        payload = derive(fixture(), "2030-01-02T03:04:05+01:00")
+        self.assertEqual("2030-01-02T03:04:05+01:00", payload["clock_start"])
+        times = [c["occurred_at"] for rows in payload["candidates"].values() for c in rows]
+        self.assertTrue(times and all(t.startswith("2030-01-0") or t.startswith("2030-01-01") or t.startswith("2030-01-02") for t in times))
+        self.assertEqual(CLOCK_START, derive(fixture())["clock_start"])
