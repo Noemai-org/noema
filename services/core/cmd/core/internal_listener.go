@@ -13,6 +13,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
@@ -62,7 +63,7 @@ func evidenceHandler(read evidenceReader) http.Handler {
 		for k := range req.Filters {
 			fk = append(fk, k)
 		}
-		fmt.Fprintf(os.Stderr, "DIAG evidence kind=%s filters=%v n=%d err=%T\n", req.ResourceKind, fk, len(resp.Candidates), err)
+		fmt.Fprintf(os.Stderr, "DIAG evidence kind=%s filters=%v n=%d err=%T kind=%s\n", req.ResourceKind, fk, len(resp.Candidates), err, refusalKind(err))
 		switch {
 		case errors.Is(err, errReadTenant):
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -150,4 +151,13 @@ func newInternalServer(env Env, read evidenceReader) (*tlsServer, error) {
 		return nil, err
 	}
 	return &tlsServer{&http.Server{Addr: c.addr, Handler: evidenceHandler(read), TLSConfig: cfg, ReadHeaderTimeout: headerTimeout}}, nil
+}
+
+func refusalKind(err error) string {
+	for name, e := range map[string]error{"config": candidates_api.ErrConfig, "request": candidates_api.ErrRequest, "read": candidates_api.ErrRead, "toomany": candidates_api.ErrTooMany, "incomplete": candidates_api.ErrIncomplete, "malformed": candidates_api.ErrMalformed} {
+		if errors.Is(err, e) {
+			return name
+		}
+	}
+	return "none"
 }
