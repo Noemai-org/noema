@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 // inputReceived is the Record event type the input gateway writes when it admits a turn (PERD 28.2, entry of RECEIVED).
@@ -93,6 +94,9 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	if a.EventType != inputReceived || a.TenantID != s.TenantID || a.PrincipalID != s.PrincipalID || a.CorrelationID != t.CorrelationID || a.RequestID != t.RequestID {
 		return Result{}, ErrNoInputReceived
 	}
+	// A run is a workflow activity: its context has no edge chain, and a reader a port uses (the injection screen of a stored payload) refuses a read without a correlation.
+	// Every port is called under the turn's own, which the Record has just confirmed (REQ-AUD-004).
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
 	u := &run{ctx: ctx, r: r, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}
 	if err := u.move("INTERPRETING"); err != nil {
 		return u.result(""), err

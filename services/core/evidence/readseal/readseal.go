@@ -16,7 +16,6 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
-	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
 )
 
@@ -130,9 +129,6 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, err
 	}
-	// A read in a workflow activity has no edge chain in its context, and the injection screen of a stored payload refuses a read with no correlation: the reads run under the
-	// intent's own correlation (REQ-AUD-004). A correlation that is not the edge's shape is not kept, and the screen then refuses, as it always did.
-	ctx = telemetry.WithCorrelation(ctx, admitted.CorrelationID)
 	items, err := a.Transactions.ReadTransaction(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
