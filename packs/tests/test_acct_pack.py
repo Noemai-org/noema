@@ -57,9 +57,9 @@ class AcctPackV1(unittest.TestCase):
 
     def test_the_account_node_ranks_with_equal_weights_and_an_exact_matcher(self):  # A981, REQ-AMB-003 (interim)
         p = pack()
-        w = [float(v) for v in p["understanding"]["ranking"]["weights"].values()]
+        w = [float(f["weight"]) for f in p["understanding"]["ranking"]["features"]]  # pack.v3 (A1171)
         self.assertEqual(len(set(w)), 1)
-        ref = p["intent_nodes"][0]["disambiguation"]["matcher_ref"]
+        ref = p["intent_nodes"][0]["disambiguation"]["party_matcher"]["matcher_ref"]
         m = json.loads((Path(__file__).resolve().parents[1] / ref).read_text())
         self.assertEqual(set(m["tiers"]) - {"mark"}, {"exact"})
         self.assertIn("INTERIM", m["note"])

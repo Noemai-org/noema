@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "pack_id": "fin",
+  "label": "SYNTHETIC",
+  "fact_kinds": [
+    {"id": "payment.amount", "grouping": "subject.amount", "unit_ref": "NGN"},
+    {"id": "account", "grouping": "subject.identifier_suffix"},
+    {"id": "payment.time", "grouping": "subject.time"},
+    {"id": "case.ref", "grouping": "case.reference"},
+    {"id": "case.team", "grouping": "case.team"},
+    {"id": "case.clock", "grouping": "case.committed_time"}
+  ],
+  "identifier_suffix_word": {
+    "en-NG": "ending"
+  }
+}

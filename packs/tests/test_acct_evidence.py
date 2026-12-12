@@ -28,7 +28,7 @@ class Manifest(unittest.TestCase):
 
     def test_it_pins_the_bytes_of_the_pack_the_mapping_and_the_rules(self) -> None:
         files = load(MANIFEST)["files"]
-        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES)])
+        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("explanation_vocabulary", "acct/explanation/vocabulary.json")])  # A1151
         for f in files:
             self.assertEqual(f["sha256"], hashlib.sha256((PACKS / f["path"]).read_bytes()).hexdigest(), f["path"])
 

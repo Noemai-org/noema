@@ -2449,8 +2449,11 @@
       "DO_NOT_RESEND"
     ]
   },
+  "locale_formats": [
+    {"locale": "en-NG", "date": "D MMM YYYY", "time": "HH:mm", "number": "#,###"}
+  ],
   "units": [
-    {"code": "NGN", "minor_exponent": 2, "display_patterns": ["{major}.{minor} NGN"]}
+    {"code": "NGN", "minor_exponent": 2, "display_patterns": ["{major}.{minor} NGN", "{major} NGN"]}
   ],
   "candidate_features": [
     {
