@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
 // buildSurfaceRunner builds the write runner of the Input Gateway (STM-01 surfaces; REQ-STM-001, REQ-EXE-001; INV-03, INV-30; A204): the real transition table, the ports of the
@@ -34,7 +35,12 @@ func surfaceRunFailed(l *slog.Logger) func(string, error) {
 			return
 		}
 		layers, leaf := errorLayers(err)
-		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
+		attrs := []any{"investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf}
+		var cf *interpreter.CompileFailure
+		if errors.As(err, &cf) {
+			attrs = append(attrs, "compile_failure", string(cf.Failure)) // one of the four closed classes of the model service client, never a body (AGENT-13)
+		}
+		l.Error("investigation run failed", attrs...)
 	}
 }
 

@@ -19,6 +19,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
+	"github.com/Noemai-org/noema/services/core/understanding"
+	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
 type sfWrite struct{}
@@ -180,5 +182,15 @@ func TestARunFailureNamesTheWrappingLayersAndNeverTheLeafText(t *testing.T) {
 	line := buf.String()
 	if !strings.Contains(line, "orchestrator: interpret") || !strings.Contains(line, "model call") || !strings.Contains(line, "errors.errorString") || strings.Contains(line, "secret") || strings.Contains(line, "1234567890") {
 		t.Fatalf("log line %q; want the layers and the leaf's class, and no leaf text", line)
+	}
+}
+
+// A compile failure names its closed class (one of the model service client's four), and still no text of the leaf (A1232 diagnosis; AGENT-13).
+func TestACompileFailureNamesItsClassInTheRunFailureLog(t *testing.T) {
+	var buf bytes.Buffer
+	report := surfaceRunFailed(slog.New(slog.NewJSONHandler(&buf, nil)))
+	report("inv_AA11", fmt.Errorf("orchestrator: interpret: %w", &interpreter.CompileFailure{Failure: understanding.FailureMalformed}))
+	if line := buf.String(); !strings.Contains(line, `"compile_failure":"MALFORMED"`) {
+		t.Fatalf("log line %q; want the failure class", line)
 	}
 }
