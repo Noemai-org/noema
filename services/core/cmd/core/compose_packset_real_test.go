@@ -20,12 +20,10 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
-type realPack struct{ ref, dir, manifest string } // dir is under /packs; manifest is relative to it
+// realPack is a ref; the folder of its pack and the path of its manifest come from ldSources, the one place that says where each real pack's manifest is (a rename of a manifest changes that one table).
+type realPack struct{ ref, dir, manifest string }
 
-var realPacks = []realPack{
-	{"fin@1", "", "fintech/manifest.v1.json"},
-	{"acct@1", "", "acct/manifest.v1.json"},
-}
+var realPacks = []realPack{{ref: "fin@1"}, {ref: "acct@1"}}
 
 // realPackRoot copies each pack's manifest and the files it lists, as they are on main, to `<root>/<ref>`, and returns the root, the NOEMA_PACK_SET_MANIFESTS value and each ref's manifest hash.
 func realPackRoot(t *testing.T) (root, manifests string, hashes map[string]string) {
@@ -33,6 +31,8 @@ func realPackRoot(t *testing.T) (root, manifests string, hashes map[string]strin
 	root, hashes = t.TempDir(), map[string]string{}
 	var entries []string
 	for _, rp := range realPacks {
+		found, _ := ldSourceOf(ldVertical(t, rp.ref))
+		rp.dir, rp.manifest = found.base, found.manifest
 		src := filepath.Join(psrcPacks(), rp.dir)
 		raw, err := os.ReadFile(filepath.Join(src, filepath.FromSlash(rp.manifest)))
 		if err != nil {
