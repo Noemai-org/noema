@@ -969,6 +969,18 @@
           "error_rate": 0.5,
           "window_s": 60
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.case_system",
+        "command": "create_case",
+        "param_map": {
+          "transaction_ref": "transaction_ref",
+          "reason_code": "reason_code",
+          "created_by_intent": "created_by_intent",
+          "epoch": "epoch",
+          "owner_queue": "owner_queue",
+          "priority": "priority"
+        }
       }
     },
     {
@@ -1149,6 +1161,13 @@
         "circuit_breaker": {
           "error_rate": 0.5,
           "window_s": 60
+        }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.case_system",
+        "command": "route_case",
+        "param_map": {
+          "owner_queue": "owner_queue"
         }
       }
     },
