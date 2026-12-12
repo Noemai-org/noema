@@ -41,6 +41,8 @@ class Candidate:
     resource_ref: str
     occurred_at: datetime
     fields: Mapping[str, FieldValue]
+    scores: Mapping[str, Fraction] = field(default_factory=lambda: MappingProxyType({}))
+    """Shares the evidence answer supplied per feature id. A name is matched in core and never leaves it (A676): for a feature with a share here, ranking uses the share."""
 
     def __post_init__(self) -> None:
         if not self.candidate_id or not self.resource_ref:

@@ -50,7 +50,7 @@ func TestComposeWithTheFiveEvidenceSettingsNamesNoneOfThemMissing(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer closer()
-	for _, n := range []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination} {
+	for _, n := range evidenceSettingNames {
 		if slices.Contains(c.EvidenceUnbuilt, n) {
 			t.Errorf("%s is named missing though it is given; gaps %v", n, c.EvidenceUnbuilt)
 		}

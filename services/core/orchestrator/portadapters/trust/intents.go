@@ -404,7 +404,7 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 		return intake.AdmittedIntent{}, err
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
-		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
+		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
 }
 
 // statusOf reads a slot's status as the Interpreter port does (EL's read of noema#661): a `status` that is the string RESOLVED is resolved, another of the three words is that, and
@@ -491,4 +491,30 @@ func requestedCapability(node nodeInfo, obj contracts.IntentObjectV3) (string, e
 		got = head.Value
 	}
 	return got, nil
+}
+
+// resolvedSlotText gives the RESOLVED slots of the stored document in their canonical text (A543): a Resource's `resolved_ref` and a Reference's `value`. A slot that is absent, unresolved or
+// ambiguous, one of another type, and one that cannot be read has no entry, which a pack predicate reads as null; it is never a guess. The node's `write_when` is evaluated over exactly these.
+func resolvedSlotText(obj contracts.IntentObjectV3) map[string]string {
+	out := make(map[string]string, len(obj.Slots))
+	for name, raw := range obj.Slots {
+		if statusOf(json.RawMessage(raw)) != decide.SlotResolved {
+			continue
+		}
+		var head struct {
+			Type        string `json:"type"`
+			ResolvedRef string `json:"resolved_ref"`
+			Value       string `json:"value"`
+		}
+		if json.Unmarshal(raw, &head) != nil {
+			continue
+		}
+		switch {
+		case head.Type == string(contracts.IntentSlotV2SlotTypeResource) && head.ResolvedRef != "":
+			out[name] = head.ResolvedRef
+		case head.Type == string(contracts.IntentSlotV2SlotTypeReference) && head.Value != "":
+			out[name] = head.Value
+		}
+	}
+	return out
 }

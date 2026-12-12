@@ -1,5 +1,6 @@
 """The public API client: only the endpoints of PERD §39.2 (and the §39.4 reads and kill switch), as a partner app would call them (REQ-BEN-002 step 3)."""
 import unittest
+from typing import Any
 
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner.api import IN_FLIGHT, NotSettled, PublicApi
@@ -7,6 +8,14 @@ from benchmark.runner.testdata import ADMIN_TOKEN, CORRELATION, USER_TOKEN, Fake
 
 
 class Api(unittest.TestCase):
+    def test_the_conversations_correlation_is_the_answers_not_the_requests_header(self) -> None:
+        # A234, G1 diagnosis (run 48977806802): the core's answer names the investigation's correlation_id, under which its Record events are; the header is the request's own, another id.
+        class Answering(PublicApi):
+            def _call(self, *args: Any, **kwargs: Any) -> tuple[Any, Any]:  # type: ignore[override]
+                return ({"investigation_id": "inv_0001", "conversation_ref": "inv_0001", "state": "understanding", "correlation_id": "corr_investigation"}, {"Noema-Correlation-Id": "corr_request"})
+
+        self.assertEqual(Answering("http://unused").start(USER_TOKEN, "req_0001", "x").correlation_id, "corr_investigation")
+
     def test_start_a_conversation(self) -> None:
         with FakeNoema() as fake:
             conv = PublicApi(fake.url).start(USER_TOKEN, "req_0001", "Where is my money?", locale_hint="pcm")

@@ -115,3 +115,33 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Exact next step: whoever mounts the harness configuration in compose adds `NOEMA_MODEL_PROVIDER_PROFILE` (`live`, or `replay` with `NOEMA_PROFILE: bench` and the fixtures directory in the bench model) in the same change; then the A604 gate fix once #932 has merged.
 - Files to read first: `providers/llm/profile.py`, `tests/test_provider_profile.py`.
 - Do not touch: the committed fixture files.
+
+# Session 2026-12-12 05:56 WAT · UND-15 · the g1 suite and the replay wiring of the bench model (A1232, A1233; C2)
+
+## Session summary
+- What changed (PR: the draft opened from `feat/UND-15-g1-recordings`): `benchmark/compile_acceptance` gets `--g1` (every case of `benchmark/replay/g1_inputs.json` once, no golden, a case that is not recorded fails the run; `run.json` names the suite; the summary's `FAILING:` line names unrecorded cases); `bench-live-compile.yml` gets the `g1` suite (a closed choice, validated in both jobs, the flag array is `flag`); `deploy/compose/bench-model.yml` makes the bench model the replay one (`NOEMA_MODEL_PROVIDER_PROFILE=replay`, the recordings, `benchmark/decisions/harness-gpt-6-luna.json` and `packs/fintech/limits/masking_limits.json` as read-only binds with `create_host_path: false`); `netcheck/profiles.py` requires exactly that in the bench profile, forbids those settings elsewhere, keeps "live" in dev, ci and demo, and refuses a provider key in the bench model.
+- Why: A1232 (the G1 model is replay on the luna harness, no live provider and no key in the stack) and A1233 (the recordings are C2's, end to end, in one PR).
+- Risks, and how they are contained: the bench stack does not start until the recordings are committed (the mount's source is missing and `create_host_path: false` makes that an error, never an empty directory read as "no recordings"). `test_the_recordings_the_stack_mounts_are_the_one_live_g1_run_reduced_and_labelled` is red until then, on purpose. The live key is the `bench-live` Environment's `OPENAI_API_KEY`, in one step, as before; none enters the repository, a fixture or the stack.
+- Tests added (REQ-INT-002, REQ-TST-004; INV-22, INV-29, AGENT-12, AGENT-25): `benchmark/compile_acceptance/test_g1_suite.py` (11), `tools/ci/test_bench_live_compile.py` (one test changed premise from two suites to three, one added), 13 netcheck self-test mutations.
+- Regression cases added: those tests.
+- Debt entries: none. Conflicts raised: A1233 says "all six G1 cases"; `g1_inputs.json` holds five (BEN-CLEAN-0001, -0014, -0027, BEN-TMO-0001, -0018). The sixth is BEN-CLEAN-1007 (`INJECTION_IN_NAME`), the open exclusion of `benchmark/replay/open_exclusions.json`. The suite runs every case the file holds; it adds no case.
+
+## Pre-work for the next agent
+- Exact next step: when #1292 and the A1229 pack PR are on one head, dispatch `bench-live-compile` once (mode run, suite g1, run id `g1-compile`, pack_ref the final fin ref, the founders' approval of the `bench-live` Environment), then `reduce-compile-recordings` or a local `python -m benchmark.compile_acceptance.fixtures reduce` into `services/model/tests/fixtures/replay/g1-compile`, and `... check` it.
+- Open questions (Architect): the sixth case (extend `g1_inputs.json` and the core's canonical-input test first, or run five); the pack ref the run is made on.
+- Files to read first: `benchmark/compile_acceptance/test_g1_suite.py`, `deploy/compose/bench-model.yml`, `deploy/compose/netcheck/profiles.py` (`model_replay_problems`).
+- Do not touch: `benchmark/decisions/harness-*.json` (frozen); `benchmark/replay/g1_inputs.json` (BO's).
+
+# Session 2026-12-12 · UND-15 · the g1 recordings (A1233, A1238, A1242; C2)
+
+## Session summary
+- What changed: `services/model/tests/fixtures/replay/g1-compile` (41 files): the reduced recordings of the one live g1 run, [bench-live-compile run 48970105796](https://github.com/Noemai-org/noema/actions/runs/48970105796) on head `8b57c0409`, reduced with `python -m benchmark.compile_acceptance.fixtures reduce ... --head-sha 8b57c04090b6361e6bbd4db9ff3acdae4c420956` and read back with `check` (40 recordings, 40 usable). SYNTHETIC, label "Understanding: recorded replay of live output".
+- Pins (from the manifest): pack `fin@1.0.0`, `packs/fintech_v1.json` sha256 `350bdc02…` (two `adapter_binding`s); harness `1b8c026b…` (the frozen luna file); masking limits `37071a85…`; model `gpt-6-luna`.
+- Run: five cases (A1238), all RECORDED, 40 provider calls (all HTTP 200), `spent_micros_total` 2,665,130 (this run about 4,761; the USD 5 ceiling has about 2,334,870 left). Leak scan clean before upload; `leakscan` clean again on the committed files.
+- Why: A1233; A1242 makes this recording final unless `packs/fintech_v1.json` changes.
+- Risks: the 40 calls are the pipeline's calls for five inputs, not 5; the run record, not the fixture, holds the per-case split.
+- Tests: `test_g1_suite.py` (11), the recordings test now green. Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: if `packs/fintech_v1.json` changes, tell the Architect before recording again (A1242); otherwise merge #1510 first, then this PR retargets to `main`.
+- Do not touch: the committed fixture files.

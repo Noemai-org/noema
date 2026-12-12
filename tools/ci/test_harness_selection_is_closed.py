@@ -6,7 +6,8 @@ every workflow (`.yml` and `.yaml`, reusable and composite ones included), every
   2. a `harness-gpt-` name other than the one fixed luna file, or a `harness-` name with an expansion in it;
   3. a `--harness-config` flag, written in full, as an argparse prefix of it (`--harness-c`, `--harn`), quoted, split from its value by a line break, a backslash continuation or a folded YAML scalar,
      whose value is anything but the one fixed luna path (so a variable, a command substitution or an expression in the value is refused, and so is another path);
-  4. a YAML key, or an `inputs` reference, with `harness` in its name (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice).
+  4. a YAML key, or an `inputs` reference, with `harness` in its name (a dispatch input, a reusable workflow's input or a `with:` key that could carry the choice). One key is accepted (A1233): the model
+     service's `NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json`, once, in `deploy/compose/bench-model.yml`, which mounts the fixed luna file there.
 The runner parsers refuse an abbreviated flag as well (`allow_abbrev=False`; see test_runner_parsers_refuse_abbreviations.py), so a prefix cannot select a configuration there either."""
 import re
 import unittest
@@ -24,9 +25,18 @@ YAML_KEY = re.compile(r"""(?mi)^\s*(?:-\s+)?["']?[A-Za-z0-9_.-]*harness[A-Za-z0-
 INPUT_REF = re.compile(r"""(?i)inputs(?:\.|\[\s*['"])[A-Za-z0-9_.-]*harness""")
 
 
-def violations(text: str) -> list[str]:
-    """What is wrong with one file's text; empty when nothing selects, names or could carry a harness configuration other than the fixed luna one."""
+ALLOWED_FILE = "deploy/compose/bench-model.yml"
+# A1233: the model service's one setting, on a line of its own, to the container path where that overlay mounts the fixed luna file. The mount's source is read by rule 2, so it can only be the luna file.
+ALLOWED_LINE = re.compile(r"(?m)^[ \t]+NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness\.json[ \t]*$\n?")
+
+
+def violations(text: str, path: str = "") -> list[str]:
+    """What is wrong with one file's text; empty when nothing selects, names or could carry a harness configuration other than the fixed luna one. `path` (relative to the repository, with `/`) names the file:
+    the one allowed setting (A1233) is accepted in `ALLOWED_FILE` only, once; a second line of it, or any other key with `harness` in its name, is still a violation."""
     found = []
+    key_text = text
+    if path == ALLOWED_FILE:
+        key_text = ALLOWED_LINE.sub("", text, count=1)
     if TERRA.search(text):
         found.append("it names Terra")
     if HARNESS_NAME_BAD.search(text):
@@ -38,7 +48,7 @@ def violations(text: str) -> list[str]:
         value = (m.group(2) or "").strip("\"'")
         if value != FIXED:
             found.append(f"{token} is not given exactly {FIXED}")
-    if YAML_KEY.search(text):
+    if YAML_KEY.search(key_text):
         found.append("a YAML key with `harness` in its name (a dispatch, reusable-workflow or with: input could carry the choice)")
     if INPUT_REF.search(text):
         found.append("an inputs reference with `harness` in its name")
@@ -63,13 +73,41 @@ class NoTerraAnywhere(unittest.TestCase):
 
     def test_no_workflow_compose_or_env_file_selects_or_names_the_terra_harness(self) -> None:
         for path in scanned():
-            problems = violations(path.read_text(encoding="utf-8", errors="replace"))
+            problems = violations(path.read_text(encoding="utf-8", errors="replace"), path.relative_to(ROOT).as_posix())
             self.assertEqual(problems, [], f"{path.relative_to(ROOT).as_posix()}: {problems}")
 
     def test_the_fixed_luna_path_alone_is_accepted(self) -> None:
         for good in (f"python -m x {FLAG_FULL} {FIXED} --out y", f'python -m x {FLAG_FULL} "{FIXED}"', f"python -m x {FLAG_FULL}={FIXED}", f"run: >\n  python -m x {FLAG_FULL}\n    {FIXED} --out y\n",
                      f"python -m x {FLAG_FULL} \\\n  {FIXED} \\\n  --out $OUT\n", "python -m x --help", "python -m x --out y # harness in a comment"):
             self.assertEqual(violations(good), [], good)
+
+
+class TheOneSettingOfTheBenchModel(unittest.TestCase):
+    """A1233 sets `NOEMA_MODEL_HARNESS_CONFIG` in `deploy/compose/bench-model.yml`: the model service's setting, in the one overlay the bench profile adds, to the fixed container path where that overlay mounts the
+    fixed luna file (its mount line is read by the rules above, which refuse any other `harness-gpt-` name). It is the one YAML key with `harness` in its name that the guard accepts, and only so: that file, that
+    key, that value, on a line of its own. Anything else with `harness` in a key, in that file or another, is still refused."""
+
+    FILE = "deploy/compose/bench-model.yml"
+    LINE = "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n"
+
+    def test_the_line_is_accepted_in_its_file_and_nowhere_else(self) -> None:
+        self.assertEqual(violations(self.LINE, self.FILE), [])
+        for other in ("deploy/compose/bench-stack.yml", "deploy/compose/docker-compose.yml", ".github/workflows/bench-live-compile.yml", "Makefile", ""):
+            self.assertTrue(violations(self.LINE, other), other)
+        self.assertTrue(violations(self.LINE))  # no path: the plain rule
+
+    def test_another_value_or_another_key_in_that_file_is_still_refused(self) -> None:
+        for text in ("      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/other.json\n", "      NOEMA_MODEL_HARNESS_CONFIG: ${X}\n", "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json ${X}\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG2: /run/harness/harness.json\n", "      HARNESS: /run/harness/harness.json\n", "      harness: y\n", "  - harness_config: y\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      NOEMA_BENCH_HARNESS: x\n", "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      NOEMA_MODEL_HARNESS_CONFIG: ${X}\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      x: ${{ inputs.harness }}\n"):
+            self.assertTrue(violations(text, self.FILE), text)
+
+    def test_the_real_overlay_sets_it_and_is_clean(self) -> None:
+        text = (ROOT / self.FILE).read_text(encoding="utf-8")
+        self.assertEqual(text.count("NOEMA_MODEL_HARNESS_CONFIG:"), 1)
+        self.assertEqual(violations(text, self.FILE), [])
+        self.assertTrue(violations(text))  # without the allowance the guard would refuse it: the allowance is what is tested
 
 
 class EveryWayAroundIsCaught(unittest.TestCase):
