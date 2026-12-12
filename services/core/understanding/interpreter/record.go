@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"time"
 
@@ -57,6 +58,7 @@ func (r *RecordRecorder) subject(s Subject) (string, error) {
 
 // Rejected appends INTENT_REJECTED_AT_GATE with the reasons the gate gave (codes only, sorted as given, never text of the proposal): the shape the reconstruction reads.
 func (r *RecordRecorder) Rejected(ctx context.Context, s Subject, reasons []understanding.Reason) error {
+	fmt.Fprintf(os.Stderr, "DIAG gate rejected (diag branch only): %v\n", reasons) // codes only
 	if err := r.ready(); err != nil {
 		return err
 	}
