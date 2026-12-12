@@ -174,3 +174,11 @@ class HostStart(unittest.TestCase):
         times = [c["occurred_at"] for rows in payload["candidates"].values() for c in rows]
         self.assertTrue(times and all(t.startswith("2030-01-0") or t.startswith("2030-01-01") or t.startswith("2030-01-02") for t in times))
         self.assertEqual(CLOCK_START, derive(fixture())["clock_start"])
+
+
+class CounterpartyIsTheName(unittest.TestCase):
+    def test_a_candidate_carries_the_payees_name_not_its_id(self) -> None:
+        """A1248: the core's matcher scores a name; with the id stored, every spoken name scored nothing and no candidate matched."""
+        rows = [c for rows in derive(fixture())["candidates"].values() for c in rows]
+        self.assertTrue(rows)
+        self.assertEqual({"Chidi Okonkwo"}, {c["counterparty"] for c in rows if c["transaction_ref"] == "TX1"})

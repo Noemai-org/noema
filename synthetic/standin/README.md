@@ -90,7 +90,7 @@ All answers carry `data_source: "stand-in"`, `synthetic: true` and the header `X
 |---|---|---|
 | `GET /standin/v1/principal` | Identity | the caller's own accounts and beneficiaries |
 | `GET /standin/v1/beneficiaries` | Beneficiary | the caller's own beneficiaries |
-| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` |
+| `GET /standin/v1/transactions` | Candidate search | the caller's own candidates, newest first, with `complete`; filters `account`, `from`, `to` (RFC 3339), `amount_min`, `amount_max` (integers in minor units), `counterparty` (every word of it is a word of the stored counterparty, case folded; A1248) |
 | `GET /standin/v1/transactions/{ref}/ledger-entries` | Ledger | `fin.ledger_entry` list, or `unavailable: true` |
 | `GET /standin/v1/transactions/{ref}/switch-status` | Switch | `fin.switch_record`, raw code beside semantic status, `is_terminal` |
 | `GET /standin/v1/transactions/{ref}/destination-status` | Destination | `fin.destination_status` |

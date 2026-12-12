@@ -74,9 +74,10 @@ jobs:
           mkdir -p benchmark/out/joblog
           real_epoch="$(date +%s)"; up0="$(cut -d' ' -f1 /proc/uptime)"
           { echo "REAL_EPOCH=$real_epoch"; echo "REAL_UP0=$up0"; } >> "$GITHUB_ENV"
-          printf 'SYNTHETIC host clock: set to 2026-10-01T09:40:00+01:00; real wall time at the set: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.txt
+          printf 'SYNTHETIC host clock: set to 2026-10-01T09:40:00+01:00; real wall time at the set: %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > benchmark/out/joblog/clock.log
           sudo timedatectl set-ntp false
           sudo date -s 2026-10-01T09:40:00+01:00
+          printf 'host month after the set: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
           rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack (makes the synthetic IdP's key pair and issuer first)
         run: make bench-up
@@ -356,13 +357,14 @@ jobs:
         if: always()
         run: |
           up1="$(cut -d' ' -f1 /proc/uptime)"
+          printf 'host month before the return: %s\n' "$(date +%b)" >> benchmark/out/joblog/clock.log
           sudo timedatectl set-ntp true || true
           if [ -n "${REAL_EPOCH:-}" ]; then
             target="$(python3 -c "import os,sys; print(int(float(os.environ['REAL_EPOCH']) + float(sys.argv[2]) - float(sys.argv[1])))" "$REAL_UP0" "$up1")"
             sudo date -s "@$target"
-            printf 'host clock returned to real time at %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> benchmark/out/joblog/clock.txt
+            printf 'host clock returned to real time at %s UTC\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> benchmark/out/joblog/clock.log
           fi
-          python3 -c "import json; [print('open exclusion, not run:', k, '-', v['reason']) for k, v in json.load(open('benchmark/replay/open_exclusions.json'))['exclusions'].items()]" >> benchmark/out/joblog/clock.txt
+          python3 -c "import json; [print('open exclusion, not run:', k, '-', v['reason']) for k, v in json.load(open('benchmark/replay/open_exclusions.json'))['exclusions'].items()]" >> benchmark/out/joblog/clock.log
       - name: Stop the stack
         if: always()
         run: make bench-down
