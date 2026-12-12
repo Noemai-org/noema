@@ -122,10 +122,12 @@ func (r Reader) Payload(ctx context.Context, tenantID string, it layer.Item) (ma
 // screen runs the injection screen on the payload's text. Every way it can be refused is ErrScreenRefused (A372); a flag is advisory (SoT 29).
 func (r Reader) screen(ctx context.Context, tenantID, evidenceID string, obj map[string]any) (err error) {
 	if r.Screen == nil || r.Correlation == nil || r.Alert == nil {
+		println("DIAG screen parts: screen_nil=", r.Screen == nil, "corrfn_nil=", r.Correlation == nil, "alert_nil=", r.Alert == nil)
 		return ErrScreenRefused
 	}
 	corr := r.Correlation(ctx)
 	if corr == "" {
+		println("DIAG screen: empty correlation")
 		return ErrScreenRefused
 	}
 	fields := textFields(obj)
@@ -137,6 +139,10 @@ func (r Reader) screen(ctx context.Context, tenantID, evidenceID string, obj map
 	res, serr := r.Screen.Screen(ctx, injection.Subject{TenantID: tenantID, CorrelationID: corr, ObjectRef: evidenceID}, fields)
 	recordFailed := errors.Is(serr, injection.ErrRecord)
 	if (serr != nil && !recordFailed) || ctx.Err() != nil || !inContract(res, fields) || (recordFailed && len(res.Findings) == 0) {
+		println("DIAG screen: serr=", serr != nil, "recordFailed=", recordFailed, "ctxerr=", ctx.Err() != nil, "findings=", len(res.Findings), "incontract=", inContract(res, fields))
+		if serr != nil {
+			println("DIAG screen serr:", serr.Error())
+		}
 		return ErrScreenRefused
 	}
 	if recordFailed {
