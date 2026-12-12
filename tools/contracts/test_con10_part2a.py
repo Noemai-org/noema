@@ -23,7 +23,7 @@ ACTOR_KIND_DESCRIPTION = ("N3 (CON-09, OD-P-151): what kind of actor stands behi
                           "Nothing sets it before Mode 2 (POC-FR-16).")
 ASSURANCE_DESCRIPTION = ("N3 (CON-09, A828.1): how strongly the actor was authenticated for this act. A closed enum, not an object; set only by the approval-evidence verification of N2 (TRU-15). "
                          "Absent means unspecified.")
-NEW_MEMBERS = ["actor_kind", "delegation_ref", "assurance", "effect_state", "finality", "slot_key", "slot_epoch", "connector_tier", "approval_packet_hash"]
+NEW_MEMBERS = ["actor_kind", "delegation_ref", "assurance", "effect_state", "finality", "slot_key", "slot_epoch", "connector_tier", "approval_packet_hash", "evidence_finding_ref"]
 
 
 def errs(name, doc, definition=None):
@@ -82,7 +82,7 @@ class CommonV2(unittest.TestCase):
 
 
 class DecisionRecordV3(unittest.TestCase):
-    def test_it_is_v2_plus_the_nine_optional_members_and_nothing_required(self):
+    def test_it_is_v2_plus_the_ten_optional_members_and_nothing_required(self):
         p2 = SCHEMAS["decision-record.v2.json"]["properties"]
         s3 = SCHEMAS["decision-record.v3.json"]
         p3 = s3["properties"]
@@ -119,16 +119,16 @@ class DecisionRecordV3(unittest.TestCase):
             with self.subTest(f.name):
                 self.assertEqual(errs("decision-record.v3", doc), [])
 
-    def test_all_nine_members_together_are_valid(self):
+    def test_all_ten_members_together_are_valid(self):
         doc = v3(actor_kind="HUMAN", delegation_ref="dlg_01HZZZZZZZZZZZZZZZZZZZZZZZ", assurance="STEP_UP", effect_state="EFFECT_ABSENT_CONFIRMED", finality="REVOCABLE_WITHIN",
-                 slot_key="ORIG:tx-123", slot_epoch=1, connector_tier="B", approval_packet_hash="sha256:" + "ab" * 32)
+                 slot_key="ORIG:tx-123", slot_epoch=1, connector_tier="B", approval_packet_hash="sha256:" + "ab" * 32, evidence_finding_ref="FIND:tx-123|v1")
         self.assertEqual(errs("decision-record.v3", doc), [])
 
     def test_each_member_alone_is_valid_and_each_bad_value_is_refused(self):
         good = {"actor_kind": "SERVICE", "delegation_ref": "dlg_ab", "assurance": "SESSION", "effect_state": "CONTRADICTORY", "finality": "IRREVOCABLE", "slot_key": "k",
-                "slot_epoch": 3, "connector_tier": "C", "approval_packet_hash": "sha256:" + "0" * 64}
+                "slot_epoch": 3, "connector_tier": "C", "approval_packet_hash": "sha256:" + "0" * 64, "evidence_finding_ref": "f"}
         bad = {"actor_kind": "ROBOT", "delegation_ref": "dlg_a", "assurance": "MFA", "effect_state": "DONE", "finality": "FINAL", "slot_key": "a b", "slot_epoch": 0,
-               "connector_tier": "D", "approval_packet_hash": "sha256:xyz"}
+               "connector_tier": "D", "approval_packet_hash": "sha256:xyz", "evidence_finding_ref": "a b"}
         self.assertEqual(sorted(good), sorted(NEW_MEMBERS))
         for name in NEW_MEMBERS:
             with self.subTest(name):
@@ -139,6 +139,17 @@ class DecisionRecordV3(unittest.TestCase):
     def test_the_slot_epoch_is_an_integer_of_at_least_one_as_in_0049(self):
         for bad in (0, -1, 1.5, "1", True):
             self.assertTrue(errs("decision-record.v3", v3(slot_epoch=bad)), repr(bad))
+
+    def test_the_evidence_finding_ref_is_one_to_two_hundred_characters_of_the_slot_key_set(self):
+        """A921: the releasing decision's `evidence_finding_ref` must equal the finding ID stored with a release (effect_slot_finding.finding_id is 1 to 200 characters)."""
+        for ok in ("f", "FIND:tx-123|v1", "a" * 200):
+            self.assertEqual(errs("decision-record.v3", v3(evidence_finding_ref=ok)), [], ok)
+        for bad in ("", "a" * 201, "a b", "a\n", "é", 7, None):
+            self.assertTrue(errs("decision-record.v3", v3(evidence_finding_ref=bad)), repr(bad))
+
+    def test_the_old_nine_member_fixture_stays_valid_without_the_new_member(self):
+        self.assertNotIn("evidence_finding_ref", SCHEMAS["decision-record.v3.json"]["required"])
+        self.assertEqual(errs("decision-record.v3", v3(actor_kind="HUMAN")), [])
 
     def test_an_unknown_member_is_refused(self):
         self.assertTrue(errs("decision-record.v3", v3(slot_owner="x")))
