@@ -24,6 +24,7 @@ from noema_model.platform.config import (
 from noema_model.providers.llm.base import AdapterSettings, DecisionProvider, LLMProvider, Transport
 from noema_model.providers.llm.profile import HTTP_ENDPOINT_PROFILES
 from noema_model.providers.llm.registry import KINDS, NATIVE_KINDS
+from noema_model.providers.llm.replay import ReplayTransport
 
 _NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _PIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -249,6 +250,9 @@ def load_harness_config(raw: Any, *, profile: str | None = None) -> HarnessConfi
     )
 
 
+_REPLAY_PLACEHOLDER = "replay-no-credential"  # not a secret and never sent: ReplayTransport answers from its recordings
+
+
 def build_providers(
     config: HarnessConfig, transport: Transport, environ: Mapping[str, str] | None = None
 ) -> dict[str, LLMProvider | DecisionProvider]:
@@ -256,8 +260,11 @@ def build_providers(
     variable of `environ`, here and nowhere else, and held only by the adapter (INV-29). A missing or empty credential is a
     ConfigError that names the file or the variable and never a value, so a provider without a key never starts."""
     built: dict[str, LLMProvider | DecisionProvider] = {}
+    replay = isinstance(transport, ReplayTransport)
     for name, cfg in config.providers.items():
-        if cfg.credential_env is not None:
+        if replay:
+            credential = _REPLAY_PLACEHOLDER  # a replay opens no connection and sends nothing: it has no key to read, and none is ever in its stack (A1232, A1233; INV-29)
+        elif cfg.credential_env is not None:
             credential = (environ if environ is not None else {}).get(cfg.credential_env, "").strip()
             if not credential:
                 raise ConfigError(f"providers.{name}.credential_env: {cfg.credential_env} is not set")
