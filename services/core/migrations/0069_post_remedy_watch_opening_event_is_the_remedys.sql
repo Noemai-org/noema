@@ -7,6 +7,8 @@
 -- What changes: the guard on the table, post_remedy_watch_event_times(), also requires that the event's `post_remedy_watch_id`, `decision_id`, `slot_key` and `grant_id` are JSON strings equal to the row's.
 -- The guard runs on every insert whoever writes it (ENABLE ALWAYS, 0067), so post_remedy_watch_open, which builds the row from its arguments, is covered without being replaced. A member that is missing, null or
 -- not a string is a refusal (integrity_constraint_violation, like every refusal of 0067). The slot epoch is not in the payload, so it is not compared.
+-- Also (nit 1 of C1's read of 0067): post_remedy_watch_payload_times is relabelled STABLE. It casts text to timestamptz, which PostgreSQL treats as STABLE (it depends on TimeZone); the input always
+-- carries Z, so the value never varies, but IMMUTABLE allows constant folding and use in an index and is not the honest label. ALTER FUNCTION changes the label only: the body, the owner and the privileges stay.
 -- CREATE OR REPLACE keeps the trigger, its ENABLE ALWAYS, the owner and the privileges. Forward-only: 0067 is not edited. The number is a claim: the next free one when this file was pushed (A34).
 
 CREATE OR REPLACE FUNCTION public.post_remedy_watch_event_times() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, pg_temp AS $$
@@ -33,3 +35,5 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+
+ALTER FUNCTION public.post_remedy_watch_payload_times(jsonb) STABLE;
