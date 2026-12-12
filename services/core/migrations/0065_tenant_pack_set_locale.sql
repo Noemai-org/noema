@@ -2,8 +2,8 @@
 -- merge renumbers (A34); `Migrate` accepts a gap.
 --
 -- A tenant has one locale. It is a language code (two or three lower-case letters and an optional upper-case region: `yo`, `en-NG`) and it rides on the tenant's binding rows, written by
--- bind_tenant_pack() only, in the same call that binds the pack. The core checks it against the locales the bound pack declares when the set is resolved (trust/packset). A binding made with the
--- three-argument form carries no locale (the column is NULL) and nothing is checked for it; the core refuses a tenant whose bindings carry a locale on some rows and not on others.
+-- bind_tenant_pack() only, in the same call that binds the pack, and there is no binding without one (A1212): the three-argument form of 0054 is dropped below (this file is not merged, so no earlier reader of it exists). The core checks it against the locales the bound pack declares when the set is resolved (trust/packset). Rows bound by 0054's form before this file carry no locale (the column is NULL); the core refuses a
+-- tenant whose bindings carry a locale on some rows and not on others, and the function below refuses a locale for a tenant whose earlier rows carry none or another.
 -- The table stays insert-only: ADD COLUMN touches no row, so the immutability triggers do not fire.
 
 ALTER TABLE tenant_pack_set ADD COLUMN locale text CONSTRAINT tenant_pack_set_locale_form CHECK (locale ~ '^[a-z]{2,3}(-[A-Z]{2})?$');
@@ -13,6 +13,9 @@ ALTER TABLE tenant_pack_set ADD COLUMN locale text CONSTRAINT tenant_pack_set_lo
 CREATE FUNCTION bind_tenant_pack(p_tenant text, p_pack_ref text, p_manifest_sha256 text, p_locale text) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
+  IF p_locale IS NULL OR p_locale = '' THEN
+    RAISE EXCEPTION 'tenant_pack_set: a binding carries the tenant''s locale' USING ERRCODE = 'check_violation';
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('tenant_pack_set:' || p_tenant, 0));
   IF EXISTS (SELECT 1 FROM public.tenant_pack_set s WHERE s.tenant_id = p_tenant AND s.locale IS DISTINCT FROM p_locale) THEN
     RAISE EXCEPTION 'tenant_pack_set: the tenant is bound with another locale' USING ERRCODE = 'check_violation';
@@ -21,6 +24,8 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION bind_tenant_pack(text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION bind_tenant_pack(text, text, text, text) TO CURRENT_USER;
+-- The three-argument form of 0054 binds with no locale: it goes (A1212), so the four-argument form is the only way in.
+DROP FUNCTION bind_tenant_pack(text, text, text);
 
 -- Trust reads its own tenant's rows, now with the locale. The return type changes, so the function is dropped and made again; its grant is the same.
 DROP FUNCTION tenant_pack_set_of_login();

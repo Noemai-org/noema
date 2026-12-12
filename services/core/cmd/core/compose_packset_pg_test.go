@@ -45,7 +45,7 @@ func packBindingsWorld(t *testing.T) (pgPackBindings, pgPackBindings) {
 		}
 	}
 	for _, r := range [][3]string{{"ten_a", "fintech@2", digestTwo}, {"ten_a", "acct@1", digestOne}, {"ten_b", "fintech@1", digestOne}} {
-		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3)`, r[0], r[1], r[2]); err != nil {
+		if _, err := admin.Exec(ctx, `SELECT bind_tenant_pack($1, $2, $3, 'en-NG')`, r[0], r[1], r[2]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -62,7 +62,7 @@ func ctxT(t *testing.T) context.Context {
 func TestTheBindingsOfATenantAreReadInRefOrderWithTheirDigests(t *testing.T) { // REQ-TRU-016
 	a, _ := packBindingsWorld(t)
 	got, err := a.Bindings(ctxT(t), "ten_a")
-	want := []packset.Binding{{Ref: "acct@1", ManifestSHA256: digestOne}, {Ref: "fintech@2", ManifestSHA256: digestTwo}}
+	want := []packset.Binding{{Ref: "acct@1", ManifestSHA256: digestOne, Locale: "en-NG"}, {Ref: "fintech@2", ManifestSHA256: digestTwo, Locale: "en-NG"}}
 	if err != nil || len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("bindings %+v, %v; want %+v", got, err, want)
 	}
@@ -101,10 +101,10 @@ func TestAReadFailureIsAFixedTextThatNamesNoSQLOrValue(t *testing.T) { // AGENT-
 	}
 }
 
-// A1174, migration 0065: bind_tenant_pack takes the tenant's locale, the read returns it, and a tenant carries one locale. A binding made with three arguments carries none.
+// A1174, migration 0065: bind_tenant_pack takes the tenant's locale, the read returns it, and a tenant carries one locale. There is no binding without one (A1212).
 func TestABindingCarriesTheTenantsLocaleAndTheReadReturnsIt(t *testing.T) { // REQ-TRU-016, REQ-CTX
 	admin, dsn := migratedDatabase(t)
-	for _, id := range []string{"ten_l", "ten_n"} {
+	for _, id := range []string{"ten_l"} {
 		if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
 			t.Fatal(err)
 		}
@@ -114,18 +114,11 @@ func TestABindingCarriesTheTenantsLocaleAndTheReadReturnsIt(t *testing.T) { // R
 			t.Fatal(err)
 		}
 	}
-	if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_n', 'fintech@1', $1)`, digestOne); err != nil {
-		t.Fatal(err)
-	}
 	l := pgPackBindings{db: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_l")}
 	got, err := l.Bindings(ctxT(t), "ten_l")
 	want := []packset.Binding{{Ref: "acct@1", ManifestSHA256: digestTwo, Locale: "yo"}, {Ref: "fintech@1", ManifestSHA256: digestOne, Locale: "yo"}}
 	if err != nil || len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("bindings %+v, %v; want %+v", got, err, want)
-	}
-	n := pgPackBindings{db: testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_n")}
-	if got, err := n.Bindings(ctxT(t), "ten_n"); err != nil || len(got) != 1 || got[0].Locale != "" {
-		t.Fatalf("a binding made with no locale: %+v, %v; want none", got, err)
 	}
 }
 
@@ -146,5 +139,55 @@ func TestBindTenantPackRefusesASecondLocaleAndAMalformedOne(t *testing.T) { // R
 	var n int
 	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM tenant_pack_set WHERE tenant_id = 'ten_l'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d rows (%v); want the one first binding", n, err)
+	}
+}
+
+// A1212, migration 0065: the only bind_tenant_pack takes the locale. The three-argument form of 0054 is dropped, and a locale is never NULL or empty, so no binding is made without one.
+func TestOnlyTheFourArgumentBindExistsAndItRefusesNoLocale(t *testing.T) { // REQ-TRU-016, REQ-CTX
+	admin, _ := migratedDatabase(t)
+	if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ('ten_l', 'ten_l')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_l', 'fintech@1', $1)`, digestOne); err == nil {
+		t.Error("the three-argument bind_tenant_pack still binds a pack with no locale")
+	}
+	var n int
+	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM pg_proc WHERE proname = 'bind_tenant_pack'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d bind_tenant_pack functions (%v); want the one of four arguments", n, err)
+	}
+	for _, locale := range []*string{nil, textPtr("")} {
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack('ten_l', 'fintech@1', $1, $2)`, digestOne, locale); err == nil {
+			t.Errorf("a binding with locale %v was made", locale)
+		}
+	}
+	if err := admin.QueryRow(ctxT(t), `SELECT count(*) FROM tenant_pack_set WHERE tenant_id = 'ten_l'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("%d rows (%v); want none", n, err)
+	}
+}
+
+func textPtr(s string) *string { return &s }
+
+// A tenant carries one locale: a second locale is refused whichever of the two is bound first, a second pack in the same locale binds, and only the first binding is written on a refusal.
+func TestASecondLocaleForATenantIsRefusedInEitherBindOrder(t *testing.T) { // REQ-TRU-016, REQ-CTX
+	admin, _ := migratedDatabase(t)
+	for _, id := range []string{"ten_x", "ten_y"} {
+		if _, err := admin.Exec(ctxT(t), `INSERT INTO tenant (tenant_id, name) VALUES ($1, $1)`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for tenant, order := range map[string][2]string{"ten_x": {"yo", "ha"}, "ten_y": {"ha", "yo"}} {
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'fintech@1', $2, $3)`, tenant, digestOne, order[0]); err != nil {
+			t.Fatalf("%s: the first bind: %v", tenant, err)
+		}
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'acct@1', $2, $3)`, tenant, digestTwo, order[1]); err == nil {
+			t.Errorf("%s: a second locale %q after %q was bound", tenant, order[1], order[0])
+		}
+		if _, err := admin.Exec(ctxT(t), `SELECT bind_tenant_pack($1, 'acct@1', $2, $3)`, tenant, digestTwo, order[0]); err != nil {
+			t.Errorf("%s: a second pack in the same locale %q was refused: %v", tenant, order[0], err)
+		}
+		var got string
+		if err := admin.QueryRow(ctxT(t), `SELECT string_agg(DISTINCT locale, ',') || '/' || count(*) FROM tenant_pack_set WHERE tenant_id = $1`, tenant).Scan(&got); err != nil || got != order[0]+"/2" {
+			t.Errorf("%s: rows %q (%v); want %q", tenant, got, err, order[0]+"/2")
+		}
 	}
 }

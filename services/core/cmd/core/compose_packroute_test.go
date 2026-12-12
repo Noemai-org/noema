@@ -22,7 +22,28 @@ import (
 var (
 	routeFinCap  = firstPackID("cap.lookup_account")
 	routeFinNode = firstPackNode(".exception.investigate")
+	routeRole    = firstPackRole()
+	routeFinRef  = strings.SplitN(routeFinCap, ".", 2)[0] + "@1"
 )
+
+// firstPackRole is the first role the pack's own first trust profile allows, as its file declares it.
+func firstPackRole() string {
+	var doc struct {
+		Profiles []struct {
+			Authority struct {
+				Roles []string `json:"roles_allowed"`
+			} `json:"authority"`
+		} `json:"trust_profiles"`
+	}
+	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "fintech_v1.json"))
+	if err != nil {
+		panic(err)
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Profiles) == 0 || len(doc.Profiles[0].Authority.Roles) == 0 {
+		panic("the pack file allows no role")
+	}
+	return doc.Profiles[0].Authority.Roles[0]
+}
 
 // firstPackNode is the pack's own intent node with that ending, as its file declares it.
 func firstPackNode(suffix string) string {
