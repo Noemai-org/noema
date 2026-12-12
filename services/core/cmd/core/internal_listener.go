@@ -62,7 +62,7 @@ func evidenceHandler(read evidenceReader) http.Handler {
 		for k := range req.Filters {
 			fk = append(fk, k)
 		}
-		fmt.Fprintf(os.Stderr, "DIAG evidence kind=%s filters=%v n=%d err=%T now=%s occ=%.60s\n", req.ResourceKind, fk, len(resp.Candidates), err, time.Now().Format("2006-01-02T15"), string(req.Filters["occurred_at"]))
+		fmt.Fprintf(os.Stderr, "DIAG evidence kind=%s filters=%v n=%d err=%T\n", req.ResourceKind, fk, len(resp.Candidates), err)
 		switch {
 		case errors.Is(err, errReadTenant):
 			http.Error(w, "forbidden", http.StatusForbidden)
