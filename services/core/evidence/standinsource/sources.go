@@ -13,10 +13,13 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 )
 
-// Roles are the five deployment settings of A1000, as opaque strings.
+// Roles are the deployment settings of A1000 and A1250, as opaque strings. Finality names the source of the item made from the destination's answer; Case and Complaint name the sources of the two case lists
+// (they may name one source) and CaseKind and ComplaintKind are the resource kinds the lists are recorded under.
 type Roles struct {
 	TransactionSlot, ResourceKind string
 	Primary, Switch, Destination  string // pack ids of evidence sources
+	Finality, Case, Complaint     string // pack ids of evidence sources
+	CaseKind, ComplaintKind       string
 }
 
 // Names of the settings, for the errors: an error names the setting and never its value. They are the cmd/core setting names.
@@ -24,11 +27,52 @@ const (
 	NamePrimary     = "NOEMA_EVIDENCE_SOURCE_PRIMARY"
 	NameSwitch      = "NOEMA_EVIDENCE_SOURCE_SWITCH"
 	NameDestination = "NOEMA_EVIDENCE_SOURCE_DESTINATION"
+	NameFinality    = "NOEMA_EVIDENCE_SOURCE_FINALITY"
+	NameCase        = "NOEMA_EVIDENCE_SOURCE_CASE"
+	NameComplaint   = "NOEMA_EVIDENCE_SOURCE_COMPLAINT"
 )
 
 // SourcesFor returns the sources of the three roles, each from the descriptor its setting names, with the resource kind of the settings. An unknown id, a descriptor that is
 // ambiguous about its fact, or a freshness limit that is not positive is an error that names the setting and never the value.
 func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
+	build, err := builder(pack)
+	if err != nil {
+		return portread.Sources{}, err
+	}
+	var out portread.Sources
+	if out.Primary, err = build(NamePrimary, s.Primary, s.ResourceKind); err != nil {
+		return portread.Sources{}, err
+	}
+	if out.Switch, err = build(NameSwitch, s.Switch, s.ResourceKind); err != nil {
+		return portread.Sources{}, err
+	}
+	if out.Destination, err = build(NameDestination, s.Destination, s.ResourceKind); err != nil {
+		return portread.Sources{}, err
+	}
+	if out.Finality, err = build(NameFinality, s.Finality, s.ResourceKind); err != nil {
+		return portread.Sources{}, err
+	}
+	return out, nil
+}
+
+// CaseSourcesFor returns the two case-list sources from the descriptors the case and complaint settings name, each with its own resource kind (A1250). Errors name the setting, never the value.
+func CaseSourcesFor(pack []byte, s Roles) (portread.CaseSources, error) {
+	build, err := builder(pack)
+	if err != nil {
+		return portread.CaseSources{}, err
+	}
+	var out portread.CaseSources
+	if out.Case, err = build(NameCase, s.Case, s.CaseKind); err != nil {
+		return portread.CaseSources{}, err
+	}
+	if out.Complaint, err = build(NameComplaint, s.Complaint, s.ComplaintKind); err != nil {
+		return portread.CaseSources{}, err
+	}
+	return out, nil
+}
+
+// builder reads the pack's descriptors once and returns the function that makes a Source from one of them.
+func builder(pack []byte) (func(setting, id, kind string) (portread.Source, error), error) {
 	var f struct {
 		EvidenceSources []struct {
 			SourceID            string   `json:"source_id"`
@@ -39,14 +83,14 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 		} `json:"evidence_sources"`
 	}
 	if err := json.Unmarshal(pack, &f); err != nil || len(f.EvidenceSources) == 0 {
-		return portread.Sources{}, errors.New("standinsource: the pack names no evidence source")
+		return nil, errors.New("standinsource: the pack names no evidence source")
 	}
-	build := func(setting, id string) (portread.Source, error) {
+	return func(setting, id, kind string) (portread.Source, error) {
 		for _, d := range f.EvidenceSources {
 			if d.SourceID != id {
 				continue
 			}
-			out := portread.Source{ID: d.SourceID, Limit: time.Duration(d.FreshnessSLASeconds) * time.Second, Sensitivity: d.Sensitivity, ResourceKind: s.ResourceKind}
+			out := portread.Source{ID: d.SourceID, Limit: time.Duration(d.FreshnessSLASeconds) * time.Second, Sensitivity: d.Sensitivity, ResourceKind: kind}
 			if d.FreshnessSLASeconds <= 0 {
 				return portread.Source{}, fmt.Errorf("standinsource: the source named by %s has no positive freshness limit", setting)
 			}
@@ -63,17 +107,5 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 			return out, nil
 		}
 		return portread.Source{}, fmt.Errorf("standinsource: the pack has no evidence source for %s", setting)
-	}
-	var out portread.Sources
-	var err error
-	if out.Primary, err = build(NamePrimary, s.Primary); err != nil {
-		return portread.Sources{}, err
-	}
-	if out.Switch, err = build(NameSwitch, s.Switch); err != nil {
-		return portread.Sources{}, err
-	}
-	if out.Destination, err = build(NameDestination, s.Destination); err != nil {
-		return portread.Sources{}, err
-	}
-	return out, nil
+	}, nil
 }

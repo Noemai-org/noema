@@ -135,6 +135,12 @@ services:
       NOEMA_EVIDENCE_SOURCE_PRIMARY: "fin.src.core_ledger"
       NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
       NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
+      NOEMA_EVIDENCE_SOURCE_FINALITY: "fin.src.settlement"
+      NOEMA_EVIDENCE_SOURCE_CASE: "fin.src.case_system"
+      NOEMA_EVIDENCE_SOURCE_COMPLAINT: "fin.src.case_system"
+      NOEMA_EVIDENCE_CASE_KIND: "fin.case"
+      NOEMA_EVIDENCE_COMPLAINT_KIND: "fin.complaint_ref"
+      NOEMA_EVIDENCE_MAX_LIST_BYTES: "65536"
       # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
       NOEMA_CURRENCIES_FILE: /run/contracts/currencies.json
       # A754: how long the Evidence Layer waits for its Record append (ms), bench only, no default in code (AGENT-16).

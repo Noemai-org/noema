@@ -35,8 +35,9 @@ type Source struct {
 	ResourceKind string          // the pack's resource kind for the thing read, <vertical>.<kind>
 }
 
-// Sources are the three sources one transaction is read from.
-type Sources struct{ Primary, Switch, Destination Source }
+// Sources are the sources one transaction is read from. Finality is the source of the item made from the destination's answer, with no port of its own (A1250); with none the reader records
+// no such item, and the composition refuses to start without one.
+type Sources struct{ Primary, Switch, Destination, Finality Source }
 
 // Recorder is the part of layer.Builder the reader uses.
 type Recorder interface {
@@ -103,6 +104,9 @@ func (r *Reader) configured() error {
 			return err
 		}
 	}
+	if r.Sources.Finality.ID != "" {
+		return r.Sources.Finality.check()
+	}
 	return nil
 }
 
@@ -135,20 +139,30 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 			AuthorityClass: authorityClass(s), ResourceScope: s.ResourceKind + ":" + transactionRef, PrincipalScope: scope.PrincipalID, Sensitivity: s.Sensitivity,
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
+	var finality layer.Observation // the destination's answer also gives the finality item (A1250)
 	steps := []func() layer.Observation{
 		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Primary)) },
 		func() layer.Observation { return r.switchRead(ctx, scope, transactionRef, base(r.Sources.Switch)) },
 		func() layer.Observation {
-			return r.destination(ctx, scope, transactionRef, base(r.Sources.Destination))
+			var dest layer.Observation
+			dest, finality = r.destination(ctx, scope, transactionRef, base(r.Sources.Destination), base(r.Sources.Finality))
+			return dest
 		},
 	}
 	var items []layer.Item
-	for _, step := range steps {
+	for i, step := range steps {
 		item, err := r.Rec.Record(ctx, step())
 		if err != nil {
 			return items, fmt.Errorf("%srecord: %w", prefix, err)
 		}
 		items = append(items, item)
+		if i == len(steps)-1 && r.Sources.Finality.ID != "" {
+			item, err = r.Rec.Record(ctx, finality)
+			if err != nil {
+				return items, fmt.Errorf("%srecord: %w", prefix, err)
+			}
+			items = append(items, item)
+		}
 	}
 	return items, nil
 }
@@ -266,24 +280,32 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 		"received_at": rec.ReceivedAt, "raw_payload_hash": rec.RawPayloadHash})
 }
 
-func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
+// destination reads the destination once and returns two observations from the one answer: the destination's own and the finality item's (A1250). The finality item is KNOWN only when the
+// state the answer gives is terminal (the adapters' own IsTerminal, A148), and it fails exactly as the destination read does.
+func (r *Reader) destination(ctx context.Context, scope adapters.Scope, ref string, o, fo layer.Observation) (dest, fin layer.Observation) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
 	got, err := r.Destination.DestinationStatus(cctx, scope, ref)
 	switch {
 	case err != nil:
-		return r.failed(o, err)
+		return r.failed(o, err), r.failed(fo, err)
 	case got.Unavailable:
-		return r.unavailable(o, got.Provenance)
+		return r.unavailable(o, got.Provenance), r.unavailable(fo, got.Provenance)
 	}
 	at, perr := time.Parse(time.RFC3339, got.Status.EffectiveAt)
 	if perr != nil || got.Status.Validate() != nil || got.Status.TransactionRef != ref {
-		return r.malformed(o, got.Provenance)
+		return r.malformed(o, got.Provenance), r.malformed(fo, got.Provenance)
 	}
 	s := got.Status
+	final := s.SettlementState.IsTerminal()
 	creditFinal := s.CreditState != adapters.CreditUnknown && s.CreditState != adapters.CreditPending
-	return r.answered(o, got.Provenance, at, creditFinal && s.SettlementState.IsTerminal(), map[string]any{"transaction_ref": ref, "credit_state": string(s.CreditState),
-		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt})
+	payload := map[string]any{"transaction_ref": ref, "credit_state": string(s.CreditState),
+		"settlement_state": string(s.SettlementState), "effective_at": s.EffectiveAt, "observed_at": s.ObservedAt}
+	same := make(map[string]any, len(payload)) // the second item carries the same fields: it is the same answer
+	for k, v := range payload {
+		same[k] = v
+	}
+	return r.answered(o, got.Provenance, at, creditFinal && final, payload), r.answered(fo, got.Provenance, at, final, same)
 }
 
 func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.Observation {

@@ -245,6 +245,9 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_QUALIFICATION_KEY_MAX_ACTIVE": "2",
     # A722 and A704: the Evidence Layer's login directory, key file and overlap, and the five injection-screen limits (bytes for the pattern length; A722 supersedes "characters").
     "NOEMA_EVIDENCE_DSN_DIR": "/run/evidence-dsn", "NOEMA_EVIDENCE_KEY_FILE": "/run/evidence-keys/core-evidence.ed25519.1.key", "NOEMA_EVIDENCE_KEY_MAX_ACTIVE": "2", "NOEMA_EVIDENCE_RECORD_TIMEOUT_MS": "5000", "NOEMA_EXPLAINER_DSN_DIR": "/run/explainer-dsn", "NOEMA_EXPLAINER_KEY_FILE": "/run/explainer-keys/core-explainer.ed25519.1.key", "NOEMA_EXPLAINER_KEY_MAX_ACTIVE": "2",
+    # A1250, A1252: the finality and case-list sources the Evidence stage reads, the kinds the lists are recorded under, and the size limit of one list (no default in code; a missing one refuses start).
+    "NOEMA_EVIDENCE_SOURCE_FINALITY": "fin.src.settlement", "NOEMA_EVIDENCE_SOURCE_CASE": "fin.src.case_system", "NOEMA_EVIDENCE_SOURCE_COMPLAINT": "fin.src.case_system",
+    "NOEMA_EVIDENCE_CASE_KIND": "fin.case", "NOEMA_EVIDENCE_COMPLAINT_KIND": "fin.complaint_ref", "NOEMA_EVIDENCE_MAX_LIST_BYTES": "65536",
     "NOEMA_INJECTION_MAX_PATTERNS": "64", "NOEMA_INJECTION_MAX_PATTERN_BYTES": "1024", "NOEMA_INJECTION_MAX_DOCUMENT_BYTES": "65536", "NOEMA_INJECTION_MAX_DEPTH": "8", "NOEMA_INJECTION_FIELD_CAP": "256",
     # A714: A658's eight events settings, the Execution timeouts and the plan text bound (resource limits, bench only, no default in code).
     "NOEMA_EVENTS_POLL_MS": "2000", "NOEMA_EVENTS_MAX_STREAM_MS": "300000", "NOEMA_EVENTS_WRITE_TIMEOUT_MS": "5000", "NOEMA_EVENTS_READ_TIMEOUT_MS": "2000",

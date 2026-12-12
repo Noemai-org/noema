@@ -82,3 +82,28 @@ func Build(getenv func(string) string) (verifier.TargetReader, []string, error) 
 	}
 	return Reader{Cases: c}, nil, nil
 }
+
+// Client builds the case adapter's client from the same two case settings, for the Evidence stage's case lists (A1250, A1252): it is made from the read token only, and the execution credential is
+// never read here. With none of the settings it returns no client, no gap names and no error; with one it returns the name of the missing one. Nothing is dialled here.
+func Client(getenv func(string) string) (*synthetic_tushe.CaseClient, []string, error) {
+	url, token := getenv(EnvURL), getenv(EnvReadTokenFile)
+	switch {
+	case url == "" && token == "":
+		return nil, nil, nil
+	case url == "":
+		return nil, []string{EnvURL}, nil
+	case token == "":
+		return nil, []string{EnvReadTokenFile}, nil
+	}
+	c, err := synthetic_tushe.NewCaseClient(url, token, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("caseread: the case settings cannot be applied (%s, %s)", EnvURL, EnvReadTokenFile)
+	}
+	return c, nil, nil
+}
+
+// Lists is the case adapter's read side as the Evidence adapter takes it: the case find and the record finds. The client Client builds satisfies it (A1250).
+type Lists interface {
+	adapters.Case
+	adapters.CaseRecords
+}
