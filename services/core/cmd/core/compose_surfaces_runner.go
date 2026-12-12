@@ -38,7 +38,7 @@ func surfaceRunFailed(l *slog.Logger) func(string, error) {
 		attrs := []any{"investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf}
 		var cf *interpreter.CompileFailure
 		if errors.As(err, &cf) {
-			attrs = append(attrs, "compile_failure", string(cf.Failure)) // one of the four closed classes of the model service client, never a body (AGENT-13)
+			attrs = append(attrs, "compile_failure", string(cf.Failure), "compile_detail", cf.Detail) // one of the four closed classes of the model service client, never a body (AGENT-13)
 		}
 		l.Error("investigation run failed", attrs...)
 	}

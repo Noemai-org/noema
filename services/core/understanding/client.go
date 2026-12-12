@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -37,6 +38,8 @@ type CompileError struct {
 	Failure Failure
 	// Failovers are the provider failovers of the turn the PROVIDER_UNAVAILABLE envelope carried (A798): ids and codes, for the log; the class is the same with or without them.
 	Failovers []Failover
+	// Detail is for the log only and never carries a body or an error's text: "transport:" and the Go type of the innermost error, "read:" and its type, or "status:" and the HTTP status (A1232 diagnosis).
+	Detail string
 }
 
 func (e *CompileError) Error() string {
@@ -120,12 +123,12 @@ func (c *Client) Compile(ctx context.Context, req CompileRequest) (Compiled, err
 	telemetry.Inject(ctx, hreq.Header) // the correlation chain of the request: Noema-Correlation-Id and a child traceparent (REC-02; REQ-AUD-004, REQ-OBS-002)
 	resp, err := c.http.Do(hreq)
 	if err != nil {
-		return Compiled{}, &CompileError{Failure: FailureUnavailable}
+		return Compiled{}, &CompileError{Failure: FailureUnavailable, Detail: "transport:" + innermostType(err)}
 	}
 	defer func() { _ = resp.Body.Close() }() // read-only: a close error changes nothing
 	data, err := io.ReadAll(io.LimitReader(resp.Body, c.max+1))
 	if err != nil {
-		return Compiled{}, &CompileError{Failure: FailureUnavailable}
+		return Compiled{}, &CompileError{Failure: FailureUnavailable, Detail: "read:" + innermostType(err)}
 	}
 	if int64(len(data)) > c.max {
 		return Compiled{}, &CompileError{Failure: FailureMalformed}
@@ -263,7 +266,7 @@ func failureOf(status int, data []byte) error {
 		}
 	}
 	if status >= 500 {
-		return &CompileError{Failure: FailureUnavailable}
+		return &CompileError{Failure: FailureUnavailable, Detail: "status:" + strconv.Itoa(status)}
 	}
 	return &CompileError{Failure: FailureMalformed}
 }
@@ -285,4 +288,15 @@ func envelopeFailovers(in *[]contracts.ErrorsV2ProviderFailover) ([]Failover, bo
 		out = append(out, Failover{FromProvider: f.FromProvider, ToProvider: f.ToProvider, Reason: string(f.Reason)})
 	}
 	return out, true
+}
+
+// innermostType is the Go type of the innermost error of a chain: a class for the log, never its text.
+func innermostType(err error) string {
+	for {
+		inner := errors.Unwrap(err)
+		if inner == nil {
+			return fmt.Sprintf("%T", err)
+		}
+		err = inner
+	}
 }

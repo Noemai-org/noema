@@ -45,7 +45,10 @@ var (
 )
 
 // CompileFailure is a compile call that failed in one of the model service client's four classes. It is an ErrCompile.
-type CompileFailure struct{ Failure understanding.Failure }
+type CompileFailure struct {
+	Failure understanding.Failure
+	Detail  string // for the log only: a class or a status, never a text or a body
+}
 
 func (e *CompileFailure) Error() string {
 	return prefix + "the model service could not compile: " + string(e.Failure)
@@ -216,7 +219,7 @@ func (i *Interpreter) Interpret(ctx context.Context, in Input) (Result, error) {
 			if ce.Failure == understanding.FailureProviderUnavailable {
 				return Result{}, i.providerUnavailable(ctx, in, ce.Failovers)
 			}
-			return Result{}, &CompileFailure{Failure: ce.Failure}
+			return Result{}, &CompileFailure{Failure: ce.Failure, Detail: ce.Detail}
 		}
 		return Result{}, wrap(ErrCompile, err)
 	}
