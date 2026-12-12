@@ -192,7 +192,10 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
-    parsed = parse(body)
+    try:
+        parsed = parse(body)
+    except ReconstructionError as dg:
+        raise ReconstructionError(f"{dg}; inv={json.dumps(env.api.investigation(token, conv.investigation_id))[:600]}") from None
     environment = env.oracle.readout(baseline, parsed.record_events)
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
