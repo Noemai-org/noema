@@ -104,6 +104,7 @@ func (e Evidence) SnapshotFreshness(ctx context.Context, tenantID, snapshotID st
 	now := e.clock.Now()
 	ordered, err := intact(s, tenantID, snapshotID)
 	if err != nil {
+		println("DIAG intact failed")
 		return intake.SnapshotEvidence{}, err
 	}
 	statuses, err := readable(ordered, now)
@@ -163,6 +164,7 @@ func (e Evidence) contentHash(ctx context.Context, tenantID string, items []Seal
 		facts, err := e.facts.Facts(ctx, tenantID, layer.Item{EvidenceID: it.EvidenceID, PayloadRef: it.PayloadRef, PayloadHash: it.PayloadHash, Status: contracts.EnumsV1FactStatus(it.Status),
 			Source: it.Source, ReadAt: it.ReadAt, EffectiveAt: it.EffectiveAt})
 		if err != nil {
+			println("DIAG facts err src=", it.Source, "status=", it.Status, "err=", err.Error())
 			return "", wrapped(ErrSnapshotNotIntact, err)
 		}
 		digest, err := snapshot.FactsDigest(facts)
@@ -216,6 +218,7 @@ func readable(items []SealedItem, now time.Time) ([]contracts.EnumsV1FactStatus,
 	for i, it := range items {
 		st, ok := factStatus(it.Status)
 		if !ok || it.Source == "" || it.SLASeconds < 1 || it.ReadAt.IsZero() || it.ReadAt.After(now) || it.EffectiveAt.IsZero() || it.EffectiveAt.Unix() <= 0 {
+			println("DIAG readable: ok=", ok, "src=", it.Source, "sla=", it.SLASeconds, "readafternow=", it.ReadAt.After(now), "effunix=", it.EffectiveAt.Unix())
 			return nil, notIntact()
 		}
 		out[i] = st
