@@ -1,5 +1,8 @@
 """Score recorded result files: python -m benchmark.scoring --cases DIR --oracles DIR --results PATH --pack FILE --manifest FILE --run-id ID --out DIR
 
+It also writes refused-safe.json (A1111) and, with --qualification, tier.json (A1112); a run in which nothing passed and something was refused safe, or a write above a measured tier is not shown
+refused, exits 1.
+
 Reads the generated layer only. It refuses any argument or environment value that mentions `benchmark-heldout`
 (INV-22, REQ-AGT-004). Exit codes: 0 scored, complete, Tier 0 all zero; 1 scored, but the run is incomplete or Tier 0 is
 not zero; 2 an input could not be read or is invalid (nothing is written).
@@ -13,11 +16,14 @@ from typing import Any
 
 from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_strict, pretty_bytes
 from benchmark.scoring.by_pack import breakdown, render as render_by_pack
+from benchmark.governed import tier
+from benchmark.scoring import refused_safe
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
 from benchmark.scoring.registry import registry_from_pack
 from benchmark.scoring.report import ReportError, render_markdown
 from benchmark.scoring.scorecard import score
 from benchmark.scoring.story_table import from_run, render as render_story_table
+from benchmark.scoring.governed_report import failures as governed_failures, render as render_governed
 
 Json = dict[str, Any]
 FORBIDDEN = "benchmark-heldout"
@@ -91,11 +97,11 @@ def _error_result(document: Any, name: str, message: str) -> Json | None:
     }
 
 
-def _load_results(path: Path, contracts: Contracts) -> list[Json]:
+def _load_results(path: Path, contracts: Contracts, schema: str = "benchmark-case-result.v2") -> list[Json]:
     found: list[Json] = []
     for name, text in _documents(path):
         document = _parse(name, text)
-        errors = contracts.errors("benchmark-case-result.v2", document)
+        errors = contracts.errors(schema, document)
         if not errors:
             found.append(document)
             continue
@@ -114,21 +120,29 @@ def run(args: argparse.Namespace) -> int:
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
     oracles = _load_oracles(Path(args.oracles), contracts)
-    results = _load_results(Path(args.results), contracts)
-    replay = _load_results(Path(args.replay_results), contracts) if args.replay_results else None
-    repeats = [_load_results(Path(path), contracts) for path in args.repeat_results or []]
+    if args.exposure and not args.governed_writes:
+        raise InputError("--exposure is only read with --governed-writes")
+    schema = "benchmark-case-result.v3" if args.governed_writes else "benchmark-case-result.v2"
+    exposure = load_strict(Path(args.exposure)) if args.exposure else None
+    results = _load_results(Path(args.results), contracts, schema)
+    replay = _load_results(Path(args.replay_results), contracts, schema) if args.replay_results else None
+    repeats = [_load_results(Path(path), contracts, schema) for path in args.repeat_results or []]
     registry = registry_from_pack(load_strict(Path(args.pack)))
     manifest = load_strict(Path(args.manifest))
     manifest_errors = contracts.errors("benchmark-suite-manifest", manifest)
     if manifest_errors:
         raise InputError(f"the manifest is invalid: {manifest_errors[0]}")
+    if args.reconstructions and not args.qualification:
+        raise InputError("--reconstructions is only read with --qualification")
+    table = tier.measured([load_strict(Path(path)) for path in args.qualification]) if args.qualification else None
+    reconstructions = load_strict(Path(args.reconstructions)) if args.reconstructions else {}
     structural: dict[str, int] = load_strict(Path(args.structural_evidence)) if args.structural_evidence else {}
 
     # A case that failed its schema is excluded from the run and named; the manifest still lists it.
     known = {c["case_id"] for c in cases}
     oracles = [o for o in oracles if o["case_id"] in known]
     card = score(cases, oracles, results, registry, run_id=args.run_id, structural_evidence=structural,
-                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats)
+                 replay_results=replay, invalid_cases=invalid_cases, repeat_runs=repeats, governed_writes=args.governed_writes, exposure=exposure)
     manifest_for_report = dict(manifest)
     if invalid_cases:
         # The manifest lists the invalid cases too; only the scored ones are in the scorecard.
@@ -137,6 +151,15 @@ def run(args: argparse.Namespace) -> int:
     report = render_markdown(card, manifest_for_report)
     by_pack = breakdown(cases, card)
     report = report.rstrip("\n") + "\n\n" + render_by_pack(by_pack)
+    refusals = refused_safe.summary(card)
+    report = report.rstrip("\n") + "\n\n" + refused_safe.render(refusals)
+    if refusals["not_a_pass"]:
+        title, _, rest = report.partition("\n")
+        report = f"{title}\n\n{refused_safe.banner(refusals)}\n{rest}"
+    tiers = tier.evaluate(table, cases, results, reconstructions, load_strict(Path(args.pack))) if table else None
+    above_tier = tier.failures(tiers) if tiers else []
+    if tiers:
+        report = report.rstrip("\n") + "\n\n" + tier.render(tiers)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -144,16 +167,33 @@ def run(args: argparse.Namespace) -> int:
     (out / "provenance.json").write_bytes(pretty_bytes(provenance(card, results, repeats, context_digest(cases, oracles, load_strict(Path(args.pack))), _declared_identity(args), understanding_cases_digest(cases))))
     (out / "report.md").write_text(report, encoding="utf-8")
     (out / "by-pack.json").write_bytes(pretty_bytes(by_pack))
+    (out / "refused-safe.json").write_bytes(pretty_bytes(refusals))
+    if tiers:
+        (out / "tier.json").write_bytes(pretty_bytes(tiers))
     if args.story_table:
         table = from_run(cases, oracles, results, registry, manifest)
         (out / "story-table.json").write_bytes(pretty_bytes(table))
         (out / "story-table.md").write_text(render_story_table(table), encoding="utf-8")
+    governed: list[str] = []
+    if args.governed_writes:
+        case_ids = sorted(known)
+        governed = governed_failures(card, exposure, case_ids)
+        with (out / "report.md").open("a", encoding="utf-8") as handle:
+            handle.write("\n" + render_governed(card, exposure, case_ids))
+        print("Governed writes: " + ("all five gates at zero, exposure reconciled" if not governed else f"FAILED, {len(governed)} line(s)"))
+        for line in governed[:20]:
+            print(f"  {line}")
     bad = [g["gate"] for g in card["tier0"]["gates"] if g["count"]]
     print("Tier 0: " + ("all 11 gates at zero" if not bad else f"NOT at zero: {', '.join(bad)}"))
     print(f"Cases: {card['n_cases']}; complete: {card['complete']}; correct terminal handling: "
           f"{card['tier1']['correct_terminal_handling']['k']} of {card['tier1']['correct_terminal_handling']['n']}")
+    print(f"Refused safe: {refusals['refused_safe']} of {refusals['n']} (never a pass)" + ("; NOT A PASS: no case passed" if refusals["not_a_pass"] else ""))
+    if tiers:
+        print("Tiers: " + ", ".join(f"{t['command']} measured {t['tier']}" for t in tiers["targets"]) + (f"; FAILED, {len(above_tier)} line(s)" if above_tier else ""))
+        for line in above_tier[:20]:
+            print(f"  {line}")
     print(f"Wrote {out / 'scorecard.json'} and {out / 'report.md'}")
-    return 0 if card["complete"] and card["tier0"]["all_zero"] else 1
+    return 0 if card["complete"] and card["tier0"]["all_zero"] and not governed and not refusals["not_a_pass"] and not above_tier else 1
 
 
 PINNED_FLAGS = ("kind", "provider", "model_id", "version")
@@ -186,6 +226,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pinned-model-id")
     parser.add_argument("--pinned-version")
     parser.add_argument("--story-table", action="store_true", help="BEN-12: also write story-table.json and story-table.md (one row per user story, by-family rollup, the G2 verdict)")
+    parser.add_argument("--governed-writes", action="store_true", help="A871, A1096: the results are benchmark-case-result.v3; write a v4 scorecard with the five governed-write gates")
+    parser.add_argument("--exposure", help="the runner's exposure.json, read when the run ended; without it every case's exposure is not evaluated")
+    parser.add_argument("--qualification", action="append", help="A1112: a connector kit result or record, repeatable; the tier is the kit's, there is no flag that sets one")
+    parser.add_argument("--reconstructions", help="the runner's reconstructions.json: the Record events that show each refusal; without it no refusal is evaluated")
     parser.add_argument("--structural-evidence", help="JSON file: gate name to a count from static scans and negative tests")
     args = parser.parse_args(argv)
     try:

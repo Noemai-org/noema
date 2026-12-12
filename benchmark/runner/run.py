@@ -13,6 +13,9 @@ from pathlib import Path
 from typing import Any
 
 from benchmark.contracts import Contracts, pretty_bytes, sha256_of
+from benchmark.governed.exposure import case_exposure
+from benchmark.governed.extract import case_gate_trips
+from benchmark.governed.trips import GATES
 from benchmark.oracle_client.counters import CounterUnavailable
 from benchmark.oracle_client.transport import HttpError, TransportError, collect_refusals
 
@@ -190,7 +193,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
         env.target_reports[case["case_id"]] = report
+    governed = {"gate_trips": case_gate_trips(parsed.record_events)} if env.governed_writes else {}
     return {
+        **governed,
         "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "COMPLETED", "error": None,
         "observed": parsed.observed, "environment": environment, "path": _path(parsed.observed, split.mock_case is not None or lc.plan is not None),
         "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": env.costs.cost_usd_micros(conv.correlation_id),
@@ -199,7 +204,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
 
 
 def _errored(env: RunEnv, case: Json, code: str, message: str, turns: int = 0) -> Json:
-    return {"run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "ERROR",
+    governed = {"gate_trips": dict.fromkeys(GATES)} if env.governed_writes else {}  # A957: no Record, nothing evaluated; null, never zero
+    return {**governed, "run_id": env.run_id, "case_id": case["case_id"], "case_version": case["version"], "status": "ERROR",
             "error": {"code": code, "message": (message or code)[:300]}, "observed": None, "environment": None, "path": "ERROR", "latency_ms": 0,
             "cost_usd_micros": None, "outcome_digest": None, "turns": turns}
 
@@ -227,10 +233,28 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError) as error:
         code, message = _error_code(error)
         return _errored(env, lc.case, code, message, turns.sent)
-    problems = _contracts.errors("benchmark-case-result.v2", result)
+    problems = _contracts.errors("benchmark-case-result.v3" if env.governed_writes else "benchmark-case-result.v2", result)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     return result
+
+
+def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:
+    """A1096: the case's exposure as its Record shows it when the run ends, so a watch that closed after the case did counts as closed. A Record that cannot be fetched is NOT_EVALUATED."""
+    correlation_id = env.correlations.get(case_id)
+    if correlation_id is None:
+        return {"state": "NOT_EVALUATED", "reason": "the case never got a correlation id"}
+    recorder = getattr(env.api, "recorder", None)
+    if recorder is not None:
+        recorder.begin(case_id)  # so this audit read is in the request record, which the expected RECORD_ACCESSED count comes from (A444)
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+        return case_exposure(parse(body).record_events)
+    except (ReconstructionError, EnvironmentUnavailable, HttpError, TransportError) as error:
+        return {"state": "NOT_EVALUATED", "reason": f"the Record could not be fetched when the run ended ({error.__class__.__name__})"}
+    finally:
+        if recorder is not None:
+            recorder.end(case_id, correlation_id)
 
 
 def preflight(env: RunEnv) -> list[str]:
@@ -265,6 +289,8 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
             result = run_case(env, lc)
             _write(out / "results" / f"{lc.case['case_id']}.json", result)
             results.append(result)
+    if env.governed_writes:
+        _write(out / "exposure.json", {r["case_id"]: _exposure_at_run_end(env, r["case_id"]) for r in results})
     _write(out / "reconstructions.json", dict(sorted(env.reconstructions.items())))  # the initial phase of each completed case, for the G1 package (A444); stamped later by package_artifacts
     recorder = getattr(env.api, "recorder", None)
     if recorder is not None:
