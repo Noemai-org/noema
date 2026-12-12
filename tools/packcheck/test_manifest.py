@@ -138,7 +138,7 @@ class RealManifest(Base):
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 16)  # (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 18)  # (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:
