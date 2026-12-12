@@ -427,6 +427,7 @@ jobs:
             grep -qE '^(INCOMPLETE|error x[0-9]+:|Traceback)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
             if [ "$need_tail" = 1 ]; then
               if [ -s benchmark/out/service-logs/core.log ]; then echo "::group::core.log, last 300 lines"; tail -n 300 benchmark/out/service-logs/core.log; echo "::endgroup::"; else echo "core.log was not collected or is empty: see service-logs/core.err"; fi
+              if [ -s benchmark/out/service-logs/model.log ]; then echo "::group::model.log, last 120 lines"; tail -n 120 benchmark/out/service-logs/model.log; echo "::endgroup::"; else echo "model.log was not collected or is empty: see service-logs/model.err"; fi # the leak scan has read it (SCAN=0); the 503 of a compile has no other place to say why
             fi
             true
           else
