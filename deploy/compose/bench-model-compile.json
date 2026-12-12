@@ -5,6 +5,6 @@
   "timeout_s": 2.5,
   "max_proposal_bytes": 65536,
   "max_request_bytes": 65536,
-  "evidence": {"endpoint": "https://core:8080", "timeout_ms": 1500, "max_response_bytes": 65536},
+  "evidence": {"endpoint": "https://core:8443", "timeout_ms": 1500, "max_response_bytes": 65536},
   "evidence_tls": {"cert_file": "/run/tls/model-health.crt", "key_file": "/run/tls/model-health.key", "ca_file": "/run/tls/ca.crt"}
 }

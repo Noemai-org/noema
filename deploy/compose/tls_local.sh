@@ -61,7 +61,8 @@ extendedKeyUsage=%s
 if [ "$need_service" -eq 1 ]; then
 ssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 365 -subj "/CN=noema-poc-local-ca"   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign"
 issue model model serverAuth "DNS:model,DNS:localhost,IP:127.0.0.1"
-issue core-client core clientAuth ""
+# The core's one certificate: a client to the model service and, since A1244, the server of its internal evidence listener, which the model service reaches as "core" (mTLS both ways).
+issue core-client core "serverAuth,clientAuth" "DNS:core,DNS:localhost,IP:127.0.0.1"
 issue model-health model-health clientAuth ""
 # The Temporal frontend's server certificate (A296): the name the clients verify is "temporal"; localhost and the loopback address are there for the container's own healthcheck.
 issue temporal temporal serverAuth "DNS:temporal,DNS:localhost,IP:127.0.0.1"
