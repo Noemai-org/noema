@@ -118,6 +118,8 @@ class PipelineCompiler:
                 raise InputInvalid(result.input_invalid)
             if result.screen_not_run:
                 raise ScreenNotRun(tuple(stage.value for stage in result.screen_not_run))  # A437: internal class; to every caller still a ProviderUnavailable
+            import sys  # DIAGNOSTIC (diag branch only): closed words
+            print(f"DIAG pipeline rejected: gate_errors={sorted(str(e) for e in result.gate_errors)} screen_not_run={[str(x) for x in result.screen_not_run]} outcome={result.outcome}", file=sys.stderr)
             raise ProviderUnavailable  # a provider, the schema of its reply or the Evidence API failed: a rejection, never a guess (REQ-INT-002)
         return assemble(canonical_input, result, config.catalogue, pack_ref, self._minter.identifiers(canonical_input))
 
