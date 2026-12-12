@@ -13,6 +13,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -57,7 +58,8 @@ func cdDisambiguation() intake.Disambiguation {
 func cdNodeConfig() trustport.CandidateNode {
 	return trustport.CandidateNode{
 		ReferenceSlot: "target", ResourceKind: "test.item", TimeSlot: "when", AmountSlot: "amount", PartySlot: "party",
-		MaxRaw: 20, TimeToleranceSeconds: 7200, AmountToleranceBP: 100, Disambiguation: cdDisambiguation(),
+		MaxRaw: 20, TimeToleranceSeconds: 7200, AmountToleranceBP: 100, Disambiguation: cdDisambiguation(), Fields: fieldstest.Table(),
+		Permitted: map[string][]string{"currency": {cdCurrency}, "direction": {"OUTGOING", "INCOMING"}},
 	}
 }
 
@@ -86,7 +88,20 @@ type cdWorld struct {
 	answer func(*contracts.CandidatesResponseV2)
 }
 
-func (w *cdWorld) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+// Read is the port the adapter calls: request v2 in, response v3 out. The world keeps its cases in the separate-values shape, translated by the SYNTHETIC field table.
+func (w *cdWorld) Read(ctx context.Context, wire contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	req, unknown := fieldstest.V1Request(wire)
+	if len(unknown) > 0 || wire.SchemaVersion != "2.0" {
+		return contracts.CandidatesResponseV3{}, fmt.Errorf("not a request v2 over the table's fields: version %q, unknown %v", wire.SchemaVersion, unknown)
+	}
+	out, err := w.read(ctx, req)
+	if err != nil {
+		return contracts.CandidatesResponseV3{}, err
+	}
+	return fieldstest.Answer(out), nil
+}
+
+func (w *cdWorld) read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
 	w.reqs = append(w.reqs, req)
 	if w.hang {
 		<-ctx.Done()
@@ -155,7 +170,7 @@ type cdRanker struct {
 	calls int
 }
 
-func (r *cdRanker) Rank(_ context.Context, t trustport.CandidateSearch, rows []contracts.CandidatesResponseV2Candidate) ([]trustport.CandidateScore, error) {
+func (r *cdRanker) Rank(_ context.Context, t trustport.CandidateSearch, rows []contracts.CandidatesResponseV3Candidate) ([]trustport.CandidateScore, error) {
 	r.calls++
 	r.terms = append(r.terms, t)
 	if r.err != nil {
@@ -165,7 +180,7 @@ func (r *cdRanker) Rank(_ context.Context, t trustport.CandidateSearch, rows []c
 	for _, c := range rows {
 		s := int64(9000)
 		if r.score != nil {
-			s = r.score(c)
+			s = r.score(fieldstest.V2(c))
 		}
 		out = append(out, trustport.CandidateScore{CandidateID: c.CandidateId, ScoreBP: s})
 	}
@@ -180,10 +195,10 @@ type cdLabeller struct {
 	calls int
 }
 
-func (l *cdLabeller) Label(c contracts.CandidatesResponseV2Candidate) (trustport.CandidateLabel, error) {
+func (l *cdLabeller) Label(c contracts.CandidatesResponseV3Candidate) (trustport.CandidateLabel, error) {
 	l.calls++
 	if l.label != nil {
-		return l.label(c)
+		return l.label(fieldstest.V2(c))
 	}
 	return trustport.CandidateLabel{Display: "Item at " + string(c.OccurredAt)[11:16], Attrs: map[string]string{"time": string(c.OccurredAt)[11:16]}}, nil
 }
@@ -318,6 +333,22 @@ func TestScopedCandidatesReadsAsTheSessionAndAnswersFromPackData(t *testing.T) {
 	if !term.From.Equal(time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)) || !term.To.Equal(time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)) ||
 		!term.HasAmount || term.AmountMinor != cdAmountBase || term.Unit != cdCurrency || term.CounterpartySurface != cdSurface {
 		t.Errorf("the ranker's terms = %+v, want the intent's own, not the widened ones", term)
+	}
+}
+
+// Codex P2 on noema#1467 (ranker.go:126): the node's expected values go to the ranker with the intent's own terms, as a copy.
+func TestTheNodesExpectedValuesReachTheRanker(t *testing.T) {
+	r := newCdRig(t)
+	r.node.Expected = map[string]string{"direction": "OUTGOING"}
+	if _, err := r.adapter().ScopedCandidates(cdCtx(t), cdTenant, cdAlice, cdAdmitted(cdAlice)); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.ranker.terms) != 1 || !reflect.DeepEqual(r.ranker.terms[0].Expected, map[string]string{"direction": "OUTGOING"}) {
+		t.Fatalf("the ranker's terms = %+v, want the node's expected values", r.ranker.terms)
+	}
+	r.ranker.terms[0].Expected["direction"] = "INCOMING"
+	if r.node.Expected["direction"] != "OUTGOING" {
+		t.Errorf("the ranker changed the node's own data")
 	}
 }
 
@@ -633,7 +664,7 @@ func TestAReaderThatDoesNotAnswerInTimeEndsWhenTheCallersDeadlineDoes(t *testing
 func TestAnAnswerOutsideTheContractIsRefusedWhole(t *testing.T) {
 	good := func() contracts.CandidatesResponseV2 {
 		w := newCdRig(t).world
-		out, _ := w.Read(context.Background(), contracts.CandidatesRequestV1{TenantId: cdTenant, PrincipalRef: cdAlice, CorrelationId: cdCorr,
+		out, _ := w.read(context.Background(), contracts.CandidatesRequestV1{TenantId: cdTenant, PrincipalRef: cdAlice, CorrelationId: cdCorr,
 			Filters: contracts.CandidatesRequestV1Filters{TimeWindow: contracts.CandidatesRequestV1FiltersTimeWindow{From: "2026-11-18T07:00:00Z", To: "2026-11-18T12:00:00Z"}}})
 		return out
 	}

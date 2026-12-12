@@ -197,7 +197,7 @@ async def run_pipeline(
         return _stopped(Outcome.REJECTED_AT_GATE, calls, flags=proposal.ambiguity_flags, errors=(GATE_OUT_OF_BOUNDS,),
                         proposal=proposal, normalised=normalised, signals=signals)
 
-    screening = asyncio.create_task(steps.screen_strings(harness, {c.candidate_id: c.counterparty_display for c in candidates}, inp, config.native_yes_threshold))
+    screening = asyncio.create_task(steps.screen_strings(harness, _party_texts(candidates, config), inp, config.native_yes_threshold))
     try:
         resolution = _rank(candidates, normalised, proposal, inp, config)
     finally:
@@ -224,10 +224,26 @@ async def run_pipeline(
     )
 
 
+def _party_texts(candidates: tuple[Candidate, ...], config: PipelineConfig) -> dict[str, str]:
+    """The enterprise text the pack's party feature reads, by candidate id: what is screened before it can steer a resolution (A372). No such feature, no text."""
+    feature = config.ranking.feature_of_kind("alias")
+    if feature is None:
+        return {}
+    return {c.candidate_id: text for c in candidates if isinstance(text := c.fields.get(feature.field), str)}
+
+
+def _expected(normalised: NormalisedSlots, config: PipelineConfig) -> dict[str, str]:
+    """The value the intent expects of a candidate, for the field the pack's categorical feature reads. Absent when the request carries none."""
+    feature = config.ranking.feature_of_kind("categorical")
+    if feature is None or normalised.expected_direction is None:
+        return {}
+    return {feature.field: normalised.expected_direction}
+
+
 def _rank(
     candidates: tuple[Candidate, ...], normalised: NormalisedSlots, proposal: Proposal, inp: PipelineInput, config: PipelineConfig
 ) -> Resolution:
-    target = Target(normalised.amount_minor, normalised.currency, normalised.window, normalised.counterparty_surface, normalised.expected_direction)
+    target = Target(normalised.amount_minor, normalised.currency, normalised.window, normalised.counterparty_surface, _expected(normalised, config))
     context = Context(
         material_flag_present=bool(set(proposal.ambiguity_flags) & config.material_flags),
         key_slot_low_asr=inp.key_slot_low_asr,

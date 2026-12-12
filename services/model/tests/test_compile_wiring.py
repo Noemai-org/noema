@@ -70,9 +70,10 @@ class FakeEvidence:
     async def post(self, url: str, headers: Any, body: bytes, timeout_s: float, max_bytes: int) -> HttpResponse:
         request = json.loads(body)
         self.requests.append({"url": url, **request})
-        candidates = [{"candidate_id": "cand_001", "resource_ref": "fin.transaction:TX88001", "amount_minor": 2000000, "currency": "NGN", "occurred_at": "2026-10-21T08:00:00Z",
-                       "counterparty_display": "T. A.", "account_last4": "4821", "direction": "OUTGOING"}][: self.rows]
-        answer = {"schema_version": "1.0", "tenant_id": request["tenant_id"], "correlation_id": request["correlation_id"], "candidates": candidates}
+        values = [("amount_minor", "INTEGER", 2000000), ("currency", "STRING", "NGN"), ("counterparty", "STRING", "T. A."), ("account_last4", "STRING", "4821"), ("direction", "STRING", "OUTGOING")]
+        candidates = [{"candidate_id": "cand_001", "resource_ref": "fin.transaction:TX88001", "occurred_at": "2026-10-21T08:00:00Z",
+                       "attributes": [{"key": key, "value_type": kind, "value": value} for key, kind, value in values]}][: self.rows]
+        answer = {"schema_version": "3.0", "tenant_id": request["tenant_id"], "correlation_id": request["correlation_id"], "candidates": candidates}
         return HttpResponse(self.status, json.dumps(answer).encode())
 
 

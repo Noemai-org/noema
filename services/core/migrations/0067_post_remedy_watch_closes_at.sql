@@ -1,8 +1,7 @@
 -- 0067_post_remedy_watch_closes_at.sql
 -- OUT-06 (A1194, A1198, A1200, A1211, A1217; REQ-VER-007, REQ-AUD-001; INV-37, INV-21, INV-11; AGENT-08, AGENT-15, AGENT-16). A watch's window is the opening Record event's, copied. 0064 and 0066 left
 -- `closes_at` to the caller, so a caller could name a window of any length (one already over included) and close the watch with no late success at once, and Trust would release the room on that event.
--- The number is the next free one when this file was pushed (0065 is unmerged: the first of noema#1501 and noema#1488 to merge keeps it, the other renumbers at merge, A1217; if merge order puts this
--- pull request before the number it follows, it renumbers the same way, ruling A34). Forward-only: 0064 and 0066 are not edited.
+-- The number: 0067 is free on main (0065 is noema#1501's, unmerged; 0068 is noema#1488's, merged under A1220), so this file keeps it. Forward-only: 0064 and 0066 are not edited.
 --
 -- Where the window comes from (A1217, which replaces A1200's computation and A1211's reading of a window). Outcome computes `closes_at` once, as `opens_at` plus the pack's window
 -- (`late_arrival_watch_ms`, A1187: a value the database cannot read), and writes both in the payload of the POST_REMEDY_WATCH_OPENED event under its own Record key (record-event.v5

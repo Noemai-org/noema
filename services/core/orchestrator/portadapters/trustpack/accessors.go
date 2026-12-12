@@ -6,6 +6,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The pack accessors of the final composition (STM-01; A550, A551, interim, relayed, not yet committed; REQ-TRU-009, REQ-STM-001; INV-14, INV-16, INV-21). Each is read-only, answers from
@@ -75,11 +76,11 @@ func (p *Pack) Registry() (*registry.Registry, error) {
 
 // document decodes the verified bytes the Pack holds. It is the one place an accessor reads them, so no accessor can read anything else.
 func (p *Pack) document() (contracts.PackV1, error) {
-	var doc contracts.PackV1
 	if !p.usable() || len(p.raw) == 0 {
-		return doc, ErrConfig
+		return contracts.PackV1{}, ErrConfig
 	}
-	if err := strictDecode(p.raw, &doc); err != nil {
+	doc, err := packdoc.Decode(p.raw)
+	if err != nil {
 		return contracts.PackV1{}, packErr("the pack does not decode: %v", err)
 	}
 	return doc, nil

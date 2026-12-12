@@ -216,7 +216,7 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_TRUST_RECONCILE_TIMEOUT_MS": "1000", "NOEMA_RECOVERY_READ_TIMEOUT_MS": "1000", "NOEMA_CONFIRMATION_TIMEOUT_MS": "1000", "NOEMA_GRANT_KEY_MAX_ACTIVE": "2", "NOEMA_DB_SERIALIZATION_ATTEMPTS": "3", "NOEMA_OUTBOX_INTERVAL_MS": "1000",
     "NOEMA_GRANT_KEY_DIR": "/run/grant-keys", "NOEMA_PACK_DIR": "/run/packs", "NOEMA_TRUST_DSN_DIR": "/run/trust-dsn",
     # A445 (interim): the pack bounds are the Architect's bench values (the largest pack file is 64,069 bytes); the manifest path is a setting, not a constant, because a fixed path would name a vertical in core.
-    "NOEMA_PACK_MANIFEST": "fintech/manifest.v1.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
+    "NOEMA_PACK_MANIFEST": "fintech/manifest.v3.json", "NOEMA_PACK_MAX_BYTES": "1048576", "NOEMA_PACK_MAX_DEPTH": "32",
     # A506 (interim, from the code at the heads of noema#838, main and noema#847): the DSN, key and hash-key paths, the Temporal values, the escalation graph and the Recorder's lifetimes (EL's values in
     # noema#847's body, the Founder to confirm).
     "NOEMA_RECORD_READ_DSN_DIR": "/run/record-read-dsn",

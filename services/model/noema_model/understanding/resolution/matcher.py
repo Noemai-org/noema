@@ -1,4 +1,4 @@
-"""The composed recipient matcher (REQ-AMB-003, D5). Every piece of name knowledge is pack data; the engine holds none.
+"""The composed party matcher (REQ-AMB-003, D5). Every piece of name knowledge is pack data; the engine holds none.
 
 Tokens are compared in this order, and the best level wins: exact, folded (case, diacritics and transliteration),
 alias (nickname to full name, or spelling variants), phonetic (voice path only) and initial ("T." for Tunde). Token order
@@ -37,17 +37,28 @@ class _Token:
     folded: str
 
 
-class RecipientMatcher:
+class PartyMatcher:
     def __init__(self, data: Mapping[str, Any]) -> None:
         src = require_mapping(data, "matcher")
         reject_unknown(src, frozenset({"matcher_id", "version", "mark", "note", "tiers", "fold", "nicknames", "variants", "phonetic"}), "matcher")
         _mark(src, "matcher")
         self.matcher_id = require_str(src, "matcher_id", "matcher")
         self.version = require_str(src, "version", "matcher")
+        self.digest = hashlib.sha256(
+            json.dumps(src, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
 
         tiers_src = require_mapping(src.get("tiers"), "tiers")
         reject_unknown(tiers_src, frozenset({"mark", *_TIER_ORDER}), "tiers")
         _mark(tiers_src, "tiers")
+        # A1184: a matcher that declares the `exact` tier and nothing else compares whole values, and needs none of the data the other tiers read. Any of that data with no tier for it is refused below.
+        self._exact_only = set(tiers_src) == {"mark", "exact"} and not {"fold", "nicknames", "variants", "phonetic"} & set(src)
+        if self._exact_only:
+            exact = exact_number(tiers_src["exact"], "tiers.exact")
+            if not 0 < exact <= 1:
+                raise ConfigError("tiers: scores must lie in (0, 1]")
+            self.tiers = {"exact": exact}
+            return
         self.tiers = {name: exact_number(tiers_src.get(name), f"tiers.{name}") for name in _TIER_ORDER}
         scores = [self.tiers[n] for n in _TIER_ORDER]
         if any(not 0 < s <= 1 for s in scores) or any(a < b for a, b in zip(scores, scores[1:], strict=False)):
@@ -95,12 +106,9 @@ class RecipientMatcher:
             folded = [self._fold_text(n) for n in names]
             pairs.update((a, b) for a in folded for b in folded if a != b)
         self._aliases = frozenset(pairs)
-        self.digest = hashlib.sha256(
-            json.dumps(src, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-        ).hexdigest()
 
     @classmethod
-    def from_file(cls, path: Path) -> "RecipientMatcher":
+    def from_file(cls, path: Path) -> "PartyMatcher":
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -159,9 +167,11 @@ class RecipientMatcher:
         return Fraction(0)
 
     def score(self, query: str | None, display: str, *, phonetic: bool) -> Fraction:
-        """The Recipient feature in [0, 1]: how well `display` matches what the user said. 0 for no query."""
+        """The party feature in [0, 1]: how well `display` matches the name that was said. 0 for no query."""
         if not query:
             return Fraction(0)
+        if self._exact_only:  # the whole value, digits and punctuation included: tokens would drop them and call two different addresses the same
+            return self.tiers["exact"] if _whole(query) == _whole(display) else Fraction(0)
         q_tokens, c_tokens = self._tokens(query), self._tokens(display)
         if not q_tokens or not c_tokens:
             return Fraction(0)
@@ -180,6 +190,10 @@ class RecipientMatcher:
             return best[key]
 
         return solve(0, 0) / n
+
+
+def _whole(value: str) -> str:
+    return unicodedata.normalize("NFC", value).strip().casefold()
 
 
 def _entries(value: Any, where: str) -> Sequence[Mapping[str, Any]]:

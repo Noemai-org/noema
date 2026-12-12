@@ -106,9 +106,9 @@ func loadVectors(t *testing.T) vecFile {
 	return v
 }
 
-func vecConfig(t *testing.T, v vecFile) Config {
+func vecConfig(t *testing.T, v vecFile) finConfig {
 	t.Helper()
-	c := Config{
+	c := finConfig{
 		Weights: Weights{
 			AmountBP: v.Config.Weights.Amount, RecipientBP: v.Config.Weights.Recipient, TemporalBP: v.Config.Weights.Temporal,
 			RelationshipBP: v.Config.Weights.Relationship, TypeDirectionBP: v.Config.Weights.TypeDirection,
@@ -140,11 +140,11 @@ func TestTheAmountRampMatchesTheVectors(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.AmountRamps {
-		tgt := Target{HasAmount: tc.Wanted != nil, Currency: "NGN"}
+		tgt := finTarget{HasAmount: tc.Wanted != nil, Currency: "NGN"}
 		if tc.Wanted != nil {
 			tgt.AmountMinor = *tc.Wanted
 		}
-		cand := Candidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "NGN"}
+		cand := finCandidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "NGN"}
 		if tc.CandidateCurrency != "" {
 			cand.Currency = tc.CandidateCurrency
 		}
@@ -158,8 +158,8 @@ func TestTheTemporalRampMatchesTheVectors(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.TemporalRamps {
-		tgt := Target{HasWindow: !tc.NoWindow, From: mustTime(t, vecWindowFrom), To: mustTime(t, vecWindowTo)}
-		cand := Candidate{ID: "cand_x", OccurredAt: mustTime(t, tc.OccurredAt)}
+		tgt := finTarget{HasWindow: !tc.NoWindow, From: mustTime(t, vecWindowFrom), To: mustTime(t, vecWindowTo)}
+		cand := finCandidate{ID: "cand_x", OccurredAt: mustTime(t, tc.OccurredAt)}
 		if got := c.TemporalFeatureBP(tgt, cand); got != tc.Want {
 			t.Errorf("temporal ramp %s: got %d bp, want %d", tc.Name, got, tc.Want)
 		}
@@ -170,7 +170,7 @@ func TestTheScoreIsTheFlooredWeightedSumOfTheFeatures(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.Scores {
-		f := Features{AmountBP: tc.Features.Amount, RecipientBP: tc.Features.Recipient, TemporalBP: tc.Features.Temporal, RelationshipBP: tc.Features.Relationship, TypeDirectionBP: tc.Features.TypeDirection}
+		f := finFeatures{AmountBP: tc.Features.Amount, RecipientBP: tc.Features.Recipient, TemporalBP: tc.Features.Temporal, RelationshipBP: tc.Features.Relationship, TypeDirectionBP: tc.Features.TypeDirection}
 		if got := c.ScoreBP(f); got != tc.Want {
 			t.Errorf("score %s: got %d bp, want %d", tc.Name, got, tc.Want)
 		}
@@ -181,16 +181,16 @@ func TestTheResolutionMatchesTheVectorsAtEveryThreshold(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.Resolutions {
-		tgt := Target{HasAmount: tc.Target.Amount != nil, Currency: tc.Target.Currency, ExpectedDirection: tc.Target.Direction}
+		tgt := finTarget{HasAmount: tc.Target.Amount != nil, Currency: tc.Target.Currency, ExpectedDirection: tc.Target.Direction}
 		if tc.Target.Amount != nil {
 			tgt.AmountMinor = *tc.Target.Amount
 		}
 		if len(tc.Target.Window) == 2 {
 			tgt.HasWindow, tgt.From, tgt.To = true, mustTime(t, tc.Target.Window[0]), mustTime(t, tc.Target.Window[1])
 		}
-		var cands []Candidate
+		var cands []finCandidate
 		for _, row := range tc.Candidates {
-			cands = append(cands, Candidate{ID: row.ID, AmountMinor: row.AmountMinor, Currency: row.Currency, OccurredAt: mustTime(t, row.OccurredAt), RecipientBP: row.RecipientBP, AliasMatch: row.AliasMatch != nil && *row.AliasMatch, Direction: row.Direction})
+			cands = append(cands, finCandidate{ID: row.ID, AmountMinor: row.AmountMinor, Currency: row.Currency, OccurredAt: mustTime(t, row.OccurredAt), RecipientBP: row.RecipientBP, AliasMatch: row.AliasMatch != nil && *row.AliasMatch, Direction: row.Direction})
 		}
 		got, err := c.Rank(cands, tgt, Context{MaterialFlag: tc.Context.MaterialFlag, KeySlotLowASR: tc.Context.LowASR})
 		if err != nil {

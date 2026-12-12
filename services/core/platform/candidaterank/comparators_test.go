@@ -116,13 +116,13 @@ func TestTheFiveFeaturesAreTheComparatorsWithThePacksSettings(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.AmountRamps {
-		tgt := Target{HasAmount: tc.Wanted != nil, Currency: "NGN"}
+		tgt := finTarget{HasAmount: tc.Wanted != nil, Currency: "NGN"}
 		var wanted *Quantity
 		if tc.Wanted != nil {
 			tgt.AmountMinor = *tc.Wanted
 			wanted = &Quantity{Minor: *tc.Wanted, Currency: "NGN"}
 		}
-		cand := Candidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "NGN"}
+		cand := finCandidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "NGN"}
 		if tc.CandidateCurrency != "" {
 			cand.Currency = tc.CandidateCurrency
 		}
@@ -131,19 +131,19 @@ func TestTheFiveFeaturesAreTheComparatorsWithThePacksSettings(t *testing.T) {
 		}
 	}
 	for _, tc := range v.TemporalRamps {
-		tgt := Target{HasWindow: !tc.NoWindow, From: mustTime(t, vecWindowFrom), To: mustTime(t, vecWindowTo)}
+		tgt := finTarget{HasWindow: !tc.NoWindow, From: mustTime(t, vecWindowFrom), To: mustTime(t, vecWindowTo)}
 		var w *Window
 		if !tc.NoWindow {
 			w = &Window{From: tgt.From, To: tgt.To}
 		}
-		cand := Candidate{ID: "cand_x", OccurredAt: mustTime(t, tc.OccurredAt)}
+		cand := finCandidate{ID: "cand_x", OccurredAt: mustTime(t, tc.OccurredAt)}
 		if got, want := TimeWindow(w, cand.OccurredAt, c.TimeToleranceSeconds), c.TemporalFeatureBP(tgt, cand); got != want {
 			t.Errorf("temporal %s: comparator %d, feature %d", tc.Name, got, want)
 		}
 	}
 	for _, alias := range []bool{true, false} {
 		a := alias
-		if got, want := BooleanMatch(nil, &a), RelationshipFeatureBP(Candidate{AliasMatch: alias}); got != want {
+		if got, want := BooleanMatch(nil, &a), RelationshipFeatureBP(finCandidate{AliasMatch: alias}); got != want {
 			t.Errorf("relationship %v: comparator %d, feature %d", alias, got, want)
 		}
 	}
@@ -154,7 +154,7 @@ func TestTheFiveFeaturesAreTheComparatorsWithThePacksSettings(t *testing.T) {
 			wanted = &e
 		}
 		d := tc.direction
-		if got, want := EnumEquality(wanted, &d), TypeDirectionFeatureBP(Target{ExpectedDirection: tc.expected}, Candidate{Direction: tc.direction}); got != want {
+		if got, want := EnumEquality(wanted, &d), TypeDirectionFeatureBP(finTarget{ExpectedDirection: tc.expected}, finCandidate{Direction: tc.direction}); got != want {
 			t.Errorf("direction %q/%q: comparator %d, feature %d", tc.expected, tc.direction, got, want)
 		}
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // Errors of the adapters. Callers compare with errors.Is.
@@ -112,8 +113,8 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the pack file cannot be read: %v", err)
 	}
-	var doc contracts.PackV1
-	if err := strictDecode(raw, &doc); err != nil {
+	doc, err := packdoc.Decode(raw)
+	if err != nil {
 		return nil, packErr("the pack does not decode: %v", err)
 	}
 	reg, err := registry.New(doc.Capabilities)

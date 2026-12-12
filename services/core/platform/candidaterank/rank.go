@@ -20,57 +20,93 @@ var (
 	ErrNumber = errors.New("candidaterank: not an exact number of basis points")
 )
 
-// Weights are the pack's five weights in basis points. They total UnitBP exactly.
-type Weights struct {
-	AmountBP, RecipientBP, TemporalBP, RelationshipBP, TypeDirectionBP int64
+// Kind is how one declared feature compares a candidate with what the user described. The set is closed; which features exist, their ids and their weights are pack data.
+type Kind string
+
+const (
+	// KindTolerance ramps a quantity from a full match at the exact value down to nothing at the tolerance; another unit is nothing.
+	KindTolerance Kind = "tolerance"
+	// KindExact is a yes-or-no fact of the candidate, compared with the wanted answer (yes when none is wanted).
+	KindExact Kind = "exact"
+	// KindAlias is the share the caller's matcher gave the candidate's party. The matcher is not part of this package.
+	KindAlias Kind = "alias"
+	// KindTemporal is a full match inside the wanted window, ramping to nothing at the tolerance outside it.
+	KindTemporal Kind = "temporal"
+	// KindCategorical is equality with a wanted label.
+	KindCategorical Kind = "categorical"
+)
+
+// featureID is the shape of a declared id. An id names a value in the Record, so no free text passes.
+var featureID = regexp.MustCompile(`\A[a-z][a-z0-9_]{0,63}\z`)
+
+// Feature is one declared feature: its id, its kind, its weight in basis points and, for the kinds that have one, its tolerance.
+type Feature struct {
+	ID       string
+	Kind     Kind
+	WeightBP int64
+	// ToleranceBP is the tolerance of a KindTolerance feature as a share of the wanted quantity, in basis points.
+	ToleranceBP int64
+	// ToleranceSeconds is how far outside the window a KindTemporal feature may be and still score above 0, in seconds.
+	ToleranceSeconds int64
 }
 
 // Config is everything the ranker needs, all of it pack data: there is no default for any part. FloorBP and MarginBP are the two thresholds of the auto-resolve rule.
 type Config struct {
-	Weights Weights
+	// Features are the pack's declared features, in the pack's order. Their weights total UnitBP exactly.
+	Features []Feature
 	// FloorBP is the absolute floor: the top score must reach it (at or above), and a candidate counts as above the floor at or above it.
 	FloorBP int64
 	// MarginBP is the least gap between the top score and the second (at or above) for the top to resolve on its own.
 	MarginBP int64
 	// MaxAboveFloor is the most candidates above the floor before the set is too many (more than this is TOO_MANY_CANDIDATES).
 	MaxAboveFloor int
-	// AmountToleranceBP is the tolerance of the amount feature as a share of the amount the customer said, in basis points.
-	AmountToleranceBP int64
-	// TimeToleranceSeconds is how far outside the customer's window a candidate may be and still score above 0, in seconds.
-	TimeToleranceSeconds int64
 	// MaxRaw is the pack's bound on candidates to rank.
 	MaxRaw int
 }
 
 // Validate refuses a Config that is not usable. The zero Config is not usable.
 func (c Config) Validate() error {
-	w := c.Weights
-	for _, v := range []int64{w.AmountBP, w.RecipientBP, w.TemporalBP, w.RelationshipBP, w.TypeDirectionBP} {
-		if v < 0 {
+	var total int64
+	seen := make(map[string]bool, len(c.Features))
+	for _, f := range c.Features {
+		switch f.Kind {
+		case KindTolerance, KindExact, KindAlias, KindTemporal, KindCategorical:
+		default:
 			return ErrConfig
 		}
+		if !featureID.MatchString(f.ID) || seen[f.ID] || f.WeightBP < 0 || f.WeightBP > UnitBP || f.ToleranceBP < 0 || f.ToleranceBP > UnitBP || f.ToleranceSeconds < 0 {
+			return ErrConfig
+		}
+		seen[f.ID] = true
+		total += f.WeightBP
 	}
-	if w.AmountBP+w.RecipientBP+w.TemporalBP+w.RelationshipBP+w.TypeDirectionBP != UnitBP {
+	if total != UnitBP {
 		return ErrConfig
 	}
-	if c.FloorBP < 0 || c.FloorBP > UnitBP || c.MarginBP < 0 || c.MarginBP > UnitBP || c.AmountToleranceBP < 0 || c.AmountToleranceBP > UnitBP {
+	if c.FloorBP < 0 || c.FloorBP > UnitBP || c.MarginBP < 0 || c.MarginBP > UnitBP {
 		return ErrConfig
 	}
-	if c.MaxAboveFloor < 1 || c.MaxRaw < 1 || c.TimeToleranceSeconds < 0 {
+	if c.MaxAboveFloor < 1 || c.MaxRaw < 1 {
 		return ErrConfig
 	}
 	return nil
 }
 
-// Candidate is one masked candidate with the recipient feature the caller's matcher gave it (0 to UnitBP). The matcher is not part of this package.
+// Value is what one candidate has for one feature. Only the member the feature's kind reads is used; an absent one scores 0.
+type Value struct {
+	Quantity *Quantity
+	Instant  time.Time
+	ShareBP  int64
+	Flag     *bool
+	Label    *string
+}
+
+// Candidate is one masked candidate with its value for each declared feature, by feature id.
 type Candidate struct {
-	ID          string
-	AmountMinor int64
-	Currency    string
-	OccurredAt  time.Time
-	RecipientBP int64
-	AliasMatch  bool
-	Direction   string
+	ID string
+	// OccurredAt orders candidates of equal score (the newer first).
+	OccurredAt time.Time
+	Values     map[string]Value
 	// ResourceRef is the candidate's opaque resource reference (`<vertical>.<kind>:<id>`, as in the candidates read). It takes no part in the score; the payload names it as the resolved target
 	// of an AUTO_RESOLVED set (A725). It may be empty; a value that is not a reference is refused.
 	ResourceRef string
@@ -79,14 +115,17 @@ type Candidate struct {
 // resourceRefShape is common.v1 ResourceRef. A reference of any other shape could carry a name or free text into the Record, so Rank refuses it.
 var resourceRefShape = regexp.MustCompile(`\A[a-z][a-z0-9]*\.[a-z][a-z0-9_]*:[A-Za-z0-9_.-]{1,64}\z`)
 
-// Target is what the customer described: the values the candidates are compared to. A part the customer did not say is absent, and its feature is 0.
+// Wanted is what the user described for one feature. Only the member the feature's kind reads is used.
+type Wanted struct {
+	Quantity *Quantity
+	Window   *Window
+	Flag     *bool
+	Label    *string
+}
+
+// Target is what the user described, by feature id. A feature the user did not describe is absent, and its comparator says what that scores.
 type Target struct {
-	HasAmount         bool
-	AmountMinor       int64
-	Currency          string
-	HasWindow         bool
-	From, To          time.Time
-	ExpectedDirection string
+	Wanted map[string]Wanted
 }
 
 // Context holds the two facts from outside the ranking that stop an auto-resolve.
@@ -95,9 +134,23 @@ type Context struct {
 	KeySlotLowASR bool
 }
 
-// Features are the five feature scores of one candidate, in basis points.
-type Features struct {
-	AmountBP, RecipientBP, TemporalBP, RelationshipBP, TypeDirectionBP int64
+// FeatureValue is one feature's score for one candidate, in basis points.
+type FeatureValue struct {
+	ID string
+	BP int64
+}
+
+// Features are the feature scores of one candidate, in the pack's order.
+type Features []FeatureValue
+
+// Of is the score of the feature with this id; 0 when there is none.
+func (f Features) Of(id string) int64 {
+	for _, v := range f {
+		if v.ID == id {
+			return v.BP
+		}
+	}
+	return 0
 }
 
 // State is what the ranking found. It is a proposal: ranking never allows, clarifies or escalates.
@@ -122,7 +175,7 @@ const (
 	TooManyAboveFloor Why = "TOO_MANY_ABOVE_FLOOR"
 )
 
-// Scored is one candidate's score in basis points, with the five feature values it was made from (REQ-AMB-003: scores and feature values are recorded).
+// Scored is one candidate's score in basis points, with the feature values it was made from (REQ-AMB-003: scores and feature values are recorded).
 type Scored struct {
 	ID       string
 	ScoreBP  int64
@@ -144,14 +197,17 @@ type Resolution struct {
 
 // scaledScore is the exact weighted sum of the features, unrounded: the sum of weight x feature, each in basis points, so it is the score in basis points times UnitBP (an integer, at
 // most UnitBP x UnitBP). The margin, the floor and the tie are decided on it and never on a floored score (A566).
-func (c Config) scaledScore(f Features) int64 {
-	w := c.Weights
-	return w.AmountBP*f.AmountBP + w.RecipientBP*f.RecipientBP + w.TemporalBP*f.TemporalBP + w.RelationshipBP*f.RelationshipBP + w.TypeDirectionBP*f.TypeDirectionBP
+func (c Config) scaledScore(values Features) int64 {
+	var sum int64
+	for _, f := range c.Features {
+		sum += f.WeightBP * values.Of(f.ID)
+	}
+	return sum
 }
 
 // ScoreBP is the weighted sum of the features, floored once to a whole basis point: the score as it is reported. It is not what a threshold is compared with (A566).
-func (c Config) ScoreBP(f Features) int64 {
-	return c.scaledScore(f) / UnitBP
+func (c Config) ScoreBP(values Features) int64 {
+	return c.scaledScore(values) / UnitBP
 }
 
 // ramp is the share of UnitBP left when `distance` of `tolerance` is used up: UnitBP at distance 0, falling in a straight line to 0 at the tolerance, floored; 0 beyond it and when
@@ -168,38 +224,54 @@ func ramp(distance, tolerance *big.Int) int64 {
 	return left.Quo(left, tolerance).Int64()
 }
 
-// AmountFeatureBP is 0 when the customer named no amount or another currency; otherwise it ramps from UnitBP at the exact amount down to 0 at the tolerance. It is the quantity comparator with
-// the pack's tolerance.
-func (c Config) AmountFeatureBP(t Target, cand Candidate) int64 {
-	var wanted *Quantity
-	if t.HasAmount {
-		wanted = &Quantity{Minor: t.AmountMinor, Currency: t.Currency}
+// score is one feature of one candidate: the comparator of the feature's kind.
+func (f Feature) score(w Wanted, v Value) int64 {
+	switch f.Kind {
+	case KindTolerance:
+		if v.Quantity == nil {
+			return 0
+		}
+		return QuantityTolerance(w.Quantity, *v.Quantity, f.ToleranceBP)
+	case KindTemporal:
+		if v.Instant.IsZero() {
+			return 0
+		}
+		return TimeWindow(w.Window, v.Instant, f.ToleranceSeconds)
+	case KindAlias:
+		return v.ShareBP
+	case KindExact:
+		return BooleanMatch(w.Flag, v.Flag)
+	case KindCategorical:
+		return EnumEquality(w.Label, v.Label)
 	}
-	return QuantityTolerance(wanted, Quantity{Minor: cand.AmountMinor, Currency: cand.Currency}, c.AmountToleranceBP)
+	return 0
 }
 
-// TemporalFeatureBP is UnitBP inside the customer's window (both ends included), ramping to 0 at the tolerance outside it, in whole microseconds; 0 when the customer named no window. It is the
-// time-window comparator with the pack's tolerance.
-func (c Config) TemporalFeatureBP(t Target, cand Candidate) int64 {
-	var w *Window
-	if t.HasWindow {
-		w = &Window{From: t.From, To: t.To}
+// FeaturesOf compares one candidate with the target, feature by feature, in the pack's order.
+func (c Config) FeaturesOf(t Target, cand Candidate) Features {
+	out := make(Features, 0, len(c.Features))
+	for _, f := range c.Features {
+		out = append(out, FeatureValue{ID: f.ID, BP: f.score(t.Wanted[f.ID], cand.Values[f.ID])})
 	}
-	return TimeWindow(w, cand.OccurredAt, c.TimeToleranceSeconds)
+	return out
 }
 
-// RelationshipFeatureBP is UnitBP for a candidate that matches a saved beneficiary alias, and 0 for anything else (including an unknown). It is the boolean comparator with nothing wanted.
-func RelationshipFeatureBP(cand Candidate) int64 {
-	return BooleanMatch(nil, &cand.AliasMatch)
+func (t Target) usable() bool {
+	for _, w := range t.Wanted {
+		if (w.Quantity != nil && w.Quantity.Minor < 0) || (w.Window != nil && w.Window.To.Before(w.Window.From)) {
+			return false
+		}
+	}
+	return true
 }
 
-// TypeDirectionFeatureBP is UnitBP when the customer said a direction and the candidate has it. It is the enum comparator.
-func TypeDirectionFeatureBP(t Target, cand Candidate) int64 {
-	var wanted *string
-	if t.ExpectedDirection != "" {
-		wanted = &t.ExpectedDirection
+func (cand Candidate) usable() bool {
+	for _, v := range cand.Values {
+		if (v.Quantity != nil && v.Quantity.Minor < 0) || v.ShareBP < 0 || v.ShareBP > UnitBP {
+			return false
+		}
 	}
-	return EnumEquality(wanted, &cand.Direction)
+	return !cand.OccurredAt.IsZero() && (cand.ResourceRef == "" || resourceRefShape.MatchString(cand.ResourceRef))
 }
 
 // Rank scores every candidate and applies the auto-resolve rule: exactly one candidate with the top score; top minus second at or above MarginBP (the second is 0 for a single
@@ -211,7 +283,7 @@ func (c Config) Rank(cands []Candidate, t Target, ctx Context) (Resolution, erro
 	if err := c.Validate(); err != nil {
 		return Resolution{}, err
 	}
-	if len(cands) > c.MaxRaw || (t.HasAmount && t.AmountMinor < 0) || (t.HasWindow && t.To.Before(t.From)) {
+	if len(cands) > c.MaxRaw || !t.usable() {
 		return Resolution{}, ErrCandidates
 	}
 	seen := make(map[string]bool, len(cands))
@@ -224,14 +296,11 @@ func (c Config) Rank(cands []Candidate, t Target, ctx Context) (Resolution, erro
 	}
 	rows := make([]row, 0, len(cands))
 	for _, cand := range cands {
-		if cand.ID == "" || seen[cand.ID] || cand.AmountMinor < 0 || cand.RecipientBP < 0 || cand.RecipientBP > UnitBP || cand.OccurredAt.IsZero() || (cand.ResourceRef != "" && !resourceRefShape.MatchString(cand.ResourceRef)) {
+		if cand.ID == "" || seen[cand.ID] || !cand.usable() {
 			return Resolution{}, ErrCandidates
 		}
 		seen[cand.ID] = true
-		f := Features{
-			AmountBP: c.AmountFeatureBP(t, cand), RecipientBP: cand.RecipientBP, TemporalBP: c.TemporalFeatureBP(t, cand),
-			RelationshipBP: RelationshipFeatureBP(cand), TypeDirectionBP: TypeDirectionFeatureBP(t, cand),
-		}
+		f := c.FeaturesOf(t, cand)
 		rows = append(rows, row{id: cand.ID, scaled: c.scaledScore(f), at: cand.OccurredAt, features: f, ref: cand.ResourceRef})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {

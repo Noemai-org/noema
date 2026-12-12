@@ -42,18 +42,33 @@ import (
 	"github.com/Noemai-org/noema/services/core/understanding/interpreter"
 )
 
-const undManifestRel = "fintech/manifest.v1.json"
+const undManifestRel = "fintech/manifest.v3.json"
 
-var undPackFiles = []string{"fintech_v1.json", undManifestRel, "fintech/evidence_mapping/mapping.v1.json", "fintech/recon_rules/rules.v1.json",
-	"fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
-	"fintech/limits/anchor_limits.json", "fintech/limits/execution_limits.json", "fintech/limits/governed_write_limits.json", "fintech/limits/masking_limits.json", "fintech/limits/session_limits.json", "fintech/limits/trust_limits.json",
-	"fintech/context/injection_patterns.v1.json", "fintech/routing/priority_routing.v1.json", "fintech/lexicons/recipient_matcher.json"} // A510: the three action graphs, (A544, A843; PCK-08 added the governed-write limits) the six limits files and (A645) the injection patterns are pinned by the manifest too; PCK-09 (A644): so is the priority routing member
+// undPackFiles is the real pack's manifest and every file it lists (A510, A544, A645, A843, A644, A1151: the graphs, the limits, the injection patterns, the routing, the matcher and any
+// explanation vocabulary are pinned too). The list is read from the committed manifest, so a member the pack adds is copied without this test changing.
+func undPackFiles(t *testing.T) []string {
+	t.Helper()
+	man := readJSON(t, filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(undManifestRel)))
+	files, ok := man["files"].([]any)
+	if !ok || len(files) == 0 {
+		t.Fatal("the committed manifest lists no files")
+	}
+	out := []string{undManifestRel}
+	for _, f := range files {
+		path, ok := f.(map[string]any)["path"].(string)
+		if !ok || path == "" {
+			t.Fatal("a manifest entry has no path")
+		}
+		out = append(out, path)
+	}
+	return out
+}
 
 // copyPack copies the real pack and its manifest into a fresh directory, so that a test can break one file of it.
 func copyPack(t *testing.T) string {
 	t.Helper()
 	dst := t.TempDir()
-	for _, rel := range undPackFiles {
+	for _, rel := range undPackFiles(t) {
 		b, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -481,7 +496,7 @@ func TestAPackThatIsNotWhatTheManifestPinsStopsStartup(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v1.json"))
 			must(t, os.WriteFile(filepath.Join(dir, "fintech/evidence_mapping/mapping.v2.json"), b, 0o644))
 		}, packload.ErrUnlisted},
-		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v1.json" }, packload.ErrPath},
+		"a manifest path that escapes": {func(_ string, e envMap) { e[EnvPackManifest] = "../fintech/manifest.v3.json" }, packload.ErrPath},
 		"no manifest":                  {func(dir string, _ envMap) { must(t, os.Remove(filepath.Join(dir, undManifestRel))) }, packload.ErrManifest},
 		"no directory":                 {func(dir string, e envMap) { e[EnvPackDir] = filepath.Join(dir, "absent") }, packload.ErrConfig},
 	}

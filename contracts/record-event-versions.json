@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "description": "The one table from every Record event type of record-event.v4 to the schema_version a writer puts on an event of that type (A1136, D8; OD-P-187; AGENT-15; [REC] until a decision record adopts it). An event carries the minor version that defines its payload. A type whose payload a payload definition of the minors 4.1 to 4.4 defines carries that minor and names the definition in payload. A type with no such definition carries the version the chain writer gives it when the caller names none (record/chain/version.go): 3.0 for a type of record-event.v3, whose hashed bytes do not change (A1089), and 4.0 for a type only record-event.v4 has. The seven served subsets of minor 4.4 (served) describe what the reconstruction view serves of payloads that writers already store as 3.0; they are not a version of the writer. VERIFICATION_READ has two payload forms, the find_effect finding (4.2) and the target read of the verifier (3.0), so it carries 4.2 and lists 3.0 in also_written_as. Checked by tools/contracts/drift.py and test_rec18_record_event_versions.py against record-event.v4, and, for every writer of the core, by services/core/record/chain/writer_versions_test.go. The Go and Python lookups are generated from this file by tools/codegen. A change to a payload is a new minor of record-event.v4 and a change here, in the same pull request (AGENT-15).",
+  "description": "The one table from every Record event type of record-event.v4 to the schema_version a writer puts on an event of that type (A1136, D8; OD-P-187; AGENT-15; [REC] until a decision record adopts it). An event carries the minor version that defines its payload. A type whose payload a payload definition of the minors 4.1 to 4.5 defines carries that minor and names the definition in payload. A type with no such definition carries the version the chain writer gives it when the caller names none (record/chain/version.go): 3.0 for a type of record-event.v3, whose hashed bytes do not change (A1089), and 4.0 for a type only record-event.v4 has. The seven served subsets of minor 4.4 (served) describe what the reconstruction view serves of payloads that writers already store as 3.0; they are not a version of the writer. VERIFICATION_READ has two payload forms, the find_effect finding (4.5, which adds its predicate_result, A1192; a 4.2 finding is still read) and the target read of the verifier (3.0), so it carries 4.5 and lists 3.0 in also_written_as. Checked by tools/contracts/drift.py and test_rec18_record_event_versions.py against record-event.v4, and, for every writer of the core, by services/core/record/chain/writer_versions_test.go. The Go and Python lookups are generated from this file by tools/codegen. A change to a payload is a new minor of record-event.v4 and a change here, in the same pull request (AGENT-15).",
   "versions": {
     "INPUT_RECEIVED": {
       "schema_version": "3.0"
@@ -78,13 +78,14 @@
       "schema_version": "3.0"
     },
     "GRANT_VOIDED": {
-      "schema_version": "3.0"
+      "schema_version": "4.5",
+      "payload": "GrantVoidedPayload"
     },
     "REVALIDATION_PASSED": {
       "schema_version": "3.0"
     },
     "REVALIDATION_FAILED": {
-      "schema_version": "4.4",
+      "schema_version": "4.5",
       "payload": "RevalidationFailedPayload"
     },
     "GRANT_SPENT": {
@@ -103,7 +104,7 @@
       "schema_version": "3.0"
     },
     "VERIFICATION_READ": {
-      "schema_version": "4.2",
+      "schema_version": "4.5",
       "payload": "EffectFindingPayload",
       "served": "VerificationReadServedPayload",
       "also_written_as": [
