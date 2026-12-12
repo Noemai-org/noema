@@ -51,7 +51,9 @@ class PublicApi:
         if locale_hint:
             body["locale_hint"] = locale_hint
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)
-        correlation = {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
+        # The answer's own `correlation_id` is the investigation's (A234; the Record's events are under it); the header is the request's, a different id (inputgateway/handler.go: "the investigation's correlation, which the
+        # success body reports, is another thing"). The header stays the fallback for a body that has none.
+        correlation = str(data.get("correlation_id") or "") or {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
         return Conversation(data["investigation_id"], data["conversation_ref"], data["state"], correlation)
 
     def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
