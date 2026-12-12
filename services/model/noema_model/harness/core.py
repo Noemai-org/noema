@@ -541,6 +541,8 @@ class Harness:
             span.set_attribute("attempts", len(attempts))
         self._emit(call, correlation_id, route, breakers_opened)
         if winner is None or result is None:
+            import sys  # DIAGNOSTIC (diag branch only): the attempts' outcomes are closed words
+            print(f"DIAG harness: no winner route={route} outcomes={[str(a.outcome) for a in attempts]}", file=sys.stderr)
             real = [a.outcome for a in attempts if a.outcome not in NOT_MADE]
             if real and all(o in CONTENT_REJECTIONS for o in real):
                 raise HarnessRejection(_CONTENT_REASON[real[-1]], call)

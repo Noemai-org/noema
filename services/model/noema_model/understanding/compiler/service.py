@@ -83,8 +83,12 @@ class CompileService:
         try:
             raw = await asyncio.wait_for(self._compiler.compile(canonical_input, pack_ref, open_intent), timeout=self._timeout)
         except TimeoutError as err:
+            import sys  # DIAGNOSTIC (diag branch only)
+            print("DIAG compile: timeout", file=sys.stderr)
             raise ProviderUnavailable from err
         result = SchemaGate(self._max, view).check(raw, ctx)
         if not result.ok or result.intent is None:
+            import sys  # DIAGNOSTIC (diag branch only): the gate's own reasons are codes
+            print(f"DIAG compile: gate refused ok={result.ok} reasons={[str(r) for r in getattr(result, 'reasons', [])]}", file=sys.stderr)
             raise ProviderUnavailable  # a refused reply is never repaired and never returned (REQ-INT-002); the reasons stay in the service, not in the answer (AGENT-13)
         return result.intent.to_json_obj()
