@@ -22,9 +22,9 @@ import (
 
 // eaPack is a SYNTHETIC pack with the three evidence sources the settings name.
 const eaPack = `{"evidence_sources":[
- {"source_id":"fin.src.core_ledger","freshness_sla_seconds":300,"authoritative_for":["debit_posted"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
- {"source_id":"fin.src.switch","freshness_sla_seconds":60,"authoritative_for":[],"corroborating_for":["switch_result"],"sensitivity":"S2_operational"},
- {"source_id":"fin.src.destination","freshness_sla_seconds":120,"authoritative_for":[],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
+ {"source_id":"acme.src.primary","freshness_sla_seconds":300,"authoritative_for":["primary_posted"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
+ {"source_id":"acme.src.switch","freshness_sla_seconds":60,"authoritative_for":[],"corroborating_for":["switch_result"],"sensitivity":"S2_operational"},
+ {"source_id":"acme.src.destination","freshness_sla_seconds":120,"authoritative_for":[],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
 
 // eaSigner loads a SYNTHETIC core-trust ring from a temporary key directory.
 func eaSigner(t *testing.T) chain.Signer {
@@ -77,7 +77,7 @@ func eaIn(t *testing.T) evidenceAdapterIn {
 	t.Helper()
 	clk := clock.NewManual(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
 	return evidenceAdapterIn{
-		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: "fin.transaction", LedgerSource: "fin.src.core_ledger", SwitchSource: "fin.src.switch", DestinationSource: "fin.src.destination"},
+		Settings: &evidenceAdapterSettings{TransactionSlot: "subject_resource", ResourceKind: "acme.thing", PrimarySource: "acme.src.primary", SwitchSource: "acme.src.switch", DestinationSource: "acme.src.destination"},
 		Source:   eaSource(t),
 		Pack:     []byte(eaPack),
 		Clock:    clk,

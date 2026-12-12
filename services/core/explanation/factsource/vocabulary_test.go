@@ -33,8 +33,8 @@ func vocabulary(edit func(map[string]any)) []byte {
 
 func packData(t *testing.T, raw []byte) factsource.PackData {
 	t.Helper()
-	var units []contracts.PackV2UnitsItem
-	var formats []contracts.PackV2LocaleFormatsItem
+	var units []contracts.PackV3UnitsItem
+	var formats []contracts.PackV3LocaleFormatsItem
 	if err := json.Unmarshal([]byte(`[{"code":"XTS","minor_exponent":2,"display_patterns":["XTS {major}.{minor}","XTS {major}"]},{"code":"XXX","minor_exponent":0,"display_patterns":["XXX {major}"]}]`), &units); err != nil {
 		t.Fatal(err)
 	}
@@ -131,13 +131,13 @@ func TestAPackWithNoAmountNeedsNoUnitAndMakesNoAmountFact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "ledger")
+	facts, unknowns := factsource.MovementFacts(c, movement(), asOf, "records")
 	if got := values(facts); len(unknowns) != 0 || len(got) != 2 || got["order.holder"] != "ending 4321" || got["order.placed"] == "" {
 		t.Fatalf("facts %v unknowns %+v", got, unknowns)
 	}
 	p := movement()
 	p.Status = contracts.EnumsV1FactStatusUNKNOWN
-	if _, unknowns = factsource.MovementFacts(c, p, asOf, "ledger"); len(unknowns) != 2 {
+	if _, unknowns = factsource.MovementFacts(c, p, asOf, "records"); len(unknowns) != 2 {
 		t.Fatalf("unknowns %+v", unknowns)
 	}
 }

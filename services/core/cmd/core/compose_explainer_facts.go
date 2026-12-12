@@ -25,8 +25,8 @@ func factsFromVerified(src VerifiedSource) func(Env, []byte, string, *time.Locat
 		}
 		var doc struct {
 			PackID        string                              `json:"pack_id"`
-			Units         []contracts.PackV2UnitsItem         `json:"units"`
-			LocaleFormats []contracts.PackV2LocaleFormatsItem `json:"locale_formats"`
+			Units         []contracts.PackV3UnitsItem         `json:"units"`
+			LocaleFormats []contracts.PackV3LocaleFormatsItem `json:"locale_formats"`
 		}
 		if json.Unmarshal(pack, &doc) != nil { // a pack document of another major carries neither member in this shape: both are then named gaps
 			return factsource.Config{}, factsource.ErrConfig

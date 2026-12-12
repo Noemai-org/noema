@@ -81,8 +81,9 @@ type OpenRequest struct {
 	SlotEpoch     int64
 	GrantID       string
 	// The watch opens at the instant of its opening Record event, which the writer takes from its own clock (A1182); the request names no opening instant.
-	// WindowSeconds is the length of the watch. nil, zero and negative are faults (ErrNoWindow).
-	WindowSeconds *int64
+	// WindowMS is the length of the watch in milliseconds, the pack's `late_arrival_watch_ms` as it is (A1207 (10)). The writer adds it to the opening instant once and writes both times in the opening event; the database
+	// copies them and never sees the window (A1217). nil, zero and negative are faults (ErrNoWindow).
+	WindowMS *int64
 	// FirstRead is required (ErrNoFirstRead): the watch never opens blind.
 	FirstRead *FirstRead
 }

@@ -75,14 +75,14 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	adapter, err := in.Source.Adapter(standinsource.Parts{
-		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Ledger: in.Settings.LedgerSource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource},
+		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource},
 		Pack:  in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 		Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 		Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
 		Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
 	})
 	if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
-		return nil, []string{EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+		return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
 	}
 	return tenantEvidence{in.Source.TenantID: adapter}, nil
 }

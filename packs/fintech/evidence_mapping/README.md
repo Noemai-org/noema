@@ -13,7 +13,7 @@ The reconciliation step compares facts from several systems (a debit, a switch m
 
 ## What is done
 - `mapping.v1.json`: id `fin.map.v1`, version 3, label SYNTHETIC, it names the rule set `fin.recon.rules@2`. It has `rows` and `target_versions`.
-- Pinned in [`../manifest.v1.json`](../manifest.v1.json) with kind `evidence_mapping`; the manifest names `fin.map.v1@3`, so the core hard-codes no id.
+- Pinned in [`../manifest.v3.json`](../manifest.v3.json) with kind `evidence_mapping`; the manifest names `fin.map.v1@3`, so the core hard-codes no id.
 - The file's note says it covers three entities only (debit, switch, credit), the ones the stand-in's ports provide.
 
 ## What is not done
@@ -30,7 +30,7 @@ The reconciliation step compares facts from several systems (a debit, a switch m
 | Folder or component | Relationship | Link |
 |---|---|---|
 | Rule set | The vocabulary the rows use | [`../recon_rules/`](../recon_rules/README.md) |
-| Manifest | Pins this file | [`../manifest.v1.json`](../manifest.v1.json) |
+| Manifest | Pins this file | [`../manifest.v3.json`](../manifest.v3.json) |
 | Reconciler | Consumer in the core | [`../../../services/core/orchestrator/portadapters/trust/reconciler`](../../../services/core/orchestrator/portadapters/trust/reconciler) |
 | Pack loader | Verifies the bytes | [`../../../services/core/platform/packload`](../../../services/core/platform/packload) |
 | CI | `contracts` workflow | [`../../../.github/workflows/contracts.yml`](../../../.github/workflows/contracts.yml) |
@@ -39,5 +39,5 @@ The reconciliation step compares facts from several systems (a debit, a switch m
 `make contracts-validate` (pin and id checks via `packcheck manifest`). Go consumer tests: `cd services/core && go test ./...`. Not run in this session.
 
 ## Sources and gaps
-- Read: the JSON file's keys and note, `manifest.v1.json`, `packs/README.md`, tasks.csv, `git log`.
+- Read: the JSON file's keys and note, `manifest.v3.json`, `packs/README.md`, tasks.csv, `git log`.
 - Not established: which package is the main consumer; the reconciler path above is the one whose tests mention the mapping.

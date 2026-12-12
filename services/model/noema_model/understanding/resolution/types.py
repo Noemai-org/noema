@@ -1,19 +1,18 @@
 """Inputs and outputs of ranking. Plain frozen data: no behaviour, no I/O, no clock (D3).
 
-`Candidate` is the masked, principal-scoped row of REQ-CTX-006. It is built here from the PERD field list so ranking can
-be written and tested now; the core's candidate-read contract (T2) will own the wire shape, and a client that
-fills this type is the only place the two meet.
+A `Candidate` is the masked, principal-scoped row of REQ-CTX-006: its id, its resource reference, its time and the attribute values the pack
+declares for it, keyed by the pack's own attribute keys. A `Target` is what the request described, in universal terms (a magnitude and its
+unit, a time window, a party, and the value the intent expects of a candidate per attribute). Neither names a field of any pack (A1049).
 """
 
-import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from fractions import Fraction
+from types import MappingProxyType
 
-_LAST4 = re.compile(r"^[0-9]{4}$")
-FEATURES = ("amount", "recipient", "temporal", "relationship", "type_direction")
+FieldValue = str | int | bool
 
 
 class ResolutionState(StrEnum):
@@ -40,42 +39,39 @@ class Why(StrEnum):
 class Candidate:
     candidate_id: str
     resource_ref: str
-    amount_minor: int
-    currency: str
     occurred_at: datetime
-    counterparty_display: str
-    account_last4: str
-    direction: str
-    beneficiary_alias_match: bool | None
+    fields: Mapping[str, FieldValue]
 
     def __post_init__(self) -> None:
         if not self.candidate_id or not self.resource_ref:
             raise ValueError("a candidate needs an id and a resource reference")
-        if isinstance(self.amount_minor, bool) or not isinstance(self.amount_minor, int) or self.amount_minor < 0:
-            raise ValueError("amount_minor is a non-negative integer in minor units")
         if self.occurred_at.tzinfo is None or self.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware")
-        if not _LAST4.match(self.account_last4):
-            raise ValueError("account_last4 is exactly four digits")
+        for key, value in self.fields.items():
+            if not key or not isinstance(value, (str, int, bool)):
+                raise ValueError("a candidate field holds a string, an integer or a boolean")
+            if isinstance(value, int) and not isinstance(value, bool) and value < 0:
+                raise ValueError("an integer field is a non-negative integer in the pack's unit")
 
 
 @dataclass(frozen=True, slots=True)
 class Target:
-    """What the user described, after the deterministic lexicon: the values ranking compares candidates to."""
+    """What the request described, after the deterministic lexicon: the values ranking compares candidates to."""
 
-    amount_minor: int | None
-    currency: str | None
+    magnitude: int | None
+    unit: str | None
     window: tuple[datetime, datetime] | None
-    counterparty_surface: str | None
-    expected_direction: str | None
+    party: str | None
+    expected: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    """The value the intent expects of a candidate, per candidate field (a categorical feature reads the one for its field). Absent: that feature scores 0."""
 
     def __post_init__(self) -> None:
         if self.window is not None:
             start, end = self.window
             if start.tzinfo is None or end.tzinfo is None or end < start:
                 raise ValueError("window must be timezone-aware and ordered")
-        if self.amount_minor is not None and (isinstance(self.amount_minor, bool) or self.amount_minor < 0):
-            raise ValueError("amount_minor is a non-negative integer in minor units")
+        if self.magnitude is not None and (isinstance(self.magnitude, bool) or self.magnitude < 0):
+            raise ValueError("magnitude is a non-negative integer in the pack's unit")
 
 
 @dataclass(frozen=True, slots=True)

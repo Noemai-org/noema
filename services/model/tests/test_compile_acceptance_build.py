@@ -335,7 +335,7 @@ def test_a_record_only_input_goes_through_the_real_pipeline_with_its_world_rows_
             await backend.record_one(RECORD_ONLY)
         assert seen == [CANONICAL]  # exactly the canonical input of the fixture: nothing added (no locale hint), nothing rebuilt
         rows = backend._candidates.rows
-        assert rows != golden_rows and [(r.candidate_id, r.resource_ref, r.amount_minor, r.counterparty_display, r.account_last4, r.beneficiary_alias_match) for r in rows] == [
+        assert rows != golden_rows and [(r.candidate_id, r.resource_ref, r.fields["amount_minor"], r.fields["counterparty"], r.fields["account_last4"], r.fields.get("known_party")) for r in rows] == [
             (w["candidate_id"], w["resource_ref"], w["amount_minor"], w["counterparty_display"], w["account_last4"], w["beneficiary_alias_match"]) for w in WORLD_ROWS]
         assert [r.occurred_at.isoformat() for r in rows] == ["2026-11-16T10:00:00+00:00", "2026-11-14T12:00:00+00:00"]  # the rows' own instants, not the goldens' CANDIDATES_AT
         docs = [json.loads(p.read_text()) for p in sorted((tmp_path / "out" / "recordings").glob("rec-*.json"))]

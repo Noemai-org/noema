@@ -13,6 +13,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 const fintechPack = "../../../../packs/fintech_v1.json"
@@ -36,8 +37,8 @@ func descriptors(t testing.TB) []contracts.CapabilityDescriptorV2 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var p contracts.PackV1
-	if err := json.Unmarshal(b, &p); err != nil {
+	p, err := packdoc.Decode(b) // PCK-07: the pack declares its version; this is the core's view of it
+	if err != nil {
 		t.Fatal(err)
 	}
 	return p.Capabilities

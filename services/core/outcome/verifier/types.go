@@ -98,11 +98,12 @@ type Request struct {
 // RemedyWatch is the watch of a remedy, to be opened by the Store in the transaction that stores the remedy's ACHIEVED verdict. It mirrors the members of postremedy.OpenRequest that the composition
 // supplies (the tenant and the correlation are the verdict's own): this package cannot import postremedy, which Outcome's stores do. Every member is the caller's, and none has a default.
 type RemedyWatch struct {
-	DecisionID    string
-	SlotKey       string
-	SlotEpoch     int64
-	GrantID       string
-	WindowSeconds *int64
+	DecisionID string
+	SlotKey    string
+	SlotEpoch  int64
+	GrantID    string
+	// WindowMS is the length of the watch in milliseconds (A1207 (10)).
+	WindowMS *int64
 	// FirstRead is the answer of find_effect for the ORIGINAL's key. It is required: a watch with none is refused by the Store.
 	FirstRead *OriginalRead
 }

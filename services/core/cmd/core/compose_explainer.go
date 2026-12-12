@@ -1,7 +1,7 @@
 package main
 
 // The composition of the template explainer (EXP-01; A155, A787; REQ-EXP-002, REQ-AUD-002, REQ-RES-003; AGENT-16, INV-11, INV-14). It plugs together what other tasks built:
-// the Explainer, the row reader over the tenants' Trust logins, the payment facts and the Record-backed recorder over the tenants' core-explainer logins. Every setting has no default.
+// the Explainer, the row reader over the tenants' Trust logins, the movement facts and the Record-backed recorder over the tenants' core-explainer logins. Every setting has no default.
 // Nothing here is a stand-in: an input that has no real source yet (the pinned templates, the candidate reader, the locale rule) is a seam, and without it /readyz names it.
 
 import (
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"path/filepath"
 	"time"
@@ -45,7 +46,7 @@ const explainerIdentity = "core-explainer"
 type explainerSeams struct {
 	// Templates gives the pack's templates and each locale's forbidden-claim list, from the manifest-verified pack. The manifest pins no template file yet, so nothing reads them verified.
 	Templates func(Env) (explanation.Templates, map[string][]string, error)
-	// Candidates reads the candidate item of the resolved transaction (the payment facts' source).
+	// Candidates reads the candidate item of the resolved transaction (the movement facts' source).
 	Candidates factsource.CandidateReader
 	// Facts builds the facts source's Config (kinds, units, locale formats, zone, owner queues) from the verified pack bytes. No pack member holds the fact kinds yet (status/EXP-07.md), so
 	// nothing supplies it and the explainer is a named gap until a pack and a ruling do.
@@ -185,12 +186,16 @@ func buildExplainer(ctx context.Context, in explainerIn) (explainerport.Explaine
 	if err != nil {
 		return fail(errors.New("cmd/core: the explainer's row reader is not configured"))
 	}
-	payments, err := factsource.NewMovementSource(fcfg, in.Seams.Candidates)
+	fields, err := candidatefields.Parse(in.Pack) // the pack says which field of a candidate is the time (A1108): nothing is guessed
 	if err != nil {
-		return fail(errors.New("cmd/core: the explainer's payment source is not configured"))
+		return fail(errors.New("cmd/core: the pack's candidate fields cannot be read"))
+	}
+	movements, err := factsource.NewMovementSource(fcfg, fields, in.Seams.Candidates)
+	if err != nil {
+		return fail(errors.New("cmd/core: the explainer's movement source is not configured"))
 	}
 	source, err := rowreader.NewSource(rowreader.Config{Facts: fcfg, Label: get(EnvExplainerSourceLabel), CaseCapability: get(EnvExplainerCaseCapability),
-		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, payments, in.Seams.Locales, in.Clock)
+		QueueParam: get(EnvExplainerQueueParam), NoWriteOutcome: get(EnvExplainerNoWriteOutcome), Advice: advice, Locales: templates.Locales()}, reader, movements, in.Seams.Locales, in.Clock)
 	if err != nil {
 		return fail(fmt.Errorf("cmd/core: the explainer's facts source is not configured; check %s, %s and %s", EnvExplainerSourceLabel, EnvExplainerCaseCapability, EnvExplainerNoWriteOutcome))
 	}
@@ -230,6 +235,21 @@ func composeExplainer(ctx context.Context, env Env, clk clock.Clock, ids chain.I
 		}
 		if pack != nil {
 			in.Pack = pack.PackBytes()
+		}
+	}
+	if in.Seams.Candidates == nil && d.Verified != nil { // the principal-scoped candidates read, over the same stand-in source and pack data as Candidates (A1175)
+		verified, err := d.Verified(env)
+		if err != nil && !errors.Is(err, errPackNotConfigured) {
+			return nil, nil, func() {}, fmt.Errorf("cmd/core: the pack: %w", err)
+		}
+		if err == nil && len(in.Pack) > 0 {
+			r, err := explainerCandidates(env, clk, verified, in.Pack)
+			if err != nil {
+				return nil, nil, func() {}, err
+			}
+			if r != nil {
+				in.Seams.Candidates = r
+			}
 		}
 	}
 	if in.Seams.Locales == nil { // the tenant's bound locale, from the pack set the bindings fixed (A1174, A1195); a tenant with none is refused at the call

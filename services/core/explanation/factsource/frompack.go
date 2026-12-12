@@ -1,6 +1,6 @@
 package factsource
 
-// The pack's own members fill the formats (EXP-07 slice 2; A909, A922; INV-14, AGENT-04, AGENT-16): pack.v2 `units` and `locale_formats` (noema#1174). The contract leaves the
+// The pack's own members fill the formats (EXP-07 slice 2; A909, A922; INV-14, AGENT-04, AGENT-16): pack.v3 `units` and `locale_formats` (A1171, A1173). The contract leaves the
 // pattern syntax to this package, and it is defined here, small and closed:
 //
 //   - a unit's display_patterns hold {major} and {minor}; the first pattern with both is the unit's Pattern, the first with {major} alone is its WholePattern;
@@ -19,7 +19,7 @@ import (
 )
 
 // UnitsFromPack reads the pack's units. A unit whose patterns the core cannot write safely, a code twice, or no unit at all, is ErrConfig.
-func UnitsFromPack(items []contracts.PackV2UnitsItem) (map[string]Unit, error) {
+func UnitsFromPack(items []contracts.PackV3UnitsItem) (map[string]Unit, error) {
 	out := make(map[string]Unit, len(items))
 	for _, it := range items {
 		if _, dup := out[it.Code]; dup || it.MinorExponent < 0 || it.MinorExponent > maxExponent {
@@ -49,8 +49,8 @@ func UnitsFromPack(items []contracts.PackV2UnitsItem) (map[string]Unit, error) {
 }
 
 // FormatsFromPack reads the formats of one locale: the entry of that exact locale, else the entry of its language, else ErrConfig. Suffix is left empty.
-func FormatsFromPack(locale string, items []contracts.PackV2LocaleFormatsItem) (Formats, error) {
-	var found *contracts.PackV2LocaleFormatsItem
+func FormatsFromPack(locale string, items []contracts.PackV3LocaleFormatsItem) (Formats, error) {
+	var found *contracts.PackV3LocaleFormatsItem
 	language, _, _ := strings.Cut(locale, "-")
 	for _, want := range []string{locale, language} {
 		for i := range items {

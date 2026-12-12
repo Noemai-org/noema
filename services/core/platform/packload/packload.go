@@ -73,7 +73,7 @@ var (
 	ErrManifestID = errors.New("packload: the manifest names another pack than the one expected")
 )
 
-// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher` or `explanation_templates`, `explanation_vocabulary`), never a path, a digest or content.
+// Error is a refusal. Err is one of the kinds above; Kind names what was refused from a closed set (`manifest`, `pack`, `evidence_mapping`, `recon_rules`, `action_graph`, `limits`, `injection_patterns`, `priority_routing`, `recipient_matcher`, `party_matcher`, `explanation_templates` or `explanation_vocabulary`), never a path, a digest or content.
 type Error struct {
 	Err  error
 	Kind string
@@ -88,6 +88,14 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
+// canonicalKind folds the matcher's two spellings into one, so every rule about the matcher holds for either (A1210).
+func canonicalKind(kind string) string {
+	if kind == kindMatcherV3 {
+		return kindMatcher
+	}
+	return kind
+}
+
 func refuse(err error, kind string) error { return &Error{Err: err, Kind: kind} }
 
 // The kinds of file a manifest lists, as manifest.v1 spells them, and the one name of the manifest itself in a refusal.
@@ -100,6 +108,8 @@ const (
 	kindPatterns = "injection_patterns"
 	kindPriority = "priority_routing"
 	kindMatcher  = "recipient_matcher"
+	// kindMatcherV3 is the matcher's kind as manifest.v3 spells it (PCK-07, A1051, A1210). It is the same one matcher as kindMatcher: the two names count together, and a refusal names the kind as listed.
+	kindMatcherV3 = "party_matcher"
 	// kindTemplates is the explanation templates and each locale's forbidden-claim list (A1046; the packet_labels precedent): additive, no version gate, any number of files.
 	kindTemplates = "explanation_templates"
 	// kindVocabulary is the explainer's vocabulary (A1151): listed at most once, and a manifest that lists none serves none.
@@ -200,7 +210,7 @@ func Load(dir, manifest string, maxBytes int64) (Pack, error) {
 		case kindTemplates:
 			templates[*f.Path] = data
 		default:
-			bytesOf[*f.Kind] = data
+			bytesOf[canonicalKind(*f.Kind)] = data
 		}
 	}
 	for _, f := range doc.Files {
@@ -292,10 +302,10 @@ func decodeManifest(raw []byte) (manifestDoc, error) {
 		if f.Kind == nil || f.Path == nil || f.Sha256 == nil || !digestRe.MatchString(*f.Sha256) {
 			return manifestDoc{}, bad
 		}
-		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindTemplates && k != kindVocabulary {
+		if k := *f.Kind; k != kindPack && k != kindMapping && k != kindRules && k != kindGraph && k != kindLimits && k != kindPatterns && k != kindPriority && k != kindMatcher && k != kindMatcherV3 && k != kindTemplates && k != kindVocabulary {
 			return manifestDoc{}, bad
 		}
-		perKind[*f.Kind]++
+		perKind[canonicalKind(*f.Kind)]++
 		if paths[*f.Path] {
 			return manifestDoc{}, bad
 		}
@@ -409,7 +419,7 @@ func noUnlisted(root *os.Root, rel, kind string, listed map[string]bool) error {
 		}, false)
 	}
 	ext := path.Ext(name)
-	if kind == kindMatcher {
+	if canonicalKind(kind) == kindMatcher {
 		// A710: the matcher's data sits among other files of its kind of folder (the pack's other lexicons), so a second matcher is a second file of the listed file's own name stem in that folder: the stem is
 		// read from the listed file, and the core names no file.
 		stem := strings.TrimSuffix(name, ext)

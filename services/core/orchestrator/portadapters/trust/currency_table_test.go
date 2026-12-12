@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 // A1068 (D2), A905, INV-14, AGENT-04; PCK-07. All data is SYNTHETIC. The currency of a stored candidate is a code of contracts/currencies.json, the one versioned currency table (read here as
@@ -33,16 +34,19 @@ func currencyCodes(t *testing.T) []string {
 }
 
 func TestTheCandidateCheckAcceptsTheCodesOfTheCurrencyTableAndNoOther(t *testing.T) {
-	row := func(code string) contracts.CandidatesResponseV2Candidate {
-		return contracts.CandidatesResponseV2Candidate{Currency: contracts.MoneyV1CurrencyCode(code), Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING}
+	node := CandidateNode{ResourceKind: "test.item", Fields: fieldstest.Table(), Permitted: map[string][]string{"direction": {"OUTGOING"}}}
+	row := func(code string) contracts.CandidatesResponseV3Candidate {
+		return fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: "cand_cur01", ResourceRef: "test.item:C1", OccurredAt: "2026-11-18T09:30:00Z",
+			Currency: contracts.MoneyV1CurrencyCode(code), Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING, AccountLast4: "4321", CounterpartyRef: "cp_1",
+			RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 1, Denominator: 1}})
 	}
 	for _, code := range currencyCodes(t) {
-		if !candEnumsOK(row(code)) {
+		if !candidateOK(row(code), node) {
 			t.Errorf("%s is in the currency table and the candidate check refuses it", code)
 		}
 	}
 	for _, code := range []string{"", "ZZZ", "zzz", "XX", "ABCD", "usd"} {
-		if candEnumsOK(row(code)) {
+		if candidateOK(row(code), node) {
 			t.Errorf("%q is not in the currency table and the candidate check accepts it", code)
 		}
 	}

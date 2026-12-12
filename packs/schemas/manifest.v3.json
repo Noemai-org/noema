@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://packs.noema.invalid/schemas/manifest.v3.json",
+  "title": "pack.manifest",
+  "description": "The pack manifest, version 3 (PCK-07, A1051, A1210). Migration from version 2 (AGENT-15): the one change is that the matcher's file kind is also named `party_matcher`, the neutral name of `recipient_matcher`; the kind enum and the two matcher conditions (at most one from version 1, exactly one from manifest version 5) take either name, and packcheck requires `party_matcher` in a manifest file named manifest.v3.json and `recipient_matcher` in an earlier one. A manifest moves to this version by renaming its file to manifest.v3.json and its matcher entry's kind to `party_matcher`; its lexicon file becomes party_matcher.json and its SHA-256 is repinned. Version 2 is kept unchanged. Everything in version 2 holds; version 2 reads: Migration from version 1 (AGENT-15): the one change is `manifest_id`, which is any `<name>.manifest` instead of one fixed value, so the schema names no pack (INV-14) and every pack's manifest validates against it; the title names no pack either. Every committed manifest already carries an id of that shape, so none changes and no binding's hash moves. A pattern accepts any id of the shape, so which id is right is never this schema's: packcheck requires the pinned pack file's own `pack_id` with `.manifest`, and the core's loader requires the id the tenant's binding names (`<vertical>.manifest` of its `pack_ref`), never a fixed id. Version 1 is kept unchanged; nothing reads it now. Everything else is as version 1 says: The pack manifest (A333, A510, A544): the pack files the core loads, each with its SHA-256 (the pack file, the evidence mapping, the reconciliation rules and every action graph the pack names), and the two ids the core expects (the evidence mapping and the reconciliation rule set), so the core names neither (INV-14). No action graph is served unless it is listed here and verified (A510). The limits files (kind `limits`, A544) are pinned too: a limit is data a Founder reviews (AGENT-16); a manifest of version 3 or later must list them (A579, interim). The recipient matcher's data (kind `recipient_matcher`, A710) is listed too: required from manifest version 5 and none or one below it. The injection-screen patterns (kind `injection_patterns`, A645) are listed with their expected id, together: required from manifest version 4 and none or one below it (A664, interim). A path is relative to the pack directory (the one the core mounts, `packs/`; the same base as `action_graph_files`), plain, with no `.` or `..` component, and never a symlink. Pack data (SoT 51): checked by `tools/packcheck manifest`, a change is reviewed by a Founder (AGENT-16). SYNTHETIC.",
+  "type": "object",
+  "properties": {
+    "manifest_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.manifest$", "not": {"pattern": "\n"}},
+    "version": {"type": "integer", "minimum": 1},
+    "label": {"const": "SYNTHETIC"},
+    "note": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "expected": {
+      "type": "object",
+      "description": "The ids the core expects, each `<id>@<version>` as the file itself carries them.",
+      "properties": {
+        "evidence_mapping_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*@[1-9][0-9]{0,8}$",
+          "not": {"pattern": "\n"},
+          "description": "`mapping_id@version` of the listed `evidence_mapping` file."
+        },
+        "recon_rule_set_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*@[1-9][0-9]{0,8}$",
+          "not": {"pattern": "\n"},
+          "description": "`ruleset_id@version` of the listed `recon_rules` file."
+        },
+        "injection_patterns_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*@[1-9][0-9]{0,8}$",
+          "not": {"pattern": "\n"},
+          "description": "`pack_id@version` of the listed `injection_patterns` file (A645). Present exactly when that file is listed, and required from manifest version 4 (A664)."
+        }
+      },
+      "required": ["evidence_mapping_id", "recon_rule_set_id"],
+      "additionalProperties": false
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "contains": {"properties": {"kind": {"const": "injection_patterns"}}, "required": ["kind"]},
+      "minContains": 0,
+      "maxContains": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {"enum": ["pack", "evidence_mapping", "recon_rules", "action_graph", "limits", "injection_patterns", "priority_routing", "explanation_templates", "recipient_matcher", "party_matcher", "explanation_vocabulary"], "description": "`explanation_templates` once for each file of the pack's templates folder, the template file and the forbidden-claim file of each locale; additive, no version gate (A1046). One `pack`, one `evidence_mapping` and one `recon_rules` file; `action_graph` once for each path the pack file names in `action_graph_files` (A510), and for no other; `limits` once for each limits file of the pack's limits folder (A544), every one of them; one `injection_patterns` file from manifest version 4, none or one below it (A645, A664); at most one `priority_routing` file (PCK-09, A644); one `recipient_matcher` file (the recipient matcher's data) from manifest version 5, none or one below it (A710); at most one `explanation_vocabulary` file (A1151)."},
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
+            "not": {"pattern": "\n"},
+            "description": "Relative to the pack directory. No `..`, no leading `/`, no `\\`, no hidden component."
+          },
+          "sha256": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the file's raw bytes, lowercase hex."
+          }
+        },
+        "required": ["kind", "path", "sha256"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["manifest_id", "version", "label", "expected", "files"],
+  "allOf": [
+    {
+      "if": {"properties": {"version": {"minimum": 3}}, "required": ["version"]},
+      "then": {"properties": {"files": {"contains": {"properties": {"kind": {"const": "limits"}}, "required": ["kind"]}}}}
+    },
+    {
+      "if": {"properties": {"version": {"minimum": 4}}, "required": ["version"]},
+      "then": {"properties": {"files": {"contains": {"properties": {"kind": {"const": "injection_patterns"}}, "required": ["kind"]}, "minContains": 1}, "expected": {"required": ["injection_patterns_id"]}}}
+    },
+    {
+      "if": {"properties": {"expected": {"required": ["injection_patterns_id"]}}, "required": ["expected"]},
+      "then": {"properties": {"files": {"contains": {"properties": {"kind": {"const": "injection_patterns"}}, "required": ["kind"]}, "minContains": 1}}}
+    },
+    {
+      "if": {"properties": {"files": {"contains": {"properties": {"kind": {"const": "injection_patterns"}}, "required": ["kind"]}}}, "required": ["files"]},
+      "then": {"properties": {"expected": {"required": ["injection_patterns_id"]}}}
+    },
+    {
+      "properties": {"files": {"contains": {"properties": {"kind": {"enum": ["recipient_matcher", "party_matcher"]}}, "required": ["kind"]}, "minContains": 0, "maxContains": 1}}
+    },
+    {
+      "if": {"properties": {"version": {"minimum": 5}}, "required": ["version"]},
+      "then": {"properties": {"files": {"contains": {"properties": {"kind": {"enum": ["recipient_matcher", "party_matcher"]}}, "required": ["kind"]}, "minContains": 1}}}
+    }
+  ],
+  "additionalProperties": false
+}

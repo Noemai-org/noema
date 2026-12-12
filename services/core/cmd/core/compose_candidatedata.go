@@ -9,10 +9,7 @@ import (
 	"maps"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
-	"github.com/Noemai-org/noema/services/core/trust/decide"
-	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
 var errCandidateData = errors.New("cmd/core: the pack's candidate data is missing, ambiguous or out of bounds")
@@ -86,35 +83,29 @@ func candidateDataFrom(pack []byte) (candidateData, error) {
 	if json.Unmarshal(pack, &doc) != nil {
 		return candidateData{}, errCandidateData
 	}
-	r := doc.Understanding.Ranking
-	floor, err1 := candidaterank.ParseBP(r.AbsoluteFloor)
-	tolerance, err2 := candidaterank.ParseBP(r.AmountToleranceRatio)
-	if err1 != nil || err2 != nil {
+	nodes, err := candidateNodes(pack, ceilings.MaxLabelDigitRun)
+	if err != nil {
 		return candidateData{}, errCandidateData
 	}
-	out := candidateData{nodes: map[string]trustport.CandidateNode{}}
+	out := candidateData{nodes: nodes}
+	first := true
 	for _, n := range doc.IntentNodes {
-		node, searches, err := n.slots()
-		if !searches {
+		node, ok := nodes[n.NodeID]
+		d := n.Disambiguation
+		if !ok || d == nil {
 			continue
 		}
-		d := n.Disambiguation
-		if err != nil || d == nil {
-			return candidateData{}, errCandidateData
-		}
-		node.MaxRaw, node.TimeToleranceSeconds, node.AmountToleranceBP = r.MaxRawCandidates, r.TimeToleranceSeconds, int(tolerance)
-		node.Disambiguation = intake.Disambiguation{Floor: floor, MaxCandidates: d.MaxCandidatesBeforeEscalate, MaxDigitRun: ceilings.MaxLabelDigitRun, OptionsKey: d.OptionsKey}
 		labels := map[string]string{}
 		for _, a := range d.AttributeOrder {
-			labels[a.Name] = a.LabelTemplate // the labeller renders the pack's wording; Trust's template then shows that value as it is
-			node.Disambiguation.AttributeOrder = append(node.Disambiguation.AttributeOrder, decide.AttributeSpec{Name: a.Name, QuestionKey: a.QuestionKey, LabelTemplate: "{value}"})
+			labels[a.Name] = a.LabelTemplate
 		}
-		if len(out.nodes) > 0 && (node.ResourceKind != out.resourceKind || d.DisplayTemplate != out.displayTemplate || !maps.Equal(labels, out.attributeLabels)) {
+		if !first && (node.ResourceKind != out.resourceKind || d.DisplayTemplate != out.displayTemplate || !maps.Equal(labels, out.attributeLabels)) {
 			return candidateData{}, errCandidateData
 		}
-		out.nodes[n.NodeID], out.resourceKind, out.displayTemplate, out.attributeLabels = node, node.ResourceKind, d.DisplayTemplate, labels
+		first = false
+		out.resourceKind, out.displayTemplate, out.attributeLabels = node.ResourceKind, d.DisplayTemplate, labels
 	}
-	if len(out.nodes) == 0 {
+	if first {
 		return candidateData{}, errCandidateData
 	}
 	return out, nil

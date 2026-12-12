@@ -72,10 +72,10 @@ func pinCtx(t *testing.T) context.Context {
 }
 
 func pinGoodRow() pinRow {
-	return pinRow{outcome: "ALLOW", policyVersion: pinStr("fin.pol@3.2"), packVersion: pinStr("fintech@1.0.0"), corr: pinStr("corr_synthetic1"), intent: pinStr("int_synthetic1"),
-		hash: pinStr("sha256:" + strings.Repeat("a", 64)), version: pinInt(2), node: pinStr("fin.dispute"), epoch: pinInt(1),
-		subjectRef: pinStr("fin.transaction:tx_998822"), slaPhase: pinStr("RUNNING"),
-		caps: []byte(`["fin.reverse_debit","fin.refund_charge"]`), params: []byte(`{"fin.reverse_debit":{"limit":"5000"}}`), facts: []byte(`{"verified":"yes"}`)}
+	return pinRow{outcome: "ALLOW", policyVersion: pinStr("x.pol@3.2"), packVersion: pinStr("fintech@1.0.0"), corr: pinStr("corr_synthetic1"), intent: pinStr("int_synthetic1"),
+		hash: pinStr("sha256:" + strings.Repeat("a", 64)), version: pinInt(2), node: pinStr("x.node"), epoch: pinInt(1),
+		subjectRef: pinStr("x.thing:tx_998822"), slaPhase: pinStr("RUNNING"),
+		caps: []byte(`["x.undo_a","x.undo_b"]`), params: []byte(`{"x.undo_a":{"limit":"5000"}}`), facts: []byte(`{"verified":"yes"}`)}
 }
 
 // The pins are read for the tenant's own decision, through the tenant's own pool and nobody else's, and each column lands in its member. The policy id is the policy version's id, never its version.
@@ -93,15 +93,15 @@ func TestThePinsAreReadForTheTenantsOwnDecisionAsItsOwnLogin(t *testing.T) {
 			t.Errorf("the statement does not mention %q: %s", want, b.sql)
 		}
 	}
-	if got.Outcome != "ALLOW" || got.PolicyVersion != "fin.pol@3.2" || got.PolicyID != "fin.pol" || got.PackVersion != "fintech@1.0.0" || got.CorrelationID != "corr_synthetic1" ||
-		got.IntentID != "int_synthetic1" || got.IntentVersion != 2 || got.IntentHash != "sha256:"+strings.Repeat("a", 64) || got.IntentNode != "fin.dispute" ||
+	if got.Outcome != "ALLOW" || got.PolicyVersion != "x.pol@3.2" || got.PolicyID != "x.pol" || got.PackVersion != "fintech@1.0.0" || got.CorrelationID != "corr_synthetic1" ||
+		got.IntentID != "int_synthetic1" || got.IntentVersion != 2 || got.IntentHash != "sha256:"+strings.Repeat("a", 64) || got.IntentNode != "x.node" ||
 		got.LogicalResolutionEpoch == nil || *got.LogicalResolutionEpoch != 1 {
 		t.Errorf("pins %+v", got)
 	}
-	if got.SubjectRef != "fin.transaction:tx_998822" || got.SLAPhase != "RUNNING" {
+	if got.SubjectRef != "x.thing:tx_998822" || got.SLAPhase != "RUNNING" {
 		t.Errorf("subject reference %q and SLA phase %q; want the intent's resolved subject and the decision's stored phase", got.SubjectRef, got.SLAPhase)
 	}
-	if len(got.Capabilities) != 2 || got.Capabilities[0] != "fin.reverse_debit" || got.PolicyParams["fin.reverse_debit"]["limit"] != "5000" || got.Facts["verified"] != "yes" {
+	if len(got.Capabilities) != 2 || got.Capabilities[0] != "x.undo_a" || got.PolicyParams["x.undo_a"]["limit"] != "5000" || got.Facts["verified"] != "yes" {
 		t.Errorf("stored inputs %+v", got)
 	}
 }
@@ -141,9 +141,9 @@ func TestAPinsReadThatCannotBeTrustedIsAnErrorAndNeverInputs(t *testing.T) {
 		"a context with no deadline":     {pool: &pinPool{row: pinGoodRow()}, tenant: "ten_aa", id: "dec_1", noDL: true},
 		"capabilities that are not JSON": {pool: &pinPool{row: bad(func(r *pinRow) { r.caps = []byte(`{`) })}, tenant: "ten_aa", id: "dec_1"},
 		"capabilities that are numbers":  {pool: &pinPool{row: bad(func(r *pinRow) { r.caps = []byte(`[1,2]`) })}, tenant: "ten_aa", id: "dec_1"},
-		"params that are not nested":     {pool: &pinPool{row: bad(func(r *pinRow) { r.params = []byte(`{"fin.reverse_debit":"x"}`) })}, tenant: "ten_aa", id: "dec_1"},
+		"params that are not nested":     {pool: &pinPool{row: bad(func(r *pinRow) { r.params = []byte(`{"x.undo_a":"x"}`) })}, tenant: "ten_aa", id: "dec_1"},
 		"facts that are not strings":     {pool: &pinPool{row: bad(func(r *pinRow) { r.facts = []byte(`{"verified":true}`) })}, tenant: "ten_aa", id: "dec_1"},
-		"a param that is a number":       {pool: &pinPool{row: bad(func(r *pinRow) { r.params = []byte(`{"fin.reverse_debit":{"limit":5}}`) })}, tenant: "ten_aa", id: "dec_1"},
+		"a param that is a number":       {pool: &pinPool{row: bad(func(r *pinRow) { r.params = []byte(`{"x.undo_a":{"limit":5}}`) })}, tenant: "ten_aa", id: "dec_1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			pools := map[string]rowQuerier{"ten_aa": c.pool}

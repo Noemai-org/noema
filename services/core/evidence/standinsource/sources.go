@@ -16,12 +16,12 @@ import (
 // Roles are the five deployment settings of A1000, as opaque strings.
 type Roles struct {
 	TransactionSlot, ResourceKind string
-	Ledger, Switch, Destination   string // pack ids of evidence sources
+	Primary, Switch, Destination  string // pack ids of evidence sources
 }
 
 // Names of the settings, for the errors: an error names the setting and never its value. They are the cmd/core setting names.
 const (
-	NameLedger      = "NOEMA_EVIDENCE_SOURCE_LEDGER"
+	NamePrimary     = "NOEMA_EVIDENCE_SOURCE_PRIMARY"
 	NameSwitch      = "NOEMA_EVIDENCE_SOURCE_SWITCH"
 	NameDestination = "NOEMA_EVIDENCE_SOURCE_DESTINATION"
 )
@@ -66,7 +66,7 @@ func SourcesFor(pack []byte, s Roles) (portread.Sources, error) {
 	}
 	var out portread.Sources
 	var err error
-	if out.Ledger, err = build(NameLedger, s.Ledger); err != nil {
+	if out.Primary, err = build(NamePrimary, s.Primary); err != nil {
 		return portread.Sources{}, err
 	}
 	if out.Switch, err = build(NameSwitch, s.Switch); err != nil {

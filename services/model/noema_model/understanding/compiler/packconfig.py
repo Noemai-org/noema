@@ -1,4 +1,4 @@
-"""The pack loader for the pipeline: `PipelineConfig` from the pack's `understanding` block, the candidate node's `disambiguation` and the matcher file the pack names
+"""The pack loader for the pipeline: `PipelineConfig` from the pack's `understanding` block (pack.v3: the ranking is a list of declared features), the candidate node's `disambiguation` and the party matcher file the pack names
 (UND-05; REQ-AMB-002, REQ-AMB-003, REQ-INT-005; INV-14, INV-21; AGENT-16).
 
 Nothing is written in code and nothing is defaulted: a pack that is not whole fails here, at load, never at the first request. The margin and the limit of candidates
@@ -14,9 +14,10 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from noema_model.evidence.attributes import CandidateAttributes
 from noema_model.platform.config import ConfigError, reject_unknown, require_int, require_mapping, require_str
 from noema_model.understanding.pipeline import FlagSpec, LocaleOption, NodeCatalogue, PipelineConfig
-from noema_model.understanding.resolution import RankingConfig, RecipientMatcher, ResolutionState
+from noema_model.understanding.resolution import PartyMatcher, RankingConfig, ResolutionState
 from noema_model.understanding.resolution.config import exact_number
 
 _FLAG = re.compile(r"[A-Z][A-Z0-9_]*")
@@ -151,13 +152,28 @@ def _margin(value: Any) -> str:
     return f"{exact.numerator}/{exact.denominator}"
 
 
-def _matcher(node: Mapping[str, Any], pack_dir: Path) -> RecipientMatcher:
-    ref = require_str(node, "matcher_ref", "disambiguation")
+def _matcher(node: Mapping[str, Any], pack_dir: Path) -> PartyMatcher:
+    party = require_mapping(node.get("party_matcher"), "disambiguation.party_matcher")
+    ref = require_str(party, "matcher_ref", "disambiguation.party_matcher")
     base = pack_dir.resolve()
     target = (base / ref).resolve()
     if Path(ref).is_absolute() or not target.is_relative_to(base):
-        raise ConfigError("disambiguation.matcher_ref: the file must be inside the pack's folder")
-    return RecipientMatcher.from_file(target)
+        raise ConfigError("disambiguation.party_matcher.matcher_ref: the file must be inside the pack's folder")
+    return PartyMatcher.from_file(target)
+
+
+def load_candidate_attributes(pack: Mapping[str, Any], ranking: RankingConfig) -> CandidateAttributes:
+    """The pack's candidate fields (`candidate_features`) with the ids of its declared ranking features. Every field a feature reads must be one the pack declares."""
+    src = require_mapping(pack, "pack")
+    rows = src.get("candidate_features")
+    if not isinstance(rows, list):
+        raise ConfigError("pack.candidate_features: the pack declares the fields of a candidate (pack.v3)")
+    attributes = CandidateAttributes.from_mapping({"attributes": rows, "features": [f.id for f in ranking.features]})
+    for feature in ranking.features:
+        for name in (feature.field, feature.unit_field):
+            if name is not None and name not in attributes.attributes:
+                raise ConfigError(f"ranking feature {feature.id}: the field {name} is not one of the pack's candidate_features")
+    return attributes
 
 
 def load_pipeline_config(pack: Mapping[str, Any], pack_dir: Path, *, out_of_scope_node: str) -> PipelineConfig:

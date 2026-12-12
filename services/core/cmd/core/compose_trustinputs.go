@@ -15,7 +15,9 @@ import (
 	ownershipport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownership"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
@@ -184,7 +186,7 @@ func (t trustInputs) fill(a TrustAdapters) TrustAdapters {
 }
 
 // buildOwnershipInput builds one Ownership per served tenant from the pack's ownership data and nothing else (A475: Pack.OwnershipKinds through NodesFromKinds; the guard test reads
-// this file). Without the pack, the enterprise read or a served tenant it is a gap.
+// this file). Without the pack, the enterprise read, a served tenant or a candidate field table that says which field is the time (A1108) it is a gap.
 func buildOwnershipInput(in trustInputsIn) (intake.Ownership, error) {
 	if in.Pack == nil || isNilValue(in.OwnershipReader) || len(in.Tenants) == 0 {
 		return nil, nil
@@ -193,9 +195,13 @@ func buildOwnershipInput(in trustInputsIn) (intake.Ownership, error) {
 	if err != nil {
 		return nil, inputsFail("the pack's ownership data is not usable", err)
 	}
+	fields, err := candidatefields.Parse(in.Verified.Pack)
+	if err != nil {
+		return nil, nil // the pack does not say which of its fields the core fills: nothing is built, and nothing is guessed
+	}
 	instances := make(ownershipByTenant, len(in.Tenants))
 	for _, tenant := range in.Tenants {
-		o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: in.OwnershipReader, Nodes: ownershipport.NodesFromKinds(kinds)})
+		o, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: in.OwnershipReader, Nodes: ownershipport.NodesFromKinds(kinds), Fields: fields})
 		if err != nil {
 			return nil, inputsFail("the Ownership adapter cannot be built for a served tenant", err)
 		}
@@ -231,11 +237,11 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	nodes, trustProfiles, err := trustpack.NodesAndProfiles(in.Verified.Pack)
+	doc, err := packdoc.Decode(in.Verified.Pack)
 	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}
-	profiles, err := trustport.NewPackProfiles(nodes, trustProfiles)
+	profiles, err := trustport.NewPackProfiles(doc.IntentNodes, doc.TrustProfiles)
 	if err != nil {
 		return nil, inputsFail("the pack's trust profiles are not usable", err)
 	}

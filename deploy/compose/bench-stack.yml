@@ -127,7 +127,7 @@ services:
       # fintech pack (NOEMA_PACK_MANIFEST) declares: the intent slot that holds the transaction, the kind its reference must have, and the three evidence sources the transaction is read from.
       NOEMA_EVIDENCE_TRANSACTION_SLOT: "subject_resource"
       NOEMA_EVIDENCE_RESOURCE_KIND: "fin.transaction"
-      NOEMA_EVIDENCE_SOURCE_LEDGER: "fin.src.core_ledger"
+      NOEMA_EVIDENCE_SOURCE_PRIMARY: "fin.src.core_ledger"
       NOEMA_EVIDENCE_SOURCE_SWITCH: "fin.src.switch"
       NOEMA_EVIDENCE_SOURCE_DESTINATION: "fin.src.destination"
       # trust.Candidates and trust.Ownership read the stand-in above (A935); the candidate labels take each currency's exponent from the contract table, never from code (M1).
@@ -153,7 +153,7 @@ services:
       NOEMA_PACK_DIR: /run/packs
       NOEMA_TRUST_DSN_DIR: /run/trust-dsn
       # The pack's manifest (relative to the pack directory) and the bounds of the pack loader (A445, interim, relayed): the Architect's bench values, no default in code (AGENT-16).
-      NOEMA_PACK_MANIFEST: fintech/manifest.v1.json
+      NOEMA_PACK_MANIFEST: fintech/manifest.v3.json
       NOEMA_PACK_MAX_BYTES: "1048576"
       NOEMA_PACK_MAX_DEPTH: "32"
       # A1174, A1180, A1187 (bench; no default in code, AGENT-16): the tenants' pack sets. Off while NOEMA_PACK_SET_ROOT is empty. To switch them on, set it to /run/pack-set (below, each pack is mounted

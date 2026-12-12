@@ -42,7 +42,7 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
 		Intents: p.Intents,
 		Transactions: &portread.Reader{
-			Ledger: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
+			Primary: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
 			ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
 		},
 		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,

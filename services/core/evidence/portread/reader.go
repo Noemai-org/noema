@@ -36,7 +36,7 @@ type Source struct {
 }
 
 // Sources are the three sources one transaction is read from.
-type Sources struct{ Ledger, Switch, Destination Source }
+type Sources struct{ Primary, Switch, Destination Source }
 
 // Recorder is the part of layer.Builder the reader uses.
 type Recorder interface {
@@ -45,7 +45,7 @@ type Recorder interface {
 
 // Reader reads the ports and records evidence. Every field is required.
 type Reader struct {
-	Ledger      adapters.Ledger
+	Primary     adapters.Ledger
 	Switch      adapters.Switch
 	Destination adapters.Destination
 	Sources     Sources
@@ -91,14 +91,14 @@ func (s Source) check() error {
 
 func (r *Reader) configured() error {
 	switch {
-	case r.Ledger == nil || r.Switch == nil || r.Destination == nil || r.Rec == nil || r.Clock == nil:
+	case r.Primary == nil || r.Switch == nil || r.Destination == nil || r.Rec == nil || r.Clock == nil:
 		return errors.New(prefix + "the reader is not fully configured")
 	case r.ReadTimeout <= 0:
 		return errors.New(prefix + "the reader needs a positive read timeout from configuration")
 	case !readByAllowed[r.ReadBy]:
 		return fmt.Errorf("%sread_by %q is not allowed", prefix, r.ReadBy)
 	}
-	for _, s := range []Source{r.Sources.Ledger, r.Sources.Switch, r.Sources.Destination} {
+	for _, s := range []Source{r.Sources.Primary, r.Sources.Switch, r.Sources.Destination} {
 		if err := s.check(); err != nil {
 			return err
 		}
@@ -136,7 +136,7 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 			Src: layer.Source{Authority: s.Authority, SourceLimit: s.Limit}, DataSource: r.DataSource, Synthetic: r.Synthetic}
 	}
 	steps := []func() layer.Observation{
-		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Ledger)) },
+		func() layer.Observation { return r.ledger(ctx, scope, transactionRef, base(r.Sources.Primary)) },
 		func() layer.Observation { return r.switchRead(ctx, scope, transactionRef, base(r.Sources.Switch)) },
 		func() layer.Observation {
 			return r.destination(ctx, scope, transactionRef, base(r.Sources.Destination))
@@ -205,7 +205,7 @@ func (r *Reader) answered(o layer.Observation, p adapters.Provenance, effective 
 func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) layer.Observation {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
-	got, err := r.Ledger.LedgerEntries(cctx, scope, ref)
+	got, err := r.Primary.LedgerEntries(cctx, scope, ref)
 	switch {
 	case err != nil:
 		return r.failed(o, err)

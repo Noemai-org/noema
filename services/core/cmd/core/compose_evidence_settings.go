@@ -11,21 +11,21 @@ import (
 const (
 	EnvEvidenceTransactionSlot   = "NOEMA_EVIDENCE_TRANSACTION_SLOT"
 	EnvEvidenceResourceKind      = "NOEMA_EVIDENCE_RESOURCE_KIND"
-	EnvEvidenceSourceLedger      = "NOEMA_EVIDENCE_SOURCE_LEDGER"
+	EnvEvidenceSourcePrimary     = "NOEMA_EVIDENCE_SOURCE_PRIMARY"
 	EnvEvidenceSourceSwitch      = "NOEMA_EVIDENCE_SOURCE_SWITCH"
 	EnvEvidenceSourceDestination = "NOEMA_EVIDENCE_SOURCE_DESTINATION"
 )
 
 // evidenceAdapterSettings is what the five settings say.
 type evidenceAdapterSettings struct {
-	TransactionSlot, ResourceKind                 string
-	LedgerSource, SwitchSource, DestinationSource string
+	TransactionSlot, ResourceKind                  string
+	PrimarySource, SwitchSource, DestinationSource string
 }
 
 // buildEvidenceAdapterSettings reads the five settings. With none it returns nothing (not configured: /readyz names "evidence"). With some but not all it returns the names of the
 // missing ones. A present setting of a wrong shape is an error that names it.
 func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterSettings, []string, error) {
-	names := []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+	names := []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
 	var given, gaps []string
 	for _, n := range names {
 		if getenv(n) == "" {
@@ -46,7 +46,7 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 	}{
 		{EnvEvidenceTransactionSlot, evidenceSlotRe},
 		{EnvEvidenceResourceKind, evidenceKindRe},
-		{EnvEvidenceSourceLedger, evidenceSourceRe},
+		{EnvEvidenceSourcePrimary, evidenceSourceRe},
 		{EnvEvidenceSourceSwitch, evidenceSourceRe},
 		{EnvEvidenceSourceDestination, evidenceSourceRe},
 	}
@@ -57,7 +57,7 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 	}
 	return &evidenceAdapterSettings{
 		TransactionSlot: getenv(EnvEvidenceTransactionSlot), ResourceKind: getenv(EnvEvidenceResourceKind),
-		LedgerSource: getenv(EnvEvidenceSourceLedger), SwitchSource: getenv(EnvEvidenceSourceSwitch), DestinationSource: getenv(EnvEvidenceSourceDestination),
+		PrimarySource: getenv(EnvEvidenceSourcePrimary), SwitchSource: getenv(EnvEvidenceSourceSwitch), DestinationSource: getenv(EnvEvidenceSourceDestination),
 	}, nil, nil
 }
 

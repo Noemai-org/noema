@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-var evidenceSettingNames = []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+var evidenceSettingNames = []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
 
 func evidenceEnv(skip string, over map[string]string) func(string) string {
 	m := map[string]string{
 		EnvEvidenceTransactionSlot:   "slot_one",
 		EnvEvidenceResourceKind:      "acme.thing",
-		EnvEvidenceSourceLedger:      "acme.src.ledger",
+		EnvEvidenceSourcePrimary:     "acme.src.primary",
 		EnvEvidenceSourceSwitch:      "acme.src.switch",
 		EnvEvidenceSourceDestination: "acme.src.destination",
 	}
@@ -30,7 +30,7 @@ func TestAllFiveEvidenceSettingsGiveTheSettings(t *testing.T) { // A1000
 	if err != nil || len(gaps) != 0 || s == nil {
 		t.Fatalf("settings %v gaps %v err %v; want settings only", s, gaps, err)
 	}
-	if s.TransactionSlot != "slot_one" || s.ResourceKind != "acme.thing" || s.LedgerSource != "acme.src.ledger" || s.SwitchSource != "acme.src.switch" || s.DestinationSource != "acme.src.destination" {
+	if s.TransactionSlot != "slot_one" || s.ResourceKind != "acme.thing" || s.PrimarySource != "acme.src.primary" || s.SwitchSource != "acme.src.switch" || s.DestinationSource != "acme.src.destination" {
 		t.Errorf("settings %+v do not carry the given values", *s)
 	}
 }
@@ -55,7 +55,7 @@ func TestAnEvidenceSettingOfAWrongShapeStopsTheProcessAndNamesIt(t *testing.T) {
 	bad := map[string]string{
 		EnvEvidenceTransactionSlot:   "Slot One",
 		EnvEvidenceResourceKind:      "nokind",
-		EnvEvidenceSourceLedger:      "has space",
+		EnvEvidenceSourcePrimary:     "has space",
 		EnvEvidenceSourceSwitch:      "x\ny",
 		EnvEvidenceSourceDestination: strings.Repeat("a", 200),
 	}

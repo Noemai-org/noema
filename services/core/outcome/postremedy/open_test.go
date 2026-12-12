@@ -14,6 +14,8 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/record/chain"
 )
 
 func decodeStrict(t testing.TB, payload string, into any) {
@@ -71,13 +73,13 @@ func TestOpenWatchHasNoDefaultWindow(t *testing.T) {
 	r := w.remedy(t, 1)
 	for name, win := range map[string]*int64{"missing": nil, "zero": i64(0), "negative": i64(-1)} {
 		req := r.openRequest()
-		req.WindowSeconds = win
+		req.WindowMS = win
 		if res, err := w.writerA().OpenWatch(ctx(t), req); !errors.Is(err, postremedy.ErrNoWindow) || res != (postremedy.OpenResult{}) {
 			t.Errorf("%s window: %+v %v, want ErrNoWindow and an empty result", name, res, err)
 		}
 	}
 	huge := r.openRequest()
-	huge.WindowSeconds = i64(1 << 62)
+	huge.WindowMS = i64(1 << 62)
 	if _, err := w.writerA().OpenWatch(ctx(t), huge); !errors.Is(err, postremedy.ErrRequest) {
 		t.Errorf("a window no Duration holds: %v, want ErrRequest", err)
 	}
@@ -160,7 +162,7 @@ func TestOpenWatchReplayWritesNothingTwice(t *testing.T) {
 	}
 	w.held(t, 1, 1, 0)
 	other := r.openRequest()
-	other.WindowSeconds = i64(windowSecs + 1)
+	other.WindowMS = i64(windowSecs*1000 + 1)
 	if res, err := w.writerA().OpenWatch(ctx(t), other); !errors.Is(err, postremedy.ErrConflict) || res != (postremedy.OpenResult{}) {
 		t.Errorf("a watch of the same decision with another window: %+v %v, want ErrConflict", res, err)
 	}
@@ -288,4 +290,45 @@ func TestOpenWatchWhoseAppendFailsLeavesNothing(t *testing.T) {
 		t.Fatalf("control: the same request with a healthy Record opens the watch: %v", err)
 	}
 	w.held(t, 1, 1, 0)
+}
+
+// A1200 (migration 0067): the database refuses a watch of a remedy whose dispatch is not on the Record, and a watch whose opening event is earlier than that dispatch; neither leaves an event or a row.
+func TestOpenWatchOfARemedyWithNoDispatchOnTheRecordWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.noDispatchEvent = true
+	r := w.remedy(t, 1)
+	if res, err := w.writerA().OpenWatch(ctx(t), r.openRequest()); !errors.Is(err, postremedy.ErrRefused) || res != (postremedy.OpenResult{}) {
+		t.Fatalf("%+v %v, want ErrRefused and an empty result", res, err)
+	}
+	w.held(t, 0, 0, 0)
+}
+
+func TestOpenWatchBeforeTheRemedysDispatchWritesNothing(t *testing.T) {
+	w := newWorld(t)
+	w.noDispatchEvent = true
+	r := w.remedy(t, 1)
+	w.clk.Advance(time.Minute)
+	w.dispatchEvent(t, r.grant2) // the dispatch is on the Record one minute after the instant the writer's own clock gives the opening event
+	early := clock.NewManual(base)
+	wr := &postremedy.Writer{Pool: w.outA, Reader: w.readA, Rec: &chain.Appender{Clock: early, IDs: w.gen, Signers: w.signers}, Clock: early, IDs: w.gen, RollbackTimeout: 5 * time.Second}
+	if res, err := wr.OpenWatch(ctx(t), r.openRequest()); !errors.Is(err, postremedy.ErrRefused) || res != (postremedy.OpenResult{}) {
+		t.Fatalf("%+v %v, want ErrRefused and an empty result", res, err)
+	}
+	w.held(t, 0, 0, 0)
+}
+
+// A1207 (10): the window is milliseconds (`window_ms`, a bigint in the database), so a pack value that is not a whole second reaches the watch whole: the watch closes exactly that many
+// milliseconds after the instant of its opening event.
+func TestAWindowInMillisecondsThatIsNotAWholeSecondIsKeptWhole(t *testing.T) {
+	w := newWorld(t)
+	r := w.remedy(t, 1)
+	req := r.openRequest()
+	req.WindowMS = i64(1500)
+	res, err := w.writerA().OpenWatch(ctx(t), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.ClosesAt.Sub(res.OpensAt); got != 1500*time.Millisecond {
+		t.Fatalf("the watch is open for %v, want 1.5s", got)
+	}
 }

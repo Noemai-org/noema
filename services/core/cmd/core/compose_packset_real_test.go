@@ -23,8 +23,8 @@ import (
 type realPack struct{ ref, dir, manifest string } // dir is under /packs; manifest is relative to it
 
 var realPacks = []realPack{
-	{"fin@1", "", "fintech/manifest.v1.json"},
-	{"acct@1", "", "acct/manifest.v1.json"},
+	{"fin@1", "", "fintech/manifest.v3.json"},
+	{"acct@1", "", "acct/manifest.v3.json"},
 }
 
 // realPackRoot copies each pack's manifest and the files it lists, as they are on main, to `<root>/<ref>`, and returns the root, the NOEMA_PACK_SET_MANIFESTS value and each ref's manifest hash.

@@ -3,9 +3,11 @@ package trustpack
 import (
 	"encoding/json"
 	"regexp"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // The pack accessors of the final composition (STM-01; A550, A551, interim, relayed, not yet committed; REQ-TRU-009, REQ-STM-001; INV-14, INV-16, INV-21). Each is read-only, answers from
@@ -28,15 +30,16 @@ func (p *Pack) ConfirmationRequirements() (map[string]string, error) {
 		return nil, err
 	}
 	out := map[string]string{}
-	for _, r := range doc.Rules {
-		if r.Effect != string(contracts.PolicyRuleV1EffectCONFIRM) {
+	for _, r := range doc.Policy.Rules {
+		if r.Effect != contracts.PolicyRuleV1EffectCONFIRM {
 			continue
 		}
 		req, err := requirementOf(r)
 		if err != nil {
 			return nil, err
 		}
-		for _, id := range r.AppliesTo {
+		for _, c := range r.AppliesTo {
+			id := string(c)
 			if prev, dup := out[id]; dup && prev != req {
 				return nil, packErr("a capability has two different confirmation requirements")
 			}
@@ -46,7 +49,7 @@ func (p *Pack) ConfirmationRequirements() (map[string]string, error) {
 	return out, nil
 }
 
-func requirementOf(r policyRule) (string, error) {
+func requirementOf(r contracts.PolicyRuleV1) (string, error) {
 	if r.Params == nil {
 		return "", packErr("a confirmation rule names no approver requirement")
 	}
@@ -73,23 +76,29 @@ func (p *Pack) Registry() (*registry.Registry, error) {
 }
 
 // document decodes the verified bytes the Pack holds. It is the one place an accessor reads them, so no accessor can read anything else.
-func (p *Pack) document() (packDoc, error) {
+func (p *Pack) document() (contracts.PackV1, error) {
 	if !p.usable() || len(p.raw) == 0 {
-		return packDoc{}, ErrConfig
+		return contracts.PackV1{}, ErrConfig
 	}
-	doc, err := decodePack(p.raw)
+	doc, err := packdoc.Decode(p.raw)
 	if err != nil {
-		return packDoc{}, packErr("%v", err)
+		return contracts.PackV1{}, packErr("the pack does not decode: %v", err)
 	}
 	return doc, nil
 }
 
-// DescriptorsV3 are the pack's descriptors at capability-descriptor.v3, as a pack.v2 wrote them, decoded again from the verified bytes on every call so the caller owns them. A pack.v1 has
-// none (false), and so does a nil or zero Pack.
+// DescriptorsV3 are the pack's capability descriptors at capability-descriptor.v3, as a pack at schema major 3 carries them (they hold `governed_write` and the adapter binding), decoded again
+// from the verified bytes on every call so the caller owns them. A pack of another major has none (false), and so does a nil or zero Pack.
 func (p *Pack) DescriptorsV3() ([]contracts.CapabilityDescriptorV3, bool) {
-	doc, err := p.document()
-	if err != nil || doc.V3 == nil {
+	if !p.usable() || len(p.raw) == 0 {
 		return nil, false
 	}
-	return doc.V3, true
+	var doc struct {
+		SchemaVersion string                             `json:"schema_version"`
+		Capabilities  []contracts.CapabilityDescriptorV3 `json:"capabilities"`
+	}
+	if json.Unmarshal(p.raw, &doc) != nil || !strings.HasPrefix(doc.SchemaVersion, "3.") {
+		return nil, false
+	}
+	return doc.Capabilities, true
 }

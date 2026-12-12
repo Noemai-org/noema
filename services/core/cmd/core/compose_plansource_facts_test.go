@@ -13,7 +13,7 @@ import (
 
 func descriptor(id string, mutate func(*contracts.CapabilityDescriptorV3)) contracts.CapabilityDescriptorV3 {
 	d := contracts.CapabilityDescriptorV3{CapabilityId: contracts.CommonV1PackId(id), Limits: &contracts.CapabilityDescriptorV3Limits{TimeoutMs: 4000},
-		AdapterBinding: &contracts.CapabilityDescriptorV3AdapterBinding{ConnectorRef: "con_synth", Command: "refund", ParamMap: map[string]string{"amount": "amount"}}}
+		AdapterBinding: &contracts.CapabilityDescriptorV3AdapterBinding{ConnectorRef: "con_synth", Command: "reverse", ParamMap: map[string]string{"amount": "amount"}}}
 	if mutate != nil {
 		mutate(&d)
 	}
@@ -37,12 +37,12 @@ func factsOf(t *testing.T, ds ...contracts.CapabilityDescriptorV3) planStepFacts
 
 func TestAGovernedCapabilityGivesAGovernedStepAndKeepsItsDescriptorsMember(t *testing.T) {
 	w := governed()
-	r := factsOf(t, descriptor("fin.guarded", func(d *contracts.CapabilityDescriptorV3) { d.GovernedWrite = w }), descriptor("fin.plain", nil))
-	got, err := r.StepFacts(context.Background(), "fin.guarded")
+	r := factsOf(t, descriptor("x.guarded", func(d *contracts.CapabilityDescriptorV3) { d.GovernedWrite = w }), descriptor("x.plain", nil))
+	got, err := r.StepFacts(context.Background(), "x.guarded")
 	if err != nil || !got.GovernedWrite || got.Governed == nil || *got.Governed != *w {
 		t.Fatalf("facts %+v, %v: want a governed step carrying the descriptor's member", got, err)
 	}
-	plain, err := r.StepFacts(context.Background(), "fin.plain")
+	plain, err := r.StepFacts(context.Background(), "x.plain")
 	if err != nil || plain.GovernedWrite || plain.Governed != nil {
 		t.Fatalf("facts %+v, %v: want a step that is not governed", plain, err)
 	}
@@ -52,15 +52,15 @@ func TestTheTimeoutTheAdapterAndTheConditionalFlagComeFromTheDescriptor(t *testi
 	cond := contracts.EnumsV1ConcurrencyControlCONDITIONALWRITE
 	none := contracts.EnumsV1ConcurrencyControlNONE
 	r := factsOf(t,
-		descriptor("fin.cond", func(d *contracts.CapabilityDescriptorV3) { d.ConcurrencyControl = &cond }),
-		descriptor("fin.none", func(d *contracts.CapabilityDescriptorV3) {
+		descriptor("x.cond", func(d *contracts.CapabilityDescriptorV3) { d.ConcurrencyControl = &cond }),
+		descriptor("x.none", func(d *contracts.CapabilityDescriptorV3) {
 			d.ConcurrencyControl = &none
 			d.AdapterBinding = nil
 			d.Limits.TimeoutMs = 9000
 		}))
-	c, _ := r.StepFacts(context.Background(), "fin.cond")
-	n, _ := r.StepFacts(context.Background(), "fin.none")
-	if u, err := factsOf(t, descriptor("fin.undeclared", nil)).StepFacts(context.Background(), "fin.undeclared"); err != nil || u.Conditional {
+	c, _ := r.StepFacts(context.Background(), "x.cond")
+	n, _ := r.StepFacts(context.Background(), "x.none")
+	if u, err := factsOf(t, descriptor("x.undeclared", nil)).StepFacts(context.Background(), "x.undeclared"); err != nil || u.Conditional {
 		t.Fatalf("a descriptor that declares no concurrency control gave %+v, %v; want a step that is not conditional", u, err)
 	}
 	if !c.Conditional || !c.AdapterExists || c.TimeoutMS != 4000 || n.Conditional || n.AdapterExists || n.TimeoutMS != 9000 {
@@ -69,7 +69,7 @@ func TestTheTimeoutTheAdapterAndTheConditionalFlagComeFromTheDescriptor(t *testi
 }
 
 func TestADescriptorWithNoTimeoutAnUnknownCapabilityAndADuplicateAreErrorsNotDefaults(t *testing.T) {
-	if _, err := stepFactsFromDescriptors([]contracts.CapabilityDescriptorV3{descriptor("fin.a", nil), descriptor("fin.a", nil)}); err == nil {
+	if _, err := stepFactsFromDescriptors([]contracts.CapabilityDescriptorV3{descriptor("x.a", nil), descriptor("x.a", nil)}); err == nil {
 		t.Error("a duplicate capability was accepted")
 	}
 	for name, mutate := range map[string]func(*contracts.CapabilityDescriptorV3){
@@ -77,13 +77,13 @@ func TestADescriptorWithNoTimeoutAnUnknownCapabilityAndADuplicateAreErrorsNotDef
 		"zero timeout":  func(d *contracts.CapabilityDescriptorV3) { d.Limits.TimeoutMs = 0 },
 		"negative time": func(d *contracts.CapabilityDescriptorV3) { d.Limits.TimeoutMs = -1 },
 	} {
-		r := factsOf(t, descriptor("fin.a", mutate))
-		if _, err := r.StepFacts(context.Background(), "fin.a"); err == nil {
+		r := factsOf(t, descriptor("x.a", mutate))
+		if _, err := r.StepFacts(context.Background(), "x.a"); err == nil {
 			t.Errorf("%s: facts were given", name)
 		}
 	}
-	r := factsOf(t, descriptor("fin.a", nil))
-	if _, err := r.StepFacts(context.Background(), "fin.other"); err == nil {
+	r := factsOf(t, descriptor("x.a", nil))
+	if _, err := r.StepFacts(context.Background(), "x.other"); err == nil {
 		t.Error("a capability with no descriptor was given facts")
 	}
 }
@@ -91,12 +91,12 @@ func TestADescriptorWithNoTimeoutAnUnknownCapabilityAndADuplicateAreErrorsNotDef
 // A916, A1046; REQ-EXE-001, REQ-STM-001: a governed write's key subject is the step parameter its descriptor's slot key names; a write that is not governed names none.
 func TestAGovernedStepNamesTheSubjectParameterOfItsSlotKey(t *testing.T) {
 	w := governed()
-	r := factsOf(t, descriptor("fin.guarded", func(d *contracts.CapabilityDescriptorV3) { d.GovernedWrite = w }), descriptor("fin.plain", nil))
-	got, err := r.StepFacts(context.Background(), "fin.guarded")
+	r := factsOf(t, descriptor("x.guarded", func(d *contracts.CapabilityDescriptorV3) { d.GovernedWrite = w }), descriptor("x.plain", nil))
+	got, err := r.StepFacts(context.Background(), "x.guarded")
 	if err != nil || got.SubjectParam != string(w.SlotKey.Subject) {
 		t.Fatalf("facts %+v, %v: want the subject parameter %q", got, err, w.SlotKey.Subject)
 	}
-	plain, err := r.StepFacts(context.Background(), "fin.plain")
+	plain, err := r.StepFacts(context.Background(), "x.plain")
 	if err != nil || plain.SubjectParam != "" {
 		t.Fatalf("facts %+v, %v: a step that is not governed names no subject parameter", plain, err)
 	}

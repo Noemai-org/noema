@@ -112,9 +112,9 @@ def test_every_invalid_response_fixture_is_refused_whole(name: str) -> None:
 def test_the_client_reads_the_fixture_values_exactly() -> None:
     body = (FIX / "valid" / "candidates-response" / "two_newest_first.json").read_bytes()
     first, second = parse_response(body, tenant_id="ten_demo", correlation_id="corr_4c21f9")
-    assert (first.amount_minor, first.currency, first.account_last4, first.direction, first.beneficiary_alias_match) == (2_000_000, "NGN", "4821", "OUTGOING", True)
+    assert (first.fields["amount_minor"], first.fields["currency"], first.fields["account_last4"], first.fields["direction"], first.fields.get("known_party")) == (2_000_000, "NGN", "4821", "OUTGOING", True)
     assert first.occurred_at == utc("2026-10-01T09:30:00+00:00") and first.resource_ref == "fin.transaction:TX88001"
-    assert second.beneficiary_alias_match is None and second.direction == "INCOMING"
+    assert second.fields.get("known_party") is None and second.fields["direction"] == "INCOMING"
 
 
 def test_the_empty_answer_is_no_candidates_not_an_error() -> None:

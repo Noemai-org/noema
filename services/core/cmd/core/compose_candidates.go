@@ -19,6 +19,7 @@ import (
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/labeller"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ranker"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -35,9 +36,9 @@ type scopedRead struct {
 	reader candidates_api.Reader
 }
 
-func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV1) (contracts.CandidatesResponseV2, error) {
+func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
 	if string(req.TenantId) != r.tenant {
-		return contracts.CandidatesResponseV2{}, errReadTenant
+		return contracts.CandidatesResponseV3{}, errReadTenant
 	}
 	return r.reader.Read(ctx, req)
 }
@@ -95,11 +96,15 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's candidate data cannot be used", err)
 	}
+	fields, err := candidatefields.Parse(in.Pack.PackBytes())
+	if err != nil {
+		return out, inputsFail("the pack's candidate fields cannot be used", err)
+	}
 	matcher, err := partymatch.Load(in.Verified.RecipientMatcher)
 	if err != nil {
 		return out, inputsFail("the pack's recipient matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind})
+	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
 	if err != nil {
 		return out, inputsFail("the candidates read cannot be built", err)
 	}
@@ -129,7 +134,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's ranking data cannot be used", err)
 	}
-	label, err := labeller.New(labeller.Config{DisplayTemplate: data.displayTemplate, AttributeLabels: data.attributeLabels, Exponents: exponents})
+	label, err := labeller.New(labeller.Config{DisplayTemplate: data.displayTemplate, AttributeLabels: data.attributeLabels, Exponents: exponents, Fields: fields})
 	if err != nil {
 		return out, inputsFail("the pack's candidate templates cannot be used", err)
 	}

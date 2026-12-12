@@ -6,7 +6,6 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
@@ -94,7 +93,7 @@ func packStepFacts(pack *trustpack.Pack, bytes []byte) (planStepFactsReader, err
 }
 
 // composePlanSource builds the plan source, or returns nil and no error when an input is absent (the caller names the gap). A present input that cannot be applied is an error.
-func composePlanSource(in writePathIn) (ledger.PlanSource, error) {
+func composePlanSource(in writePathIn) (*planSource, error) {
 	if in.Parts == nil || len(in.Parts.ExecutionPools) == 0 || in.Pack == nil {
 		return nil, nil
 	}
@@ -144,5 +143,5 @@ func composePlanSource(in writePathIn) (ledger.PlanSource, error) {
 		return nil, errPlanBuild
 	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: intents, Docs: docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: text}
-	return planSource{Inputs: planInputsOver(in.Parts.ExecutionPools), Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons}, nil
+	return &planSource{Inputs: planInputsOver(in.Parts.ExecutionPools), Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons}, nil
 }

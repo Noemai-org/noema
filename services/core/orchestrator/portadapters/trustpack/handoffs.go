@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -17,9 +18,12 @@ type HandoffRoute struct {
 
 // loadHandoffs reads the pack's handoff routes. It refuses the whole pack (INV-16) when a route names an intent node the pack does not have (it could never apply), or when one
 // reason code is routed twice for the same intent node, which would leave two queues for one question: a route for every node overlaps any other route of the reason.
-func (p *Pack) loadHandoffs(doc packDoc) error {
-	for _, r := range doc.HandoffRoutes {
-		route := HandoffRoute{ReasonCode: r.ReasonCode, OwnerQueue: r.OwnerQueue}
+func (p *Pack) loadHandoffs(doc contracts.PackV1) error {
+	if doc.HandoffRoutes == nil {
+		return nil
+	}
+	for _, r := range *doc.HandoffRoutes {
+		route := HandoffRoute{ReasonCode: string(r.ReasonCode), OwnerQueue: r.OwnerQueue}
 		if r.IntentNodes != nil {
 			seen := map[string]bool{}
 			for _, n := range *r.IntentNodes {

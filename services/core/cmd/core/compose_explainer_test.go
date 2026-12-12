@@ -67,7 +67,7 @@ func explainerInput(t *testing.T, e envMap) explainerIn {
 	}
 	t.Cleanup(pool.Close)
 	return explainerIn{Env: osEnv(e), Clock: clk, IDs: ids.New(clk, nil), TrustLogins: map[string]*pgxpool.Pool{"ten_aa": pool}, SubjectSlot: "subject_resource",
-		Pack:  []byte(`{"explanation_advice":{"SETTLEMENT_PENDING":["DO_NOT_RESEND"]}}`),
+		Pack:  wpPackBytes(t),
 		Seams: explainerSeams{Templates: packTemplates, Candidates: noCandidate{}, Locales: enNG{}, Facts: syntheticFacts}, PackSets: map[string]packset.Set{"ten_aa": localeSet(t, "en-NG", "en-NG")}}
 }
 

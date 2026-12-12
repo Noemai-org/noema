@@ -17,7 +17,7 @@ func psV2Facts(t *testing.T) planStepFactsReader {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := stepFactsFromPackV2(raw)
+	r, err := packStepFacts(tiPack(t), raw)
 	if err != nil {
 		t.Fatal(err)
 	}

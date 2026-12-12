@@ -29,6 +29,8 @@ A1189 adds two narrow mechanisms, neither of which can hide new code:
                 paths, or (A1204) a file that cannot be edited, marked `locked`: `merged_migration` (a services/core/migrations/*.sql file, forward-only) or `published_contract` (a contracts/schemas/*.json file
                 already issued). There is no whole-file exemption. Another term, or a count above the entry, in the same file is a finding. The run fails when a path is not a test file, a reason is empty, a count is not a positive integer,
                 a non-test path is not locked or is not where its lock says, or the file holds fewer than `count` (the entry is stale: lower it).
+  exempt_imports  a list of {package, import, reason} (A1225, A949): the files of one package (services/core/<dir>, that directory only) may import the connector layer by that one import path. Another import path in the
+                package, or the same path in another package, is a finding; an empty reason, or an entry no file of the package uses, fails the run.
   seeded_roots  {root: reason}. A root newly added to the scan is recorded in the baseline once, at today's counts: growth is allowed under it only while the old baseline holds nothing under it.
                 From the next baseline on, it ratchets down like every other path.
 
@@ -326,6 +328,18 @@ def exemption_problems(root: Path, config: dict) -> list:
     problems, raw = [], None
     if "exempt_files" in config:
         problems.append("exempt_files is gone (A1204): list the file's terms and counts in exempt_terms, with `locked` for a merged migration or a published contract")
+    for e in config.get("exempt_imports", []):
+        label = f"{e.get('package')} / {e.get('import')}"
+        if not (isinstance(e.get("package"), str) and isinstance(e.get("import"), str)) or not isinstance(e.get("reason"), str) or not e["reason"].strip():
+            problems.append(f"exempt_imports {label}: a package, an import path and a written reason are required")
+            continue
+        used = False
+        for p, rel in _walk_files(root, config.get("go_roots", []), ".go"):
+            if rel.rsplit("/", 1)[0] == e["package"].strip("/") and _is_code_path(rel) and e["import"] in _go_imports(p.read_text(encoding="utf-8", errors="replace")):
+                used = True
+                break
+        if not used:
+            problems.append(f"exempt_imports {label}: stale, no file of the package imports it; remove the entry")
     for e in config.get("exempt_terms", []):
         label = f"{e.get('path')} / {e.get('term')}"
         if not _exemptable(e):
@@ -342,6 +356,12 @@ def exemption_problems(root: Path, config: dict) -> list:
         if have < e["count"]:
             problems.append(f"exempt_terms {label}: stale, the file holds {have} and the entry exempts {e['count']}; lower it")
     return problems
+
+
+def _import_exempt(config: dict, rel: str, imp: str) -> bool:
+    """A1225: `exempt_imports` {package, import, reason}: this file is directly in the package and the import is exactly the entry's path."""
+    return any(isinstance(e.get("package"), str) and isinstance(e.get("import"), str) and isinstance(e.get("reason"), str) and e["reason"].strip()
+               and rel.rsplit("/", 1)[0] == e["package"].strip("/") and imp == e["import"] for e in config.get("exempt_imports", []))
 
 
 def _raw_scan(root: Path, config: dict) -> list:
@@ -363,6 +383,8 @@ def _raw_scan(root: Path, config: dict) -> list:
         if not rel.startswith(allowed):
             for imp in _go_imports(text):
                 if any(f"/{l}/" in imp or imp.endswith(f"/{l}") for l in layer):
+                    if _import_exempt(config, rel, imp):
+                        continue
                     findings.append(Finding("forbidden_import", rel, 1, f"imports the connector layer ({imp.rsplit('/', 1)[-1]})"))
     for p, rel in _walk_files(root, config.get("py_roots", []), ".py"):
         text = p.read_text(encoding="utf-8", errors="replace")

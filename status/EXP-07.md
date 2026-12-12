@@ -60,3 +60,9 @@ All data is SYNTHETIC. State: the code slice in `explanation/factsource` is done
 - Tests added (REQ-EXP-002, REQ-TST-006, INV-13, INV-14): `factsource/vocabulary_test.go`, `packload/packload_vocabulary_test.go`, `packcheck/test_explanation_vocabulary.py`. Red 705d7335 on noema#1495.
 - Not done: no pack carries `units` or `locale_formats` yet (the fintech pack is still pack.v1), so no Config can be built from a real pack until they do. Nothing composes the explainer (A1152, EL).
 - [OPEN] text for the Steward (OD-P-189): the migration note's last paragraph in `packs/schemas/README.md`.
+
+# Session 2026-12-11 · EXP-07 (A1171, A1173, A1184: rebuilt on pack.v3, noema#1467)
+
+- What changed: noema#1495 rebuilt on noema#1467. `UnitsFromPack`, `FormatsFromPack` and `PackData` take the pack.v3 types; the vocabulary kind is in `manifest.v2` (v1 not edited); the `packs/tests` edit moved to the data PR. The model service accepts an exact-only party matcher (whole-value compare) and a pack with no lexicon when no slot is a Quantity or a TimeRef.
+- Tests added (REQ-EXP-002, REQ-INT-002, INV-14): `services/model/tests/test_pack_allowances.py`. Red 1c8ab3f9 on noema#1495.
+- Not done: nothing composes the explainer (A1152, A1174, A1175).

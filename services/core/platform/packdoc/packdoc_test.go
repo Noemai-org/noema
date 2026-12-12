@@ -1,0 +1,127 @@
+package packdoc_test
+
+// PCK-07 (A1049, AGENT-15; INV-14): a pack is read at the version it declares, and nothing the core's view cannot carry is silently dropped. The real pack is the shipped fintech one.
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
+)
+
+func realPack(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../packs/fintech_v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// edited is the real pack with one change made to its decoded form.
+func edited(t *testing.T, change func(map[string]any)) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(realPack(t), &d); err != nil {
+		t.Fatal(err)
+	}
+	change(d)
+	out, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func firstWithReads(d map[string]any) map[string]any {
+	for _, c := range d["capabilities"].([]any) {
+		if r, ok := c.(map[string]any)["revalidation_reads"].([]any); ok && len(r) > 0 {
+			return c.(map[string]any)
+		}
+	}
+	return nil
+}
+
+func TestTheRealPackIsVersion3AndGivesTheView(t *testing.T) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := json.Unmarshal(realPack(t), &head); err != nil || !strings.HasPrefix(head.SchemaVersion, "3.") {
+		t.Fatalf("schema_version %q, %v", head.SchemaVersion, err)
+	}
+	doc, err := packdoc.Decode(realPack(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Capabilities) == 0 || len(doc.IntentNodes) == 0 || len(doc.TrustProfiles) == 0 {
+		t.Fatalf("the view lost members: %d capabilities, %d nodes, %d profiles", len(doc.Capabilities), len(doc.IntentNodes), len(doc.TrustProfiles))
+	}
+	var names int
+	for _, c := range doc.Capabilities {
+		if c.RevalidationReads != nil {
+			names += len(*c.RevalidationReads)
+		}
+	}
+	if names == 0 {
+		t.Fatal("no revalidation read reached the view")
+	}
+}
+
+func TestAMemberTheViewCannotCarryRefusesThePack(t *testing.T) {
+	cases := map[string]func(map[string]any){
+		"another comparison": func(d map[string]any) {
+			firstWithReads(d)["revalidation_reads"].([]any)[0].(map[string]any)["comparison"] = "IN_SET"
+		},
+		"an unknown member":  func(d map[string]any) { d["surprise"] = true },
+		"an unknown version": func(d map[string]any) { d["schema_version"] = "9.0" },
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := packdoc.Decode(edited(t, change)); !errors.Is(err, packdoc.ErrDecode) {
+				t.Fatalf("got %v, want ErrDecode", err)
+			}
+		})
+	}
+	t.Run("data after the end", func(t *testing.T) {
+		if _, err := packdoc.Decode(append(realPack(t), []byte(" {}")...)); !errors.Is(err, packdoc.ErrDecode) {
+			t.Fatalf("got %v, want ErrDecode", err)
+		}
+	})
+}
+
+// governedWrite is a pack.v3 governed write, as the contract has it. SYNTHETIC: every value is a placeholder.
+const governedWrite = `{"archetype":"GUARDED_UPDATE","slot_key":{"family":"x.slot.a","subject":"subject_ref"},"min_connector_tier":"B","blind_spot":"SYNTHETIC placeholder"}`
+
+// TRU-19, EXP-07 (#1495; INV-16): a governed write is the one refusal of the view a caller can tell apart (ErrGovernedWrite), and it is still an ErrDecode. Every other refusal is not
+// ErrGovernedWrite, so a caller that leaves a governed-write pack to another reader cannot leave a broken pack there too.
+func TestAGovernedWriteIsTheOneRefusalACallerCanTellApart(t *testing.T) {
+	governed := edited(t, func(d map[string]any) {
+		var gw map[string]any
+		if err := json.Unmarshal([]byte(governedWrite), &gw); err != nil {
+			t.Fatal(err)
+		}
+		d["capabilities"].([]any)[0].(map[string]any)["governed_write"] = gw
+	})
+	_, err := packdoc.Decode(governed)
+	if !errors.Is(err, packdoc.ErrGovernedWrite) || !errors.Is(err, packdoc.ErrDecode) {
+		t.Fatalf("a governed write: got %v, want ErrGovernedWrite and ErrDecode", err)
+	}
+	others := map[string][]byte{
+		"another comparison": edited(t, func(d map[string]any) {
+			firstWithReads(d)["revalidation_reads"].([]any)[0].(map[string]any)["comparison"] = "IN_SET"
+		}),
+		"an unknown version": edited(t, func(d map[string]any) { d["schema_version"] = "9.0" }),
+		"not a pack":         []byte(`{"not":"a pack"}`),
+	}
+	for name, raw := range others {
+		if _, err := packdoc.Decode(raw); !errors.Is(err, packdoc.ErrDecode) || errors.Is(err, packdoc.ErrGovernedWrite) {
+			t.Fatalf("%s: got %v, want ErrDecode and not ErrGovernedWrite", name, err)
+		}
+	}
+	if _, err := packdoc.Decode(realPack(t)); err != nil {
+		t.Fatalf("the real pack: %v", err)
+	}
+}

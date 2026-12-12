@@ -70,6 +70,24 @@ class Guards(unittest.TestCase):
         self.assertEqual(kinds(tree({"services/core/cmd/core/main.go": imp, "services/core/adapters/other/o.go": imp})), [])
         self.assertEqual(kinds(tree({"services/core/trust/t_test.go": imp})), [])
 
+    def test_a_package_may_import_the_connector_layer_by_its_named_import_path_and_no_other(self) -> None:
+        """A1225 (A949): `exempt_imports` {package, import, reason} removes the forbidden_import of that package's own files for that one import path. Another import or another package is still a finding."""
+        one = 'package x\n\nimport "github.com/Noemai-org/noema/services/core/adapters/zedledger"\n\nvar _ = zedledger.X\n'
+        two = 'package x\n\nimport (\n\t"github.com/Noemai-org/noema/services/core/adapters/zedledger"\n\t"github.com/Noemai-org/noema/services/core/adapters/other"\n)\n\nvar _, _ = zedledger.X, other.Y\n'
+        entry = {"package": "services/core/evidence/src", "import": "github.com/Noemai-org/noema/services/core/adapters/zedledger", "reason": "A949: the evidence package may import adapters"}
+        cfg = {**CONFIG, "exempt_imports": [entry]}
+
+        def found(files: dict[str, str]) -> list[str]:
+            return sorted(f.kind for f in ng.scan(tree(files), cfg))
+
+        self.assertEqual(found({"services/core/evidence/src/s.go": one}), [])
+        self.assertEqual(found({"services/core/evidence/src/s.go": two}), ["forbidden_import"])
+        self.assertEqual(found({"services/core/evidence/other/s.go": one}), ["forbidden_import"])
+        self.assertEqual(found({"services/core/evidence/srcx/s.go": one}), ["forbidden_import"])
+        self.assertEqual(ng.exemption_problems(tree({"services/core/evidence/src/s.go": one}), cfg), [])
+        self.assertNotEqual(ng.exemption_problems(tree({}), cfg), [], "an entry whose package no longer imports that path is stale")
+        self.assertNotEqual(ng.exemption_problems(tree({"services/core/evidence/src/s.go": one}), {**CONFIG, "exempt_imports": [{**entry, "reason": " "}]}), [])
+
     def test_a_pack_holds_data_only(self) -> None:
         self.assertEqual(kinds(tree({"packs/zed/hook.py": "print('x')\n"})), ["pack_code"])
         self.assertEqual(kinds(tree({"packs/zed/run.sh": "echo\n"})), ["pack_code"])

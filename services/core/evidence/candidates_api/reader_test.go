@@ -22,6 +22,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 )
 
 const (
@@ -37,9 +39,12 @@ var (
 	cpRefRe  = regexp.MustCompile(`^cp_[1-9][0-9]?$`)
 )
 
-// allowedMembers are the only members a candidate of the answer may carry (candidates-response.v2): no name of any kind.
-var allowedMembers = map[string]bool{"candidate_id": true, "resource_ref": true, "amount_minor": true, "currency": true, "occurred_at": true, "counterparty_ref": true, "recipient_match": true,
-	"account_last4": true, "direction": true, "beneficiary_alias_match": true}
+// allowedMembers are the only members a candidate of the answer may carry (candidates-response.v3), and allowedKeys the only attribute keys of the test's table that a read fills: no name of
+// any kind, and not the table's party-name field.
+var (
+	allowedMembers = map[string]bool{"candidate_id": true, "resource_ref": true, "occurred_at": true, "attributes": true, "feature_scores": true}
+	allowedKeys    = map[string]bool{"amount_minor": true, "currency": true, "direction": true, "account_last4": true, "counterparty_ordinal": true}
+)
 
 // tokenMatcher is a deterministic recipient matcher for the tests: the share of the query's words found among the name's words, as an exact fraction. It records what it was asked. The real one
 // (the pack's recipient matcher, ported to core) is a separate piece; the reader only needs the port.
@@ -95,18 +100,42 @@ func (s *source) FindCandidates(ctx context.Context, sc adapters.Scope, q adapte
 	return adapters.CandidatePage{Items: s.rows[sc.TenantID+"|"+sc.PrincipalID], Complete: true}, nil
 }
 
-func reader(t *testing.T, s adapters.Transactions) candidates_api.Reader {
+func reader(t *testing.T, s adapters.Transactions) shaped {
 	t.Helper()
 	return readerWith(t, s, &tokenMatcher{})
 }
 
-func readerWith(t *testing.T, s adapters.Transactions, m candidates_api.RecipientMatcher) candidates_api.Reader {
+func readerWith(t *testing.T, s adapters.Transactions, m candidates_api.RecipientMatcher) shaped {
 	t.Helper()
-	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind})
+	r, err := candidates_api.New(candidates_api.Config{Source: s, Matcher: m, ReadTimeout: 2 * time.Second, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	return r
+	return shaped{r}
+}
+
+// shaped lets a case be stated as a candidate's separate values: the request goes to the reader as candidates-request.v2, and its v3 answer is read back by the test table's keys.
+type shaped struct{ r candidates_api.Reader }
+
+// answer is the read's answer by its values. Marshalled, it is the v3 bytes the reader gave, so a test that searches the answer for a name searches the real one.
+type answer struct {
+	contracts.CandidatesResponseV2
+	wire contracts.CandidatesResponseV3
+}
+
+func (a answer) MarshalJSON() ([]byte, error) { return json.Marshal(a.wire) }
+
+func (s shaped) Read(ctx context.Context, req contracts.CandidatesRequestV1) (answer, error) {
+	res, err := s.r.Read(ctx, fieldstest.Request(req))
+	a := answer{wire: res}
+	a.SchemaVersion, a.TenantId, a.CorrelationId = res.SchemaVersion, res.TenantId, res.CorrelationId
+	if res.Candidates != nil {
+		a.Candidates = []contracts.CandidatesResponseV2Candidate{}
+	}
+	for _, c := range res.Candidates {
+		a.Candidates = append(a.Candidates, fieldstest.V2(c))
+	}
+	return a, err
 }
 
 func request() contracts.CandidatesRequestV1 {
@@ -141,7 +170,7 @@ func TestTheReadIsScopedToTheRequestsTenantAndPrincipalAndAsksForOneMore(t *test
 	if q := s.got[0]; q.Limit != candidates_api.MaxCandidates+1 || q.From != "2026-11-01T00:00:00Z" || q.To != "2026-11-02T00:00:00Z" || q.AccountRef != "" {
 		t.Fatalf("query = %+v", q)
 	}
-	if len(resp.Candidates) != 3 || string(resp.TenantId) != tTenant || string(resp.CorrelationId) != tCorr || string(resp.SchemaVersion) != "2.0" {
+	if len(resp.Candidates) != 3 || string(resp.TenantId) != tTenant || string(resp.CorrelationId) != tCorr || string(resp.SchemaVersion) != "3.0" {
 		t.Fatalf("response = %+v", resp)
 	}
 	for _, c := range resp.Candidates {
@@ -231,14 +260,25 @@ func TestTheAnswerCarriesNoNameMemberOfAnyKind(t *testing.T) {
 				t.Errorf("member %q is not one of the contract's: a name-bearing member must not exist", member)
 			}
 		}
+		var attrs []struct {
+			Key string `json:"key"`
+		}
+		if err := json.Unmarshal(c["attributes"], &attrs); err != nil || len(attrs) == 0 {
+			t.Fatalf("the attributes do not decode: %v", err)
+		}
+		for _, a := range attrs {
+			if !allowedKeys[a.Key] {
+				t.Errorf("attribute %q is not one a read fills: a name-bearing attribute must not exist", a.Key)
+			}
+		}
 		for _, banned := range []string{"counterparty_display", "counterparty_name", "display", "name", "label", "counterparty"} {
 			if _, ok := c[banned]; ok {
 				t.Errorf("the answer carries %q", banned)
 			}
 		}
 	}
-	if string(resp.SchemaVersion) != "2.0" {
-		t.Errorf("schema_version = %q, want 2.0 (candidates-response.v2)", resp.SchemaVersion)
+	if string(resp.SchemaVersion) != "3.0" {
+		t.Errorf("schema_version = %q, want 3.0 (candidates-response.v3)", resp.SchemaVersion)
 	}
 }
 
@@ -528,11 +568,11 @@ func TestARowTheReaderCannotMakeSafeRefusesTheWholeAnswer(t *testing.T) {
 
 // The deadline is the reader's own: a source that never answers ends in ErrRead when the configured time is up (a real context; the test needs no stopwatch, because a reader with no deadline would not return at all).
 func TestASourceThatNeverAnswersEndsAtTheReadTimeout(t *testing.T) {
-	r, err := candidates_api.New(candidates_api.Config{Source: &source{block: true}, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind})
+	r, err := candidates_api.New(candidates_api.Config{Source: &source{block: true}, Matcher: &tokenMatcher{}, ReadTimeout: 50 * time.Millisecond, ResourceKind: tKind, Fields: fieldstest.Table()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rerr := r.Read(context.Background(), request())
+	_, rerr := (shaped{r}).Read(context.Background(), request())
 	if !errors.Is(rerr, candidates_api.ErrRead) || !errors.Is(rerr, context.DeadlineExceeded) {
 		t.Fatalf("err = %v", rerr)
 	}
@@ -549,13 +589,14 @@ func TestAPrincipalOffItsShapeIsRefusedBeforeTheSource(t *testing.T) {
 
 // AGENT-16: no part has a default; every missing or unloaded part is a refusal at construction.
 func TestAMissingPartIsARefusalAtConstruction(t *testing.T) {
-	ok := candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind}
+	ok := candidates_api.Config{Source: world(), Matcher: &tokenMatcher{}, ReadTimeout: time.Second, ResourceKind: tKind, Fields: fieldstest.Table()}
 	for name, mutate := range map[string]func(*candidates_api.Config){
 		"no source":      func(c *candidates_api.Config) { c.Source = nil },
 		"no matcher":     func(c *candidates_api.Config) { c.Matcher = nil },
 		"no timeout":     func(c *candidates_api.Config) { c.ReadTimeout = 0 },
 		"no kind":        func(c *candidates_api.Config) { c.ResourceKind = "" },
 		"kind off shape": func(c *candidates_api.Config) { c.ResourceKind = "Transaction" },
+		"no field table": func(c *candidates_api.Config) { c.Fields = candidatefields.Table{} },
 	} {
 		cfg := ok
 		mutate(&cfg)
@@ -564,7 +605,7 @@ func TestAMissingPartIsARefusalAtConstruction(t *testing.T) {
 		}
 	}
 	var zero candidates_api.Reader
-	if _, err := zero.Read(context.Background(), request()); !errors.Is(err, candidates_api.ErrConfig) {
+	if _, err := (shaped{zero}).Read(context.Background(), request()); !errors.Is(err, candidates_api.ErrConfig) {
 		t.Errorf("a zero Reader must refuse: %v", err)
 	}
 }
@@ -588,7 +629,7 @@ func TestAZeroAmountRangeIsAnEmptyAnswerWithoutCallingTheSource(t *testing.T) {
 	}
 	s := world()
 	resp, err := reader(t, s).Read(context.Background(), rng(0, 0))
-	if err != nil || resp.Candidates == nil || len(resp.Candidates) != 0 || resp.TenantId != tTenant || resp.CorrelationId != tCorr || string(resp.SchemaVersion) != "2.0" {
+	if err != nil || resp.Candidates == nil || len(resp.Candidates) != 0 || resp.TenantId != tTenant || resp.CorrelationId != tCorr || string(resp.SchemaVersion) != "3.0" {
 		t.Fatalf("resp = %+v, err = %v; want the empty, complete answer", resp, err)
 	}
 	if len(s.got) != 0 {

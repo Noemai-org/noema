@@ -11,15 +11,15 @@ import (
 )
 
 const sourcesPack = `{"evidence_sources":[
- {"source_id":"acme.src.ledger","freshness_sla_seconds":300,"authoritative_for":["debit_posted"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
+ {"source_id":"acme.src.primary","freshness_sla_seconds":300,"authoritative_for":["primary_posted"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
  {"source_id":"acme.src.switch","freshness_sla_seconds":60,"authoritative_for":[],"corroborating_for":["switch_result"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.destination","freshness_sla_seconds":120,"authoritative_for":[],"corroborating_for":[],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.two","freshness_sla_seconds":10,"authoritative_for":["a","b"],"corroborating_for":[],"sensitivity":"S2_operational"},
- {"source_id":"acme.src.mixed","freshness_sla_seconds":90,"authoritative_for":["switch_result"],"corroborating_for":["credited"],"sensitivity":"S2_operational"},
+ {"source_id":"acme.src.mixed","freshness_sla_seconds":90,"authoritative_for":["switch_result"],"corroborating_for":["dest_posted"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.zero","freshness_sla_seconds":0,"authoritative_for":["a"],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
 
 func roles() Roles {
-	return Roles{TransactionSlot: "slot_one", ResourceKind: "acme.thing", Ledger: "acme.src.ledger", Switch: "acme.src.switch", Destination: "acme.src.destination"}
+	return Roles{TransactionSlot: "slot_one", ResourceKind: "acme.thing", Primary: "acme.src.primary", Switch: "acme.src.switch", Destination: "acme.src.destination"}
 }
 
 func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.T) { // A1000, SoT 14
@@ -27,9 +27,9 @@ func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, sw, d := got.Ledger, got.Switch, got.Destination
-	if l.ID != "acme.src.ledger" || l.Authority != layer.AuthAuthoritative || l.Fact != "debit_posted" || l.Limit != 300*time.Second || l.Sensitivity != "S3_financial_pii" || l.ResourceKind != "acme.thing" {
-		t.Errorf("ledger %+v", l)
+	l, sw, d := got.Primary, got.Switch, got.Destination
+	if l.ID != "acme.src.primary" || l.Authority != layer.AuthAuthoritative || l.Fact != "primary_posted" || l.Limit != 300*time.Second || l.Sensitivity != "S3_financial_pii" || l.ResourceKind != "acme.thing" {
+		t.Errorf("primary %+v", l)
 	}
 	if sw.ID != "acme.src.switch" || sw.Authority != layer.AuthCorroborating || sw.Fact != "switch_result" || sw.Limit != 60*time.Second || sw.ResourceKind != "acme.thing" {
 		t.Errorf("switch %+v", sw)
@@ -41,7 +41,7 @@ func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.
 
 func TestARoleWhoseSourceIsNotInThePackIsRefusedByTheSettingsNameNotTheValue(t *testing.T) { // A1000
 	for name, mutate := range map[string]func(*Roles){
-		NameLedger:      func(r *Roles) { r.Ledger = "acme.src.absent" },
+		NamePrimary:     func(r *Roles) { r.Primary = "acme.src.absent" },
 		NameSwitch:      func(r *Roles) { r.Switch = "acme.src.absent" },
 		NameDestination: func(r *Roles) { r.Destination = "acme.src.absent" },
 	} {
@@ -57,9 +57,9 @@ func TestARoleWhoseSourceIsNotInThePackIsRefusedByTheSettingsNameNotTheValue(t *
 func TestADescriptorThatIsAmbiguousOrHasNoFreshnessLimitIsRefused(t *testing.T) { // A1000, INV-19
 	for name, id := range map[string]string{"two facts": "acme.src.two", "a zero limit": "acme.src.zero"} {
 		r := roles()
-		r.Ledger = id
-		if _, err := SourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), NameLedger) {
-			t.Errorf("%s: err %v; want an error that names the ledger setting", name, err)
+		r.Primary = id
+		if _, err := SourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), NamePrimary) {
+			t.Errorf("%s: err %v; want an error that names the primary setting", name, err)
 		}
 	}
 }

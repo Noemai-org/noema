@@ -24,7 +24,7 @@ from noema_model.platform.mtls import client_ssl_context
 from noema_model.understanding.compiler.assemble import Identifiers
 from noema_model.understanding.compiler.compiler import PipelineCompiler
 from noema_model.understanding.compiler.lexicon import load_pack_lexicons
-from noema_model.understanding.compiler.packconfig import load_pipeline_config
+from noema_model.understanding.compiler.packconfig import load_candidate_attributes, load_pipeline_config
 from noema_model.understanding.compiler.service import CompileService
 from noema_model.understanding.gate import UNSET, Node, PackView
 from noema_model.understanding.pipeline import NodeCatalogue
@@ -172,5 +172,6 @@ def build_compile_service(environ: Mapping[str, str], harness: Harness | None, *
     cert, key, ca = (require_str(tls, name, "compile.evidence_tls") for name in ("cert_file", "key_file", "ca_file"))
     if transport is None:
         transport = UrllibEvidenceTransport(client_ssl_context(cert, key, ca), pool_size=evidence_pool_size(environ))
-    compiler = PipelineCompiler({packs.pack_ref: pipeline}, lexicon, harness, EvidenceClient(evidence, transport), DerivedMinter())
+    source = EvidenceClient(evidence, transport, ranking=pipeline.ranking, candidates=load_candidate_attributes(pack, pipeline.ranking))
+    compiler = PipelineCompiler({packs.pack_ref: pipeline}, lexicon, harness, source, DerivedMinter())
     return CompileService(compiler, packs, max_proposal_bytes=max_proposal, timeout_s=timeout_s, max_request_bytes=max_request)

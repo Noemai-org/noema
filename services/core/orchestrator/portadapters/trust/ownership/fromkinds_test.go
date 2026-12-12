@@ -3,6 +3,7 @@ package ownershipport_test
 // STM-01 (A475, interim, relayed): the ownership map the composition builds from the pack's ownership data. REQ-TRU-002; INV-14, INV-12. SYNTHETIC.
 
 import (
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields/fieldstest"
 	"reflect"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestNodesFromKindsOfNothingIsNothing(t *testing.T) {
 	if got := ownershipport.NodesFromKinds(nil); len(got) != 0 {
 		t.Fatalf("NodesFromKinds(nil) = %v", got)
 	}
-	if _, err := ownershipport.New(ownershipport.Config{TenantID: tenant, Reader: &store{}, Nodes: ownershipport.NodesFromKinds(nil)}); err == nil {
+	if _, err := ownershipport.New(ownershipport.Config{Fields: fieldstest.Table(), TenantID: tenant, Reader: &store{}, Nodes: ownershipport.NodesFromKinds(nil)}); err == nil {
 		t.Fatal("an empty map must not build an adapter (the adapter refuses no node)")
 	}
 }

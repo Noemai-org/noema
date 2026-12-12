@@ -1,7 +1,7 @@
 package factsource
 
 // The movement facts of the explainer come from the candidate item (EXP-05; ruling A556 under A665, interim, relayed; A711 drops the recipient kind): the candidate
-// (candidates-response.v2) holds the three values the movement kinds show: the amount, the account's last four digits and the time. No name of any kind leaves the candidates read
+// (candidates-response.v3) holds the three values the movement kinds show: the amount, the account's last four digits and the time. No name of any kind leaves the candidates read
 // (A676), so this file reads, copies, masks and emits none and makes no recipient kind. It is the source of that one item and the mapping to the masking core (MovementFacts); it adds
 // no masking rule of its own. It reads through a consumer-side port, never the Record or a store, and holds no clock, no float and no word of the pack's vocabulary (INV-14, INV-21).
 
@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 )
 
 // The typed errors of the movement source. Their texts name no tenant, reference or value (AGENT-13).
@@ -22,11 +24,11 @@ var (
 	ErrWrongResource  = errors.New("factsource: the candidate item is not the resolved resource's")
 )
 
-// CandidateItem is the one candidate record of the resolved transaction, as the candidates read returned it (candidates-response.v2: no name), with the evidence item's status, the time it was
+// CandidateItem is the one candidate record of the resolved transaction, as the candidates read returned it (candidates-response.v3: no name), with the evidence item's status, the time it was
 // read and its source label.
 type CandidateItem struct {
 	TenantID    string
-	Candidate   contracts.CandidatesResponseV2Candidate
+	Candidate   contracts.CandidatesResponseV3Candidate
 	Status      contracts.EnumsV1FactStatus
 	ReadAt      time.Time
 	SourceLabel string
@@ -40,19 +42,23 @@ type CandidateReader interface {
 
 // MovementSource builds the movement kinds from the candidate item.
 type MovementSource struct {
-	cfg Config
-	r   CandidateReader
+	cfg    Config
+	fields candidatefields.Table
+	r      CandidateReader
 }
 
-// NewMovementSource refuses a nil reader and a Config that is not complete (ErrConfig); the Config is the pack's and the deployment's data (it has no default).
-func NewMovementSource(cfg Config, r CandidateReader) (*MovementSource, error) {
+// NewMovementSource refuses a nil reader, and a Config that is not complete or a field table with no field (ErrConfig); both are the pack's and the deployment's data (no default).
+func NewMovementSource(cfg Config, fields candidatefields.Table, r CandidateReader) (*MovementSource, error) {
 	if r == nil {
 		return nil, ErrNoReader
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &MovementSource{cfg: cfg, r: r}, nil
+	if len(fields.Fields()) == 0 {
+		return nil, ErrConfig
+	}
+	return &MovementSource{cfg: cfg, fields: fields, r: r}, nil
 }
 
 // readError carries the cause for errors.Is and errors.As while its text stays fixed: the cause may name a value.
@@ -84,7 +90,7 @@ func (s *MovementSource) MovementFacts(ctx context.Context, tenantID string, ref
 	if item.Candidate.ResourceRef != ref {
 		return nil, nil, ErrWrongResource
 	}
-	facts, unknowns := MovementFacts(s.cfg, movementOf(item), item.ReadAt, item.SourceLabel)
+	facts, unknowns := MovementFacts(s.cfg, movementOf(s.fields, item), item.ReadAt, item.SourceLabel)
 	return facts, unknowns, nil
 }
 
@@ -93,14 +99,21 @@ func (s *MovementSource) CaseFacts(asOf time.Time, label string) ([]contracts.Ex
 	return Case(s.cfg, CaseRow{Status: contracts.EnumsV1FactStatusUNAVAILABLE}, asOf, label)
 }
 
-// movementOf maps the candidate to the masking core's row, carrying only what the three kinds show. The account is the candidate's last four digits and only when they are exactly
-// four ASCII digits; a time that is not RFC 3339 with an offset is the zero time (an unknown); the amount and the currency go through as given, and the core refuses what it cannot
-// show. The direction and the opaque reference are not carried.
-func movementOf(it CandidateItem) Movement {
+// movementOf maps the candidate to the masking core's row, carrying only what the three kinds show, each found by the role the pack gives its field (A1108). The account is the
+// suffix field's value and only when it is exactly four ASCII digits; a time that is not RFC 3339 with an offset is the zero time (an unknown); the amount and its unit go through as
+// given, and the core refuses what it cannot show. An amount the candidate does not give is below zero, which the core refuses too. No other field is carried.
+func movementOf(fields candidatefields.Table, it CandidateItem) Movement {
 	c := it.Candidate
-	p := Movement{AmountMinor: int64(c.AmountMinor), Currency: string(c.Currency), Status: it.Status}
-	if last4(string(c.AccountLast4)) {
-		p.AccountRef = string(c.AccountLast4)
+	p := Movement{AmountMinor: -1, Status: it.Status}
+	if key, ok := fields.Key(sourceread.RoleQuantityMinor); ok {
+		if minor, unit, ok := candidatefields.Number(c, key); ok {
+			p.AmountMinor, p.Currency = minor, unit
+		}
+	}
+	if key, ok := fields.Key(sourceread.RoleContainerSuffix); ok {
+		if s, ok := candidatefields.Text(c, key); ok && last4(s) {
+			p.AccountRef = s
+		}
 	}
 	if t, err := time.Parse(time.RFC3339, string(c.OccurredAt)); err == nil {
 		p.OccurredAt = t.UTC()

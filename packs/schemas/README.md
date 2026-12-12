@@ -7,11 +7,11 @@ Each permitted capability in the fintech pack is offered to callers as a tool. T
 
 ## explanation_vocabulary.v1.json (A1151, EXP-07)
 
-A pack's words for the explanation facts the core makes: `fact_kinds[]` (`id`, `grouping`, and `unit_ref` on the amount) and `identifier_suffix_word` per locale code. This one is a **contract** (A1148): `tools/codegen` generates its Go and Pydantic types (`ExplanationVocabularyV1`). The data is `<pack folder>/explanation/vocabulary.json`; `tools/packcheck` holds it to the schema and to the pack, and the manifest pins it as kind `explanation_vocabulary` (at most one). `factsource.ConfigFromPack` loads it with the pack's `units` and `locale_formats`.
+A pack's words for the explanation facts the core makes: `fact_kinds[]` (`id`, `grouping`, and `unit_ref` on the amount) and `identifier_suffix_word` per locale code. This one is a **contract** (A1148): `tools/codegen` generates its Go and Pydantic types (`ExplanationVocabularyV1`). The data is `<pack folder>/explanation/vocabulary.json`; `tools/packcheck` holds it to the schema and to the pack, and a `manifest.v2` manifest pins it as kind `explanation_vocabulary` (at most one; `manifest.v1` is not edited, so a pack that pins one moves its manifest to v2). `factsource.ConfigFromPack` loads it with the pack's `pack.v3` `units` and `locale_formats` (A1171, A1173).
 
 **Migration note (AGENT-15).** New schema at 1.0; no earlier version. Additive: a manifest that lists no vocabulary still loads, and no stored data changes. A pack without one gets no explanation facts, and the loader names the gap (`explanation_vocabulary`, `units`, `locale_formats` or `identifier_suffix_word`). A core built before this change refuses a manifest that lists the new kind, so the core is deployed before the data.
 
-[OPEN] OD-P-189 holds the member list until the Architect adopts it. Chosen here: `grouping` is one of `subject.amount`, `subject.identifier_suffix`, `subject.time`, `case.reference`, `case.team`, `case.committed_time`; every one is required except `subject.amount`, which a pack with no amounts leaves out; the word is written before the digits.
+OD-P-189, accepted as built (A1184): `grouping` is one of `subject.amount`, `subject.identifier_suffix`, `subject.time`, `case.reference`, `case.team`, `case.committed_time`; every one is required except `subject.amount`, which a pack with no amounts leaves out; the word is written before the digits.
 
 ## Tasks and requirements
 - ENV-05 – Remaining adapters (the tool facade needs these schemas) – In progress, blocked true (tasks.csv). The old README says noema#362 was agreed with the Integration Lead.
@@ -51,7 +51,7 @@ Every string input has a `maxLength` and is refused when empty. No string is lon
 | Tool facade | Publishes the tools | [`../../synthetic/toolfacade`](../../synthetic/toolfacade/README.md) |
 | Mock case | Request bodies the case writes follow | [`../../synthetic/mock_case`](../../synthetic/mock_case/README.md) |
 | Pack tests | `test_input_schemas.py`, `test_manifest_schema.py` | [`../tests/`](../tests/README.md) |
-| Manifest | Validated against `manifest.v1.json` | [`../fintech/manifest.v1.json`](../fintech/manifest.v1.json) |
+| Manifest | Validated against `manifest.v1.json` | [`../fintech/manifest.v3.json`](../fintech/manifest.v3.json) |
 | CI | `contracts` and `toolfacade` workflows | [`../../.github/workflows/contracts.yml`](../../.github/workflows/contracts.yml), [`../../.github/workflows/toolfacade.yml`](../../.github/workflows/toolfacade.yml) |
 
 ## How to run its tests

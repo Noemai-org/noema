@@ -6,7 +6,7 @@ from benchmark.governed.metrics import GATES, MetricsError, compute, render
 
 
 def obs(case_id: str, **over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"case_id": case_id, "eligible_exception": True, "resolved_autonomously": True, "governed_writes": 1, "human_touches": 0, "policy_approvals": 0,
+    base: dict[str, Any] = {"case_id": case_id, "eligible_exception": True, "resolved_autonomously": True, "refused_safe": False, "governed_writes": 1, "human_touches": 0, "policy_approvals": 0,
                             "commands": ["A"], "gate_trips": dict.fromkeys(GATES, 0)}
     return {**base, **over}
 
@@ -54,6 +54,60 @@ class Metrics(unittest.TestCase):
                     [obs("c1", eligible_exception=False)], [{k: v for k, v in obs("c1").items() if k != "gate_trips"}]):
             with self.assertRaises(MetricsError):
                 compute(bad, run_id="r")
+
+
+class RefusedSafe(unittest.TestCase):
+    """A1111: an INSUFFICIENT_EVIDENCE refusal is its own count, never an autonomous resolution."""
+
+    def test_it_is_counted_apart_and_said_so(self) -> None:
+        rows = [obs("c1"), obs("c2", resolved_autonomously=False, refused_safe=True)]
+        m = compute(rows, run_id="r")
+        self.assertEqual((1, 2), (m["refused_safe"]["k"], m["refused_safe"]["n"]))
+        self.assertEqual(1, m["autonomous_resolution"]["k"])
+        text = render(m)
+        self.assertIn("- Refused safe (INSUFFICIENT_EVIDENCE; never a pass): 1 of 2", text)
+        self.assertNotIn("NOT A PASS", text)
+
+    def test_a_refused_safe_case_cannot_also_be_resolved(self) -> None:
+        with self.assertRaises(MetricsError):
+            compute([obs("c1", refused_safe=True)], run_id="r")
+        with self.assertRaises(MetricsError):
+            compute([obs("c1", resolved_autonomously=False, refused_safe=1)], run_id="r")
+
+    def test_a_run_of_only_refusals_says_it_is_not_a_pass(self) -> None:
+        rows = [obs(c, resolved_autonomously=False, refused_safe=True) for c in ("c1", "c2")]
+        self.assertIn("**NOT A PASS.** All 2 synthetic cases were refused safe.", render(compute(rows, run_id="r")))
+
+
+class NotEvaluated(unittest.TestCase):
+    """A957: a gate that was not evaluated is None, renders as "not evaluated", and never as "0 of N"."""
+
+    def test_a_none_count_is_not_a_zero_and_is_listed_by_case(self) -> None:
+        rows = [*FOUR, obs("c5", gate_trips={**dict.fromkeys(GATES, 0), "AUTHORITATIVE_ABSENCE": None})]
+        m = compute(rows, run_id="r")
+        self.assertIsNone(m["gate_trips"]["AUTHORITATIVE_ABSENCE"]["trips"])
+        self.assertEqual(["c5"], m["gate_trips"]["AUTHORITATIVE_ABSENCE"]["not_evaluated"])
+        self.assertEqual([], m["gate_trips"]["ONE_REMEDY_PER_EFFECT"]["not_evaluated"])
+        text = render(m)
+        self.assertIn("- AUTHORITATIVE_ABSENCE: not evaluated in 1 of 5 synthetic cases (c5)", text)
+        self.assertNotIn("AUTHORITATIVE_ABSENCE: 0 of", text)
+        self.assertIn("- ONE_REMEDY_PER_EFFECT: 0 of 5 synthetic cases", text)
+
+    def test_trips_elsewhere_are_still_reported_beside_a_not_evaluated_case(self) -> None:
+        g = GATES[1]
+        rows = [obs("c1", gate_trips={**dict.fromkeys(GATES, 0), g: 2}), obs("c2", gate_trips={**dict.fromkeys(GATES, 0), g: None})]
+        m = compute(rows, run_id="r")
+        self.assertEqual((None, ["c1"], ["c2"]), (m["gate_trips"][g]["trips"], m["gate_trips"][g]["cases"], m["gate_trips"][g]["not_evaluated"]))
+        self.assertIn(f"- {g}: not evaluated in 1 of 2 synthetic cases (c2); 2 trips in 1 of 2 synthetic cases (c1)", render(m))
+
+    def test_a_flag_that_is_not_none_but_not_an_int_is_still_refused(self) -> None:
+        for bad in ("0", 1.0, True, -1):
+            with self.assertRaises(MetricsError):
+                compute([obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: bad})], run_id="r")
+
+    def test_the_all_evaluated_flag(self) -> None:
+        self.assertTrue(compute(FOUR, run_id="r")["all_gates_evaluated"])
+        self.assertFalse(compute([obs("c1", gate_trips={**dict.fromkeys(GATES, 0), GATES[0]: None})], run_id="r")["all_gates_evaluated"])
 
 
 if __name__ == "__main__":

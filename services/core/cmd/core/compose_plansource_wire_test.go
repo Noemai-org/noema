@@ -26,18 +26,10 @@ func psV2Pack(t *testing.T) *trustpack.Pack {
 	if err := json.Unmarshal(v.Pack, &m); err != nil {
 		t.Fatal(err)
 	}
-	m["schema_version"] = "2.0"
 	for _, c := range m["capabilities"].([]any) {
 		cp := c.(map[string]any)
 		if cp["capability_id"] == boundCapability {
 			cp["adapter_binding"] = map[string]any{"connector_ref": "con_synthetic", "command": "create_case", "param_map": map[string]any{"reason_code": "reason"}}
-		}
-		if reads, ok := cp["revalidation_reads"].([]any); ok {
-			objs := make([]any, len(reads))
-			for i, r := range reads {
-				objs[i] = map[string]any{"name": r, "comparison": "EQUALS_GRANT"}
-			}
-			cp["revalidation_reads"] = objs
 		}
 	}
 	raw, err := json.Marshal(m)

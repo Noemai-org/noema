@@ -44,6 +44,8 @@ type prwWorld struct {
 	n       int
 	// provisioned is true once the exposure envelope of ten_a in prwUnit exists (incident_test.go)
 	provisioned bool
+	// noDispatch leaves the next remedies' DISPATCH_ATTEMPTED off the Record (A1200: a remedy with no dispatch on the Record has nothing to watch)
+	noDispatch bool
 }
 
 func newPRWWorld(t *testing.T) *prwWorld {
@@ -68,6 +70,18 @@ func newPRWWorldOn(t *testing.T, admin *pgxpool.Pool, dsn string) *prwWorld {
 // the three governed-write types, which the database does not list either). `at` is the event's own instant.
 func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ string, at time.Time) string {
 	t.Helper()
+	return w.eventOf(t, pool, tenant, emitter, typ, at, "slot_prw1")
+}
+
+// eventOf is event with the object_ref named: a DISPATCH_ATTEMPTED names the grant it spent (A1200).
+func (w *prwWorld) eventOf(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ string, at time.Time, objectRef string) string {
+	t.Helper()
+	return w.eventP(t, pool, tenant, emitter, typ, at, objectRef, nil)
+}
+
+// eventP is eventOf with a payload: the payload column holds it and the signed body holds its hash, as the appender writes them (A1217 reads the opening event's times from it).
+func (w *prwWorld) eventP(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ string, at time.Time, objectRef string, payload any) string {
+	t.Helper()
 	tx, err := pool.Begin(ctx(t))
 	if err != nil {
 		t.Fatal(err)
@@ -80,13 +94,13 @@ func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ 
 	}
 	w.n++
 	id := fmt.Sprintf("recev_%s_%d", tenant, w.n)
-	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: "slot_prw1"}
+	ev := chain.Event{TenantID: tenant, CorrelationID: "corr_prw1", WrittenBy: emitter, Actor: emitter, EventType: typ, ObjectRef: objectRef}
 	// main now writes a type that only record-event.v4 has with schema_version 4.0 (REC-16, A1090): the column carries the version that is in the signed bytes
 	version := chain.SchemaVersion
 	if !slices.Contains(chain.EventTypes(), typ) {
 		version = chain.SchemaVersionV4
 	}
-	payloadHash, _, err := chain.PayloadHash(nil)
+	payloadHash, canonPayload, err := chain.PayloadHash(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +118,8 @@ func (w *prwWorld) event(t testing.TB, pool *pgxpool.Pool, tenant, emitter, typ 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx(t), `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, NULL, $14, $15, $16)`,
-		id, seq+1, prev, hash, emitter, typ, ev.ObjectRef, payloadHash, ev.CorrelationID, at, version, ev.Actor, string(canon), keyID, sig, signed); err != nil {
+	if _, err := tx.Exec(ctx(t), `SELECT record_insert_t($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, $16, $17)`,
+		id, seq+1, prev, hash, emitter, typ, ev.ObjectRef, payloadHash, ev.CorrelationID, at, version, ev.Actor, string(canon), canonPayload, keyID, sig, signed); err != nil {
 		t.Fatalf("append %s: %v", typ, err)
 	}
 	if err := tx.Commit(ctx(t)); err != nil {
@@ -120,21 +134,40 @@ type remedy struct {
 	opens, closes                        time.Time
 }
 
+// prwStamp is the layout of a timestamp in a payload, the writer's (millisecond precision, Z).
+const prwStamp = "2006-01-02T15:04:05.000Z"
+
 func (w *prwWorld) remedy(t *testing.T, n int) remedy {
 	t.Helper()
-	r := remedy{watch: fmt.Sprintf("prw_%d", n), decision: fmt.Sprintf("dec_%d", n), slot: fmt.Sprintf("slot_r%d", n), grant: fmt.Sprintf("grt_r%d", n), opens: prwBase, closes: prwBase.Add(time.Hour)}
+	return w.remedyClosing(t, n, prwBase.Add(time.Hour))
+}
+
+// remedyClosing is a remedy whose opening event names the watch's window in its payload (A1217): opens_at the event's instant, closes_at as given.
+func (w *prwWorld) remedyClosing(t *testing.T, n int, closes time.Time) remedy {
+	t.Helper()
+	return w.remedyWith(t, n, prwBase, closes)
+}
+
+// remedyWith names both times of the payload: opens_at need not be the event's instant, which the tests of the refusals use.
+func (w *prwWorld) remedyWith(t *testing.T, n int, opensAt, closes time.Time) remedy {
+	t.Helper()
+	r := remedy{watch: fmt.Sprintf("prw_%d", n), decision: fmt.Sprintf("dec_%d", n), slot: fmt.Sprintf("slot_r%d", n), grant: fmt.Sprintf("grt_r%d", n), opens: prwBase, closes: closes}
 	if got, err := w.reserve(t, w.execA, r.slot, "syn.cap.undo", "lk_"+r.slot, r.grant, r.decision); err != nil || got.Result != "RESERVED" {
 		t.Fatalf("reserve %s: %+v, %v", r.slot, got, err)
 	}
 	if err := w.advance(w.execA, t, r.slot, 1, "DISPATCHED"); err != nil {
 		t.Fatal(err)
 	}
-	r.opened = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", r.opens)
+	if !w.noDispatch {
+		w.eventOf(t, w.execA, "ten_a", "core-execution", "DISPATCH_ATTEMPTED", r.opens.Add(-time.Minute), r.grant) // the remedy's dispatch is on the Record before its watch opens (A1200)
+	}
+	r.opened = w.eventP(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", r.opens, "slot_prw1", map[string]any{
+		"post_remedy_watch_id": r.watch, "decision_id": r.decision, "slot_key": r.slot, "grant_id": r.grant, "opens_at": opensAt.UTC().Format(prwStamp), "closes_at": closes.UTC().Format(prwStamp)})
 	return r
 }
 
 func (w *prwWorld) open(pool *pgxpool.Pool, t testing.TB, r remedy) error {
-	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7, $8)`, r.watch, r.decision, r.slot, 1, r.grant, r.opens, r.closes, r.opened)
+	_, err := pool.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6)`, r.watch, r.decision, r.slot, 1, r.grant, r.opened) // A1217: no window and no instant, the database copies both from the opening event
 	return err
 }
 
@@ -241,7 +274,7 @@ func TestAWatchNeedsADispatchedSlotHeldByItsDecisionAndGrant(t *testing.T) {
 	} {
 		x, epoch := r, 1
 		mutate(&x, &epoch)
-		_, err := w.outA.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6, $7, $8)`, x.watch, x.decision, x.slot, epoch, x.grant, x.opens, x.closes, x.opened)
+		_, err := w.outA.Exec(ctx(t), `SELECT post_remedy_watch_open($1, $2, $3, $4, $5, $6)`, x.watch, x.decision, x.slot, epoch, x.grant, x.opened)
 		if err == nil {
 			t.Fatalf("%s: the watch opened", name)
 		}
@@ -259,14 +292,12 @@ func TestAWatchNeedsADispatchedSlotHeldByItsDecisionAndGrant(t *testing.T) {
 	}
 }
 
-// REQ-VER-007: the window is a window, and a remedy has one watch (the exposure it reserved is one entry, REQ-TRU-014): a replay of the open, and a second watch of the same decision, are refused.
-func TestAWatchHasAWindowAndOneRemedyHasOneWatch(t *testing.T) {
+// REQ-VER-007: a remedy has one watch (the exposure it reserved is one entry, REQ-TRU-014): a replay of the open, and a second watch of the same decision, are refused.
+func TestAMalformedWatchIdIsRefusedAndOneRemedyHasOneWatch(t *testing.T) {
 	w := newPRWWorld(t)
 	r := w.remedy(t, 1)
 	for name, x := range map[string]remedy{
-		"a window of no length":   {watch: r.watch, decision: r.decision, slot: r.slot, grant: r.grant, opened: r.opened, opens: r.opens, closes: r.opens},
-		"a window that runs back": {watch: r.watch, decision: r.decision, slot: r.slot, grant: r.grant, opened: r.opened, opens: r.closes, closes: r.opens},
-		"a malformed id":          {watch: "prw 1", decision: r.decision, slot: r.slot, grant: r.grant, opened: r.opened, opens: r.opens, closes: r.closes},
+		"a malformed id": {watch: "prw 1", decision: r.decision, slot: r.slot, grant: r.grant, opened: r.opened, opens: r.opens, closes: r.closes},
 	} {
 		if err := w.open(w.outA, t, x); err == nil {
 			t.Fatalf("%s: the watch opened", name)
@@ -276,7 +307,8 @@ func TestAWatchHasAWindowAndOneRemedyHasOneWatch(t *testing.T) {
 	wantSQLState(t, w.open(w.outA, t, r), "23505") // the replay
 	second := r
 	second.watch = "prw_second"
-	second.opened = w.event(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase)
+	second.opened = w.eventP(t, w.outA, "ten_a", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase, "slot_prw1", map[string]any{"post_remedy_watch_id": second.watch, "decision_id": r.decision, "slot_key": r.slot, "grant_id": r.grant,
+		"opens_at": prwBase.Format(prwStamp), "closes_at": r.closes.Format(prwStamp)})
 	wantSQLState(t, w.open(w.outA, t, second), "23505") // a second watch of the same remedy
 	if n := countRows(t, w.admin, "post_remedy_watch"); n != 1 {
 		t.Fatalf("%d watches, want 1", n)
@@ -699,8 +731,10 @@ func TestATenantBLoginTouchesNothingOfTenantAsWatches(t *testing.T) {
 	if err := w.advance(w.execB, t, "slot_b1", 1, "DISPATCHED"); err != nil {
 		t.Fatal(err)
 	}
-	opened := w.event(t, w.outB, "ten_b", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase)
-	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_b1', 1, 'grt_b1', $2, $3, $4)`, r.watch, r.opens, r.closes, opened); err != nil {
+	w.eventOf(t, w.execB, "ten_b", "core-execution", "DISPATCH_ATTEMPTED", prwBase.Add(-time.Minute), "grt_b1")
+	opened := w.eventP(t, w.outB, "ten_b", "core-outcome", "POST_REMEDY_WATCH_OPENED", prwBase, "slot_prw1", map[string]any{"post_remedy_watch_id": r.watch, "decision_id": "dec_b1", "slot_key": "slot_b1", "grant_id": "grt_b1",
+		"opens_at": prwBase.Format(prwStamp), "closes_at": r.closes.Format(prwStamp)})
+	if _, err := w.outB.Exec(ctx(t), `SELECT post_remedy_watch_open($1, 'dec_b1', 'slot_b1', 1, 'grt_b1', $2)`, r.watch, opened); err != nil {
 		t.Fatalf("tenant B's own watch of the same id: %v", err)
 	}
 	if err := w.outA.QueryRow(ctx(t), `SELECT count(*) FROM post_remedy_watch_list_open(100)`).Scan(&n); err != nil || n != 1 {
@@ -711,8 +745,8 @@ func TestATenantBLoginTouchesNothingOfTenantAsWatches(t *testing.T) {
 // REQ-VER-007: the readers return the watch as stored, and the list is the open watches, the one whose window ends first at the head.
 func TestTheWatchReadersReturnTheTenantsOwnWatches(t *testing.T) {
 	w := newPRWWorld(t)
-	r1, r2 := w.remedy(t, 1), w.remedy(t, 2)
-	r2.closes = r1.closes.Add(-30 * time.Minute)
+	r1 := w.remedy(t, 1)
+	r2 := w.remedyClosing(t, 2, r1.closes.Add(-30*time.Minute)) // the window is the opening event's (A1217): r2's ends first
 	w.mustOpen(t, r1)
 	w.mustOpen(t, r2)
 	rows, err := w.outA.Query(ctx(t), `SELECT post_remedy_watch_id FROM post_remedy_watch_list_open(10)`)
@@ -934,20 +968,16 @@ func TestTheWatchMigrationUpgradesADatabaseThatHoldsTheEarlierOnes(t *testing.T)
 	}
 }
 
-// A1182 (EL finding 1 of #1487; REQ-VER-007, REQ-AUD-001; INV-37, INV-11): the watch opens at the instant of its opening Record event and at no other. A caller that names an earlier or later
-// `opens_at` could choose a window that is already over and close the watch with no late success at once, and Trust would release the room on that event. The guard refuses the row.
+// A1182 (EL finding 1 of #1487; REQ-VER-007, REQ-AUD-001; INV-37, INV-11): the watch opens at the instant of its opening Record event and at no other. A1217: opens_at and closes_at are the event's
+// payload's, copied, so whatever window the event names, the watch opens at the event's instant and ends where the event says.
 func TestAWatchOpensAtTheInstantOfItsOpeningEvent(t *testing.T) {
-	w := newPRWWorld(t)
-	for name, shift := range map[string]time.Duration{"an earlier instant": -2 * time.Hour, "a later instant": time.Hour, "a millisecond off": time.Millisecond} {
-		r := w.remedy(t, 1)
-		r.opens = r.opens.Add(shift)
-		r.closes = r.opens.Add(time.Hour)
-		wantState(t, w.open(w.outA, t, r), "23")
-		if n := countRows(t, w.admin, "post_remedy_watch"); n != 0 {
-			t.Fatalf("%s: %d watches stored", name, n)
+	for name, shift := range map[string]time.Duration{"shorter": -30 * time.Minute, "longer": time.Hour, "a millisecond off": time.Millisecond} {
+		w := newPRWWorld(t)
+		r := w.remedyClosing(t, 1, prwBase.Add(time.Hour+shift))
+		w.mustOpen(t, r)
+		var opens, closes time.Time
+		if err := w.admin.QueryRow(ctx(t), `SELECT opens_at, closes_at FROM post_remedy_watch WHERE post_remedy_watch_id = $1`, r.watch).Scan(&opens, &closes); err != nil || !opens.Equal(r.opens) || !closes.Equal(r.closes) {
+			t.Fatalf("%s: opens_at %v closes_at %v (%v), want the event's %v and %v", name, opens, closes, err, r.opens, r.closes)
 		}
-		w = newPRWWorld(t)
 	}
-	r := w.remedy(t, 1)
-	w.mustOpen(t, r)
 }

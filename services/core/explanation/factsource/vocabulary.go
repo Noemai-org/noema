@@ -33,8 +33,8 @@ func (e *GapError) Unwrap() error { return ErrConfig }
 type PackData struct {
 	PackID        string
 	Vocabulary    []byte
-	Units         []contracts.PackV2UnitsItem
-	LocaleFormats []contracts.PackV2LocaleFormatsItem
+	Units         []contracts.PackV3UnitsItem
+	LocaleFormats []contracts.PackV3LocaleFormatsItem
 	Zone          *time.Location
 	OwnerQueues   map[string]string
 }

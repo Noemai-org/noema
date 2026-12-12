@@ -18,6 +18,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/registry"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // Errors of the adapters. Callers compare with errors.Is.
@@ -112,16 +113,16 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the pack file cannot be read: %v", err)
 	}
-	doc, err := decodePack(raw)
+	doc, err := packdoc.Decode(raw)
 	if err != nil {
-		return nil, packErr("%v", err)
+		return nil, packErr("the pack does not decode: %v", err)
 	}
 	reg, err := registry.New(doc.Capabilities)
 	if err != nil {
 		return nil, packErr("the capability registry refuses the pack: %v", err)
 	}
 	p := &Pack{raw: raw, reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}, owned: map[string]nodeOwnership{}, writeNodes: map[string]WriteWhen{}, graphData: map[string]GraphData{}, nodeHeads: map[string]nodeHead{}, planGraphs: map[string]planGraph{}}
-	p.ref = doc.PackID + "@" + doc.PackVersion
+	p.ref = string(doc.PackId) + "@" + string(doc.PackVersion)
 	for _, d := range doc.Capabilities {
 		p.capRoles[string(d.CapabilityId)] = setOf(d.Authority.RolesAllowed)
 	}
@@ -139,7 +140,7 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	return p, nil
 }
 
-func (p *Pack) loadNodes(doc packDoc) error {
+func (p *Pack) loadNodes(doc contracts.PackV1) error {
 	profiles := map[string]map[string]struct{}{}
 	mustOwn := map[string][]string{}
 	for _, tp := range doc.TrustProfiles {

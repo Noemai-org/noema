@@ -10,13 +10,14 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
 
-func goodConfig() Config {
-	return Config{
+func goodConfig() finConfig {
+	return finConfig{
 		Weights:       Weights{AmountBP: 3500, RecipientBP: 2500, TemporalBP: 2000, RelationshipBP: 1000, TypeDirectionBP: 1000},
 		FloorBP:       7000,
 		MarginBP:      3500,
@@ -31,18 +32,18 @@ func TestAConfigWithEveryPartIsAccepted(t *testing.T) {
 }
 
 func TestAConfigThatIsNotUsableIsRefused(t *testing.T) {
-	for name, mut := range map[string]func(*Config){
-		"weights do not total the unit": func(c *Config) { c.Weights.AmountBP++ },
-		"a negative weight":             func(c *Config) { c.Weights.AmountBP, c.Weights.TemporalBP = -1, c.Weights.TemporalBP+3501 },
-		"floor above the unit":          func(c *Config) { c.FloorBP = 10001 },
-		"negative floor":                func(c *Config) { c.FloorBP = -1 },
-		"margin above the unit":         func(c *Config) { c.MarginBP = 10001 },
-		"negative margin":               func(c *Config) { c.MarginBP = -1 },
-		"no cap above the floor":        func(c *Config) { c.MaxAboveFloor = 0 },
-		"no raw bound":                  func(c *Config) { c.MaxRaw = 0 },
-		"negative amount tolerance":     func(c *Config) { c.AmountToleranceBP = -1 },
-		"amount tolerance above unit":   func(c *Config) { c.AmountToleranceBP = 10001 },
-		"negative time tolerance":       func(c *Config) { c.TimeToleranceSeconds = -1 },
+	for name, mut := range map[string]func(*finConfig){
+		"weights do not total the unit": func(c *finConfig) { c.Weights.AmountBP++ },
+		"a negative weight":             func(c *finConfig) { c.Weights.AmountBP, c.Weights.TemporalBP = -1, c.Weights.TemporalBP+3501 },
+		"floor above the unit":          func(c *finConfig) { c.FloorBP = 10001 },
+		"negative floor":                func(c *finConfig) { c.FloorBP = -1 },
+		"margin above the unit":         func(c *finConfig) { c.MarginBP = 10001 },
+		"negative margin":               func(c *finConfig) { c.MarginBP = -1 },
+		"no cap above the floor":        func(c *finConfig) { c.MaxAboveFloor = 0 },
+		"no raw bound":                  func(c *finConfig) { c.MaxRaw = 0 },
+		"negative amount tolerance":     func(c *finConfig) { c.AmountToleranceBP = -1 },
+		"amount tolerance above unit":   func(c *finConfig) { c.AmountToleranceBP = 10001 },
+		"negative time tolerance":       func(c *finConfig) { c.TimeToleranceSeconds = -1 },
 	} {
 		c := goodConfig()
 		mut(&c)
@@ -54,8 +55,8 @@ func TestAConfigThatIsNotUsableIsRefused(t *testing.T) {
 }
 
 func TestTheZeroConfigRefusesEveryRank(t *testing.T) {
-	var c Config
-	if _, err := c.Rank(nil, Target{}, Context{}); !errors.Is(err, ErrConfig) {
+	var c finConfig
+	if _, err := c.Rank(nil, finTarget{}, Context{}); !errors.Is(err, ErrConfig) {
 		t.Fatalf("err = %v, want ErrConfig: a zero config must not rank", err)
 	}
 }
@@ -63,32 +64,32 @@ func TestTheZeroConfigRefusesEveryRank(t *testing.T) {
 func TestRankRefusesDuplicateIdsTooManyRowsAndUnusableRows(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	row := func(id string) Candidate { return Candidate{ID: id, OccurredAt: at, Currency: "NGN"} }
-	if _, err := c.Rank([]Candidate{row("cand_a"), row("cand_a")}, Target{}, Context{}); !errors.Is(err, ErrCandidates) {
+	row := func(id string) finCandidate { return finCandidate{ID: id, OccurredAt: at, Currency: "NGN"} }
+	if _, err := c.Rank([]finCandidate{row("cand_a"), row("cand_a")}, finTarget{}, Context{}); !errors.Is(err, ErrCandidates) {
 		t.Errorf("duplicate ids: err = %v, want ErrCandidates", err)
 	}
-	var many []Candidate
+	var many []finCandidate
 	for i := 0; i <= c.MaxRaw; i++ {
 		many = append(many, row("cand_"+string(rune('a'+i))))
 	}
-	if _, err := c.Rank(many, Target{}, Context{}); !errors.Is(err, ErrCandidates) {
+	if _, err := c.Rank(many, finTarget{}, Context{}); !errors.Is(err, ErrCandidates) {
 		t.Errorf("past the raw bound: err = %v, want ErrCandidates", err)
 	}
-	for name, bad := range map[string]Candidate{
+	for name, bad := range map[string]finCandidate{
 		"no id":                       {OccurredAt: at},
 		"negative amount":             {ID: "cand_a", OccurredAt: at, AmountMinor: -1},
 		"recipient score below 0":     {ID: "cand_a", OccurredAt: at, RecipientBP: -1},
 		"recipient score above 10000": {ID: "cand_a", OccurredAt: at, RecipientBP: 10001},
 		"no time":                     {ID: "cand_a"},
 	} {
-		if _, err := c.Rank([]Candidate{bad}, Target{}, Context{}); !errors.Is(err, ErrCandidates) {
+		if _, err := c.Rank([]finCandidate{bad}, finTarget{}, Context{}); !errors.Is(err, ErrCandidates) {
 			t.Errorf("%s: err = %v, want ErrCandidates", name, err)
 		}
 	}
-	if _, err := c.Rank([]Candidate{row("cand_a")}, Target{HasWindow: true, From: at, To: at.Add(-time.Second)}, Context{}); !errors.Is(err, ErrCandidates) {
+	if _, err := c.Rank([]finCandidate{row("cand_a")}, finTarget{HasWindow: true, From: at, To: at.Add(-time.Second)}, Context{}); !errors.Is(err, ErrCandidates) {
 		t.Errorf("a window that ends before it starts: err = %v, want ErrCandidates", err)
 	}
-	if _, err := c.Rank([]Candidate{row("cand_a")}, Target{HasAmount: true, AmountMinor: -1}, Context{}); !errors.Is(err, ErrCandidates) {
+	if _, err := c.Rank([]finCandidate{row("cand_a")}, finTarget{HasAmount: true, AmountMinor: -1}, Context{}); !errors.Is(err, ErrCandidates) {
 		t.Errorf("a negative target amount: err = %v, want ErrCandidates", err)
 	}
 }
@@ -97,16 +98,16 @@ func TestRankRefusesDuplicateIdsTooManyRowsAndUnusableRows(t *testing.T) {
 func TestTheOrderOfTheRowsChangesNothing(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	a := Candidate{ID: "cand_a", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
-	b := Candidate{ID: "cand_b", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
-	d := Candidate{ID: "cand_c", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Currency: "NGN"}
-	r1, err1 := c.Rank([]Candidate{a, b, d}, Target{}, Context{})
-	r2, err2 := c.Rank([]Candidate{d, b, a}, Target{}, Context{})
+	a := finCandidate{ID: "cand_a", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
+	b := finCandidate{ID: "cand_b", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
+	d := finCandidate{ID: "cand_c", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Currency: "NGN"}
+	r1, err1 := c.Rank([]finCandidate{a, b, d}, finTarget{}, Context{})
+	r2, err2 := c.Rank([]finCandidate{d, b, a}, finTarget{}, Context{})
 	if err1 != nil || err2 != nil {
 		t.Fatal(err1, err2)
 	}
 	for i := range r1.Ranked {
-		if r1.Ranked[i] != r2.Ranked[i] {
+		if !reflect.DeepEqual(r1.Ranked[i], r2.Ranked[i]) {
 			t.Fatalf("rank %d differs by input order: %+v vs %+v", i, r1.Ranked[i], r2.Ranked[i])
 		}
 	}
@@ -119,8 +120,8 @@ func TestTheOrderOfTheRowsChangesNothing(t *testing.T) {
 func TestRankNeitherChangesItsInputNorSharesItsResult(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	in := []Candidate{{ID: "cand_b", OccurredAt: at, RecipientBP: 1000, Currency: "NGN"}, {ID: "cand_a", OccurredAt: at, RecipientBP: 9000, Currency: "NGN"}}
-	res, err := c.Rank(in, Target{}, Context{})
+	in := []finCandidate{{ID: "cand_b", OccurredAt: at, RecipientBP: 1000, Currency: "NGN"}, {ID: "cand_a", OccurredAt: at, RecipientBP: 9000, Currency: "NGN"}}
+	res, err := c.Rank(in, finTarget{}, Context{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestRankNeitherChangesItsInputNorSharesItsResult(t *testing.T) {
 		t.Fatal("Rank reordered the caller's slice")
 	}
 	res.Ranked[0].ID = "changed"
-	again, _ := c.Rank(in, Target{}, Context{})
+	again, _ := c.Rank(in, finTarget{}, Context{})
 	if again.Ranked[0].ID == "changed" {
 		t.Fatal("two results share a slice")
 	}
@@ -166,11 +167,15 @@ func TestThePacksOwnThresholdsAreTheOnesTheVectorsUse(t *testing.T) {
 		} `json:"intent_nodes"`
 		Understanding struct {
 			Ranking struct {
-				Weights   map[string]string `json:"weights"`
-				Floor     string            `json:"absolute_floor"`
-				MaxRaw    int               `json:"max_raw_candidates"`
-				AmountTol string            `json:"amount_tolerance_ratio"`
-				TimeTol   int64             `json:"time_tolerance_seconds"`
+				Features []struct {
+					ID         string `json:"id"`
+					Kind       string `json:"kind"`
+					Weight     string `json:"weight"`
+					Ratio      string `json:"tolerance_ratio"`
+					ToleranceS int64  `json:"tolerance_seconds"`
+				} `json:"features"`
+				Floor  string `json:"absolute_floor"`
+				MaxRaw int    `json:"max_raw_candidates"`
 			} `json:"ranking"`
 		} `json:"understanding"`
 	}
@@ -185,9 +190,14 @@ func TestThePacksOwnThresholdsAreTheOnesTheVectorsUse(t *testing.T) {
 		}
 		return v
 	}
-	cfg := Config{
-		Weights: Weights{AmountBP: bp(rk.Weights["amount"]), RecipientBP: bp(rk.Weights["recipient"]), TemporalBP: bp(rk.Weights["temporal"]), RelationshipBP: bp(rk.Weights["relationship"]), TypeDirectionBP: bp(rk.Weights["type_direction"])},
-		FloorBP: bp(rk.Floor), AmountToleranceBP: bp(rk.AmountTol), TimeToleranceSeconds: rk.TimeTol, MaxRaw: rk.MaxRaw,
+	// The ids, kinds and weights are the pack's own: nothing here maps a name to a feature.
+	cfg := Config{FloorBP: bp(rk.Floor), MaxRaw: rk.MaxRaw}
+	for _, f := range rk.Features {
+		feature := Feature{ID: f.ID, Kind: Kind(f.Kind), WeightBP: bp(f.Weight), ToleranceSeconds: f.ToleranceS}
+		if f.Ratio != "" {
+			feature.ToleranceBP = bp(f.Ratio)
+		}
+		cfg.Features = append(cfg.Features, feature)
 	}
 	seen := 0
 	for _, n := range pack.IntentNodes {
@@ -207,8 +217,8 @@ func TestThePacksOwnThresholdsAreTheOnesTheVectorsUse(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if cfg != vecConfig(t, loadVectors(t)) {
-		t.Fatalf("the pack's thresholds %+v are not the vectors' %+v", cfg, vecConfig(t, loadVectors(t)))
+	if want := vecConfig(t, loadVectors(t)).real(); !reflect.DeepEqual(cfg, want) {
+		t.Fatalf("the pack's thresholds %+v are not the vectors' %+v", cfg, want)
 	}
 }
 

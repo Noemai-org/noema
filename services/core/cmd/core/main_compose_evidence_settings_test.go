@@ -34,7 +34,7 @@ func TestComposeNamesEachMissingEvidenceSettingAndNeverItsValue(t *testing.T) { 
 		if want := "evidence: " + drop + " missing"; !strings.Contains(reason, want) {
 			t.Errorf("without %s: /readyz says %q; want %q", drop, reason, want)
 		}
-		for _, v := range []string{"slot_one", "acme.thing", "acme.src.ledger"} {
+		for _, v := range []string{"slot_one", "acme.thing", "acme.src.primary"} {
 			if strings.Contains(reason, v) {
 				t.Errorf("without %s: /readyz carries the value %q", drop, v)
 			}
@@ -50,7 +50,7 @@ func TestComposeWithTheFiveEvidenceSettingsNamesNoneOfThemMissing(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer closer()
-	for _, n := range []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourceLedger, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination} {
+	for _, n := range []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination} {
 		if slices.Contains(c.EvidenceUnbuilt, n) {
 			t.Errorf("%s is named missing though it is given; gaps %v", n, c.EvidenceUnbuilt)
 		}
