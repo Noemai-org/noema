@@ -182,3 +182,14 @@ class CounterpartyIsTheName(unittest.TestCase):
         rows = [c for rows in derive(fixture())["candidates"].values() for c in rows]
         self.assertTrue(rows)
         self.assertEqual({"Chidi Okonkwo"}, {c["counterparty"] for c in rows if c["transaction_ref"] == "TX1"})
+
+
+class TransactionRefTail(unittest.TestCase):
+    def test_the_stand_in_serves_the_reference_without_its_resource_kind(self) -> None:
+        """A1248: the core's candidate reader refuses a row whose reference tail holds a colon, so `fin.transaction:TX7992` is served as `TX7992`, in the candidates and under every per-reference key."""
+        fx = fixture()
+        fx["transactions"][0]["ref"] = "fin.transaction:TX7992"
+        out = derive(fx)
+        self.assertEqual(["TX7992"], [c["transaction_ref"] for rows in out["candidates"].values() for c in rows])
+        for key in ("ledger_entries", "switch_records", "destination_statuses"):
+            self.assertEqual(["TX7992"], list(out[key]))

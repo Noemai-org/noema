@@ -33,6 +33,12 @@ def _need(value: str, allowed: Any, what: str) -> str:
     return value
 
 
+def _tail(ref: str) -> str:
+    """A transaction reference as the stand-in serves it: the part after the resource kind (`fin.transaction:TX7992` is `TX7992`). The core's reader and adapters join the kind and the tail themselves; a
+    colon in the tail is a malformed row to them (A1248)."""
+    return ref.split(":")[-1]
+
+
 def _z(moment: datetime) -> str:
     """UTC with a `Z`, the form the contracts' Timestamp has and the core's candidate reader accepts; an offset form is refused as a malformed row."""
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -47,7 +53,7 @@ def _ledger(tx: Json, start: str) -> Json:
     if status == "UNAVAILABLE":
         return {"unavailable": True, "entries": []}
     kind = "DEBIT" if tx["direction"] == "OUTGOING" else "CREDIT"
-    base = {"account_ref": f"acc_{tx['owner']}", "transaction_ref": tx["ref"], "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
+    base = {"account_ref": f"acc_{tx['owner']}", "transaction_ref": _tail(tx["ref"]), "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
     if status == "NOT_POSTED":
         entries: list[Json] = []
     elif status == "POSTED":
@@ -64,7 +70,7 @@ def _switch(tx: Json, start: str) -> Json:
     if status == "UNAVAILABLE":
         return {"unavailable": True}
     semantic, terminal, raw = SWITCH[status]
-    return {"unavailable": False, "switch_ref": f"sw_{tx['ref'].split(':')[-1]}", "transaction_ref": tx["ref"], "raw_code": raw, "raw_code_label": "SYNTHETIC",
+    return {"unavailable": False, "switch_ref": f"sw_{tx['ref'].split(':')[-1]}", "transaction_ref": _tail(tx["ref"]), "raw_code": raw, "raw_code_label": "SYNTHETIC",
             "semantic_status": semantic, "is_terminal": terminal, "destination_ack": tx["destination"] == "CREDITED", "received_at": _at(tx["age_minutes"], start),
             "raw_payload_hash": "sha256:" + "0" * 64}
 
@@ -72,8 +78,8 @@ def _switch(tx: Json, start: str) -> Json:
 def _destination(tx: Json, start: str) -> Json:
     credit, settlement = _need(tx["destination"], DESTINATION, "destination"), _need(tx["settlement"], SETTLEMENT, "settlement")
     if "UNAVAILABLE" in (credit, settlement):
-        return {"unavailable": True, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
-    return {"unavailable": False, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
+        return {"unavailable": True, "transaction_ref": _tail(tx["ref"]), "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
+    return {"unavailable": False, "transaction_ref": _tail(tx["ref"]), "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
 
 
 def derive(fixture: Json, start: str = CLOCK_START) -> Json:
@@ -86,12 +92,12 @@ def derive(fixture: Json, start: str = CLOCK_START) -> Json:
     for tx in transactions:
         if tx["owner"] not in candidates:
             raise ValueError(f"transaction {tx['ref']} belongs to {tx['owner']}, who is not a principal of the fixture")
-        candidates[tx["owner"]].append({"transaction_ref": tx["ref"], "account_ref": f"acc_{tx['owner']}", "direction": tx["direction"], "amount_minor": tx["amount_minor"],
+        candidates[tx["owner"]].append({"transaction_ref": _tail(tx["ref"]), "account_ref": f"acc_{tx['owner']}", "direction": tx["direction"], "amount_minor": tx["amount_minor"],
                                         "currency": tx["currency"], "counterparty": names.get(tx["beneficiary"], tx["beneficiary"]), "occurred_at": _at(tx["age_minutes"], start)})
     return {
         "data_source": LABEL, "synthetic": True, "fixture_id": fixture["fixture_id"], "clock_start": start, "existing_cases": len(fixture["cases"]),
         "principals": principals, "candidates": candidates, "candidate_lists_complete": True,
-        "ledger_entries": {tx["ref"]: _ledger(tx, start) for tx in transactions},
-        "switch_records": {tx["ref"]: _switch(tx, start) for tx in transactions},
-        "destination_statuses": {tx["ref"]: _destination(tx, start) for tx in transactions},
+        "ledger_entries": {_tail(tx["ref"]): _ledger(tx, start) for tx in transactions},
+        "switch_records": {_tail(tx["ref"]): _switch(tx, start) for tx in transactions},
+        "destination_statuses": {_tail(tx["ref"]): _destination(tx, start) for tx in transactions},
     }
