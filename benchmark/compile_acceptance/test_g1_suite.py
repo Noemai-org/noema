@@ -69,6 +69,16 @@ class G1Suite(unittest.TestCase):
                 code, _, _, built = run_main(g1(tmp, *other), {"OPENAI_API_KEY": KEY})
                 self.assertEqual((code, built), (2, []), other)
 
+    def test_the_summary_names_the_cases_that_were_not_recorded_and_has_no_table_of_goldens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_main(g1(tmp), {"OPENAI_API_KEY": KEY}, fail_record_only=True)
+            first = (Path(tmp) / "out" / "summary.md").read_text().splitlines()[0]
+            self.assertEqual(first, "FAILING: " + " ".join(G1_IDS))
+            self.assertNotIn("## Golden examples", (Path(tmp) / "out" / "summary.md").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            run_main(g1(tmp), {"OPENAI_API_KEY": KEY})
+            self.assertEqual((Path(tmp) / "out" / "summary.md").read_text().splitlines()[0], "FAILING: none")
+
     def test_the_key_is_in_no_file_and_no_line_of_output(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             _, out, err, _ = run_main(g1(tmp), {"OPENAI_API_KEY": KEY})

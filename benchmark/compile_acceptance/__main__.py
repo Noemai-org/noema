@@ -7,7 +7,7 @@ import argparse
 import asyncio
 import re
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -63,6 +63,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--record-only-inputs", type=Path, default=DEFAULT_PATH, help="BO's g1_inputs.json: five inputs recorded after the goldens, with no expectation (A361, A372); g1_canonical_inputs.json (the Interpreter port's canonical inputs, pinned to it) must sit beside it (A460)")
     p.add_argument("--probe", action="store_true", help="A772: run BO's 28 labelled phrasings once each, in place of the goldens, and report false assertions, false negatives and borderline items apart (a development set; run 9 needs no false assertion on the 14 non-explicit ones)")
     p.add_argument("--skip-record-only", action="store_true", help="run the goldens only (tests and the dry run of the goldens)")
+    p.add_argument("--g1", action="store_true", help="A1233: the g1 suite: every case of the record-only inputs file once, in place of the goldens, each call recorded for the replay provider; a case that is not recorded fails the run")
     p.add_argument("--harness-config", default="benchmark/decisions/harness-gpt-6-luna.json", help="the frozen harness configuration whose single provider is asked (the model, its rate card and its token ceiling are the file's)")
     return p
 
@@ -73,7 +74,10 @@ def default_factory(dry: bool, environ: Mapping[str, str], guard: BudgetGuard, r
 
 
 def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = None) -> int:
-    args = parser().parse_args(argv)
+    p = parser()
+    args = p.parse_args(argv)
+    if args.g1 and (args.probe or args.skip_record_only):
+        p.error("--g1 runs the record-only inputs alone: it cannot be combined with --probe or --skip-record-only")
     if "benchmark-heldout" in " ".join(argv) or any("benchmark-heldout" in v for v in environ.values()):
         sys.stderr.write("refused: nothing here reads benchmark-heldout\n")
         return 2
@@ -95,9 +99,9 @@ def main(argv: list[str], environ: Mapping[str, str], factory: Factory | None = 
     if args.probe:
         return _probe(backend, args, guard, recorder, limit)
     if args.dry_run:
-        return _dry(backend, limit, args.prior_spent_micros, inputs)
-    result = asyncio.run(run_cases(GOLDEN, backend.compile_one, guard, recorder, calls=backend.calls, record_only=inputs, record_one=backend.record_one,
-                                  evidence=getattr(backend, "choice_lines", None)))
+        return _dry(backend, limit, args.prior_spent_micros, inputs, () if args.g1 else GOLDEN)
+    result = asyncio.run(run_cases(() if args.g1 else GOLDEN, backend.compile_one, guard, recorder, calls=backend.calls, record_only=inputs, record_one=backend.record_one,
+                                  evidence=getattr(backend, "choice_lines", None), g1=args.g1))
     recorder.write_manifest(backend.pin())
     write_run_record(args.out, args.run_id, result, {"hard_stop_micros": limit, "prior_spent_micros": args.prior_spent_micros})
     write_summary(args.out, result)
@@ -141,9 +145,9 @@ def record_only_lines(result: RunResult) -> list[str]:
     return [f"record-only: {len(result.record_only)} (recorded, not judged: no expectation)", *(f"{r.case_id} {r.status}" + (f": {r.detail}" if r.detail else "") for r in result.record_only)]
 
 
-def _dry(backend: Backend, limit: int, prior: int, inputs: tuple[RecordOnlyInput, ...] = ()) -> int:
+def _dry(backend: Backend, limit: int, prior: int, inputs: tuple[RecordOnlyInput, ...] = (), goldens: Sequence[Golden] = GOLDEN) -> int:
     async def go() -> None:
-        for g in GOLDEN:
+        for g in goldens:
             try:
                 await backend.compile_one(g)
             except CompileFailed:

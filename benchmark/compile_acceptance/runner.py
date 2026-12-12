@@ -39,22 +39,23 @@ class RunResult:
     spent_micros: int = 0
     stopped: bool = False
     calls: int = 0
+    g1: bool = False  # A1233: the g1 suite runs no golden, and a case that was not recorded fails it (a replay with a case missing refuses that case's request)
 
     @property
     def exit_code(self) -> int:
         if self.calls == 0:
             return 3
-        if self.stopped or any(c.status != "MET" for c in self.cases):
+        if self.stopped or any(c.status != "MET" for c in self.cases) or (self.g1 and any(r.status != "RECORDED" for r in self.record_only)):
             return 1
         return 0
 
 
 async def run_cases(goldens: Sequence[Golden], compile_one: Callable[[Golden], Awaitable[Mapping[str, Any]]], guard: BudgetGuard, recorder: Recorder, *, calls: Callable[[], int],
                     record_only: Sequence[RecordOnlyInput] = (), record_one: Callable[[RecordOnlyInput], Awaitable[Mapping[str, Any]]] | None = None,
-                    evidence: Callable[[str], Sequence[str]] | None = None) -> RunResult:
+                    evidence: Callable[[str], Sequence[str]] | None = None, g1: bool = False) -> RunResult:
     if record_only and record_one is None:
         raise ValueError("a record-only pass needs the function that runs it")
-    result = RunResult()
+    result = RunResult(g1=g1)
     for g in goldens:
         if result.stopped or guard.stopped:
             result.stopped = True
@@ -113,7 +114,7 @@ def write_run_record(out: Path, run_id: str, result: RunResult, limits: Mapping[
     """`run.json`: what was run and what came of it. It holds no utterance and no proposal, only ids, statuses and the problems' fixed texts. The record-only pass (A361, A372) is listed apart from the goldens."""
     out.mkdir(parents=True, exist_ok=True)
     doc = {
-        "run_id": run_id, "label": LABEL, "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
+        "run_id": run_id, "label": LABEL, "suite": "g1" if result.g1 else "goldens", "exit_code": result.exit_code, "calls": result.calls, "spent_micros": result.spent_micros, "stopped": result.stopped, "limits": dict(limits),
         "cases": [{"case_id": c.case_id, "status": c.status, "problems": list(c.problems)} for c in result.cases],
         "record_only_count": len(result.record_only),
         "record_only": [{"case_id": r.case_id, "status": r.status, "detail": r.detail} for r in result.record_only],
