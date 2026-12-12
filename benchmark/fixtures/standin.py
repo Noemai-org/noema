@@ -6,6 +6,7 @@ service itself is only a read-store loaded with this output; the meaning of ever
 
 Evidence from a run that reads this data is labelled "stand-in" and is not evidence about Tushe; the same scenarios rerun against live Tushe once its OpenAPI is frozen. Field
 names follow the PERD 34.4 [REC] shapes, which are fixed when the Tushe OpenAPI is frozen: this is the stand-in's reading, not Tushe's. SYNTHETIC (AGENT-25)."""
+import hashlib
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -33,6 +34,13 @@ def _need(value: str, allowed: Any, what: str) -> str:
     return value
 
 
+def _acct(owner: str) -> str:
+    """The account reference of a principal: `acc_` and ten digits taken from a digest of the principal id. The core's candidate reader takes the last four digits of the account as the account suffix
+    the customer sees, and refuses a row whose account has none (A1248); the digits are synthetic and the same for the same principal."""
+    digits = str(int(hashlib.sha256(owner.encode("utf-8")).hexdigest(), 16))[:10]
+    return "acc_" + digits
+
+
 def _tail(ref: str) -> str:
     """A transaction reference as the stand-in serves it: the part after the resource kind (`fin.transaction:TX7992` is `TX7992`). The core's reader and adapters join the kind and the tail themselves; a
     colon in the tail is a malformed row to them (A1248)."""
@@ -53,7 +61,7 @@ def _ledger(tx: Json, start: str) -> Json:
     if status == "UNAVAILABLE":
         return {"unavailable": True, "entries": []}
     kind = "DEBIT" if tx["direction"] == "OUTGOING" else "CREDIT"
-    base = {"account_ref": f"acc_{tx['owner']}", "transaction_ref": _tail(tx["ref"]), "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
+    base = {"account_ref": _acct(tx['owner']), "transaction_ref": _tail(tx["ref"]), "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
     if status == "NOT_POSTED":
         entries: list[Json] = []
     elif status == "POSTED":
@@ -85,14 +93,14 @@ def _destination(tx: Json, start: str) -> Json:
 def derive(fixture: Json, start: str = CLOCK_START) -> Json:
     """`start` is the instant the stand-in's world is anchored at: the pinned CLOCK_START in the pure builder, the host's own time when the runner loads it (A1248, SYNTHETIC)."""
     transactions = fixture["transactions"]
-    principals = {p["principal_id"]: {"display_name": p["display_name"], "roles": list(p["roles"]), "accounts": [f"acc_{p['principal_id']}"],
+    principals = {p["principal_id"]: {"display_name": p["display_name"], "roles": list(p["roles"]), "accounts": [_acct(p['principal_id'])],
                                       "beneficiaries": [b for b in fixture["beneficiaries"] if b["owner"] == p["principal_id"]]} for p in fixture["principals"]}
     names = {b["beneficiary_id"]: b["name"] for b in fixture["beneficiaries"]}  # the stored counterparty is the payee's NAME: the core's matcher scores a name, never an id (A1248)
     candidates: dict[str, list[Json]] = {pid: [] for pid in principals}
     for tx in transactions:
         if tx["owner"] not in candidates:
             raise ValueError(f"transaction {tx['ref']} belongs to {tx['owner']}, who is not a principal of the fixture")
-        candidates[tx["owner"]].append({"transaction_ref": _tail(tx["ref"]), "account_ref": f"acc_{tx['owner']}", "direction": tx["direction"], "amount_minor": tx["amount_minor"],
+        candidates[tx["owner"]].append({"transaction_ref": _tail(tx["ref"]), "account_ref": _acct(tx['owner']), "direction": tx["direction"], "amount_minor": tx["amount_minor"],
                                         "currency": tx["currency"], "counterparty": names.get(tx["beneficiary"], tx["beneficiary"]), "occurred_at": _at(tx["age_minutes"], start)})
     return {
         "data_source": LABEL, "synthetic": True, "fixture_id": fixture["fixture_id"], "clock_start": start, "existing_cases": len(fixture["cases"]),
