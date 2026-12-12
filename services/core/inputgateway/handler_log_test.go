@@ -48,7 +48,7 @@ func refusedWith(t *testing.T, idx inputgateway.Index, start func(context.Contex
 		t.Fatal(err)
 	}
 	h := underMiddleware(g.Handler(func(*http.Request) (inputgateway.Identity, bool) {
-		return inputgateway.Identity{TenantID: "ten_aa", PrincipalID: "usr_88213", PrincipalKind: "end_user", SessionID: "ses_7a1b"}, true
+		return inputgateway.Identity{TenantID: "ten_aa", PrincipalID: "usr_88213", PrincipalKind: "enduser", SessionID: "ses_7a1b"}, true
 	}), "corr_REQ0001")
 	rec := serve(h, http.MethodPost, logBody)
 	return rec.Code, buf.String()
