@@ -279,6 +279,14 @@ services:
         condition: service_completed_successfully
       tenant-init-outcome:
         condition: service_completed_successfully
+      tenant-init-edge:
+        condition: service_completed_successfully
+      tenant-init-workflows:
+        condition: service_completed_successfully
+      tenant-init-evidence:
+        condition: service_completed_successfully
+      tenant-init-explainer:
+        condition: service_completed_successfully
       mock-case:
         condition: service_healthy
       hostility-proxy:
@@ -563,6 +571,99 @@ services:
     volumes:
       - operator_dsn:/run/operator-dsn:ro
       - outcome_keys:/run/outcome-keys:ro
+  # A1094 (the same one-shot for each other identity the core writes the Record as): registers the PUBLIC keys of the gateway (edge), the orchestrator (workflows), the Evidence Layer and the explainer, so the database can verify what each signs (noema_sig.verify). Without them the gateway's first write is refused: signature not verified (run 48926814974).
+  tenant-init-edge:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/edge-keys", "--key-max-active", "1", "--identity", "edge"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - edge_keys:/run/edge-keys:ro
+  tenant-init-workflows:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/workflows-keys", "--key-max-active", "1", "--identity", "workflows"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - orchestrator_keys:/run/workflows-keys:ro
+  tenant-init-evidence:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/evidence-keys", "--key-max-active", "1", "--identity", "evidence"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - evidence_keys:/run/evidence-keys:ro
+  tenant-init-explainer:
+    image: noema-core:dev
+    profiles: [bench]
+    user: "65532:65532"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/usr/local/bin/tenantinit"]
+    command: ["--dsn-file", "/run/operator-dsn/dsn", "--key-dir", "/run/explainer-keys", "--key-max-active", "1", "--identity", "explainer"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tenants-provision:
+        condition: service_completed_successfully
+      operator-dsn-init:
+        condition: service_completed_successfully
+      core-keys-init:
+        condition: service_completed_successfully
+    volumes:
+      - operator_dsn:/run/operator-dsn:ro
+      - explainer_keys:/run/explainer-keys:ro
   # One-shot (A445): publishes the pack's policy for the bench tenant, signed by core-trust and recorded as POLICY_PUBLISHED, so the Trust intake finds a policy in force. It runs from the core image
   # under its own entrypoint, as nonroot, on data_net only, with the tenant's Trust login DSN file and the key directory read-only. It runs after tenant-init (the public key must be registered) and the
   # core waits for it. The publisher is the database role of the DSN (A474); there is no --published-by.
