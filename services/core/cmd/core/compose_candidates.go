@@ -64,6 +64,7 @@ func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, err
 // composedRead is what composeCandidates built, and what each of the two adapters still lacks.
 type composedRead struct {
 	candidates                       intake.Candidates
+	reader                           evidenceReader // the per-tenant candidate read, served to the model's Evidence link (A1244)
 	missingRead, missingForCandidate []string
 }
 
@@ -110,6 +111,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	}
 	tenant := in.Read.TenantID
 	read := scopedRead{tenant: tenant, reader: reader}
+	out.reader = read
 	if isNilValue(in.OwnershipReader) {
 		in.OwnershipReader = read
 	}

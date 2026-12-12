@@ -59,6 +59,8 @@ type Components struct {
 	TrustLogins map[string]*pgxpool.Pool
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
+	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.
+	EvidenceRead evidenceReader
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -407,6 +409,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
 			c.PackSets = wired.PackSets
+			c.EvidenceRead = wired.read.reader
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break

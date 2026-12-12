@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -107,10 +108,30 @@ func main() {
 	}
 	defer p.Close()
 	srv := &http.Server{Addr: addr, Handler: p.Handler, ReadHeaderTimeout: headerTimeout}
+	internal, err := newInternalServer(env, p.Components.EvidenceRead)
+	if err != nil {
+		logger.Error("configuration", "error", err.Error())
+		p.Close()
+		os.Exit(1)
+	}
+	internalFatal := make(chan error, 1)
+	if internal != nil {
+		go func() {
+			if err := internal.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				internalFatal <- errors.New("the internal listener stopped")
+			}
+		}()
+		defer func() {
+			sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+			defer cancel()
+			_ = internal.Shutdown(sctx)
+		}()
+		logger.Info("internal listener", "addr", internal.Addr)
+	}
 
 	logger.Info("core listening", "addr", addr)
 	// A worker or a recovery pass that dies on its own stops the server and the exit is non-zero, so Compose restarts the process (A442).
-	code := serve(ctx, srv, mergeFatal(ctx, p.fatalChans()...), shutdownTimeout, logger)
+	code := serve(ctx, srv, mergeFatal(ctx, append(p.fatalChans(), internalFatal)...), shutdownTimeout, logger)
 	p.Close()
 	if code != 0 {
 		os.Exit(code)

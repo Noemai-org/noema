@@ -584,6 +584,17 @@ def model_replay_problems(svc, profile):
     return bad
 
 
+INTERNAL_LISTENER = {"NOEMA_INTERNAL_ADDR": ":8443", "NOEMA_INTERNAL_TLS_CERT_FILE": "/run/tls/core-client.crt", "NOEMA_INTERNAL_TLS_KEY_FILE": "/run/tls-key/core-client.key", "NOEMA_INTERNAL_TLS_CA_FILE": "/run/tls/ca.crt"}
+
+
+def core_internal_listener_problems(svc, profile):
+    """A1244: the core's internal evidence listener (mutual TLS) is a bench-profile setting. All four settings, each with the value the model's evidence endpoint and the key volume expect, or none."""
+    env = svc.get("environment") or {}
+    if profile != "bench":
+        return [f"{profile}: the core sets {k}; the internal evidence listener is set in the bench profile only (A1244)" for k in INTERNAL_LISTENER if k in env]
+    return [f"{profile}: the core's {k} must be {v} (A1244)" for k, v in INTERNAL_LISTENER.items() if str(env.get(k, "")) != v]
+
+
 def intron_overlay_text_problems(text):
     """The overlay's own text must set bind.create_host_path: false (Voice): Compose creates a missing host path as an EMPTY DIRECTORY, and the key reader would then refuse it at every call with
     no sign at start-up. It is read from the file, not from `docker compose config`, because older Compose versions do not print that key back."""
@@ -850,6 +861,8 @@ def check(cfg, profile):
             if str((svc.get("environment") or {}).get("NOEMA_MODEL_PROVIDER_PROFILE", "")) != want_provider:
                 bad.append(f"{profile}: the model must set NOEMA_MODEL_PROVIDER_PROFILE to \"{want_provider}\" (\"replay\" in the bench profile only, \"live\" in every other; A679, A695, A1232)")
             bad += model_replay_problems(svc, profile)
+        if name == "core":
+            bad += core_internal_listener_problems(svc, profile)
         if name == "model":
             # A377 to A379: the key file is mounted in the bench profile only, read-only, as one bind of one file at one path, and the variable and the mount come together or not at all.
             key_env = str((svc.get("environment") or {}).get("INTRON_API_KEY_FILE", ""))
@@ -1207,6 +1220,10 @@ def self_test(configs):
         "the bench model loses its pack mount": ("bench", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != PACK_TARGET]})),
         "the bench model's pack is writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == PACK_TARGET]),
         "the bench model has another evidence pool size": ("bench", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_EVIDENCE_POOL_SIZE": "64"})),
+        "the bench core loses its internal listener address": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_INTERNAL_ADDR")),
+        "the bench core's internal listener key is the host path": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INTERNAL_TLS_KEY_FILE": "/run/tls/core-client.key"})),
+        "the bench core's internal listener serves another port": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INTERNAL_ADDR": ":8080"})),
+        "the dev core has an internal listener": ("dev", lambda c: c["services"]["core"]["environment"].update({"NOEMA_INTERNAL_ADDR": ":8443"})),
         "the dev model has a compile configuration setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_COMPILE_CONFIG": "/run/compile/compile.json"})),
         "the bench model holds a provider key": ("bench", lambda c: c["services"]["model"]["environment"].update({"OPENAI_API_KEY": "x"})),
         "the dev model has a recordings setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_REPLAY_FIXTURES_DIR": "/run/replay"})),

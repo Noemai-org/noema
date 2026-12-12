@@ -103,6 +103,11 @@ services:
       NOEMA_SESSION_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
       NOEMA_SESSION_TENANTS: "${STANDIN_TENANT_ID:-ten_alpha}"
       NOEMA_SESSION_LIMITS_FILE: /run/idp/session_limits.json
+      # A1244: the internal listener the model service's Evidence link calls (POST /internal/v1/evidence/candidates), mutual TLS only. It serves with the core's one certificate and key (the key is the core_client_key copy).
+      NOEMA_INTERNAL_ADDR: ":8443"
+      NOEMA_INTERNAL_TLS_CERT_FILE: /run/tls/core-client.crt
+      NOEMA_INTERNAL_TLS_KEY_FILE: /run/tls-key/core-client.key
+      NOEMA_INTERNAL_TLS_CA_FILE: /run/tls/ca.crt
       NOEMA_MAX_BODY_BYTES: "${NOEMA_BENCH_MAX_BODY_BYTES:?set by make bench-up from BENCH_MAX_BODY_BYTES}"
       # The most bytes the core reads of one evidence payload (noema#606). No default in the core (AGENT-16): this number is the Architect's, ruling A236 (interim, relayed; docs#187),
       # for the bench profile only and provisional; a production value goes through an [OPEN] entry. The core reads it only when its Trust-login DSN directory is set.

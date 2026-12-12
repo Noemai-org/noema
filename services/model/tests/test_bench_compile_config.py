@@ -1,6 +1,6 @@
 """The bench stack's compile configuration (A1243, interim, bench profile only; AGENT-16; REQ-INT-001; SYNTHETIC): the file the bench model mounts builds the compile service, and its numbers are the ones A1243 gives.
 
-The mounted paths are the container's; the test maps them to the repository and to synthetic files. Without the file the compile route answers 503 and no recording is ever read (the G1 diagnosis of run 48973961962)."""
+The mounted paths are the container's; the test maps them to the repository and to synthetic files. Without the file the compile route answers 503 and no recording is ever read (the G1 stack check of run 48973961962)."""
 
 import json
 from pathlib import Path
