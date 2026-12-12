@@ -1,6 +1,9 @@
 # Compile acceptance, live (noema#546; ruling A198, relayed; UND-05). The Intent Compiler's golden examples G-A to G-E, run once each through the model service's compile route with
 # the real provider adapter, recording every call for the replay provider (noema#528). It is NOT the bake-off (bench-live.yml, left as reviewed) and it does not involve the core.
 #
+# Suites: goldens (the default), probe (A772) and g1 (A1233): every case of benchmark/replay/g1_inputs.json once, no golden, each call recorded for the replay provider that serves the G1 model (A1232). A g1 run
+# is dispatched once, on the head that carries the final fin pack (#1292 and the A1229 pack change); its recordings are reduced into services/model/tests/fixtures/replay/<run id> and pin that pack.
+#
 # workflow_dispatch only. Two jobs:
 #   dry-run  no Environment, no secret, no provider call. It prints the token count of each request and the per-run ceiling, so the reviewer sees the cost BEFORE approving the next job.
 #   run      `environment: bench-live` (a required reviewer: every run waits for the founder's approval before any step starts and before the key is exposed). The key is the Environment's
@@ -40,9 +43,9 @@ on:
         required: true
         default: "5"
       suite:
-        description: "goldens: the five golden examples and the record-only pass (as before). probe: BO's 28 labelled phrasings, each once, scored on the gate's own line (A772; ids and counts only)"
+        description: "goldens: the five golden examples and the record-only pass (as before). probe: BO's 28 labelled phrasings, each once, scored on the gate's own line (A772; ids and counts only). g1: every case of benchmark/replay/g1_inputs.json once, recorded for the replay provider; no golden (A1233)"
         type: choice
-        options: [goldens, probe]
+        options: [goldens, probe, g1]
         required: true
         default: goldens
       run_id:
@@ -90,12 +93,12 @@ jobs:
           case "$PRIOR" in ''|*[!0-9]*) echo "prior_spent_micros must be a non-negative integer"; exit 2;; esac
           [ "$PRIOR" -ge 326693 ] || { echo "prior_spent_micros must be at least 326693 (already spent, noema#338): a run may not start with an unknown spend"; exit 2; }
           case "$HARD_STOP_USD" in 1|2|3|4|5) ;; *) echo "hard_stop_usd must be a whole number from 1 to 5"; exit 2;; esac
-          probe=()
-          case "${SUITE:-goldens}" in goldens) ;; probe) probe=(--probe) ;; *) echo "suite must be goldens or probe"; exit 2;; esac
+          flag=()
+          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; *) echo "suite must be goldens, probe or g1"; exit 2;; esac
           mkdir -p out
           # A dry run calls no provider, so the runner exits 3 (NOT RUN, A285). Here that is "dry run complete"; any other code, including 0, fails the job, so the paid job never starts without a cost.
           code=0
-          /tmp/venv/bin/python -m benchmark.compile_acceptance --dry-run "${probe[@]}" --pack-ref "$PACK_REF" --provider "$PROVIDER" --hard-stop-usd "$HARD_STOP_USD" --prior-spent-micros "$PRIOR" --out out/dry-run --run-id "$run_id" | tee out/dry-run.txt || code=${PIPESTATUS[0]}
+          /tmp/venv/bin/python -m benchmark.compile_acceptance --dry-run "${flag[@]}" --pack-ref "$PACK_REF" --provider "$PROVIDER" --hard-stop-usd "$HARD_STOP_USD" --prior-spent-micros "$PRIOR" --out out/dry-run --run-id "$run_id" | tee out/dry-run.txt || code=${PIPESTATUS[0]}
           [ "$code" -eq 3 ] || { echo "the dry run must exit 3 (NOT RUN); it exited $code"; exit 1; }
           { echo "## bench-live-compile dry run (no provider call, no secret)"; echo; echo '```'; cat out/dry-run.txt; echo '```'; echo; echo "Approve the \`run\` job only if this cost is inside the Founders' ceiling."; } >> "$GITHUB_STEP_SUMMARY"
   run:
@@ -137,13 +140,13 @@ jobs:
           [ "$PROVIDER" = openai ] || valid=0
           case "$PRIOR" in ''|*[!0-9]*) valid=0 ;; *) [ "${#PRIOR}" -le 15 ] && [ "$PRIOR" -ge 326693 ] || valid=0 ;; esac
           case "$HARD_STOP_USD" in 1|2|3|4|5) ;; *) valid=0 ;; esac
-          probe=()
-          case "${SUITE:-goldens}" in goldens) ;; probe) probe=(--probe) ;; *) valid=0 ;; esac
+          flag=()
+          case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; *) valid=0 ;; esac
           code=2
           if [ "$valid" = 1 ]; then
             mkdir -p out
             set +e
-            /tmp/venv/bin/python -m benchmark.compile_acceptance "${probe[@]}" --pack-ref "$PACK_REF" --provider "$PROVIDER" --hard-stop-usd "$HARD_STOP_USD" --prior-spent-micros "$PRIOR" --out out/compile-acceptance --run-id "$run_id"
+            /tmp/venv/bin/python -m benchmark.compile_acceptance "${flag[@]}" --pack-ref "$PACK_REF" --provider "$PROVIDER" --hard-stop-usd "$HARD_STOP_USD" --prior-spent-micros "$PRIOR" --out out/compile-acceptance --run-id "$run_id"
             code=$?
             set -e
           else
@@ -177,7 +180,7 @@ jobs:
             echo
             echo "**Understanding: compile acceptance on synthetic golden examples, recorded live output.** Not the bake-off; not a G1 result; every input is synthetic (AGENT-25)."
             case "$CODE" in
-              0) echo "All five golden examples met their golden check and were recorded." ;;
+              0) if grep -qs '^## G1 cases' out/compile-acceptance/summary.md; then echo "Every G1 case was recorded (the g1 suite: no golden ran; the recordings feed the replay provider, A1232)."; else echo "All five golden examples met their golden check and were recorded."; fi ;;
               1) echo "The run completed but a golden check failed. Everything is recorded; this fails the job." ;;
               3) echo "**NOT RUN: no provider call was made. This is not a pass and not evidence.**" ;;
               *) echo "Failed with exit code $CODE (2: bad input)." ;;
