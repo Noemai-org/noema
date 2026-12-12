@@ -270,8 +270,10 @@ bench-images:
 	NOEMA_EMITTERS="$(BENCH_EMITTERS)" NOEMA_POLICY_PUBLISHER="$(NOEMA_BENCH_POLICY_PUBLISHER)" NOEMA_TENANTS="$(BENCH_TENANTS)" deploy/compose/secrets_local.sh
 	mkdir -p $(BENCH_OUT)/cost
 	BENCH_TENANT="$(BENCH_TENANT)" BENCH_MAX_BODY_BYTES="$(BENCH_MAX_BODY_BYTES)" $(MAKE) bench-tokens
-	$(BENCH_ENV) $(BENCH_COMPOSE) pull --ignore-buildable --quiet
 	$(BENCH_ENV) $(BENCH_COMPOSE) build
+	# The registry images next. An image this build has just made under its own name (noema-core:dev, noema-postgres:dev) is not on a registry, so its pull may fail; any other image that is
+	# missing makes bench-up fail loudly later.
+	$(BENCH_ENV) $(BENCH_COMPOSE) pull --ignore-buildable --ignore-pull-failures --quiet
 
 bench-up:
 	@test -n "$(BENCH_TENANTS)" || { echo "bench-up: the tenant list is empty or was refused (see bench_tenants.sh above)" >&2; exit 2; }
