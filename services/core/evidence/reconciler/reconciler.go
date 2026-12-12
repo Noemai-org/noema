@@ -99,12 +99,14 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 		}
 		rows, err := r.rows(ctx, tenantID, it)
 		if err != nil {
+			println("DIAG rows failed src=", it.Source, "status=", string(it.Status), "err=", err.Error())
 			return readseal.Classified{}, err
 		}
 		evidence = append(evidence, rows...)
 	}
 	res, err := reconcile.Reconcile(r.c.RuleSet, evidence, now.Unix())
 	if err != nil {
+		println("DIAG rule failed:", err.Error())
 		return readseal.Classified{}, &opError{kind: ErrRule, cause: err}
 	}
 	// The sealer writes this value into context-snapshot.v1, which names enums.v1: a renamed class is written under its old name until a snapshot version that names enums.v3 exists (A1067, AGENT-15).
