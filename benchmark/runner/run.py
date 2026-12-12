@@ -212,7 +212,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     try:
         parsed = parse(body)
     except ReconstructionError as dg:
-        raise ReconstructionError(f"st={env.api.investigation(token, conv.investigation_id).get('state')} " + ",".join(e["event_type"].replace("INVESTIGATION_STATE_CHANGED", "ISC").replace("CONTEXT_SNAPSHOT_SEALED", "CSS") + (":" + str(e.get("payload", {}).get("to_state", ""))[:12] if e["event_type"] == "INVESTIGATION_STATE_CHANGED" else "") for e in body["events"])) from None
+        raise ReconstructionError(f"st={env.api.investigation(token, conv.investigation_id).get('state')} " + ",".join(e["event_type"].replace("INVESTIGATION_STATE_CHANGED", "ISC").replace("CONTEXT_SNAPSHOT_SEALED", "CSS") + (":" + str(e.get("payload", {}).get("to_state", ""))[:12] if e["event_type"] == "INVESTIGATION_STATE_CHANGED" else (":" + str(e.get("payload", {}).get("source", "")).split(".")[-1] + "=" + str(e.get("payload", {}).get("fact_status", "")) + "/" + str(e.get("payload", {}).get("body_received", "")) if e["event_type"] == "EVIDENCE_READ" else (":" + str(e.get("payload", {}).get("kind", ""))[:24] if e["event_type"] == "SECURITY_EVENT" else ""))) for e in body["events"])) from None
     environment = env.oracle.readout(baseline, parsed.record_events)
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
