@@ -78,6 +78,8 @@ type world struct {
 	clk         *clock.Manual
 	seed        *chain.Appender // the appender of the world's own seed events (the finding, the reservation), on the same manual clock
 	provisioned bool
+	// noDispatchEvent leaves the remedy's DISPATCH_ATTEMPTED off the Record (A1200: a remedy with no dispatch on the Record has nothing to watch).
+	noDispatchEvent bool
 }
 
 func newWorld(t *testing.T) *world {
@@ -91,7 +93,7 @@ func newWorld(t *testing.T) *world {
 	}
 	clk := clock.NewManual(base)
 	gen := ids.New(clk, nil)
-	signers := recordsig.For(t, admin, "postremedy", nil, "core-outcome", "core-trust")
+	signers := recordsig.For(t, admin, "postremedy", nil, "core-outcome", "core-trust", "core-execution")
 	return &world{admin: admin, dsn: dsn, signers: signers, gen: gen, clk: clk,
 		execA:  testpg.TenantLogin(t, admin, dsn, "execution_rw", tenantA),
 		outA:   testpg.TenantLogin(t, admin, dsn, "outcome_rw", tenantA),
@@ -124,7 +126,7 @@ type remedy struct {
 
 // openRequest is the request to open the remedy's watch with a first read of the original that found it absent (A1147: the first read is required and has no default).
 func (r remedy) openRequest() postremedy.OpenRequest {
-	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowSeconds: i64(windowSecs),
+	return postremedy.OpenRequest{TenantID: tenantA, CorrelationID: corr, DecisionID: r.dec, SlotKey: r.slot, SlotEpoch: 2, GrantID: r.grant2, WindowMS: i64(windowSecs * 1000),
 		FirstRead: absentRead()}
 }
 
@@ -235,8 +237,27 @@ func (w *world) remedyTo(t *testing.T, n int, dispatch bool) remedy {
 	}
 	if dispatch {
 		w.exec(t, w.execA, `SELECT effect_slot_advance($1, 2, 'DISPATCHED', $2)`, r.slot, r.grant2)
+		if !w.noDispatchEvent {
+			w.dispatchEvent(t, r.grant2)
+		}
 	}
 	return r
+}
+
+// dispatchEvent puts the remedy's DISPATCH_ATTEMPTED on the Record as Execution writes it: object_ref is the grant it spent, the instant is the world's clock.
+func (w *world) dispatchEvent(t testing.TB, grant string) {
+	t.Helper()
+	tx, err := w.execA.BeginTx(ctx(t), pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx(t)) }()
+	if _, err := w.seed.Append(ctx(t), tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: "core-execution", Actor: "core-execution", EventType: "DISPATCH_ATTEMPTED", ObjectRef: grant}); err != nil {
+		t.Fatalf("DISPATCH_ATTEMPTED of %s: %v", grant, err)
+	}
+	if err := tx.Commit(ctx(t)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // reserveExposure reserves `magnitude` of the unit for the remedy's decision as Trust does in its own transaction: the meter function, then EXPOSURE_RESERVED as core-trust.
