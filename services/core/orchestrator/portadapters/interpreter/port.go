@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -156,6 +157,9 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 		return orchestrator.Interpretation{}, ErrPack
 	}
 	if len(o.AmbiguityFlags) > 0 || !satisfied(o.Slots, required) {
+		sj, _ := json.Marshal(o.Slots)
+		fj, _ := json.Marshal(o.AmbiguityFlags)
+		fmt.Fprintf(os.Stderr, "DIAG clarify node=%s flags=%s required=%v slots=%s\n", o.IntentNode, fj, required, sj)
 		return orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: ref}, nil
 	}
 	return orchestrator.Interpretation{Kind: orchestrator.Admitted, IntentRef: ref}, nil
