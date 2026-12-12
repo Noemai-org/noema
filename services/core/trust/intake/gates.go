@@ -176,7 +176,7 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 	if role == "" {
 		return e.refuse(decide.T6TechnicalAuthority)
 	}
-	ok, err := e.svc.Ports.Authority.RoleAllowed(ctx, e.intent.IntentNode, role)
+	ok, err := e.svc.Ports.Authority.RoleAllowed(ctx, e.req.Session.TenantID, e.intent.IntentNode, role)
 	if err != nil {
 		return decide.FailStep(err)
 	}

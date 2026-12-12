@@ -71,8 +71,8 @@ func (w *refusalWorld) Enabled(context.Context, string) (bool, error) { return t
 func (w *refusalWorld) Requested(ctx context.Context, a intake.AdmittedIntent) (intake.Capability, bool, error) {
 	return w.caps.Requested(ctx, a)
 }
-func (w *refusalWorld) Check(ctx context.Context, id, role string) (intake.Capability, error) {
-	return w.caps.Check(ctx, id, role)
+func (w *refusalWorld) Check(ctx context.Context, tenantOf, id, role string) (intake.Capability, error) {
+	return w.caps.Check(ctx, tenantOf, id, role)
 }
 func (w *refusalWorld) Authorized(ctx context.Context, a intake.AdmittedIntent) ([]string, error) {
 	return w.caps.Authorized(ctx, a)
@@ -80,8 +80,8 @@ func (w *refusalWorld) Authorized(ctx context.Context, a intake.AdmittedIntent) 
 func (w *refusalWorld) InScope(ctx context.Context, tenantID, node string) (bool, error) {
 	return w.scope.InScope(ctx, tenantID, node)
 }
-func (w *refusalWorld) RoleAllowed(ctx context.Context, node, role string) (bool, error) {
-	return w.authority.RoleAllowed(ctx, node, role)
+func (w *refusalWorld) RoleAllowed(ctx context.Context, tenantOf, node, role string) (bool, error) {
+	return w.authority.RoleAllowed(ctx, tenantOf, node, role)
 }
 
 // Everything that reads about a target, and everything after the gates, must NOT be reached: each double records the call and answers nothing useful.

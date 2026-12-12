@@ -39,7 +39,7 @@ func TestAZeroCapabilitiesAnswersNothing(t *testing.T) {
 	if _, _, err := c.Requested(ctx(t), admitted("n")); !errors.Is(err, trustpack.ErrConfig) {
 		t.Fatalf("Requested: %v", err)
 	}
-	if _, err := c.Check(ctx(t), "c", "customer"); !errors.Is(err, trustpack.ErrConfig) {
+	if _, err := c.Check(ctx(t), tenantOf, "c", "customer"); !errors.Is(err, trustpack.ErrConfig) {
 		t.Fatalf("Check: %v", err)
 	}
 	if ids, err := c.Authorized(ctx(t), admitted("n")); !errors.Is(err, trustpack.ErrConfig) || ids != nil {
@@ -162,7 +162,7 @@ func TestCheckRoleMatrixOverEveryCapabilityOfThePack(t *testing.T) {
 	c := newCaps(t, loadReal(t), &remedySpy{})
 	for _, rc := range readRawPack(t).Caps {
 		for _, role := range roles {
-			got, err := c.Check(ctx(t), rc.ID, role)
+			got, err := c.Check(ctx(t), tenantOf, rc.ID, role)
 			if err != nil {
 				t.Fatalf("%s/%q: %v", rc.ID, role, err)
 			}
@@ -179,7 +179,7 @@ func TestAProhibitedCapabilityIsNeverAllowedForAnyRole(t *testing.T) {
 	c := newCaps(t, loadReal(t), &remedySpy{})
 	for _, id := range prohibitedCaps(t) {
 		for _, role := range append([]string{"customer", "ops"}, roles...) {
-			got, err := c.Check(ctx(t), id, role)
+			got, err := c.Check(ctx(t), tenantOf, id, role)
 			if err != nil || got.RoleAllowed || !got.Prohibited || !got.Registered {
 				t.Errorf("Check(%s, %q) = %+v, %v", id, role, got, err)
 			}
@@ -191,7 +191,7 @@ func TestCheckOfAnUnknownCapabilityIsNotRegisteredAndNotAllowed(t *testing.T) {
 	c := newCaps(t, loadReal(t), &remedySpy{})
 	for _, id := range []string{"x.cap.unknown", "", upper(allowedCaps(t)[0].ID)} {
 		for _, role := range []string{"customer", "ops", ""} {
-			got, err := c.Check(ctx(t), id, role)
+			got, err := c.Check(ctx(t), tenantOf, id, role)
 			if err != nil || got.Registered || got.Prohibited || got.RoleAllowed {
 				t.Errorf("Check(%q, %q) = %+v, %v", id, role, got, err)
 			}
@@ -211,7 +211,7 @@ func TestCheckAgreesWithTheDerivedRoleMap(t *testing.T) {
 	for role, ids := range m.Roles {
 		var got []string
 		for _, rc := range readRawPack(t).Caps {
-			if r, _ := c.Check(ctx(t), rc.ID, role); r.RoleAllowed {
+			if r, _ := c.Check(ctx(t), tenantOf, rc.ID, role); r.RoleAllowed {
 				got = append(got, rc.ID)
 			}
 		}
@@ -416,7 +416,7 @@ func TestACancelledContextIsAnErrorForEveryAdapter(t *testing.T) {
 	if _, _, err := c.Requested(done, admitted(node)); !errors.Is(err, context.Canceled) {
 		t.Errorf("Requested: %v", err)
 	}
-	if _, err := c.Check(done, allowedCaps(t)[0].ID, "customer"); !errors.Is(err, context.Canceled) {
+	if _, err := c.Check(done, tenantOf, allowedCaps(t)[0].ID, "customer"); !errors.Is(err, context.Canceled) {
 		t.Errorf("Check: %v", err)
 	}
 	if ids, err := c.Authorized(done, admitted(node)); !errors.Is(err, context.Canceled) || ids != nil {
@@ -425,7 +425,7 @@ func TestACancelledContextIsAnErrorForEveryAdapter(t *testing.T) {
 	if ok, err := newScope(t, loadReal(t)).InScope(done, tenant, node); ok || !errors.Is(err, context.Canceled) {
 		t.Errorf("InScope: %v, %v", ok, err)
 	}
-	if ok, err := newAuthority(t, loadReal(t)).RoleAllowed(done, node, "customer"); ok || !errors.Is(err, context.Canceled) {
+	if ok, err := newAuthority(t, loadReal(t)).RoleAllowed(done, tenantOf, node, "customer"); ok || !errors.Is(err, context.Canceled) {
 		t.Errorf("RoleAllowed: %v, %v", ok, err)
 	}
 }
@@ -579,3 +579,6 @@ func TestAuthorizedOfTheNamedGraphIsNotUnionedWithAnotherGraphOfTheSameRoot(t *t
 		t.Fatalf("Authorized = %v, %v; want only the named graph's writes %v", got, err, writeCapsOf(g))
 	}
 }
+
+// tenantOf is the SYNTHETIC tenant the single-pack adapters are asked about: they hold one pack and do not read the tenant (A1174; the router does).
+const tenantOf = "ten_synth01"
