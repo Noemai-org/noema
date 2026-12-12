@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 )
@@ -32,6 +33,31 @@ func surfaceRunFailed(l *slog.Logger) func(string, error) {
 		if l == nil {
 			return
 		}
-		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err))
+		layers, leaf := errorLayers(err)
+		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
 	}
+}
+
+// errorLayers is where a run failed, with no request data in it: the static text each wrapping layer added (its message without the inner error's), outermost first, and the class of the
+// innermost error, whose own text is never kept (AGENT-13). A layer that wraps several errors is followed through its first.
+func errorLayers(err error) (layers, leafClass string) {
+	var out []string
+	for err != nil {
+		inner := errors.Unwrap(err)
+		if inner == nil {
+			if multi, ok := err.(interface{ Unwrap() []error }); ok && len(multi.Unwrap()) > 0 {
+				inner = multi.Unwrap()[0]
+			}
+		}
+		if inner == nil {
+			return strings.Join(out, " | "), fmt.Sprintf("%T", err)
+		}
+		own := strings.TrimSuffix(err.Error(), inner.Error())
+		if own == err.Error() { // the layer's message does not end with the inner one (a joined or reworded error): its text is not safe to cut
+			own = fmt.Sprintf("%T", err)
+		}
+		out = append(out, strings.TrimSpace(own))
+		err = inner
+	}
+	return strings.Join(out, " | "), ""
 }
