@@ -172,7 +172,12 @@ class ReplayTransport:
         # The url, the headers (the credential among them) and the deadline are not read: there is no call to make.
         if not isinstance(body, bytes):
             raise ReplayMiss("BAD_KEY")
-        reply = self.reply_for_key("sha256:" + hashlib.sha256(body).hexdigest())
+        import sys  # DIAGNOSTIC (diag branch only): what a request looked like when the recordings do not answer it
+        try:
+            reply = self.reply_for_key("sha256:" + hashlib.sha256(body).hexdigest())
+        except ReplayMiss as miss:
+            print(f"DIAG replay miss {miss} len={len(body)} sha={hashlib.sha256(body).hexdigest()[:12]}", file=sys.stderr)
+            raise
         if len(reply) > max_bytes:
             raise ProviderError(ProviderFailure.MALFORMED, 200)
         return HttpResponse(status=200, body=reply)
