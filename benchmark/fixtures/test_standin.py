@@ -63,11 +63,11 @@ class Derive(unittest.TestCase):
         d = derive(fixture(destination="PENDING", settlement="REVERSAL_PENDING"))["destination_statuses"]["TX1"]
         self.assertEqual(("PENDING", "REVERSAL_PENDING"), (d["credit_state"], d["settlement_state"]))
         self.assertLess(d["effective_at"], d["observed_at"])
-        self.assertEqual(CLOCK_START, d["observed_at"])
+        self.assertEqual("2026-10-01T08:40:00Z", d["observed_at"])  # the same instant as CLOCK_START, in the Z form the contracts and the core's reader take (A1248)
 
     def test_the_transaction_time_is_the_clock_start_minus_age(self) -> None:
         c = derive(fixture(age_minutes=150))["candidates"]["usr_aa"][0]
-        self.assertEqual("2026-10-01T07:10:00+01:00", c["occurred_at"])
+        self.assertEqual("2026-10-01T06:10:00Z", c["occurred_at"])  # CLOCK_START minus 150 minutes, in UTC with a Z (A1248)
 
     def test_candidates_and_beneficiaries_are_scoped_to_their_owner_never_global(self) -> None:
         out = derive(fixture())

@@ -33,8 +33,13 @@ def _need(value: str, allowed: Any, what: str) -> str:
     return value
 
 
+def _z(moment: datetime) -> str:
+    """UTC with a `Z`, the form the contracts' Timestamp has and the core's candidate reader accepts; an offset form is refused as a malformed row."""
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _at(minutes_before: int, start: str) -> str:
-    return (datetime.fromisoformat(start) - timedelta(minutes=minutes_before)).isoformat()
+    return _z(datetime.fromisoformat(start) - timedelta(minutes=minutes_before))
 
 
 def _ledger(tx: Json, start: str) -> Json:
@@ -67,8 +72,8 @@ def _switch(tx: Json, start: str) -> Json:
 def _destination(tx: Json, start: str) -> Json:
     credit, settlement = _need(tx["destination"], DESTINATION, "destination"), _need(tx["settlement"], SETTLEMENT, "settlement")
     if "UNAVAILABLE" in (credit, settlement):
-        return {"unavailable": True, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": start}
-    return {"unavailable": False, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": start}
+        return {"unavailable": True, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
+    return {"unavailable": False, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": _z(datetime.fromisoformat(start))}
 
 
 def derive(fixture: Json, start: str = CLOCK_START) -> Json:
