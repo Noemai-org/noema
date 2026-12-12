@@ -125,6 +125,9 @@ func (e Evidence) SnapshotFreshness(ctx context.Context, tenantID, snapshotID st
 	if err != nil {
 		return intake.SnapshotEvidence{}, err
 	}
+	for i, it := range ordered {
+		println("DIAG t9item", it.Source, string(statuses[i]))
+	}
 	out := intake.SnapshotEvidence{IntentID: s.Intent.IntentID, IntentVersion: s.Intent.Version, EvidenceSetHash: s.EvidenceSetHash, ConfirmationBindingEvidenceHash: content, Items: make([]intake.SourceItem, len(ordered))}
 	present := make(map[string]bool, len(ordered))
 	for i, it := range ordered {
@@ -138,6 +141,7 @@ func (e Evidence) SnapshotFreshness(ctx context.Context, tenantID, snapshotID st
 	}
 	for _, src := range rules.RequiredSources {
 		if !present[src] {
+			println("DIAG required source missing:", src)
 			out.RequiredUnavailable = true // a required source with no item at all could not be read
 		}
 	}
