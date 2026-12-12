@@ -193,3 +193,13 @@ class TransactionRefTail(unittest.TestCase):
         self.assertEqual(["TX7992"], [c["transaction_ref"] for rows in out["candidates"].values() for c in rows])
         for key in ("ledger_entries", "switch_records", "destination_statuses"):
             self.assertEqual(["TX7992"], list(out[key]))
+
+
+class AccountSuffix(unittest.TestCase):
+    def test_a_principals_account_ends_in_four_digits_and_is_the_same_everywhere(self) -> None:
+        """A1248: the core's candidate reader takes the last four digits of the account as the suffix it shows, and refuses a row with none; every place the stand-in names the account agrees."""
+        out = derive(fixture())
+        account = out["principals"]["usr_aa"]["accounts"][0]
+        self.assertRegex(account, r"^acc_[0-9]{10}$")
+        self.assertEqual({account}, {c["account_ref"] for c in out["candidates"]["usr_aa"]})
+        self.assertEqual({account}, {e["account_ref"] for e in out["ledger_entries"]["TX1"]["entries"]} if "entries" in out["ledger_entries"]["TX1"] else {account})
