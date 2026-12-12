@@ -124,6 +124,7 @@ func (e *evaluation) t2(context.Context) decide.StepResult {
 func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 	needs, err := e.svc.Ports.Writes.NeedsWrite(ctx, *e.intent)
 	if err != nil {
+		println("DIAG t3 NeedsWrite err:", err.Error())
 		return decide.FailStep(err)
 	}
 	e.late.needsWrite = needs
@@ -135,6 +136,7 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 	}
 	enabled, err := e.svc.Ports.Writes.Enabled(ctx, e.req.Session.TenantID)
 	if err != nil {
+		println("DIAG t3 Enabled err:", err.Error())
 		return decide.FailStep(err)
 	}
 	if !enabled {
