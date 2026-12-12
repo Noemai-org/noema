@@ -73,6 +73,31 @@ func Decode(raw []byte) (contracts.PackV1, error) {
 
 type object = map[string]json.RawMessage
 
+// AdapterBindings returns the adapter binding of each capability of a pack of major version 3 that declares one, by capability id (A1230, A869). A pack of another version has none. The pack is
+// held to the contract first, so a binding the contract does not allow is a refusal, never a binding.
+func AdapterBindings(raw []byte) (map[string]contracts.CapabilityDescriptorV3AdapterBinding, error) {
+	var head struct {
+		SchemaVersion string `json:"schema_version"`
+	}
+	if err := strict(raw, &head); err != nil {
+		return nil, err
+	}
+	if major, _, _ := strings.Cut(head.SchemaVersion, "."); major != "3" {
+		return map[string]contracts.CapabilityDescriptorV3AdapterBinding{}, nil
+	}
+	var pack contracts.PackV3
+	if err := strict(raw, &pack); err != nil {
+		return nil, err
+	}
+	out := map[string]contracts.CapabilityDescriptorV3AdapterBinding{}
+	for _, c := range pack.Capabilities {
+		if c.AdapterBinding != nil {
+			out[string(c.CapabilityId)] = *c.AdapterBinding
+		}
+	}
+	return out, nil
+}
+
 func decodeV3(raw []byte) (contracts.PackV1, error) {
 	var checked contracts.PackV3
 	if err := strict(raw, &checked); err != nil {
@@ -137,6 +162,9 @@ func viewCapability(c object) error {
 	if _, governed := c["governed_write"]; governed {
 		return governedRefusal{}
 	}
+	// A1230, A869: a capability's `adapter_binding` was already held to capability-descriptor.v3 by the pack.v3 check in decodeV3. The view (capability-descriptor.v2) has no such member;
+	// the binding is read from the pack's own bytes by AdapterBindings, the way `archetype_bindings` is.
+	delete(c, "adapter_binding")
 	reads, ok := c["revalidation_reads"]
 	if !ok {
 		return nil

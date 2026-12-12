@@ -26,7 +26,7 @@ func TestWithRoutedPortsTheStepSourceReadsTheSlotFromThePackOfTheSnapshotsTenant
 	if err != nil || got.Slot == nil || got.Slot.Family != "acct.slot.contact_channel" {
 		t.Fatalf("acct step of a tenant bound to acct: slot %+v, err %v", got.Slot, err)
 	}
-	if _, err := src.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_zz"}, intake.RecordStep{CapabilityID: routeFinCap, TargetRef: "fin.account:A1"}); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := src.StepFacts(ctx, trustport.SealedSnapshot{TenantID: "ten_zz"}, intake.RecordStep{CapabilityID: routeFinCap, TargetRef: firstPackID("account") + ":A1"}); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("a tenant with no set: %v; want errPackRouteUnknown, never the single pack's answer", err)
 	}
 }

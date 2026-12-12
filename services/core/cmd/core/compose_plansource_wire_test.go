@@ -13,10 +13,11 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 )
 
 // boundCapability is the one capability of the synthetic pack that psV2Pack gives an adapter binding.
-const boundCapability = "fin.cap.create_escalation_case"
+var boundCapability = firstPackID("cap.create_escalation_case")
 
 // psV2Pack is the real synthetic pack written as a pack.v2 (its `revalidation_reads` as objects), from the bytes the manifest verified.
 func psV2Pack(t *testing.T) *trustpack.Pack {
@@ -39,6 +40,28 @@ func psV2Pack(t *testing.T) *trustpack.Pack {
 	p, err := trustpack.LoadVerified(raw, v.ActionGraphs)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return p
+}
+
+// psV1Pack is the shipped pack in its pack.v1 reading (A1049: what the core's view of a pack.v3 is): a pack with no descriptors at v3.
+func psV1Pack(t *testing.T) *trustpack.Pack {
+	t.Helper()
+	v := tiVerified(t)
+	view, err := packdoc.Decode(v.Pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := trustpack.LoadVerified(raw, v.ActionGraphs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, v3 := p.DescriptorsV3(); v3 {
+		t.Fatal("the v1 reading of the pack has descriptors at v3")
 	}
 	return p
 }
@@ -111,11 +134,13 @@ func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T
 	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: boundCapability, Params: map[string]any{"reason_code": "X"}}); got.Class != controller.TransportAck2xx || next.calls != 1 {
 		t.Fatalf("a bound capability: %+v, %d calls; want one call passed on", got, next.calls)
 	}
-	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: "fin.cap.route_to_internal_owner"}); got.Class != controller.TransportDefect || next.calls != 1 {
+	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: firstPackID("cap.route_to_internal_owner")}); got.Class != controller.TransportDefect || next.calls != 1 {
 		t.Errorf("a capability with no binding: %+v, %d calls; want a defect and no call", got, next.calls)
 	}
 	v1 := wpEnv(wpIn(t, "ten_aa"))
 	v1.Seams = writePathSeams{Dispatcher: next, Revalidator: st, Intents: st, Plans: st, Verifier: st}
+	p1 := psV1Pack(t)
+	v1.Pack = func(Env) (*trustpack.Pack, error) { return p1, nil }
 	w, err = buildWritePath(context.Background(), v1)
 	if err != nil || w.side.Controllers["ten_aa"].Out != controller.Dispatcher(next) {
 		t.Errorf("a v1 pack: dispatcher %v, err %v; want the one given", w.side.Controllers["ten_aa"].Out, err)

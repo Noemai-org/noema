@@ -17,7 +17,7 @@ func psV2Facts(t *testing.T) planStepFactsReader {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := packStepFacts(tiPack(t), raw)
+	r, err := packStepFacts(psV2Pack(t), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,14 +26,14 @@ func psV2Facts(t *testing.T) planStepFactsReader {
 
 func TestTheV2StepFactsComeFromTheDescriptorAndNothingElse(t *testing.T) {
 	r := psV2Facts(t)
-	got, err := r.StepFacts(context.Background(), "fin.cap.create_escalation_case")
+	got, err := r.StepFacts(context.Background(), firstPackID("cap.create_escalation_case"))
 	if err != nil || !got.AdapterExists || got.TimeoutMS <= 0 || !got.Conditional || got.Governed != nil || got.GovernedWrite {
 		t.Fatalf("facts %+v, %v; want a conditional, ungoverned step with the descriptor's timeout", got, err)
 	}
-	if p, err := r.StepFacts(context.Background(), "fin.cap.transfer_funds"); err != nil || p.AdapterExists {
+	if p, err := r.StepFacts(context.Background(), firstPackID("cap.transfer_funds")); err != nil || p.AdapterExists {
 		t.Errorf("a prohibited capability: %+v, %v; want no adapter", p, err)
 	}
-	if _, err := r.StepFacts(context.Background(), "fin.cap.unknown"); err == nil {
+	if _, err := r.StepFacts(context.Background(), firstPackID("cap.unknown")); err == nil {
 		t.Error("an unknown capability was given facts")
 	}
 }
@@ -41,7 +41,7 @@ func TestTheV2StepFactsComeFromTheDescriptorAndNothingElse(t *testing.T) {
 func TestTheCaseReasonCatalogueIsThePacks(t *testing.T) {
 	raw, _ := os.ReadFile("../../../../packs/fintech_v1.json")
 	c, err := reasonsFromPack(raw)
-	if err != nil || !c.Has("PAYMENT_STATUS_QUERY") || c.Has("NOT_A_REASON") {
+	if err != nil || !c.Has(packReasons[0]) || c.Has("NOT_A_REASON") {
 		t.Fatalf("catalogue %v, %v", c, err)
 	}
 }

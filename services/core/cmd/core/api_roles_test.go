@@ -10,7 +10,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/record/reconstruct"
 )
 
-// REQ-API-001, REQ-AUD-003, INV-12 (A1123): the role each route admits. A conversation is started by an end user (wire value "customer") and by nobody else; a reconstruction is read by audit and
+// REQ-API-001, REQ-AUD-003, INV-12 (A1123): the role each route admits. A conversation is started by an end user (its wire value is the pack's end-user role) and by nobody else; a reconstruction is read by audit and
 // by nobody else. A token whose one role is not on the route's list gets the edge's 404, so a bench token issued with the wrong role fails every start the same way.
 func TestEachRouteAdmitsExactlyItsRole(t *testing.T) {
 	clk := clock.NewManual(apiEpoch)
@@ -32,7 +32,7 @@ func TestEachRouteAdmitsExactlyItsRole(t *testing.T) {
 			t.Errorf("%s is not in the route table", pattern)
 		}
 	}
-	if string(session.RoleEndUser) != "customer" {
-		t.Errorf("the end user's wire role is %q; the bench issues %q", session.RoleEndUser, "customer")
+	if string(session.RoleEndUser) != packEndUserRole {
+		t.Errorf("the end user's wire role is %q; the pack's role file gives the case-opening capability to %q", session.RoleEndUser, packEndUserRole)
 	}
 }

@@ -26,11 +26,11 @@ func cpPolicy(t *testing.T, ttl time.Duration) packConfirmationPolicy {
 // REQ-TRU-009: a capability with a CONFIRM rule asks for the rule's approver and lives at most the ceiling; a capability with none is not asked.
 func TestTheConfirmationPolicyAsksForThePacksApproverAndLivesAtMostTheCeiling(t *testing.T) {
 	pol := cpPolicy(t, 7*time.Minute)
-	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: "fin.cap.log_complaint_reference"})
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
 	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute {
 		t.Fatalf("terms %+v, %v; want required SELF, 7m", got, err)
 	}
-	for _, c := range []string{"fin.cap.lookup_transaction", ""} {
+	for _, c := range []string{firstPackID("cap.lookup_transaction"), ""} {
 		if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: c}); err != nil || got.Required {
 			t.Errorf("capability %q: terms %+v, %v; want not required", c, got, err)
 		}

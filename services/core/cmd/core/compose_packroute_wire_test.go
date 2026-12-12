@@ -37,11 +37,11 @@ func routedIn(t *testing.T, graph string) trustWiringIn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fin, err := r.PackOfCapability("ten_bb", routeFinCap)
+	finRoute, err := r.PackOfCapability("ten_bb", routeFinCap)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: fin.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
+	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: finRoute.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
 }
 
 func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
@@ -86,10 +86,10 @@ func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing
 	if err != nil || rt == nil {
 		t.Fatalf("routed ports: %v, %v", rt, err)
 	}
-	if _, err := rt.Check(context.Background(), "ten_zz", routeFinCap, "customer"); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := rt.Check(context.Background(), "ten_zz", routeFinCap, packEndUserRole); !errors.Is(err, errPackRouteUnknown) {
 		t.Errorf("a tenant with no set: %v; want errPackRouteUnknown", err)
 	}
-	if c, err := rt.Check(context.Background(), "ten_bb", routeFinCap, "customer"); err != nil || !c.Registered {
+	if c, err := rt.Check(context.Background(), "ten_bb", routeFinCap, packEndUserRole); err != nil || !c.Registered {
 		t.Errorf("a tenant with a set: %+v, %v; want registered", c, err)
 	}
 }
@@ -101,7 +101,7 @@ func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTen
 	if err != nil || rt == nil {
 		t.Fatalf("an empty map of sets: %v, %v; want routed ports that refuse everyone", rt, err)
 	}
-	if _, err := rt.Check(context.Background(), "ten_aa", routeFinCap, "customer"); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := rt.Check(context.Background(), "ten_aa", routeFinCap, packEndUserRole); !errors.Is(err, errPackRouteUnknown) {
 		t.Errorf("a tenant when no tenant is bound: %v; want errPackRouteUnknown", err)
 	}
 	if on, err := rt.Enabled(context.Background(), "ten_aa"); on || !errors.Is(err, errPackRouteUnknown) {

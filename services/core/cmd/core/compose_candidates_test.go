@@ -30,7 +30,7 @@ type ccStandIn struct {
 }
 
 func ccRow(ref, at string) map[string]any {
-	return map[string]any{"transaction_ref": ref, "account_ref": "acct_00004321", "direction": "OUTGOING", "amount_minor": 2_000_000, "currency": "NGN", "counterparty": "Synthetic Person", "occurred_at": at}
+	return map[string]any{"transaction_ref": ref, "account_ref": "acct_00004321", "direction": "OUTGOING", "amount_minor": 2_000_000, "currency": packUnit, "counterparty": "Synthetic Person", "occurred_at": at}
 }
 
 func ccWorld() *ccStandIn {
@@ -147,7 +147,7 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 	doc := []byte(`{"principal":{"principal_id":"usr_alice"},"slots":{` +
 		`"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
 		`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
-		`"amount":{"type":"Quantity","value":2000000,"unit":"NGN","surface_form":"20k"},` +
+		`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},` +
 		`"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)
 	in.CandidateIntents = ccIntents{intentstore.Admitted{TenantID: "ten_aa", IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: doc}}
 	_, a := ccWired(t, in)
@@ -164,9 +164,9 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 		t.Fatalf("%d candidates; want the principal's two", len(got.Ranked))
 	}
 	for _, r := range got.Ranked {
-		// OPEN (CONFLICT on the pull request): the adapter does not put the customer's words in the read (REQ-CTX-007) and the read computes the recipient match only from them, so the
+		// OPEN (CONFLICT on the pull request): the adapter does not put the end user's words in the read (REQ-CTX-007) and the read computes the recipient match only from them, so the
 		// recipient's weight is never earned: amount and time give 5500 of the pack's 7000 floor, and Trust offers none of these. This pins today's behaviour so the fix changes it in sight.
-		if r.Score != 5500 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 NGN") || !strings.Contains(r.Display, "account ending 4321") ||
+		if r.Score != 5500 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 "+packUnit) || !strings.Contains(r.Display, "account ending 4321") ||
 			strings.Contains(r.Display, "Synthetic Person") || strings.Contains(r.Display, "00004321") {
 			t.Errorf("score %d (floor %d), display %q", r.Score, got.Disambiguation.Floor, r.Display)
 		}

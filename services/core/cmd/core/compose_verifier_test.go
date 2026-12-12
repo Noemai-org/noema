@@ -36,7 +36,7 @@ func vEnv(t *testing.T, over map[string]string) Env {
 	}
 	m := map[string]string{
 		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_READ_TOKEN_FILE": tok,
-		EnvExplainerCaseCapability: "fin.cap.create_escalation_case", EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
+		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
 		if v == "" {
@@ -212,29 +212,29 @@ func TestThePacksBindingsGiveTheOutcomeDefinitionTheSubjectVariableAndTheSources
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := o.For(context.Background(), "ten_aa", "fin.cap.log_complaint_reference")
+	got, err := o.For(context.Background(), "ten_aa", firstPackID("cap.log_complaint_reference"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Definition.OutcomeID != "fin.outcome.exception.complaint_logged" || got.Definition.SettleWindowSeconds != 30 || got.Definition.SuccessPredicate == "" ||
-		got.SubjectVariable != "subject_resource" || got.Capability.ID != "fin.cap.log_complaint_reference" || got.Capability.RetrySafety != "QUERYABLE_BY_KEY" {
+	if got.Definition.OutcomeID != firstPackID("outcome.exception.complaint_logged") || got.Definition.SettleWindowSeconds != 30 || got.Definition.SuccessPredicate == "" ||
+		got.SubjectVariable != "subject_resource" || got.Capability.ID != firstPackID("cap.log_complaint_reference") || got.Capability.RetrySafety != "QUERYABLE_BY_KEY" {
 		t.Fatalf("outcome %+v", got)
 	}
 	if got.Bindings["subject_resource"].Kind != request.FromSubject || got.Bindings["logical_resolution_epoch"].Kind != request.FromEpoch {
 		t.Errorf("bindings %+v", got.Bindings)
 	}
-	opened, err := o.For(context.Background(), "ten_aa", "fin.cap.create_escalation_case")
+	opened, err := o.For(context.Background(), "ten_aa", firstPackID("cap.create_escalation_case"))
 	if err != nil || opened.Bindings["intent_id"].Kind != request.FromIntentID {
 		t.Errorf("opened %+v, err %v", opened, err)
 	}
-	routed, err := o.For(context.Background(), "ten_aa", "fin.cap.route_to_internal_owner")
+	routed, err := o.For(context.Background(), "ten_aa", firstPackID("cap.route_to_internal_owner"))
 	if err == nil {
 		t.Errorf("a binding with no SUBJECT variable was accepted: %+v", routed)
 	}
-	if _, err := o.For(context.Background(), "ten_aa", "fin.cap.not_in_the_pack"); err == nil {
+	if _, err := o.For(context.Background(), "ten_aa", firstPackID("cap.not_in_the_pack")); err == nil {
 		t.Error("a capability the pack does not bind was accepted")
 	}
-	if _, err := o.For(context.Background(), "", "fin.cap.log_complaint_reference"); err == nil {
+	if _, err := o.For(context.Background(), "", firstPackID("cap.log_complaint_reference")); err == nil {
 		t.Error("a call with no tenant was accepted")
 	}
 }
@@ -259,20 +259,20 @@ func TestTheTargetEntityIsTheOneEntityOfTheCaseCapabilitysBoundOutcome(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := o.targetEntityOf("fin.cap.create_escalation_case")
+	got, err := o.targetEntityOf(firstPackID("cap.create_escalation_case"))
 	if err != nil || got != "case" {
 		t.Fatalf("entity %q, err %v; want case", got, err)
 	}
-	if other, err := o.targetEntityOf("fin.cap.record_investigation_evidence"); err != nil || other == got {
+	if other, err := o.targetEntityOf(firstPackID("cap.record_investigation_evidence")); err != nil || other == got {
 		t.Errorf("another capability's outcome gave %q (%v); the entity follows the capability, not the first binding", other, err)
 	}
-	for _, c := range []string{"", "fin.cap.not_bound"} {
+	for _, c := range []string{"", firstPackID("cap.not_bound")} {
 		if e, err := o.targetEntityOf(c); !errors.Is(err, ErrTargetEntity) || e != "" {
 			t.Errorf("capability %q gave %q, %v; want ErrTargetEntity", c, e, err)
 		}
 	}
-	o.entities["fin.cap.two"] = []string{"case", "attachment"}
-	if _, err := o.targetEntityOf("fin.cap.two"); !errors.Is(err, ErrTargetEntity) {
+	o.entities[firstPackID("cap.two")] = []string{"case", "attachment"}
+	if _, err := o.targetEntityOf(firstPackID("cap.two")); !errors.Is(err, ErrTargetEntity) {
 		t.Errorf("an outcome that reads two entities gave %v; want ErrTargetEntity", err)
 	}
 }
@@ -282,7 +282,7 @@ func TestAnUnsetCaseCapabilityIsANamedGapAndAnUnboundOneIsTheTypedRefusal(t *tes
 	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], EnvExplainerCaseCapability) {
 		t.Fatalf("gaps %v, err %v; want the capability setting named", gaps, err)
 	}
-	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, "fin.cap.not_bound"), vIn(t, "ten_aa"), writePathSeams{})
+	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, firstPackID("cap.not_bound")), vIn(t, "ten_aa"), writePathSeams{})
 	if !errors.Is(err, ErrTargetEntity) {
 		t.Fatalf("err %v; want ErrTargetEntity", err)
 	}

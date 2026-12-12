@@ -97,7 +97,7 @@ func (s *store) read(ctx context.Context, req contracts.CandidatesRequestV1) (co
 	if len(out) > capRows {
 		out = out[:capRows]
 	}
-	resp := contracts.CandidatesResponseV2{SchemaVersion: "2.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: out}
+	resp := contracts.CandidatesResponseV2{SchemaVersion: "1.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: out}
 	if s.tamper != nil {
 		s.tamper(&resp)
 	}
@@ -420,8 +420,7 @@ func TestAnswerOutsideTheContractIsRefused(t *testing.T) {
 	cases := map[string]func(*contracts.CandidatesResponseV2){
 		"another tenant":       func(r *contracts.CandidatesResponseV2) { r.TenantId = foreignTenant },
 		"another correlation":  func(r *contracts.CandidatesResponseV2) { r.CorrelationId = "corr_other01" },
-		"another major":        func(r *contracts.CandidatesResponseV2) { r.SchemaVersion = "3.0" },
-		"the v1 contract":      func(r *contracts.CandidatesResponseV2) { r.SchemaVersion = "1.0" },
+		"another major":        func(r *contracts.CandidatesResponseV2) { r.SchemaVersion = "2.0" },
 		"not a version":        func(r *contracts.CandidatesResponseV2) { r.SchemaVersion = "one" },
 		"no version":           func(r *contracts.CandidatesResponseV2) { r.SchemaVersion = "" },
 		"more than the cap":    func(r *contracts.CandidatesResponseV2) { r.Candidates = append(r.Candidates, fillers(capRows)...) },
@@ -511,7 +510,7 @@ func TestAnswerAtTheContractsBoundsIsAccepted(t *testing.T) {
 		top.AccountLast4 = "0000"
 		top.Direction = contracts.CandidatesResponseV2CandidateDirectionINCOMING
 		r.Candidates = append(rows, top)
-		r.SchemaVersion = "2.7"
+		r.SchemaVersion = "1.7"
 	}
 	if got, err := ask(t, build(t, s), alice, kind+":TX0001"); err != nil || !got {
 		t.Fatalf("owned=%v err=%v, want true, nil", got, err)

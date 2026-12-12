@@ -157,7 +157,7 @@ func (s *tiCandidates) read(ctx context.Context, req contracts.CandidatesRequest
 	if len(out) > 20 {
 		out = out[:20]
 	}
-	return contracts.CandidatesResponseV2{SchemaVersion: "2.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: out}, nil
+	return contracts.CandidatesResponseV2{SchemaVersion: "1.0", TenantId: req.TenantId, CorrelationId: req.CorrelationId, Candidates: out}, nil
 }
 
 func (s *tiCandidates) reads() int {
