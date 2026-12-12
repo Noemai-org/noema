@@ -24,6 +24,9 @@ const RoleAudit = "audit"
 // reconstruction, whatever roles a session carries; a kind not listed here is refused too.
 var staffKinds = map[string]bool{"operator": true, "auditor": true, "regulator": true, "admin": true}
 
+// kindAuditor is the principal kind of an audit session (SessionAuthorizer maps the audit role to it).
+const kindAuditor = "auditor"
+
 var principalRe = regexp.MustCompile(`^([a-z]+):[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 
 // Caller is the authenticated party, as the edge's session check establishes it (EDG-01). The tenant comes from the
@@ -68,6 +71,7 @@ type Handler struct {
 	Auth    Authorizer // nil means DenyAll
 	IDs     IDSource
 	Log     *slog.Logger  // the access log: RECORD_ACCESSED lines, never the chain
+	Access  AccessSink    // where the RECORD_ACCESSED line of a read is written and a failure of the write is known; nil means LogSink over Log
 	Timeout time.Duration // the deadline for one reconstruction; zero means DefaultTimeout
 }
 
@@ -134,10 +138,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, http.StatusServiceUnavailable, codeDependency, messageUnavailable)
 		return
 	}
-	body, err := Build(ctx, db, caller.TenantID, corr)
+	sink := h.sink()
+	res, err := BuildWith(ctx, db, caller.TenantID, corr, Options{Payloads: sink != nil && mayReadPayloads(caller)})
 	switch {
 	case err == nil:
-		h.access(ctx, caller, corr, "SERVED")
+		// The line is written before anything is served, and nothing is served when it cannot be written (A1110, SR condition 2): a read the log cannot show is not served.
+		if err := h.accessServed(ctx, sink, caller, corr); err != nil {
+			h.fail(w, r, http.StatusServiceUnavailable, codeDependency, messageUnavailable)
+			return
+		}
+		h.countDropped(ctx, caller.TenantID, corr, res)
+		body := res.Body
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set(headerCorrelation, corr)
 		w.WriteHeader(http.StatusOK)
@@ -157,6 +168,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// mayReadPayloads: the payloads of the events are for the audit principal only (A1110): the auditor kind with the audit role. The other staff kinds that may read the view keep it without them.
+func mayReadPayloads(c Caller) bool {
+	m := principalRe.FindStringSubmatch(c.Principal)
+	return m != nil && m[1] == kindAuditor && mayRead(c)
+}
+
 // mayRead: the caller holds the audit role and is a staff principal. The ops role is never enough (A110).
 func mayRead(c Caller) bool {
 	m := principalRe.FindStringSubmatch(c.Principal)
@@ -171,19 +188,54 @@ func mayRead(c Caller) bool {
 	return false
 }
 
-// access writes the RECORD_ACCESSED line (REQ-AUD-003: reads are logged in the access log, not the chain): one per request that reaches the handler, written once on each
-// path out of ServeHTTP. It carries the tenant, the principal, the role, the correlation read and the outcome code, never Record content. The composition root gives the handler
-// a logger that goes through the redactor.
-func (h *Handler) access(ctx context.Context, c Caller, corr, outcome string) {
-	if h.Log == nil {
-		return
+// sink is where the access line of a read goes: the configured sink, else the access logger, else none (the view is then served without payloads, and nothing is logged).
+func (h *Handler) sink() AccessSink {
+	switch {
+	case h.Access != nil:
+		return h.Access
+	case h.Log != nil:
+		return LogSink{Log: h.Log}
 	}
+	return nil
+}
+
+// accessEntry is the line of one read: the tenant, the principal, the role, the correlation read and the outcome code, never Record content.
+func accessEntry(c Caller, corr, outcome string) AccessEntry {
 	role := ""
 	if len(c.Roles) > 0 {
 		role = c.Roles[0] // a session carries exactly one role
 	}
-	h.Log.LogAttrs(ctx, slog.LevelInfo, "RECORD_ACCESSED", slog.String("tenant_id", c.TenantID), slog.String("principal", c.Principal),
-		slog.String("role", role), slog.String("correlation_id", corr), slog.String("outcome", outcome))
+	return AccessEntry{TenantID: c.TenantID, Principal: c.Principal, Role: role, CorrelationID: corr, Outcome: outcome}
+}
+
+// access writes the RECORD_ACCESSED line (REQ-AUD-003: reads are logged in the access log, not the chain): one per request that reaches the handler, written once on each
+// path out of ServeHTTP. The composition root gives the handler a logger that goes through the redactor. A refusal serves nothing whether or not its line was written, so a failure of
+// that write changes no answer and is not acted on; the one path that serves something is accessServed.
+func (h *Handler) access(ctx context.Context, c Caller, corr, outcome string) {
+	if s := h.sink(); s != nil {
+		_ = s.LogAccess(ctx, accessEntry(c, corr, outcome))
+	}
+}
+
+// accessServed writes the line of a read that is about to be served and returns the failure of the write, in which case the caller serves nothing. With no sink there is no line to
+// write and nothing to fail.
+func (h *Handler) accessServed(ctx context.Context, s AccessSink, c Caller, corr string) error {
+	if s == nil {
+		return nil
+	}
+	return s.LogAccess(ctx, accessEntry(c, corr, "SERVED"))
+}
+
+// messageDropped is the log line that counts what the view did not serve of the payloads (A1110): the number of stored members dropped for a value outside the contract's shape and of
+// payloads left out whole, with the tenant and the correlation and never a value. Its message is not the access line's, so the G1 count of RECORD_ACCESSED is not changed.
+const messageDropped = "RECONSTRUCTION_PAYLOAD_DROPPED"
+
+func (h *Handler) countDropped(ctx context.Context, tenantID, corr string, res Result) {
+	if h.Log == nil || (res.Dropped == 0 && res.Omitted == 0) {
+		return
+	}
+	h.Log.LogAttrs(ctx, slog.LevelWarn, messageDropped, slog.String("tenant_id", tenantID), slog.String("correlation_id", corr),
+		slog.Int("dropped_members", res.Dropped), slog.Int("omitted_payloads", res.Omitted))
 }
 
 // fail writes the error envelope of errors.v2.json, byte for byte as the edge's role gate writes its not-found (the generated envelope, one encoder), so that a wrong role, an
