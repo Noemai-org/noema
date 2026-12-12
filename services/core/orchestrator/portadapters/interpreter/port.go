@@ -157,9 +157,14 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 		return orchestrator.Interpretation{}, ErrPack
 	}
 	if len(o.AmbiguityFlags) > 0 || !satisfied(o.Slots, required) {
-		sj, _ := json.Marshal(o.Slots)
+		st := map[string]string{}
+		for k, raw := range o.Slots {
+			var h struct{ Status string }
+			_ = json.Unmarshal(raw, &h)
+			st[k] = h.Status
+		}
 		fj, _ := json.Marshal(o.AmbiguityFlags)
-		fmt.Fprintf(os.Stderr, "DIAG clarify node=%s flags=%s required=%v slots=%s\n", o.IntentNode, fj, required, sj)
+		fmt.Fprintf(os.Stderr, "DIAG clarify nflags=%d flagsjson=%.200s required=%v slotstatus=%v\n", len(o.AmbiguityFlags), fj, required, st)
 		return orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: ref}, nil
 	}
 	return orchestrator.Interpretation{Kind: orchestrator.Admitted, IntentRef: ref}, nil
