@@ -4,7 +4,7 @@ Date: 2026-12-06 · Status: built: Ed25519 signing for core-execution; wired int
 
 ## What this is for
 
-Receipts are signed with an Ed25519 key that lives outside the database. This package loads that key ring from the secrets directory the deploy step mounts and signs the canonical (RFC 8785) form of a document under a domain tag. Anyone with the public key can verify. The controller, the ledger and several commands use it.
+Receipts are signed with an Ed25519 key that lives outside the database. This package loads that key ring from the secrets directory the deploy step mounts and signs the canonical (RFC 8785) form of a document under a domain tag. Anyone with the public key can verify. The controller, the ledger and several commands use it. Tags: `ReceiptTag` and `RecordEventTag` (core-execution), and `OutcomeVerdictTag` (`noema/outcome-verdict/v1\n`, A1047), under which core-outcome's ring signs verdicts; a signature under one tag never verifies under another.
 
 ## Tasks and requirements
 

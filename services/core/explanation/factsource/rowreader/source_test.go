@@ -73,15 +73,18 @@ func (r *readerFake) Read(_ context.Context, tenantID, decisionID string) (rowre
 }
 
 type movementsFake struct {
-	err    error
-	calls  int
-	gotTen string
-	gotRef contracts.CommonV1ResourceRef
+	err        error
+	calls      int
+	gotTen     string
+	gotRef     contracts.CommonV1ResourceRef
+	gotScope   factsource.Scope
+	gotScopeOK bool
 }
 
-func (p *movementsFake) MovementFacts(_ context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
+func (p *movementsFake) MovementFacts(ctx context.Context, tenantID string, ref contracts.CommonV1ResourceRef) ([]contracts.ExplanationFactsV3FactsItem, []contracts.ExplanationFactsV3UnknownsItem, error) {
 	p.calls++
 	p.gotTen, p.gotRef = tenantID, ref
+	p.gotScope, p.gotScopeOK = factsource.ScopeFrom(ctx)
 	if p.err != nil {
 		return nil, nil, p.err
 	}
@@ -713,5 +716,16 @@ func TestABadAdviceConfigurationIsRefused(t *testing.T) {
 		if _, err := rowreader.NewSource(c, &readerFake{}, &movementsFake{}, &localesFake{}, clock.NewManual(now)); !errors.Is(err, rowreader.ErrConfig) {
 			t.Errorf("%s: %v, want ErrConfig", name, err)
 		}
+	}
+}
+
+// The movement seam is asked for the caller's tenant, principal and the decision's correlation id, which a principal-scoped read needs (REQ-CTX-006; INV-11, INV-12).
+func TestTheMovementSeamSeesTheCallersScopeInItsContext(t *testing.T) {
+	rows := goodRows()
+	w := newWorld(t, rows)
+	w.facts(t)
+	want := factsource.Scope{TenantID: tenantA, PrincipalID: principal, CorrelationID: rows.CorrelationID}
+	if !w.p.gotScopeOK || w.p.gotScope != want {
+		t.Fatalf("scope %+v (set %v), want %+v", w.p.gotScope, w.p.gotScopeOK, want)
 	}
 }

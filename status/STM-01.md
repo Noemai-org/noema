@@ -283,3 +283,10 @@ Updated 2026-11-07. Plan task STM-01: owner C1+AG; REQ-STM-001; needs REC-01; do
 - What changed: `orchestrator.ReceiptBudgetSpent`; `portadapters/executor` returns it for `Outcome.BudgetSpent` (it was an error); `RunWrite` stops with `ErrRecoveryBudgetSpent` on it without verifying and without a new decision, leaving the investigation at PLANNED.
 - Tests (REQ-RCV-003; INV-03, AGENT-08): `TestASpentDispatchBudgetIsItsOwnReceiptClass` (adapter), `TestASpentDispatchBudgetIsItsOwnReceiptClassThatStopsTheRunWithoutVerifying` (runner); red first (two failed locally, then in CI).
 - For EL / the Architect: there is no arrow from PLANNED to a hand-over (HANDED_TO_TEAM) in `transitions.yaml`; A216 says EL files a change request and nothing is invented here.
+
+# Session 2026-12-11 · STM-01 (A1223, IL as co-author on #1292)
+
+## Session summary
+- What changed: mock-case's execution credential (`MOCK_CASE_EXECUTION_TOKEN_FILE`): GET and the connector's two case writes only; the `mock_case_execution_credential` volume written by `mock-case-credentials`, mounted read-only into mock-case and into the core only at `/run/case-exec` (`NOEMA_CASE_EXECUTION_TOKEN_FILE`); netcheck rules and two mutants (the model mounts it; the core mounts it writable).
+- Tests: `TestTheExecutionCredentialReadsAndMakesTheTwoCaseWritesAndNothingElse`, `TestTheExecutionCredentialIsItsOwn`; netcheck self-test 462 mutations all caught. Red seen locally with a mutant of `executorWrite`.
+- Not done: the core's `casesource` does not read `NOEMA_CASE_EXECUTION_TOKEN_FILE` yet (the env is set; EL's code change).

@@ -47,7 +47,7 @@ class PublicApi:
                 self.recorder.record(method, template, client.last_status)
 
     def start(self, token: str, request_id: str, text: str, locale_hint: str | None = None) -> Conversation:
-        body: Json = {"request_id": request_id, "text": text}
+        body: Json = {"request_id": request_id, "channel": "text", "text": text}
         if locale_hint:
             body["locale_hint"] = locale_hint
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)

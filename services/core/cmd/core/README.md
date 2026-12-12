@@ -23,7 +23,7 @@ This is the Noema core process. `main.go` serves `GET /healthz` and `GET /readyz
 ## What is not done
 
 - Trust adapters whose data source is not built are named in `/readyz` as `trust.<Name>` (`UnbuiltAdaptersError`).
-- `platform/candidaterank` and `evidence/partymatch` are not composed here (no import found); the telemetry tracer middleware is not mounted.
+- `platform/candidaterank` and `evidence/partymatch` are composed through `compose_candidates.go` (trust.Candidates and trust.Ownership over the stand-in read, A935); the telemetry tracer middleware is not mounted.
 - Several STM-01 slices wait on other tasks: see `status/STM-01-*.md` (for example the payload reader's screen, `portread` composition).
 
 ## Blockers and constraints
@@ -55,3 +55,9 @@ PostgreSQL logins per tenant, the pack directory and manifest, session and signi
 ## Sources and gaps
 
 Read: `main.go`, `compose.go` header and `Components`, route greps, `wire_trust_adapters.go` header, `status/STM-01-main-composition.md`, git log. Not established: the complete current list of unbuilt adapters (it is computed at run time); the old services/core README said `/readyz` is always 503, which is no longer a fixed rule.
+
+## The explainer (EXP-01; A155, A787)
+
+`compose_explainer.go` builds `explanation.NewExplainer` from the row reader over the tenants' Trust logins, the payment facts and a recorder over the tenants' `core-explainer` logins. No setting has a default. With none of them it adds no line to `/readyz`; with some it names each missing input after "explainer". Settings: `NOEMA_EXPLAINER_DSN_DIR`, `NOEMA_EXPLAINER_KEY_FILE`, `NOEMA_EXPLAINER_KEY_MAX_ACTIVE` (A787), `NOEMA_EXPLAINER_TIMEOUT_MS`, `NOEMA_EXPLAINER_SOURCE_LABEL`, `NOEMA_EXPLAINER_ZONE`, `NOEMA_EXPLAINER_CASE_CAPABILITY`, `NOEMA_CURRENCIES_FILE` (shared with the candidate reader), and optionally `NOEMA_EXPLAINER_QUEUE_PARAM` and `NOEMA_EXPLAINER_NO_WRITE_OUTCOME`. It also needs the Trust logins, `NOEMA_EVIDENCE_TRANSACTION_SLOT` and the pack's `explanation_advice`. Seams with no real source yet: the pinned templates, the candidate reader and the locale rule.
+
+**Candidate reader and locale (A1046, A1047; `compose_explainer_data.go`).** `composeExplainer` fills these two seams when nothing gave them. The candidate reader (`candidateAdapter`) asks #1454's principal-scoped candidates read, over the stand-in source, for the caller's tenant, principal and correlation (`factsource.Scope`), over all time up to now, and takes the candidate whose resource is the subject; the read returns the newest candidates only, so an older subject is not found and its payment facts are unknowns. It needs the stand-in settings, `NOEMA_READ_TIMEOUT_MS`, the pack's recipient matcher and `NOEMA_EXPLAINER_SOURCE_LABEL`; without them `/readyz` names "explainer: candidate reader". The locale (`packLocales`) is the first locale the admitted intent detected (`source.locale_detected`) that the pack has templates for, otherwise the pack's first declared locale (`understanding.locales[0]`, the reading of "the pack default"); a pack that declares none, or whose default has no templates, leaves the seam nil and `/readyz` names "explainer: locale source".

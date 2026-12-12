@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
@@ -29,18 +30,18 @@ func (b trustBegin) Begin(ctx context.Context, tenantID string) (pgx.Tx, error) 
 	return p.Begin(ctx)
 }
 
-// buildRecordFacts builds the Begin and the facts of the Recorder, or neither when a part is absent.
-func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, routed *routedTrust) (trustport.TxBeginner, trustport.RecordFactSource, error) {
+// buildRecordFacts builds the Begin, the facts of the Recorder and the core-trust ring they sign under, or none when a part is absent.
+func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, routed *routedTrust) (trustport.TxBeginner, trustport.RecordFactSource, chain.Signer, readseal.Reconciler, error) {
 	if len(in.Pools) == 0 || isNilValue(in.RecordReads) || isNilValue(inputs.Reconciler) || !ti.screened() || in.Pack == nil || ti.Mapping == nil || ti.RuleSet == nil ||
 		isNilValue(in.Clock) || in.Keys == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	ring, missing, err := decisionSigningRing(in.Env)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if ring == nil || len(missing) > 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil, nil
 	}
 	var head struct {
 		Policy struct {
@@ -48,23 +49,23 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, ro
 		} `json:"policy"`
 	}
 	if err := json.Unmarshal(in.Pack.PackBytes(), &head); err != nil || head.Policy.ID == "" {
-		return nil, nil, inputsFail("the pack's policy id cannot be read", err)
+		return nil, nil, nil, nil, inputsFail("the pack's policy id cannot be read", err)
 	}
 	pools, err := ti.pools()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	snapshots, err := trustport.NewSealedSnapshots(txLogins{pools}, ti.Timeout)
 	if err != nil {
-		return nil, nil, inputsFail("the sealed snapshot reader cannot be built", err)
+		return nil, nil, nil, nil, inputsFail("the sealed snapshot reader cannot be built", err)
 	}
 	payloads, err := buildScreenedPayloads(ti.Payloads, ti.Screen)
 	if err != nil {
-		return nil, nil, inputsFail("the payload reader cannot be built", err)
+		return nil, nil, nil, nil, inputsFail("the payload reader cannot be built", err)
 	}
 	facts, err := evidencereconciler.New(evidencereconciler.Config{RuleSet: ti.RuleSet, Mapping: ti.Mapping, Payloads: payloads, Clock: in.Clock})
 	if err != nil {
-		return nil, nil, inputsFail("the Reconciler's facts cannot be built", err)
+		return nil, nil, nil, nil, inputsFail("the Reconciler's facts cannot be built", err)
 	}
 	begin := trustBegin(in.Pools)
 	freeze := trustport.NewFreezeRow(trustport.FreezeRowConfig{
@@ -81,17 +82,17 @@ func buildRecordFacts(in trustWiringIn, ti trustInputsIn, inputs trustInputs, ro
 	})
 	steps, err := trustport.NewSealedSteps(trustport.SealedStepsConfig{Mapping: ti.Mapping, Payloads: payloads, Reconciler: inputs.Reconciler, Freeze: freeze})
 	if err != nil {
-		return nil, nil, inputsFail("the step source cannot be built", err)
+		return nil, nil, nil, nil, inputsFail("the step source cannot be built", err)
 	}
 	stepSource, err := stepSourceOf(steps, in, routed)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, inputsFail("the slot families cannot be read", err)
 	}
 	sealed, err := trustport.NewSealedFacts(trustport.SealedFactsConfig{Snapshots: snapshots, PolicyID: head.Policy.ID, Steps: stepSource, Facts: facts})
 	if err != nil {
-		return nil, nil, inputsFail("the sealed facts cannot be built", err)
+		return nil, nil, nil, nil, inputsFail("the sealed facts cannot be built", err)
 	}
-	return begin, sealed, nil
+	return begin, sealed, ring, facts, nil
 }
 
 // stepSourceOf adds the slot of a governed step to the facts the inner source gives. With routed Trust ports (a pack set) the slot family is read from the pack of the snapshot's tenant that

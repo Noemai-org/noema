@@ -172,7 +172,7 @@ func (s *Source) Facts(ctx context.Context, sub explanation.Subject, decisionID 
 		return contracts.ExplanationFactsV3{}, err
 	}
 	asOf := s.clk.Now()
-	facts, unknowns, err := s.movement(ctx, sub.TenantID, rows.SubjectRef)
+	facts, unknowns, err := s.movement(factsource.WithScope(ctx, factsource.Scope{TenantID: sub.TenantID, PrincipalID: sub.PrincipalID, CorrelationID: rows.CorrelationID}), sub.TenantID, rows.SubjectRef)
 	if err != nil {
 		return contracts.ExplanationFactsV3{}, err
 	}

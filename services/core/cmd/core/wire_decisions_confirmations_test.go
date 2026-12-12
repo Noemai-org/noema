@@ -1,0 +1,111 @@
+package main
+
+// A1034, A1047 (REQ-TRU-009, REQ-TRU-003; INV-03, INV-12, INV-25; AGENT-16): the Confirmations adapter is composed from what the composition holds: each tenant's confirmation store, the pack's
+// approver requirement of the capability the intent asks for, and the pack's confirmation TTL ceiling as the longest a request lives. It holds no number. Identifiers are SYNTHETIC.
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg2"
+	"github.com/Noemai-org/noema/services/core/trust/confirm"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+)
+
+func cpPolicy(t *testing.T, ttl time.Duration) packConfirmationPolicy {
+	t.Helper()
+	p, err := newPackConfirmationPolicy(tiPack(t), ttl)
+	if err != nil {
+		t.Fatalf("policy: %v", err)
+	}
+	return p
+}
+
+// REQ-TRU-009: a capability with a CONFIRM rule asks for the rule's approver and lives at most the ceiling; a capability with none is not asked.
+func TestTheConfirmationPolicyAsksForThePacksApproverAndLivesAtMostTheCeiling(t *testing.T) {
+	pol := cpPolicy(t, 7*time.Minute)
+	got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: firstPackID("cap.log_complaint_reference")})
+	if err != nil || !got.Required || got.Requirement != "SELF" || got.ExpiresIn != 7*time.Minute {
+		t.Fatalf("terms %+v, %v; want required SELF, 7m", got, err)
+	}
+	for _, c := range []string{firstPackID("cap.lookup_transaction"), ""} {
+		if got, err := pol.Terms(context.Background(), intake.AdmittedIntent{RequestedCapability: c}); err != nil || got.Required {
+			t.Errorf("capability %q: terms %+v, %v; want not required", c, got, err)
+		}
+	}
+}
+
+// AGENT-16, fail closed: no ceiling and no pack build no policy; the code holds no default expiry.
+func TestTheConfirmationPolicyHasNoDefaultExpiryAndNeedsAPack(t *testing.T) {
+	if _, err := newPackConfirmationPolicy(tiPack(t), 0); err == nil {
+		t.Error("a policy was built with no ceiling")
+	}
+	if _, err := newPackConfirmationPolicy(nil, time.Minute); err == nil {
+		t.Error("a policy was built with no pack")
+	}
+}
+
+type fakeLatest struct {
+	rec   trustpg2.RequestRecord
+	found bool
+	err   error
+	asked [4]string
+}
+
+func (f *fakeLatest) Latest(_ context.Context, tenant, principal, intent string, _ int) (trustpg2.RequestRecord, bool, error) {
+	f.asked = [4]string{tenant, principal, intent}
+	return f.rec, f.found, f.err
+}
+
+// INV-12: the store is asked for the admitted intent's own tenant, principal and intent, and the stored request and answer come back as the adapter's types.
+func TestTheConfirmationStoreReadsTheTenantsOwnLatestRequestAndItsAnswer(t *testing.T) {
+	f := &fakeLatest{found: true, rec: trustpg2.RequestRecord{
+		Request: confirm.Request{ID: "cfr_synthetic1", RequesterID: "prn_synthetic1"},
+		Answer:  &trustpg2.AnswerRecord{EventID: "cfe_synthetic1", Event: confirm.Event{RequestID: "cfr_synthetic1", Response: confirm.Accept}}}}
+	s := confirmationStore{byTenant: map[string]latestReader{"ten_aa": f}}
+	got, found, err := s.Latest(context.Background(), "ten_aa", "prn_synthetic1", "int_synthetic1", 1)
+	if err != nil || !found || got.Request.ID != "cfr_synthetic1" || got.Answer == nil || got.Answer.EventID != "cfe_synthetic1" {
+		t.Fatalf("got %+v found %v err %v", got, found, err)
+	}
+	if f.asked[0] != "ten_aa" || f.asked[1] != "prn_synthetic1" || f.asked[2] != "int_synthetic1" {
+		t.Errorf("the store was asked %v", f.asked)
+	}
+	if _, _, err := s.Latest(context.Background(), "ten_other", "prn_synthetic1", "int_synthetic1", 1); err == nil {
+		t.Error("a tenant with no store was read")
+	}
+	f.err = errors.New("db")
+	if _, _, err := s.Latest(context.Background(), "ten_aa", "prn_synthetic1", "int_synthetic1", 1); err == nil {
+		t.Error("a read failure was taken as no request")
+	}
+}
+
+// With the stores, the Planner, the pack and the ceiling, Confirmations is built and no gap is named; without one of them it stays a named gap and builds nothing.
+func TestWithTheStoresThePlannerAndTheCeilingConfirmationsIsBuiltAndNotNamed(t *testing.T) {
+	in := decInputsWithStores(t, nil)
+	in.ConfirmationTTLCeiling, in.PlanTextMaxBytes = 7*time.Minute, 256
+	p, err := buildDecisions(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Confirmations == nil {
+		t.Fatalf("no Confirmations adapter; gaps %+v", p.Gaps)
+	}
+	if g, ok := decGap(p, "Confirmations"); ok {
+		t.Errorf("Confirmations still named: %+v", g)
+	}
+	if got := p.fill(TrustAdapters{}).Confirmations; got == nil {
+		t.Error("fill left Confirmations unset")
+	}
+	none, err := buildDecisions(decInputs(t, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none.Confirmations != nil {
+		t.Error("an adapter was built with no stores")
+	}
+	if g, ok := decGap(none, "Confirmations"); !ok || len(g.Missing) == 0 {
+		t.Errorf("with no stores the gap is not named: %+v", g)
+	}
+}

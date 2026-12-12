@@ -44,6 +44,20 @@ class G1StackWorkflow(unittest.TestCase):
         self.assertIn("$(MAKE) bench-tokens", recipe.group(1))
         self.assertIn("BENCH_MAX_BODY_BYTES is required", recipe.group(1))
 
+    def test_the_audit_token_is_one_more_token_from_the_existing_key_and_never_a_second_bench_tokens(self) -> None:
+        """A1123: the audit token is issued with the key and the binary `make bench-up` already made, with one audit role; the recipe never runs `bench-tokens` again, which rewrites core.env and runner-args."""
+        makefile = (WORKFLOW.parents[2] / "Makefile").read_text()
+        recipe = re.search(r"(?ms)^bench-audit-token:\n(.*?)(?=^\S)", makefile)
+        assert recipe
+        body = recipe.group(1)
+        self.assertNotIn("bench-tokens", body.replace("synthetic-idp", ""), "the audit token never re-runs bench-tokens")
+        self.assertNotIn("bench_tokens.sh", body)
+        self.assertRegex(body, r"synthetic-idp\"? issue")
+        self.assertRegex(body, r"-role audit\b")
+        self.assertNotRegex(body, r"-role (customer|ops|approver)\b")
+        self.assertIn("private.pem", body)
+        self.assertIn("mv -f", body)
+
     def test_the_body_limit_is_a_required_input_with_no_default_and_is_validated(self) -> None:
         block = re.search(r"(?ms)^      max_body_bytes:\n(.*?)(?=^permissions:|^      [a-z_]+:\n)", self.text)
         assert block
@@ -395,27 +409,40 @@ class G1StackWorkflow(unittest.TestCase):
             self.assertIn("mock-case.log", r.stdout + r.stderr)
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's text")
-    def test_a_stack_check_shows_the_tail_of_the_cores_log_only_after_a_clean_scan(self) -> None:
+    def test_a_stack_check_or_a_failed_run_shows_the_tail_of_the_cores_log_only_after_a_clean_scan(self) -> None:
         # The first two stack-checks on main ended with the core exiting 1 and the reason only inside an artifact. The tail of the core's own log is shown in the stack-check's job log, after the
-        # leak scan that already covered the file and only if it was clean; the job-log scan reads it again. A full run shows no service log.
+        # leak scan that already covered the file and only if it was clean; the job-log scan reads it again. A full run shows no service log unless the job has failed (A1104: the 503 of
+        # run 48566282076 left no reason in the job log): then it shows the last 300 lines, never the artifact.
         show = re.search(r"(?ms)- name: Show the run output \(only if the leak scan is clean\)\n.*?        run: \|\n(.*?)(?=^      - )", self.text)
         assert show
         script = "\n".join(line[10:] for line in show.group(1).splitlines())
-        def run(scan: str, mode: str) -> str:
+        def run(scan: str, mode: str, status: str = "success", runner_log: str = "") -> str:
             with tempfile.TemporaryDirectory() as tmp:
                 logs = Path(tmp, "benchmark", "out", "service-logs")
                 logs.mkdir(parents=True)
-                (logs / "core.log").write_text("".join(f"core line {i}\n" for i in range(200)), encoding="utf-8")
+                joblog = Path(tmp, "benchmark", "out", "joblog")
+                joblog.mkdir(parents=True)
+                (joblog / "runner.log").write_text(runner_log, encoding="utf-8")
+                (logs / "core.log").write_text("".join(f"core line {i}\n" for i in range(500)), encoding="utf-8")
                 (logs / "model.log").write_text("model line\n", encoding="utf-8")
-                r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True, text=True, check=False, env={"PATH": os.environ["PATH"], "SCAN": scan, "MODE": mode})
+                r = subprocess.run(["bash", "-e", "-c", script], cwd=tmp, capture_output=True, text=True, check=False, env={"PATH": os.environ["PATH"], "SCAN": scan, "MODE": mode, "JOB_STATUS": status})
                 self.assertEqual(r.returncode, 0, f"the show step must not fail a run (scan {scan}, mode {mode}): {r.stderr}")  # a group ends with its last command's status (the 23 Nov Summary step)
                 return r.stdout
         out = run("0", "stack-check")
-        self.assertIn("core line 199", out)
-        self.assertNotIn("core line 100", out, "only the tail is shown")
+        self.assertIn("core line 499", out)
+        self.assertIn("core line 200", out, "the last 300 lines are shown")
+        self.assertNotIn("core line 199\n", out, "only the tail is shown")
         self.assertNotIn("model line", out, "only the core's log is shown")
         self.assertNotIn("core line", run("2", "stack-check"), "a scan that did not pass shows nothing")
-        self.assertNotIn("core line", run("0", "full"), "a full run shows no service log")
+        self.assertNotIn("core line", run("0", "full"), "a full run that has not failed shows no service log")
+        self.assertIn("core line 499", run("0", "full", "failure"), "a failed full run shows the tail of the core's log (A1104)")
+        self.assertNotIn("core line", run("2", "full", "failure"), "a scan that did not pass shows nothing, failed or not")
+        # A1124: at this step the job's status still reads "success" (the Result step that fails it comes later), so the run's own words decide: INCOMPLETE, or a case that errored.
+        self.assertIn("core line 499", run("0", "full", "success", "INCOMPLETE: 0 of 6 cases completed, 6 errors\n"), "an INCOMPLETE run shows the tail whatever the job status")
+        self.assertIn("core line 499", run("0", "full", "success", "error x5: API_REFUSED: HTTP 404\n"), "a run with an errored case shows the tail")
+        self.assertIn("core line 499", run("0", "full", "success", "Traceback (most recent call last):\n"), "a runner that crashed shows the tail (run 48640549066 had a traceback and no INCOMPLETE line)")
+        self.assertNotIn("core line", run("0", "full", "success", "COMPLETE: 6 of 6 cases completed, 0 errors\n"), "a complete run shows none")
+        self.assertNotIn("core line", run("2", "full", "success", "INCOMPLETE: 0 of 6\n"), "a scan that did not pass shows nothing")
 
     def test_a_captured_service_log_is_not_scanned_with_the_model_access_log_on(self) -> None:
         # Codex P1 on noema#591: uvicorn's access line carries the client's ephemeral port, five digits, on every request and on the health check every three seconds, so a captured model

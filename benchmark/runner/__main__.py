@@ -3,6 +3,7 @@
 Exit 0: every case completed. 1: the run is incomplete (an ERROR or an excluded case). 2: an input is unusable, or an argument names the held-out set.
 3: not run, no access (a required part of the environment is missing); the run manifest says which and nothing was faked."""
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -21,7 +22,7 @@ from benchmark.oracle_client.truth import MockCaseTruth
 from .api import PublicApi
 from .policy import HttpPolicyPublisher
 from .drivers import FORGED, PROVIDER_MODES
-from .control import MockCaseControl
+from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
@@ -170,6 +171,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
                  fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
+                 proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
@@ -181,6 +183,20 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"not run: {summary['not_run_reason']}")
         print(f"{counts['total']} cases were not run; nothing was faked. The run manifest is {args.out / 'run-manifest.json'}")
         return 3
+    refusals: dict[str, int] = {}
+    for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
+        key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
+        refusals[key] = refusals.get(key, 0) + 1
+    if refusals:
+        print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
+    reasons: dict[str, int] = {}
+    for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
+        result = json.loads(result_file.read_text(encoding="utf-8"))
+        if result.get("status") == "ERROR":
+            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:160]}"  # the case's own error text, which never carries a token or a body (run.py)
+            reasons[key] = reasons.get(key, 0) + 1
+    for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
+        print(f"error x{n}: {key}")
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 
