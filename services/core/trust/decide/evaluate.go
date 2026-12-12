@@ -1,6 +1,9 @@
 package decide
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // StepFunc is one step of the evaluation order. The caller supplies it; the step does its own reads through the ports it
 // was built with, so Evaluate itself reads nothing (refuse before read is a property of the order, REQ-TRU-002).
@@ -81,11 +84,24 @@ var stepOutcomes = map[GateStep][]Outcome{
 // outcome the step may not produce, a decision for another intent version or one no constructor built, and a T15 that
 // does not decide. None of them can yield ALLOW (INV-16, REQ-NFR-002).
 func Evaluate(ctx context.Context, intentVersion int, steps Steps) (Decision, []TraceEntry) {
+	d, tr := evaluate(ctx, intentVersion, steps)
+	last := ""
+	if len(tr) > 0 {
+		last = fmt.Sprint(tr[len(tr)-1])
+	}
+	println("DIAG evaluate outcome=", string(d.outcome), "steps=", len(tr), "last=", last)
+	for _, r := range d.reasons {
+		println("DIAG reason", r.code)
+	}
+	return d, tr
+}
+
+func evaluate(ctx context.Context, intentVersion int, steps Steps) (Decision, []TraceEntry) {
 	trace := make([]TraceEntry, 0, len(steps))
 	for i, fn := range steps {
 		step := GateStep(i + 1)
 		if ctx.Err() != nil {
-			return internalError(intentVersion), append(trace, TraceEntry{step, StepDeadline})
+			return internalError(intentVersion), append(trace, TraceEntry{step, StepDeadline}) // DIAGMARK
 		}
 		if fn == nil {
 			return internalError(intentVersion), append(trace, TraceEntry{step, StepInvalidResult})
@@ -93,7 +109,7 @@ func Evaluate(ctx context.Context, intentVersion int, steps Steps) (Decision, []
 		res, panicked := runStep(ctx, fn)
 		if ctx.Err() != nil {
 			// The deadline passed while the step ran: whatever it returned, even a valid ALLOW, is not trusted (INV-16).
-			return internalError(intentVersion), append(trace, TraceEntry{step, StepDeadline})
+			return internalError(intentVersion), append(trace, TraceEntry{step, StepDeadline}) // DIAGMARK
 		}
 		switch {
 		case panicked:
