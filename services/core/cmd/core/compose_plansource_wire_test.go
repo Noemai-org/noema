@@ -134,7 +134,7 @@ func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T
 	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: boundCapability, Params: map[string]any{"reason_code": "X"}}); got.Class != controller.TransportAck2xx || next.calls != 1 {
 		t.Fatalf("a bound capability: %+v, %d calls; want one call passed on", got, next.calls)
 	}
-	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: firstPackID("cap.route_to_internal_owner")}); got.Class != controller.TransportDefect || next.calls != 1 {
+	if got := out.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: firstPackID("cap.log_complaint_reference")}); got.Class != controller.TransportDefect || next.calls != 1 {
 		t.Errorf("a capability with no binding: %+v, %d calls; want a defect and no call", got, next.calls)
 	}
 	v1 := wpEnv(wpIn(t, "ten_aa"))

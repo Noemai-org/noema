@@ -43,15 +43,15 @@ func routeCtx(t *testing.T) context.Context {
 // T14: the registry's answer for a capability comes from the pack of the session's tenant that declares it.
 func TestTheRegistryAnswersFromThePackOfTheSessionsTenantThatDeclaresTheCapability(t *testing.T) {
 	rt, _ := routedPorts(t)
-	c, err := rt.Check(routeCtx(t), "ten_bb", routeFinCap, packEndUserRole)
+	c, err := rt.Check(routeCtx(t), "ten_bb", routeFinCap, routeRole)
 	if err != nil || !c.Registered {
 		t.Fatalf("fin capability, ten_bb: %+v, %v; want registered", c, err)
 	}
-	c, err = rt.Check(routeCtx(t), "ten_bb", routeAcctCap, packEndUserRole)
+	c, err = rt.Check(routeCtx(t), "ten_bb", routeAcctCap, routeRole)
 	if err != nil || c.Registered {
 		t.Fatalf("acct capability for a tenant bound to fin only: %+v, %v; want not registered, no error", c, err)
 	}
-	if _, err = rt.Check(routeCtx(t), "ten_aa", routeAcctCap, packEndUserRole); !errors.Is(err, errPackRouteNoTrustPack) {
+	if _, err = rt.Check(routeCtx(t), "ten_aa", routeAcctCap, routeRole); !errors.Is(err, errPackRouteNoTrustPack) {
 		t.Fatalf("a pack trustpack cannot decode: %v; want errPackRouteNoTrustPack (refused, never answered by another pack)", err)
 	}
 }
@@ -62,9 +62,9 @@ func TestATenantWithNoSetIsRefusedByEveryTrustPort(t *testing.T) {
 	ctx := routeCtx(t)
 	a := intake.AdmittedIntent{TenantID: "ten_zz", IntentNode: routeFinNode}
 	checks := map[string]error{}
-	_, checks["Check"] = rt.Check(ctx, "ten_zz", routeFinCap, packEndUserRole)
+	_, checks["Check"] = rt.Check(ctx, "ten_zz", routeFinCap, routeRole)
 	_, checks["InScope"] = rt.InScope(ctx, "ten_zz", routeFinNode)
-	_, checks["RoleAllowed"] = rt.RoleAllowed(ctx, "ten_zz", routeFinNode, packEndUserRole)
+	_, checks["RoleAllowed"] = rt.RoleAllowed(ctx, "ten_zz", routeFinNode, routeRole)
 	_, _, checks["Requested"] = rt.Requested(ctx, a)
 	_, checks["Authorized"] = rt.Authorized(ctx, a)
 	_, checks["NeedsWrite"] = rt.NeedsWrite(ctx, a)
@@ -92,10 +92,10 @@ func TestScopeAndAuthorityAnswerFromThePackOfTheTenantThatDeclaresTheNode(t *tes
 	if _, err := rt.InScope(ctx, "ten_aa", routeAcctNode); !errors.Is(err, errPackRouteNoTrustPack) {
 		t.Errorf("InScope(ten_aa, acct node): %v; want errPackRouteNoTrustPack", err)
 	}
-	if ok, err := rt.RoleAllowed(ctx, "ten_bb", routeAcctNode, packEndUserRole); err != nil || ok {
+	if ok, err := rt.RoleAllowed(ctx, "ten_bb", routeAcctNode, routeRole); err != nil || ok {
 		t.Errorf("RoleAllowed(ten_bb, acct node) = %v, %v; want false", ok, err)
 	}
-	if _, err := rt.RoleAllowed(ctx, "ten_aa", routeAcctNode, packEndUserRole); !errors.Is(err, errPackRouteNoTrustPack) {
+	if _, err := rt.RoleAllowed(ctx, "ten_aa", routeAcctNode, routeRole); !errors.Is(err, errPackRouteNoTrustPack) {
 		t.Errorf("RoleAllowed(ten_aa, acct node): %v; want errPackRouteNoTrustPack", err)
 	}
 }

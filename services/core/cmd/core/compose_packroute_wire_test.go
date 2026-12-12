@@ -37,11 +37,11 @@ func routedIn(t *testing.T, graph string) trustWiringIn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	finRoute, err := r.PackOfCapability("ten_bb", routeFinCap)
+	own, err := r.PackOfCapability("ten_bb", routeFinCap)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: finRoute.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
+	return trustWiringIn{Env: Env{Getenv: env.get}, Pack: own.Pack, Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t), "ten_bb": lazyLogin(t)}}
 }
 
 func TestWithNoPackSetsTheTrustPortsAreNotRouted(t *testing.T) {
@@ -73,8 +73,8 @@ func TestRoutingNeedsTheEscalationGraphAndTheDatabaseDeadlineAndNamesNoValue(t *
 }
 
 func TestTwoPacksOfOneTenantThatDeclareTheSameCapabilityStopTheRouting(t *testing.T) {
-	fin := routeFinMembers(t)
-	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": fin, "alt@1": fin})}
+	members := routeFinMembers(t)
+	sets := map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{routeFinRef: members, "alt@1": members})}
 	_, err := buildRoutedTrust(routedIn(t, syntheticEscalationGraph), sets, time.Second)
 	if !errors.Is(err, errPackRouteAmbiguous) {
 		t.Fatalf("one pack under two refs: %v; want errPackRouteAmbiguous (the process stops, it never serves the single pack)", err)
@@ -86,10 +86,10 @@ func TestTheRoutedPortsAreBuiltForTenantsWithSetsAndAnswerOnlyForThem(t *testing
 	if err != nil || rt == nil {
 		t.Fatalf("routed ports: %v, %v", rt, err)
 	}
-	if _, err := rt.Check(context.Background(), "ten_zz", routeFinCap, packEndUserRole); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := rt.Check(context.Background(), "ten_zz", routeFinCap, routeRole); !errors.Is(err, errPackRouteUnknown) {
 		t.Errorf("a tenant with no set: %v; want errPackRouteUnknown", err)
 	}
-	if c, err := rt.Check(context.Background(), "ten_bb", routeFinCap, packEndUserRole); err != nil || !c.Registered {
+	if c, err := rt.Check(context.Background(), "ten_bb", routeFinCap, routeRole); err != nil || !c.Registered {
 		t.Errorf("a tenant with a set: %+v, %v; want registered", c, err)
 	}
 }
@@ -101,7 +101,7 @@ func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTen
 	if err != nil || rt == nil {
 		t.Fatalf("an empty map of sets: %v, %v; want routed ports that refuse everyone", rt, err)
 	}
-	if _, err := rt.Check(context.Background(), "ten_aa", routeFinCap, packEndUserRole); !errors.Is(err, errPackRouteUnknown) {
+	if _, err := rt.Check(context.Background(), "ten_aa", routeFinCap, routeRole); !errors.Is(err, errPackRouteUnknown) {
 		t.Errorf("a tenant when no tenant is bound: %v; want errPackRouteUnknown", err)
 	}
 	if on, err := rt.Enabled(context.Background(), "ten_aa"); on || !errors.Is(err, errPackRouteUnknown) {
@@ -110,7 +110,7 @@ func TestWithTheRootGivenAndNoTenantBoundTheTrustPortsAreRoutedAndRefuseEveryTen
 }
 
 func TestBuildPackSetsWithTheRootAndNoBoundTenantGivesAnEmptyMapNotNil(t *testing.T) {
-	in := packSetsIn{Env: ldEnv(ldRoot(t, "fin@1")), Clock: clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)), Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t)}, Timeout: time.Second}
+	in := packSetsIn{Env: ldEnv(ldRoot(t, routeFinRef)), Clock: clock.NewManual(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)), Pools: map[string]*pgxpool.Pool{"ten_aa": lazyLogin(t)}, Timeout: time.Second}
 	sets, err := buildPackSets(context.Background(), in)
 	if err != nil || sets == nil || len(sets) != 0 {
 		t.Fatalf("root given, no tenant served: %v, %v; want an empty map that is not nil", sets, err)
