@@ -131,3 +131,17 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Open questions (Architect): the sixth case (extend `g1_inputs.json` and the core's canonical-input test first, or run five); the pack ref the run is made on.
 - Files to read first: `benchmark/compile_acceptance/test_g1_suite.py`, `deploy/compose/bench-model.yml`, `deploy/compose/netcheck/profiles.py` (`model_replay_problems`).
 - Do not touch: `benchmark/decisions/harness-*.json` (frozen); `benchmark/replay/g1_inputs.json` (BO's).
+
+# Session 2026-12-12 · UND-15 · the g1 recordings (A1233, A1238, A1242; C2)
+
+## Session summary
+- What changed: `services/model/tests/fixtures/replay/g1-compile` (41 files): the reduced recordings of the one live g1 run, [bench-live-compile run 48970105796](https://github.com/Noemai-org/noema/actions/runs/48970105796) on head `8b57c0409`, reduced with `python -m benchmark.compile_acceptance.fixtures reduce ... --head-sha 8b57c04090b6361e6bbd4db9ff3acdae4c420956` and read back with `check` (40 recordings, 40 usable). SYNTHETIC, label "Understanding: recorded replay of live output".
+- Pins (from the manifest): pack `fin@1.0.0`, `packs/fintech_v1.json` sha256 `350bdc02…` (two `adapter_binding`s); harness `1b8c026b…` (the frozen luna file); masking limits `37071a85…`; model `gpt-6-luna`.
+- Run: five cases (A1238), all RECORDED, 40 provider calls (all HTTP 200), `spent_micros_total` 2,665,130 (this run about 4,761; the USD 5 ceiling has about 2,334,870 left). Leak scan clean before upload; `leakscan` clean again on the committed files.
+- Why: A1233; A1242 makes this recording final unless `packs/fintech_v1.json` changes.
+- Risks: the 40 calls are the pipeline's calls for five inputs, not 5; the run record, not the fixture, holds the per-case split.
+- Tests: `test_g1_suite.py` (11), the recordings test now green. Debt: none. Conflicts: none.
+
+## Pre-work for the next agent
+- Exact next step: if `packs/fintech_v1.json` changes, tell the Architect before recording again (A1242); otherwise merge #1510 first, then this PR retargets to `main`.
+- Do not touch: the committed fixture files.
