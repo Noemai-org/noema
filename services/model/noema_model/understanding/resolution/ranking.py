@@ -156,6 +156,8 @@ def rank(
         else:
             state = ResolutionState.AUTO_RESOLVED
 
+    import sys
+    print("DIAGPY rank n=%d state=%s why=%s top=%s margin=%s need_margin=%s floor=%s feats=%s" % (len(ranked), state.name, [w.name for w in why], top, margin, config.auto_resolve_margin, config.absolute_floor, [{k: str(v) for k, v in s.features.items()} for s in ranked[:2]]), file=sys.stderr, flush=True)
     resolved = ranked[0].candidate.candidate_id if state is ResolutionState.AUTO_RESOLVED else None
     return Resolution(
         state=state,
