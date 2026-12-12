@@ -34,7 +34,10 @@ func Continue() StepResult { return StepResult{kind: kindContinue} }
 func Stop(d Decision) StepResult { return StepResult{kind: kindStop, decision: d} }
 
 // FailStep reports that the step could not run (a dependency failure). The evaluation ends with UNKNOWN, never ALLOW (INV-16).
-func FailStep(err error) StepResult { return StepResult{kind: kindFail, err: err} }
+func FailStep(err error) StepResult {
+	println("DIAG failstep:", err.Error())
+	return StepResult{kind: kindFail, err: err}
+}
 
 // Err is the step's error for a failed result, or nil.
 func (r StepResult) Err() error { return r.err }
