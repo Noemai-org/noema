@@ -6,7 +6,7 @@ service itself is only a read-store loaded with this output; the meaning of ever
 
 Evidence from a run that reads this data is labelled "stand-in" and is not evidence about Tushe; the same scenarios rerun against live Tushe once its OpenAPI is frozen. Field
 names follow the PERD 34.4 [REC] shapes, which are fixed when the Tushe OpenAPI is frozen: this is the stand-in's reading, not Tushe's. SYNTHETIC (AGENT-25)."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 Json = dict[str, Any]
@@ -20,22 +20,29 @@ DESTINATION = ("CREDITED", "NOT_CREDITED", "PENDING", "UNAVAILABLE")
 SETTLEMENT = ("SETTLED", "PENDING", "REVERSAL_PENDING", "REVERSED", "UNAVAILABLE")
 
 
+def host_start(now: datetime | None = None) -> str:
+    """The host's current time at Lagos (+01:00) to the second, the instant a case's targets start at (A1248). The bench host's clock is set by the workflow and every service reads it, so the
+    core's `received_at` and the stand-in's world agree; the label stays SYNTHETIC."""
+    moment = now if now is not None else datetime.now(timezone.utc)
+    return moment.astimezone(timezone(timedelta(hours=1))).replace(microsecond=0).isoformat()
+
+
 def _need(value: str, allowed: Any, what: str) -> str:
     if value not in allowed:
         raise ValueError(f"unknown {what} status {value!r}; the stand-in refuses to guess")
     return value
 
 
-def _at(minutes_before: int) -> str:
-    return (datetime.fromisoformat(CLOCK_START) - timedelta(minutes=minutes_before)).isoformat()
+def _at(minutes_before: int, start: str) -> str:
+    return (datetime.fromisoformat(start) - timedelta(minutes=minutes_before)).isoformat()
 
 
-def _ledger(tx: Json) -> Json:
+def _ledger(tx: Json, start: str) -> Json:
     status = _need(tx["ledger"], LEDGER, "ledger")
     if status == "UNAVAILABLE":
         return {"unavailable": True, "entries": []}
     kind = "DEBIT" if tx["direction"] == "OUTGOING" else "CREDIT"
-    base = {"account_ref": f"acc_{tx['owner']}", "transaction_ref": tx["ref"], "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"])}
+    base = {"account_ref": f"acc_{tx['owner']}", "transaction_ref": tx["ref"], "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
     if status == "NOT_POSTED":
         entries: list[Json] = []
     elif status == "POSTED":
@@ -43,28 +50,29 @@ def _ledger(tx: Json) -> Json:
     else:
         entries = [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": kind, "posting_status": "REVERSED", "version": 2},
                    {**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_2", "entry_type": "REVERSAL", "posting_status": "POSTED", "version": 1,
-                    "posted_at": _at(max(tx["age_minutes"] - 1, 0))}]
+                    "posted_at": _at(max(tx["age_minutes"] - 1, 0), start)}]
     return {"unavailable": False, "entries": entries}
 
 
-def _switch(tx: Json) -> Json:
+def _switch(tx: Json, start: str) -> Json:
     status = _need(tx["switch"], (*SWITCH, "UNAVAILABLE"), "switch")
     if status == "UNAVAILABLE":
         return {"unavailable": True}
     semantic, terminal, raw = SWITCH[status]
     return {"unavailable": False, "switch_ref": f"sw_{tx['ref'].split(':')[-1]}", "transaction_ref": tx["ref"], "raw_code": raw, "raw_code_label": "SYNTHETIC",
-            "semantic_status": semantic, "is_terminal": terminal, "destination_ack": tx["destination"] == "CREDITED", "received_at": _at(tx["age_minutes"]),
+            "semantic_status": semantic, "is_terminal": terminal, "destination_ack": tx["destination"] == "CREDITED", "received_at": _at(tx["age_minutes"], start),
             "raw_payload_hash": "sha256:" + "0" * 64}
 
 
-def _destination(tx: Json) -> Json:
+def _destination(tx: Json, start: str) -> Json:
     credit, settlement = _need(tx["destination"], DESTINATION, "destination"), _need(tx["settlement"], SETTLEMENT, "settlement")
     if "UNAVAILABLE" in (credit, settlement):
-        return {"unavailable": True, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"]), "observed_at": CLOCK_START}
-    return {"unavailable": False, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"]), "observed_at": CLOCK_START}
+        return {"unavailable": True, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": start}
+    return {"unavailable": False, "transaction_ref": tx["ref"], "credit_state": credit, "settlement_state": settlement, "effective_at": _at(tx["age_minutes"], start), "observed_at": start}
 
 
-def derive(fixture: Json) -> Json:
+def derive(fixture: Json, start: str = CLOCK_START) -> Json:
+    """`start` is the instant the stand-in's world is anchored at: the pinned CLOCK_START in the pure builder, the host's own time when the runner loads it (A1248, SYNTHETIC)."""
     transactions = fixture["transactions"]
     principals = {p["principal_id"]: {"display_name": p["display_name"], "roles": list(p["roles"]), "accounts": [f"acc_{p['principal_id']}"],
                                       "beneficiaries": [b for b in fixture["beneficiaries"] if b["owner"] == p["principal_id"]]} for p in fixture["principals"]}
@@ -73,11 +81,11 @@ def derive(fixture: Json) -> Json:
         if tx["owner"] not in candidates:
             raise ValueError(f"transaction {tx['ref']} belongs to {tx['owner']}, who is not a principal of the fixture")
         candidates[tx["owner"]].append({"transaction_ref": tx["ref"], "account_ref": f"acc_{tx['owner']}", "direction": tx["direction"], "amount_minor": tx["amount_minor"],
-                                        "currency": tx["currency"], "counterparty": tx["beneficiary"], "occurred_at": _at(tx["age_minutes"])})
+                                        "currency": tx["currency"], "counterparty": tx["beneficiary"], "occurred_at": _at(tx["age_minutes"], start)})
     return {
-        "data_source": LABEL, "synthetic": True, "fixture_id": fixture["fixture_id"], "clock_start": CLOCK_START, "existing_cases": len(fixture["cases"]),
+        "data_source": LABEL, "synthetic": True, "fixture_id": fixture["fixture_id"], "clock_start": start, "existing_cases": len(fixture["cases"]),
         "principals": principals, "candidates": candidates, "candidate_lists_complete": True,
-        "ledger_entries": {tx["ref"]: _ledger(tx) for tx in transactions},
-        "switch_records": {tx["ref"]: _switch(tx) for tx in transactions},
-        "destination_statuses": {tx["ref"]: _destination(tx) for tx in transactions},
+        "ledger_entries": {tx["ref"]: _ledger(tx, start) for tx in transactions},
+        "switch_records": {tx["ref"]: _switch(tx, start) for tx in transactions},
+        "destination_statuses": {tx["ref"]: _destination(tx, start) for tx in transactions},
     }
