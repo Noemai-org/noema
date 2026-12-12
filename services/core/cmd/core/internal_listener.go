@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -57,6 +58,11 @@ func evidenceHandler(read evidenceReader) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), evidenceReadTimeout)
 		defer cancel()
 		resp, err := read.Read(ctx, req)
+		fk := []string{}
+		for k := range req.Filters {
+			fk = append(fk, k)
+		}
+		fmt.Fprintf(os.Stderr, "DIAG evidence kind=%s filters=%v n=%d err=%T\n", req.ResourceKind, fk, len(resp.Candidates), err)
 		switch {
 		case errors.Is(err, errReadTenant):
 			http.Error(w, "forbidden", http.StatusForbidden)
