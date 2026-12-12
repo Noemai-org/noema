@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -96,6 +97,12 @@ func buildFromRows(tenantID, correlationID string, rows []chain.Row, opts Option
 		}
 	}
 	if len(span) == 0 {
+		// DIAGNOSTIC (diag/G1-compile-class only, never merged): the size of the verified chain and its last rows' types and correlations (ids and types, no payload).
+		tail := ""
+		for i := len(rows) - 1; i >= 0 && i >= len(rows)-6; i-- {
+			tail += " " + rows[i].EventType + "/" + rows[i].CorrelationID
+		}
+		fmt.Fprintf(os.Stderr, "DIAG reconstruct not found: asked=%s rows=%d tail=%s\n", correlationID, len(rows), tail)
 		return Result{}, ErrNotFound
 	}
 	res, err := assemble(tenantID, correlationID, span, opts)
