@@ -195,7 +195,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     try:
         parsed = parse(body)
     except ReconstructionError as dg:
-        raise ReconstructionError(f"{dg}; inv={json.dumps(env.api.investigation(token, conv.investigation_id))[:600]}") from None
+        raise ReconstructionError(f"{dg}; st={env.api.investigation(token, conv.investigation_id).get("state")} keys={sorted(env.api.investigation(token, conv.investigation_id))}") from None
     environment = env.oracle.readout(baseline, parsed.record_events)
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
