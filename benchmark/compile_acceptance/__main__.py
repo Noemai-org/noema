@@ -2,6 +2,7 @@
 
 It is started only by the `bench-live-compile` workflow. The key is the process environment's `OPENAI_API_KEY`; nothing here reads it except the model service's provider adapter (INV-29), prints it or writes it.
 Exit codes: 0 every example met its check; 1 a miss, an error or the stop; 2 a bad input; 3 NOT RUN (no key, or no provider call was made: that is never a pass).
+`--g1` (A1233) runs the cases of the record-only inputs file alone, in place of the goldens, and fails if any is not recorded.
 `--dry-run` calls no provider and needs no key: it prints what the first request of each example would cost and the ceiling, so the reviewer sees the cost before approving the paid job. It makes no provider call, so it always exits 3 (A285): a script that gates on the exit code cannot read an unrun acceptance as a pass."""
 import argparse
 import asyncio
