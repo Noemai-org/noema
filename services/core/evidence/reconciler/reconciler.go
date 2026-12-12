@@ -94,6 +94,7 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 	var evidence []reconcile.Evidence
 	for i, it := range sorted {
 		if err := r.check(it, i > 0 && sorted[i-1].EvidenceID == it.EvidenceID, now); err != nil {
+			println("DIAG check failed src=", it.Source, "status=", string(it.Status), "evid_empty=", it.EvidenceID == "", "readzero=", it.ReadAt.IsZero(), "effzero=", it.EffectiveAt.IsZero(), "fresh=", it.EffectiveFreshnessSeconds, "readafternow=", it.ReadAt.After(now), "dup=", i > 0 && sorted[i-1].EvidenceID == it.EvidenceID)
 			return readseal.Classified{}, err
 		}
 		rows, err := r.rows(ctx, tenantID, it)
@@ -146,6 +147,7 @@ func (r *Reconciler) itemRows(ctx context.Context, tenantID string, it layer.Ite
 	}
 	mapped, err := r.c.Mapping.Rows(it.Source, payload)
 	if err != nil || len(mapped) == 0 {
+		println("DIAG mapping rows failed src=", it.Source, "status=", string(it.Status), "n=", len(mapped), "err=", err != nil)
 		return itemRows{}, ErrItem
 	}
 	out.mapped = mapped
