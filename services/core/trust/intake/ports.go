@@ -89,9 +89,9 @@ type Capability struct {
 // prohibited. present is false when the intent names none.
 type Capabilities interface {
 	Requested(ctx context.Context, a AdmittedIntent) (c Capability, present bool, err error)
-	// Check is the registry's answer for one capability ID and the role of the session: the capabilities of a plan's steps are checked here at T14, one by one, not only the
+	// Check is the registry's answer for one capability ID, the tenant and the role of the session (the tenant is the session's, A1174: a router answers from the pack of that tenant): the capabilities of a plan's steps are checked here at T14, one by one, not only the
 	// one the intent names, and each for the role (A255, the safer reading: the role of the session is never assumed to be allowed).
-	Check(ctx context.Context, capabilityID, role string) (Capability, error)
+	Check(ctx context.Context, tenantID, capabilityID, role string) (Capability, error)
 	// Authorized is the set of capability IDs the intent and the tenant's policy authorize for this intent node, as pack data (the capabilities of the pack's action graph the
 	// intent's capability roots, reads included; a pack names them, the core holds no capability ID, INV-14). The intake adds the intent's own capability and reads the set once per
 	// evaluation, at T11 for a write. For a write it is what the evaluation checks, each capability of it: T11 asks the tenant's policy about every one (A306: a capability the
@@ -106,9 +106,9 @@ type Scope interface {
 	InScope(ctx context.Context, tenantID, intentNode string) (bool, error)
 }
 
-// Authority answers T6: may a session with this role act on this intent node (the trust profile's `roles_allowed`).
+// Authority answers T6: may a session of this tenant with this role act on this intent node (the trust profile's `roles_allowed`; the tenant is the session's, A1174).
 type Authority interface {
-	RoleAllowed(ctx context.Context, intentNode, role string) (bool, error)
+	RoleAllowed(ctx context.Context, tenantID, intentNode, role string) (bool, error)
 }
 
 // Ports are the adapters the intake needs: ports.go for T1 to T6, ports_t7_t9.go (Candidates, Ownership and Evidence, the only ports that read about a target, held only by

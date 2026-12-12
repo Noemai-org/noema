@@ -83,7 +83,7 @@ func (f *f13) Requested(context.Context, AdmittedIntent) (Capability, bool, erro
 	return Capability{}, false, nil
 }
 
-func (f *f13) Check(ctx context.Context, id, role string) (Capability, error) {
+func (f *f13) Check(ctx context.Context, _, id, role string) (Capability, error) {
 	f.checked = append(f.checked, id)
 	f.roles = append(f.roles, role)
 	if f.panicAt == "Capabilities.Check" {
