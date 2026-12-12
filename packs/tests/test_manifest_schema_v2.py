@@ -70,5 +70,14 @@ class ManifestSchemaV2(unittest.TestCase):
                 self.assertTrue(errors(d), f"{bad!r} was accepted")
 
 
+class ManifestSchemaV3Vocabulary(unittest.TestCase):
+    """EXP-07 (A1151, A1210): a pack's explanation vocabulary is pinned from manifest version 3. Versions 1 and 2 are kept as they are, so neither names the kind."""
+
+    def test_only_v3_lists_the_explanation_vocabulary_kind(self):
+        v1, v2, v3 = (json.dumps(load(p)) for p in (V1, V2, V3))
+        self.assertNotIn("explanation_vocabulary", v1 + v2)
+        self.assertIn('"party_matcher", "explanation_vocabulary"]', v3)
+
+
 if __name__ == "__main__":
     unittest.main()
