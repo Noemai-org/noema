@@ -24,6 +24,10 @@ services:
       # profiles never get it. The harness configuration is the frozen luna file (A1232, A188): which file it is was a founder decision (AGENT-16) and is no longer open. Its hash is pinned in
       # benchmark/decisions/2026-10-27-model-selection.md, and benchmark/compile_acceptance/test_g1_suite.py checks the mounted file against that pin.
       NOEMA_PROFILE: "bench"
+      # A1243 (interim, bench profile only, AGENT-16): the compile service is built from this file. Its numbers: timeout_s 2.5 (inside the core's NOEMA_COMPILE_TIMEOUT_MS 3000, so the core never cuts first),
+      # max_proposal_bytes and max_request_bytes 65536 (= the core's NOEMA_MODEL_MAX_RESPONSE_BYTES), the evidence link 1500 ms and 65536 bytes; the pool is 8. Without this file the route answers 503.
+      NOEMA_MODEL_COMPILE_CONFIG: /run/compile/compile.json
+      NOEMA_MODEL_EVIDENCE_POOL_SIZE: "8"
       PYTHONPATH: /bench
     volumes:
       - ${NOEMA_BENCH_OUT:?set by make bench-model-up}/cost:/bench-out/cost
@@ -46,6 +50,19 @@ services:
       - type: bind
         source: ../../packs/fintech/limits/masking_limits.json
         target: /run/masking/masking_limits.json
+        read_only: true
+        bind:
+          create_host_path: false
+      # A1243: the compile configuration, and the pack's files it reads (the pack, its lexicons and its pipeline files; data, read-only).
+      - type: bind
+        source: ./bench-model-compile.json
+        target: /run/compile/compile.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../packs
+        target: /run/pack
         read_only: true
         bind:
           create_host_path: false

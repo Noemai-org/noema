@@ -552,7 +552,9 @@ ADMIN_EMITTER_HOLDER = "ops"  # A699: the only service that reads a tenant's adm
 # mounts at fixed paths; it holds no provider key and no provider credential file. Every other profile has none of these settings, so a replay cannot be configured outside the bench.
 REPLAY_TARGET, HARNESS_TARGET, MASKING_TARGET = "/run/replay", "/run/harness/harness.json", "/run/masking/masking_limits.json"
 REPLAY_SOURCE, HARNESS_SOURCE, MASKING_SOURCE = "services/model/tests/fixtures/replay/g1-compile", "benchmark/decisions/harness-gpt-6-luna.json", "packs/fintech/limits/masking_limits.json"
-REPLAY_SETTINGS = {"NOEMA_MODEL_REPLAY_FIXTURES_DIR": (REPLAY_TARGET, REPLAY_SOURCE), "NOEMA_MODEL_HARNESS_CONFIG": (HARNESS_TARGET, HARNESS_SOURCE), "NOEMA_MODEL_MASKING_LIMITS_FILE": (MASKING_TARGET, MASKING_SOURCE)}
+REPLAY_SETTINGS = {"NOEMA_MODEL_REPLAY_FIXTURES_DIR": (REPLAY_TARGET, REPLAY_SOURCE), "NOEMA_MODEL_HARNESS_CONFIG": (HARNESS_TARGET, HARNESS_SOURCE), "NOEMA_MODEL_MASKING_LIMITS_FILE": (MASKING_TARGET, MASKING_SOURCE),
+                   "NOEMA_MODEL_COMPILE_CONFIG": ("/run/compile/compile.json", "deploy/compose/bench-model-compile.json")}  # A1243: the compile configuration, interim, bench profile only (AGENT-16)
+PACK_TARGET, PACK_SOURCE, EVIDENCE_POOL = "/run/pack", "packs", "8"
 PROVIDER_SECRET_NAME = re.compile(r"(?i)(^|_)(api_key|secret|token|password)$")  # a name that ends in _FILE is a path, not a key (the optional Intron overlay)
 
 
@@ -570,6 +572,11 @@ def model_replay_problems(svc, profile):
             bad.append(f"{profile}: the model must mount exactly one thing at {target} (A1233)")
         elif there[0].get("type") != "bind" or not there[0].get("read_only") or not str(there[0].get("source", "")).replace("\\", "/").endswith("/" + source):
             bad.append(f"{profile}: the model's {target} must be a read-only bind of {source} (A1232, A1233)")
+    pack = [v for v in mounts if str(v.get("target", "")) == PACK_TARGET]
+    if len(pack) != 1 or pack[0].get("type") != "bind" or not pack[0].get("read_only") or not str(pack[0].get("source", "")).replace("\\", "/").endswith("/" + PACK_SOURCE):
+        bad.append(f"{profile}: the model must mount the pack's files at {PACK_TARGET} as a read-only bind of {PACK_SOURCE} (A1243)")
+    if str(env.get("NOEMA_MODEL_EVIDENCE_POOL_SIZE", "")) != EVIDENCE_POOL:
+        bad.append(f"{profile}: the model's NOEMA_MODEL_EVIDENCE_POOL_SIZE must be {EVIDENCE_POOL} (A1243, interim)")
     pool = str(env.get("NOEMA_MODEL_LLM_POOL_SIZE", ""))
     if not (pool.isascii() and pool.isdigit() and int(pool) >= 1):
         bad.append(f"{profile}: the model must have NOEMA_MODEL_LLM_POOL_SIZE as a positive integer (A1233; the base file's value, never restated)")
@@ -1195,6 +1202,12 @@ def self_test(configs):
         "the bench model has no masking limits file": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_MODEL_MASKING_LIMITS_FILE")),
         "the bench model mounts another masking limits file": ("bench", lambda c: [v.update({"source": "/h/packs/fintech/limits/trust_limits.json"}) for v in c["services"]["model"]["volumes"] if v.get("target") == MASKING_TARGET]),
         "the bench model has no pool size": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_MODEL_LLM_POOL_SIZE")),
+        "the bench model has no compile configuration setting": ("bench", lambda c: c["services"]["model"]["environment"].pop("NOEMA_MODEL_COMPILE_CONFIG")),
+        "the bench model's compile configuration is writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == "/run/compile/compile.json"]),
+        "the bench model loses its pack mount": ("bench", lambda c: c["services"]["model"].update({"volumes": [v for v in c["services"]["model"]["volumes"] if v.get("target") != PACK_TARGET]})),
+        "the bench model's pack is writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["model"]["volumes"] if v.get("target") == PACK_TARGET]),
+        "the bench model has another evidence pool size": ("bench", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_EVIDENCE_POOL_SIZE": "64"})),
+        "the dev model has a compile configuration setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_COMPILE_CONFIG": "/run/compile/compile.json"})),
         "the bench model holds a provider key": ("bench", lambda c: c["services"]["model"]["environment"].update({"OPENAI_API_KEY": "x"})),
         "the dev model has a recordings setting": ("dev", lambda c: c["services"]["model"]["environment"].update({"NOEMA_MODEL_REPLAY_FIXTURES_DIR": "/run/replay"})),
         "the model carries the Intron key as a variable": ("dev", lambda c: c["services"]["model"]["environment"].update({"INTRON_API_KEY": "x"})),
