@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 // WriteRunner is the Runner plus the write path of US-01 and US-06 (STM-01, A204). The state of an investigation is a projection and the Record is the truth: the
@@ -41,6 +42,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 	if err := w.admit(ctx, s, t); err != nil {
 		return Result{}, err
 	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID) // as RunRead: every port is called under the turn's own correlation (REQ-AUD-004)
 	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}, w: w}
 	if err := u.move("INTERPRETING"); err != nil {
 		return u.result(""), err
@@ -96,6 +98,7 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 	if err := w.admit(ctx, s, t); err != nil {
 		return Result{}, err
 	}
+	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
 	if inv.ID != t.InvestigationID {
 		return Result{}, ErrBadTurn
 	}
