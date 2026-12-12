@@ -152,6 +152,10 @@ NETWORKS = {
     "tenant-init": {"data_net"},
     "tenant-init-execution": {"data_net"},
     "tenant-init-outcome": {"data_net"},
+    "tenant-init-edge": {"data_net"},
+    "tenant-init-workflows": {"data_net"},
+    "tenant-init-evidence": {"data_net"},
+    "tenant-init-explainer": {"data_net"},
     "policy-publish": {"data_net"},
     "webhook-relay-credentials": set(),
 }
@@ -178,14 +182,14 @@ EXPECTED_SERVICES = {
     "dev": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init"},
     "ci": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
            "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "standin", "standin-anchor", "standin-credentials"},
-    "bench": {"tenant-init-execution", "tenant-init-outcome", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
+    "bench": {"tenant-init-execution", "tenant-init-outcome", "tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer", "core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials", "hostility-proxy",
               "hostility-proxy-anchor", "hostility-proxy-credentials", "webhook-relay", "webhook-relay-credentials", "evil-provider", "standin", "standin-anchor", "standin-credentials", "bench-runner", "trust-dsn-init", "core-keys-init", "operator-dsn-init", "core-trust-keys-init", "migrate", "tenants-create", "tenants-provision", "tenant-init", "policy-publish"},
     "demo": {"core", "model", "postgres", "temporal", "ui", "grant-keys-init", "core-tls-init", "mock-case", "mock-case-db", "mock-case-credentials"},
 }
 ONLY_IN = {"evil-provider": {"bench"}, "hostility-proxy": {"ci", "bench"}, "hostility-proxy-anchor": {"ci", "bench"},
            "hostility-proxy-credentials": {"ci", "bench"}, "webhook-relay": {"ci", "bench"}, "webhook-relay-credentials": {"ci", "bench"},
            "standin": {"ci", "bench"}, "standin-anchor": {"ci", "bench"}, "standin-credentials": {"ci", "bench"}, "bench-runner": {"bench"},
-           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "policy-publish": {"bench"}}
+           "operator-dsn-init": {"bench"}, "core-trust-keys-init": {"bench"}, "migrate": {"bench"}, "tenants-create": {"bench"}, "tenants-provision": {"bench"}, "tenant-init": {"bench"}, "tenant-init-execution": {"bench"}, "tenant-init-outcome": {"bench"}, "tenant-init-edge": {"bench"}, "tenant-init-workflows": {"bench"}, "tenant-init-evidence": {"bench"}, "tenant-init-explainer": {"bench"}, "policy-publish": {"bench"}}
 
 
 # The bench stack is started with these overlays (make bench-up). Their placeholder variables are set here only so `config` can resolve them.
@@ -233,6 +237,8 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_EXECUTION_KEY_MAX_ACTIVE": "2",
     "NOEMA_OUTCOME_KEY_DIR": "/run/outcome-keys",
     "NOEMA_OUTCOME_KEY_MAX_ACTIVE": "2",
+    # A1047: the Outcome verifier's read budget and bounds (SYNTHETIC bench values; no default in code).
+    "NOEMA_OUTCOME_READ_BACKOFFS_MS": "200,400,800", "NOEMA_OUTCOME_READ_MAX_PAGES": "5", "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS": "5000", "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS": "30000",
     # A1024, A1046 (EXE-15): the connector qualification key ring the core verifies with (the verifying half only; the ops process signs). SYNTHETIC bench values: the directory the one-shot writes, and a rotation
     # overlap of 2 that mirrors the other rings (no ruling gives a number; the Architect confirms). Required by the core with no default (AGENT-16).
     "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys",
@@ -283,7 +289,7 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} holds a secret; it reads files only (A527, INV-29)")
     if name in (TENANT_INIT, POLICY_PUBLISH, MIGRATE, TENANTS_CREATE, TENANTS_PROVISION, *KEY_REGISTRARS) and any(re.search(r"(?i)(password|passwd|dsn|key)", k) and not k.endswith("_FILE") for k in env_names):
         bad.append(f"{profile}: {name} carries a credential variable; a password is read from a file (A527, A536, INV-29)")
-    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH, "policy-publisher"))):
+    for volume, writer, readers in ((OPERATOR_VOLUME, OPERATOR_INIT, (TENANT_INIT, TENANTS_CREATE, *KEY_REGISTRARS)), (TRUST_KEYS_VOLUME, TRUST_KEYS_INIT, (TENANT_INIT, POLICY_PUBLISH, "policy-publisher") + (("core",) if profile == "bench" else ()))):
         mounts = [v for v in vols if v.get("source") == volume]
         if mounts and name not in (writer,) + readers:
             bad.append(f"{profile}: {name} mounts the {volume} volume; only {writer} (writes) and {', '.join(readers)} (read-only) may (INV-29, A527)")
@@ -383,6 +389,13 @@ def oneshot_problems(profile, name, svc, held, vols):
         bad.append(f"{profile}: {name} mounts the {CASE_READ_VOLUME} volume; only the core, mock-case and the step that writes it may (A1094)")
     if name == "core" and profile == "bench" and (len(case_read) != 1 or not case_read[0].get("read_only")):
         bad.append(f"{profile}: the core must mount the {CASE_READ_VOLUME} volume exactly once, read-only (A1094)")
+    case_exec = [v for v in vols if v.get("source") == CASE_EXEC_VOLUME]
+    if case_exec and name not in ("core", "mock-case", "mock-case-credentials"):
+        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume; only the core, mock-case and the step that writes it may (A1223)")
+    if case_exec and name in ("core", "mock-case") and not all(v.get("read_only") for v in case_exec):
+        bad.append(f"{profile}: {name} mounts the {CASE_EXEC_VOLUME} volume writable; only the step that writes it may (A1223)")
+    if name == "core" and profile == "bench" and (len(case_exec) != 1 or not case_exec[0].get("read_only") or case_exec[0].get("target") != "/run/case-exec"):
+        bad.append(f"{profile}: the core must mount the {CASE_EXEC_VOLUME} volume exactly once, read-only, at /run/case-exec (A1223)")
     if name == "core" and any(v.get("source") == CASE_RUNTIME_VOLUME for v in vols):
         bad.append(f"{profile}: the core mounts {CASE_RUNTIME_VOLUME}; it holds the read credential only (A1094, TEN-01)")
     if name == "core":
@@ -391,7 +404,8 @@ def oneshot_problems(profile, name, svc, held, vols):
                 bad.append(f"{profile}: the core must wait for {registrar}, or its signatures are verified against no registered key (A1094)")
         if (svc.get("depends_on") or {}).get(POLICY_PUBLISH, {}).get("condition") != "service_completed_successfully":
             bad.append(f"{profile}: the core must wait for {POLICY_PUBLISH} to complete successfully, or it starts with no policy in force (A445)")
-        for volume in (OPERATOR_VOLUME, TRUST_KEYS_VOLUME):
+        # A1047: A527 is lifted for the core in the bench profile, with synthetic keys only (read-only, once: the generic volume rule above pins that); it holds for every other profile.
+        for volume in (OPERATOR_VOLUME,) + (() if profile == "bench" else (TRUST_KEYS_VOLUME,)):
             if any(v.get("source") == volume for v in vols):
                 bad.append(f"{profile}: the core mounts {volume}; it holds neither the operator login nor the core-trust key (A527, INV-29)")
     return bad
@@ -441,10 +455,14 @@ TRUST_KEYS_INIT, TRUST_KEYS_VOLUME, TRUST_KEY_SECRET = "core-trust-keys-init", "
 TENANT_INIT, POLICY_PUBLISH = "tenant-init", "policy-publish"
 # A1094: tenant-init again, once per identity whose signatures the database verifies for a receipt and for an outcome verdict (migration 0013). Each reads the operator DSN and ITS OWN key
 # directory, read-only, and nothing else: the Execution and Outcome keys stay apart (A564). name -> (--identity, key volume).
-KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "tenant-init-outcome": ("outcome", "outcome_keys")}
+KEY_REGISTRARS = {"tenant-init-execution": ("execution", "execution_keys"), "tenant-init-outcome": ("outcome", "outcome_keys"),
+                  "tenant-init-edge": ("edge", "edge_keys"), "tenant-init-workflows": ("workflows", "orchestrator_keys"), "tenant-init-evidence": ("evidence", "evidence_keys"), "tenant-init-explainer": ("explainer", "explainer_keys")}
 # A1094 (TEN-01): the core's own read credential for the case service. mock-case-credentials writes it, mock-case reads it to check it, the core reads it; no one else. The core never
 # mounts the case service's runtime credential or, as everywhere, a bench (oracle) one.
 CASE_READ_VOLUME, CASE_RUNTIME_VOLUME = "mock_case_read_credential", "mock_case_runtime_credential"
+# A1223: the core's execution credential for the case service (GET and the connector's two case writes), pinned the same way: written by mock-case-credentials, read by mock-case and the core, read-only in both,
+# at /run/case-exec in the core; no one else, and never beside the runtime or the bench (oracle) credential.
+CASE_EXEC_VOLUME = "mock_case_execution_credential"
 # A536 (amends A527; A521, EL's flags): the migration login's password is held by postgres (the mode-644 original, `noema_migrator_password`) and by TWO one-shots, migrate and tenants-provision, which hold
 # its private copy (`migrator_password_file`, mode 0400, owned by the host user) and run as that user: cmd/migrate refuses a password file that is not 0400 and owned by the user it runs as, and libpq refuses a
 # password file that is group- or world-accessible. Each is a hardened one-shot: a read-only root, a tmpfs, no capability, no network but data_net (postgres), the password in no argument, no environment variable,
@@ -462,7 +480,7 @@ PSQL_ONESHOTS = {
     TENANTS_PROVISION: {"entrypoint": PROVISION_WRAPPER, "script": "/scripts/provision-tenants.sh", "pguser": "noema_migration_login", "passfile": "/tmp/pgpass", "runuser": "bench", "secrets": {MIGRATOR_FILE_SECRET}},
 }
 PSQL_ENV_FIXED = {"PGHOST": "postgres", "PGPORT": "5432", "PGDATABASE": "noema"}
-ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
+ONESHOT_ENTRYPOINTS = {TENANT_INIT: "/usr/local/bin/tenantinit", "tenant-init-execution": "/usr/local/bin/tenantinit", "tenant-init-outcome": "/usr/local/bin/tenantinit", **{n: "/usr/local/bin/tenantinit" for n in ("tenant-init-edge", "tenant-init-workflows", "tenant-init-evidence", "tenant-init-explainer")}, POLICY_PUBLISH: "/usr/local/bin/policypublish", MIGRATE: "/usr/local/bin/migrate"}
 TENANT_INIT_FLAGS = {"--dsn-file": "/run/operator-dsn/dsn", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
 POLICY_PUBLISH_FLAGS = ("--tenant", "--pack-dir", "--pack-file", "--dsn-file", "--key-dir", "--key-max-active")
 POLICY_PUBLISH_FIXED = {"--pack-dir": "/run/packs", "--pack-file": "fintech_v1.json", "--key-dir": "/run/core-trust-keys", "--key-max-active": "1"}
@@ -1275,6 +1293,8 @@ def self_test(configs):
         "the bench core mounts the receipt keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "execution_keys"]),
         "the bench core mounts the outcome logins writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "outcome_dsns"]),
         "the model mounts the case read credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_read_credential", "target": "/x", "read_only": True})),
+        "the model mounts the case execution credential": ("bench", lambda c: c["services"]["model"].setdefault("volumes", []).append({"type": "volume", "source": "mock_case_execution_credential", "target": "/x", "read_only": True})),
+        "the core mounts the case execution credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_execution_credential"]),
         "the core mounts the case runtime credential": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_runtime_credential", "target": "/x", "read_only": True})),
         "the core mounts the case oracle credential beside its own": ("bench", lambda c: c["services"]["core"]["volumes"].append({"type": "volume", "source": "mock_case_bench_credential", "target": "/x", "read_only": True})),
         "the core mounts the case read credential writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "mock_case_read_credential"]),
@@ -1327,6 +1347,8 @@ def self_test(configs):
         "the bench core's outcome key overlap changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_OUTCOME_KEY_MAX_ACTIVE": "1"})),
         "the bench core loses the execution DSN setting": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_EXECUTION_DSN_DIR")),
         "the bench core loses the outcome DSN setting": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_OUTCOME_DSN_DIR")),
+        "the bench core's outcome read budget changes": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_OUTCOME_READ_MAX_PAGES": "500"})),
+        "the bench core loses the outcome verify timeout": ("bench", lambda c: c["services"]["core"]["environment"].pop("NOEMA_OUTCOME_VERIFY_TIMEOUT_MS")),
         "the bench core's receipt key directory moves": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_EXECUTION_KEY_DIR": "/run/outcome-keys"})),
         "the bench core shares one key directory for both signers": ("bench", lambda c: c["services"]["core"]["environment"].update({"NOEMA_OUTCOME_KEY_DIR": "/run/execution-keys"})),
         "the bench core drops a DSN volume": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "orchestrator_dsns"]})),
@@ -1348,6 +1370,8 @@ def self_test(configs):
         "operator-dsn-init may override file permissions": ("bench", lambda c: c["services"]["operator-dsn-init"]["cap_add"].append("DAC_OVERRIDE")),
         "operator-dsn-init has a network": ("bench", lambda c: c["services"]["operator-dsn-init"].update({"network_mode": "bridge"})),
         "operator-dsn-init is dropped": ("bench", lambda c: c["services"].pop("operator-dsn-init")),
+        "the bench core mounts the core-trust keys writable": ("bench", lambda c: [v.update({"read_only": False}) for v in c["services"]["core"]["volumes"] if v.get("source") == "core_trust_keys"]),
+        "the bench core loses the core-trust keys": ("bench", lambda c: c["services"]["core"].update({"volumes": [v for v in c["services"]["core"]["volumes"] if v.get("source") != "core_trust_keys"]})),
         "the core holds the core-trust seed": ("bench", lambda c: c["services"]["core"].setdefault("secrets", []).append({"source": "core_trust_ed25519_seed_1", "target": "x"})),
         "tenant-init holds the core-trust seed": ("bench", lambda c: c["services"]["tenant-init"].setdefault("secrets", []).append({"source": "core_trust_ed25519_seed_1", "target": "x"})),
         "core-trust-keys-init also holds an input hash key": ("bench", lambda c: c["services"]["core-trust-keys-init"]["secrets"].append({"source": "input_hash_key", "target": "x"})),

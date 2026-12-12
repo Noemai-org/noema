@@ -26,6 +26,8 @@ State: In progress (started Fri 4 Dec 2026 on Founder order A859, which starts e
 - Files to read first: the PERD REQ blocks REQ-TRU-016; the plan row of TRU-19 in `docs/poc/execution/tasks.csv` in the docs repository.
 - Do not touch: code the G1 path composes, before G1 passes (merge order, A849, A859).
 
+---
+
 # Session 2026-12-05 09:45 WAT · TRU-19
 
 ## Session summary

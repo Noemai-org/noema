@@ -135,5 +135,27 @@
    "count": 1,
    "reason": "a negative test that names the real manifest ids to prove the loader's error does not leak them (A1204)"
   }
+ ],
+ "exempt_imports": [
+  {
+   "package": "services/core/evidence/caseread",
+   "import": "github.com/Noemai-org/noema/services/core/adapters",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/evidence/caseread",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/evidence/standinsource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  },
+  {
+   "package": "services/core/execution/casesource",
+   "import": "github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe",
+   "reason": "A949: the stand-in and case source builders live in the evidence and execution packages, which may import the connector layer; cmd/core calls them and imports no adapter (A1225)"
+  }
  ]
 }

@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "0d188856705e202ece75574f5864eacc4470a589277f3b481f0f96fcb0d448eb"
+      "sha256": "350bdc028a0246ad9cca40c996e3c71d4e99ef8d3146096fd1d72e8c78ece867"
     },
     {
       "kind": "evidence_mapping",
@@ -38,6 +38,16 @@
       "kind": "action_graph",
       "path": "fintech/graph/g3_complaint.json",
       "sha256": "5c53952e59d1214e5378adb8e0ffa77f168e0733264425f230163b78cc1e0b2d"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "fintech/templates/en-NG.forbidden.json",
+      "sha256": "0daa0142cc2005d09e4bf4eadaa6278dc36cfbab5a283a9ce848db1fb275b65f"
+    },
+    {
+      "kind": "explanation_templates",
+      "path": "fintech/templates/en-NG.json",
+      "sha256": "f498d7061b81d2d19be11d9cd464482fe612975aee414c2d6adeb536dfac54a8"
     },
     {
       "kind": "limits",

@@ -349,3 +349,21 @@ func TestLoadRingRefusesAKeyFileOwnedByAnotherUser(t *testing.T) {
 		t.Fatal("a key file owned by another user was accepted")
 	}
 }
+
+// A1047, D6 (REQ-AUD-006; INV-04): Outcome's verdict is signed under its own domain tag, `noema/outcome-verdict/v1\n`, and a verdict signature never verifies as a receipt or a Record event.
+func TestAVerdictSignatureVerifiesOnlyUnderTheVerdictTag(t *testing.T) {
+	r, _ := ring(t, 1)
+	doc := map[string]any{"schema_version": "1.0", "verdict_id": "ver_synth01", "tenant_id": "ten_synth01", "verdict": "ACHIEVED"}
+	s, err := r.Sign(signing.OutcomeVerdictTag, doc)
+	if err != nil {
+		t.Fatalf("the verdict tag is refused: %v", err)
+	}
+	if !signing.Verify(publicOf(1), signing.OutcomeVerdictTag, s.SignedJCS, s.Value) {
+		t.Fatal("a verdict signature does not verify under the verdict tag")
+	}
+	for _, other := range []signing.Tag{signing.ReceiptTag, signing.RecordEventTag} {
+		if signing.Verify(publicOf(1), other, s.SignedJCS, s.Value) {
+			t.Fatalf("a verdict signature verifies as %q", other)
+		}
+	}
+}

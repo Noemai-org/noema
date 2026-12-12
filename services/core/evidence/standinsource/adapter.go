@@ -1,0 +1,51 @@
+package standinsource
+
+// The Evidence adapter of the composed core (A1000, A935; REQ-EVD-001, REQ-STM-001; INV-12, INV-14, AGENT-16): readseal.Adapter over the stand-in's read ports, the pack's source descriptors
+// chosen by the role settings, and the parts other tasks build (the intent reader, the Reconciler, the Sealer, the Trust login, the evidence Recorder). Nothing here has a default.
+
+import (
+	"errors"
+	"time"
+
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
+)
+
+// Parts are what Adapter is built from besides the Source itself. Every field is required.
+type Parts struct {
+	Roles       Roles
+	Pack        []byte // the verified pack's bytes
+	Intents     readseal.Intents
+	Reconciler  readseal.Reconciler
+	Sealer      readseal.Sealer
+	Tx          readseal.TxSource
+	Rec         portread.Recorder
+	Clock       clock.Clock
+	ReadTimeout time.Duration // the deadline of each port call
+	SealTimeout time.Duration // the deadline of the seal transaction
+}
+
+// Adapter builds the tenant's Evidence adapter. A missing part, a timeout that is not positive or a source the pack does not give is an error, and nothing is built.
+func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
+	if s == nil || s.Client == nil || s.TenantID == "" {
+		return nil, errors.New("standinsource: there is no stand-in source")
+	}
+	if len(p.Pack) == 0 || p.Roles.TransactionSlot == "" || p.Roles.ResourceKind == "" || p.Intents == nil || p.Reconciler == nil || p.Sealer == nil || p.Tx == nil || p.Rec == nil || p.Clock == nil || p.ReadTimeout <= 0 || p.SealTimeout <= 0 {
+		return nil, errors.New("standinsource: a part of the adapter is missing")
+	}
+	sources, err := SourcesFor(p.Pack, p.Roles)
+	if err != nil {
+		return nil, err
+	}
+	a := &readseal.Adapter{
+		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,
+		Intents: p.Intents,
+		Transactions: &portread.Reader{
+			Primary: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
+			ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
+		},
+		Reconciler: p.Reconciler, Sealer: p.Sealer, Tx: p.Tx, Timeout: p.SealTimeout,
+	}
+	return a, nil
+}

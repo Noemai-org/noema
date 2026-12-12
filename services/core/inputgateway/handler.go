@@ -42,6 +42,7 @@ func (g *Gateway) Handler(resolve func(*http.Request) (Identity, bool)) http.Han
 		case errors.Is(err, ErrNoIdentity):
 			g.fail(w, http.StatusUnauthorized, contracts.ErrorsV3ErrorCodeSESSIONINVALID, "The session is not valid.", false)
 		case errors.Is(err, ErrRecord), errors.Is(err, ErrStart):
+			g.refused(w, err)
 			g.fail(w, http.StatusServiceUnavailable, contracts.ErrorsV3ErrorCodeDEPENDENCYUNAVAILABLE, "The request cannot be taken now.", true)
 		case err != nil:
 			g.fail(w, http.StatusInternalServerError, contracts.ErrorsV3ErrorCodeINTERNALSAFETYBLOCK, "The request cannot be taken.", false)
@@ -82,6 +83,23 @@ func requestCorrelation(w http.ResponseWriter) string {
 
 // fail writes the error envelope of errors.v3. It carries a code and a fixed sentence, never a part of the input, and the request's own correlation ID: it mints none
 // (the investigation's correlation, which the success body reports, is another thing).
+// refused logs the 503 branch: kind is "record" or "start", cause is the error's own text (a gateway error never quotes the body: parseBody's contract), cut to 240 bytes, and the
+// correlation ID is the one the response carries. Nothing of the request is logged (A1103).
+func (g *Gateway) refused(w http.ResponseWriter, err error) {
+	if g.log == nil {
+		return
+	}
+	kind := "start"
+	if errors.Is(err, ErrRecord) {
+		kind = "record"
+	}
+	cause := err.Error()
+	if len(cause) > 240 {
+		cause = cause[:240]
+	}
+	g.log.Warn("input gateway refused the input", "kind", kind, "correlation_id", requestCorrelation(w), "cause", cause)
+}
+
 func (g *Gateway) fail(w http.ResponseWriter, status int, code contracts.ErrorsV3ErrorCode, message string, retryable bool) {
 	g.write(w, status, map[string]any{"error": map[string]any{"code": string(code), "message": message, "retryable": retryable, "correlation_id": requestCorrelation(w)}})
 }
