@@ -144,6 +144,7 @@ func (r *Reconciler) itemRows(ctx context.Context, tenantID string, it layer.Ite
 		case errors.Is(err, payloadread.ErrHashMismatch), errors.Is(err, payloadread.ErrNotObject), errors.Is(err, payloadread.ErrNotCanonical):
 			out.unsealed = err // the payload is not the sealed one, or not one object: the item is UNKNOWN, not an error (A260)
 		default:
+			println("DIAG payload read failed:", err.Error())
 			return itemRows{}, &opError{kind: ErrRead, cause: err}
 		}
 	}
