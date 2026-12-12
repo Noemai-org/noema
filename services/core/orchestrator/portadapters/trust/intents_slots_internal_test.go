@@ -14,7 +14,7 @@ func TestResolvedSlotTextIsAResourceRefOrAReferenceValueAndNothingElse(t *testin
 		"kind2":     `{"type":"Reference","value":"X","status":"RESOLVED"}`,
 		"ambiguous": `{"type":"Resource","status":"AMBIGUOUS"}`,
 		"absent":    `{"type":"Reference","value":"Y","status":"ABSENT"}`,
-		"amount":    `{"type":"Quantity","value":100,"unit":"NGN","status":"RESOLVED"}`,
+		"amount":    `{"type":"Quantity","value":100,"unit":"XTS","status":"RESOLVED"}`,
 		"party":     `{"type":"Party","surface_form":"Tunde","status":"RESOLVED"}`,
 		"garbled":   `not json`,
 	})

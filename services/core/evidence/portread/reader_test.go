@@ -188,11 +188,14 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 	for name, mutate := range cases {
 		p, rec := healthy(), &recorder{}
 		mutate(p)
-		if _, err := run(t, reader(p, rec)); err != nil {
+		if _, err := run(t, withFinality(reader(p, rec))); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got := status(rec.got[idx[name]]); got != contracts.EnumsV1FactStatusUNKNOWN {
 			t.Errorf("%s: status %s, want UNKNOWN", name, got)
+		}
+		if got := status(rec.got[3]); strings.Contains(name, "A31") && got == contracts.EnumsV1FactStatusKNOWN { // A1250, A148: a state that can still change is not KNOWN in the finality item either
+			t.Errorf("%s: the finality item is KNOWN", name)
 		}
 	}
 }

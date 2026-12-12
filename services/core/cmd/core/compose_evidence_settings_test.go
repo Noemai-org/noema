@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-var evidenceSettingNames = []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+var evidenceSettingNames = []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination,
+	EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint, EnvEvidenceCaseKind, EnvEvidenceComplaintKind, EnvEvidenceMaxListBytes}
 
 func evidenceEnv(skip string, over map[string]string) func(string) string {
 	m := map[string]string{
@@ -17,6 +18,12 @@ func evidenceEnv(skip string, over map[string]string) func(string) string {
 		EnvEvidenceSourcePrimary:     "acme.src.primary",
 		EnvEvidenceSourceSwitch:      "acme.src.switch",
 		EnvEvidenceSourceDestination: "acme.src.destination",
+		EnvEvidenceSourceFinality:    "acme.src.final",
+		EnvEvidenceSourceCase:        "acme.src.case",
+		EnvEvidenceSourceComplaint:   "acme.src.case",
+		EnvEvidenceCaseKind:          "acme.case",
+		EnvEvidenceComplaintKind:     "acme.complaint",
+		EnvEvidenceMaxListBytes:      "65536",
 	}
 	for k, v := range over {
 		m[k] = v
@@ -30,7 +37,8 @@ func TestAllFiveEvidenceSettingsGiveTheSettings(t *testing.T) { // A1000
 	if err != nil || len(gaps) != 0 || s == nil {
 		t.Fatalf("settings %v gaps %v err %v; want settings only", s, gaps, err)
 	}
-	if s.TransactionSlot != "slot_one" || s.ResourceKind != "acme.thing" || s.PrimarySource != "acme.src.primary" || s.SwitchSource != "acme.src.switch" || s.DestinationSource != "acme.src.destination" {
+	if s.TransactionSlot != "slot_one" || s.ResourceKind != "acme.thing" || s.PrimarySource != "acme.src.primary" || s.SwitchSource != "acme.src.switch" || s.DestinationSource != "acme.src.destination" ||
+		s.FinalitySource != "acme.src.final" || s.CaseSource != "acme.src.case" || s.ComplaintSource != "acme.src.case" || s.CaseKind != "acme.case" || s.ComplaintKind != "acme.complaint" || s.MaxListBytes != 65536 {
 		t.Errorf("settings %+v do not carry the given values", *s)
 	}
 }
@@ -58,6 +66,12 @@ func TestAnEvidenceSettingOfAWrongShapeStopsTheProcessAndNamesIt(t *testing.T) {
 		EnvEvidenceSourcePrimary:     "has space",
 		EnvEvidenceSourceSwitch:      "x\ny",
 		EnvEvidenceSourceDestination: strings.Repeat("a", 200),
+		EnvEvidenceSourceFinality:    "has space",
+		EnvEvidenceSourceCase:        "x\ny",
+		EnvEvidenceSourceComplaint:   "UPPER",
+		EnvEvidenceCaseKind:          "nokind",
+		EnvEvidenceComplaintKind:     "nokind",
+		EnvEvidenceMaxListBytes:      "-5",
 	}
 	for name, v := range bad {
 		_, _, err := buildEvidenceAdapterSettings(evidenceEnv("", map[string]string{name: v}))
@@ -77,5 +91,21 @@ func TestReadyzRefusesWhileAnEvidenceSettingIsMissing(t *testing.T) { // A1000
 	got := strings.Join(missing(c, okAPI), ",")
 	if want := "evidence,evidence: " + EnvEvidenceSourceSwitch + " missing"; got != want {
 		t.Errorf("missing = %q; want %q", got, want)
+	}
+}
+
+// A1252: the size limit of one case list has no default and is a positive whole number: zero, a sign or text stops the process and names the setting.
+func TestTheListSizeLimitIsRequiredAndMustBePositive(t *testing.T) {
+	for _, v := range []string{"0", "-1", "ten", "1.5", ""} {
+		s, gaps, err := buildEvidenceAdapterSettings(evidenceEnv("", map[string]string{EnvEvidenceMaxListBytes: v}))
+		if v == "" {
+			if s != nil || err != nil || len(gaps) != 1 || gaps[0] != EnvEvidenceMaxListBytes {
+				t.Errorf("limit %q: settings %v gaps %v err %v; want the one gap", v, s, gaps, err)
+			}
+			continue
+		}
+		if s != nil || err == nil || !strings.Contains(err.Error(), EnvEvidenceMaxListBytes) {
+			t.Errorf("limit %q: settings %v err %v; want an error that names the setting", v, s, err)
+		}
 	}
 }
