@@ -63,13 +63,41 @@ class NoTerraAnywhere(unittest.TestCase):
 
     def test_no_workflow_compose_or_env_file_selects_or_names_the_terra_harness(self) -> None:
         for path in scanned():
-            problems = violations(path.read_text(encoding="utf-8", errors="replace"))
+            problems = violations(path.read_text(encoding="utf-8", errors="replace"), path.relative_to(ROOT).as_posix())
             self.assertEqual(problems, [], f"{path.relative_to(ROOT).as_posix()}: {problems}")
 
     def test_the_fixed_luna_path_alone_is_accepted(self) -> None:
         for good in (f"python -m x {FLAG_FULL} {FIXED} --out y", f'python -m x {FLAG_FULL} "{FIXED}"', f"python -m x {FLAG_FULL}={FIXED}", f"run: >\n  python -m x {FLAG_FULL}\n    {FIXED} --out y\n",
                      f"python -m x {FLAG_FULL} \\\n  {FIXED} \\\n  --out $OUT\n", "python -m x --help", "python -m x --out y # harness in a comment"):
             self.assertEqual(violations(good), [], good)
+
+
+class TheOneSettingOfTheBenchModel(unittest.TestCase):
+    """A1233 sets `NOEMA_MODEL_HARNESS_CONFIG` in `deploy/compose/bench-model.yml`: the model service's setting, in the one overlay the bench profile adds, to the fixed container path where that overlay mounts the
+    fixed luna file (its mount line is read by the rules above, which refuse any other `harness-gpt-` name). It is the one YAML key with `harness` in its name that the guard accepts, and only so: that file, that
+    key, that value, on a line of its own. Anything else with `harness` in a key, in that file or another, is still refused."""
+
+    FILE = "deploy/compose/bench-model.yml"
+    LINE = "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n"
+
+    def test_the_line_is_accepted_in_its_file_and_nowhere_else(self) -> None:
+        self.assertEqual(violations(self.LINE, self.FILE), [])
+        for other in ("deploy/compose/bench-stack.yml", "deploy/compose/docker-compose.yml", ".github/workflows/bench-live-compile.yml", "Makefile", ""):
+            self.assertTrue(violations(self.LINE, other), other)
+        self.assertTrue(violations(self.LINE))  # no path: the plain rule
+
+    def test_another_value_or_another_key_in_that_file_is_still_refused(self) -> None:
+        for text in ("      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/other.json\n", "      NOEMA_MODEL_HARNESS_CONFIG: ${X}\n", "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json ${X}\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG2: /run/harness/harness.json\n", "      HARNESS: /run/harness/harness.json\n", "      harness: y\n", "  - harness_config: y\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      NOEMA_BENCH_HARNESS: x\n", "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      NOEMA_MODEL_HARNESS_CONFIG: ${X}\n",
+                     "      NOEMA_MODEL_HARNESS_CONFIG: /run/harness/harness.json\n      x: ${{ inputs.harness }}\n"):
+            self.assertTrue(violations(text, self.FILE), text)
+
+    def test_the_real_overlay_sets_it_and_is_clean(self) -> None:
+        text = (ROOT / self.FILE).read_text(encoding="utf-8")
+        self.assertEqual(text.count("NOEMA_MODEL_HARNESS_CONFIG:"), 1)
+        self.assertEqual(violations(text, self.FILE), [])
+        self.assertTrue(violations(text))  # without the allowance the guard would refuse it: the allowance is what is tested
 
 
 class EveryWayAroundIsCaught(unittest.TestCase):
