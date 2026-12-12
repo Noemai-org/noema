@@ -530,6 +530,35 @@ SERVICE_CA_SOURCE, SERVICE_CA_TARGET = "secrets/tls/ca.crt", "/run/tls/ca.crt"  
 ADMIN_EMITTER_HOLDER = "ops"  # A699: the only service that reads a tenant's admin emitter login; ops-dsn-init (A775) alone writes the files it reads
 
 
+# A1232, A1233: the model service of the bench profile is the replay one. Its recordings, its harness configuration (the frozen luna file) and its masking limits (the pack's masking-limits.v1) are read-only file
+# mounts at fixed paths; it holds no provider key and no provider credential file. Every other profile has none of these settings, so a replay cannot be configured outside the bench.
+REPLAY_TARGET, HARNESS_TARGET, MASKING_TARGET = "/run/replay", "/run/harness/harness.json", "/run/masking/masking_limits.json"
+REPLAY_SOURCE, HARNESS_SOURCE, MASKING_SOURCE = "services/model/tests/fixtures/replay/g1-compile", "benchmark/decisions/harness-gpt-6-luna.json", "packs/fintech/limits/masking_limits.json"
+REPLAY_SETTINGS = {"NOEMA_MODEL_REPLAY_FIXTURES_DIR": (REPLAY_TARGET, REPLAY_SOURCE), "NOEMA_MODEL_HARNESS_CONFIG": (HARNESS_TARGET, HARNESS_SOURCE), "NOEMA_MODEL_MASKING_LIMITS_FILE": (MASKING_TARGET, MASKING_SOURCE)}
+PROVIDER_SECRET_NAME = re.compile(r"(?i)(^|_)(api_key|secret|token|password)$")  # a name that ends in _FILE is a path, not a key (the optional Intron overlay)
+
+
+def model_replay_problems(svc, profile):
+    env = svc.get("environment") or {}
+    mounts = [v for v in (svc.get("volumes") or []) if isinstance(v, dict)]
+    if profile != "bench":
+        return [f"{profile}: the model sets {k}; the replay settings exist in the bench profile only (A1232, A1233)" for k in REPLAY_SETTINGS if k in env]
+    bad = []
+    for key, (target, source) in REPLAY_SETTINGS.items():
+        if str(env.get(key, "")) != target:
+            bad.append(f"{profile}: the model's {key} must be {target} (A1233)")
+        there = [v for v in mounts if str(v.get("target", "")) == target]
+        if len(there) != 1:
+            bad.append(f"{profile}: the model must mount exactly one thing at {target} (A1233)")
+        elif there[0].get("type") != "bind" or not there[0].get("read_only") or not str(there[0].get("source", "")).replace("\\", "/").endswith("/" + source):
+            bad.append(f"{profile}: the model's {target} must be a read-only bind of {source} (A1232, A1233)")
+    pool = str(env.get("NOEMA_MODEL_LLM_POOL_SIZE", ""))
+    if not (pool.isascii() and pool.isdigit() and int(pool) >= 1):
+        bad.append(f"{profile}: the model must have NOEMA_MODEL_LLM_POOL_SIZE as a positive integer (A1233; the base file's value, never restated)")
+    bad += [f"{profile}: the model holds {k}; a replay model holds no provider key (A1232, INV-29)" for k in env if PROVIDER_SECRET_NAME.search(k)]
+    return bad
+
+
 def intron_overlay_text_problems(text):
     """The overlay's own text must set bind.create_host_path: false (Voice): Compose creates a missing host path as an EMPTY DIRECTORY, and the key reader would then refuse it at every call with
     no sign at start-up. It is read from the file, not from `docker compose config`, because older Compose versions do not print that key back."""
@@ -790,8 +819,12 @@ def check(cfg, profile):
             bad.append(f"{profile}: {name} carries the Intron key as an environment variable; it comes only from a file mount (A249)")
         if name != "model" and ("INTRON_API_KEY_FILE" in env_names or any("intron" in m.lower() for m in mounts)):
             bad.append(f"{profile}: {name} names or mounts Intron's key; only the model service may (A249, INV-29)")
-        if name == "model" and str((svc.get("environment") or {}).get("NOEMA_MODEL_PROVIDER_PROFILE", "")) != "live":
-            bad.append(f"{profile}: the model must set NOEMA_MODEL_PROVIDER_PROFILE to \"live\" in every profile; absent refuses the start and replay is chosen only by a later ruling, never by this file (A679, A695)")
+        if name == "model":
+            # A679, A695: "live" in every profile but the bench one. A1232 is the later ruling that chooses replay: the G1 model in the bench profile, never anywhere else. Absent refuses the start.
+            want_provider = "replay" if profile == "bench" else "live"
+            if str((svc.get("environment") or {}).get("NOEMA_MODEL_PROVIDER_PROFILE", "")) != want_provider:
+                bad.append(f"{profile}: the model must set NOEMA_MODEL_PROVIDER_PROFILE to \"{want_provider}\" (\"replay\" in the bench profile only, \"live\" in every other; A679, A695, A1232)")
+            bad += model_replay_problems(svc, profile)
         if name == "model":
             # A377 to A379: the key file is mounted in the bench profile only, read-only, as one bind of one file at one path, and the variable and the mount come together or not at all.
             key_env = str((svc.get("environment") or {}).get("INTRON_API_KEY_FILE", ""))
