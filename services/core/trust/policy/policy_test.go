@@ -527,24 +527,34 @@ func TestAConfirmAloneIsDeniedAndWithAPermitRequiresConfirmation(t *testing.T) {
 // A1255 (interim; the Founder may replace it), REQ-TRU-004, INV-03: one explicit PERMIT lets the read-only investigation intent through T11 when it asks for no capability. It is not a default
 // permit: the node's other targets still need their own rules, and nothing here permits a write.
 func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroughIt(t *testing.T) {
-	ver, _ := loadFintech(t)
+	ver, vocab := loadFintech(t)
+	vertical, _, _ := strings.Cut(ver.PolicyID(), ".") // the pack's own prefix, read from its policy id (INV-14: no vertical word in this file)
+	target := func(suffix string) string { // a target of the pack's own vocabulary, found by the end of its id
+		for _, x := range vocab.Targets {
+			if strings.HasSuffix(x, suffix) {
+				return x
+			}
+		}
+		t.Fatalf("the pack has no target ending %q", suffix)
+		return ""
+	}
 	s := must(policy.NewSet(ver))
 	env := predicate.Env{Variables: map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"),
 		"logical_resolution_epoch": predicate.Int(1), "case_id": predicate.Ref("case_1")}}
 	at := func(target string) policy.Result {
-		r, err := s.Evaluate("fin.pol", policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
+		r, err := s.Evaluate(ver.PolicyID(), policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
 		if err != nil {
 			t.Fatalf("%s: %v", target, err)
 		}
 		return r
 	}
-	if r := at("fin.payments.exception.investigate"); r.Effect != policy.Permit || !r.PermitMatched {
+	if r := at(target(".exception.investigate")); r.Effect != policy.Permit || !r.PermitMatched {
 		t.Errorf("the read-only investigation node is permitted: %+v", r)
 	}
-	if r := at("fin.meta.out_of_scope"); r.Effect != policy.Reject || r.Reason != "NO_PERMITTING_RULE" {
+	if r := at(target(".out_of_scope")); r.Effect != policy.Reject || r.Reason != "NO_PERMITTING_RULE" {
 		t.Errorf("another node gains no permission: %+v", r)
 	}
-	for _, c := range []string{"fin.cap.reverse_transaction", "fin.cap.transfer_funds", "fin.cap.never_registered"} {
+	for _, c := range []string{target(".cap.reverse_transaction"), target(".cap.transfer_funds"), vertical + ".cap.never_registered"} {
 		if r := at(c); r.Effect == policy.Permit {
 			t.Errorf("%s must not be permitted through the node rule: %+v", c, r)
 		}

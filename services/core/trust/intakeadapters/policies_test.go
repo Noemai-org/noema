@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -217,7 +218,7 @@ func TestEachCapabilityIsAnsweredForItselfWithItsOwnRules(t *testing.T) {
 		t.Fatalf("routing with a case: %+v", got)
 	}
 	// a query that names no capability is judged by its intent node alone (A1255): the one explicit PERMIT of the read-only investigation node, and never the rules of some other capability
-	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.explicit.permit_investigation_read", "3.1")}) {
+	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref(strings.SplitN(node, ".", 2)[0]+".pol.explicit.permit_investigation_read", "3.1")}) {
 		t.Fatalf("no capability: %+v", got)
 	}
 	// the asks of the sources are for that capability alone

@@ -24,6 +24,9 @@ func buildSurfaceRunner(c Components, wp orchestrator.WritePorts) (*orchestrator
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: the write runner: %w", err)
 	}
+	if c.Escalation != nil && c.EscalationQueues != nil {
+		r.WithEscalation(c.Escalation).WithEscalationQueues(c.EscalationQueues) // A1255: an ESCALATE starts the escalation workflow with the pack's queue
+	}
 	return r, nil
 }
 

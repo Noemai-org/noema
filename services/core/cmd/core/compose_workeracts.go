@@ -57,32 +57,32 @@ func (t tenantSessions) SessionByCorrelation(ctx context.Context, tenantID, corr
 }
 
 // composeWorkerActivities builds the activities, or returns nil when a part is missing. A part that is given and cannot be applied is an error that names it.
-func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustParts, side *executionSide) (*workflows.EscalateActivities, error) {
+func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustParts, side *executionSide) (*workflows.EscalateActivities, stepDecider, error) {
 	if side == nil || len(side.Controllers) == 0 || parts.Service == nil || d.Pack == nil || c.PolicyFacts == nil || len(c.TrustLogins) == 0 || d.LoadKeys == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	rec, _ := c.Ports.Recorder.(*orchestratorRecorder)
 	if rec == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	reader, _, err := casesource.ReadBack(env.Getenv)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if reader == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	timeout, err := recorderSettingMS(env, EnvTrustDBTimeout)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	pack, err := d.Pack(env)
 	if err != nil || pack == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	plans, err := pack.NodePlans()
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the pack's node plans: %w", err)
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the pack's node plans: %w", err)
 	}
 	graphID := func(node string) (string, bool) {
 		p, ok := plans[node]
@@ -98,26 +98,30 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	}
 	facts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), conditions, c.PolicyFacts)
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the runnable facts: %w", err)
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the runnable facts: %w", err)
 	}
 	pools, err := trustpg.NewPools(c.TrustLogins)
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
 	}
 	scopes, err := trustport.NewRouteScopeReader(txLogins{pools}, timeout)
 	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
 	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: runnableport.FactsAdapter{Graph: facts}}}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	exec := tenantGrantExecutor{}
 	for tenant, ctl := range side.Controllers {
 		exec[tenant] = bridge.GrantExecutor{Controller: ctl}
 	}
-	return &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer}, nil
+	acts := &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer, Evidence: evidenceGrantIssuer{trust: decider}}
+	if rec != nil && side.Verifier != nil {
+		acts.Verifier = grantVerifier{sessions: tenantSessions{rec}, verifier: side.Verifier}
+	}
+	return acts, decider, nil
 }
 
 // graphConditions is every predicate of a graph: node preconditions and edge conditions.
