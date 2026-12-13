@@ -21,6 +21,7 @@ from benchmark.oracle_client.counters import CounterUnavailable
 from benchmark.oracle_client.transport import HttpError, TransportError, collect_refusals
 
 from .api import NotSettled
+from .settle import SettleError
 from .control import PlanRejected
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
@@ -128,10 +129,15 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
 
 
-def _settle(env: RunEnv, token: str, conv: Any) -> str:
-    """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle timeout, until every dispatch has its verdict."""
+def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
+    """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle wait, until every dispatch has its verdict. The wait is the
+    settle timeout plus the settle window of each write the case expects, from the pack (A1265): a verdict cannot come before its window has passed."""
     try:
-        return env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
+        timeout_s = env.settle_windows.wait_s(case, env.settle_timeout_s)
+    except SettleError as error:
+        raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
+    try:
+        return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
                                     unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id))
     except NotSettled as error:
         raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
@@ -191,7 +197,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
-        _settle(env, token, conv)
+        _settle(env, token, case, conv)
     return token
 
 
@@ -247,12 +253,12 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
-    _settle(env, token, conv)
+    _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
-        _settle(env, token, conv)
+        _settle(env, token, case, conv)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     try:

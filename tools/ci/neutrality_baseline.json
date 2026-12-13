@@ -1379,7 +1379,7 @@
   "term:settlement": 3
  },
  "services/core/outcome/store/reader_test.go": {
-  "term:fin": 4,
+  "term:fin": 3,
   "term:payment": 2
  },
  "services/core/outcome/store/world_test.go": {

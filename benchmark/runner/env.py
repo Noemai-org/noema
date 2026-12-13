@@ -13,6 +13,7 @@ from benchmark.oracle_client.transport import read_secret
 from .api import PublicApi
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
+from .settle import SettleWindows
 
 Json = dict[str, Any]
 
@@ -153,7 +154,8 @@ class RunEnv:
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
-    settle_timeout_s: float = 30.0
+    settle_timeout_s: float = 30.0  # the base wait; a case's wait adds the settle window of each write it expects (A1265)
+    settle_windows: SettleWindows = field(default_factory=SettleWindows)  # the pack's settle windows, read when a case with a write is run
     poll_s: float = 0.2
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], float] = time.monotonic

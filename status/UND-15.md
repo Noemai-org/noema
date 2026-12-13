@@ -145,3 +145,19 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 ## Pre-work for the next agent
 - Exact next step: if `packs/fintech_v1.json` changes, tell the Architect before recording again (A1242); otherwise merge #1510 first, then this PR retargets to `main`.
 - Do not touch: the committed fixture files.
+
+# Session 2026-12-13 · UND-15 · the G1 fixes on #1511 (A1255 to A1269; EL)
+
+## Session summary
+- What changed (PR: #1511, `feat/UND-15-g1-recordings`): Trust stores the plan inputs of a decision (`decision_plan_inputs` writer, A1257/A1258); Compose wires `epochport.Setup` (A1259); migration 0070 gives the outcome login `SELECT (subject_ref)` on `admitted_intent` and the reader fills `Facts.Subject` (A1260); the Temporal client has a fixed identity and logs through the redactor (A1260, A1264); the runner waits on the public stages and reads a write's target from its dispatch payload (A1261, A1262); a read that names no runnable capability gets its graph version and no step (A1264, A1267); the first evaluation of a write has a Runnable port, the intent node's graph (A1264, A1267); the runner's settle wait is the base 30 s plus the pack's `settle_window_seconds` of each expected write (A1265); the package step prints neither the SHA nor the run id (A1268).
+- Why: each was the next real cause read from a G1 run's Record, log or reconstruction (runs g1-a1258-b to g1-a1261-m); none changes a threshold, TTL, limit or budget.
+- Risks, and how they are contained: new Tier 1 code (plan-input writer, migration 0070, outcome reader, graph builder, Compose wiring) goes to C2 (0070) and SR; Trust's decision logging is fixed vocabulary, no values; the settle wait reads the pack and errors on a write the pack cannot time (never a guess).
+- Tests added: `trust/intake` (`t14_why_test.go`), `orchestrator/portadapters/trust` (`port_stopped_test.go`, `planner_reason_test.go`, recorder plan-inputs), `plangraphs/named_test.go` (read with no step; write still refused; each seen failing under a hand mutant), `cmd/core` (`compose_noderunnable_test.go`, `wire_trust_stopped_test.go`, `wire_epoch_compose_test.go`, `worker_identity_test.go`), `outcome/store/reader_test.go`, `benchmark/runner` (`test_settle.py`, `test_reconstruction.py`, `test_api.py`, `test_package_artifacts.py`).
+- Regression cases added: those tests. Not red-first (written with the code, disclosed): the A1257 step gates, the A1259 Compose tests, the A1260 DB reader tests (no local database here).
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read the G1 full run's result; if a case is not met, read the reconstruction note and the `trust decision not recorded` core log line first.
+- Open questions (Architect): none.
+- Files to read first: `benchmark/runner/settle.py`, `services/core/cmd/core/compose_noderunnable.go`, `services/core/orchestrator/portadapters/plangraphs/adapter.go`.
+- Do not touch: `diag/G1-compile-class` (never merges to main); the pack settle windows; `.github/workflows/bench-g1-stack.yml` (A1263).

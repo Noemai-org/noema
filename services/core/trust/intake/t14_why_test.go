@@ -8,7 +8,7 @@ import (
 
 // SYNTHETIC fixtures only (AGENT-25). A1264: a plan that is not valid says why, in a fixed vocabulary, and stays UNKNOWN PLAN_INVALID. Proves REQ-TRU-002, INV-16.
 func TestT14APlanThatIsNotValidNamesWhy(t *testing.T) {
-	step := PlanStep{CapabilityID: "fin.cap.create_escalation_case", TargetRef: "txn_synth0001", ParamsHash: tHash}
+	step := PlanStep{CapabilityID: "syn.cap.create_case", TargetRef: "txn_synth0001", ParamsHash: tHash}
 	for _, c := range []struct {
 		name    string
 		plan    Plan

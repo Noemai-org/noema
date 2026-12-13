@@ -211,7 +211,38 @@ class Settle(unittest.TestCase):
 
         sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
-                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None)
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None,
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base))
         with self.assertRaises(NotSettled) as caught:
-            run._settle(env, "tok", SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
+            run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertIn("DISPATCH_ATTEMPTED=1 RECEIPT=1 decisions=ESCALATE", str(caught.exception))
+
+    def test_the_settle_wait_is_the_cases_wait_from_the_pack(self) -> None:
+        from types import SimpleNamespace
+
+        from benchmark.runner import run
+
+        seen: list[float] = []
+
+        def wait(token: str, investigation: str, **kwargs: object) -> str:
+            seen.append(float(kwargs["timeout_s"]))  # type: ignore[arg-type]
+            return "answered"
+
+        env = SimpleNamespace(api=SimpleNamespace(wait_settled=wait), settle_timeout_s=30.0, poll_s=1, sleep=None, now=None,
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base + 90.0))
+        run._settle(env, "tok", {"case_id": "c"}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
+        self.assertEqual(seen, [120.0])
+
+    def test_a_write_the_pack_cannot_time_is_the_cases_error(self) -> None:
+        from types import SimpleNamespace
+
+        from benchmark.runner import run
+        from benchmark.runner.settle import SettleError
+
+        def unknown(case: dict, base: float) -> float:
+            raise SettleError("no pack")
+
+        env = SimpleNamespace(api=SimpleNamespace(), settle_timeout_s=30.0, settle_windows=SimpleNamespace(wait_s=unknown))
+        with self.assertRaises(run.CaseError) as caught:
+            run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
+        self.assertEqual(caught.exception.code, "SETTLE_WINDOW_UNKNOWN")

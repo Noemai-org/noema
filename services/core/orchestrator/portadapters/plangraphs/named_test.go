@@ -26,8 +26,8 @@ func TestADependencyFailureIsNotNamedAsARefusal(t *testing.T) {
 	}
 }
 
-// A read that names no capability gets the graph version and no step; a write that names none is still refused. Proves REQ-TRU-002, INV-16.
-func TestAReadThatNamesNoCapabilityHasAGraphVersionAndNoStep(t *testing.T) {
+// A1267: a read that names no runnable capability gets its graph version and no step. Proves REQ-TRU-002, INV-16.
+func TestAReadThatNamesNoCapabilityGetsItsGraphVersionAndNoStep(t *testing.T) {
 	_, a := build(packGraph(plangraphs.ParamSpec{Name: "x", Kind: "TEXT"}), intent())
 	r := req()
 	r.WriteRequired = false
@@ -35,6 +35,12 @@ func TestAReadThatNamesNoCapabilityHasAGraphVersionAndNoStep(t *testing.T) {
 	if err != nil || g.GraphVersion == "" || len(g.Steps) != 0 {
 		t.Fatalf("read: %+v %v", g, err)
 	}
+}
+
+// A1267: a write that names no runnable capability is still refused. Proves REQ-TRU-002, INV-16.
+func TestAWriteThatNamesNoCapabilityIsStillRefused(t *testing.T) {
+	_, a := build(packGraph(plangraphs.ParamSpec{Name: "x", Kind: "TEXT"}), intent())
+	r := req()
 	r.WriteRequired = true
 	if _, err := a.GraphWith(context.Background(), r, plangraphs.PlanContext{}); !errors.Is(err, plangraphs.ErrNoRunnable) {
 		t.Fatalf("write with none named: %v", err)

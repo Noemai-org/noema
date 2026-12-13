@@ -179,7 +179,7 @@ func (w *world) seedIntent(t *testing.T, tenantID string, epoch int) {
 	t.Helper()
 	doc := `{"intent_id":"` + rdIntentID + `","tenant_id":"` + tenantID + `","correlation_id":"corr_synth01","version":1,"status":"VALIDATED","intent_node":"fin.payments.exception.investigate"}`
 	if _, err := w.admin.Exec(ctx(t), `INSERT INTO admitted_intent (tenant_id, intent_id, version, intent_node, intent_hash, correlation_id, json, logical_resolution_epoch, subject_ref)
-		VALUES ($1, $2, 1, 'fin.payments.exception.investigate', $3, 'corr_synth01', $4::jsonb, $5, 'fin.transaction:TX1')`, tenantID, rdIntentID, testpg.FixtureIntentHash, doc, epoch); err != nil {
+		VALUES ($1, $2, 1, 'fin.payments.exception.investigate', $3, 'corr_synth01', $4::jsonb, $5, 'demo.item:A0001')`, tenantID, rdIntentID, testpg.FixtureIntentHash, doc, epoch); err != nil {
 		t.Fatalf("seed the intent: %v", err)
 	}
 }
@@ -201,7 +201,7 @@ func TestTheReaderGivesTheSubjectReferenceStoredWithTheDecisionsIntent(t *testin
 	w.seedFacts(t, tenant, rdGrant, rdReceipt, map[string]any{"transaction_ref": "TX1"})
 	w.seedIntent(t, tenant, 3)
 	f, err := store.Reader{Pool: w.outcome(t)}.Load(ctx(t), tenant, rdGrant)
-	if err != nil || f.Subject != "fin.transaction:TX1" {
+	if err != nil || f.Subject != "demo.item:A0001" {
 		t.Fatalf("subject %q, err %v; want the stored reference", f.Subject, err)
 	}
 }
