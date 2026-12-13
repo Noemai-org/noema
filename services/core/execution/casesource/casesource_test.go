@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
@@ -107,7 +108,7 @@ func TestTheCaseSiteDispatchesTheEvidenceCapability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := d.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: "fin.cap.record_investigation_evidence", Params: map[string]any{}, TimeoutMS: 100})
+	got := d.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: bridge.CapRecordInvestigationEvidence, Params: map[string]any{}, TimeoutMS: 100})
 	if got.RawCode == "NO_ADAPTER_FOR_CAPABILITY" {
 		t.Errorf("the evidence capability has no adapter: %+v", got)
 	}
