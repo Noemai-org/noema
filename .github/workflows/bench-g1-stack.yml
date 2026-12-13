@@ -336,8 +336,8 @@ jobs:
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
           mkdir -p benchmark/out/joblog benchmark/out/service-logs-b
           b_id="${BASE_RUN_ID}-b"
-          make bench-down >> benchmark/out/joblog/legb.log 2>&1
-          python3 -I -c 'import subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; sys.exit(reset_and_up(lambda c: subprocess.run(c, check=False).returncode))' >> benchmark/out/joblog/legb.log 2>&1
+          make bench-down
+          python3 -I -c 'import subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; sys.exit(reset_and_up(lambda c: subprocess.run(c, check=False).returncode))'
           up=$?
           code=2
           if [ "$up" -eq 0 ]; then
@@ -345,7 +345,7 @@ jobs:
             $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/joblog/mock-case-b.log 2> benchmark/out/joblog/mock-case-b-collector.err &
             logpid=$!
             sleep 2
-            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/legb.log)"
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
             $compose exec -T bench-runner python -m benchmark.runner \
               --suite /bench-out/suite --out /bench-out/run-b --run-id "$b_id" --commit-sha "$COMMIT" --only-file /bench-out/g1-selection.txt \
               --api-url http://core:8080 \
