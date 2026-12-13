@@ -1256,6 +1256,14 @@
           "error_rate": 0.5,
           "window_s": 60
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.case_system",
+        "command": "append_evidence",
+        "param_map": {
+          "case_id": "case_id",
+          "payload": "payload"
+        }
       }
     },
     {

@@ -181,7 +181,7 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 		}
 		by[tenant] = v
 	}
-	return verifierport.Port{Verifier: tenantVerifiers{by: by, timeout: timeout}, Requests: requests}, nil
+	return verifierport.Port{Verifier: tenantVerifiers{by: by, timeout: timeout}, Requests: requests, Clock: in.Clock, Waiter: timerWaiter{}}, nil
 }
 
 // tenantVerifiers sends a verification to the verifier of the request's tenant, and to no other (INV-12), under the bound the settings give.

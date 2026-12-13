@@ -84,8 +84,12 @@ func (r *Reader) ReadCases(ctx context.Context, scope adapters.Scope, correlatio
 	}
 	items = append(items, item)
 	if len(caseIDs) == 0 {
-		if noCases {
-			return items, nil
+		if noCases { // no case, so no complaint: the complaint list is the whole answer and it is empty (A1254, A2)
+			item, err = r.Rec.Record(ctx, r.answered(base(r.CaseSources.Complaint), r.pageProvenance(obs.RawHash), obs.EffectiveAt, true, map[string]any{"items": []any{}, "complete": true}))
+			if err != nil {
+				return items, fmt.Errorf("%srecord: %w", prefix, err)
+			}
+			return append(items, item), nil
 		}
 		item, err = r.Rec.Record(ctx, r.malformed(base(r.CaseSources.Complaint), adapters.Provenance{})) // no provenance: no bytes were received for this list
 		if err != nil {

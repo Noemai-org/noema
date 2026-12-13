@@ -97,6 +97,9 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 			println("DIAG check failed src=", it.Source, "status=", string(it.Status), "evid_empty=", it.EvidenceID == "", "readzero=", it.ReadAt.IsZero(), "effzero=", it.EffectiveAt.IsZero(), "fresh=", it.EffectiveFreshnessSeconds, "readafternow=", it.ReadAt.After(now), "dup=", i > 0 && sorted[i-1].EvidenceID == it.EvidenceID)
 			return readseal.Classified{}, err
 		}
+		if r.c.Mapping.ListOnly(it.Source) { // a list entity feeds the rule set nothing: Facts reads it (A1254, A1)
+			continue
+		}
 		rows, err := r.rows(ctx, tenantID, it)
 		if err != nil {
 			println("DIAG rows failed src=", it.Source, "status=", string(it.Status), "err=", err.Error())
@@ -196,6 +199,9 @@ func (r *Reconciler) Facts(ctx context.Context, tenantID string, it layer.Item) 
 	if _, ok := statuses[it.Status]; !ok || tenantID == "" || it.EvidenceID == "" || it.Source == "" {
 		return nil, ErrItem
 	}
+	if r.c.Mapping.ListOnly(it.Source) {
+		return r.listFacts(ctx, tenantID, it)
+	}
 	g, err := r.itemRows(ctx, tenantID, it)
 	if err != nil {
 		return nil, err
@@ -214,6 +220,51 @@ func (r *Reconciler) Facts(ctx context.Context, tenantID string, it layer.Item) 
 			fields[name] = fv
 		}
 		out = append(out, snapshot.Fact{Entity: row.Entity, Status: factStatusName(g.rowStatus(row), it), Fields: fields})
+	}
+	return out, nil
+}
+
+// listFacts gives the facts of a list-only source (A1254, A1): one fact per list entity, with the number of rows and every row's mapped fields named by position ("0.status"), so the
+// facts, and the binding that holds their digest, change when the list does. A list that is not the whole answer, or an item that is not KNOWN, is one fact with no fields and the status UNKNOWN
+// or the item's own (absence is never a fact, INV-19). It never fails for what the list says; a payload that is not the sealed one is ErrPayload, as for any item.
+func (r *Reconciler) listFacts(ctx context.Context, tenantID string, it layer.Item) ([]snapshot.Fact, error) {
+	entities := r.c.Mapping.ListEntities(it.Source)
+	bare := func(status string) []snapshot.Fact {
+		out := make([]snapshot.Fact, 0, len(entities))
+		for _, e := range entities {
+			out = append(out, snapshot.Fact{Entity: e, Status: status, Fields: map[string]snapshot.FactValue{}})
+		}
+		return out
+	}
+	if statuses[it.Status] != reconcile.Known {
+		return bare(string(it.Status)), nil
+	}
+	payload, err := r.c.Payloads.Payload(ctx, tenantID, it)
+	switch {
+	case err == nil:
+	case errors.Is(err, payloadread.ErrHashMismatch), errors.Is(err, payloadread.ErrNotObject), errors.Is(err, payloadread.ErrNotCanonical):
+		return nil, &opError{kind: ErrPayload, cause: err}
+	default:
+		return nil, &opError{kind: ErrRead, cause: err}
+	}
+	out := make([]snapshot.Fact, 0, len(entities))
+	for _, e := range entities {
+		rows, err := r.c.Mapping.ListRows(it.Source, e, payload)
+		if err != nil { // not the whole answer, or not the shape: UNKNOWN, never none
+			out = append(out, snapshot.Fact{Entity: e, Status: string(contracts.EnumsV1FactStatusUNKNOWN), Fields: map[string]snapshot.FactValue{}})
+			continue
+		}
+		fields := map[string]snapshot.FactValue{"count": {Kind: snapshot.KindInteger, Text: strconv.Itoa(len(rows))}}
+		for i, row := range rows {
+			for name, v := range row {
+				fv, ok := factValue(v)
+				if !ok {
+					return nil, ErrItem
+				}
+				fields[strconv.Itoa(i)+"."+name] = fv
+			}
+		}
+		out = append(out, snapshot.Fact{Entity: e, Status: string(it.Status), Fields: fields})
 	}
 	return out, nil
 }

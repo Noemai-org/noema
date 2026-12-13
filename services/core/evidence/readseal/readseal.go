@@ -163,7 +163,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	for i, it := range items {
 		ids[i] = it.EvidenceID
 		switch it.Status {
-		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNKNOWN, contracts.EnumsV1FactStatusUNAUTHORIZED:
+		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNAUTHORIZED: // UNKNOWN is Trust's to handle: T9 reads it, T10 gives the pack's outcome-unknown reason (A1254, A3)
 			unavailable = true
 		}
 	}

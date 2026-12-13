@@ -605,7 +605,7 @@
   "term:DEBIT": 2,
   "term:credit": 2,
   "term:debit": 1,
-  "term:fin": 10,
+  "term:fin": 9,
   "term:ledger": 12
  },
  "services/core/evidence/snapshot/content_hash.go": {
