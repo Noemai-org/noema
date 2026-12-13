@@ -80,26 +80,6 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if err != nil || pack == nil {
 		return nil, nil, nil
 	}
-	plans, err := pack.NodePlans()
-	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: the pack's node plans: %w", err)
-	}
-	graphID := func(node string) (string, bool) {
-		p, ok := plans[node]
-		return p.GraphID, ok && p.GraphID != ""
-	}
-	graphs := runnableport.PackGraphs{Pack: pack, GraphID: graphID}
-	conditions := func(ctx context.Context, tenantID, node string) ([]string, error) {
-		g, err := graphs.GraphOf(ctx, tenantID, node)
-		if err != nil {
-			return nil, err
-		}
-		return graphConditions(g), nil
-	}
-	facts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), conditions, c.PolicyFacts)
-	if err != nil {
-		return nil, nil, fmt.Errorf("cmd/core: the worker: the runnable facts: %w", err)
-	}
 	pools, err := trustpg.NewPools(c.TrustLogins)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the worker: the Trust logins are not usable")
@@ -108,7 +88,25 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the worker: the route scopes: %w", err)
 	}
-	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: graphs, Facts: runnableport.FactsAdapter{Graph: facts}}}}
+	// A1257: the steps this decider asks about are the escalation plan's, so what may run now is read from the escalation graph (the pack's, by the configured id), and not from the
+	// graph of the intent node, which names the investigation's own steps.
+	escGraph := env.Getenv(EnvTrustEscalationGraph)
+	if escGraph == "" {
+		return nil, nil, fmt.Errorf("cmd/core: the worker: %s is not set", EnvTrustEscalationGraph)
+	}
+	escGraphs := runnableport.PackGraphs{Pack: pack, GraphID: func(string) (string, bool) { return escGraph, true }}
+	escConditions := func(ctx context.Context, tenantID, node string) ([]string, error) {
+		g, err := escGraphs.GraphOf(ctx, tenantID, node)
+		if err != nil {
+			return nil, err
+		}
+		return graphConditions(g), nil
+	}
+	escFacts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), escConditions, c.PolicyFacts)
+	if err != nil {
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the escalation facts: %w", err)
+	}
+	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {
 		return nil, nil, err
