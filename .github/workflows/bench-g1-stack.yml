@@ -324,6 +324,25 @@ jobs:
       # A1254 C1: the second leg and the replay. Leg A's evidence, recovery and package steps need leg A's stack, so leg B starts only now: the stack is stopped, the local environment reset, the host clock set to the
       # synthetic start again and the certificates made again at that time, `make bench-up` brings the stack back (benchmark.suites.g1.reset_and_up), and the SAME five cases (the one /bench-out/g1-selection.txt)
       # run again as <base>-b. Leg B's output, its scorecard, the replay report and its service logs are in directories the scan and the upload already cover (run-b, score-b, replay, service-logs-b).
+      - name: DIAG per-case results (never merged)
+        if: always() && inputs.mode == 'full'
+        run: |
+          python3 -I - <<'PY'
+          import json, glob
+          for f in sorted(glob.glob("benchmark/out/run/results/*.json")):
+              r = json.load(open(f)); o = r.get("observed") or {}
+              print("DIAGR", r["case_id"], r["status"], json.dumps(r.get("error")), "disp", o.get("disposition"), "cls", o.get("classification"), "tgt", o.get("resolved_target"),
+                    "disp_caps", [(d["capability"], d["grant"]) for d in o.get("dispatches", [])], "verd", [(v["capability"], v["verdict"]) for v in o.get("verdicts", [])], "events", o.get("audit_events"))
+          try:
+              sc = json.load(open("benchmark/out/score/scorecard.json"))
+              print("DIAGR scorecard keys", list(sc))
+              for k, v in sc.items():
+                  if isinstance(v, list):
+                      for it in v[:8]:
+                          print("DIAGR", k, json.dumps(it)[:700])
+          except Exception as e:
+              print("DIAGR no scorecard", type(e).__name__)
+          PY
       - id: legb
         name: Leg B, a reset and the same five cases again (A1254 C1)
         if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
