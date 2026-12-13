@@ -190,13 +190,15 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
     reasons: dict[str, int] = {}
+    cases_of: dict[str, list[str]] = {}
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
         result = json.loads(result_file.read_text(encoding="utf-8"))
         if result.get("status") == "ERROR":
             key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:160]}"  # the case's own error text, which never carries a token or a body (run.py)
             reasons[key] = reasons.get(key, 0) + 1
+            cases_of.setdefault(key, []).append(str(result.get("case_id", "?")))
     for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
-        print(f"error x{n}: {key}")
+        print(f"error x{n}: {key} [{', '.join(sorted(cases_of[key]))}]")  # the case ids are in the suite already (package.log names them)
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 

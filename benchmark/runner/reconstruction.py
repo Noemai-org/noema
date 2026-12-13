@@ -56,7 +56,7 @@ def parse(body: Any) -> Parsed:
 
     asked = "CLARIFICATION_REQUESTED" in types or any(i["facts"].get("clarification_asked") is True for i in section["AMBIGUITY"])
     if not section["DECISION"] and not asked:
-        raise ReconstructionError("the reconstruction has no decision and no clarification")
+        raise ReconstructionError("the reconstruction has no decision and no clarification (record event types: " + ", ".join(types) + ")")  # event type names only, a fixed vocabulary
     resolved = section["RESOLUTION"][-1]["facts"].get("resolved_target") if section["RESOLUTION"] else None
 
     def target_of(facts: Json) -> str:
