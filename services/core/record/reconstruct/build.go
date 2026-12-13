@@ -110,7 +110,12 @@ func buildFromRows(tenantID, correlationID string, rows []chain.Row, opts Option
 		for _, r := range span {
 			ts += " " + r.EventType
 		}
-		fmt.Fprintf(os.Stderr, "DIAG span n=%d types=%s\n", len(span), ts)
+		fmt.Fprintf(os.Stderr, "DIAG span n=%d corr=%s types=%s\n", len(span), correlationID, ts)
+		for _, r := range rows {
+			if r.EventType == "DECISION_MADE" {
+				fmt.Fprintf(os.Stderr, "DIAG decision_made corr=%s\n", r.CorrelationID)
+			}
+		}
 	}
 	res, err := assemble(tenantID, correlationID, span, opts)
 	if err != nil {
