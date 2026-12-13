@@ -324,6 +324,12 @@ func (e *evaluation) validPlan(ctx context.Context) (p Plan, ok bool, err error)
 	switch {
 	case errors.Is(err, ErrPlanInvalid):
 		name := "plan_planner_invalid"
+		if e.step == nil && e.late.needsWrite && !e.firstRead {
+			name += "_first_not_read"
+			if e.svc.Runnable == nil {
+				name += "_no_runnable_port"
+			}
+		}
 		var why interface{ PlanReason() string }
 		if errors.As(err, &why) {
 			name += "_" + why.PlanReason()

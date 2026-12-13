@@ -15,7 +15,7 @@ func TestT14APlanThatIsNotValidNamesWhy(t *testing.T) {
 		planErr error
 		want    string
 	}{
-		{"the planner says invalid", Plan{}, ErrPlanInvalid, "plan_planner_invalid"},
+		{"the planner says invalid", Plan{}, ErrPlanInvalid, "plan_planner_invalid_first_not_read_no_runnable_port"},
 		{"a write with no step", Plan{Hash: tPlanHash}, nil, "plan_not_well_formed"},
 		{"a step with another target", Plan{Hash: tPlanHash, Steps: []PlanStep{{CapabilityID: step.CapabilityID, TargetRef: "txn_synth0099", ParamsHash: tHash}}}, nil, "plan_target_differs"},
 	} {
