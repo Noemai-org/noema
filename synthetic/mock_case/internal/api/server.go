@@ -180,8 +180,8 @@ func (s *Server) gate(want auth.Identity, open map[string]bool, next http.Handle
 	})
 }
 
-// executorWrite is the one pair of writes the execution credential opens besides reading (A1223): POST /v1/cases (create a case) and POST /v1/cases/{case_id}/route (route it),
-// the two the core's case connector makes. Every other write (complaints, evidence) and every other method is refused.
+// executorWrite is the three writes the execution credential opens besides reading (A1223, A1254): POST /v1/cases (create a case), POST /v1/cases/{case_id}/route (route it) and
+// POST /v1/cases/{case_id}/evidence (append evidence), the ones the core's case connector makes. Every other write (complaints) and every other method is refused.
 func executorWrite(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
@@ -191,7 +191,7 @@ func executorWrite(r *http.Request) bool {
 	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/v1/cases/")
 	id, tail, found := strings.Cut(rest, "/")
-	return ok && found && id != "" && tail == "route"
+	return ok && found && id != "" && (tail == "route" || tail == "evidence") // A1254 B2: the evidence append of record_investigation_evidence
 }
 
 func correlationID(r *http.Request) string {

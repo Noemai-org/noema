@@ -1,0 +1,13 @@
+# 2026/12/13 09:46:12.852991 [TestTheEarlyKeyIsTheTurnAndThePrincipalProperty] [rapid] draw writes: 1
+# 2026/12/13 09:46:12.852996 [TestTheEarlyKeyIsTheTurnAndThePrincipalProperty] [rapid] draw turn: "0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50"
+# 2026/12/13 09:46:12.852999 [TestTheEarlyKeyIsTheTurnAndThePrincipalProperty] [rapid] draw principal: "usr_88213"
+# 2026/12/13 09:46:12.855448 [TestTheEarlyKeyIsTheTurnAndThePrincipalProperty] write 0b8f3c1e-5d2a-4e7b-9c41-6a1d2f3e4b50 usr_88213: recorder: append DECISION_MADE: record: insert: ERROR: schema "pgsodium" does not exist (SQLSTATE 3F000)
+# 
+v0.4.8#15749485709284433813
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0
+0x0

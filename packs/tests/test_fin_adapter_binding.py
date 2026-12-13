@@ -1,5 +1,5 @@
-"""EXE-16 (A1229; REQ-EXE-011, REQ-CAP-002; INV-03, INV-05, INV-14): the fintech pack binds exactly two capabilities to a connector, fin.cap.create_escalation_case to
-fin.case_system's create_case and fin.cap.route_to_internal_owner to fin.case_system's route_case, and no other capability carries an adapter_binding.
+"""EXE-16 (A1229; REQ-EXE-011, REQ-CAP-002; INV-03, INV-05, INV-14): the fintech pack binds exactly three capabilities to a connector, fin.cap.create_escalation_case to
+fin.case_system's create_case, fin.cap.route_to_internal_owner to fin.case_system's route_case and fin.cap.record_investigation_evidence to its append_evidence (A1254), and no other capability carries an adapter_binding.
 
 Each param_map is read against the core's dispatcher, not copied from it: the parameter names are the ones createInput and routeInput in services/core/execution/bridge/dispatch.go
 accept (their unknownParam lists, resolved through the param* constants). The binding table refuses a parameter outside the param_map (UNKNOWN_PARAMETER) and hands the request on with
@@ -17,6 +17,7 @@ DISPATCH = ROOT / "services" / "core" / "execution" / "bridge" / "dispatch.go"
 BOUND = {
     "fin.cap.create_escalation_case": ("fin.case_system", "create_case", "createInput"),
     "fin.cap.route_to_internal_owner": ("fin.case_system", "route_case", "routeInput"),
+    "fin.cap.record_investigation_evidence": ("fin.case_system", "append_evidence", "evidenceInput"),  # A1254 B2: the escalation graph's third write
 }
 
 
@@ -26,7 +27,7 @@ def accepted_params(func: str) -> set[str]:
     consts = dict(re.findall(r"^\s*(param[A-Za-z]+)\s*=\s*\"([a-z_]+)\"", src, re.MULTILINE))
     body = re.search(r"^func " + func + r"\(.*?^}", src, re.MULTILINE | re.DOTALL)
     assert body is not None, func
-    call = re.search(r"unknownParam\(p, ([^)]*)\)", body.group(0))
+    call = re.search(r"unknownParam\([^,]+, ([^)]*)\)", body.group(0))
     assert call is not None, func
     return {consts[name.strip()] for name in call.group(1).split(",")}
 
@@ -36,7 +37,7 @@ def capabilities() -> dict[str, dict]:
 
 
 class FinAdapterBinding(unittest.TestCase):
-    def test_the_two_case_capabilities_are_bound_to_the_case_system(self) -> None:
+    def test_the_case_capabilities_are_bound_to_the_case_system(self) -> None:
         caps = capabilities()
         for cap_id, (connector, command, func) in BOUND.items():
             with self.subTest(cap_id):

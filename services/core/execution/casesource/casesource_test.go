@@ -4,6 +4,7 @@ package casesource_test
 // in any error. Identifiers and the token are SYNTHETIC.
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
 
 func env(m map[string]string) func(string) string { return func(n string) string { return m[n] } }
@@ -92,5 +94,21 @@ func TestASettingThatCannotBeAppliedIsAnErrorThatNamesTheSettingAndQuotesNoValue
 				t.Errorf("%s: the error quotes %q: %q", name, leak, msg)
 			}
 		}
+	}
+}
+
+// A1254 B2, REQ-EXE-003, REQ-CAP-002: the case Site's Dispatcher has an adapter for record_investigation_evidence (the escalation graph writes it), over the same client; with none it answers NO_ADAPTER_FOR_CAPABILITY.
+func TestTheCaseSiteDispatchesTheEvidenceCapability(t *testing.T) {
+	site, _, err := casesource.Build(env(map[string]string{casesource.EnvURL: "http://case.invalid:8080", casesource.EnvExecutionTokenFile: tokenFile(t)}))
+	if err != nil || site == nil {
+		t.Fatalf("site %v err %v", site, err)
+	}
+	d, err := site.Dispatcher()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := d.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: "fin.cap.record_investigation_evidence", Params: map[string]any{}, TimeoutMS: 100})
+	if got.RawCode == "NO_ADAPTER_FOR_CAPABILITY" {
+		t.Errorf("the evidence capability has no adapter: %+v", got)
 	}
 }
