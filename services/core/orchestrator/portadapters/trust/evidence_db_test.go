@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -238,7 +239,8 @@ func (w *evdPG) facts(t *testing.T, pools evdPools) trustport.ItemFacts {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := mapping.Parse(read("evidence_mapping", "mapping.v1.json"), rs, []string{evdLedger, evdSwitch, evdSettle, "fin.src.case_system"}, "fin.map.v1@3", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
+	mraw := read("evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{evdLedger, evdSwitch, evdSettle, "fin.src.case_system"}), "fin.map.v1@4", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,4 +496,23 @@ func TestEvidenceDBEachMappedFactMovesTheBindingOnItsOwn(t *testing.T) {
 			t.Errorf("a changed fact of %s did not move the binding", src)
 		}
 	}
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }

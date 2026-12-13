@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ const (
 	ledger   = "fin.src.core_ledger"
 	sw       = "fin.src.switch"
 	dest     = "fin.src.destination"
-	expected = "fin.map.v1@3"
+	expected = "fin.map.v1@4"
 )
 
 var (
@@ -64,7 +65,8 @@ func ruleSet(t *testing.T) *reconcile.RuleSet {
 
 func theMapping(t *testing.T, rs *reconcile.RuleSet) *mapping.Mapping {
 	t.Helper()
-	m, err := mapping.Parse(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json"), rs, []string{ledger, sw, dest, "fin.src.case_system"}, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	mraw := mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, "fin.src.case_system"}), expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,7 +351,7 @@ func TestTheReconciliationIDFollowsTheStatusOfAnItemAndTheMapping(t *testing.T) 
 	base := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	rs := ruleSet(t)
 	raw := strings.Replace(string(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")), `"mapping_id": "fin.map.v1"`, `"mapping_id": "fin.map.v2"`, 1)
-	m2, err := mapping.Parse([]byte(raw), rs, []string{ledger, sw, dest, "fin.src.case_system"}, "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	m2, err := mapping.Parse([]byte(raw), rs, withMappedSources([]byte(raw), []string{ledger, sw, dest, "fin.src.case_system"}), "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Skipf("the mapping cannot be re-identified in this fixture: %v", err)
 	}
@@ -454,4 +456,68 @@ func TestA1067ARenamedClassIsStoredUnderTheNameTheMergedContractLists(t *testing
 			}
 		})
 	}
+}
+
+// extraRow is the mapping row that reads from a source none of the three ports names: its source id and the payload field its state comes from.
+func extraRow(t *testing.T) (source, path string) {
+	t.Helper()
+	portSources := []string{sourcePosted().source, switchIs("").source, destIs("").source}
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+			Fields struct {
+				State struct {
+					Path string `json:"path"`
+				} `json:"state"`
+			} `json:"fields"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json"), &d); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range d.Rows {
+		if r.Fields.State.Path != "" && !slices.Contains(portSources, r.Source) { // the list rows of the case system have no state field
+			return r.Source, r.Fields.State.Path
+		}
+	}
+	t.Fatal("the mapping has no row for the finality source")
+	return "", ""
+}
+
+func finalityIs(t *testing.T, s string) spec {
+	src, path := extraRow(t)
+	return spec{source: src, payload: map[string]any{path: s}}
+}
+
+// A1253: the item made from the destination's answer is mapped, so a case that has one is classified rather than refused, and a state the rule set does not declare stays unset.
+func TestACaseWithAFinalityItemIsClassified(t *testing.T) {
+	agreeing := []spec{sourcePosted(), switchIs("SUCCESS")}
+	got := classify(t, build(t, append(agreeing, finalityIs(t, "SETTLED"))...))
+	if got.Classification == "" {
+		t.Fatalf("got %+v", got)
+	}
+	for _, other := range []string{"NOT_REQUIRED", "UNKNOWN"} {
+		if got := classify(t, build(t, append(agreeing, finalityIs(t, other))...)); got.Classification == "" {
+			t.Errorf("%s: no classification", other)
+		}
+	}
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }
