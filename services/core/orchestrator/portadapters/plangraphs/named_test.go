@@ -25,3 +25,18 @@ func TestADependencyFailureIsNotNamedAsARefusal(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// A read that names no capability gets the graph version and no step; a write that names none is still refused. Proves REQ-TRU-002, INV-16.
+func TestAReadThatNamesNoCapabilityHasAGraphVersionAndNoStep(t *testing.T) {
+	_, a := build(packGraph(plangraphs.ParamSpec{Name: "x", Kind: "TEXT"}), intent())
+	r := req()
+	r.WriteRequired = false
+	g, err := a.GraphWith(context.Background(), r, plangraphs.PlanContext{})
+	if err != nil || g.GraphVersion == "" || len(g.Steps) != 0 {
+		t.Fatalf("read: %+v %v", g, err)
+	}
+	r.WriteRequired = true
+	if _, err := a.GraphWith(context.Background(), r, plangraphs.PlanContext{}); !errors.Is(err, plangraphs.ErrNoRunnable) {
+		t.Fatalf("write with none named: %v", err)
+	}
+}

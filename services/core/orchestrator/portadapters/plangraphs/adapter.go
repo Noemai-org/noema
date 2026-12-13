@@ -84,6 +84,11 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 	if in.TargetRef == "" {
 		return trustport.PlanGraph{}, fmt.Errorf("%w: the admitted intent names no target", ErrTargetMismatch)
 	}
+	if !r.WriteRequired && len(pc.Runnable) == 0 {
+		// A1264 (A1257b): a read names no capability to run and its plan has no step (the Planner's read plan takes only the graph version), so there is no runnable set to ask for. A read
+		// that does name capabilities is built as before, so it gets no looser rule.
+		return trustport.PlanGraph{GraphVersion: pg.GraphVersion, Steps: []trustport.PlanGraphStep{}}, nil
+	}
 	runnable, err := runnableSet(pg, pc.Runnable)
 	if err != nil {
 		return trustport.PlanGraph{}, err
