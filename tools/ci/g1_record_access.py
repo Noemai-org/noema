@@ -45,7 +45,29 @@ def expected_counts(text: str, wanted: set[str]) -> tuple[dict[str, int], list[s
     return expect, problems
 
 
+_SAID: list[str] = []
+
+
+def say(text: str) -> None:
+    _SAID.append(text)
+    print(text)
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Runs the check and, when the run has a job-log directory beside its service logs, keeps a copy of what it said there, so a NOT MET reads in the job log (the leak scan covers both; the lines name IDs only)."""
+    _SAID.clear()
+    code = _check(argv)
+    p = argparse.ArgumentParser()
+    p.add_argument("--core-log", type=Path)
+    known, _ = p.parse_known_args(argv)
+    if known.core_log is not None and _SAID:
+        joblog = known.core_log.parent.parent / "joblog"
+        if joblog.is_dir():
+            (joblog / "record-accessed.log").write_text("\n".join(_SAID) + "\n", encoding="utf-8")
+    return code
+
+
+def _check(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--core-log", type=Path, required=True)
     p.add_argument("--correlations", type=Path, required=True, help="correlations.json of the run: case id to correlation id")
@@ -55,20 +77,20 @@ def main(argv: list[str] | None = None) -> int:
         cases = json.loads(a.correlations.read_text(encoding="utf-8"))
         text = a.core_log.read_text(encoding="utf-8", errors="replace")
     except (OSError, ValueError):
-        print("NOT RUN: the core log or the correlations file cannot be read")
+        say("NOT RUN: the core log or the correlations file cannot be read")
         return 3
     try:
         request_text = a.requests.read_text(encoding="utf-8")
     except (OSError, ValueError):
-        print("NOT RUN: the run's request record cannot be read: the expected count has no source")
+        say("NOT RUN: the run's request record cannot be read: the expected count has no source")
         return 3
     wanted = set(cases.values()) if isinstance(cases, dict) else set()
     if not wanted:
-        print("NOT RUN: the run has no correlation ids")
+        say("NOT RUN: the run has no correlation ids")
         return 3
     expect, problems = expected_counts(request_text, wanted)
     if not expect and not problems:
-        print("NOT RUN: the request record holds no answered reconstruction request, so nothing is expected and nothing can be shown (never a pass)")
+        say("NOT RUN: the request record holds no answered reconstruction request, so nothing is expected and nothing can be shown (never a pass)")
         return 3
     served: dict[str, int] = {}
     total = 0
@@ -89,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         if d.get("outcome") == "SERVED":
             served[str(d.get("correlation_id"))] = served.get(str(d.get("correlation_id")), 0) + 1
     if total == 0 and not problems:
-        print("NOT RUN: no RECORD_ACCESSED line in the core log (a dead collector or an unwired access log reads as zero, never as a pass)")
+        say("NOT RUN: no RECORD_ACCESSED line in the core log (a dead collector or an unwired access log reads as zero, never as a pass)")
         return 3
     for corr in sorted(wanted):
         if served.get(corr, 0) != expect.get(corr, 0):
@@ -97,8 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     for corr in sorted(set(served) - wanted):
         problems.append(f"{corr}: a SERVED line for a correlation that is not a case of this run")
     for item in problems:
-        print("NOT MET: " + item)
-    print(f"record accessed: {'MET' if not problems else 'NOT MET'}; {total} lines, {len(wanted)} cases")
+        say("NOT MET: " + item)
+    say(f"record accessed: {'MET' if not problems else 'NOT MET'}; {total} lines, {len(wanted)} cases")
     return 0 if not problems else 1
 
 

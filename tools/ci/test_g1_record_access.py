@@ -120,5 +120,30 @@ class RecordAccessed(unittest.TestCase):
         self.assertEqual(self.check(self.GOOD + ['RECORD_ACCESSED not json'])[0], 1)
 
 
+class JobLogCopy(unittest.TestCase):
+    def run_in(self, tmp: Path, served: int) -> subprocess.CompletedProcess:
+        (tmp / "service-logs").mkdir()
+        (tmp / "joblog").mkdir()
+        (tmp / "service-logs" / "core.log").write_text("".join(line("corr_a", "SERVED") + "\n" for _ in range(served)), encoding="utf-8")
+        (tmp / "cor.json").write_text(json.dumps({"c1": "corr_a"}), encoding="utf-8")
+        (tmp / "req.jsonl").write_text(json.dumps(request("corr_a")) + "\n", encoding="utf-8")
+        return subprocess.run([sys.executable, "-I", str(SCRIPT), "--core-log", str(tmp / "service-logs" / "core.log"), "--correlations", str(tmp / "cor.json"), "--requests", str(tmp / "req.jsonl")],
+                              capture_output=True, text=True)
+
+    def test_a_not_met_is_also_written_to_the_job_log_directory_beside_the_service_logs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_in(Path(tmp), served=3)
+            self.assertEqual(1, done.returncode)
+            copy = (Path(tmp) / "joblog" / "record-accessed.log").read_text(encoding="utf-8")
+            self.assertIn("corr_a: 3 SERVED lines, the request record says 1 answered reconstruction requests", copy)
+            self.assertEqual(done.stdout, copy)
+
+    def test_a_met_check_leaves_the_same_copy_and_the_same_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            done = self.run_in(Path(tmp), served=1)
+            self.assertEqual(0, done.returncode)
+            self.assertIn("record accessed: MET", (Path(tmp) / "joblog" / "record-accessed.log").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
