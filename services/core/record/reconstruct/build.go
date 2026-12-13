@@ -105,6 +105,13 @@ func buildFromRows(tenantID, correlationID string, rows []chain.Row, opts Option
 		fmt.Fprintf(os.Stderr, "DIAG reconstruct not found: asked=%s rows=%d tail=%s\n", correlationID, len(rows), tail)
 		return Result{}, ErrNotFound
 	}
+	{
+		ts := ""
+		for _, r := range span {
+			ts += " " + r.EventType
+		}
+		fmt.Fprintf(os.Stderr, "DIAG span n=%d types=%s\n", len(span), ts)
+	}
 	res, err := assemble(tenantID, correlationID, span, opts)
 	if err != nil {
 		var pe *errProjection
