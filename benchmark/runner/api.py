@@ -31,6 +31,7 @@ class Conversation:
 class PublicApi:
     def __init__(self, base_url: str, *, timeout: float = 10.0, recorder: RequestRecorder | None = None) -> None:
         self.base_url, self.timeout, self.recorder = base_url.rstrip("/"), timeout, recorder
+        self.unanswered: dict[str, int] = {}  # route template -> requests that got no answer (a timeout, a reset): the core may have served them, so a RECORD_ACCESSED mismatch can be read against this
 
     def _client(self, token: str) -> JsonClient:
         return JsonClient(self.base_url, token=token, timeout=self.timeout)
@@ -43,6 +44,9 @@ class PublicApi:
         except HttpError as error:
             if self.recorder is not None:
                 self.recorder.record(method, template, error.status)
+            raise
+        except TransportError:
+            self.unanswered[template] = self.unanswered.get(template, 0) + 1
             raise
         finally:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:

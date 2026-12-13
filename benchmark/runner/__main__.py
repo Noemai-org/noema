@@ -187,6 +187,9 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
         key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
         refusals[key] = refusals.get(key, 0) + 1
+    unanswered = getattr(env.api, "unanswered", {})
+    if unanswered:
+        print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
     reasons: dict[str, int] = {}
