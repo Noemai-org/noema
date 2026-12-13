@@ -116,3 +116,31 @@ func TestA1257TheFirstEvaluationIsUnchanged(t *testing.T) {
 		t.Errorf("a first evaluation of a read became a write")
 	}
 }
+
+// authorizedProbe answers the intent's own authorized set: it never holds the escalation plan's capability, as in production.
+type authorizedProbe struct{ *a1257Ports }
+
+type runnableOf []string
+
+func (r runnableOf) Runnable(context.Context, RunnableQuery) ([]string, error) { return r, nil }
+
+func (authorizedProbe) Authorized(context.Context, AdmittedIntent) ([]string, error) {
+	return []string{tWriteCap}, nil
+}
+
+func TestA1257AVerifiedStepIsAuthorizedByThePlanAndTheRecordAndNothingWider(t *testing.T) {
+	p := newA1257Ports()
+	ev := a1257Ev(t, p, goodDisposition(), tCreateCap)
+	ev.svc.Ports.Capabilities = authorizedProbe{p}
+	ev.step.runnable = runnableOf{tCreateCap}
+	got, err := ev.authorizedCapabilities(context.Background())
+	if err != nil || len(got) != 1 || got[0] != tCreateCap {
+		t.Fatalf("authorized %v, %v; want exactly the step's capability", got, err)
+	}
+	// An unverified step keeps the intent's own set, and the step is outside it: it is never decided.
+	ev = a1257Ev(t, p, &dispFake{}, tCreateCap)
+	ev.svc.Ports.Capabilities = authorizedProbe{p}
+	if _, err := ev.authorizedCapabilities(context.Background()); err == nil {
+		t.Fatal("an unverified step outside the intent's set was authorized")
+	}
+}

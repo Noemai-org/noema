@@ -427,8 +427,16 @@ func (e *evaluation) authorizedCapabilities(ctx context.Context) ([]string, erro
 	if e.intent == nil {
 		return nil, errNoIntent
 	}
-	ids, err := e.svc.Ports.Capabilities.Authorized(ctx, *e.intent)
+	var ids []string
+	v, err := e.verifiedDisposition(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if e.step != nil && v != nil {
+		// A1257 (judgement, flagged in the PR): the intent's own graph does not name the steps of the escalation plan; a verified escalation step is authorized by the plan (A562) and by
+		// the Record's ESCALATE decision it follows, and by nothing wider. The Runnable port, the policy at T11, the budget at T12 and the one-step plan at T14 still decide it.
+		ids = []string{e.step.capabilityID}
+	} else if ids, err = e.svc.Ports.Capabilities.Authorized(ctx, *e.intent); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
