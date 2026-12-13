@@ -102,3 +102,17 @@ type Clocks interface {
 	Applicable(ctx context.Context, q ClockQuery) (ClockSet, error)
 	Route(ctx context.Context, q ClockQuery, statuses []clocks.Status) (ClockRouting, error)
 }
+
+// RecordedDisposition is what the Decision Record holds of an ESCALATE decision the caller names as the disposition of a continuation (A1256): its outcome, the intent and the correlation it
+// was made for, and its reason codes. It is read from the Record as the tenant, never taken from the caller.
+type RecordedDisposition struct {
+	Outcome       string
+	IntentID      string
+	CorrelationID string
+	ReasonCodes   []string
+}
+
+// Dispositions reads a recorded decision by its id, as the tenant (A1256). Found is false for a decision that is absent or another tenant's (the same answer). An error is never "not found".
+type Dispositions interface {
+	Recorded(ctx context.Context, tenantID, decisionID string) (d RecordedDisposition, found bool, err error)
+}

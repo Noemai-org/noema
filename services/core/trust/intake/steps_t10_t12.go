@@ -91,7 +91,31 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		}
 		return decide.Continue()
 	}
+	if pass, err := e.disposedUnderA1256(ctx, rec); err != nil {
+		return decide.FailStep(err)
+	} else if pass {
+		return decide.Continue()
+	}
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
+}
+
+// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen and the
+// classification is not a contradiction (the freeze comes first); and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
+// intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
+// that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
+func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
+		!e.svc.Escalation.Contains(e.step.capabilityID) || rec.Frozen || rec.Classification == reconcile.ContradictoryState {
+		return false, nil
+	}
+	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)
+	if err != nil {
+		return false, err
+	}
+	if !found || d.Outcome != string(decide.Escalate) || d.IntentID != e.intent.IntentID || d.CorrelationID != e.intent.CorrelationID || e.intent.CorrelationID == "" {
+		return false, nil
+	}
+	return slices.Contains(d.ReasonCodes, rec.EscalateReason), nil
 }
 
 // goesOnUnmapped reports whether a classification the pack maps to nothing lets the evaluation go on. Only the classifications that name a settled, understood state do;

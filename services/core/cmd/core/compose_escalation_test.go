@@ -201,3 +201,12 @@ func TestTheLateEscalationRefusesUntilItsPartsAreBuilt(t *testing.T) {
 		t.Fatalf("err %v, started %d", err, len(st.got))
 	}
 }
+
+func TestNothingIsStartedWithoutAQueue(t *testing.T) {
+	r := startReq()
+	r.Queue = ""
+	tr, st := &stepStub{res: allow()}, &starterStub{}
+	if err := (escalationStart{trust: tr, starter: st, timeout: time.Minute}).Start(escCtx(t), startSession, r); err == nil || len(st.got) != 0 || len(tr.reqs) != 0 {
+		t.Fatalf("err %v, started %d, Trust asked %d times; want a refusal before anything is asked", err, len(st.got), len(tr.reqs))
+	}
+}

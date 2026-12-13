@@ -18,6 +18,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/priorityrouting"
@@ -239,4 +240,36 @@ func composeEscalationQueues(d composeDeps, env Env, c Components, parts TrustPa
 		return nil
 	}
 	return escalationQueues{scopes: scopes, clocks: parts.Service.Ports.Clocks, clock: clk, table: table}
+}
+
+// plugEscalationPlan gives the Trust service what it needs to treat the pack's escalation plan as one (A562, A1256): the set of the plan's write capabilities from the pack's escalation graph
+// (so a step records the disposition it follows) and the Record's answer about that disposition (so T10 lets the step through for the same reason). A part that is missing leaves the
+// service as it was: no step is an escalation step, and a step still escalates at T10 (fail closed).
+func plugEscalationPlan(d composeDeps, env Env, c Components, parts TrustParts) error {
+	if parts.Service == nil || d.Pack == nil || len(c.TrustLogins) == 0 {
+		return nil
+	}
+	graph := env.Getenv(EnvTrustEscalationGraph)
+	timeout, err := recorderSettingMS(env, EnvTrustDBTimeout)
+	if graph == "" || err != nil {
+		return nil
+	}
+	pack, err := d.Pack(env)
+	if err != nil || pack == nil {
+		return nil
+	}
+	set, err := trustpack.EscalationSetFromPack(pack, graph)
+	if err != nil {
+		return fmt.Errorf("cmd/core: %s: %w", EnvTrustEscalationGraph, err)
+	}
+	pools, err := trustpg.NewPools(c.TrustLogins)
+	if err != nil {
+		return nil
+	}
+	disp, err := trustpg.NewDispositions(pools, timeout)
+	if err != nil {
+		return nil
+	}
+	parts.Service.Escalation, parts.Service.Dispositions = set, disp
+	return nil
 }

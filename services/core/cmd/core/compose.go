@@ -702,6 +702,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
+	if err := plugEscalationPlan(d, env, c, parts); err != nil {
+		closeComponents()
+		return p, err
+	}
 	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
 		closeExec()
