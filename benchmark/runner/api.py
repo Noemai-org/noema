@@ -10,8 +10,10 @@ from benchmark.oracle_client.transport import HttpError, JsonClient, TransportEr
 from benchmark.runner.request_log import RequestRecorder
 
 Json = dict[str, Any]
-# PERD §28.2 states that move on their own. Any other state is at rest: waiting for the customer, the outside world, or an end.
-IN_FLIGHT = frozenset({"RECEIVED", "INTERPRETING", "EVALUATING", "PLANNED", "EXECUTING", "RECOVERING", "ESCALATING", "EXPLAINING"})
+# GET /v1/investigations/{id} answers one of the six public stages of investigation-response.v1 (A187, A1261), never an internal state. Two move on their own; the others wait for a
+# person or have ended. `unavailable` also covers ESCALATING, which is still running: wait_settled leaves that one to the caller's check.
+IN_FLIGHT = frozenset({"understanding", "working"})
+UNAVAILABLE = "unavailable"
 
 
 class NotSettled(Exception):
@@ -72,12 +74,13 @@ class PublicApi:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
-                     now: Callable[[], float] = time.monotonic) -> str:
-        """Poll the investigation until its state is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess."""
+                     now: Callable[[], float] = time.monotonic, unavailable_settled: Callable[[], bool] | None = None) -> str:
+        """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `unavailable_settled`, the stage `unavailable` is at rest
+        only once that check says so (A1261: an escalation is still running while the stage reads unavailable); the same timeout bounds it."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
-            if state not in IN_FLIGHT:
+            if state not in IN_FLIGHT and not (state == UNAVAILABLE and unavailable_settled is not None and not unavailable_settled()):
                 return state
             if now() - started >= timeout_s:
                 raise NotSettled(f"still {state} after {timeout_s:g}s")

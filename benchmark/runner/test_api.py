@@ -2,6 +2,7 @@
 import unittest
 from typing import Any
 
+from benchmark.contracts import Contracts
 from benchmark.oracle_client.transport import HttpError
 from benchmark.runner.api import IN_FLIGHT, NotSettled, PublicApi
 from benchmark.runner.testdata import ADMIN_TOKEN, CORRELATION, USER_TOKEN, FakeNoema, Script
@@ -19,7 +20,7 @@ class Api(unittest.TestCase):
     def test_start_a_conversation(self) -> None:
         with FakeNoema() as fake:
             conv = PublicApi(fake.url).start(USER_TOKEN, "req_0001", "Where is my money?", locale_hint="pcm")
-            self.assertEqual((conv.investigation_id, conv.conversation_ref, conv.state, conv.correlation_id), ("inv_0001", "conv_0001", "RECEIVED", CORRELATION))
+            self.assertEqual((conv.investigation_id, conv.conversation_ref, conv.state, conv.correlation_id), ("inv_0001", "conv_0001", "understanding", CORRELATION))
             method, path, auth, body = fake.requests[0]
             self.assertEqual((method, path, auth), ("POST", "/v1/conversations", f"Bearer {USER_TOKEN}"))
             self.assertEqual(body, {"request_id": "req_0001", "channel": "text", "text": "Where is my money?", "locale_hint": "pcm"})
@@ -32,30 +33,56 @@ class Api(unittest.TestCase):
     def test_a_follow_up_and_a_confirmation(self) -> None:
         with FakeNoema() as fake:
             api = PublicApi(fake.url)
-            self.assertEqual(api.message(USER_TOKEN, "conv_0001", "req_0002", text="The one ending 1234"), "RECEIVED")
-            self.assertEqual(api.confirm(USER_TOKEN, "cnf_0001", "req_0003", "ACCEPT"), "EVALUATING")
+            self.assertEqual(api.message(USER_TOKEN, "conv_0001", "req_0002", text="The one ending 1234"), "understanding")
+            self.assertEqual(api.confirm(USER_TOKEN, "cnf_0001", "req_0003", "ACCEPT"), "working")
             self.assertEqual(fake.requests[0][3], {"request_id": "req_0002", "text": "The one ending 1234"})
             self.assertEqual(fake.requests[1][1:2], ("/v1/confirmations/cnf_0001",))
             self.assertEqual(fake.requests[1][3], {"request_id": "req_0003", "response": "ACCEPT"})
 
     def test_wait_settled_polls_until_the_state_leaves_the_in_flight_set(self) -> None:
-        with FakeNoema(Script(states=["INTERPRETING", "EVALUATING", "AWAITING_CLARIFICATION"])) as fake:
+        with FakeNoema(Script(states=["understanding", "working", "needs_input"])) as fake:
             sleeps: list[float] = []
             state = PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append)
-            self.assertEqual(state, "AWAITING_CLARIFICATION")
+            self.assertEqual(state, "needs_input")
             self.assertEqual(len(sleeps), 2)
 
+    def test_a_script_of_understanding_understanding_answered_polls_twice(self) -> None:
+        # A1261: the core answers the public stages of investigation-response.v1, never the internal states; the wait used to return on the first poll.
+        with FakeNoema(Script(states=["understanding", "understanding", "answered"])) as fake:
+            sleeps: list[float] = []
+            self.assertEqual(PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append), "answered")
+            self.assertEqual(len(sleeps), 2)
+
+    def test_unavailable_is_in_flight_until_the_caller_says_every_dispatch_has_its_verdict(self) -> None:
+        # A1261: an escalation shows as `unavailable` while it is still running; the caller's check decides, inside the same timeout.
+        with FakeNoema(Script(states=["unavailable"])) as fake:
+            answers = iter([False, False, True])
+            sleeps: list[float] = []
+            state = PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append, unavailable_settled=lambda: next(answers))
+            self.assertEqual((state, len(sleeps)), ("unavailable", 2))
+
+    def test_unavailable_that_never_settles_is_not_settled_never_a_guess(self) -> None:
+        with FakeNoema(Script(states=["unavailable"])) as fake:
+            ticks = iter(range(100))
+            with self.assertRaises(NotSettled):
+                PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=3, poll_s=1, sleep=lambda s: None, now=lambda: float(next(ticks)), unavailable_settled=lambda: False)
+
+    def test_unavailable_with_no_check_is_at_rest(self) -> None:
+        with FakeNoema(Script(states=["unavailable"])) as fake:
+            self.assertEqual(PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=lambda s: None), "unavailable")
+
     def test_wait_settled_gives_up(self) -> None:
-        with FakeNoema(Script(states=["EVALUATING"])) as fake:
+        with FakeNoema(Script(states=["working"])) as fake:
             ticks = iter(range(100))
             with self.assertRaises(NotSettled):
                 PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=3, poll_s=1, sleep=lambda s: None, now=lambda: float(next(ticks)))
 
-    def test_the_in_flight_states_are_the_perd_state_machines(self) -> None:
-        for state in ("RECEIVED", "INTERPRETING", "EVALUATING", "PLANNED", "EXECUTING", "RECOVERING", "ESCALATING", "EXPLAINING"):
-            self.assertIn(state, IN_FLIGHT)
-        for state in ("COMPLETED", "ESCALATED", "REJECTED", "EXPIRED", "AWAITING_CLARIFICATION", "AWAITING_CONFIRMATION", "BLOCKED_UNKNOWN"):
-            self.assertNotIn(state, IN_FLIGHT)
+    def test_the_in_flight_stages_are_the_contracts_stages_that_move_on_their_own(self) -> None:
+        # A1261: investigation-response.v1 PublicStage is what GET /v1/investigations/{id} returns. Two of its six values move on their own; the rest wait for a person, or have ended.
+        stages = set(Contracts().schema("investigation-response.v1")["$defs"]["PublicStage"]["enum"])
+        self.assertEqual(stages, {"understanding", "needs_input", "needs_confirmation", "working", "answered", "unavailable"})
+        self.assertEqual(IN_FLIGHT, {"understanding", "working"})
+        self.assertTrue(IN_FLIGHT <= stages)
 
     def test_server_sent_events_are_parsed(self) -> None:
         script = Script(sse=[("progress", {"state": "EVALUATING"}), ("confirmation", {"confirmation_request_id": "cnf_0009"})])

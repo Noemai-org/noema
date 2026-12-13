@@ -222,7 +222,7 @@ class RunCase(unittest.TestCase):
         self.assertIn("oracle_accesses_by_runtime", result["error"]["message"])
 
     def test_a_case_that_never_settles_is_an_error(self) -> None:
-        with Rig(Script(states=["EVALUATING"]), timeout_s=0.05) as rig:
+        with Rig(Script(states=["working"]), timeout_s=0.05) as rig:
             result = run_case(rig.env, plain_case())
         self.assertEqual(result["error"]["code"], "NOT_SETTLED")
 

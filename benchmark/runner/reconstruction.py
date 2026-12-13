@@ -59,10 +59,46 @@ def parse(body: Any) -> Parsed:
         raise ReconstructionError("the reconstruction has no decision and no clarification (record event types: " + ", ".join(types) + ")")  # event type names only, a fixed vocabulary
     resolved = section["RESOLUTION"][-1]["facts"].get("resolved_target") if section["RESOLUTION"] else None
 
-    def target_of(facts: Json) -> str:
-        found = facts.get("target") if isinstance(facts.get("target"), str) else resolved
+    payload_of = {p["record_event_id"]: p["payload"] for p in body.get("payloads", []) if isinstance(p, dict)}  # reconstruction.v4 (A1110): the contract-defined payload of each event that has one
+    type_of = {e["event_id"]: e["event_type"] for e in events}
+
+    def dispatch_target(key: Any, attempt: Any) -> str | None:
+        for event_id, payload in payload_of.items():
+            if type_of.get(event_id) == "DISPATCH_ATTEMPTED" and payload.get("idempotency_key") == key and payload.get("attempt") == attempt and isinstance(payload.get("target_ref"), str):
+                return payload["target_ref"]
+        return None
+
+    def receipt_target(receipt_id: Any) -> str | None:
+        for event_id, payload in payload_of.items():
+            if type_of.get(event_id) == "RECEIPT" and payload.get("receipt_id") == receipt_id:
+                return dispatch_target(payload.get("idempotency_key"), payload.get("attempt"))
+        return None
+
+    def linked_target(item: Json) -> str | None:
+        """A1262: the target_ref of the item's own dispatch. A dispatch item is read from its own payload; a receipt, through its idempotency key and attempt; a verdict or a verification
+        read, through its receipt_id to the receipt and so to the dispatch. None when the body serves no such link."""
+        event_id = item["record_event_id"]
+        payload = payload_of.get(event_id)
+        if payload is None:
+            return None
+        kind = type_of.get(event_id)
+        if kind == "DISPATCH_ATTEMPTED":
+            return payload["target_ref"] if isinstance(payload.get("target_ref"), str) else None
+        if kind == "RECEIPT":
+            return dispatch_target(payload.get("idempotency_key"), payload.get("attempt"))
+        if kind == "VERDICT":
+            return receipt_target((payload.get("verdict") or {}).get("receipt_id"))
+        if kind == "VERIFICATION_READ":
+            return receipt_target(payload.get("receipt_id"))
+        return None
+
+    def target_of(item: Json) -> str:
+        facts = item["facts"]
+        found = facts.get("target") if isinstance(facts.get("target"), str) else linked_target(item)
         if not isinstance(found, str):
-            raise ReconstructionError("an action or verdict has no target: the item names none and the case resolved none")
+            found = resolved
+        if not isinstance(found, str):
+            raise ReconstructionError("an action or verdict has no target: the item names none, its dispatch is not linked and the case resolved none")
         return found
 
     def need(facts: Json, key: str) -> Any:
@@ -70,8 +106,8 @@ def parse(body: Any) -> Parsed:
             raise ReconstructionError(f"an item lacks the fact {key}")
         return facts[key]
 
-    dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i["facts"]), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
-    verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i["facts"]), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
+    dispatches = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "grant": i["facts"]["grant_state"]} for i in section["ACTION"]]
+    verdicts = [{"capability": need(i["facts"], "capability_id"), "target": target_of(i), "verdict": need(i["facts"], "verdict")} for i in section["VERIFICATION"]]
     refs = list(dict.fromkeys(ref for i in section["EXPLANATION"] for ref in i["facts"].get("disclosed_refs", [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {

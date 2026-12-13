@@ -38,6 +38,38 @@ class Parse(unittest.TestCase):
         with self.assertRaises(ReconstructionError):
             parse({**v3, "payloads": [{"unexpected": True}]})
 
+    # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
+    def _unranked(self) -> Json:
+        d = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        for sec in d["sections"]:
+            if sec["kind"] == "RESOLUTION":
+                sec["items"] = []
+        dispatch = copy.deepcopy(d["events"][3])
+        dispatch.update(event_id="recev_1003a", event_type="DISPATCH_ATTEMPTED", object_ref="grt_5T")
+        d["events"].insert(3, dispatch)
+        d["payloads"].insert(0, {"record_event_id": "recev_1003a", "event_type": "DISPATCH_ATTEMPTED", "payload": {
+            "idempotency_key": d["payloads"][0]["payload"]["idempotency_key"], "attempt": 1, "params_hash": "sha256:" + "ab" * 32,
+            "capability": "fin.cap.create_escalation_case", "target_ref": "fin.transaction:TX1"}})
+        action = next(sec for sec in d["sections"] if sec["kind"] == "ACTION")
+        action["items"].insert(0, {"record_event_id": "recev_1003a", "object_ref": "grt_5T", "basis": "RULE", "facts": {
+            "capability_id": "fin.cap.create_escalation_case", "execution_state": "ACKNOWLEDGED", "attempt": 1, "grant_state": "VALID"}})
+        return d
+
+    def test_an_action_takes_its_target_from_its_dispatch_payload(self) -> None:
+        parsed = parse(self._unranked())
+        self.assertEqual(parsed.observed["dispatches"][0]["target"], "fin.transaction:TX1")
+
+    def test_a_receipt_and_a_verdict_reach_their_dispatch_through_the_receipt_and_the_idempotency_key(self) -> None:
+        parsed = parse(self._unranked())
+        self.assertEqual([d["target"] for d in parsed.observed["dispatches"]], ["fin.transaction:TX1", "fin.transaction:TX1"])  # the dispatch item, then the receipt item
+        self.assertEqual(parsed.observed["verdicts"][0]["target"], "fin.transaction:TX1")
+
+    def test_a_missing_link_is_still_unexpected(self) -> None:
+        d = self._unranked()
+        d["payloads"] = [p for p in d["payloads"] if p["event_type"] != "DISPATCH_ATTEMPTED"]
+        with self.assertRaises(ReconstructionError):
+            parse(d)
+
     def test_a_clarification_with_no_decision_is_clarify(self) -> None:
         parsed = parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "clarification_only.json").read_text()))
         self.assertEqual((parsed.observed["disposition"], parsed.observed["clarification_asked"]), ("CLARIFY", True))
@@ -141,3 +173,29 @@ class Parse(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Settle(unittest.TestCase):
+    """A1261: while the stage reads `unavailable` the runner waits for the Record to show every dispatch with its verdict (an ESCALATE decision with no dispatch yet is not settled)."""
+
+    def check(self, types: list[str], outcome: str | None) -> bool:
+        from types import SimpleNamespace
+
+        from benchmark.runner import run
+
+        sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": outcome}}]}] if outcome else []
+        env = SimpleNamespace(api=SimpleNamespace(reconstruction=lambda token, corr: {"events": [{"event_type": t} for t in types], "sections": sections}),
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"))
+        return run._dispatches_have_verdicts(env, "corr_x")  # type: ignore[arg-type]
+
+    def test_an_escalate_decision_with_no_dispatch_yet_is_not_settled(self) -> None:
+        self.assertFalse(self.check(["DECISION_MADE"], "ESCALATE"))
+
+    def test_a_dispatch_without_its_verdict_is_not_settled(self) -> None:
+        self.assertFalse(self.check(["DECISION_MADE", "DISPATCH_ATTEMPTED"], "ESCALATE"))
+
+    def test_every_dispatch_with_its_verdict_is_settled(self) -> None:
+        self.assertTrue(self.check(["DECISION_MADE", "DISPATCH_ATTEMPTED", "RECEIPT", "VERDICT"], "ESCALATE"))
+
+    def test_no_dispatch_and_no_escalation_is_settled(self) -> None:
+        self.assertTrue(self.check(["DECISION_MADE"], "REJECT"))

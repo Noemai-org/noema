@@ -128,6 +128,27 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
 
 
+def _settle(env: RunEnv, token: str, conv: Any) -> str:
+    """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle timeout, until every dispatch has its verdict."""
+    return env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
+                                unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id))
+
+
+def _dispatches_have_verdicts(env: RunEnv, correlation_id: str) -> bool:
+    """True when the Record shows no write still in flight: an ESCALATE decision has made at least one dispatch, and no dispatch is without its verdict. A body that cannot be read is not settled."""
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+    except Exception:  # noqa: BLE001 - a read that fails says only "not yet"; the settle timeout then decides
+        return False
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        return False
+    types = [e.get("event_type") for e in events if isinstance(e, dict)]
+    dispatched, verdicts = types.count("DISPATCH_ATTEMPTED"), types.count("VERDICT")
+    escalated = any(item.get("facts", {}).get("decision_outcome") == "ESCALATE" for s in body.get("sections", []) if s.get("kind") == "DECISION" for item in s.get("items", []))
+    return verdicts >= dispatched and (dispatched > 0 or not escalated)
+
+
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one)."""
     for kind, argument in events:
@@ -145,7 +166,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
-        env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+        _settle(env, token, conv)
     return token
 
 
@@ -201,12 +222,12 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
-    env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    _settle(env, token, conv)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
-        env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+        _settle(env, token, conv)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
     try:
@@ -228,7 +249,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
 
 
 _NOTE_KEYS = ("state", "stage", "reason", "stopped_at", "status")
-_NOTE_VALUE = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+_NOTE_VALUE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,60}$")
 
 
 def _settled_note(env: RunEnv, token: str, investigation_id: str) -> str:
