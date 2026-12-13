@@ -102,11 +102,19 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 		}
 		return graphConditions(g), nil
 	}
+	escStepConditions := func(ctx context.Context, tenantID, node, capabilityID string) ([]string, error) {
+		g, err := escGraphs.GraphOf(ctx, tenantID, node)
+		if err != nil {
+			return nil, err
+		}
+		return graphConditions(runnableport.StepGraph(g, capabilityID)), nil
+	}
 	escFacts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), escConditions, c.PolicyFacts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the worker: the escalation facts: %w", err)
 	}
-	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}}
+	escFacts = escFacts.WithStepConditions(escStepConditions)
+	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {
 		return nil, nil, err

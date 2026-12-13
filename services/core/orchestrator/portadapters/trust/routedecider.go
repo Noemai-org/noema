@@ -67,6 +67,12 @@ type RouteResult struct {
 	StoppedAt string
 }
 
+// EvidenceRefresher reads the transaction and the case lists again through the Evidence adapter and seals a new snapshot for the intent (A1258). The new snapshot is the newest of the
+// correlation, which is the one the route scope names.
+type EvidenceRefresher interface {
+	Refresh(ctx context.Context, s intake.Session, intentRef string) error
+}
+
 // RouteDecider is the worker's Trust for the route step (STM-04; REQ-EXE-006, REQ-TRU-002; INV-03, INV-12, AGENT-08; A335, A363: interim, relayed, not yet committed). It asks the
 // intake's continuation entry to decide the route capability as its own action decision, with the case id as the fact, under the session and intent of the stored admission, and
 // returns what Trust recorded: it decides nothing and never makes a grant (INV-01). Runnable is the intake's Runnable port over the pack's graph.
@@ -74,6 +80,8 @@ type RouteDecider struct {
 	Trust    StepEvaluator
 	Scopes   RouteScopes
 	Runnable intake.Runnable
+	// Fresh is optional (A1258): when set, every step is decided on a fresh read, a new snapshot sealed for the same intent and correlation just before Trust is asked.
+	Fresh EvidenceRefresher
 	// Dispositions is the by-correlation read of the ESCALATE disposition, used when DecideRouteAfter is given none (A539). Optional: with none, an absent disposition stays absent.
 	Dispositions Dispositions
 }
@@ -120,6 +128,18 @@ func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispo
 	}
 	if sc.IntentRef == "" {
 		return RouteResult{}, fmt.Errorf("%w: the admitted scope names no intent", ErrIntentRef)
+	}
+	if d.Fresh != nil {
+		// A1258: the step is decided on a fresh read. The snapshot sealed before the create does not hold the case; the one sealed now does, and the scope names the newest one.
+		if err := d.Fresh.Refresh(ctx, sc.Session, sc.IntentRef); err != nil {
+			return RouteResult{}, fmt.Errorf("trustport: read and seal a fresh snapshot: %w", err)
+		}
+		if sc, err = d.Scopes.ScopeFor(ctx, r.TenantID, r.CorrelationID, r.Session); err != nil {
+			return RouteResult{}, fmt.Errorf("trustport: read the admitted scope: %w", err)
+		}
+		if sc.Session.TenantID != r.TenantID || sc.Session.PrincipalID == "" || sc.IntentRef == "" {
+			return RouteResult{}, ErrSession
+		}
 	}
 	disposition, err := d.disposition(ctx, r, dispositionDecisionID)
 	if err != nil {

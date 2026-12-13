@@ -64,6 +64,9 @@ func (a Adapter) Runnable(ctx context.Context, q intake.RunnableQuery) ([]string
 	if err != nil {
 		return nil, fmt.Errorf("runnableport: read the graph: %w", err)
 	}
+	if q.CapabilityID != "" {
+		g = StepGraph(g, q.CapabilityID) // A1258: a continuation is asked about its own step only
+	}
 	f, err := a.Facts.FactsOf(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("runnableport: read the facts: %w", err)
@@ -144,4 +147,25 @@ func (g PackGraphs) GraphOf(ctx context.Context, tenantID, intentNode string) (r
 		out.Edges = append(out.Edges, runnable.Edge{NodeID: e.NodeID, DependsOn: e.DependsOn, Condition: e.Condition})
 	}
 	return out, nil
+}
+
+// StepGraph is the graph of one step (A1258): the nodes of the capability, each as a root of its own, with its own preconditions and the conditions of the edges into it, and with no
+// dependency on any other node. The step is asked about its own preconditions only, never about whether an earlier step is still runnable (the earlier step has run) and never about
+// the facts of the rest of the graph. A capability the graph does not hold gives an empty graph: nothing is runnable.
+func StepGraph(g runnable.Graph, capabilityID string) runnable.Graph {
+	var out runnable.Graph
+	for _, n := range g.Nodes {
+		if n.CapabilityID != capabilityID {
+			continue
+		}
+		n.Preconditions = append([]string{}, n.Preconditions...)
+		for _, e := range g.Edges {
+			if e.NodeID == n.NodeID && e.Condition != "" {
+				n.Preconditions = append(n.Preconditions, e.Condition)
+			}
+		}
+		out.Nodes = append(out.Nodes, n)
+		out.Roots = append(out.Roots, n.NodeID)
+	}
+	return out
 }

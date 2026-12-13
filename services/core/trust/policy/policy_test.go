@@ -529,7 +529,7 @@ func TestAConfirmAloneIsDeniedAndWithAPermitRequiresConfirmation(t *testing.T) {
 func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroughIt(t *testing.T) {
 	ver, vocab := loadFintech(t)
 	vertical, _, _ := strings.Cut(ver.PolicyID(), ".") // the pack's own prefix, read from its policy id (INV-14: no vertical word in this file)
-	target := func(suffix string) string { // a target of the pack's own vocabulary, found by the end of its id
+	target := func(suffix string) string {             // a target of the pack's own vocabulary, found by the end of its id
 		for _, x := range vocab.Targets {
 			if strings.HasSuffix(x, suffix) {
 				return x

@@ -144,3 +144,22 @@ func TestA1257AVerifiedStepIsAuthorizedByThePlanAndTheRecordAndNothingWider(t *t
 		t.Fatal("an unverified step outside the intent's set was authorized")
 	}
 }
+
+type queryRunnable struct{ got []RunnableQuery }
+
+func (r *queryRunnable) Runnable(_ context.Context, q RunnableQuery) ([]string, error) {
+	r.got = append(r.got, q)
+	return []string{tCreateCap}, nil
+}
+
+// A1258 item 1: the Runnable port is asked about the step's own capability, so it reads that step's node and not the whole graph.
+func TestA1258TheRunnablePortIsAskedAboutTheStepsOwnCapability(t *testing.T) {
+	p := newA1257Ports()
+	ev := a1257Ev(t, p, goodDisposition(), tCreateCap)
+	ev.svc.Ports.Capabilities = authorizedProbe{p}
+	q := &queryRunnable{}
+	ev.step.runnable = q
+	if _, err := ev.authorizedCapabilities(context.Background()); err != nil || len(q.got) != 1 || q.got[0].CapabilityID != tCreateCap {
+		t.Fatalf("queries %+v, %v; want one, naming the step's capability", q.got, err)
+	}
+}

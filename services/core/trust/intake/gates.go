@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"regexp"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
@@ -230,8 +231,14 @@ func (e *evaluation) noting(steps decide.Steps) decide.Steps {
 	return steps
 }
 
+var failureClassRe = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,40}$`)
+
 // failureName names the intake error an error is, or OTHER.
 func failureName(err error) string {
+	var c interface{ FailureClass() string }
+	if errors.As(err, &c) && failureClassRe.MatchString(c.FailureClass()) {
+		return c.FailureClass() // a port's own class, from its fixed vocabulary (never error text)
+	}
 	for name, target := range map[string]error{"NOT_READY": errNotReady, "NO_SNAPSHOT": errNoSnapshot, "NO_MAPPING": errNoMapping, "ANSWER": errAnswer, "STEP_NOT_WRITE": errStepNotWrite,
 		"STEP_NOT_ALLOWED": errStepNotAllowed, "NO_HANDOFF": errNoHandoff, "NO_INTENT": errNoIntent, "NOT_BUILT": ErrNotBuilt} {
 		if errors.Is(err, target) {

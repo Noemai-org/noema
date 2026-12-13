@@ -24,7 +24,18 @@ type Conditions func(ctx context.Context, tenantID, intentNode string) ([]string
 type GraphFacts struct {
 	scope      predicate.Scope
 	conditions Conditions
+	step       StepConditions
 	source     FactSource
+}
+
+// StepConditions gives the predicates of one step of the intent node's graph: its own node's preconditions and the conditions of the edges into that node (A1258).
+type StepConditions func(ctx context.Context, tenantID, intentNode, capabilityID string) ([]string, error)
+
+// WithStepConditions returns the reader with the step conditions set: a question that names a capability (a continuation) then reads only the facts of that step.
+func (r *GraphFacts) WithStepConditions(f StepConditions) *GraphFacts {
+	c := *r
+	c.step = f
+	return &c
 }
 
 // NewGraphFacts reads the pack's vocabulary and builds the reader. No pack, no conditions or no source is ErrPack.
@@ -48,7 +59,13 @@ func (r *GraphFacts) Read(ctx context.Context, q intake.RunnableQuery) (predicat
 	if r == nil {
 		return predicate.Scope{}, predicate.Env{}, fmt.Errorf("%w: no runnable facts", ErrFacts)
 	}
-	conds, err := r.conditions(ctx, q.TenantID, q.IntentNode)
+	var conds []string
+	var err error
+	if q.CapabilityID != "" && r.step != nil {
+		conds, err = r.step(ctx, q.TenantID, q.IntentNode, q.CapabilityID)
+	} else {
+		conds, err = r.conditions(ctx, q.TenantID, q.IntentNode)
+	}
 	if err != nil {
 		return predicate.Scope{}, predicate.Env{}, err
 	}
