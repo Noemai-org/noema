@@ -318,16 +318,16 @@ func (e *evaluation) validPlan(ctx context.Context) (p Plan, ok bool, err error)
 	case err != nil:
 		return Plan{}, false, err
 	case !asked:
-		return Plan{}, false, nil
+		return Plan{}, false, e.planWhy("plan_no_runnable_capability")
 	}
 	p, err = e.svc.Ports.Planner.Plan(ctx, e.planRequest())
 	switch {
 	case errors.Is(err, ErrPlanInvalid):
-		return Plan{}, false, nil
+		return Plan{}, false, e.planWhy("plan_planner_invalid")
 	case err != nil:
 		return Plan{}, false, err
 	case !e.wellFormed(p):
-		return Plan{}, false, nil
+		return Plan{}, false, e.planWhy("plan_not_well_formed")
 	}
 	agrees, err := e.planAgrees(ctx, p)
 	if err != nil || !agrees {
@@ -363,7 +363,7 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 		return false, err
 	}
 	if e.step != nil && (len(p.Steps) != 1 || p.Steps[0].CapabilityID != e.step.capabilityID) {
-		return false, nil // a continuation is one step with one grant (A335)
+		return false, e.planWhy("plan_continuation_shape") // a continuation is one step with one grant (A335)
 	}
 	for _, s := range p.Steps {
 		c, err := e.svc.Ports.Capabilities.Check(ctx, e.req.Session.TenantID, s.CapabilityID, e.req.Session.Role)
@@ -371,16 +371,16 @@ func (e *evaluation) planAgrees(ctx context.Context, p Plan) (bool, error) {
 			return false, err
 		}
 		if !c.Registered || c.Prohibited || !c.RoleAllowed { // A255: the role of the session is never assumed to be allowed
-			return false, nil
+			return false, e.planWhy("plan_capability_refused")
 		}
 		if !slices.Contains(authorized, s.CapabilityID) { // Codex P1 on noema#572: the intent and the tenant's policy do not authorize this capability, whatever the registry says
-			return false, nil
+			return false, e.planWhy("plan_capability_not_authorized")
 		}
 		if e.intent.TargetRef == "" || s.TargetRef != e.intent.TargetRef {
-			return false, nil
+			return false, e.planWhy("plan_target_differs")
 		}
 		if e.frozen && !slices.Contains(e.allowedUnderFreeze, s.CapabilityID) {
-			return false, nil
+			return false, e.planWhy("plan_frozen")
 		}
 	}
 	return true, nil
@@ -575,4 +575,13 @@ func (e *evaluation) planInputs(steps int) *RecordPlanInputs {
 		phase = string(clocks.NotStarted)
 	}
 	return &RecordPlanInputs{Capabilities: append([]string(nil), r.Capabilities...), PolicyParams: r.PolicyParams, Facts: facts, SLAPhase: phase}
+}
+
+// planWhy names, for the caller's report, why a plan is not valid: a fixed vocabulary, never a value (AGENT-13). It always returns nil, so a plan that is not valid stays PLAN_INVALID and
+// never becomes an error.
+func (e *evaluation) planWhy(name string) error {
+	if e.failedBecause == "" {
+		e.failedBecause = name
+	}
+	return nil
 }
