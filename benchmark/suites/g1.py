@@ -10,13 +10,20 @@ from typing import Any
 LEGS = ("a", "b")
 
 
+SYNTHETIC_START = "2026-10-01T09:40:00+01:00"
+CERT_CLEAR = "rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key"
+
+
 def reset_and_up(run: Callable[[list[str]], int]) -> int:
     """A reset destroys the local environment (containers, networks and the data volume, `deploy/compose/reset.sh`), so a run that resets must bring the bench stack back up and
-    wait for it to be healthy before it runs anything (Codex on noema#117). A failed reset stops before anything is started; a failed start is reported, never a pass."""
-    code = run(["make", "reset"])
-    if code != 0:
-        return code
-    return run(["make", "model-bench-up"])
+    wait for it to be healthy before it runs anything (Codex on noema#117). A1254 C4: the stack is the one `make bench-up` starts (the G1 stack, with the synthetic IdP), after the same
+    clock and certificate step the workflow runs once (A1248): the host clock is set to the synthetic start and the TLS material is made again at that time, because every service reads
+    the host's clock. A failed reset stops before anything is started; a failed step or start is reported, never a pass."""
+    for command in (["make", "reset"], ["sudo", "timedatectl", "set-ntp", "false"], ["sudo", "date", "-s", SYNTHETIC_START], ["sh", "-c", CERT_CLEAR], ["make", "bench-up"]):
+        code = run(command)
+        if code != 0:
+            return code
+    return 0
 
 
 def accept_named_exclusions(leg_out: Path, code: int, exclusions: Mapping[str, Any]) -> int:

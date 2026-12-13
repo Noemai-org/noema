@@ -439,3 +439,20 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 		}
 	})
 }
+
+// A switch that answered "timed out" is a known observation: the rule set's EXECUTION_OUTCOME_UNKNOWN needs the switch KNOWN with that state, and the classification only escalates (INV-07, A1254).
+func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
+	p, rec := healthy(), &recorder{}
+	inner := p.sw
+	p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+		got, err := inner(c, s, r)
+		got.Record.SemanticStatus, got.Record.IsTerminal, got.Record.DestinationAck = adapters.SwitchTimedOut, false, false
+		return got, err
+	}
+	if _, err := run(t, withFinality(reader(p, rec))); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(rec.got[1]); got != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("a timed-out switch answer: status %s, want KNOWN", got)
+	}
+}

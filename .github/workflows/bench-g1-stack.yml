@@ -89,7 +89,11 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           set +e
-          run_id="${GIVEN_RUN_ID:-g1-stack-gh$GITHUB_RUN}"
+          # A1254 C2: one run-id scheme. The base is the given id (or g1-stack-gh<run>); the two legs are <base>-a and <base>-b, and the same id is the runner's --run-id, the scorer's --run-id (so the
+          # scorecard's run_id) and the replay's leg id. The package's own stamps carry the github run id (the same on every artifact).
+          base_run_id="${GIVEN_RUN_ID:-g1-stack-gh$GITHUB_RUN}"
+          run_id="${base_run_id}-a"
+          echo "base_run_id=$base_run_id" >> "$GITHUB_OUTPUT"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
@@ -134,8 +138,9 @@ jobs:
             # The five IdP flags (--idp-key, --idp-binary, --idp-kid, --idp-audience, --tenant-id) are what `make bench-tokens` wrote to runner-args, host paths mapped to the runner's mount (A517): one source for
             # the run, the probes and both re-reads. A missing file leaves them empty and the runner refuses for its required flags; nothing falls back to a default.
             idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner.log)"
-            # A1082: the G1 evidence is the cases that cover US-01 or US-06 (suite g1, BEN-05), not the whole suite: the cases the runner cannot drive yet have no correlation id, and a run with one such case
-            # could never be probed (evidence.log: "not every case of the run has a correlation id"). The selection is the one `python -m benchmark.suites list g1` prints, ids only.
+            # A1082, A1247: the G1 evidence is five cases of the generated suite (benchmark.replay.g1_inputs.CASES), not the whole suite: a case the runner cannot drive has no correlation id, and a run with one
+            # such case could never be probed. The sixth case that covers US-01 or US-06, BEN-CLEAN-1007, is a named open exclusion (benchmark/replay/open_exclusions.json), so the suite's own list
+            # (`python -m benchmark.suites list g1`) is NOT this selection. Leg A and leg B read this one file: the two legs run the same five cases (A1254 C3).
             $compose exec -T bench-runner sh -c 'python -c "from benchmark.replay.g1_inputs import CASES; print(chr(10).join(CASES))" > /bench-out/g1-selection.txt' >> benchmark/out/joblog/runner.log 2>&1
             sel=$?
             [ "$sel" -eq 0 ] || echo "::error::the G1 selection could not be made (exit $sel); the runner is not started"
@@ -236,7 +241,7 @@ jobs:
           echo "restart=$?" >> "$GITHUB_OUTPUT"
           exit 0
       - id: recovery
-        name: Re-read every case's reconstruction after the restart (after_recovery, A476)
+        name: Re-read every case's reconstruction after the restart, twice and back to back (after_recovery, after_replay; A476, A1254 C6)
         if: always() && inputs.mode == 'full' && steps.restart.outputs.restart == '0'
         run: |
           set +e
@@ -246,18 +251,10 @@ jobs:
           # The five IdP flags come from the file `make bench-tokens` wrote (A517: the G1 stack uses the IdP provider); its host paths map to the runner's mount.
           idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/reread.log)"
           $compose exec -T bench-runner python -m benchmark.runner.reread --run /bench-out/run --phase after_recovery --api-url http://core:8080 $idp_args --readyz-url http://core:8080/readyz --ready-timeout-s 120 >> benchmark/out/joblog/reread.log 2>&1
-          echo "recovery=$?" >> "$GITHUB_OUTPUT"
-          exit 0
-      - id: replay
-        name: Read again and compare the bytes with the first read (after_replay, A476)
-        if: always() && inputs.mode == 'full' && steps.recovery.outputs.recovery == '0'
-        run: |
-          set +e
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
-          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
-          mkdir -p benchmark/out/joblog
-          # The five IdP flags come from the file `make bench-tokens` wrote (A517: the G1 stack uses the IdP provider); its host paths map to the runner's mount.
-          idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/reread.log)"
+          recovery=$?
+          echo "recovery=$recovery" >> "$GITHUB_OUTPUT"
+          # A1254 C6: the second read follows at once, in this step, so no recovery tick can fall between the two (the core's ticker repeats the sweep, and a read between could change the bytes).
+          # The second read is made whatever the first one said, and the Result step fails on either.
           $compose exec -T bench-runner python -m benchmark.runner.reread --run /bench-out/run --phase after_replay --api-url http://core:8080 $idp_args --readyz-url http://core:8080/readyz --ready-timeout-s 120 >> benchmark/out/joblog/reread.log 2>&1
           echo "replay=$?" >> "$GITHUB_OUTPUT"
           exit 0
@@ -324,6 +321,67 @@ jobs:
           python3 -I tools/ci/g1_record_access.py --core-log benchmark/out/service-logs/core.log --correlations benchmark/out/run/correlations.json --requests benchmark/out/run/requests.jsonl > benchmark/out/record-accessed.txt 2>&1
           echo "record_accessed=$?" >> "$GITHUB_OUTPUT"
           exit 0
+      # A1254 C1: the second leg and the replay. Leg A's evidence, recovery and package steps need leg A's stack, so leg B starts only now: the stack is stopped, the local environment reset, the host clock set to the
+      # synthetic start again and the certificates made again at that time, `make bench-up` brings the stack back (benchmark.suites.g1.reset_and_up), and the SAME five cases (the one /bench-out/g1-selection.txt)
+      # run again as <base>-b. Leg B's output, its scorecard, the replay report and its service logs are in directories the scan and the upload already cover (run-b, score-b, replay, service-logs-b).
+      - id: legb
+        name: Leg B, a reset and the same five cases again (A1254 C1)
+        if: always() && inputs.mode == 'full' && (steps.run.outputs.code == '0' || steps.run.outputs.code == '1')
+        env:
+          BASE_RUN_ID: ${{ steps.run.outputs.base_run_id }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
+          mkdir -p benchmark/out/joblog benchmark/out/service-logs-b
+          b_id="${BASE_RUN_ID}-b"
+          make bench-down
+          python3 -I -c 'import subprocess, sys; sys.path.insert(0, "."); from benchmark.suites.g1 import reset_and_up; sys.exit(reset_and_up(lambda c: subprocess.run(c, check=False).returncode))'
+          up=$?
+          code=2
+          if [ "$up" -eq 0 ]; then
+            : > benchmark/out/joblog/mock-case-b.log
+            $compose logs -f --no-log-prefix --since 0s mock-case >> benchmark/out/joblog/mock-case-b.log 2> benchmark/out/joblog/mock-case-b-collector.err &
+            logpid=$!
+            sleep 2
+            idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args 2>>benchmark/out/joblog/runner-b.log)"
+            $compose exec -T bench-runner python -m benchmark.runner \
+              --suite /bench-out/suite --out /bench-out/run-b --run-id "$b_id" --commit-sha "$COMMIT" --only-file /bench-out/g1-selection.txt \
+              --api-url http://core:8080 \
+              --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
+              --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+              --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
+              --mock-case-log /bench-out/joblog/mock-case-b.log --cost-dir /bench-out/cost-b --model-writer model-service \
+              $idp_args >> benchmark/out/joblog/runner-b.log 2>&1
+            code=$?
+            if [ "$code" -le 1 ]; then
+              $compose exec -T bench-runner python -m benchmark.scoring \
+                --cases /bench-out/g1-subset/cases --oracles /bench-out/g1-subset/oracles --results /bench-out/run-b/results \
+                --pack packs/fintech_v1.json --manifest /bench-out/g1-subset/manifest.json --run-id "$b_id" --out /bench-out/score-b --story-table >> benchmark/out/joblog/scorer-b.log 2>&1
+              code=$?
+            fi
+            sleep 2
+            kill "$logpid" 2>/dev/null
+            for svc in core model hostility-proxy standin; do
+              $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs-b/$svc.log" 2> "benchmark/out/service-logs-b/$svc.err"
+            done
+          fi
+          echo "leg_b=$code" >> "$GITHUB_OUTPUT"
+          exit 0
+      # The replay of the two legs (BEN-05): against the FULL suite manifest (/bench-out/suite), never the g1-subset (its manifest lacks the case the registry names, and the replay refuses that, exit 2). The
+      # stories are US-01 and US-06; of the cases that cover them, the five that ran are compared and BEN-CLEAN-1007 is reported as the named open exclusion (benchmark/replay/open_exclusions.json).
+      - id: legreplay
+        name: Replay report of leg A and leg B (A1254 C1)
+        if: always() && inputs.mode == 'full' && steps.legb.outputs.leg_b != ''
+        run: |
+          set +e
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANT_LOCALES="ten_alpha=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml --profile bench"
+          mkdir -p benchmark/out/joblog
+          $compose exec -T bench-runner python -m benchmark.replay --suite /bench-out/suite --first /bench-out/run --second /bench-out/run-b --story US-01 --story US-06 --exclude-mutated --out /bench-out/replay >> benchmark/out/joblog/replay.log 2>&1
+          echo "leg_replay=$?" >> "$GITHUB_OUTPUT"
+          exit 0
       - name: Summary
         if: always()
         env:
@@ -379,7 +437,7 @@ jobs:
           MODE: ${{ inputs.mode }}
         run: |
           set +e
-          mkdir -p benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog
+          mkdir -p benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence benchmark/out/service-logs benchmark/out/service-logs-b benchmark/out/joblog
           # Only what this mode produced is scanned: a stack-check run has no access check, so benchmark/out/record-accessed.txt does not exist and a scan that names it would refuse (exit 2)
           # and fail a healthy run (Codex P2 on noema#730). The list is fixed per mode, never "whatever is there": a path a full run should have and lacks is still refused.
           # BO's package compares the evidence with the run it reads: the first line of the saved scan output names the dispatch commit and the run (noema#717).
@@ -388,7 +446,7 @@ jobs:
           allow="$RUNNER_TEMP/g1-allow"
           cp tools/ci/g1_leakscan.allow "$allow"
           printf '%s\n' '^\s*"run_id":\s*"'"$GITHUB_RUN_ID"'",?\s*$' >> "$allow"
-          set -- benchmark/out/run benchmark/out/score benchmark/out/evidence benchmark/out/service-logs benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err benchmark/out/summary.md
+          set -- benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence benchmark/out/service-logs benchmark/out/service-logs-b benchmark/out/joblog benchmark/out/mock-case.log benchmark/out/mock-case-collector.err benchmark/out/summary.md
           [ "$MODE" = stack-check ] || set -- "$@" benchmark/out/record-accessed.txt
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
@@ -405,7 +463,7 @@ jobs:
           cd benchmark/out || { echo "files_match=1" >> "$GITHUB_OUTPUT"; exit 0; }
           {
             echo "stamp: $GITHUB_SHA $GITHUB_RUN_ID"
-            { find run score evidence service-logs joblog -type f 2>/dev/null; for f in mock-case.log mock-case-collector.err record-accessed.txt summary.md; do [ -f "$f" ] && echo "$f"; done; } | sort
+            { find run run-b score score-b replay evidence service-logs service-logs-b joblog -type f 2>/dev/null; for f in mock-case.log mock-case-collector.err record-accessed.txt summary.md; do [ -f "$f" ] && echo "$f"; done; } | sort
           } > artifact-files.txt
           if [ -f scan-inventory.txt ] && [ "$(tail -n +2 scan-inventory.txt | sort)" = "$(tail -n +2 artifact-files.txt | sort)" ]; then echo "files_match=0" >> "$GITHUB_OUTPUT"; else echo "files_match=1" >> "$GITHUB_OUTPUT"; echo "::error::row 12: the uploaded set and the scanned set differ"; fi
           exit 0
@@ -416,9 +474,13 @@ jobs:
           name: bench-g1-stack-${{ github.run_id }}
           path: |
             benchmark/out/run/
+            benchmark/out/run-b/
             benchmark/out/score/
+            benchmark/out/score-b/
+            benchmark/out/replay/
             benchmark/out/evidence/
             benchmark/out/service-logs/
+            benchmark/out/service-logs-b/
             benchmark/out/joblog/
             benchmark/out/mock-case.log
             benchmark/out/mock-case-collector.err
@@ -487,7 +549,9 @@ jobs:
           PACKAGE: ${{ steps.package.outputs.package }}
           RESTART: ${{ steps.restart.outputs.restart }}
           RECOVERY: ${{ steps.recovery.outputs.recovery }}
-          REPLAY: ${{ steps.replay.outputs.replay }}
+          REPLAY: ${{ steps.recovery.outputs.replay }}
+          LEG_B: ${{ steps.legb.outputs.leg_b }}
+          LEG_REPLAY: ${{ steps.legreplay.outputs.leg_replay }}
           FILES_MATCH: ${{ steps.files.outputs.files_match }}
           # Owner: IL (G1 stack workflow, noema#436). A445 allows this interim report; the final composition PR (EL) flips it to "true" and is the only thing that should (A445: reported now, required after it merges).
           # A445: reported now; the final composition PR flips this to "true", and then a stack-check whose core does not answer /readyz 200, or whose netcheck fails, fails.
@@ -514,6 +578,8 @@ jobs:
           [ "${RESTART:-missing}" = 0 ] || { echo "::error::The core could not be restarted (exit ${RESTART:-missing}): the recovery phase did not run."; fail=1; }
           [ "${RECOVERY:-missing}" = 0 ] || { echo "::error::The after_recovery re-read did not pass (exit ${RECOVERY:-missing}; 3 is NOT RUN, 1 a differing read)."; fail=1; }
           [ "${REPLAY:-missing}" = 0 ] || { echo "::error::The after_replay re-read did not pass (exit ${REPLAY:-missing}; 1 is a read whose bytes differ from the first)."; fail=1; }
+          [ "${LEG_B:-missing}" = 0 ] || { echo "::error::Leg B did not complete clean (exit ${LEG_B:-missing}; 1 is incomplete or a Tier 0 gate not at zero, 2 the stack did not come back up or bad input, 3 not run)."; fail=1; }
+          [ "${LEG_REPLAY:-missing}" = 0 ] || { echo "::error::The replay of leg A and leg B is not IDENTICAL (exit ${LEG_REPLAY:-missing}; 1 DIFFERENT or NOT_COMPARABLE, 2 an unusable input, 3 not run)."; fail=1; }
           [ "${PACKAGE:-missing}" = 0 ] || { echo "::error::The package inputs were not all produced (exit ${PACKAGE:-missing}; 1 is a case whose writes could not be counted, 2 is an unusable input)."; fail=1; }
           [ "${RECORD_ACCESSED:-missing}" = 0 ] || { echo "::error::SR condition 1 not met: the RECORD_ACCESSED count (exit ${RECORD_ACCESSED:-missing})."; fail=1; }
           [ "${COLLECTED:-missing}" = 0 ] || { echo "::error::Criterion 8 not met: a service's log could not be collected, so the scan did not see it (collected=${COLLECTED:-missing})."; fail=1; }

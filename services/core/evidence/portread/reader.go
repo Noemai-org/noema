@@ -274,7 +274,7 @@ func (r *Reader) switchRead(ctx context.Context, scope adapters.Scope, ref strin
 		return r.malformed(o, got.Provenance)
 	}
 	rec := got.Record
-	determinate := rec.IsTerminal && rec.SemanticStatus != adapters.SwitchUnknown // a success that is not terminal is not a credited transfer
+	determinate := (rec.IsTerminal || rec.SemanticStatus == adapters.SwitchTimedOut) && rec.SemanticStatus != adapters.SwitchUnknown // a success that is not terminal is not a credited transfer; a timeout is itself the observation (A1254)
 	return r.answered(o, got.Provenance, at, determinate, map[string]any{"transaction_ref": ref, "switch_ref": rec.SwitchRef, "raw_code": rec.RawCode,
 		"raw_code_label": rec.RawCodeLabel, "semantic_status": string(rec.SemanticStatus), "is_terminal": rec.IsTerminal, "destination_ack": rec.DestinationAck,
 		"received_at": rec.ReceivedAt, "raw_payload_hash": rec.RawPayloadHash})
