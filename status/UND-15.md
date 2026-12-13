@@ -161,3 +161,10 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Open questions (Architect): none.
 - Files to read first: `benchmark/runner/settle.py`, `services/core/cmd/core/compose_noderunnable.go`, `services/core/orchestrator/portadapters/plangraphs/adapter.go`.
 - Do not touch: `diag/G1-compile-class` (never merges to main); the pack settle windows; `.github/workflows/bench-g1-stack.yml` (A1263).
+
+## Session 2026-12-13 · UND-15 · the access check follows the access line (A1270; EL)
+
+- What changed: `tools/ci/g1_record_access.py` accepts `role` on a RECORD_ACCESSED line only when its value is one of the `Role...` constants read from `services/core/edge/session/session.go` (customer, ops, approver, audit; none typed in); every other key stays NOT MET; session.go unreadable or naming no role is NOT RUN (3). It also keeps a copy of what it says in `joblog/record-accessed.log`. The runner records a read's status once the headers arrive and counts requests that got no answer.
+- Why: run g1-a1269-c showed every access line carries `role` (REC-19, A1110) and the checker's key list had not followed. Runs a and b had both legs 5/5, replay IDENTICAL, Tier 0 zero, and failed only on this step.
+- Tests (each seen failing first): the four roles MET; admin, Audit, `audit 1` NOT MET; amount NOT MET; no role MET; drift test (a different session.go changes the accepted set); session.go with no role NOT RUN.
+- For SR: the A1270 checker, the job-log copy, the A1267 core change. For C2: 0070.

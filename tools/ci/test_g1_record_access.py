@@ -120,6 +120,49 @@ class RecordAccessed(unittest.TestCase):
         self.assertEqual(self.check(self.GOOD + ['RECORD_ACCESSED not json'])[0], 1)
 
 
+class RoleOnTheLine(unittest.TestCase):
+    """REC-19 (A1110) writes the principal's role on the access line (A1270). The roles accepted are the session roles of services/core/edge/session/session.go, read from it."""
+
+    def run_with(self, session_go: Path | None = None, **extra: str) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as tmp:
+            t = Path(tmp)
+            (t / "core.log").write_text(line("corr_a", "SERVED", **extra) + "\n", encoding="utf-8")
+            (t / "cor.json").write_text(json.dumps({"c1": "corr_a"}), encoding="utf-8")
+            (t / "req.jsonl").write_text(json.dumps(request("corr_a")) + "\n", encoding="utf-8")
+            argv = [sys.executable, "-I", str(SCRIPT), "--core-log", str(t / "core.log"), "--correlations", str(t / "cor.json"), "--requests", str(t / "req.jsonl")]
+            if session_go is not None:
+                argv += ["--session-go", str(session_go)]
+            return subprocess.run(argv, capture_output=True, text=True)
+
+    def test_each_of_the_four_session_roles_is_met(self) -> None:
+        for role in ("customer", "ops", "approver", "audit"):
+            self.assertEqual(0, self.run_with(role=role).returncode, role)
+
+    def test_a_role_that_is_not_a_session_role_is_not_met(self) -> None:
+        for role in ("admin", "Audit", "audit 1"):
+            self.assertEqual(1, self.run_with(role=role).returncode, role)
+
+    def test_any_other_extra_key_is_not_met(self) -> None:
+        self.assertEqual(1, self.run_with(amount="word").returncode)
+
+    def test_a_line_with_no_role_is_still_met(self) -> None:
+        self.assertEqual(0, self.run_with().returncode)
+
+    def test_the_set_follows_session_go(self) -> None:
+        """A hard-coded copy of the four would fail here: the file given has a different set."""
+        with tempfile.TemporaryDirectory() as tmp:
+            go = Path(tmp) / "session.go"
+            go.write_text('package session\n\nconst (\n\tRoleEndUser  Role = "customer"\n\tRoleSteward  Role = "steward"\n)\n', encoding="utf-8")
+            self.assertEqual(0, self.run_with(go, role="steward").returncode)
+            self.assertEqual(1, self.run_with(go, role="audit").returncode)
+
+    def test_a_session_go_that_names_no_role_is_not_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            go = Path(tmp) / "session.go"
+            go.write_text("package session\n", encoding="utf-8")
+            self.assertEqual(3, self.run_with(go, role="audit").returncode)
+
+
 class JobLogCopy(unittest.TestCase):
     def run_in(self, tmp: Path, served: int) -> subprocess.CompletedProcess:
         (tmp / "service-logs").mkdir()

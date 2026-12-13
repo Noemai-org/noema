@@ -7,10 +7,13 @@ path, status and kind in case, reconstruction or probe; no header, body or token
 RECORD_ACCESSED line, an unreadable log or no correlations is NOT RUN (3), never a pass. Exit 0 met, 1 not met, 3 not run. Names IDs only; prints no log content. SYNTHETIC (AGENT-25)."""
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
-ALLOWED = {"time", "level", "msg", "tenant_id", "principal", "correlation_id", "outcome"}
+ALLOWED = {"time", "level", "msg", "tenant_id", "principal", "correlation_id", "outcome", "role"}  # `role` is on the line since REC-19 (A1110); its value must be a session role (A1270)
+SESSION_GO = Path(__file__).resolve().parent.parent.parent / "services" / "core" / "edge" / "session" / "session.go"
+ROLE_CONST = re.compile(r'^\s*Role\w+\s+Role\s*=\s*"([a-z]+)"\s*(?://.*)?$', re.MULTILINE)
 REQUEST_FIELDS = {"case_id", "correlation_id", "method", "path", "status", "kind"}
 KINDS = {"case", "reconstruction", "probe"}
 
@@ -72,7 +75,15 @@ def _check(argv: list[str] | None = None) -> int:
     p.add_argument("--core-log", type=Path, required=True)
     p.add_argument("--correlations", type=Path, required=True, help="correlations.json of the run: case id to correlation id")
     p.add_argument("--requests", type=Path, required=True, help="requests.jsonl of the run: the runner's own record of every HTTP call it made (the expected count is derived from it)")
+    p.add_argument("--session-go", type=Path, default=SESSION_GO, help="the session package's source: its Role constants are the roles an access line may carry (A1270)")
     a = p.parse_args(argv)
+    try:
+        roles = set(ROLE_CONST.findall(a.session_go.read_text(encoding="utf-8")))
+    except OSError:
+        roles = set()
+    if not roles:
+        say("NOT RUN: the session roles cannot be read from the session package, so a role on an access line cannot be checked")
+        return 3
     try:
         cases = json.loads(a.correlations.read_text(encoding="utf-8"))
         text = a.core_log.read_text(encoding="utf-8", errors="replace")
@@ -108,6 +119,8 @@ def _check(argv: list[str] | None = None) -> int:
         extra = sorted(set(d) - ALLOWED)
         if extra:
             problems.append(f"line {number}: a RECORD_ACCESSED line carries {extra}: IDs and the outcome only")
+        if "role" in d and d["role"] not in roles:
+            problems.append(f"line {number}: a RECORD_ACCESSED line's role is not a session role: IDs and the outcome only")
         if d.get("outcome") == "SERVED":
             served[str(d.get("correlation_id"))] = served.get(str(d.get("correlation_id")), 0) + 1
     if total == 0 and not problems:
