@@ -151,7 +151,7 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 	}
 	switch {
 	case res.Outcome != string(contracts.EnumsV1DecisionOutcomeALLOW):
-		return fmt.Errorf("Trust did not allow the create (outcome %s, reasons %s): %w", res.Outcome, strings.Join(res.Reasons, " "), ErrEscalationStart)
+		return fmt.Errorf("Trust did not allow the create (outcome %s, reasons %s, stopped at %s): %w", res.Outcome, strings.Join(res.Reasons, " "), res.StoppedAt, ErrEscalationStart)
 	case res.DecisionID == "" || len(res.GrantIDs) != 1 || !strings.HasPrefix(res.GrantIDs[0], "grt_") || len(res.GrantIDs[0]) == len("grt_"):
 		return fmt.Errorf("%w: an ALLOW for the create must carry a decision and exactly one grant", ErrEscalationStart)
 	}
