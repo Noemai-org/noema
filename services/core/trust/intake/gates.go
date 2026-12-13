@@ -25,7 +25,9 @@ type evaluation struct {
 	policyVersions []decide.PolicyVersionRef
 	// confirmationBindingEvidenceHash is the content hash (A365) of the sealed snapshot T9 read, kept for the binding T13 passes to the Confirmations port (INV-25). Empty when the Evidence port gave none.
 	confirmationBindingEvidenceHash string
-	late                            lateState // what T3 and T13 to T15 learn
+	// failedBecause is the name of the intake error that failed a step, from a fixed vocabulary (never error text), for the caller's report.
+	failedBecause string
+	late          lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.
@@ -49,7 +51,7 @@ type evaluation struct {
 }
 
 func (e *evaluation) steps() decide.Steps {
-	return decide.Steps{
+	return e.noting(decide.Steps{
 		decide.T1AdmittedIntent - 1:     e.t1,
 		decide.T2Session - 1:            e.t2,
 		decide.T3WritesEnabled - 1:      e.t3,
@@ -65,7 +67,7 @@ func (e *evaluation) steps() decide.Steps {
 		decide.T13Confirmation - 1:      e.t13,
 		decide.T14Plan - 1:              e.t14,
 		decide.T15DecisionRecorded - 1:  e.t15,
-	}
+	})
 }
 
 // refuse is the one decision a failed gate step produces (decide.FailAtGate fixes the outcome and the core reason code of each step, PERD 23.3).
@@ -210,4 +212,31 @@ func (e *evaluation) t6(ctx context.Context) decide.StepResult {
 		return e.refuse(decide.T6TechnicalAuthority)
 	}
 	return decide.Continue()
+}
+
+// noting wraps each step so that the name of an error that fails it is kept (a fixed vocabulary, never error text): the evaluation turns the error into UNKNOWN INTERNAL_ERROR and the
+// caller otherwise cannot tell which defect it was.
+func (e *evaluation) noting(steps decide.Steps) decide.Steps {
+	for i, f := range steps {
+		f := f
+		steps[i] = func(ctx context.Context) decide.StepResult {
+			r := f(ctx)
+			if err := r.Err(); err != nil && e.failedBecause == "" {
+				e.failedBecause = failureName(err)
+			}
+			return r
+		}
+	}
+	return steps
+}
+
+// failureName names the intake error an error is, or OTHER.
+func failureName(err error) string {
+	for name, target := range map[string]error{"NOT_READY": errNotReady, "NO_SNAPSHOT": errNoSnapshot, "NO_MAPPING": errNoMapping, "ANSWER": errAnswer, "STEP_NOT_WRITE": errStepNotWrite,
+		"STEP_NOT_ALLOWED": errStepNotAllowed, "NO_HANDOFF": errNoHandoff, "NO_INTENT": errNoIntent, "NOT_BUILT": ErrNotBuilt} {
+		if errors.Is(err, target) {
+			return name
+		}
+	}
+	return "OTHER"
 }

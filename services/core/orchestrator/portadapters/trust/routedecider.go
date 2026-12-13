@@ -162,6 +162,9 @@ func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispo
 		if n := len(res.Trace); n > 0 {
 			stopped = fmt.Sprintf("%d %v", res.Trace[n-1].Step, res.Trace[n-1].Result)
 		}
+		if res.FailedBecause != "" {
+			stopped += " " + res.FailedBecause
+		}
 		return RouteResult{Outcome: string(outcome), Reasons: reasons, StoppedAt: stopped}, nil
 	}
 	if res.DecisionID == "" || len(res.GrantIDs) != 1 || res.GrantIDs[0] == "" {
