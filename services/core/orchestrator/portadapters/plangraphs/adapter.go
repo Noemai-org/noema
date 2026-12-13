@@ -34,7 +34,8 @@ func named(err error) error {
 		name string
 	}{
 		{ErrParamSource, "param_source"}, {ErrUnresolvedSlot, "unresolved_slot"}, {ErrTargetMismatch, "target_mismatch"}, {ErrWrongIntent, "wrong_intent"},
-		{ErrMapValue, "map_value"}, {ErrNotPlannable, "not_plannable"}, {ErrSlotKind, "slot_kind"}, {ErrFreeText, "free_text"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
+		{ErrMapValue, "map_value"}, {ErrNotPlannable, "not_plannable"}, {ErrSlotKind, "slot_kind"}, {ErrFreeText, "free_text"}, {errRunnableNone, "no_runnable_none_named"},
+		{errRunnableNotInGraph, "no_runnable_not_in_graph"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
 	} {
 		if errors.Is(err, c.is) {
 			return namedRefusal{name: c.name, err: err}
@@ -108,7 +109,7 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 // runnableSet is the set of capability ids to plan. It must be non-empty and every id must be a capability of the graph: a runnable id the graph does not have is refused.
 func runnableSet(pg PackGraph, ids []string) (map[string]bool, error) {
 	if len(ids) == 0 {
-		return nil, fmt.Errorf("%w: the request names none", ErrNoRunnable)
+		return nil, fmt.Errorf("%w: %w: the request names none", ErrNoRunnable, errRunnableNone)
 	}
 	inGraph := make(map[string]bool, len(pg.Steps))
 	for _, s := range pg.Steps {
@@ -117,7 +118,7 @@ func runnableSet(pg PackGraph, ids []string) (map[string]bool, error) {
 	set := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if !inGraph[id] {
-			return nil, fmt.Errorf("%w: %q", ErrNoRunnable, id)
+			return nil, fmt.Errorf("%w: %w: %q", ErrNoRunnable, errRunnableNotInGraph, id)
 		}
 		set[id] = true
 	}
@@ -312,3 +313,8 @@ func copyData(v any) (any, error) {
 	}
 	return nil, fmt.Errorf("%w: a value that is not plain data", ErrParamSource)
 }
+
+var (
+	errRunnableNone       = errors.New("plangraphs: the request names no runnable capability")
+	errRunnableNotInGraph = errors.New("plangraphs: a runnable capability is not in the graph")
+)
