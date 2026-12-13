@@ -112,7 +112,7 @@ func (q escalationQueues) QueueFor(ctx context.Context, s orchestrator.Session, 
 
 // stepDecider is Trust's decision of one step of the escalation graph, with the session the investigation recorded (trustport.RouteSessionHandoff).
 type stepDecider interface {
-	DecideStep(ctx context.Context, r trustport.RouteRequest) (trustport.RouteResult, error)
+	DecideStep(ctx context.Context, r trustport.StepRequest) (trustport.RouteResult, error)
 }
 
 // escalationStarter is the part of the starter the adapter uses.
@@ -144,7 +144,7 @@ func (e escalationStart) Start(ctx context.Context, s orchestrator.Session, r or
 		ctx, cancel = context.WithTimeout(ctx, e.timeout)
 		defer cancel()
 	}
-	res, err := e.trust.DecideStep(ctx, trustport.RouteRequest{TenantID: s.TenantID, CorrelationID: corr, CapabilityID: bridge.CapCreateEscalationCase, DispositionDecisionID: r.DispositionDecisionID})
+	res, err := e.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: s.TenantID, CorrelationID: corr, CapabilityID: bridge.CapCreateEscalationCase}, DispositionDecisionID: r.DispositionDecisionID})
 	if err != nil {
 		return fmt.Errorf("cmd/core: Trust's decision on the create: %w", err)
 	}
@@ -174,7 +174,7 @@ func (i evidenceGrantIssuer) IssueEvidenceGrant(ctx context.Context, req workflo
 			return "", fmt.Errorf("%w: the request does not name its %s", ErrRouteGrantRefused, name)
 		}
 	}
-	res, err := i.trust.DecideStep(ctx, trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID, CapabilityID: bridge.CapRecordInvestigationEvidence,
+	res, err := i.trust.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: req.TenantID, CorrelationID: req.CorrelationID, CaseID: req.CaseID, CapabilityID: bridge.CapRecordInvestigationEvidence},
 		WithEvidencePacket: true, DispositionDecisionID: req.DispositionDecisionID})
 	if err != nil {
 		return "", fmt.Errorf("worker: Trust evidence decision: %w", err)

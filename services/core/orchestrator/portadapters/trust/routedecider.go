@@ -45,11 +45,14 @@ type RouteScopes interface {
 type RouteRequest struct {
 	TenantID, CorrelationID, CaseID, OwnerQueue, CapabilityID string
 	Session                                                   intake.Session
-	// WithEvidencePacket asks that the step carry the evidence packet hash of the sealed snapshot (A1255, item 2d): the investigation-evidence step's own precondition and parameter. It is
-	// the snapshot's hash, read from the Record by the scope reader, never a value the caller names.
-	WithEvidencePacket bool
-	// DispositionDecisionID is the ESCALATE disposition the step follows (A503, A534, A1255 item 2c). It is a link on the decision and not a parameter: the step's hash does not bind it. Empty
-	// means none was given, and the Dispositions port, when set, is asked.
+}
+
+// StepRequest is a RouteRequest for any step of the escalation graph (A1255, items 2c and 2d). The route step's request keeps its own field set (A504, A639); what the other steps add is here:
+// WithEvidencePacket asks that the step carry the sealed snapshot's hash as its evidence packet (read from the Record by the scope reader, never named by the caller), and
+// DispositionDecisionID is the ESCALATE disposition the step follows, a link on the decision and not a parameter the hash binds. CaseID is optional here (the create step has none).
+type StepRequest struct {
+	RouteRequest
+	WithEvidencePacket    bool
 	DispositionDecisionID string
 }
 
@@ -77,13 +80,13 @@ type RouteDecider struct {
 // worker's dispatch fails at the Controller's params binding). An incomplete request, a scope of another tenant, a scope with no principal or intent, and an ALLOW that is not
 // exactly one grant with a decision ID are errors with no grant. Any outcome other than ALLOW is returned as it is, with no decision ID and no grant.
 func (d RouteDecider) DecideRoute(ctx context.Context, r RouteRequest) (RouteResult, error) {
-	return d.DecideRouteAfter(ctx, r, r.DispositionDecisionID)
+	return d.DecideRouteAfter(ctx, r, "")
 }
 
 // DecideStep is the decision of any step of the escalation graph for the request (the create has no case id, the evidence step asks for the packet): DecideStepAfter with the request's own
 // disposition.
-func (d RouteDecider) DecideStep(ctx context.Context, r RouteRequest) (RouteResult, error) {
-	return d.DecideStepAfter(ctx, r, r.DispositionDecisionID)
+func (d RouteDecider) DecideStep(ctx context.Context, r StepRequest) (RouteResult, error) {
+	return d.DecideStepAfter(ctx, r.RouteRequest, r.DispositionDecisionID, r.WithEvidencePacket)
 }
 
 // DecideRouteAfter is DecideRoute for a route step that follows the ESCALATE disposition `dispositionDecisionID` (A534, A539), the one the workflow's input names. It is a separate
@@ -94,12 +97,12 @@ func (d RouteDecider) DecideRouteAfter(ctx context.Context, r RouteRequest, disp
 	if r.CaseID == "" {
 		return RouteResult{}, ErrRouteRequest
 	}
-	return d.DecideStepAfter(ctx, r, dispositionDecisionID)
+	return d.DecideStepAfter(ctx, r, dispositionDecisionID, false)
 }
 
 // DecideStepAfter is the same decision for any step of the escalation graph (A1255, item 2c and 2d): the case id is a fact only when the step has one (the create step has none), and the
 // evidence packet is the sealed snapshot's hash only when the request asks for it. Everything else, and every refusal, is DecideRouteAfter's.
-func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispositionDecisionID string) (RouteResult, error) {
+func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispositionDecisionID string, withEvidencePacket bool) (RouteResult, error) {
 	if d.Trust == nil || d.Scopes == nil || d.Runnable == nil {
 		return RouteResult{}, ErrConfig
 	}
@@ -125,7 +128,7 @@ func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispo
 		facts["case_id"] = r.CaseID
 	}
 	packet := ""
-	if r.WithEvidencePacket {
+	if withEvidencePacket {
 		if sc.EvidenceSetHash == "" {
 			return RouteResult{}, fmt.Errorf("%w: the sealed snapshot has no evidence hash", ErrNoRouteScope)
 		}

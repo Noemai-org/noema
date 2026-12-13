@@ -122,10 +122,10 @@ func TestTheMostSevereClockDecidesTheQueueAndNothingIsGuessed(t *testing.T) {
 type stepStub struct {
 	res  trustport.RouteResult
 	err  error
-	reqs []trustport.RouteRequest
+	reqs []trustport.StepRequest
 }
 
-func (s *stepStub) DecideStep(_ context.Context, r trustport.RouteRequest) (trustport.RouteResult, error) {
+func (s *stepStub) DecideStep(_ context.Context, r trustport.StepRequest) (trustport.RouteResult, error) {
 	s.reqs = append(s.reqs, r)
 	return s.res, s.err
 }

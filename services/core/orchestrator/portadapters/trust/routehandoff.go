@@ -30,7 +30,7 @@ type RouteSessionHandoff struct {
 
 // StepRequestDecider is what a step request of the escalation graph is handed to: the RouteDecider's DecideStep.
 type StepRequestDecider interface {
-	DecideStep(ctx context.Context, r RouteRequest) (RouteResult, error)
+	DecideStep(ctx context.Context, r StepRequest) (RouteResult, error)
 }
 
 // DecideRoute hands the recorded session to Next.
@@ -43,15 +43,16 @@ func (h RouteSessionHandoff) DecideRoute(ctx context.Context, r RouteRequest) (R
 }
 
 // DecideStep hands the recorded session to Next for any step of the escalation graph (A1255, item 2c). A Next that decides only the route step is ErrConfig.
-func (h RouteSessionHandoff) DecideStep(ctx context.Context, r RouteRequest) (RouteResult, error) {
+func (h RouteSessionHandoff) DecideStep(ctx context.Context, r StepRequest) (RouteResult, error) {
 	next, ok := h.Next.(StepRequestDecider)
 	if !ok {
 		return RouteResult{}, ErrConfig
 	}
-	r, err := h.withSession(ctx, r)
+	inner, err := h.withSession(ctx, r.RouteRequest)
 	if err != nil {
 		return RouteResult{}, err
 	}
+	r.RouteRequest = inner
 	return next.DecideStep(ctx, r)
 }
 
