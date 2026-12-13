@@ -114,6 +114,30 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 		return nil, nil, fmt.Errorf("cmd/core: the worker: the escalation facts: %w", err)
 	}
 	escFacts = escFacts.WithStepConditions(escStepConditions)
+	// A1264 (A1257b, a named gap with parts that exist): the first evaluation of a write asks the Runnable port which steps of the intent node's own graph may run now (A511). The Service
+	// had no such port, so the plan was asked for no capability at all and every such write ended UNKNOWN PLAN_INVALID. The node's graph is the pack's, by the id its plan names.
+	plans, err := pack.NodePlans()
+	if err != nil {
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the node plans: %w", err)
+	}
+	nodeGraphs := runnableport.PackGraphs{Pack: pack, GraphID: func(node string) (string, bool) {
+		np, ok := plans[node]
+		return np.GraphID, ok && np.GraphID != ""
+	}}
+	nodeConditions := func(ctx context.Context, tenantID, node string) ([]string, error) {
+		g, err := nodeGraphs.GraphOf(ctx, tenantID, node)
+		if err != nil {
+			return nil, err
+		}
+		return graphConditions(g), nil
+	}
+	nodeFacts, err := intakeadapters.NewGraphFacts(pack.PackBytes(), nodeConditions, c.PolicyFacts)
+	if err != nil {
+		return nil, nil, fmt.Errorf("cmd/core: the worker: the intent node facts: %w", err)
+	}
+	if parts.Service != nil && parts.Service.Runnable == nil {
+		parts.Service.Runnable = classedRunnable{runnableport.Adapter{Graphs: nodeGraphs, Facts: runnableport.FactsAdapter{Graph: nodeFacts}}}
+	}
 	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {
