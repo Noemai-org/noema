@@ -212,8 +212,8 @@ func TestASourceThatCouldNotAnswerIsReportedUnavailableAndTheSnapshotIsStillSeal
 		if err != nil {
 			t.Fatalf("%s: %v", st, err)
 		}
-		if !got.Unavailable || got.SnapshotID == "" || len(r.se.calls) != 1 {
-			t.Errorf("%s: got %+v, sealed %d times; want Unavailable true with a sealed snapshot", st, got, len(r.se.calls))
+		if got.Unavailable != (st != contracts.EnumsV1FactStatusUNKNOWN) || got.SnapshotID == "" || len(r.se.calls) != 1 { // A1254 A3: an UNKNOWN item is Trust's to handle
+			t.Errorf("%s: got %+v, sealed %d times; want Unavailable true (false for UNKNOWN) with a sealed snapshot", st, got, len(r.se.calls))
 		}
 	}
 }

@@ -213,8 +213,11 @@ func TestACaseListMarkedCompleteAndEmptyIsNoCaseAndAnIncompleteOneIsUnknown(t *t
 	g := csNew()
 	g.cases.find = func(adapters.CaseQuery) (adapters.CasePage, error) { return csCasePage(true), nil }
 	items, err := g.run(t)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("items %d, err %v; want 1 (no case, so no complaint list to read)", len(items), err)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("items %d, err %v; want 2 (no case, so no complaint to read, and a complete empty complaint list, A1254)", len(items), err)
+	}
+	if crows, cdone := csList(t, csGot(t, g, 1)); len(crows) != 0 || !cdone || status(csGot(t, g, 1)) != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("no case gives no complaint: %d rows, complete %v, status %s; want 0, true, KNOWN", len(crows), cdone, status(csGot(t, g, 1)))
 	}
 	rows, done := csList(t, csGot(t, g, 0))
 	if len(rows) != 0 || !done || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN {
@@ -590,8 +593,8 @@ func TestEveryUnusableOrUnavailableCaseListLeavesTheComplaintListExplicitlyUnkno
 	g := csNew()
 	g.cases.find = func(adapters.CaseQuery) (adapters.CasePage, error) { return csCasePage(true), nil }
 	items, err := g.run(t)
-	if err != nil || len(items) != 1 || len(g.rec.got) != 1 || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN {
-		t.Errorf("an empty complete list from an answering source: items %d, err %v; want 1, nil, KNOWN (no cases)", len(items), err)
+	if err != nil || len(items) != 2 || len(g.rec.got) != 2 || status(csGot(t, g, 0)) != contracts.EnumsV1FactStatusKNOWN || status(csGot(t, g, 1)) != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("an empty complete list from an answering source: items %d, err %v; want 2, nil, KNOWN, KNOWN (no cases, no complaints, A1254)", len(items), err)
 	}
 }
 

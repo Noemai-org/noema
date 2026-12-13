@@ -12,6 +12,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,6 +36,7 @@ const (
 	ledger   = "fin.src.core_ledger"
 	sw       = "fin.src.switch"
 	dest     = "fin.src.destination"
+	caseSys  = "fin.src.case_system"
 	expected = "fin.map.v1@4"
 )
 
@@ -66,7 +68,7 @@ func ruleSet(t *testing.T) *reconcile.RuleSet {
 func theMapping(t *testing.T, rs *reconcile.RuleSet) *mapping.Mapping {
 	t.Helper()
 	mraw := mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, "fin.src.case_system"}), expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, caseSys}), expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +353,7 @@ func TestTheReconciliationIDFollowsTheStatusOfAnItemAndTheMapping(t *testing.T) 
 	base := build(t, sourcePosted(), switchIs("SUCCESS"), destIs("CREDITED"))
 	rs := ruleSet(t)
 	raw := strings.Replace(string(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")), `"mapping_id": "fin.map.v1"`, `"mapping_id": "fin.map.v2"`, 1)
-	m2, err := mapping.Parse([]byte(raw), rs, withMappedSources([]byte(raw), []string{ledger, sw, dest, "fin.src.case_system"}), "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	m2, err := mapping.Parse([]byte(raw), rs, withMappedSources([]byte(raw), []string{ledger, sw, dest, caseSys}), "fin.map.v2@2", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Skipf("the mapping cannot be re-identified in this fixture: %v", err)
 	}
@@ -520,4 +522,35 @@ func withMappedSources(raw []byte, base []string) []string {
 		}
 	}
 	return out
+}
+
+func caseList(complete bool, ids ...string) map[string]any {
+	items := []any{}
+	for _, id := range ids {
+		items = append(items, map[string]any{"case_id": id, "transaction_ref": "tx_a", "status": "OPEN", "created_by_intent": "x", "owner_queue": "q", "epoch": "1"})
+	}
+	return map[string]any{"items": items, "complete": complete}
+}
+
+// A1254 A1, REQ-RES-001, INV-19: a case list is a list entity; the Reconciler skips it in Classify (it feeds the rule set nothing) and gives Facts for it, so readseal, T9 and T10 read it alike.
+func TestAListOnlySourceIsSkippedByClassifyAndHasFacts(t *testing.T) {
+	agreeing := []spec{sourcePosted(), switchIs("SUCCESS")}
+	w := build(t, append(agreeing, spec{source: caseSys, payload: caseList(true, "cas_a")})...)
+	if got := classify(t, w); got.Classification == "" {
+		t.Fatalf("got %+v", got)
+	}
+	list := w.items[len(w.items)-1]
+	one, err := w.rec.Facts(ctx(t), tenant, list)
+	if err != nil || len(one) == 0 {
+		t.Fatalf("facts %v err %v", one, err)
+	}
+	w2 := build(t, append(agreeing, spec{source: caseSys, payload: caseList(true, "cas_a", "cas_b")})...)
+	two, err := w2.rec.Facts(ctx(t), tenant, w2.items[len(w2.items)-1])
+	if err != nil || reflect.DeepEqual(one, two) {
+		t.Fatalf("the facts do not follow the list: %v %v", one, two)
+	}
+	w3 := build(t, append(agreeing, spec{source: caseSys, payload: caseList(false, "cas_a")})...)
+	if f, err := w3.rec.Facts(ctx(t), tenant, w3.items[len(w3.items)-1]); err != nil || len(f) == 0 {
+		t.Fatalf("an incomplete list: %v %v", f, err)
+	}
 }

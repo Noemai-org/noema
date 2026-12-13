@@ -56,11 +56,13 @@ func TestAFailedCaseReadIsAnErrorAndNothingIsClassifiedOrSealed(t *testing.T) { 
 	}
 }
 
-func TestAnUnknownCaseItemMakesTheAnswerUnavailable(t *testing.T) { // INV-19: an incomplete list is not a fact
-	r := newRig()
-	r.a.Cases = &caseReads{items: []layer.Item{item("D", contracts.EnumsV1FactStatusUNKNOWN)}}
-	got, err := r.a.Read(deadline(t), session, ref)
-	if err != nil || !got.Unavailable {
-		t.Errorf("got %+v err %v, want Unavailable true", got, err)
+func TestAnUnavailableCaseItemMakesTheAnswerUnavailableAndAnUnknownOneDoesNot(t *testing.T) { // INV-19; A1254 A3: UNKNOWN is Trust's to handle (T9, T10)
+	for st, want := range map[contracts.EnumsV1FactStatus]bool{contracts.EnumsV1FactStatusUNAVAILABLE: true, contracts.EnumsV1FactStatusUNKNOWN: false} {
+		r := newRig()
+		r.a.Cases = &caseReads{items: []layer.Item{item("D", st)}}
+		got, err := r.a.Read(deadline(t), session, ref)
+		if err != nil || got.Unavailable != want {
+			t.Errorf("%s: got %+v err %v, want Unavailable %v", st, got, err, want)
+		}
 	}
 }
