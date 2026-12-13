@@ -323,7 +323,12 @@ func (e *evaluation) validPlan(ctx context.Context) (p Plan, ok bool, err error)
 	p, err = e.svc.Ports.Planner.Plan(ctx, e.planRequest())
 	switch {
 	case errors.Is(err, ErrPlanInvalid):
-		return Plan{}, false, e.planWhy("plan_planner_invalid")
+		name := "plan_planner_invalid"
+		var why interface{ PlanReason() string }
+		if errors.As(err, &why) {
+			name += "_" + why.PlanReason()
+		}
+		return Plan{}, false, e.planWhy(name)
 	case err != nil:
 		return Plan{}, false, err
 	case !e.wellFormed(p):
