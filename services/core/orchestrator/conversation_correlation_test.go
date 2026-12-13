@@ -79,6 +79,7 @@ func (s *wcorrSeen) Read(ctx context.Context, se orchestrator.Session, ref strin
 
 func (s *wcorrSeen) Decide(ctx context.Context, se orchestrator.Session, ref string, e orchestrator.EvidenceRef) (orchestrator.Decision, error) {
 	s.got["decide"] = telemetry.CorrelationFrom(ctx)
+	s.got["decide_turn"] = orchestrator.TurnIDFrom(ctx)
 	return s.wfakes.Decide(ctx, se, ref, e)
 }
 
@@ -104,5 +105,9 @@ func TestEveryPortOfAWriteRunnersRunIsCalledUnderTheTurnsCorrelation(t *testing.
 		if s.got[name] != turn.CorrelationID {
 			t.Errorf("%s was called under correlation %q, want the turn's %q", name, s.got[name], turn.CorrelationID)
 		}
+	}
+	// A1254: Trust keys an ESCALATE reached before the policy was evaluated by the client's request ID of the turn (A581, PERD EC-E16), so the turn's own request ID rides the context too.
+	if s.got["decide_turn"] != turn.RequestID {
+		t.Errorf("decide was called with turn id %q, want the turn's request ID %q", s.got["decide_turn"], turn.RequestID)
 	}
 }
