@@ -209,7 +209,10 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
-    parsed = parse(body)
+    try:
+        parsed = parse(body)
+    except ReconstructionError as error:
+        raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
     environment = env.oracle.readout(baseline, parsed.record_events)
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
@@ -222,6 +225,19 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": env.costs.cost_usd_micros(conv.correlation_id),
         "outcome_digest": _digest(parsed.observed, environment), "turns": turns.sent,
     }
+
+
+_NOTE_KEYS = ("state", "stage", "reason", "stopped_at", "status")
+_NOTE_VALUE = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+
+
+def _settled_note(env: RunEnv, token: str, investigation_id: str) -> str:
+    """The investigation's own words at rest, for a case whose reconstruction cannot be read: only members whose value is an UPPER_SNAKE name (a fixed vocabulary), never a free text."""
+    try:
+        doc = env.api.investigation(token, investigation_id)
+    except Exception:  # noqa: BLE001 - a diagnostic that cannot be read says so and never changes the error it annotates
+        return "unreadable"
+    return ", ".join(f"{k}={doc[k]}" for k in _NOTE_KEYS if isinstance(doc.get(k), str) and _NOTE_VALUE.match(doc[k])) or "none"
 
 
 def _errored(env: RunEnv, case: Json, code: str, message: str, turns: int = 0) -> Json:

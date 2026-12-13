@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
         result = json.loads(result_file.read_text(encoding="utf-8"))
         if result.get("status") == "ERROR":
-            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:160]}"  # the case's own error text, which never carries a token or a body (run.py)
+            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:600]}"  # the case's own error text, which never carries a token or a body (run.py)
             reasons[key] = reasons.get(key, 0) + 1
             cases_of.setdefault(key, []).append(str(result.get("case_id", "?")))
     for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
