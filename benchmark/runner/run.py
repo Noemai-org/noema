@@ -130,8 +130,33 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
 
 def _settle(env: RunEnv, token: str, conv: Any) -> str:
     """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle timeout, until every dispatch has its verdict."""
-    return env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id))
+    try:
+        return env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
+                                    unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id))
+    except NotSettled as error:
+        raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
+
+
+_EVENT_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+
+
+def _record_note(env: RunEnv, correlation_id: str) -> str:
+    """What the Record held when the case did not settle, for the error: the count of each event type (a fixed UPPER_SNAKE vocabulary) and the decision outcomes, never a value."""
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+    except Exception:  # noqa: BLE001 - a diagnostic that cannot be read says so and never changes the error it annotates
+        return "unreadable"
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        return "unreadable"
+    counts: dict[str, int] = {}
+    for item in events:
+        name = item.get("event_type") if isinstance(item, dict) else None
+        if isinstance(name, str) and _EVENT_NAME.match(name):
+            counts[name] = counts.get(name, 0) + 1
+    outcomes = [i.get("facts", {}).get("decision_outcome") for sec in body.get("sections", []) if sec.get("kind") == "DECISION" for i in sec.get("items", [])]
+    names = [o for o in outcomes if isinstance(o, str) and _EVENT_NAME.match(o)]
+    return " ".join(f"{k}={v}" for k, v in sorted(counts.items())) + (f" decisions={','.join(names)}" if names else "")
 
 
 def _dispatches_have_verdicts(env: RunEnv, correlation_id: str) -> bool:

@@ -199,3 +199,19 @@ class Settle(unittest.TestCase):
 
     def test_no_dispatch_and_no_escalation_is_settled(self) -> None:
         self.assertTrue(self.check(["DECISION_MADE"], "REJECT"))
+
+    def test_a_case_that_does_not_settle_says_what_the_record_held(self) -> None:
+        from types import SimpleNamespace
+
+        from benchmark.runner import run
+        from benchmark.runner.api import NotSettled
+
+        def stuck(*args: object, **kwargs: object) -> str:
+            raise NotSettled("still unavailable after 30s")
+
+        sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
+        env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
+                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None)
+        with self.assertRaises(NotSettled) as caught:
+            run._settle(env, "tok", SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
+        self.assertIn("DISPATCH_ATTEMPTED=1 RECEIPT=1 decisions=ESCALATE", str(caught.exception))
