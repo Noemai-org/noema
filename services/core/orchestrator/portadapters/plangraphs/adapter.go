@@ -20,8 +20,37 @@ func (a Adapter) Graph(ctx context.Context, r intake.PlanRequest) (trustport.Pla
 	if err != nil {
 		return trustport.PlanGraph{}, fmt.Errorf("plangraphs: read the plan context: %w", err)
 	}
-	return a.GraphWith(ctx, r, pc)
+	g, err := a.GraphWith(ctx, r, pc)
+	if err != nil && errors.Is(err, trustport.ErrPlanGraphInvalid) {
+		return g, named(err)
+	}
+	return g, err
 }
+
+// named adds to a refusal, for the caller's report, which refusal it is, from a fixed vocabulary and by the typed error (never by its text). The error stays what it was (A1264).
+func named(err error) error {
+	for _, c := range []struct {
+		is   error
+		name string
+	}{
+		{ErrParamSource, "param_source"}, {ErrUnresolvedSlot, "unresolved_slot"}, {ErrTargetMismatch, "target_mismatch"}, {ErrWrongIntent, "wrong_intent"},
+		{ErrMapValue, "map_value"}, {ErrNotPlannable, "not_plannable"}, {ErrSlotKind, "slot_kind"}, {ErrFreeText, "free_text"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
+	} {
+		if errors.Is(err, c.is) {
+			return namedRefusal{name: c.name, err: err}
+		}
+	}
+	return namedRefusal{name: "other", err: err}
+}
+
+type namedRefusal struct {
+	name string
+	err  error
+}
+
+func (n namedRefusal) Error() string      { return n.err.Error() }
+func (n namedRefusal) Unwrap() error      { return n.err }
+func (n namedRefusal) PlanReason() string { return n.name }
 
 // GraphWith returns the RUNNABLE steps of the pack's action graph for the request's intent node, in the graph's order, each with its params built from the admitted intent's
 // RESOLVED slots, the pack's own values, and the policy params, facts and evidence packet of pc, and from nothing else (INV-02, AGENT-09). Every step's TargetRef is the stored

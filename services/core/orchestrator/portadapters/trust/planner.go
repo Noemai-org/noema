@@ -154,4 +154,11 @@ func (r planRefusal) Error() string      { return r.err.Error() }
 func (r planRefusal) Unwrap() error      { return r.err }
 func (r planRefusal) PlanReason() string { return r.reason }
 
-func refusal(reason string, err error) error { return planRefusal{reason: reason, err: err} }
+// refusal marks err as the named refusal. When err already names a finer reason, the two are joined (graph_invalid_unresolved_slot).
+func refusal(reason string, err error) error {
+	var inner interface{ PlanReason() string }
+	if errors.As(err, &inner) {
+		reason += "_" + inner.PlanReason()
+	}
+	return planRefusal{reason: reason, err: err}
+}
