@@ -28,7 +28,9 @@ type evaluation struct {
 	confirmationBindingEvidenceHash string
 	// failedBecause is the name of the intake error that failed a step, from a fixed vocabulary (never error text), for the caller's report.
 	failedBecause string
-	late          lateState // what T3 and T13 to T15 learn
+	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
+	slaPhase string
+	late     lateState // what T3 and T13 to T15 learn
 	// frozen and allowedUnderFreeze are what T10 saw: the target carries a contradiction freeze, and the capabilities the pack allows on it. T14 checks the plan against them.
 	frozen bool
 	// waitUntil is the end of the convergence window T10 saw (REQ-RES-005): zero when the answer does not wait; T11 then ends in WAIT.

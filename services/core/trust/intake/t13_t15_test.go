@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/platform/clock"
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -811,5 +812,45 @@ func TestT14ARegistryThatCannotAnswerFailsClosedAndAReadAsksNothing(t *testing.T
 	f.rec = RecordResult{DecisionID: "dec_synth0001"}
 	if res := run13(t, ev); res.Decision.Outcome() != decide.Allow || len(f.checked) != 0 {
 		t.Errorf("a read: %s, the registry was asked %v", res.Decision.Outcome(), f.checked)
+	}
+}
+
+// A917, A1009 (REQ-STM-001, REQ-EXE-001): an ALLOW with write steps hands the Recorder the inputs its plan is recomputed from: the capabilities the planner was asked to plan, the policy params, the
+// facts, and the SLA phase of T12; a step's evidence packet is kept among the facts. Execution refuses a decision without them.
+func TestT15AnAllowWithStepsCarriesThePlanInputsTheRecorderStores(t *testing.T) {
+	f := newFake13()
+	planCap13 := f.plan.Steps[0].CapabilityID // the capability of the fixture plan
+	ev := newEval13(t, f)
+	ev.authorized = []string{planCap13}
+	ev.step = &stepScope{capabilityID: planCap13, facts: map[string]string{"case_id": "cas_synth0001"}, packet: "sha256:synthetic"}
+	ev.policyParams = map[string]map[string]string{planCap13: {"queue": "queue_synth"}}
+	ev.slaPhase = string(clocks.AtRisk)
+	run13(t, ev)
+	got := rec0(t, f).PlanInputs
+	if got == nil || len(got.Capabilities) != 1 || got.Capabilities[0] != planCap13 || got.SLAPhase != "AT_RISK" ||
+		got.PolicyParams[planCap13]["queue"] != "queue_synth" || got.Facts["case_id"] != "cas_synth0001" || got.Facts[EvidencePacketFact] != "sha256:synthetic" {
+		t.Errorf("plan inputs %+v; want the step's capability, params, facts with the packet, and the phase", got)
+	}
+}
+
+func TestT15TheSLAPhaseIsTheMostSevereOfTheClocksAndNotStartedWithNone(t *testing.T) {
+	st := func(p ...clocks.Phase) []clocks.Status {
+		var out []clocks.Status
+		for _, x := range p {
+			out = append(out, clocks.Status{Phase: x})
+		}
+		return out
+	}
+	for want, in := range map[string][]clocks.Status{"": nil, "RUNNING": st(clocks.NotStarted, clocks.Running), "BREACHED": st(clocks.Running, clocks.Breached, clocks.AtRisk)} {
+		if got := mostSevere(in); got != want {
+			t.Errorf("mostSevere(%v) = %q, want %q", in, got, want)
+		}
+	}
+	ev := newEval13(t, newFake13())
+	if p := ev.planInputs(1); p == nil || p.SLAPhase != "NOT_STARTED" {
+		t.Errorf("with no clock the phase is %+v, want NOT_STARTED", p)
+	}
+	if ev.planInputs(0) != nil {
+		t.Error("a read has no plan to store")
 	}
 }

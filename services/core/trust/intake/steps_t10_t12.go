@@ -338,6 +338,7 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		}
 		statuses = append(statuses, st)
 	}
+	e.slaPhase = mostSevere(statuses)
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
@@ -524,4 +525,16 @@ func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposit
 	}
 	e.verified = &d
 	return e.verified, nil
+}
+
+// mostSevere is the most severe phase of the statuses (BREACHED, AT_RISK, RUNNING, NOT_STARTED), and empty for none.
+func mostSevere(statuses []clocks.Status) string {
+	rank := map[clocks.Phase]int{clocks.NotStarted: 1, clocks.Running: 2, clocks.AtRisk: 3, clocks.Breached: 4}
+	best := clocks.Phase("")
+	for _, st := range statuses {
+		if rank[st.Phase] > rank[best] {
+			best = st.Phase
+		}
+	}
+	return string(best)
 }

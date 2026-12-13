@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -267,7 +269,20 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
-		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification)}, nil
+		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification),
+		PlanInputs: planInputsOf(r.PlanInputs)}, nil
+}
+
+// planInputsOf maps the intake's plan inputs to the writer's, copied.
+func planInputsOf(p *intake.RecordPlanInputs) *recorder.PlanInputs {
+	if p == nil {
+		return nil
+	}
+	params := make(map[string]map[string]string, len(p.PolicyParams))
+	for id, m := range p.PolicyParams {
+		params[id] = maps.Clone(m)
+	}
+	return &recorder.PlanInputs{Capabilities: slices.Clone(p.Capabilities), PolicyParams: params, Facts: maps.Clone(p.Facts), SLAPhase: p.SLAPhase}
 }
 
 // outcomeShape is A456 (interim, relayed, not yet committed): the port serves every outcome. An ALLOW names its plan hash (a read has no steps but has its plan and its hash, A205

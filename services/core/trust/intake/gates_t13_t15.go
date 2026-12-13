@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -435,7 +436,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps)})
+		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps))})
 	if err != nil {
 		return decide.FailStep(err)
 	}
@@ -553,4 +554,25 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 	}
 	e.late.recorded = RecordResult{DecisionID: rec.DecisionID}
 	return d, trace
+}
+
+// planInputs is what the plan of this ALLOW is recomputed from (A917, A1009), for a decision with write steps; a read has no plan to recompute and stores nothing. The capabilities, the policy
+// params and the facts are the plan request's own; a step's evidence packet is kept among the facts.
+func (e *evaluation) planInputs(steps int) *RecordPlanInputs {
+	if steps == 0 {
+		return nil
+	}
+	r := e.planRequest()
+	facts := cloneStrings(r.Facts)
+	if r.EvidencePacket != "" {
+		if facts == nil {
+			facts = map[string]string{}
+		}
+		facts[EvidencePacketFact] = r.EvidencePacket
+	}
+	phase := e.slaPhase
+	if phase == "" {
+		phase = string(clocks.NotStarted)
+	}
+	return &RecordPlanInputs{Capabilities: append([]string(nil), r.Capabilities...), PolicyParams: r.PolicyParams, Facts: facts, SLAPhase: phase}
 }

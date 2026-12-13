@@ -171,6 +171,18 @@ type Request struct {
 	// Clarification is what a CLARIFY decision needs besides its question (A563, A786): the slot it asks about, the candidate set an OPTIONS or ATTRIBUTE question offers, its expiry and its
 	// round. Required for a CLARIFY and for no other outcome (any other outcome that carries one is ErrRequest). The writer mints the clr_ ID.
 	Clarification *NewClarification
+	// PlanInputs are the inputs the plan of an ALLOW that has write steps is recomputed from (A917, A1009; migration 0058): the capabilities the planner was asked to plan, the policy params
+	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
+	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
+	PlanInputs *PlanInputs
+}
+
+// PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
+type PlanInputs struct {
+	Capabilities []string
+	PolicyParams map[string]map[string]string
+	Facts        map[string]string
+	SLAPhase     string
 }
 
 // NewClarification is the caller's part of a clarification (clarification.v1): the question itself is the decision's (decide.Clarification).
@@ -430,6 +442,29 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 			return Result{}, fmt.Errorf("%sspend the confirmation: %w", errPrefix, err)
 		}
 	}
+	if r.PlanInputs != nil {
+		// A917, A1009: the plan inputs are stored in the decision's own transaction, right after the decision, so that the decision, its inputs and its grants commit together or not at all.
+		caps, params, facts := r.PlanInputs.Capabilities, r.PlanInputs.PolicyParams, r.PlanInputs.Facts
+		if caps == nil {
+			caps = []string{}
+		}
+		if params == nil {
+			params = map[string]map[string]string{}
+		}
+		if facts == nil {
+			facts = map[string]string{}
+		}
+		cj, err1 := json.Marshal(caps)
+		pj, err2 := json.Marshal(params)
+		fj, err3 := json.Marshal(facts)
+		if err := errors.Join(err1, err2, err3); err != nil {
+			return Result{}, fmt.Errorf("%smarshal the plan inputs: %w", errPrefix, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ($1, $2, $3::jsonb, $4::jsonb, $5::jsonb, $6)`,
+			r.TenantID, decisionID, string(cj), string(pj), string(fj), r.PlanInputs.SLAPhase); err != nil {
+			return Result{}, fmt.Errorf("%sinsert the plan inputs: %w", errPrefix, err)
+		}
+	}
 	res := Result{Record: rec, ConfirmationRequestID: requestID, ClarificationID: clarificationID}
 	reserved := false
 	for i, s := range r.Steps {
@@ -468,6 +503,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 // checkReservations refuses, before anything is written, a request whose reservations do not line up with its steps: more entries than steps, an entry with no step, a unit or a magnitude that is
 // not the contract's, or a second reservation (one reservation per decision, at the first reserving step, A1130).
 func checkReservations(r Request) error {
+	if r.PlanInputs != nil && (len(r.Steps) == 0 || len(r.PlanInputs.Capabilities) == 0 || r.PlanInputs.SLAPhase == "") {
+		return fmt.Errorf("%w: plan inputs belong to a decision with write steps, and name a capability and an SLA phase", ErrRequest)
+	}
 	if len(r.StepReservations) == 0 {
 		return nil
 	}
