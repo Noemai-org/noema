@@ -118,6 +118,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 		IntentRef:           intentRef,
 		EvidenceSnapshotID:  e.SnapshotID,
 		EvidenceUnavailable: e.Unavailable,
+		TurnID:              orchestrator.TurnIDFrom(ctx),
 	})
 	if err != nil {
 		return orchestrator.Decision{}, fmt.Errorf("trustport: evaluate: %w", err)

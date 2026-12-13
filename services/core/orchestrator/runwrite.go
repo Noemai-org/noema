@@ -43,6 +43,7 @@ func (w *WriteRunner) RunWrite(ctx context.Context, s Session, t Turn) (Result, 
 		return Result{}, err
 	}
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID) // as RunRead: every port is called under the turn's own correlation (REQ-AUD-004)
+	ctx = WithTurnID(ctx, t.RequestID)                    // and under the turn's request ID, which keys an ESCALATE Trust records before the policy was evaluated (A1254, A581)
 	u := &wrun{run: run{ctx: ctx, r: w.Runner, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}, w: w}
 	if err := u.move("INTERPRETING"); err != nil {
 		return u.result(""), err
@@ -99,6 +100,7 @@ func (w *WriteRunner) ResumeWrite(ctx context.Context, s Session, t Turn, inv In
 		return Result{}, err
 	}
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
 	if inv.ID != t.InvestigationID {
 		return Result{}, ErrBadTurn
 	}

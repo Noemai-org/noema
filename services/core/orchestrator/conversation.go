@@ -97,6 +97,7 @@ func (r *Runner) RunRead(ctx context.Context, s Session, t Turn) (Result, error)
 	// A run is a workflow activity: its context has no edge chain, and a reader a port uses (the injection screen of a stored payload) refuses a read without a correlation.
 	// Every port is called under the turn's own, which the Record has just confirmed (REQ-AUD-004).
 	ctx = telemetry.WithCorrelation(ctx, t.CorrelationID)
+	ctx = WithTurnID(ctx, t.RequestID)
 	u := &run{ctx: ctx, r: r, s: s, inv: Investigation{ID: t.InvestigationID, State: "RECEIVED"}}
 	if err := u.move("INTERPRETING"); err != nil {
 		return u.result(""), err
