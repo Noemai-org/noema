@@ -2005,6 +2005,17 @@
         "reason_code": "fin.reason.permitted"
       },
       {
+        "rule_id": "fin.pol.explicit.permit_investigation_read",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.payments.exception.investigate"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
         "rule_id": "fin.pol.default.permit_case_writes",
         "class": "DEFAULT",
         "evaluation_time": "AT_DECISION",

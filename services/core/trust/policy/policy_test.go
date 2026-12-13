@@ -409,6 +409,9 @@ func loadFintech(t *testing.T) (policy.Version, policy.Vocabulary) {
 		Capabilities []struct {
 			ID string `json:"capability_id"`
 		} `json:"capabilities"`
+		Nodes []struct {
+			ID string `json:"node_id"`
+		} `json:"intent_nodes"`
 		Descriptors []struct {
 			Entity string                    `json:"entity"`
 			Fields map[string]map[string]any `json:"fields"`
@@ -431,6 +434,9 @@ func loadFintech(t *testing.T) (policy.Version, policy.Vocabulary) {
 	v := policy.Vocabulary{Scope: sc}
 	for _, c := range p.Capabilities {
 		v.Targets = append(v.Targets, c.ID)
+	}
+	for _, n := range p.Nodes {
+		v.Targets = append(v.Targets, n.ID) // A1255: an intent node is a target of a rule (the read-only investigation permit)
 	}
 	doc, err := policy.Parse(p.Policy, v)
 	if err != nil {
@@ -515,5 +521,32 @@ func TestAConfirmAloneIsDeniedAndWithAPermitRequiresConfirmation(t *testing.T) {
 	plain := eval(t, must(policy.NewSet(active("p", "1", 100))), "a", 200, nil)
 	if plain.ConfirmWithoutPermit {
 		t.Fatalf("default deny with no CONFIRM must not carry the marker: %+v", plain)
+	}
+}
+
+// A1255 (interim; the Founder may replace it), REQ-TRU-004, INV-03: one explicit PERMIT lets the read-only investigation intent through T11 when it asks for no capability. It is not a default
+// permit: the node's other targets still need their own rules, and nothing here permits a write.
+func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroughIt(t *testing.T) {
+	ver, _ := loadFintech(t)
+	s := must(policy.NewSet(ver))
+	env := predicate.Env{Variables: map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"),
+		"logical_resolution_epoch": predicate.Int(1), "case_id": predicate.Ref("case_1")}}
+	at := func(target string) policy.Result {
+		r, err := s.Evaluate("fin.pol", policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		return r
+	}
+	if r := at("fin.payments.exception.investigate"); r.Effect != policy.Permit || !r.PermitMatched {
+		t.Errorf("the read-only investigation node is permitted: %+v", r)
+	}
+	if r := at("fin.meta.out_of_scope"); r.Effect != policy.Reject || r.Reason != "NO_PERMITTING_RULE" {
+		t.Errorf("another node gains no permission: %+v", r)
+	}
+	for _, c := range []string{"fin.cap.reverse_transaction", "fin.cap.transfer_funds", "fin.cap.never_registered"} {
+		if r := at(c); r.Effect == policy.Permit {
+			t.Errorf("%s must not be permitted through the node rule: %+v", c, r)
+		}
 	}
 }

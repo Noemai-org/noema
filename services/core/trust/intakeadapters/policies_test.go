@@ -216,8 +216,8 @@ func TestEachCapabilityIsAnsweredForItselfWithItsOwnRules(t *testing.T) {
 	if got = evaluate(t, p, query(routing, late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.default.permit_routing", "3.1")}) {
 		t.Fatalf("routing with a case: %+v", got)
 	}
-	// a query that names no capability is judged by its intent node alone, which no rule of the pack names: default deny, never the rules of some other capability
-	if got = evaluate(t, p, query("", late)); got.Effect != policy.Reject || got.ReasonCode != policy.NoPermittingRule || len(got.Rules) != 0 {
+	// a query that names no capability is judged by its intent node alone (A1255): the one explicit PERMIT of the read-only investigation node, and never the rules of some other capability
+	if got = evaluate(t, p, query("", late)); got.Effect != policy.Permit || !reflect.DeepEqual(got.Rules, []decide.PolicyRuleVersion{ref("fin.pol.explicit.permit_investigation_read", "3.1")}) {
 		t.Fatalf("no capability: %+v", got)
 	}
 	// the asks of the sources are for that capability alone
