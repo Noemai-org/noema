@@ -44,7 +44,7 @@ LIMITS = [
     "fintech/limits/trust_limits.json",
 ]
 INJECTION_ID = "fin.ctx.injection_patterns@2"  # the shipped file's own pack_id@version (A664 round 2: the patterns changed, so the version did)
-EXPECTED = {"evidence_mapping_id": "fin.map.v1@3", "recon_rule_set_id": "fin.recon.rules@2", "injection_patterns_id": INJECTION_ID}
+EXPECTED = {"evidence_mapping_id": "fin.map.v1@4", "recon_rule_set_id": "fin.recon.rules@2", "injection_patterns_id": INJECTION_ID}
 
 
 def sha256(path: Path) -> str:
@@ -338,7 +338,7 @@ class MappingTargetVersions(Base):
 
     def test_the_real_mapping_declares_the_ledgers_version_token(self):
         doc = json.loads((PACKS / MAPPING).read_text(encoding="utf-8"))
-        self.assertEqual(doc["version"], 3)
+        self.assertEqual(doc["version"], 4)
         self.assertEqual(doc["target_versions"], [{"source": self.LEDGER, "token": "version_token", "complete": "complete"}])
 
     def test_a_mapping_with_no_declaration_is_accepted(self):
@@ -813,8 +813,8 @@ class InjectionGate(Base):
 class IdMatch(Base):
     def test_an_expected_id_that_is_not_the_files_id_fails(self):
         cases = (
-            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@3"),
-            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@3"),
+            ("evidence_mapping_id", "fin.map.v2@1", "fin.map.v1@4"),
+            ("evidence_mapping_id", "fin.map.v1@1", "fin.map.v1@4"),
             ("recon_rule_set_id", "fin.recon.rules@3", "fin.recon.rules@2"),
             ("recon_rule_set_id", "fin.recon.other@1", "fin.recon.rules@2"),
         )
