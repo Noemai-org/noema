@@ -58,6 +58,8 @@ type RouteResult struct {
 	Outcome    string
 	DecisionID string
 	GrantIDs   []string
+	// Reasons are the reason codes of a decision that is not an ALLOW (codes of the contract's vocabulary, never free text), for the caller's report; empty for an ALLOW.
+	Reasons []string
 }
 
 // RouteDecider is the worker's Trust for the route step (STM-04; REQ-EXE-006, REQ-TRU-002; INV-03, INV-12, AGENT-08; A335, A363: interim, relayed, not yet committed). It asks the
@@ -147,7 +149,11 @@ func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispo
 		return RouteResult{}, err
 	}
 	if outcome != contracts.EnumsV1DecisionOutcomeALLOW {
-		return RouteResult{Outcome: string(outcome)}, nil
+		var reasons []string
+		for _, r := range res.Decision.Reasons() {
+			reasons = append(reasons, r.String())
+		}
+		return RouteResult{Outcome: string(outcome), Reasons: reasons}, nil
 	}
 	if res.DecisionID == "" || len(res.GrantIDs) != 1 || res.GrantIDs[0] == "" {
 		return RouteResult{}, fmt.Errorf("%w: an ALLOW for the route step must carry a decision and exactly one grant", ErrBadAnswer)
