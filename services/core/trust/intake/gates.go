@@ -37,6 +37,10 @@ type evaluation struct {
 	authorized []string
 	// step is set only by a continuation evaluation (EvaluateStep): the one capability it decides. nil for Evaluate.
 	step *stepScope
+	// disposition is the verified ESCALATE a continuation of the escalation plan follows (A1257), read once by verifiedDisposition; non-nil makes the step the write of the evaluation.
+	verified        *RecordedDisposition
+	dispositionRead bool
+	dispositionErr  error
 	// policyParams are the winning PERMIT rule's params T11 read, per capability (TRU-14); passed to the Planner.
 	policyParams map[string]map[string]string
 	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
@@ -126,6 +130,14 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 	if err != nil {
 		return decide.FailStep(err)
 	}
+	if e.step != nil && !needs {
+		// A1257: a verified escalation step is the write of this evaluation, at every gate. Anything the Record does not verify is not one, and fails closed below.
+		d, err := e.verifiedDisposition(ctx)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		needs = d != nil
+	}
 	e.late.needsWrite = needs
 	if !needs {
 		if e.step != nil {
@@ -145,6 +157,20 @@ func (e *evaluation) t3(ctx context.Context) decide.StepResult {
 
 // t4: a capability the intent asks for must be registered and not prohibited. A capability the registry does not know has no adapter and is refused the same way.
 func (e *evaluation) t4(ctx context.Context) decide.StepResult {
+	if v, err := e.verifiedDisposition(ctx); err != nil {
+		return decide.FailStep(err)
+	} else if e.step != nil && v != nil {
+		// A1257: the capability of a verified escalation step is the requested write; the registry and the prohibited list are asked about it, for the session's role.
+		c, err := e.svc.Ports.Capabilities.Check(ctx, e.req.Session.TenantID, e.step.capabilityID, e.req.Session.Role)
+		if err != nil {
+			return decide.FailStep(err)
+		}
+		if !c.Registered || c.Prohibited {
+			return e.refuse(decide.T4Capability)
+		}
+		e.capability = &c
+		return decide.Continue()
+	}
 	c, present, err := e.svc.Ports.Capabilities.Requested(ctx, *e.intent)
 	if err != nil {
 		return decide.FailStep(err)

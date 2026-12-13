@@ -108,12 +108,9 @@ func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation)
 		!e.svc.Escalation.Contains(e.step.capabilityID) || rec.Frozen || rec.Classification == reconcile.ContradictoryState {
 		return false, nil
 	}
-	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)
-	if err != nil {
+	d, err := e.verifiedDisposition(ctx)
+	if err != nil || d == nil {
 		return false, err
-	}
-	if !found || d.Outcome != string(decide.Escalate) || d.IntentID != e.intent.IntentID || d.CorrelationID != e.intent.CorrelationID || e.intent.CorrelationID == "" {
-		return false, nil
 	}
 	return slices.Contains(d.ReasonCodes, rec.EscalateReason), nil
 }
@@ -495,4 +492,28 @@ func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, i
 		}
 	}
 	return decide.Decision{}, false, nil
+}
+
+// verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
+// decision is read from the Record as the session's tenant, never taken on the caller's word, and it is an ESCALATE of this very intent and correlation. It returns nil for anything else,
+// and an error when the Record cannot be read. The answer is read once per evaluation. Only a verified disposition makes a continuation an escalation step.
+func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposition, error) {
+	if e.dispositionRead {
+		return e.verified, e.dispositionErr
+	}
+	e.dispositionRead = true
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
+		!e.svc.Escalation.Contains(e.step.capabilityID) {
+		return nil, nil
+	}
+	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)
+	if err != nil {
+		e.dispositionErr = err
+		return nil, err
+	}
+	if !found || d.Outcome != string(decide.Escalate) || d.IntentID != e.intent.IntentID || d.CorrelationID != e.intent.CorrelationID {
+		return nil, nil
+	}
+	e.verified = &d
+	return e.verified, nil
 }

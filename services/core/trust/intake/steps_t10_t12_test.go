@@ -153,7 +153,7 @@ func recordEvidence(t *testing.T, ev *evaluation) {
 }
 
 func stepOf(ev *evaluation, step decide.GateStep) decide.StepFunc {
-	return map[decide.GateStep]decide.StepFunc{decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
+	return map[decide.GateStep]decide.StepFunc{decide.T3WritesEnabled: ev.t3, decide.T4Capability: ev.t4, decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
 }
 
 // run runs one step through the decide runner (EvaluateBound, so a CONFIRM's basis is checked as in production). The steps before it pass; the steps after it fail
