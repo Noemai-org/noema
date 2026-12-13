@@ -66,13 +66,22 @@ func workerOptions(f *fatalState) worker.Options { return worker.Options{OnFatal
 
 func (s sdkConnection) Close() { s.c.Close() }
 
+// temporalWorkerIdentity is the identity the core gives the Temporal client, in place of the SDK's default (the process id and the host name). The default is printed on every worker line of the
+// core's log and can hold a long digit run that the leak scan refuses (A1260); a fixed name carries no host and no process.
+const temporalWorkerIdentity = "noema-core"
+
+// temporalOptions are the client's options: the address, the namespace, the TLS configuration and the fixed identity.
+func temporalOptions(cfg *WorkerConfig, tc *tls.Config) client.Options {
+	return client.Options{HostPort: cfg.Address, Namespace: cfg.Namespace, Identity: temporalWorkerIdentity, ConnectionOptions: client.ConnectionOptions{TLS: tc}}
+}
+
 // dialTemporal connects as the configured namespace. The ConnectionOptions carry the TLS configuration when there is one.
 func dialTemporal(_ context.Context, cfg *WorkerConfig) (Connection, error) {
 	tc, err := temporalTLS(cfg)
 	if err != nil {
 		return nil, err
 	}
-	c, err := client.Dial(client.Options{HostPort: cfg.Address, Namespace: cfg.Namespace, ConnectionOptions: client.ConnectionOptions{TLS: tc}})
+	c, err := client.Dial(temporalOptions(cfg, tc))
 	if err != nil {
 		return nil, err
 	}
