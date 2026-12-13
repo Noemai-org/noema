@@ -44,7 +44,7 @@ class Parsed:
 def parse(body: Any) -> Parsed:
     if not isinstance(body, dict):
         raise ReconstructionError("the reconstruction is not an object")
-    problems = _contracts.errors("reconstruction.v3", body)
+    problems = _contracts.errors("reconstruction.v4" if "payloads" in body else "reconstruction.v3", body)  # A1260: core serves v4 (payloads beside the events) to the audit principal
     if problems:
         raise ReconstructionError(f"the reconstruction breaks its contract: {problems[0]}")
     if not body["chain"]["verified"]:

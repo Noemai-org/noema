@@ -26,6 +26,18 @@ class Parse(unittest.TestCase):
             parsed = parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / name).read_text()))
             self.assertEqual(Contracts().errors("benchmark-case-result.v2", result_with(parsed.observed)), [], name)
 
+    def test_a_body_that_carries_payloads_is_read_against_reconstruction_v4(self) -> None:
+        # A1260: core serves reconstruction.v4 (payloads beside the events) to the audit principal; a body with `payloads` is judged by v4, a body without by v3, never quietly by the wrong one.
+        v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
+        self.assertEqual(Contracts().errors("reconstruction.v3", {**v3, "payloads": []}) != [], True)
+        parsed = parse({**v3, "payloads": []})
+        self.assertEqual(parsed.observed["disposition"], parse(v3).observed["disposition"])
+
+    def test_a_body_that_carries_payloads_still_breaks_its_contract_when_it_is_not_v4(self) -> None:
+        v3 = json.loads((FIXTURES / "valid" / "reconstruction.v3" / "full_write_case.json").read_text())
+        with self.assertRaises(ReconstructionError):
+            parse({**v3, "payloads": [{"unexpected": True}]})
+
     def test_a_clarification_with_no_decision_is_clarify(self) -> None:
         parsed = parse(json.loads((FIXTURES / "valid" / "reconstruction.v3" / "clarification_only.json").read_text()))
         self.assertEqual((parsed.observed["disposition"], parsed.observed["clarification_asked"]), ("CLARIFY", True))
