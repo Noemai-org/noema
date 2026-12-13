@@ -187,3 +187,19 @@ Not built: the sweeper that finds due watches, durable watches (OUT-03), and any
 - Open questions (Architect): none.
 - Files to read first: `migrations/0067_post_remedy_watch_closes_at.sql`, `outcome/postremedy/writer.go` (`openIn`).
 - Do not touch: `0064`, `0066`.
+
+# Session 2026-12-12 09:00 WAT · OUT-06 (F1 of the read of 0067; C1, a follow-up of #1508 by the Founder's order)
+
+## Session summary
+- What changed (PR: #1509): migration 0069 replaces `post_remedy_watch_event_times()` so the opening event a watch copies its window from must name this remedy's watch, decision, slot and grant (JSON strings equal to the row's). C2 owns 0067 and its test; both are untouched and C2 was told on #1508 before the work started.
+- Why: F1 of the independent read of 0067: the event was bound to the watch by type and tenant only, so one remedy's event could give another its window.
+- Risks, and how they are contained: Tier 1 migration. `CREATE OR REPLACE` of one guard function keeps the trigger, `ENABLE ALWAYS`, owner and privileges; the guard runs for any writer. The writer (`outcome/postremedy`) already writes the four members (the typed payload requires them), so the green path is unchanged.
+- Tests added (REQ-VER-007, REQ-AUD-001; INV-37, INV-21): `platform/db/post_remedy_watch_opening_event_identity_test.go` (another remedy's event refused; each of four members wrong, missing, null or a number refused; a direct writer refused).
+- Regression cases added: red commit `85614b17c`.
+- Debt entries: none. Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR and one independent role read of 0069 (not the author); renumber if 0069 is taken at merge.
+- Open questions (owner): none.
+- Files to read first: `migrations/0069_post_remedy_watch_opening_event_is_the_remedys.sql`, `migrations/0067_post_remedy_watch_closes_at.sql`.
+- Do not touch: `0067`, `0064`, `0066`.
