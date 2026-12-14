@@ -338,6 +338,9 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		}
 		statuses = append(statuses, st)
 	}
+	if err := checkPhases(statuses); err != nil {
+		return decide.FailStep(err)
+	}
 	e.slaPhase = mostSevere(statuses)
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
@@ -529,6 +532,19 @@ func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposit
 
 // severity lists the phases from the least severe to the most severe: a phase's position in it is its rank. A phase not in it ranks below all of them.
 var severity = []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached}
+
+// errUnknownPhase is a clock phase the severity list does not hold: the step stops (UNKNOWN) and never ranks it (A1287, INV-16).
+var errUnknownPhase = errors.New("intake: a clock phase the ranking does not know")
+
+// checkPhases refuses a status whose phase is not in the severity list.
+func checkPhases(statuses []clocks.Status) error {
+	for _, st := range statuses {
+		if !slices.Contains(severity, st.Phase) {
+			return errUnknownPhase
+		}
+	}
+	return nil
+}
 
 // mostSevere is the most severe phase of the statuses (BREACHED, AT_RISK, RUNNING, NOT_STARTED), and empty for none.
 func mostSevere(statuses []clocks.Status) string {

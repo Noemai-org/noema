@@ -1,6 +1,7 @@
 package intake
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
@@ -46,5 +47,22 @@ func TestMostSevereEachPhaseBeatsTheOnesBeforeIt(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// SR's note 5 on noema#1511 (A1287, INV-16): a phase the ranking does not know is an error that stops the step (UNKNOWN), never a rank below NOT_STARTED.
+func TestAnUnknownSLAPhaseIsRefusedAndEveryKnownPhaseIsNot(t *testing.T) {
+	for _, p := range []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached} {
+		if err := checkPhases([]clocks.Status{{Phase: p}}); err != nil {
+			t.Errorf("the known phase %q: %v", p, err)
+		}
+	}
+	for _, in := range [][]clocks.Status{{{Phase: "SOME_NEW_PHASE"}}, {{Phase: clocks.Running}, {Phase: ""}}, {{Phase: clocks.Breached}, {Phase: "other"}}} {
+		if err := checkPhases(in); !errors.Is(err, errUnknownPhase) {
+			t.Errorf("%v: got %v, want errUnknownPhase", in, err)
+		}
+	}
+	if err := checkPhases(nil); err != nil {
+		t.Errorf("no clock at all is not an unknown phase: %v", err)
 	}
 }

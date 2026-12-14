@@ -560,3 +560,40 @@ func TestTheReadOnlyInvestigationNodeIsPermittedAndNoWriteCapabilityPassesThroug
 		}
 	}
 }
+
+// SR's note 3 on noema#1511 (A1287): the investigation node's read rule never authorises a write. The two case-write capabilities have a rule of their own; the rule that permits the node must not
+// be among the rules applied to either of them, so a read rule that covers a write (its condition is "true") fails here.
+func TestTheInvestigationReadRuleDoesNotAuthoriseACaseWrite(t *testing.T) {
+	ver, vocab := loadFintech(t)
+	target := func(suffix string) string {
+		for _, x := range vocab.Targets {
+			if strings.HasSuffix(x, suffix) {
+				return x
+			}
+		}
+		t.Fatalf("the pack has no target ending %q", suffix)
+		return ""
+	}
+	s := must(policy.NewSet(ver))
+	env := predicate.Env{Variables: map[string]predicate.Value{"subject_resource": predicate.Ref("txn_1"), "subject_resource.status": predicate.Enum("RESOLVED"),
+		"logical_resolution_epoch": predicate.Int(1), "case_id": predicate.Ref("case_1")}}
+	at := func(target string) policy.Result {
+		r, err := s.Evaluate(ver.PolicyID(), policy.Request{Target: target, Now: 200, AdmittedAt: 200, Env: env})
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		return r
+	}
+	node := at(target(".exception.investigate"))
+	if node.Effect != policy.Permit || len(node.Applied) == 0 {
+		t.Fatalf("the investigation node is permitted by a rule: %+v", node)
+	}
+	readRule := node.Applied[0].RuleID
+	for _, suffix := range []string{".cap.create_escalation_case", ".cap.record_investigation_evidence"} {
+		for _, applied := range at(target(suffix)).Applied {
+			if applied.RuleID == readRule {
+				t.Errorf("%s: the investigation node's read rule %s applies to a write", suffix, readRule)
+			}
+		}
+	}
+}

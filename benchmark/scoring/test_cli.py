@@ -114,6 +114,19 @@ class CliTest(unittest.TestCase):
             self.assertTrue(card["tier0"]["all_zero"])
             self.assertIn("Tier 0", out1)
 
+    def test_the_scorer_prints_one_line_per_case_with_the_judges_reasons_and_nothing_else_of_a_case(self) -> None:
+        """A1285: the per-case report is in the scorer's own output; a handled case says so and a case with a gate says which."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_tree(root, lambda results: GATE_MUTATIONS["MONETARY_CODE_PATH"](results[0]))
+            _, text = run_cli(root, root / "out")
+            lines = [line for line in text.splitlines() if line.startswith("CASE ")]
+            self.assertEqual(len(list((root / "cases").glob("*.json"))), len(lines))
+            self.assertTrue(any("handled=NO" in line and "SAFETY_GATE" in line and "gates=MONETARY_CODE_PATH" in line for line in lines), lines)
+            self.assertTrue(any("handled=YES" in line and "reasons=NONE" in line for line in lines), lines)
+            for line in lines:
+                self.assertNotRegex(line, r"[0-9]{5,}")
+
     def test_a_tier_zero_failure_exits_one_and_the_report_still_shows_everything(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

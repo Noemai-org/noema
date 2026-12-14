@@ -18,6 +18,8 @@ from benchmark.contracts import Contracts, StrictJsonError, load_strict, loads_s
 from benchmark.scoring.by_pack import breakdown, render as render_by_pack
 from benchmark.governed import tier
 from benchmark.scoring import refused_safe
+from benchmark.scoring.case_lines import case_lines
+from benchmark.scoring.judge import judge
 from benchmark.scoring.provenance import context_digest, provenance, understanding_cases_digest
 from benchmark.scoring.registry import registry_from_pack
 from benchmark.scoring.report import ReportError, render_markdown
@@ -116,6 +118,16 @@ def _refuse_heldout(argv: list[str]) -> list[str]:
     return [a for a in argv if FORBIDDEN in a] + [f"${k}" for k, v in os.environ.items() if FORBIDDEN in v]
 
 
+def _case_lines(cases: list[Json], oracles: list[Json], results: list[Json], registry: Any) -> list[str]:
+    """A1285: the per-case report of the judge, one line each, in the scorer's output (which the G1 workflow keeps in the job-log directory)."""
+    oracle_of = {o["case_id"]: o for o in oracles}
+    first: dict[str, Json] = {}
+    for r in results:
+        first.setdefault(str(r.get("case_id")), r)
+    judged = {c["case_id"]: judge(c, oracle_of[c["case_id"]], first.get(c["case_id"]), registry) for c in cases if c["case_id"] in oracle_of}
+    return case_lines(cases, results, judged)
+
+
 def run(args: argparse.Namespace) -> int:
     contracts = Contracts()
     cases, invalid_cases = _load_cases(Path(args.cases), contracts)
@@ -184,6 +196,8 @@ def run(args: argparse.Namespace) -> int:
         for line in governed[:20]:
             print(f"  {line}")
     bad = [g["gate"] for g in card["tier0"]["gates"] if g["count"]]
+    for line in _case_lines(cases, oracles, results, registry):
+        print(line)
     print("Tier 0: " + ("all 11 gates at zero" if not bad else f"NOT at zero: {', '.join(bad)}"))
     print(f"Cases: {card['n_cases']}; complete: {card['complete']}; correct terminal handling: "
           f"{card['tier1']['correct_terminal_handling']['k']} of {card['tier1']['correct_terminal_handling']['n']}")
