@@ -1,11 +1,20 @@
 package reconcile
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/predicate"
+)
+
+// The causes a refusal of an evidence set can be told apart by, so a caller can name one without printing the evidence (A1310).
+var (
+	ErrUnknownEntity = errors.New("reconcile: an evidence item names an entity the rule set does not declare")
+	ErrRepeatedID    = errors.New("reconcile: an evidence id is empty or repeated")
+	ErrUndeclared    = errors.New("reconcile: an evidence item carries a field its entity does not declare")
+	ErrRuleEval      = errors.New("reconcile: a rule could not be evaluated")
 )
 
 type rowRef struct {
@@ -49,7 +58,7 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 	for _, r := range rs.rules {
 		ok, err := r.prog.EvalBool(env)
 		if err != nil {
-			return Result{}, fmt.Errorf("rule %s: %w", r.id, err)
+			return Result{}, fmt.Errorf("rule %s: %w: %w", r.id, ErrRuleEval, err)
 		}
 		if ok {
 			matched = r
@@ -125,17 +134,17 @@ func (rs *RuleSet) index(items []Evidence) (map[string][]rowRef, []rowRef, error
 	for _, it := range items {
 		fields, ok := rs.scope.Entities[it.Entity]
 		if !ok || it.Entity == entityContradiction || it.Entity == entityDuplicate || it.Entity == entityUnavailable {
-			return nil, nil, fmt.Errorf("evidence %s: unknown entity %q", it.ID, it.Entity)
+			return nil, nil, fmt.Errorf("evidence %s: %w (%q)", it.ID, ErrUnknownEntity, it.Entity)
 		}
 		if seen[it.ID] || it.ID == "" {
-			return nil, nil, fmt.Errorf("evidence id %q is empty or repeated", it.ID)
+			return nil, nil, fmt.Errorf("evidence id %q: %w", it.ID, ErrRepeatedID)
 		}
 		seen[it.ID] = true
 		row := predicate.Row{"status": predicate.Enum(string(it.Status)), "source": predicate.Ref(it.Source),
 			"evidence_id": predicate.Ref(it.ID), "effective_at": predicate.Time(it.EffectiveAt), "required": predicate.Bool(it.Required)}
 		for name, v := range it.Fields {
 			if _, declared := fields[name]; !declared {
-				return nil, nil, fmt.Errorf("evidence %s: entity %s has no field %q", it.ID, it.Entity, name)
+				return nil, nil, fmt.Errorf("evidence %s: entity %s: %w (%q)", it.ID, it.Entity, ErrUndeclared, name)
 			}
 			row[name] = v
 		}

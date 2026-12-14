@@ -107,7 +107,7 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 	}
 	res, err := reconcile.Reconcile(r.c.RuleSet, evidence, now.Unix())
 	if err != nil {
-		return readseal.Classified{}, &opError{kind: ErrRule, cause: err}
+		return readseal.Classified{}, &opError{kind: ruleRefusal{ruleWhy(err)}, cause: err}
 	}
 	// The sealer writes this value into context-snapshot.v1, which names enums.v1: a renamed class is written under its old name until a snapshot version that names enums.v3 exists (A1067, AGENT-15).
 	out := readseal.Classified{ReconciliationID: r.reconciliationID(sorted, now), Classification: res.Classification.StoredName()}
@@ -115,6 +115,26 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 		out.WaitUntil = res.Wait.Until
 	}
 	return out, nil
+}
+
+// ruleRefusal is ErrRule with the fixed name of why the rule set refused the evidence (a closed vocabulary, never a value).
+type ruleRefusal struct{ why string }
+
+func (e ruleRefusal) Error() string { return e.why + ": " + ErrRule.Error() }
+func (e ruleRefusal) Unwrap() error { return ErrRule }
+
+func ruleWhy(err error) string {
+	switch {
+	case errors.Is(err, reconcile.ErrUnknownEntity):
+		return "unknown entity"
+	case errors.Is(err, reconcile.ErrRepeatedID):
+		return "empty or repeated evidence id"
+	case errors.Is(err, reconcile.ErrUndeclared):
+		return "undeclared field"
+	case errors.Is(err, reconcile.ErrRuleEval):
+		return "rule not evaluable"
+	}
+	return "unnamed"
 }
 
 // itemRefusal is ErrItem with the fixed name of the condition that refused the item, so a refusal says which of them it was; the name is a closed vocabulary, never a value.
