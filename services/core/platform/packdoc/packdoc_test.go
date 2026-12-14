@@ -5,6 +5,7 @@ package packdoc_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -149,12 +150,23 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if err != nil || len(got) != len(base)+1 {
 		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
 	}
+	// Pinned here, not read back from the same function: the real pack's two case bindings (A1229), with their parameter maps.
+	pinned := map[string]struct {
+		command  string
+		paramMap map[string]string
+	}{
+		"fin.cap.create_escalation_case":  {"create_case", map[string]string{"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"}},
+		"fin.cap.route_to_internal_owner": {"route_case", map[string]string{"owner_queue": "owner_queue"}},
+	}
+	for id, want := range pinned {
+		b, ok := got[id]
+		if !ok || b.ConnectorRef != "fin.case_system" || b.Command != want.command || !maps.Equal(b.ParamMap, want.paramMap) {
+			t.Errorf("pinned binding %q = %+v (present %v), want fin.case_system %s %v", id, b, ok, want.command, want.paramMap)
+		}
+	}
 	added := 0
 	for id, b := range got {
-		if want, ok := base[id]; ok {
-			if b.ConnectorRef != want.ConnectorRef || b.Command != want.Command {
-				t.Errorf("binding %q changed: %+v, was %+v", id, b, want)
-			}
+		if _, ok := base[id]; ok {
 			continue
 		}
 		added++
