@@ -140,14 +140,28 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if len(view.Capabilities) == 0 {
 		t.Fatal("the view lost its capabilities")
 	}
-	got, err := packdoc.AdapterBindings(bound)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("bindings %v, %v; want the one binding", got, err)
+	base, err := packdoc.AdapterBindings(realPack(t))
+	if err != nil {
+		t.Fatalf("the real pack's own bindings: %v", err)
 	}
-	for id, b := range got {
-		if id == "" || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
-			t.Errorf("binding %q = %+v", id, b)
+	var boundID string
+	{
+		var d map[string]any
+		if err := json.Unmarshal(bound, &d); err != nil {
+			t.Fatal(err)
 		}
+		boundID, _ = d["capabilities"].([]any)[0].(map[string]any)["capability_id"].(string)
+	}
+	if _, already := base[boundID]; boundID == "" || already {
+		t.Fatalf("the capability the test binds (%q) must be one the real pack does not bind already", boundID)
+	}
+	got, err := packdoc.AdapterBindings(bound)
+	if err != nil || len(got) != len(base)+1 {
+		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
+	}
+	b, ok := got[boundID]
+	if !ok || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
+		t.Errorf("binding %q = %+v (found %v)", boundID, b, ok)
 	}
 	bad := edited(t, func(d map[string]any) {
 		d["capabilities"].([]any)[0].(map[string]any)["adapter_binding"] = map[string]any{"connector_ref": "x.system"}

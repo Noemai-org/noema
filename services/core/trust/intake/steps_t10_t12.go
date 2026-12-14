@@ -527,13 +527,18 @@ func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposit
 	return e.verified, nil
 }
 
+// severity lists the phases from the least severe to the most severe: a phase's position in it is its rank. A phase not in it ranks below all of them.
+var severity = []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached}
+
 // mostSevere is the most severe phase of the statuses (BREACHED, AT_RISK, RUNNING, NOT_STARTED), and empty for none.
 func mostSevere(statuses []clocks.Status) string {
-	rank := map[clocks.Phase]int{clocks.NotStarted: 1, clocks.Running: 2, clocks.AtRisk: 3, clocks.Breached: 4}
-	best := clocks.Phase("")
+	var best clocks.Phase
+	bestPos, have := 0, false
 	for _, st := range statuses {
-		if rank[st.Phase] > rank[best] {
-			best = st.Phase
+		for pos, ph := range severity {
+			if ph == st.Phase && (!have || pos > bestPos) {
+				best, bestPos, have = ph, pos, true
+			}
 		}
 	}
 	return string(best)

@@ -179,6 +179,7 @@ func missing(c Components, api http.Handler) []string {
 		{"input gateway", c.Gateway != nil},
 		{"confirmation route", c.Confirmations != nil},
 		{"events route", c.Events != nil},
+		{"evidence read", c.EvidenceRead != nil},
 	}
 	var names []string
 	for _, p := range parts {
