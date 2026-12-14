@@ -154,7 +154,7 @@ def decision_tags(body: Any) -> str:
 
 def record_lines(reconstructions: dict[str, Json]) -> list[str]:
     """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...>`."""
-    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]
+    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))} codes={enum_codes(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]
 
 
 def event_counts(body: Any) -> str:
@@ -165,3 +165,30 @@ def event_counts(body: Any) -> str:
         key = name if isinstance(name, str) and re.match(r"^[A-Z][A-Z0-9_]{0,60}$", name) else "OTHER"
         counts[key] = counts.get(key, 0) + 1
     return ",".join(f"{k}={v}" for k, v in counts.items()) or "NONE"
+
+
+_ENUM = re.compile(r"^[A-Z][A-Z0-9_]{0,40}$")
+_CODE_EVENTS = ("RECEIPT", "VERDICT", "VERIFICATION_READ", "RECOVERY_REQUESTED", "SECURITY_EVENT", "GRANT_SPENT", "REVALIDATION_FAILED")
+
+
+def enum_codes(body: Any) -> str:
+    """The enum-valued members of the payloads of the write path's events, as `EVENT.member=VALUE`, in order and without repeats: only a value that is itself an UPPER_SNAKE name is printed (a status, a class,
+    a verdict, a reason code), never text, a reference or a number. NONE when the body serves none."""
+    if not isinstance(body, dict):
+        return "NONE"
+    type_of = {e["event_id"]: e["event_type"] for e in body.get("events", []) if isinstance(e, dict) and isinstance(e.get("event_id"), str) and isinstance(e.get("event_type"), str)}
+    found: dict[str, None] = {}
+
+    def walk(prefix: str, value: Any, depth: int) -> None:
+        if isinstance(value, dict) and depth < 3:
+            for key in sorted(value):
+                if isinstance(key, str) and re.match(r"^[a-z][a-z0-9_]{0,40}$", key):
+                    walk(f"{prefix}.{key}", value[key], depth + 1)
+        elif isinstance(value, str) and _ENUM.match(value):
+            found[f"{prefix}={value}"] = None
+
+    for item in body.get("payloads", []):
+        name = type_of.get(item.get("record_event_id")) if isinstance(item, dict) else None
+        if name in _CODE_EVENTS:
+            walk(name, item.get("payload"), 0)
+    return ",".join(found) or "NONE"

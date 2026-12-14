@@ -298,7 +298,19 @@ class RecordLines(unittest.TestCase):
             {"record_event_id": "recev_2", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_d1"}},
             {"record_event_id": "recev_3", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "free text 12345"}}]
         self.assertEqual(decision_tags(b), "D:ESCALATE,A:ALLOW,D:OTHER")
-        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER events=" + event_counts(b)])
+        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER events=" + event_counts(b) + " codes=NONE"])
         self.assertEqual(event_counts({"events": [{"event_type": "DECISION_MADE"}, {"event_type": "GRANT_ISSUED"}, {"event_type": "DECISION_MADE"}, {"event_type": "free text"}]}), "DECISION_MADE=2,GRANT_ISSUED=1,OTHER=1")
         self.assertEqual(event_counts({}), "NONE")
         self.assertEqual(decision_tags({"sections": []}), "NONE")
+
+
+class EnumCodes(unittest.TestCase):
+    def test_only_enum_valued_members_of_the_write_path_events_are_named(self) -> None:  # A1294
+        from benchmark.runner.reconstruction import enum_codes
+
+        b = {"events": [{"event_id": "e1", "event_type": "RECEIPT"}, {"event_id": "e2", "event_type": "DECISION_MADE"}, {"event_id": "e3", "event_type": "VERDICT"}],
+             "payloads": [{"record_event_id": "e1", "payload": {"receipt_class": "OUTCOME_UNKNOWN", "target_ref": "tx_synth_1", "attempt": 1, "note": "free text"}},
+                          {"record_event_id": "e2", "payload": {"decision_outcome": "ALLOW"}},
+                          {"record_event_id": "e3", "payload": {"verdict": {"state": "UNKNOWN", "receipt_id": "rcp_1"}}}]}
+        self.assertEqual(enum_codes(b), "RECEIPT.receipt_class=OUTCOME_UNKNOWN,VERDICT.verdict.state=UNKNOWN")
+        self.assertEqual(enum_codes({}), "NONE")
