@@ -174,3 +174,20 @@ func TestDecideRouteReturnsTrustsErrorAndNeverInventsAnOutcome(t *testing.T) {
 		t.Errorf("a zero decision: %+v %v, want ErrBadAnswer", res, err)
 	}
 }
+
+// A1310 (AGENT-13): a step that stops on an error is reported through Stopped with that error, so the caller can describe it by type and static text.
+func TestAStepThatStopsOnAnErrorIsReportedWithIt(t *testing.T) {
+	boom := errors.New("injected")
+	sc := routeScope()
+	sc.err = boom
+	var gotOutcome string
+	var gotErr error
+	d := decider(&stepSpy{}, sc)
+	d.Stopped = func(outcome, _ string, _ []string, cause error) { gotOutcome, gotErr = outcome, cause }
+	if _, err := d.DecideRoute(context.Background(), routeReq()); !errors.Is(err, boom) {
+		t.Fatalf("error %v", err)
+	}
+	if gotOutcome != "ERROR" || !errors.Is(gotErr, boom) {
+		t.Errorf("reported %q, %v; want ERROR and the error", gotOutcome, gotErr)
+	}
+}

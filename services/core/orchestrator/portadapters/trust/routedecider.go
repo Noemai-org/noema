@@ -116,6 +116,14 @@ func (d RouteDecider) DecideRouteAfter(ctx context.Context, r RouteRequest, disp
 // DecideStepAfter is the same decision for any step of the escalation graph (A1255, item 2c and 2d): the case id is a fact only when the step has one (the create step has none), and the
 // evidence packet is the sealed snapshot's hash only when the request asks for it. Everything else, and every refusal, is DecideRouteAfter's.
 func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispositionDecisionID string, withEvidencePacket bool) (RouteResult, error) {
+	res, err := d.decideStep(ctx, r, dispositionDecisionID, withEvidencePacket)
+	if err != nil && d.Stopped != nil {
+		d.Stopped("ERROR", "decide_step", nil, err) // A1310: a step that stopped on an error is reported like one that stopped on a decision, by the error's type and static text only
+	}
+	return res, err
+}
+
+func (d RouteDecider) decideStep(ctx context.Context, r RouteRequest, dispositionDecisionID string, withEvidencePacket bool) (RouteResult, error) {
 	if d.Trust == nil || d.Scopes == nil || d.Runnable == nil {
 		return RouteResult{}, ErrConfig
 	}
