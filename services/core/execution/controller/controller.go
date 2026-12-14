@@ -163,6 +163,14 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 		}
 		return c.void(ctx, g, VoidStateChanged)
 	}
+	// A conditional write is dispatched only with the version it is conditional on: the one the revalidation read, or else the grant's own (A1315). With neither, nothing is spent or sent.
+	expected := g.TargetVersions
+	if len(rev.ExpectedFrom) > 0 {
+		expected = rev.ExpectedFrom
+	}
+	if step.Conditional && len(expected) == 0 {
+		return c.void(ctx, g, VoidRevalidationFailed)
+	}
 	// E7 also reads the qualification again, fresh (REQ-EXE-010; PERD 27.1): a connector re-qualified lower, or whose record lapsed, after bind refuses the write here. A read that cannot be made voids the grant.
 	if step.GovernedWrite {
 		v, err := c.tierVerdict(ctx, tenantID, g, step)
@@ -237,7 +245,7 @@ func (c *Controller) Execute(ctx context.Context, tenantID, grantID string) (Out
 	req := DispatchRequest{TenantID: tenantID, GrantID: g.GrantID, PrincipalID: g.PrincipalID, IdempotencyKey: key, Attempt: spend.Attempt, CapabilityID: g.CapabilityID, TargetRef: g.TargetRef,
 		Params: step.Params, TimeoutMS: step.TimeoutMS}
 	if step.Conditional {
-		req.ExpectedFrom = g.TargetVersions
+		req.ExpectedFrom = expected
 	}
 	dispatchedAt := c.Clock.Now()
 	dctx, cancel := context.WithTimeout(ctx, time.Duration(step.TimeoutMS)*time.Millisecond)

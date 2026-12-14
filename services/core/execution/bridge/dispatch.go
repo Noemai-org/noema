@@ -161,28 +161,26 @@ func routeInput(req controller.DispatchRequest, timeout time.Duration) (adapters
 	if k := unknownParam(p, paramCaseID, paramReasonCode, paramOwnerQueue); k != "" { // the reason code builds the write's key only (A1314) and is not sent
 		return adapters.RouteCaseInput{}, "UNKNOWN_PARAMETER"
 	}
-	if _, raw := targetCase(req); raw != "" { // the case the plan names must be the grant's target (INV-03)
+	caseID, raw := targetCase(req)
+	if raw != "" {
 		return adapters.RouteCaseInput{}, raw
 	}
 	queue, ok := strParam(p, paramOwnerQueue)
-	if !ok || req.TargetRef == "" {
+	if !ok {
 		return adapters.RouteCaseInput{}, "MISSING_PARAMETER"
 	}
 	if len(req.ExpectedFrom) != 1 || req.ExpectedFrom[0].VersionToken == "" {
 		return adapters.RouteCaseInput{}, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"
 	}
-	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: req.TargetRef, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, Timeout: timeout}, ""
+	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: caseID, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, Timeout: timeout}, ""
 }
 
-// targetCase returns the case a record capability acts on: the plan's case_id, which must be the grant's target, so a plan cannot spend a grant for one case on
-// another (INV-03). The second result is the defect code, "" when there is none.
+// targetCase returns the case a follow-up write acts on: the plan's case_id (A1315). The grant's target is the transaction and never a case; the case is bound to the grant by the plan hash and
+// the params hash, and that it is the grant's tenant's, principal's and transaction's own is checked at revalidation. The second result is the defect code, "" when there is none.
 func targetCase(req controller.DispatchRequest) (string, string) {
 	caseID, ok := strParam(req.Params, paramCaseID)
-	if !ok || req.TargetRef == "" {
+	if !ok {
 		return "", "MISSING_PARAMETER"
-	}
-	if caseID != req.TargetRef {
-		return "", "TARGET_MISMATCH"
 	}
 	return caseID, ""
 }
