@@ -394,7 +394,7 @@
  },
  "services/core/cmd/core/wire_understanding_test.go": {
   "term:customer": 5,
-  "term:fin": 12,
+  "term:fin": 10,
   "term:payment": 1
  },
  "services/core/cmd/core/wire_worker_ports.go": {
