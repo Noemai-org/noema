@@ -650,3 +650,19 @@ func TestTheStepCarriesTheDescriptorsRevalidationReadsInDeclaredOrder(t *testing
 		t.Fatal("the step shares the descriptor's slice")
 	}
 }
+
+// A1314 (PERD 27.2, A916): the key of a follow-up step of the escalation is built from the case's reason code the plan carries for it, as the create's is: a step with the parameter gets its key
+// fields, and one without it is refused and gets none. The step's own parameters (the case, the payload) are not the key's reason.
+func TestAFollowUpStepGetsItsKeyFromTheReasonItsPlanCarries(t *testing.T) {
+	in := planInputs{PolicyID: plsPolicyID, LogicalResolutionEpoch: plsEpoch(1)}
+	reasons := plsReasons{packReasons[0]: true}
+	step := map[string]any{"case_id": "case_01", "payload": "{}", "reason_code": packReasons[0]}
+	kf, err := formKeyFields(firstPackID("action.x"), "tx_998822", step, in, reasons)
+	if err != nil || kf.ReasonCode != packReasons[0] {
+		t.Fatalf("formKeyFields = %+v, %v; want the plan's reason in the key", kf, err)
+	}
+	delete(step, "reason_code")
+	if kf, err = formKeyFields(firstPackID("action.x"), "tx_998822", step, in, reasons); !errors.Is(err, errPlanRefused) || kf != (controller.KeyFields{}) {
+		t.Errorf("formKeyFields = %+v, %v; want a refusal and no key fields for a step with no reason", kf, err)
+	}
+}
