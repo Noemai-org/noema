@@ -168,3 +168,11 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Why: run g1-a1269-c showed every access line carries `role` (REC-19, A1110) and the checker's key list had not followed. Runs a and b had both legs 5/5, replay IDENTICAL, Tier 0 zero, and failed only on this step.
 - Tests (each seen failing first): the four roles MET; admin, Audit, `audit 1` NOT MET; amount NOT MET; no role MET; drift test (a different session.go changes the accepted set); session.go with no role NOT RUN.
 - For SR: the A1270 checker, the job-log copy, the A1267 core change. For C2: 0070.
+
+## Session 2026-12-14 · UND-15 · the six red checks at 94a775cf (A1271 to A1279; EL)
+
+- What changed: tests only, no assertion weakened (A1272): fixed SYNTHETIC certificate dates in `internal_listener_test.go`; the "other" mapping and rule-set ids in `wire_understanding_test.go` are the manifest's own ids with the version raised; the packdoc count is the real pack's binding count + 1 and the added binding is checked by id; the T14 "another target" case uses the fake's runnable capability (T14's order unchanged); `0070` added to `migrationsWithout` in the two intentstore epoch tests; `third_party_agent/test_harness.py` expects `answered`. `mostSevere` ranks by position in one ordered list (A1273). `/readyz` names `evidence read` (A1274); `full()` and the readiness tests carry it. The neutrality baseline shrank.
+- A1271: its own PR, noema#1514 (one exemption entry, plus the one line in the test that pins the committed list). The Founder merges it before #1511.
+- A1275: the A1270 checker tests were run against the pre-A1270 checker (3200169bc); the result is posted on #1511.
+- Local (A1276): go vet, arch-lint (`tools/lint/run.py`), the four Go packages (the DB-backed tests fail here with `schema "pgsodium" does not exist`, as at baseline; CI is the evidence), the benchmark suite, gitleaks over origin/main..HEAD (no leaks).
+- Debt: none. Conflicts: none.
