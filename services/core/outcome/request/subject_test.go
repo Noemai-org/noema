@@ -71,7 +71,7 @@ func subjectRig(epoch int) *rig {
 }
 
 // A785 and A798: the id part of the reference is the request's subject, and the epoch is the one stored with the intent (Facts.Epoch); no port is asked for either.
-func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesTheRequestTheIDAndTheStoredEpoch(t *testing.T) {
+func TestAGrantWhoseSubjectIsBoundFromTheIntentGivesTheRequestTheWholeReferenceAndTheStoredEpoch(t *testing.T) {
 	got, err := subjectRig(4).call()
 	if err != nil {
 		t.Fatalf("refused: %v", err)
