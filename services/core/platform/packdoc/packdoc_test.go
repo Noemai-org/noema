@@ -150,19 +150,27 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if err != nil || len(got) != len(base)+1 {
 		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
 	}
-	// Pinned here, not read back from the same function: the real pack's two case bindings (A1229), with their parameter maps.
-	pinned := map[string]struct {
-		command  string
-		paramMap map[string]string
-	}{
-		"fin.cap.create_escalation_case":  {"create_case", map[string]string{"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"}},
-		"fin.cap.route_to_internal_owner": {"route_case", map[string]string{"owner_queue": "owner_queue"}},
+	// Pinned here, not read back from the same function: the real pack's two case bindings (A1229), by command, with their parameter maps. The neutrality guard (INV-14) keeps
+	// the pack's own ids out of core test files, so the pin is by command and parameter map, and the connector is only required to be the same for both.
+	pinned := map[string]map[string]string{
+		"create_case": {"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"},
+		"route_case":  {"owner_queue": "owner_queue"},
 	}
-	for id, want := range pinned {
-		b, ok := got[id]
-		if !ok || b.ConnectorRef != "fin.case_system" || b.Command != want.command || !maps.Equal(b.ParamMap, want.paramMap) {
-			t.Errorf("pinned binding %q = %+v (present %v), want fin.case_system %s %v", id, b, ok, want.command, want.paramMap)
+	seen, connector := 0, ""
+	for id, b := range got {
+		if _, ok := base[id]; !ok {
+			continue
 		}
+		want, ok := pinned[b.Command]
+		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) {
+			t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
+			continue
+		}
+		connector = b.ConnectorRef
+		seen++
+	}
+	if seen != len(pinned) {
+		t.Errorf("pinned case bindings found = %d, want %d", seen, len(pinned))
 	}
 	added := 0
 	for id, b := range got {
