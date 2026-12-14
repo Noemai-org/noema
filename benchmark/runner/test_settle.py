@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from typing import Any
 from pathlib import Path
 
 from benchmark.runner.settle import SettleError, SettleWindows
@@ -13,7 +14,7 @@ def write_pack(root: Path, windows: dict[str, int], pack_id: str = "syn", versio
     (root / f"{pack_id}_v1.json").write_text(json.dumps({"pack_id": pack_id, "pack_version": version, "capabilities": caps, "outcome_definitions": outs}), encoding="utf-8")
 
 
-def case(*caps: tuple[str, int], pack: str = "syn@1.0.0") -> dict:
+def case(*caps: tuple[str, int], pack: str = "syn@1.0.0") -> dict[str, Any]:
     return {"case_id": "BEN-SYN-0001", "pack_version": pack, "expected": {"writes_expected": [{"capability": c, "count": n, "target": "t"} for c, n in caps]}}
 
 

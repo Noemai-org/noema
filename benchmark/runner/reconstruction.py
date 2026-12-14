@@ -64,8 +64,9 @@ def parse(body: Any) -> Parsed:
 
     def dispatch_target(key: Any, attempt: Any) -> str | None:
         for event_id, payload in payload_of.items():
-            if type_of.get(event_id) == "DISPATCH_ATTEMPTED" and payload.get("idempotency_key") == key and payload.get("attempt") == attempt and isinstance(payload.get("target_ref"), str):
-                return payload["target_ref"]
+            target = payload.get("target_ref")
+            if type_of.get(event_id) == "DISPATCH_ATTEMPTED" and payload.get("idempotency_key") == key and payload.get("attempt") == attempt and isinstance(target, str):
+                return target
         return None
 
     def receipt_target(receipt_id: Any) -> str | None:

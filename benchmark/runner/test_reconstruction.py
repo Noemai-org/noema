@@ -40,7 +40,7 @@ class Parse(unittest.TestCase):
 
     # A1262: a write's target is the target_ref of its own dispatch's v4 payload; a case that named its transaction has no RESOLUTION item.
     def _unranked(self) -> Json:
-        d = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
+        d: dict[str, Any] = json.loads((FIXTURES / "valid" / "reconstruction.v4" / "full_write_case_with_payloads.json").read_text())
         for sec in d["sections"]:
             if sec["kind"] == "RESOLUTION":
                 sec["items"] = []
@@ -239,7 +239,7 @@ class Settle(unittest.TestCase):
         from benchmark.runner import run
         from benchmark.runner.settle import SettleError
 
-        def unknown(case: dict, base: float) -> float:
+        def unknown(case: dict[str, Any], base: float) -> float:
             raise SettleError("no pack")
 
         env = SimpleNamespace(api=SimpleNamespace(), settle_timeout_s=30.0, settle_windows=SimpleNamespace(wait_s=unknown))
