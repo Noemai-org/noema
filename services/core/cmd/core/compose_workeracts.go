@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
+	"log/slog"
 
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
@@ -124,7 +125,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	}
 	exec := tenantGrantExecutor{}
 	for tenant, ctl := range side.Controllers {
-		exec[tenant] = bridge.GrantExecutor{Controller: ctl}
+		exec[tenant] = loggedExecutor{inner: bridge.GrantExecutor{Controller: ctl}, log: c.AccessLog}
 	}
 	acts := &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer, Evidence: evidenceGrantIssuer{trust: decider}}
 	if rec != nil && side.Verifier != nil {
@@ -145,4 +146,24 @@ func graphConditions(g runnable.Graph) []string {
 		}
 	}
 	return out
+}
+
+// loggedExecutor reports, once per grant run that did not end in an acknowledged receipt, where the escalation stopped, in the one line Trust's stops use (A1310, which the job's log filter
+// already reads): the void reason, the receipt state, the transport class and the raw code, all a fixed vocabulary of the controller, or, for a run that failed, the error's layers and
+// type (never its message). It changes nothing in the run. A nil logger reports nothing.
+type loggedExecutor struct {
+	inner workflows.GrantExecutor
+	log   *slog.Logger
+}
+
+func (l loggedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID string) (workflows.GrantRun, error) {
+	run, err := l.inner.ExecuteGrant(ctx, tenantID, grantID)
+	switch {
+	case l.log == nil:
+	case err != nil:
+		logUnrecorded(l.log, "ERROR", "execute_grant", nil, err)
+	case !run.Acknowledged():
+		logUnrecorded(l.log, "NOT_ACKNOWLEDGED", "execute_grant", []string{run.Void, run.State, run.TransportClass, run.RawCode}, nil)
+	}
+	return run, err
 }
