@@ -18,5 +18,9 @@
   "1467": {
     "ruling": "A1148",
     "reason": "a pack schema migration; a legacy reader would put domain terms back into the core"
+  },
+  "1511": {
+    "ruling": "A1271",
+    "reason": "the G1 pack data (mapping v4, manifest, policy) and the core code that reads it depend on each other"
   }
 }
