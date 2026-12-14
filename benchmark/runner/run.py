@@ -142,7 +142,7 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
         plan = None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
     try:
         return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                    unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
+                                    record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
     except NotSettled as error:
         raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
 

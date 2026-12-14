@@ -58,14 +58,22 @@ class Api(unittest.TestCase):
         with FakeNoema(Script(states=["unavailable"])) as fake:
             answers = iter([False, False, True])
             sleeps: list[float] = []
-            state = PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append, unavailable_settled=lambda: next(answers))
+            state = PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append, record_settled=lambda: next(answers))
             self.assertEqual((state, len(sleeps)), ("unavailable", 2))
+
+    def test_a_stage_at_rest_other_than_unavailable_still_waits_for_the_record_check(self) -> None:
+        # A1293: an ESCALATE disposition whose plan is still running can read `answered`; the Record rule decides for every stage that is not in flight.
+        with FakeNoema(Script(states=["answered"])) as fake:
+            answers = iter([False, True])
+            sleeps: list[float] = []
+            state = PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=5, poll_s=0.01, sleep=sleeps.append, record_settled=lambda: next(answers))
+            self.assertEqual((state, len(sleeps)), ("answered", 1))
 
     def test_unavailable_that_never_settles_is_not_settled_never_a_guess(self) -> None:
         with FakeNoema(Script(states=["unavailable"])) as fake:
             ticks = iter(range(100))
             with self.assertRaises(NotSettled):
-                PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=3, poll_s=1, sleep=lambda s: None, now=lambda: float(next(ticks)), unavailable_settled=lambda: False)
+                PublicApi(fake.url).wait_settled(USER_TOKEN, "inv_0001", timeout_s=3, poll_s=1, sleep=lambda s: None, now=lambda: float(next(ticks)), record_settled=lambda: False)
 
     def test_unavailable_with_no_check_is_at_rest(self) -> None:
         with FakeNoema(Script(states=["unavailable"])) as fake:
