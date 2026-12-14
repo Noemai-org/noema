@@ -56,6 +56,17 @@ func (c candidatesByTenant) ScopedCandidates(ctx context.Context, tenantID, prin
 	return inst.ScopedCandidates(ctx, tenantID, principalID, a)
 }
 
+var _ intake.ResolvedRanker = candidatesByTenant(nil)
+
+// RankResolved is the same per-tenant dispatch for the check of a resolved reference (A1297): without it the wrapper would hide the instance's method and Trust would never rank a resolved slot.
+func (c candidatesByTenant) RankResolved(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
+	inst, ok := c[tenantID]
+	if !ok {
+		return intake.TargetCandidates{}, errReadTenant
+	}
+	return inst.RankResolved(ctx, tenantID, principalID, a)
+}
+
 // standInRead is the read source the deployment names: the stand-in's client and its tenant, or the names of the settings that are missing when some are given.
 func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, error) {
 	return standinsource.Build(env.Getenv, clk.Now)
