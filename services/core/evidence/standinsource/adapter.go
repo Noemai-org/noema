@@ -49,7 +49,7 @@ func (s *Source) Adapter(p Parts) (*readseal.Adapter, error) {
 	reader := &portread.Reader{
 		Primary: s.Client, Switch: s.Client, Destination: s.Client, Sources: sources, Rec: p.Rec, Clock: p.Clock,
 		ReadBy: "TRUST", ReadTimeout: p.ReadTimeout, DataSource: "stand-in", Synthetic: true,
-		Cases: p.Cases, CaseRecords: p.Cases, CaseSources: caseSources, MaxPayloadBytes: p.MaxListBytes,
+		Cases: p.Cases, CaseRecords: p.Cases, CaseSources: caseSources, MaxPayloadBytes: p.MaxListBytes, SubjectKind: p.Roles.ResourceKind,
 	}
 	a := &readseal.Adapter{
 		TenantID: s.TenantID, TransactionSlot: p.Roles.TransactionSlot, ResourceKind: p.Roles.ResourceKind,

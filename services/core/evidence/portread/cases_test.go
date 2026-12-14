@@ -608,3 +608,28 @@ func TestARefusedUnknownComplaintItemStopsTheCallAndReturnsTheCaseItem(t *testin
 		t.Errorf("items %d, err %v; want the case item with an error", len(items), err)
 	}
 }
+
+// A case is stored under the whole subject reference (A1313): with the subject kind set, the case list is asked for, and the cases are accepted under, `<kind>:<id>`, so the case a
+// step created is the case the next read sees (REQ-CTX-001, INV-19; A1257b). SYNTHETIC values.
+func TestTheCaseListIsReadUnderTheWholeSubjectReference(t *testing.T) {
+	g := csNew()
+	g.r.SubjectKind = "acme.thing"
+	g.cases.find = func(q adapters.CaseQuery) (adapters.CasePage, error) {
+		c := csCase("c1")
+		c.TransactionRef = "acme.thing:TX1"
+		if q.TransactionRef != "acme.thing:TX1" {
+			return csCasePage(true), nil
+		}
+		return csCasePage(true, c), nil
+	}
+	items, err := g.run(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.cases.queries) != 1 || g.cases.queries[0].TransactionRef != "acme.thing:TX1" {
+		t.Fatalf("the case list was asked for %v; want the whole reference", g.cases.queries)
+	}
+	if len(items) != 2 {
+		t.Fatalf("%d items; want the case list and the complaint list of the case it holds", len(items))
+	}
+}

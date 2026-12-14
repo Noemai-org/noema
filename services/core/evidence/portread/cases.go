@@ -109,6 +109,14 @@ func (r *Reader) pageProvenance(rawHash string) adapters.Provenance {
 	return adapters.Provenance{RawHash: rawHash, DataSource: r.DataSource, Synthetic: r.Synthetic}
 }
 
+// subjectRef is the reference a case names its subject by: the whole `<kind>:<id>` when the reader has the kind, the id alone otherwise.
+func (r *Reader) subjectRef(id string) string {
+	if r.SubjectKind == "" {
+		return id
+	}
+	return r.SubjectKind + ":" + id
+}
+
 func markerAgrees(complete bool, nextCursor string) bool { return complete == (nextCursor == "") }
 
 func parseInstant(s string) (time.Time, bool) {
@@ -127,6 +135,7 @@ func (r *Reader) sized(payload map[string]any) bool {
 func (r *Reader) caseList(ctx context.Context, scope adapters.Scope, ref string, o layer.Observation) (obs layer.Observation, ids []string, noCases bool) {
 	cctx, cancel := r.call(ctx)
 	defer cancel()
+	ref = r.subjectRef(ref)
 	page, err := r.Cases.FindCases(cctx, adapters.CaseQuery{TenantID: scope.TenantID, PrincipalID: scope.PrincipalID, TransactionRef: ref})
 	if err != nil {
 		return r.failed(o, err), nil, false

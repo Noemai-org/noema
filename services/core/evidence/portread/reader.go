@@ -61,9 +61,11 @@ type Reader struct {
 
 	// The case lists (ReadCases only; ReadTransaction does not use them). Cases and CaseRecords are the stand-in's ports; CaseSources the pack's descriptors;
 	// MaxPayloadBytes the size limit of one list payload, from configuration: zero refuses ReadCases (no default, AGENT-16).
-	Cases           adapters.Case
-	CaseRecords     adapters.CaseRecords
-	CaseSources     CaseSources
+	Cases       adapters.Case
+	CaseRecords adapters.CaseRecords
+	CaseSources CaseSources
+	// SubjectKind is the resource kind a case names its subject by: a case is stored under `<kind>:<id>` (A1313), so the case lists are asked for and read under that reference. Empty: the id alone.
+	SubjectKind     string
 	MaxPayloadBytes int
 }
 
