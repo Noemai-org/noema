@@ -142,6 +142,13 @@ class RoleOnTheLine(unittest.TestCase):
         for role in ("admin", "Audit", "audit 1"):
             self.assertEqual(1, self.run_with(role=role).returncode, role)
 
+    def test_a_role_that_is_a_list_or_an_object_is_a_not_met_line_and_not_a_crash(self) -> None:
+        for value in (["audit"], {"a": "audit"}, 7, None):
+            done = self.run_with(role=value)  # type: ignore[arg-type]
+            self.assertEqual(1, done.returncode, repr(value))
+            self.assertIn("NOT MET: line 1: a RECORD_ACCESSED line's role is not a session role", done.stdout)
+            self.assertNotIn("Traceback", done.stderr)
+
     def test_any_other_extra_key_is_not_met(self) -> None:
         self.assertEqual(1, self.run_with(amount="word").returncode)
 

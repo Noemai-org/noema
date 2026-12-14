@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -272,4 +273,28 @@ func plugEscalationPlan(d composeDeps, env Env, c Components, parts TrustParts) 
 	}
 	parts.Service.Escalation, parts.Service.Dispositions = set, disp
 	return nil
+}
+
+// plugEscalationStarter plugs the escalation starter in once the worker is built. A starter that cannot be built is no start and no write, but it is not silent: one WARN line through the
+// redactor says that the escalation stays unstarted and which part failed, in fixed words (never the error's text, AGENT-13). No worker configuration at all is the not-configured case and says nothing.
+func plugEscalationStarter(late *lateEscalation, steps stepDecider, wc workflowClient, w *WorkerConfig, werr error, logger *slog.Logger) {
+	if werr != nil {
+		warnEscalationUnstarted(logger, "worker_config_invalid")
+		return
+	}
+	if w == nil {
+		return
+	}
+	starter, err := NewEscalationStarter(wc, w)
+	if err != nil {
+		warnEscalationUnstarted(logger, "starter_not_built")
+		return
+	}
+	late.set(escalationStart{trust: steps, starter: starter, timeout: w.ActivityTimeout})
+}
+
+func warnEscalationUnstarted(logger *slog.Logger, part string) {
+	if logger != nil {
+		logger.Warn("escalation starter not built: an escalation will not start", "part", part)
+	}
 }

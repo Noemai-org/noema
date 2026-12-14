@@ -119,7 +119,7 @@ def _check(argv: list[str] | None = None) -> int:
         extra = sorted(set(d) - ALLOWED)
         if extra:
             problems.append(f"line {number}: a RECORD_ACCESSED line carries {extra}: IDs and the outcome only")
-        if "role" in d and d["role"] not in roles:
+        if "role" in d and not (isinstance(d["role"], str) and d["role"] in roles):
             problems.append(f"line {number}: a RECORD_ACCESSED line's role is not a session role: IDs and the outcome only")
         if d.get("outcome") == "SERVED":
             served[str(d.get("correlation_id"))] = served.get(str(d.get("correlation_id")), 0) + 1

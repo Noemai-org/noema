@@ -103,3 +103,18 @@ func TestA1256TheFirstEvaluationIsUnchanged(t *testing.T) {
 		t.Fatalf("%s %v; a first evaluation must still escalate at T10", d.Outcome(), trace)
 	}
 }
+
+// SR's note 6 on noema#1511 (A1256, INV-16): a hand mutant of each guard of the pass found two guards no case reached on its own: the frozen guard (the frozen case also said
+// "contradiction") and the contradiction guard (that case was also frozen). Each is now a case with only that one reason.
+func TestA1256AFrozenTargetAloneAndAContradictionAloneStillEscalateAtT10(t *testing.T) {
+	for name, rec := range map[string]Reconciliation{
+		"frozen and not a contradiction":      {Classification: reconcile.ExecutionOutcomeUnknown, Frozen: true, EscalateReason: tUnknownRsn},
+		"a contradiction and not frozen":      {Classification: reconcile.ContradictoryState, EscalateReason: tUnknownRsn},
+		"a confirmed compensation freezes it": {Classification: reconcile.CompensationConfirmed, EscalateReason: tUnknownRsn},
+	} {
+		d, trace := stepAtT10(t, rec, goodDisposition(), tCreateCap)
+		if d.Outcome() != decide.Escalate || trace[len(trace)-1].Step != decide.T10Reconciliation || trace[len(trace)-1].Result != decide.StepTerminal {
+			t.Errorf("%s: %s, trace %v; want ESCALATE at T10", name, d.Outcome(), trace)
+		}
+	}
+}

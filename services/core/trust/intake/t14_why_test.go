@@ -3,6 +3,7 @@ package intake
 import (
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 )
 
@@ -30,6 +31,20 @@ func TestT14APlanThatIsNotValidNamesWhy(t *testing.T) {
 		wantUnknown(t, c.name, res, "PLAN_INVALID", decide.T14Plan, decide.StepTerminal)
 		if res.FailedBecause != c.want {
 			t.Errorf("%s: failed because %q, want %q", c.name, res.FailedBecause, c.want)
+		}
+	}
+}
+
+// SR's note 5 on noema#1511 (A1273): the ranking is the position in the one ordered list, so each phase beats every phase before it.
+func TestMostSevereEachPhaseBeatsTheOnesBeforeIt(t *testing.T) {
+	order := []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached}
+	for hi := range order {
+		for lo := 0; lo < hi; lo++ {
+			for _, in := range [][]clocks.Status{{{Phase: order[lo]}, {Phase: order[hi]}}, {{Phase: order[hi]}, {Phase: order[lo]}}} {
+				if got := mostSevere(in); got != string(order[hi]) {
+					t.Errorf("mostSevere(%v, %v) = %q, want %q", order[lo], order[hi], got, order[hi])
+				}
+			}
 		}
 	}
 }

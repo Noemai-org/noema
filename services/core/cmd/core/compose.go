@@ -775,11 +775,8 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		return p, err
 	}
 	if wc := rw.workflowClient(); wc != nil && steps != nil {
-		if w, werr := LoadWorkerConfig(env); werr == nil && w != nil {
-			if starter, serr := NewEscalationStarter(wc, w); serr == nil {
-				lateEsc.set(escalationStart{trust: steps, starter: starter, timeout: w.ActivityTimeout})
-			}
-		}
+		w, werr := LoadWorkerConfig(env)
+		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
 	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {
