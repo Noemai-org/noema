@@ -49,7 +49,7 @@ func createReq() controller.DispatchRequest {
 
 func routeReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_2", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_def", Attempt: 1,
-		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "fin.transaction:TX1", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "REASON_ONE", "owner_queue": "disputes_l2"},
+		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "sim.transaction:TX1", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "REASON_ONE", "owner_queue": "disputes_l2"},
 		ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:case_01", Source: "mock-case", VersionToken: "v7"}}}
 }
 
@@ -155,7 +155,7 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 }
 
 // liveTarget is the grant's target as the live path issues it: the transaction, never a case (A1315). SYNTHETIC.
-const liveTarget = "fin.transaction:TX1"
+const liveTarget = "sim.transaction:TX1"
 
 // ownCase is case_01 as the target holds it for the grant of grant(): the grant's tenant, principal and transaction.
 func ownCase(status, version string) adapters.CaseRecord {
@@ -200,7 +200,7 @@ func TestAFollowUpWhoseCaseIsNotTheGrantsOwnFailsRevalidation(t *testing.T) {
 	for _, cap := range []string{bridge.CapRouteToInternalOwner, bridge.CapRecordInvestigationEvidence, bridge.CapLogComplaintReference} {
 		step := controller.PlanStep{CapabilityID: cap, Params: map[string]any{"case_id": "case_01"}}
 		for name, mutate := range map[string]func(*adapters.CaseRecord){
-			"another transaction": func(c *adapters.CaseRecord) { c.TransactionRef = "fin.transaction:TX2" },
+			"another transaction": func(c *adapters.CaseRecord) { c.TransactionRef = "sim.transaction:TX2" },
 			"the bare id":         func(c *adapters.CaseRecord) { c.TransactionRef = "TX1" },
 			"another tenant":      func(c *adapters.CaseRecord) { c.TenantID = "ten_bb" },
 			"another principal":   func(c *adapters.CaseRecord) { c.PrincipalID = "usr_200" },

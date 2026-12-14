@@ -50,7 +50,7 @@ func TestARouteWithNoCaseInItsPlanIsMissingAParameterAndMakesNoCall(t *testing.T
 
 // A1315: the grant's target is the transaction, and the follow-up writes act on the plan's case: evidence and route dispatch to it with the grant of the live shape.
 func TestFollowUpsOfTheLiveGrantShapeDispatchToThePlansCase(t *testing.T) {
-	if evidenceReq().TargetRef != "fin.transaction:TX1" || routeReq().TargetRef != "fin.transaction:TX1" {
+	if evidenceReq().TargetRef != "sim.transaction:TX1" || routeReq().TargetRef != "sim.transaction:TX1" {
 		t.Fatal("the fixtures are not of the live shape")
 	}
 	rec := &recordsRecorder{write: ack}
