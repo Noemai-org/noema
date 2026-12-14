@@ -256,7 +256,7 @@ func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, ada
 			if n := utf8.RuneCountInString(text.Text); n < 1 || n > maxSurfaceRune {
 				return bad()
 			}
-			s.query.Counterparty, s.surface = text.Text, &text.Text
+			s.surface = &text.Text // for the core's own name match only: the words never go into the adapter query sent to the target (A1309, REQ-CTX-007, AGENT-09)
 		case (f.Role == sourceread.RoleUnit || f.Role == sourceread.RoleDirection) && head.Kind == "EQUALS":
 			var eq contracts.CandidatesRequestV2EqualsFilter
 			// A value outside the pack's closed set for the field is a bad request, not a complete answer with no candidate in it.

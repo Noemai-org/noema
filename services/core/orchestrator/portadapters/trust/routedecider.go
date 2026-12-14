@@ -84,6 +84,9 @@ type RouteDecider struct {
 	Fresh EvidenceRefresher
 	// Dispositions is the by-correlation read of the ESCALATE disposition, used when DecideRouteAfter is given none (A539). Optional: with none, an absent disposition stays absent.
 	Dispositions Dispositions
+	// Stopped, when set, is told of a step decision that is not an ALLOW and was not recorded: the outcome, where it stopped, the reason codes and the error behind it (A1310). The caller describes
+	// the error by type and static text only.
+	Stopped func(outcome, stoppedAt string, reasons []string, cause error)
 }
 
 // DecideRoute asks Trust for the route step. The queue the worker planned is not sent: the owner queue is a param of the winning PERMIT rule, read by Trust (a mismatch with the
@@ -184,6 +187,9 @@ func (d RouteDecider) DecideStepAfter(ctx context.Context, r RouteRequest, dispo
 		}
 		if res.FailedBecause != "" {
 			stopped += " " + res.FailedBecause
+		}
+		if res.DecisionID == "" && d.Stopped != nil {
+			d.Stopped(string(outcome), stopped, reasons, res.FailedError)
 		}
 		return RouteResult{Outcome: string(outcome), Reasons: reasons, StoppedAt: stopped}, nil
 	}

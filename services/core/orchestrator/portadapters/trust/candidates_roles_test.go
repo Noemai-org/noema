@@ -48,8 +48,8 @@ func TestTheSearchAsksUnderThePacksOwnFieldNames(t *testing.T) {
 	if _, err := a.ScopedCandidates(cdCtx(t), cdTenant, cdAlice, cdAdmitted(cdAlice)); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(wire.filters, ","); got != "xa,xc" {
-		t.Fatalf("filters %q, want the pack's own names of the quantity and the time", got)
+	if got := strings.Join(wire.filters, ","); got != "counterparty,xa,xc" {
+		t.Fatalf("filters %q, want the pack's own names of the quantity and the time, and the party-name field for the slot's surface form (A1309)", got)
 	}
 }
 

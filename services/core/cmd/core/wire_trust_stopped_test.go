@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -17,11 +19,19 @@ func TestTheComposedTrustPortLogsAnUnrecordedDecision(t *testing.T) {
 	if !ok || p.Stopped == nil {
 		t.Fatalf("no hook: %T", got)
 	}
-	p.Stopped("UNKNOWN", "7 FAIL not_built", []string{"INTERNAL_ERROR"})
+	p.Stopped("UNKNOWN", "7 FAIL not_built", []string{"INTERNAL_ERROR"}, fmt.Errorf("read: %w", errors.New("secret 1234567890")))
 	for _, want := range []string{"trust decision not recorded", "UNKNOWN", "7 FAIL not_built", "INTERNAL_ERROR"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Fatalf("log %q lacks %q", buf.String(), want)
 		}
+	}
+	for _, want := range []string{`"error_layers":"read:"`, `"error_leaf_class":"*errors.errorString"`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Fatalf("log %q lacks %q (A1310)", buf.String(), want)
+		}
+	}
+	if strings.Contains(buf.String(), "secret") || strings.Contains(buf.String(), "1234567890") {
+		t.Fatalf("the error's message reached the log: %q", buf.String())
 	}
 }
 

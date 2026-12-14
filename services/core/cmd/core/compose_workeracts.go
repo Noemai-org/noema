@@ -117,7 +117,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	if err := plugIntentNodeRunnable(parts.Service, pack, c.PolicyFacts); err != nil {
 		return nil, nil, err
 	}
-	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}}}
+	decider := trustport.RouteSessionHandoff{Sessions: tenantSessions{rec}, Next: trustport.RouteDecider{Trust: parts.Service, Scopes: scopes, Runnable: classedRunnable{runnableport.Adapter{Graphs: escGraphs, Facts: runnableport.FactsAdapter{Graph: escFacts}}}, Fresh: freshEvidence{c.Ports.Evidence}, Stopped: routeStopped(c.AccessLog)}}
 	issuer, err := newRouteGrantIssuer(routeDecider{decider})
 	if err != nil {
 		return nil, nil, err

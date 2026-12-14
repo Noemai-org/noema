@@ -58,7 +58,7 @@ type Port struct {
 	Records   Records
 	// Stopped, when set, is told of a decision the intake did not record (UNKNOWN, a REJECT before T13): the outcome, where the evaluation stopped and the reason codes. All three are
 	// a fixed vocabulary, never a value or error text, so it is safe to log. It never changes the decision.
-	Stopped func(outcome, stoppedAt string, reasons []string)
+	Stopped func(outcome, stoppedAt string, reasons []string, cause error)
 }
 
 var (
@@ -135,7 +135,7 @@ func (p Port) Decide(ctx context.Context, s orchestrator.Session, intentRef stri
 			return orchestrator.Decision{}, fmt.Errorf("%w: a grant on a %s decision", ErrBadAnswer, outcome)
 		}
 		if res.DecisionID == "" && p.Stopped != nil {
-			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision))
+			p.Stopped(string(outcome), stoppedAt(res), reasonCodes(res.Decision), res.FailedError)
 		}
 		return orchestrator.Decision{ID: res.DecisionID, Outcome: outcome}, nil
 	}

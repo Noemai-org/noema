@@ -15,7 +15,7 @@ func TestDecideReportsWhereAnUnrecordedDecisionStopped(t *testing.T) {
 	var gotReasons []string
 	calls := 0
 	p := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Unknown), FailedBecause: "not_built"}}, i, &recordsStub{})
-	p.Stopped = func(outcome, stoppedAt string, reasons []string) {
+	p.Stopped = func(outcome, stoppedAt string, reasons []string, _ error) {
 		calls++
 		gotOutcome, gotStopped, gotReasons = outcome, stoppedAt, reasons
 	}
@@ -32,7 +32,7 @@ func TestDecideDoesNotReportARecordedDecision(t *testing.T) {
 	i := &intentsStub{a: intake.AdmittedIntent{CorrelationID: "c"}}
 	calls := 0
 	p := port(&evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Escalate), DecisionID: "dec_7"}}, i, &recordsStub{})
-	p.Stopped = func(string, string, []string) { calls++ }
+	p.Stopped = func(string, string, []string, error) { calls++ }
 	if _, err := p.Decide(ctx(t), sess, "int_ab@1", orchestrator.EvidenceRef{}); err != nil || calls != 0 {
 		t.Fatalf("calls=%d %v", calls, err)
 	}

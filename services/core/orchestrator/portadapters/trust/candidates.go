@@ -197,6 +197,7 @@ const (
 	// The two filter kinds of candidates-request.v2 this adapter asks with.
 	candFilterWindow = "WINDOW"
 	candFilterRange  = "RANGE"
+	candFilterText   = "TEXT"
 )
 
 var (
@@ -574,6 +575,16 @@ func candSearchRequest(tenantID, principalID, correlationID string, n CandidateN
 			Max  int64  `json:"max"`
 			Unit string `json:"unit"`
 		}{candFilterRange, t.rangeLo, t.rangeHi, string(t.currency)})
+	}
+	// The Party slot's surface form goes in the contract's TEXT filter, on the resolved path and the unresolved path alike (A1309). The reader keeps it for the core's own name match and never
+	// forwards it to the target (REQ-CTX-007, AGENT-09).
+	if err == nil && t.search.CounterpartySurface != "" {
+		if _, has := n.Fields.Key(sourceread.RolePartyName); has {
+			err = add(sourceread.RolePartyName, struct {
+				Kind string `json:"kind"`
+				Text string `json:"text"`
+			}{candFilterText, t.search.CounterpartySurface})
+		}
 	}
 	return req, err
 }

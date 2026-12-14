@@ -31,6 +31,8 @@ type evaluation struct {
 	confirmationBindingEvidenceHash string
 	// failedBecause is the name of the intake error that failed a step, from a fixed vocabulary (never error text), for the caller's report.
 	failedBecause string
+	// failedErr is the error behind failedBecause, for the caller to describe by its type and static wrapper text only, never by its message (A1310).
+	failedErr error
 	// slaPhase is the most severe phase of the clocks T12 evaluated (empty when none applied), kept for the plan inputs the decision stores (A1009).
 	slaPhase string
 	late     lateState // what T3 and T13 to T15 learn
@@ -228,7 +230,7 @@ func (e *evaluation) noting(steps decide.Steps) decide.Steps {
 		steps[i] = func(ctx context.Context) decide.StepResult {
 			r := f(ctx)
 			if err := r.Err(); err != nil && e.failedBecause == "" {
-				e.failedBecause = failureName(err)
+				e.failedBecause, e.failedErr = failureName(err), err
 			}
 			return r
 		}

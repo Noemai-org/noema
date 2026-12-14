@@ -53,6 +53,8 @@ type Result struct {
 	ConfirmationRequestID string
 	// FailedBecause names the intake error that failed a step (a fixed vocabulary, never error text); empty when no step failed.
 	FailedBecause string
+	// FailedError is the error that failed the step, for a report that describes it by type and static text only (A1310); nil when no step failed with an error.
+	FailedError error
 }
 
 // ErrNotBuilt is what a step that does not exist yet returns: the evaluation ends in UNKNOWN INTERNAL_ERROR at that step (fail closed, INV-16).
@@ -115,7 +117,7 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	if d.Outcome() == decide.Clarify {
 		d, trace = e.recordClarify(ctx, d, trace)
 	}
-	res := Result{Decision: d, Trace: trace, FailedBecause: e.failedBecause}
+	res := Result{Decision: d, Trace: trace, FailedBecause: e.failedBecause, FailedError: e.failedErr}
 	switch d.Outcome() {
 	case decide.Allow, decide.Confirm:
 		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID

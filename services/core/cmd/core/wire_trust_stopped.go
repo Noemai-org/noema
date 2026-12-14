@@ -16,8 +16,24 @@ func reportUnrecordedDecisions(t orchestrator.Trust, l *slog.Logger) orchestrato
 	if !ok || l == nil {
 		return t
 	}
-	p.Stopped = func(outcome, stoppedAt string, reasons []string) {
-		l.Warn("trust decision not recorded", "outcome", outcome, "stopped_at", stoppedAt, "reasons", strings.Join(reasons, ","))
+	p.Stopped = func(outcome, stoppedAt string, reasons []string, cause error) {
+		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
 	}
 	return p
+}
+
+// logUnrecorded is the one line, with the error described by errorLayers (the static text of each wrapping layer and the error's type, never its message; A1310).
+func logUnrecorded(l *slog.Logger, outcome, stoppedAt string, reasons []string, cause error) {
+	layers, leaf := errorLayers(cause)
+	l.Warn("trust decision not recorded", "outcome", outcome, "stopped_at", stoppedAt, "reasons", strings.Join(reasons, ","), "error_layers", layers, "error_leaf_class", leaf)
+}
+
+// routeStopped is the same report for a step decision of the escalation that was not recorded (A1310); a nil logger reports nothing.
+func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []string, cause error) {
+	if l == nil {
+		return nil
+	}
+	return func(outcome, stoppedAt string, reasons []string, cause error) {
+		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
+	}
 }
