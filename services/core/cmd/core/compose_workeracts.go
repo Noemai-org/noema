@@ -174,6 +174,10 @@ var refusalWordsRe = regexp.MustCompile(`^[A-Za-z ,:'-]{1,160}$`)
 
 // refusalWords is the plan source's own reason for a refusal, when the error is one and the reason is plain words (a fixed sentence of the source, with no value in it); otherwise nothing.
 func refusalWords(err error) []string {
+	var named interface{ PlanReason() string } // the planner's own fixed vocabulary of why a plan is refused
+	if errors.As(err, &named) && refusalWordsRe.MatchString(strings.ReplaceAll(named.PlanReason(), "_", " ")) {
+		return []string{named.PlanReason()}
+	}
 	if !errors.Is(err, errPlanRefused) {
 		return nil
 	}
