@@ -791,9 +791,9 @@ func TestARangeAboveTheContractsMaximumOrInAnotherCurrencyIsRefusedBeforeTheSour
 	}
 }
 
-// A1309 (REQ-CTX-007, AGENT-09): the customer's words are for the core's own name match only. A request with a TEXT filter produces an adapter query whose Counterparty is empty, so the words never
+// A1309 (REQ-CTX-007, AGENT-09): the speaker's words are for the core's own name match only. A request with a TEXT filter produces an adapter query whose Counterparty is empty, so the words never
 // reach the target; the match is still computed in core from them. All data is SYNTHETIC.
-func TestTheCustomersWordsNeverGoIntoTheAdapterQuery(t *testing.T) {
+func TestTheSpeakersWordsNeverGoIntoTheAdapterQuery(t *testing.T) {
 	s := world()
 	m := &tokenMatcher{}
 	surface := "SYNTHETIC: Tunde Bakare"

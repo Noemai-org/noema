@@ -1107,7 +1107,7 @@
  },
  "services/core/orchestrator/portadapters/trust/candidates_test.go": {
   "term:NGN": 1,
-  "term:customer": 2
+  "term:customer": 1
  },
  "services/core/orchestrator/portadapters/trust/confirmations_test.go": {
   "term:customer": 1
