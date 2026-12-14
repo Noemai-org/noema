@@ -117,9 +117,31 @@ func (r *Reconciler) Classify(ctx context.Context, tenantID string, items []laye
 	return out, nil
 }
 
+// itemRefusal is ErrItem with the fixed name of the condition that refused the item, so a refusal says which of them it was; the name is a closed vocabulary, never a value.
+type itemRefusal struct{ why string }
+
+func (e itemRefusal) Error() string { return e.why + ": " + ErrItem.Error() }
+func (e itemRefusal) Unwrap() error { return ErrItem }
+
 func (r *Reconciler) check(it layer.Item, repeated bool, now time.Time) error {
-	if _, ok := statuses[it.Status]; !ok || it.EvidenceID == "" || repeated || it.Source == "" || it.ReadAt.IsZero() || it.EffectiveAt.IsZero() || it.EffectiveFreshnessSeconds <= 0 || it.ReadAt.After(now) {
-		return ErrItem
+	_, known := statuses[it.Status]
+	switch {
+	case !known:
+		return itemRefusal{"status"}
+	case it.EvidenceID == "":
+		return itemRefusal{"no evidence id"}
+	case repeated:
+		return itemRefusal{"repeated evidence id"}
+	case it.Source == "":
+		return itemRefusal{"no source"}
+	case it.ReadAt.IsZero():
+		return itemRefusal{"no read time"}
+	case it.EffectiveAt.IsZero():
+		return itemRefusal{"no effective time"}
+	case it.EffectiveFreshnessSeconds <= 0:
+		return itemRefusal{"no freshness limit"}
+	case it.ReadAt.After(now):
+		return itemRefusal{"read after now"}
 	}
 	return nil
 }
@@ -148,8 +170,11 @@ func (r *Reconciler) itemRows(ctx context.Context, tenantID string, it layer.Ite
 		}
 	}
 	mapped, err := r.c.Mapping.Rows(it.Source, payload)
-	if err != nil || len(mapped) == 0 {
-		return itemRows{}, ErrItem
+	switch {
+	case err != nil:
+		return itemRows{}, itemRefusal{"source unknown to the mapping"}
+	case len(mapped) == 0:
+		return itemRows{}, itemRefusal{"no rows"}
 	}
 	out.mapped = mapped
 	return out, nil
