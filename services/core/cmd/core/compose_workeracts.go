@@ -131,7 +131,7 @@ func composeWorkerActivities(env Env, d composeDeps, c Components, parts TrustPa
 	}
 	acts := &workflows.EscalateActivities{Executor: exec, Reader: reader, Issuer: issuer, Evidence: evidenceGrantIssuer{trust: decider}}
 	if rec != nil && side.Verifier != nil {
-		acts.Verifier = grantVerifier{sessions: tenantSessions{rec}, verifier: side.Verifier}
+		acts.Verifier = loggedVerifier{inner: grantVerifier{sessions: tenantSessions{rec}, verifier: side.Verifier}, log: c.AccessLog}
 	}
 	return acts, decider, nil
 }
@@ -168,6 +168,24 @@ func (l loggedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID stri
 		logUnrecorded(l.log, "NOT_ACKNOWLEDGED", "execute_grant", []string{run.Void, run.State, run.TransportClass, run.RawCode}, nil)
 	}
 	return run, err
+}
+
+// loggedVerifier reports each verification the escalation asks for, in the same fixed vocabulary: the verdict, or the layers and type of the error, never its message (A1310, A1257b).
+type loggedVerifier struct {
+	inner workflows.GrantVerifier
+	log   *slog.Logger
+}
+
+func (l loggedVerifier) VerifyGrant(ctx context.Context, req workflows.VerifyRequest) (string, error) {
+	verdict, err := l.inner.VerifyGrant(ctx, req)
+	if l.log != nil {
+		if err != nil {
+			logUnrecorded(l.log, "ERROR", "verify_read", []string{req.GrantID}, err)
+		} else {
+			logUnrecorded(l.log, "VERDICT", "verify_read", []string{req.GrantID, verdict}, nil)
+		}
+	}
+	return verdict, err
 }
 
 var refusalWordsRe = regexp.MustCompile(`^[A-Za-z ,:'-]{1,160}$`)
