@@ -17,6 +17,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/platform/candidatefields"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/platform/sourceread"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -56,9 +57,11 @@ var (
 // candidatesError is an error whose text is its kind's alone. The cause is kept for errors.Is and errors.As and never printed.
 type candidatesError struct{ kind, cause error }
 
-func (e *candidatesError) Error() string        { return e.kind.Error() }
-func (e *candidatesError) Unwrap() error        { return e.cause }
-func (e *candidatesError) Is(target error) bool { return target == e.kind }
+func (e *candidatesError) Error() string { return e.kind.Error() }
+func (e *candidatesError) Unwrap() error { return e.cause }
+func (e *candidatesError) Is(target error) bool {
+	return target == e.kind || (e.kind == ErrCandidatesNotNeeded && target == intake.ErrCandidatesNotNeeded)
+}
 
 func refuseCandidates(kind, cause error) error { return &candidatesError{kind: kind, cause: cause} }
 
@@ -103,6 +106,19 @@ type CandidateRanker interface {
 	Rank(ctx context.Context, terms CandidateSearch, rows []contracts.CandidatesResponseV3Candidate) ([]CandidateScore, error)
 }
 
+// ResolveThresholds are the pack's thresholds of the auto-resolve rule, handed to the ranking port for one call (A1297): none is held by the port.
+type ResolveThresholds struct {
+	FloorBP, MarginBP int64
+	MaxAboveFloor     int
+	MaxRaw            int
+}
+
+// CandidateResolver is what a ranking port implements to apply the pack's auto-resolve rule to the candidates (candidaterank.Config.Rank). A port that does not is never asked, and a node
+// is then not checked against Trust's ranking.
+type CandidateResolver interface {
+	Resolve(ctx context.Context, terms CandidateSearch, rows []contracts.CandidatesResponseV3Candidate, th ResolveThresholds) (candidaterank.Resolution, error)
+}
+
 // CandidateLabel is the pre-formatted, masked text of one candidate: Display for OPTIONS mode and the value of each askable attribute (REQ-AMB-004).
 type CandidateLabel struct {
 	Display string
@@ -137,6 +153,10 @@ type CandidateNode struct {
 	Fields candidatefields.Table
 	// Disambiguation is the pack's data for T7, with the floor in basis points.
 	Disambiguation intake.Disambiguation
+	// AutoResolve is set when the node's `disambiguation.auto_resolve_margin` is in the pack; AutoResolveMarginBP is that margin in basis points. With it the adapter applies the pack's
+	// auto-resolve rule (A1297). Without it nothing is ranked for auto-resolve.
+	AutoResolve         bool
+	AutoResolveMarginBP int
 }
 
 // CandidatesConfig is everything the adapter needs. None of it has a default.
@@ -236,7 +256,8 @@ func (n CandidateNode) usable() bool {
 	case !candKindShape.MatchString(n.ResourceKind),
 		n.MaxRaw < 1 || n.MaxRaw > candMaxRaw,
 		n.TimeToleranceSeconds < 0 || n.TimeToleranceSeconds > int(math.MaxInt64/int64(time.Second)),
-		n.AmountToleranceBP < 0 || n.AmountToleranceBP > candBPUnit:
+		n.AmountToleranceBP < 0 || n.AmountToleranceBP > candBPUnit,
+		n.AutoResolveMarginBP < 0 || n.AutoResolveMarginBP > candBPUnit || (!n.AutoResolve && n.AutoResolveMarginBP != 0):
 		return false
 	}
 	return n.searchable() && candPermittedUsable(n.Permitted) && candDisambiguationUsable(n.Disambiguation)
@@ -299,6 +320,16 @@ func candCloneDisambiguation(d intake.Disambiguation) intake.Disambiguation {
 // ScopedCandidates is the T7 read. Nothing is read until the context has a deadline, the tenant and the principal are the session's and of the contract's shape, the intent is the
 // session's and needs candidates, and the intent gives a time window (unless the pack marks the resource kind as not time-bounded).
 func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
+	return c.scoped(ctx, tenantID, principalID, a, false)
+}
+
+// RankResolved is the same read for an intent whose reference slot Understanding marked RESOLVED (A1297; intake.ResolvedRanker): Trust ranks the scoped candidates itself, with the pack's features,
+// floor and margin, and holds the model's reference to the result. A node with no auto-resolve margin in the pack, or a ranking port that cannot resolve, has nothing to check: ErrCandidatesNotNeeded.
+func (c Candidates) RankResolved(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
+	return c.scoped(ctx, tenantID, principalID, a, true)
+}
+
+func (c Candidates) scoped(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent, resolved bool) (intake.TargetCandidates, error) {
 	none := intake.TargetCandidates{}
 	if !c.ready {
 		return none, ErrConfig
@@ -319,7 +350,12 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if !ok {
 		return none, refuseCandidates(ErrCandidatesNotNeeded, nil)
 	}
-	if st, present := a.View.RequiredSlots[node.ReferenceSlot]; !present || st == decide.SlotResolved {
+	st, present := a.View.RequiredSlots[node.ReferenceSlot]
+	if !present || (st == decide.SlotResolved) != resolved {
+		return none, refuseCandidates(ErrCandidatesNotNeeded, nil)
+	}
+	resolver, canResolve := c.ranker.(CandidateResolver)
+	if resolved && (!canResolve || !node.AutoResolve) {
 		return none, refuseCandidates(ErrCandidatesNotNeeded, nil)
 	}
 	stored, err := c.intents.Get(ctx, a.IntentID, a.Version)
@@ -353,7 +389,15 @@ func (c Candidates) ScopedCandidates(ctx context.Context, tenantID, principalID 
 	if err != nil {
 		return none, err
 	}
-	return intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}, nil
+	out := intake.TargetCandidates{Disambiguation: candCloneDisambiguation(node.Disambiguation), Ranked: ranked}
+	if canResolve && node.AutoResolve {
+		res, err := resolver.Resolve(ctx, tm.search, rows, ResolveThresholds{FloorBP: int64(node.Disambiguation.Floor), MarginBP: int64(node.AutoResolveMarginBP), MaxAboveFloor: node.Disambiguation.MaxCandidates, MaxRaw: node.MaxRaw})
+		if err != nil {
+			return none, refuseCandidates(ErrCandidatesRank, err)
+		}
+		out.Resolution, out.ReferenceSlot = &res, node.ReferenceSlot
+	}
+	return out, nil
 }
 
 // read asks the windowed read, or, for a node that is not time-bounded, the windowless one with the same tenant, principal, kind and filters.

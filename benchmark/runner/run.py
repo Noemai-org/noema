@@ -29,6 +29,7 @@ from benchmark.fixtures.standin import host_start
 
 from .faultplan import TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
+from benchmark.oracle_client.effects import command_tags
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .trigger import TriggerTimeout, await_event
@@ -288,6 +289,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     except ReconstructionError as error:
         raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
     environment = env.oracle.readout(baseline, parsed.record_events)
+    env.command_notes[case["case_id"]] = command_tags(getattr(env.oracle, "last_commands", []))
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
         env.target_reports[case["case_id"]] = report

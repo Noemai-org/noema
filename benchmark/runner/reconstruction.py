@@ -152,9 +152,9 @@ def decision_tags(body: Any) -> str:
     return ",".join(out) or "NONE"
 
 
-def record_lines(reconstructions: dict[str, Json]) -> list[str]:
+def record_lines(reconstructions: dict[str, Json], commands: dict[str, str] | None = None) -> list[str]:
     """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...>`."""
-    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))} codes={enum_codes(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]
+    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))} codes={enum_codes(parts.get('initial'))} commands={(commands or {}).get(case_id, 'NONE')}" for case_id, parts in sorted(reconstructions.items())]
 
 
 def event_counts(body: Any) -> str:

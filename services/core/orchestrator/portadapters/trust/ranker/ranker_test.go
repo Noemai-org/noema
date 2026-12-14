@@ -187,3 +187,30 @@ func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
 		}
 	}
 }
+
+// A1297, REQ-AMB-003: Resolve applies candidaterank's rule with the thresholds it is handed. One exact candidate over the floor resolves to its reference; two with the same score do not
+// (the margin is not met); the port holds no threshold of its own.
+func TestResolveUsesTheHandedThresholds(t *testing.T) {
+	r, err := ranker.New([]byte(packJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := row("cand_1", 100000, t0, 1, 1, true)
+	one.ResourceRef = "test.item:TX1"
+	th := trustport.ResolveThresholds{FloorBP: 7000, MarginBP: 3500, MaxAboveFloor: 4, MaxRaw: 20}
+	got, err := r.Resolve(context.Background(), terms(), []contracts.CandidatesResponseV3Candidate{one}, th)
+	if err != nil || got.State != candidaterank.AutoResolved || got.ResolvedRef != "test.item:TX1" {
+		t.Fatalf("one exact candidate: %+v, %v", got, err)
+	}
+	two := row("cand_2", 100000, t0, 1, 1, true)
+	two.ResourceRef = "test.item:TX2"
+	got, err = r.Resolve(context.Background(), terms(), []contracts.CandidatesResponseV3Candidate{one, two}, th)
+	if err != nil || got.State == candidaterank.AutoResolved {
+		t.Fatalf("a tie resolved: %+v, %v", got, err)
+	}
+	th.FloorBP = 9500
+	got, err = r.Resolve(context.Background(), terms(), []contracts.CandidatesResponseV3Candidate{one}, th)
+	if err != nil || got.State == candidaterank.AutoResolved {
+		t.Fatalf("below the handed floor resolved: %+v, %v", got, err)
+	}
+}
