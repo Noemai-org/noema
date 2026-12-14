@@ -404,7 +404,7 @@ func (s *StoredIntents) build(a intentstore.Admitted, obj contracts.IntentObject
 		return intake.AdmittedIntent{}, err
 	}
 	return intake.AdmittedIntent{TenantID: a.TenantID, IntentID: a.IntentID, Version: a.Version, IntentNode: a.IntentNode, IntentHash: a.IntentHash, CorrelationID: a.CorrelationID,
-		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
+		PrincipalID: principal, TargetRef: target, RequestedCapability: requested, Slots: resolvedSlotText(obj), LogicalResolutionEpoch: a.LogicalResolutionEpoch, View: decide.IntentView{Version: a.Version, MaterialFlags: flags, RequiredSlots: required}}, nil
 }
 
 // statusOf reads a slot's status as the Interpreter port does (EL's read of noema#661): a `status` that is the string RESOLVED is resolved, another of the three words is that, and

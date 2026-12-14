@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
@@ -274,7 +275,23 @@ func (e *evaluation) planRequest() PlanRequest {
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
 		r.Capabilities = append([]string(nil), e.first...)
 	}
+	r.Facts = WithIntentFacts(r.Facts, *a)
 	return r
+}
+
+// WithIntentFacts adds the admitted intent's two facts (A1303) to a copy of the facts: any value of the same name that came from a step is replaced. An epoch the adapter did not give adds no fact, so a
+// param that names it is not plannable.
+func WithIntentFacts(in map[string]string, a AdmittedIntent) map[string]string {
+	out := cloneStrings(in)
+	if out == nil {
+		out = map[string]string{}
+	}
+	out[IntentIDFact] = a.IntentID
+	delete(out, ResolutionEpochFact)
+	if a.LogicalResolutionEpoch > 0 {
+		out[ResolutionEpochFact] = strconv.Itoa(a.LogicalResolutionEpoch)
+	}
+	return out
 }
 
 // firstCapabilities reads, once per evaluation, the capabilities a first evaluation of a write may plan (A511): the authorized set (the intent's and the tenant's policy, T4 and T11)

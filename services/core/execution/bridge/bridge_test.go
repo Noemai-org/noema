@@ -115,8 +115,16 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 		"an unknown parameter on create": func(r *controller.DispatchRequest) {
 			r.Params = map[string]any{"transaction_ref": "TX1", "reason_code": "X", "created_by_intent": "i", "epoch": int64(1), "amount_minor": int64(5)}
 		},
-		"a missing parameter on create":   func(r *controller.DispatchRequest) { delete(r.Params, "reason_code") },
-		"an epoch that is not an integer": func(r *controller.DispatchRequest) { r.Params["epoch"] = "1" },
+		"a missing parameter on create":    func(r *controller.DispatchRequest) { delete(r.Params, "reason_code") },
+		"an epoch of another integer type": func(r *controller.DispatchRequest) { r.Params["epoch"] = 1 },
+		"an epoch with a leading zero":     func(r *controller.DispatchRequest) { r.Params["epoch"] = "01" },
+		"an epoch with a sign":             func(r *controller.DispatchRequest) { r.Params["epoch"] = "+1" },
+		"a negative epoch string":          func(r *controller.DispatchRequest) { r.Params["epoch"] = "-1" },
+		"an epoch with a space":            func(r *controller.DispatchRequest) { r.Params["epoch"] = "1 " },
+		"an epoch float string":            func(r *controller.DispatchRequest) { r.Params["epoch"] = "1.0" },
+		"an empty epoch string":            func(r *controller.DispatchRequest) { r.Params["epoch"] = "" },
+		"an epoch string over the cap":     func(r *controller.DispatchRequest) { r.Params["epoch"] = "9007199254740992" },
+		"an epoch string too long":         func(r *controller.DispatchRequest) { r.Params["epoch"] = "00000000000000001" },
 	}
 	for name, mutate := range cases {
 		r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
@@ -247,6 +255,19 @@ func TestReadCaseByKey(t *testing.T) {
 		}
 		if len(r.finds) != 1 || r.finds[0].IdempotencyKey != "idk_v1_k" || r.finds[0].TenantID != "ten_aa" || r.finds[0].PrincipalID != "" {
 			t.Errorf("%s: query %+v, want a scoped find by key only", name, r.finds)
+		}
+	}
+}
+
+// A1303, REQ-EXE-004: the epoch of a create may arrive as the canonical decimal string a plan fact carries it as; it is parsed to the integer the case system takes, up to the cap.
+func TestCreateAcceptsTheEpochAsACanonicalDecimalString(t *testing.T) {
+	for in, want := range map[string]int64{"0": 0, "1": 1, "42": 42, "9007199254740991": 9007199254740991} {
+		r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
+		req := createReq()
+		req.Params["epoch"] = in
+		got := bridge.CaseDispatcher{Case: r}.Dispatch(context.Background(), req)
+		if got.Class != controller.TransportAck2xx || len(r.creates) != 1 || r.creates[0].Epoch != want {
+			t.Errorf("epoch %q: result %+v, creates %+v, want one create with epoch %d", in, got, r.creates, want)
 		}
 	}
 }

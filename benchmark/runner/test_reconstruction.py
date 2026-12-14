@@ -298,10 +298,26 @@ class RecordLines(unittest.TestCase):
             {"record_event_id": "recev_2", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_d1"}},
             {"record_event_id": "recev_3", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "free text 12345"}}]
         self.assertEqual(decision_tags(b), "D:ESCALATE,A:ALLOW,D:OTHER")
-        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER events=" + event_counts(b) + " codes=NONE commands=NONE"])
+        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER events=" + event_counts(b) + " codes=NONE ranking=NONE commands=NONE"])
         self.assertEqual(event_counts({"events": [{"event_type": "DECISION_MADE"}, {"event_type": "GRANT_ISSUED"}, {"event_type": "DECISION_MADE"}, {"event_type": "free text"}]}), "DECISION_MADE=2,GRANT_ISSUED=1,OTHER=1")
         self.assertEqual(event_counts({}), "NONE")
         self.assertEqual(decision_tags({"sections": []}), "NONE")
+
+    def test_the_ranking_is_printed_in_whole_percent_and_against_the_case_files_targets(self) -> None:
+        from benchmark.runner.reconstruction import ranking_tags
+
+        item: dict[str, Any] = {"record_event_id": "recev_9", "object_ref": "o", "basis": "RULE",
+                "facts": {"state": "AUTO_RESOLVED", "resolved_target": "x.kind:ref_1", "candidate_count": 2, "top_bp": 9050, "second_bp": 3000, "margin_bp": 6050}}
+        b = {"sections": [{"kind": "RESOLUTION", "items": [item]}],
+             "payloads": [{"record_event_id": "recev_9", "payload": {"candidates": [{"candidate_id": "cand_1", "score_bp": 9050, "features": {"amount_bp": 10000, "recipient_bp": 0}}]}}]}
+        self.assertEqual(ranking_tags(b, ["x.kind:ref_1"]), "AUTO_RESOLVED/n=2/top=90/second=30/margin=60/target=MATCH/f=amount:100,recipient:0")
+        self.assertIn("target=OTHER", ranking_tags(b, ["x.kind:ref_2"]))
+        self.assertIn("target=NOEXP", ranking_tags(b, []))
+        item["facts"] = facts = {"state": "AMBIGUOUS", "candidate_count": 2, "top_bp": 6999, "second_bp": 6900, "margin_bp": 99}
+        self.assertEqual(ranking_tags({"sections": b["sections"]}, ["x.kind:ref_1"]), "AMBIGUOUS/n=2/top=69/second=69/margin=0/target=NONE")
+        facts["top_bp"] = 123456789  # out of range: never printed
+        self.assertIn("top=X", ranking_tags({"sections": b["sections"]}, []))
+        self.assertEqual(ranking_tags({}, []), "NONE")
 
 
 class EnumCodes(unittest.TestCase):

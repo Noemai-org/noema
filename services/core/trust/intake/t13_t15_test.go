@@ -407,7 +407,7 @@ func TestT14AsksForThePlanAndCarriesItsStepsToTheRecorder(t *testing.T) {
 	if res.Decision.Outcome() != decide.Allow {
 		t.Fatalf("outcome %s %v", res.Decision.Outcome(), codes13(res.Decision))
 	}
-	want := PlanRequest{TenantID: t13Tenant, CorrelationID: "corr_synth0001", IntentID: tIntent, IntentVersion: t13Version, IntentHash: tHash, IntentNode: "fin.payments.exception.investigate", WriteRequired: true}
+	want := PlanRequest{TenantID: t13Tenant, CorrelationID: "corr_synth0001", IntentID: tIntent, IntentVersion: t13Version, IntentHash: tHash, IntentNode: "fin.payments.exception.investigate", WriteRequired: true, Facts: map[string]string{IntentIDFact: tIntent}}
 	if len(f.planReq) != 1 || !reflect.DeepEqual(f.planReq[0], want) {
 		t.Errorf("plan request %+v, want %+v", f.planReq, want)
 	}
@@ -852,5 +852,33 @@ func TestT15TheSLAPhaseIsTheMostSevereOfTheClocksAndNotStartedWithNone(t *testin
 	}
 	if ev.planInputs(0) != nil {
 		t.Error("a read has no plan to store")
+	}
+}
+
+// A1303, REQ-PLN-002, INV-12, AGENT-09: every plan request carries two facts from the admitted intent, its id and its stored epoch as a decimal string; a step's own fact of the same name
+// is replaced, and an intent whose adapter gave no epoch carries no epoch fact. They are never taken from the request.
+func TestT14ThePlanRequestCarriesTheAdmittedIntentsIDAndEpochAsFacts(t *testing.T) {
+	f := newFake13()
+	ev := newEval13(t, f)
+	ev.intent.LogicalResolutionEpoch = 3
+	if res := run13(t, ev); res.Decision.Outcome() != decide.Allow || len(f.planReq) != 1 {
+		t.Fatalf("outcome %s %v, %d plan requests", res.Decision.Outcome(), codes13(res.Decision), len(f.planReq))
+	}
+	want := map[string]string{IntentIDFact: tIntent, ResolutionEpochFact: "3"}
+	if got := f.planReq[0].Facts; !reflect.DeepEqual(got, want) {
+		t.Errorf("facts %v, want %v", got, want)
+	}
+}
+
+func TestAnIntentFactReplacesAStepsFactOfTheSameName(t *testing.T) {
+	a := AdmittedIntent{IntentID: tIntent, LogicalResolutionEpoch: 2}
+	got := WithIntentFacts(map[string]string{IntentIDFact: "int_forged", ResolutionEpochFact: "99", "case_id": "case_1"}, a)
+	want := map[string]string{IntentIDFact: tIntent, ResolutionEpochFact: "2", "case_id": "case_1"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("facts %v, want %v", got, want)
+	}
+	none := WithIntentFacts(map[string]string{ResolutionEpochFact: "99"}, AdmittedIntent{IntentID: tIntent})
+	if _, ok := none[ResolutionEpochFact]; ok {
+		t.Errorf("an intent with no stored epoch carried the epoch fact %v", none)
 	}
 }

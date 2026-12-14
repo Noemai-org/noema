@@ -82,8 +82,6 @@ services:
         condition: service_healthy
     environment:
       MOCK_CASE_LISTEN: ":8090"
-      # A1299: the synthetic target accepts the pack's whole priority vocabulary (the pack routes a clock not started to LOW); the pack routing and the default list stay as they are.
-      MOCK_CASE_PRIORITIES: "LOW,NORMAL,HIGH"
       # The truth and control listener binds to the one local address that shares a subnet with mock-case-db,
       # which is on bench_net only. If that address cannot be found, mock-case does not start.
       MOCK_CASE_BENCH_BIND_VIA: mock-case-db

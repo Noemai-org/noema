@@ -172,7 +172,7 @@ type NewConfirmationRequest struct {
 // stays recognisable as intake.ErrPlanInvalid; an empty hash is never usable.
 func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent) (string, error) {
 	p, err := c.d.Planner.Plan(ctx, intake.PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
-		IntentNode: a.IntentNode, WriteRequired: true})
+		IntentNode: a.IntentNode, WriteRequired: true, Facts: intake.WithIntentFacts(nil, a)})
 	if err != nil {
 		return "", fmt.Errorf("trustport: ask the planner for the plan hash: %w", err)
 	}

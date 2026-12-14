@@ -201,6 +201,13 @@ type RecordPlanInputs struct {
 // EvidencePacketFact is the key under which the evidence packet of a continuation step is kept among the stored facts: the plan of that step is recomputed from it.
 const EvidencePacketFact = "evidence_packet_hash"
 
+// The two facts Trust puts into every plan request from the admitted intent (A1303): the intent's id, and its stored logical resolution epoch as a decimal string. A graph `fact` param may name them
+// (`created_by_intent`, `epoch` of a case create). They come from the admitted intent and from nowhere else, so a step's or a caller's fact of the same name is replaced.
+const (
+	IntentIDFact        = "intent_id"
+	ResolutionEpochFact = "logical_resolution_epoch"
+)
+
 // NewConfirmationRequest is a confirmation request to create, as plain values. The first eight are the binding of SoT 43.2a (confirm.BindingInput); the intake does not import
 // trust/confirm, so it names them here and the Recorder checks them and computes the hash. Requirement is the contract's approver requirement (SELF, MAKER_CHECKER or
 // ROLE:<role>), RequesterID the admitted intent's principal (INV-12) and ExpiresAt the expiry in Unix seconds, from the evaluation's one clock reading and the spec's TTL.

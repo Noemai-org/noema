@@ -40,6 +40,14 @@
               "RECONSTRUCT": "PAYMENT_RECONSTRUCTION"
             }
           }
+        },
+        {
+          "name": "created_by_intent",
+          "fact": "intent_id"
+        },
+        {
+          "name": "epoch",
+          "fact": "logical_resolution_epoch"
         }
       ]
     },

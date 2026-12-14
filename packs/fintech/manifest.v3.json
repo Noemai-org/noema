@@ -32,7 +32,7 @@
     {
       "kind": "action_graph",
       "path": "fintech/graph/g2_escalate.json",
-      "sha256": "1867486a5595f3b69428df67ecacf5069f15cf73db6d46c2cc3be21eabd6bbcc"
+      "sha256": "0463e115173255606b446c4fd3e91aa5859b2a99370cf532161335e443c9a084"
     },
     {
       "kind": "action_graph",

@@ -341,15 +341,34 @@ def run_case(env: RunEnv, lc: LoadedCase) -> Json:
 
 def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     turns = _Turns()
+    env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:
         result = _execute(env, lc, turns)
     except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError) as error:
         code, message = _error_code(error)
+        _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
     problems = _contracts.errors("benchmark-case-result.v3" if env.governed_writes else "benchmark-case-result.v2", result)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     return result
+
+
+def _keep_record(env: RunEnv, case_id: str) -> None:
+    """A1305: a case that errored after it got a correlation id still shows its Record in the RECORD line (what its decision and ranking were), when the Record can be read; a read that fails keeps none."""
+    correlation_id = env.correlations.get(case_id)
+    if correlation_id is None or case_id in env.reconstructions:
+        return
+    recorder = getattr(env.api, "recorder", None)
+    if recorder is not None:
+        recorder.begin(case_id)  # the read is in the request record, which the expected RECORD_ACCESSED count comes from (A444)
+    try:
+        env.reconstructions[case_id] = {"initial": env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)}
+    except (EnvironmentUnavailable, HttpError, TransportError):
+        pass
+    finally:
+        if recorder is not None:
+            recorder.end(case_id, correlation_id)
 
 
 def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:

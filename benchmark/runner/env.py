@@ -164,4 +164,5 @@ class RunEnv:
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
     command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
+    expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

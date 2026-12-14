@@ -529,7 +529,9 @@ class GraphParams(unittest.TestCase):
     def test_the_real_escalation_graph_declares_the_specified_params(self):
         base, graphs = real()
         nodes = {n["node_id"]: {p["name"]: {k: v for k, v in p.items() if k != "name"} for p in n.get("params", [])} for n in graphs[G2]["nodes"]}
-        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code"})
+        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code", "created_by_intent", "epoch"})  # A1303: the last two are the admitted intent's own facts
+        self.assertEqual(nodes["create_escalation_case"]["created_by_intent"], {"fact": "intent_id"})
+        self.assertEqual(nodes["create_escalation_case"]["epoch"], {"fact": "logical_resolution_epoch"})
         self.assertEqual(nodes["create_escalation_case"]["transaction_ref"], {"slot": "subject_resource"})
         m = nodes["create_escalation_case"]["reason_code"]["map"]
         self.assertEqual(m["from"], "question_type")

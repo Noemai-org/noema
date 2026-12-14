@@ -401,7 +401,7 @@ func TestNewRequestForCarriesThePrincipalOfTheAdmittedIntentTheSpecAndThePlanner
 
 // A369: the adapter ASKS the Planner for the plan hash, with the request derived from the admitted intent exactly as T14 builds it (a confirmation is for one write).
 func TestStatusAsksThePlannerWithTheRequestOfTheAdmittedIntent(t *testing.T) {
-	want := intake.PlanRequest{TenantID: "ten_1", CorrelationID: "cor_1", IntentID: "int_1", IntentVersion: 1, IntentHash: "sha256:aa", IntentNode: "node_1", WriteRequired: true}
+	want := intake.PlanRequest{TenantID: "ten_1", CorrelationID: "cor_1", IntentID: "int_1", IntentVersion: 1, IntentHash: "sha256:aa", IntentNode: "node_1", WriteRequired: true, Facts: map[string]string{intake.IntentIDFact: "int_1"}}
 	for name, st := range map[string]*cpStore{"no request": {}, "open": {req: cpOpen("SELF"), found: true}, "answered": {req: cpAnswered("SELF", cpAccept("prn_1")), found: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := cpBuild(t, "SELF", st)

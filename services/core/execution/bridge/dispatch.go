@@ -2,10 +2,13 @@ package bridge
 
 import (
 	"context"
+	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
+	"github.com/Noemai-org/noema/services/core/internal/predicate"
 )
 
 // Capability IDs of the fintech pack that act on mock-case (packs/fintech_v1.json). They are data in the pack; they
@@ -113,6 +116,28 @@ func unknownParam(p map[string]any, allowed ...string) string {
 	return ""
 }
 
+// maxEpoch is the largest integer every plan and every contract in the system carries exactly, the predicate language's own bound.
+const maxEpoch = predicate.MaxInteger
+
+// epochPattern is the canonical decimal form of the epoch: bare digits, no leading zero, no sign, no space.
+var epochPattern = regexp.MustCompile(`\A(0|[1-9][0-9]*)\z`)
+
+// epochParam reads the epoch of a create: an int64, or the canonical decimal string of one that the plan carries it as (a plan's fact is text, A1303). A sign, a leading zero, a space, a float, an
+// empty string and a value over maxEpoch are refused, and so is any other type.
+func epochParam(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int64:
+		return x, true
+	case string:
+		if !epochPattern.MatchString(x) {
+			return 0, false
+		}
+		n, err := strconv.Atoi(x)
+		return int64(n), err == nil && int64(n) <= maxEpoch
+	}
+	return 0, false
+}
+
 func createInput(req controller.DispatchRequest, timeout time.Duration) (adapters.CreateCaseInput, string) {
 	p := req.Params
 	if k := unknownParam(p, paramTransactionRef, paramReasonCode, paramCreatedByIntent, paramEpoch, paramOwnerQueue, paramPriority); k != "" {
@@ -121,7 +146,7 @@ func createInput(req controller.DispatchRequest, timeout time.Duration) (adapter
 	txRef, ok1 := strParam(p, paramTransactionRef)
 	reason, ok2 := strParam(p, paramReasonCode)
 	intent, ok3 := strParam(p, paramCreatedByIntent)
-	epoch, ok4 := p[paramEpoch].(int64)
+	epoch, ok4 := epochParam(p[paramEpoch])
 	if !ok1 || !ok2 || !ok3 || !ok4 {
 		return adapters.CreateCaseInput{}, "MISSING_PARAMETER"
 	}

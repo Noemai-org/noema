@@ -44,8 +44,8 @@ func TestA511AFirstEvaluationPlansTheAuthorizedCapabilitiesThatAreRunnable(t *te
 		if got := f.planReq[0].Capabilities; !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: Capabilities %v, want %v", name, got, c.want)
 		}
-		if got := f.planReq[0]; got.Facts != nil || got.EvidencePacket != "" {
-			t.Errorf("%s: a first evaluation carried facts %v and packet %q; want none", name, got.Facts, got.EvidencePacket)
+		if got := f.planReq[0]; !reflect.DeepEqual(got.Facts, map[string]string{IntentIDFact: tIntent}) || got.EvidencePacket != "" {
+			t.Errorf("%s: a first evaluation carried facts %v and packet %q; want none but the intent's own fact (A1303)", name, got.Facts, got.EvidencePacket)
 		}
 		if len(r.asked) != 1 || r.asked[0].SnapshotID != "evs_synth0001" || r.asked[0].Facts != nil || r.asked[0].IntentNode != ev.intent.IntentNode || r.asked[0].TenantID != ev.intent.TenantID {
 			t.Errorf("%s: Runnable was asked %+v, want once, with the snapshot, the intent node and no facts", name, r.asked)

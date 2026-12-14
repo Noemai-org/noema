@@ -152,9 +152,57 @@ def decision_tags(body: Any) -> str:
     return ",".join(out) or "NONE"
 
 
-def record_lines(reconstructions: dict[str, Json], commands: dict[str, str] | None = None) -> list[str]:
-    """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...>`."""
-    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))} codes={enum_codes(parts.get('initial'))} commands={(commands or {}).get(case_id, 'NONE')}" for case_id, parts in sorted(reconstructions.items())]
+def record_lines(reconstructions: dict[str, Json], commands: dict[str, str] | None = None, targets: dict[str, list[str]] | None = None) -> list[str]:
+    """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...> events=... codes=... ranking=... commands=...`."""
+    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))} codes={enum_codes(parts.get('initial'))} "
+            f"ranking={ranking_tags(parts.get('initial'), (targets or {}).get(case_id, []))} commands={(commands or {}).get(case_id, 'NONE')}" for case_id, parts in sorted(reconstructions.items())]
+
+
+_WORD = re.compile(r"^[A-Za-z][A-Za-z_]{0,40}$")
+_FEATURE = re.compile(r"^[a-z][a-z_]{0,30}$")
+
+
+def _percent(value: Any) -> str:
+    """Whole percent of a basis-point count, rounded down: at most three digits, so no number printed here reaches a run of five. A value that is not a whole count in range is `X`."""
+    return str(value // 100) if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10000 else "X"
+
+
+def ranking_tags(body: Any, expected_targets: list[str]) -> str:
+    """A1305: Trust's own ranking of each CANDIDATES_RESOLVED, from the reconstruction's RESOLUTION items: `state/n=<count>/top=<pct>/second=<pct>/margin=<pct>/target=<MATCH|OTHER|NONE|NOEXP>[/f=<id>:<pct>...]`, joined by `;`.
+    Percentages are whole percent (bp / 100, rounded down), so no run of digits passes three. MATCH or OTHER says whether the resolved target is the target the case file names in its expected writes
+    (NOEXP when the case names none, NONE when the ranking resolved nothing); the feature scores of the top candidate are given only when the served payload has them. NONE when the Record holds no such event."""
+    if not isinstance(body, dict):
+        return "NONE"
+    payload_of = {p["record_event_id"]: p.get("payload") for p in body.get("payloads", []) if isinstance(p, dict) and "record_event_id" in p}
+    rows: list[str] = []
+    for section in body.get("sections", []):
+        if not isinstance(section, dict) or section.get("kind") != "RESOLUTION":
+            continue
+        for item in section.get("items", []):
+            facts = item.get("facts") if isinstance(item, dict) else None
+            if not isinstance(facts, dict) or "candidate_count" not in facts or "state" not in facts:
+                continue
+            state = facts.get("state")
+            count = facts.get("candidate_count")
+            resolved = facts.get("resolved_target")
+            if not isinstance(resolved, str):
+                verdict = "NONE"
+            elif not expected_targets:
+                verdict = "NOEXP"
+            else:
+                verdict = "MATCH" if resolved in expected_targets else "OTHER"
+            row = (f"{state if isinstance(state, str) and _WORD.match(state) else 'X'}/n={count if isinstance(count, int) and 0 <= count <= 99 else 'X'}"
+                   f"/top={_percent(facts.get('top_bp'))}/second={_percent(facts.get('second_bp'))}/margin={_percent(facts.get('margin_bp'))}/target={verdict}")
+            payload = payload_of.get(item.get("record_event_id")) if isinstance(item, dict) else None
+            candidates = payload.get("candidates") if isinstance(payload, dict) else None
+            top = candidates[0] if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict) else None
+            features = top.get("features") if isinstance(top, dict) else None
+            if isinstance(features, dict):
+                scores = [f"{key[:-3]}:{_percent(value)}" for key, value in features.items() if isinstance(key, str) and key.endswith("_bp") and _FEATURE.match(key[:-3])]
+                if scores:
+                    row += "/f=" + ",".join(scores)
+            rows.append(row)
+    return ";".join(rows) or "NONE"
 
 
 def event_counts(body: Any) -> str:
