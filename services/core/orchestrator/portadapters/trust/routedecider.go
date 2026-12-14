@@ -131,6 +131,7 @@ func (d RouteDecider) decideStep(ctx context.Context, r RouteRequest, dispositio
 	if r.TenantID == "" || r.CorrelationID == "" || r.CapabilityID == "" {
 		return RouteResult{}, ErrRouteRequest
 	}
+	ctx = telemetry.WithCorrelation(ctx, r.CorrelationID) // every read of the step, the fresh one and Trust's own, screens its payloads onto this chain and is refused without it
 	sc, err := d.Scopes.ScopeFor(ctx, r.TenantID, r.CorrelationID, r.Session)
 	if err != nil {
 		return RouteResult{}, fmt.Errorf("trustport: read the admitted scope: %w", err)
@@ -143,7 +144,7 @@ func (d RouteDecider) decideStep(ctx context.Context, r RouteRequest, dispositio
 	}
 	if d.Fresh != nil {
 		// A1258: the step is decided on a fresh read. The snapshot sealed before the create does not hold the case; the one sealed now does, and the scope names the newest one.
-		if err := d.Fresh.Refresh(telemetry.WithCorrelation(ctx, r.CorrelationID), sc.Session, sc.IntentRef); err != nil { // the read's payload screen puts its event on this chain
+		if err := d.Fresh.Refresh(ctx, sc.Session, sc.IntentRef); err != nil {
 			return RouteResult{}, fmt.Errorf("trustport: read and seal a fresh snapshot: %w", err)
 		}
 		if sc, err = d.Scopes.ScopeFor(ctx, r.TenantID, r.CorrelationID, r.Session); err != nil {

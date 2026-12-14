@@ -87,4 +87,7 @@ func TestTheFreshReadRunsUnderTheStepsCorrelation(t *testing.T) {
 	if len(f.corr) != 1 || f.corr[0] != "corr_ab" {
 		t.Errorf("the fresh read saw correlations %v; want corr_ab", f.corr)
 	}
+	if len(s.corr) != 1 || s.corr[0] != "corr_ab" { // Trust reads the sealed payloads too, through the same screen
+		t.Errorf("Trust was asked under correlations %v; want corr_ab", s.corr)
+	}
 }

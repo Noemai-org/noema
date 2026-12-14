@@ -13,17 +13,20 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 )
 
 const routeCap = "fin.cap.route_to_internal_owner"
 
 type stepSpy struct {
-	got []intake.ContinuationRequest
-	res intake.Result
-	err error
+	got  []intake.ContinuationRequest
+	corr []string
+	res  intake.Result
+	err  error
 }
 
-func (s *stepSpy) EvaluateStep(_ context.Context, r intake.ContinuationRequest) (intake.Result, error) {
+func (s *stepSpy) EvaluateStep(ctx context.Context, r intake.ContinuationRequest) (intake.Result, error) {
+	s.corr = append(s.corr, telemetry.CorrelationFrom(ctx))
 	s.got = append(s.got, r)
 	return s.res, s.err
 }
