@@ -259,5 +259,12 @@ func failureName(err error) string {
 // decision reached before a step carries no event for it.
 func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
 	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
-	return e.svc.Ports.Recorder.Record(ctx, r)
+	res, err := e.svc.Ports.Recorder.Record(ctx, r)
+	if err != nil && e.failedErr == nil {
+		if e.failedBecause == "" {
+			e.failedBecause = "RECORD"
+		}
+		e.failedErr = err // so the caller's report names where the append failed, by type and static text only (A1310)
+	}
+	return res, err
 }

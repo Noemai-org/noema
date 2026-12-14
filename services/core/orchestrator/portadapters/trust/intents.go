@@ -254,9 +254,9 @@ func (s *StoredIntents) row(ctx context.Context, tenantID, intentID string, vers
 	defer cancel()
 	var a intentstore.Admitted
 	var doc string
-	err = q.QueryRow(ctx, `SELECT tenant_id, intent_id, version, COALESCE(supersedes, ''), intent_node, intent_hash, correlation_id, json::text
+	err = q.QueryRow(ctx, `SELECT tenant_id, intent_id, version, COALESCE(supersedes, ''), intent_node, intent_hash, correlation_id, json::text, logical_resolution_epoch
 		FROM admitted_intent WHERE tenant_id = $1 AND intent_id = $2 AND version = $3`, tenantID, intentID, version).
-		Scan(&a.TenantID, &a.IntentID, &a.Version, &a.Supersedes, &a.IntentNode, &a.IntentHash, &a.CorrelationID, &doc)
+		Scan(&a.TenantID, &a.IntentID, &a.Version, &a.Supersedes, &a.IntentNode, &a.IntentHash, &a.CorrelationID, &doc, &a.LogicalResolutionEpoch)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return intentstore.Admitted{}, intake.ErrNotFound

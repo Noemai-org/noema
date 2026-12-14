@@ -407,7 +407,14 @@ func (r Reader) match(surface *string, name string) (Match, error) {
 // candidateID is derived from the tenant, the principal and the reference, so it is stable, and it is not the reference.
 func candidateID(tenant, principal, ref string) string {
 	sum := sha256.Sum256([]byte(tenant + "\x00" + principal + "\x00" + ref))
-	return "cand_" + hex.EncodeToString(sum[:])[:idHexLen]
+	// Letters only: the id is recorded in CANDIDATES_RESOLVED, and a payload string with a run of more than four digits is refused by the Record, which a hex digest has by chance (A1312).
+	out := []byte(hex.EncodeToString(sum[:])[:idHexLen])
+	for i, c := range out {
+		if c >= '0' && c <= '9' {
+			out[i] = 'g' + (c - '0') // 0..9 become g..p; a..f stay: 16 letters in all
+		}
+	}
+	return "cand_" + string(out)
 }
 
 // currencyOK is true when the code is a value of the generated money.v1 currency enum (the POC set): it is decoded through `contracts.MoneyV1CurrencyCode`, never matched by a hand-written pattern.

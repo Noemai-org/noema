@@ -7,6 +7,7 @@ package intake
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -178,5 +179,16 @@ func TestA562ADispositionGoesOnlyOntoAStepOfTheEscalationPlan(t *testing.T) {
 		if got := f.recReqs[0].DispositionDecisionID; got != tc.want {
 			t.Errorf("%s: the record request names %q, want %q", name, got, tc.want)
 		}
+	}
+}
+
+// A1310 (REQ-TRU-002, AGENT-13): an ESCALATE the Recorder refuses is reported with the error behind it, so the caller can say where the append failed, by type and static text.
+func TestA1310AnEscalateTheRecorderRefusesCarriesTheError(t *testing.T) {
+	f := newFake13()
+	f.rec = RecordResult{DecisionID: "dec_synth0007"}
+	f.recErr = errInjected
+	_, res := escalatedAtT12(t, f)
+	if res.FailedBecause != "RECORD" || !errors.Is(res.FailedError, errInjected) {
+		t.Fatalf("FailedBecause %q, FailedError %v; want RECORD and the Recorder's error", res.FailedBecause, res.FailedError)
 	}
 }

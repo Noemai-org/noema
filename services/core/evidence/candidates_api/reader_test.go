@@ -809,3 +809,28 @@ func TestTheSpeakersWordsNeverGoIntoTheAdapterQuery(t *testing.T) {
 		t.Fatal("the core's own name match was not asked")
 	}
 }
+
+// A1312: a candidate id is recorded in CANDIDATES_RESOLVED, whose payload the Record refuses when a string holds a run of more than four digits. A hex digest does so by chance, so the id carries
+// no digit at all. REQ-AUD-003, AGENT-13. All data is SYNTHETIC.
+func TestACandidateIDHoldsNoDigitSoItCanAlwaysBeRecorded(t *testing.T) {
+	s := world()
+	rows := s.rows[tTenant+"|"+tPrincipal]
+	for n := 0; n < 10; n++ {
+		batch := make([]adapters.Candidate, 0, 20)
+		for i := 0; i < 20; i++ {
+			r := rows[0]
+			r.TransactionRef = fmt.Sprintf("txn_synth%04d", n*20+i+1)
+			batch = append(batch, r)
+		}
+		s.rows[tTenant+"|"+tPrincipal] = batch
+		resp, err := readerWith(t, s, &tokenMatcher{}).Read(context.Background(), request())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range resp.Candidates {
+			if strings.ContainsAny(string(c.CandidateId), "0123456789") {
+				t.Fatalf("candidate id %q holds a digit", c.CandidateId)
+			}
+		}
+	}
+}
