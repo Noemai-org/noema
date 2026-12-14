@@ -64,6 +64,9 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.Classification == "" {
 		return decide.FailStep(errAnswer)
 	}
+	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
+		e.reconciliation = &RecordReconciliation{Classification: string(rec.Classification), FactStatus: rec.FactStatus, Source: rec.Source}
+	}
 	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
 	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
 	if rec.WaitUntil != 0 {

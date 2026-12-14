@@ -175,6 +175,10 @@ type Request struct {
 	// of the winning PERMIT rule of each, the facts a continuation learned and the SLA phase of the evaluation. The writer stores them in the decision's own transaction, as Trust's
 	// login; Execution's plan source reads them and refuses a decision with none. Required for an ALLOW with steps and for no other decision (anything else that carries them is ErrRequest).
 	PlanInputs *PlanInputs
+	// Resolution is the candidate ranking of this evaluation (T7 to T9), when the evaluation ranked candidates; nil when it did not (A1290). The Writer appends CANDIDATES_RESOLVED with the decision.
+	Resolution *ResolutionRequest
+	// Reconciliation is the reconciliation of this evaluation (T10), when the evaluation reconciled; nil when it did not (A1290). The Writer appends STATE_RECONCILED with the decision.
+	Reconciliation *ReconciliationRequest
 }
 
 // PlanInputs is the row of decision_plan_inputs of an ALLOW decision, as plain values.
@@ -235,6 +239,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	d := r.Decision
 	basis, policy, early, err := w.check(r)
 	if err != nil {
+		return Result{}, err
+	}
+	if err := w.checkStateEvents(r); err != nil {
 		return Result{}, err
 	}
 	if w.Reserver == nil && slices.ContainsFunc(r.StepReservations, func(x *Reservation) bool { return x != nil }) {
@@ -381,6 +388,9 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		decisionMade["confirmation_request_id"] = requestID
 	} else if state != "" {
 		decisionMade["confirmation_request_id"] = state // the request this decision rests on (A366): an ALLOW's spent confirmation resolved it, a REJECT's was declined
+	}
+	if err := w.appendStateEvents(ctx, tx, r); err != nil { // A1290: the steps' own events come first and commit with the decision, or not at all (EC-E16)
+		return Result{}, err
 	}
 	if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "DECISION_MADE", ObjectRef: decisionID,
 		Payload: decisionMade}); err != nil {

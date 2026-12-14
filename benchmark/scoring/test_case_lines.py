@@ -80,3 +80,27 @@ class CaseLines(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClassificationAndEffects(unittest.TestCase):
+    """A1292: the classification, and every effect as capability, count and whether its target is the expected one. Never the target itself."""
+
+    def test_the_classification_and_each_effect_are_named_and_a_target_is_matched_never_printed(self) -> None:
+        case = make_case()
+        case["expected"]["writes_expected"] = [{"capability": "syn.cap.one", "count": 1, "target": "syn_target_one"}]
+        result = clean_result(case, make_oracle(case["case_id"]))
+        result["observed"]["classification"] = "EXECUTION_OUTCOME_UNKNOWN"
+        result["environment"]["effects"] = [{"capability": "syn.cap.one", "target": "syn_target_one", "count": 1}, {"capability": "syn.cap.one", "target": "syn_target_other", "count": 2}]
+        line = one(case, result)
+        self.assertIn("classification=EXECUTION_OUTCOME_UNKNOWN", line)
+        self.assertIn("effects=syn.cap.one:1:MATCH,syn.cap.one:2:OTHER", line)
+        self.assertNotIn("syn_target", line)
+
+    def test_no_effect_and_no_classification_say_none(self) -> None:
+        case = make_case()
+        result = clean_result(case, make_oracle(case["case_id"]))
+        result["observed"]["classification"] = None
+        result["environment"]["effects"] = []
+        line = one(case, result)
+        self.assertIn("classification=NONE", line)
+        self.assertIn("effects=NONE", line)

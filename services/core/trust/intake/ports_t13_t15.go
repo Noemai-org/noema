@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -169,6 +170,23 @@ type RecordRequest struct {
 	TurnID string
 	// PlanInputs are what the plan of an ALLOW with write steps is recomputed from (A917, A1009): set by T15 for a decision that has steps, nil for every other.
 	PlanInputs *RecordPlanInputs
+	// Resolution and Reconciliation are what T7 and T10 made in this evaluation, for the CANDIDATES_RESOLVED and STATE_RECONCILED events the Recorder appends with the decision (A1290). Each is
+	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
+	Resolution     *RecordResolution
+	Reconciliation *RecordReconciliation
+}
+
+// RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.
+type RecordResolution struct {
+	SetID      string
+	Resolution candidaterank.Resolution
+}
+
+// RecordReconciliation is what T10 reconciled: the derived classification, the fact status of the sealed items and, when they name one source, that source.
+type RecordReconciliation struct {
+	Classification string
+	FactStatus     string
+	Source         string
 }
 
 // RecordPlanInputs are the inputs of the plan of an ALLOW decision: the capabilities the planner was asked to plan, the policy params of each, the facts a continuation learned (the evidence

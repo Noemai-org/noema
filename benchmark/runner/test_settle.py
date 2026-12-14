@@ -53,3 +53,37 @@ class Windows(unittest.TestCase):
     def test_the_real_packs_give_the_g1_timeout_cases_a_hundred_and_twenty(self) -> None:
         tmo = case(("fin.cap.create_escalation_case", 1), ("fin.cap.record_investigation_evidence", 1), ("fin.cap.route_to_internal_owner", 1), pack="fin@1.0.0")
         self.assertEqual(SettleWindows().wait_s(tmo, 30.0), 120.0)
+
+
+class EscalationPlan(unittest.TestCase):
+    """A1293: the escalation plan is read from the loaded pack's escalate graph, never from a case file."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+
+    def pack(self, graphs: dict[str, dict[str, Any]]) -> None:
+        write_pack(self.root, {"a": 1})
+        doc = json.loads((self.root / "syn_v1.json").read_text(encoding="utf-8"))
+        doc["action_graph_files"] = list(graphs)
+        (self.root / "syn_v1.json").write_text(json.dumps(doc), encoding="utf-8")
+        for name, graph in graphs.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(json.dumps(graph), encoding="utf-8")
+
+    def test_the_plan_is_the_write_nodes_of_the_escalate_graph_in_order(self) -> None:
+        self.pack({"g/a.json": {"graph_id": "syn.graph.investigate", "nodes": [{"kind": "READ", "capability_id": "syn.cap.read"}]},
+                   "g/b.json": {"graph_id": "syn.graph.escalate", "nodes": [{"kind": "WRITE", "capability_id": "syn.cap.one"}, {"kind": "READ", "capability_id": "syn.cap.r"}, {"kind": "WRITE", "capability_id": "syn.cap.two"}]}})
+        self.assertEqual(SettleWindows(self.root).escalation_plan("syn@1.0.0"), ("syn.cap.one", "syn.cap.two"))
+
+    def test_a_pack_with_no_escalate_graph_or_two_is_an_error(self) -> None:
+        self.pack({"g/a.json": {"graph_id": "syn.graph.investigate", "nodes": []}})
+        with self.assertRaises(SettleError):
+            SettleWindows(self.root).escalation_plan("syn@1.0.0")
+        self.pack({"g/a.json": {"graph_id": "syn.graph.escalate", "nodes": []}, "g/b.json": {"graph_id": "x.graph.escalate", "nodes": []}})
+        with self.assertRaises(SettleError):
+            SettleWindows(self.root).escalation_plan("syn@1.0.0")
+
+    def test_the_real_pack_plan_is_the_three_writes(self) -> None:
+        self.assertEqual(SettleWindows().escalation_plan("fin@1.0.0"), ("fin.cap.create_escalation_case", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"))

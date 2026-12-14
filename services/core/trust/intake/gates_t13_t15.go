@@ -121,7 +121,7 @@ func (e *evaluation) t13Declined(ctx context.Context, c Confirmation) decide.Ste
 		return decide.FailStep(err)
 	}
 	a := e.intent
-	res, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, DeclinedRequestID: c.RequestID})
 	if err != nil {
 		return decide.FailStep(err)
@@ -167,7 +167,7 @@ func (e *evaluation) t13Confirm(ctx context.Context, c Confirmation) decide.Step
 		request = &req
 	}
 	a := e.intent
-	res, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, ConfirmationRequest: request})
 	if err != nil {
 		return decide.FailStep(err)
@@ -444,7 +444,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	if e.late.confirmationID != "" {
 		bindingEvidence = e.confirmationBindingEvidenceHash
 	}
-	res, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
 		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps))})
@@ -522,7 +522,7 @@ func (e *evaluation) recordEscalate(ctx context.Context, d decide.Decision, trac
 		}
 		req.TurnID = e.req.TurnID
 	}
-	rec, err := e.svc.Ports.Recorder.Record(ctx, req)
+	rec, err := e.record(ctx, req)
 	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
 		return failed()
 	}
@@ -558,7 +558,7 @@ func (e *evaluation) recordRefusal(ctx context.Context, d decide.Decision, trace
 		return failed()
 	}
 	a := e.intent
-	rec, err := e.svc.Ports.Recorder.Record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
+	rec, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, TurnID: e.req.TurnID})
 	if err != nil || !decisionIDRe.MatchString(rec.DecisionID) || len(rec.GrantIDs) != 0 || rec.ConfirmationRequestID != "" {
 		return failed()

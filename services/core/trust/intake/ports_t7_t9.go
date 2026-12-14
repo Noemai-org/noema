@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -58,6 +59,8 @@ type TargetCandidates struct {
 	Ranked []RankedCandidate
 	// SetID is the candidate set the adapter recorded (cns_..., the object of its CANDIDATES_RESOLVED event, A803 item 2) for this read; empty when the adapter recorded none.
 	SetID string
+	// Resolution is the ranking the adapter made of the candidates, for CANDIDATES_RESOLVED (A1290); nil when it made none.
+	Resolution *candidaterank.Resolution
 }
 
 // Candidates is the T7 read: the candidates for the admitted intent's unresolved reference slot, scoped to the session's principal, and the pack's disambiguation data. It

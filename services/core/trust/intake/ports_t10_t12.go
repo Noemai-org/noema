@@ -27,6 +27,10 @@ type Reconciliation struct {
 	// WaitUntil is the Unix second the answer waits until, when every disagreement is still inside its convergence window (reconcile.Result.Wait.Until, REQ-RES-005): the answer is neither a
 	// verdict nor a freeze, the classification is INSUFFICIENT_EVIDENCE and T10 ends in WAIT. Zero: the answer does not wait.
 	WaitUntil int64
+	// FactStatus and Source describe the sealed items the classification was made from, for STATE_RECONCILED (A1290): the status all of them share, or the first that is not KNOWN; the source when
+	// they all name one. Empty when the adapter gives none (the intake then records no event).
+	FactStatus string
+	Source     string
 }
 
 // Reconciler reconciles the sealed evidence snapshot of a tenant. The snapshot is the one T9 sealed; the adapter reads it and applies the pack's rule set.

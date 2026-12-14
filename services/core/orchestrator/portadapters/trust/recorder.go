@@ -229,7 +229,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	}
 	if early {
 		return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), Decision: r.Decision, Evaluated: r.Evaluated,
-			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification)}, nil
+			TurnID: r.TurnID, TurnPrincipalID: r.PrincipalID, Clarification: newClarification(r.Clarification), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
 	}
 	if (r.ConfirmationEventID == "") != (r.ConfirmationPlanHash == "") || (r.ConfirmationEventID != "" && r.ConfirmationPlanHash != r.PlanHash) {
 		return recorder.Request{}, ErrPlanHash
@@ -270,7 +270,7 @@ func (a *RecorderAdapter) request(ctx context.Context, r intake.RecordRequest) (
 	return recorder.Request{TenantID: r.TenantID, CorrelationID: r.CorrelationID, IntentID: r.IntentID, IntentHash: contracts.CommonV1Hash(r.IntentHash), PolicyID: f.PolicyID,
 		Decision: r.Decision, Evaluated: r.Evaluated, ConfirmationPlanHash: contracts.CommonV1Hash(r.ConfirmationPlanHash), ConfirmationEventID: r.ConfirmationEventID, ConfirmationBindingEvidenceHash: binding, Steps: steps,
 		ConfirmationRequest: newRequest(r.ConfirmationRequest), DispositionDecisionID: r.DispositionDecisionID, DeclinedRequestID: r.DeclinedRequestID, Clarification: newClarification(r.Clarification),
-		PlanInputs: planInputsOf(r.PlanInputs)}, nil
+		PlanInputs: planInputsOf(r.PlanInputs), Resolution: resolutionOf(r), Reconciliation: reconciliationOf(r)}, nil
 }
 
 // planInputsOf maps the intake's plan inputs to the writer's, copied.
@@ -363,4 +363,21 @@ func newClarification(c *intake.NewClarification) *recorder.NewClarification {
 		return nil
 	}
 	return &recorder.NewClarification{Slot: c.Slot, CandidateSetID: c.CandidateSetID, CandidateSetVersion: c.CandidateSetVersion, ExpiresAt: c.ExpiresAt, Round: c.Round}
+}
+
+// resolutionOf maps the ranking T7 made, when it made one, to the Recorder's request for CANDIDATES_RESOLVED (A1290).
+func resolutionOf(r intake.RecordRequest) *recorder.ResolutionRequest {
+	if r.Resolution == nil {
+		return nil
+	}
+	return &recorder.ResolutionRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, SetID: r.Resolution.SetID, Resolution: r.Resolution.Resolution}
+}
+
+// reconciliationOf maps what T10 reconciled, when it ran, to the Recorder's request for STATE_RECONCILED (A1290).
+func reconciliationOf(r intake.RecordRequest) *recorder.ReconciliationRequest {
+	if r.Reconciliation == nil {
+		return nil
+	}
+	return &recorder.ReconciliationRequest{TenantID: r.TenantID, CorrelationID: r.CorrelationID, Classification: r.Reconciliation.Classification, FactStatus: r.Reconciliation.FactStatus,
+		Source: r.Reconciliation.Source}
 }

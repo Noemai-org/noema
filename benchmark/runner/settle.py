@@ -5,6 +5,7 @@ describe is an error and never a guess, because a wait shorter than the window c
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,24 @@ class SettleWindows:
         if not isinstance(window, int) or isinstance(window, bool) or window < 0:
             raise SettleError(f"the pack {pack_version} gives {outcome} no settle window")
         return window
+
+    def escalation_plan(self, pack_version: str) -> tuple[str, ...]:
+        """A1293: the write capabilities of the pack's escalation graph (the A562 set), in the graph's order. The graph is the one the pack's `action_graph_files` name whose id ends `.graph.escalate`;
+        none or two is an error. The plan is the pack's and never a case file's."""
+        pack = self._load().get(pack_version)
+        if pack is None:
+            raise SettleError(f"no pack {pack_version} is loaded")
+        graphs: list[Json] = []
+        for name in pack.get("action_graph_files") or []:
+            try:
+                doc = json.loads((self._dir / str(name)).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                raise SettleError(f"the pack {pack_version} names a graph that cannot be read") from None
+            if isinstance(doc, dict) and re.search(r"\.graph\.escalate$", str(doc.get("graph_id"))):
+                graphs.append(doc)
+        if len(graphs) != 1:
+            raise SettleError(f"the pack {pack_version} has {len(graphs)} escalation graphs, not one")
+        return tuple(str(n["capability_id"]) for n in graphs[0].get("nodes") or [] if isinstance(n, dict) and n.get("kind") == "WRITE" and isinstance(n.get("capability_id"), str))
 
     def wait_s(self, case: Json, base_s: float) -> float:
         """The base wait plus the window of each expected write, once per write (its count). A case with no write waits the base."""

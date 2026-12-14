@@ -26,6 +26,7 @@ from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
+from .reconstruction import record_lines
 from .run import run_suite
 from .suite import SuiteError, load_suite
 from .support import report as support_report
@@ -202,6 +203,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             cases_of.setdefault(key, []).append(str(result.get("case_id", "?")))
     for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
         print(f"error x{n}: {key} [{', '.join(sorted(cases_of[key]))}]")  # the case ids are in the suite already (package.log names them)
+    for line in record_lines(env.reconstructions):  # A1292: the decisions of each case's Record, tagged, beside the scorer's case lines
+        print(line)
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 

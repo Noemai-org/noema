@@ -20,6 +20,9 @@ type evaluation struct {
 	snapshotID string
 	// candidateSetID is the candidate set the Candidates adapter recorded for the question T7 asked (A803 item 2); empty when T7 asked none or the adapter recorded none.
 	candidateSetID string
+	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
+	resolution     *RecordResolution
+	reconciliation *RecordReconciliation
 	now            int64
 	bb             *decide.BasisBuilder
 	// policyVersions are the policy versions T11 used, kept for the Decision Input (REQ-TRU-007).
@@ -248,4 +251,11 @@ func failureName(err error) string {
 		}
 	}
 	return "OTHER"
+}
+
+// record hands a decision to the Recorder with the events of the steps this evaluation ran (A1290): the ranking T7 made and the reconciliation T10 made, each only when its step ran, so a
+// decision reached before a step carries no event for it.
+func (e *evaluation) record(ctx context.Context, r RecordRequest) (RecordResult, error) {
+	r.Resolution, r.Reconciliation = e.resolution, e.reconciliation
+	return e.svc.Ports.Recorder.Record(ctx, r)
 }

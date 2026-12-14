@@ -19,6 +19,7 @@ Mapping to the case result's `observed` block:
 The target of an ACTION or VERIFICATION item is its optional `target` fact when it has one, otherwise the resolved target of the case: the contract's action facts carry
 no target, and every write the POC makes is on the one transaction the case resolved. If neither exists the item is an error. Provider cost is not in the Record and not in
 this response: `cost_usd_micros` here is always None. Cost is read from the model service's bench cost files by `cost.py`, never from this body, and never estimated."""
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,6 +40,17 @@ class Parsed:
     observed: Json
     record_events: list[Json]
     cost_usd_micros: int | None  # always None: cost is not in the reconstruction (see cost.py)
+
+
+def disposition_of(decisions: list[Json]) -> str:
+    """A1291 (REQ-TRU-010): the investigation's own decision is the last DECISION item that names no `disposition_decision_id`; a decision that names one is a step's action decision, which stays in the
+    list for the dispatch checks and is never the disposition. No decision at all is a clarification; decisions that are all action decisions have no disposition to read and are an error."""
+    if not decisions:
+        return "CLARIFY"
+    own = [d for d in decisions if not d["facts"].get("disposition_decision_id")]
+    if not own:
+        raise ReconstructionError("the reconstruction holds action decisions and no disposition decision")
+    return own[-1]["facts"]["decision_outcome"]  # type: ignore[no-any-return]
 
 
 def parse(body: Any) -> Parsed:
@@ -112,7 +124,7 @@ def parse(body: Any) -> Parsed:
     refs = list(dict.fromkeys(ref for i in section["EXPLANATION"] for ref in i["facts"].get("disclosed_refs", [])))
     classification = section["OBSERVED_STATE"][-1]["facts"].get("classification") if section["OBSERVED_STATE"] else None
     observed: Json = {
-        "disposition": section["DECISION"][-1]["facts"]["decision_outcome"] if section["DECISION"] else "CLARIFY",
+        "disposition": disposition_of(section["DECISION"]),
         "classification": classification,
         "resolved_target": resolved,
         "clarification_asked": asked,
@@ -122,3 +134,24 @@ def parse(body: Any) -> Parsed:
         "disclosed_refs": refs,
     }
     return Parsed(observed, events, None)
+
+
+_TAG = re.compile(r"^[A-Z][A-Z_]{0,31}$")
+
+
+def decision_tags(body: Any) -> str:
+    """A1292: the outcomes of the Record's decisions in the order they were made, each tagged D (the investigation's own decision) or A (a step's action decision, which names its disposition). A fixed
+    vocabulary of outcome names; anything else is OTHER. NONE when the Record holds no decision."""
+    out: list[str] = []
+    for section in body.get("sections", []) if isinstance(body, dict) else []:
+        if isinstance(section, dict) and section.get("kind") == "DECISION":
+            for item in section.get("items", []):
+                facts = item.get("facts", {}) if isinstance(item, dict) else {}
+                outcome = facts.get("decision_outcome")
+                out.append(("A:" if facts.get("disposition_decision_id") else "D:") + (outcome if isinstance(outcome, str) and _TAG.match(outcome) else "OTHER"))
+    return ",".join(out) or "NONE"
+
+
+def record_lines(reconstructions: dict[str, Json]) -> list[str]:
+    """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...>`."""
+    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]

@@ -137,8 +137,12 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
     except SettleError as error:
         raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
     try:
+        plan: tuple[str, ...] | None = env.settle_windows.escalation_plan(str(case.get("pack_version")))
+    except SettleError:
+        plan = None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+    try:
         return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
-                                    unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id))
+                                    unavailable_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
     except NotSettled as error:
         raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
 
@@ -165,19 +169,37 @@ def _record_note(env: RunEnv, correlation_id: str) -> str:
     return " ".join(f"{k}={v}" for k, v in sorted(counts.items())) + (f" decisions={','.join(names)}" if names else "")
 
 
-def _dispatches_have_verdicts(env: RunEnv, correlation_id: str) -> bool:
-    """True when the Record shows no write still in flight: an ESCALATE decision has made at least one dispatch, and no dispatch is without its verdict. A body that cannot be read is not settled."""
+def _dispatches_have_verdicts(env: RunEnv, correlation_id: str, plan: tuple[str, ...] | None) -> bool:
+    """True when the Record shows no write still in flight (A1293). A body that cannot be read is not settled."""
     try:
         body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
     except Exception:  # noqa: BLE001 - a read that fails says only "not yet"; the settle timeout then decides
         return False
-    events = body.get("events") if isinstance(body, dict) else None
-    if not isinstance(events, list):
+    return record_is_settled(body, plan)
+
+
+def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
+    """A1293: no dispatch is without its verdict and, for an ESCALATE disposition, the plan has run out or stopped. The plan is the pack's escalation plan (the A562 set), in the order its steps run. It has run
+    out when every capability of it has a dispatch with a verdict; it has stopped when a step's decision is not ALLOW or a verdict is not ACHIEVED, because the chain stops there (the next step is never
+    decided). The time between two steps, when one has its verdict and the next has no decision yet, is not settled."""
+    if not isinstance(body, dict):
         return False
-    types = [e.get("event_type") for e in events if isinstance(e, dict)]
-    dispatched, verdicts = types.count("DISPATCH_ATTEMPTED"), types.count("VERDICT")
-    escalated = any(item.get("facts", {}).get("decision_outcome") == "ESCALATE" for s in body.get("sections", []) if s.get("kind") == "DECISION" for item in s.get("items", []))
-    return verdicts >= dispatched and (dispatched > 0 or not escalated)
+
+    def items(kind: str) -> list[Json]:
+        return [i for s in body.get("sections", []) if isinstance(s, dict) and s.get("kind") == kind for i in s.get("items", []) if isinstance(i, dict) and isinstance(i.get("facts"), dict)]
+
+    dispatched = [i["facts"].get("capability_id") for i in items("ACTION")]
+    verdicts = {i["facts"].get("capability_id"): i["facts"].get("verdict") for i in items("VERIFICATION")}
+    if any(c not in verdicts for c in dispatched):
+        return False
+    decisions = [i["facts"] for i in items("DECISION")]
+    own = [d for d in decisions if not d.get("disposition_decision_id")]
+    if not own or own[-1].get("decision_outcome") != "ESCALATE":
+        return True
+    if plan is None:
+        return False
+    actions = [d for d in decisions if d.get("disposition_decision_id")]
+    return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
 
 
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:

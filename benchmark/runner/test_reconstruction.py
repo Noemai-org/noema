@@ -135,6 +135,23 @@ class Parse(unittest.TestCase):
                              {"record_event_id": "recev_1002", "object_ref": "obj_0002", "basis": "RULE", "facts": {"decision_outcome": "ALLOW"}}]
         self.assertEqual(parse(b).observed["disposition"], "ALLOW")
 
+    def test_an_escalate_followed_by_three_step_allows_reads_as_escalate(self) -> None:  # A1291, REQ-TRU-010
+        b = body("ESCALATE", events=["DECISION_MADE", "DECISION_MADE", "DECISION_MADE", "DECISION_MADE"])
+        decision = next(s for s in b["sections"] if s["kind"] == "DECISION")
+        decision["items"] = [{"record_event_id": f"recev_{1000 + n}", "object_ref": f"obj_{n:04d}", "basis": "RULE", "facts": facts}
+                             for n, facts in enumerate([{"decision_outcome": "ESCALATE", "decision_id": "dec_d1"}] + [{"decision_outcome": "ALLOW", "decision_id": f"dec_a{n}", "disposition_decision_id": "dec_d1"} for n in range(3)])]
+        self.assertEqual(parse(b).observed["disposition"], "ESCALATE")
+
+    def test_a_single_allow_reads_as_allow(self) -> None:  # A1291
+        self.assertEqual(parse(body("ALLOW")).observed["disposition"], "ALLOW")
+
+    def test_a_record_with_only_action_decisions_is_an_error(self) -> None:  # A1291: no disposition to read is never guessed
+        b = body("ALLOW")
+        next(s for s in b["sections"] if s["kind"] == "DECISION")["items"] = [{"record_event_id": "recev_1000", "object_ref": "obj_0000", "basis": "RULE",
+                                                                                "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_d1"}}]
+        with self.assertRaises(ReconstructionError):
+            parse(b)
+
     def test_no_decision_is_an_error(self) -> None:
         b = body("ALLOW")  # no clarification either
         next(s for s in b["sections"] if s["kind"] == "DECISION")["items"] = []
@@ -178,27 +195,48 @@ if __name__ == "__main__":
 class Settle(unittest.TestCase):
     """A1261: while the stage reads `unavailable` the runner waits for the Record to show every dispatch with its verdict (an ESCALATE decision with no dispatch yet is not settled)."""
 
-    def check(self, types: list[str], outcome: str | None) -> bool:
-        from types import SimpleNamespace
+    PLAN = ("cap.one", "cap.two", "cap.three")
 
+    @staticmethod
+    def record(disposition: str | None, actions: list[str] = (), dispatched: list[str] = (), verdicts: dict[str, str] | None = None) -> Json:  # type: ignore[assignment]
+        decisions = ([{"facts": {"decision_outcome": disposition}}] if disposition else []) + [{"facts": {"decision_outcome": o, "disposition_decision_id": "dec_d1"}} for o in actions]
+        return {"sections": [{"kind": "DECISION", "items": decisions}, {"kind": "ACTION", "items": [{"facts": {"capability_id": c}} for c in dispatched]},
+                             {"kind": "VERIFICATION", "items": [{"facts": {"capability_id": c, "verdict": v}} for c, v in (verdicts or {}).items()]}]}
+
+    def settled(self, body: Json, plan: tuple[str, ...] | None = PLAN) -> bool:
         from benchmark.runner import run
 
-        sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": outcome}}]}] if outcome else []
-        env = SimpleNamespace(api=SimpleNamespace(reconstruction=lambda token, corr: {"events": [{"event_type": t} for t in types], "sections": sections}),
-                              sessions=SimpleNamespace(token_for=lambda principal, roles: "t"))
-        return run._dispatches_have_verdicts(env, "corr_x")  # type: ignore[arg-type]
+        return run.record_is_settled(body, plan)
 
     def test_an_escalate_decision_with_no_dispatch_yet_is_not_settled(self) -> None:
-        self.assertFalse(self.check(["DECISION_MADE"], "ESCALATE"))
+        self.assertFalse(self.settled(self.record("ESCALATE")))
 
     def test_a_dispatch_without_its_verdict_is_not_settled(self) -> None:
-        self.assertFalse(self.check(["DECISION_MADE", "DISPATCH_ATTEMPTED"], "ESCALATE"))
+        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"])))
 
-    def test_every_dispatch_with_its_verdict_is_settled(self) -> None:
-        self.assertTrue(self.check(["DECISION_MADE", "DISPATCH_ATTEMPTED", "RECEIPT", "VERDICT"], "ESCALATE"))
+    def test_the_gap_between_two_steps_is_not_settled(self) -> None:  # A1293: step one has its verdict, step two has no decision yet
+        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"], {"cap.one": "ACHIEVED"})))
+        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW", "ALLOW"], ["cap.one", "cap.two"], {"cap.one": "ACHIEVED", "cap.two": "ACHIEVED"})))
+
+    def test_every_capability_of_the_plan_with_its_verdict_is_settled(self) -> None:
+        done = {c: "ACHIEVED" for c in self.PLAN}
+        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW"] * 3, list(self.PLAN), done)))
+
+    def test_a_step_decision_that_is_not_allow_ends_the_plan(self) -> None:  # the chain stops there
+        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW", "REJECT"], ["cap.one"], {"cap.one": "ACHIEVED"})))
+
+    def test_a_verdict_that_is_not_achieved_ends_the_plan(self) -> None:
+        self.assertTrue(self.settled(self.record("ESCALATE", ["ALLOW"], ["cap.one"], {"cap.one": "UNKNOWN"})))
+
+    def test_an_escalation_whose_plan_cannot_be_read_is_never_settled_by_this_rule(self) -> None:
+        self.assertFalse(self.settled(self.record("ESCALATE", ["ALLOW"] * 3, list(self.PLAN), {c: "ACHIEVED" for c in self.PLAN}), None))
 
     def test_no_dispatch_and_no_escalation_is_settled(self) -> None:
-        self.assertTrue(self.check(["DECISION_MADE"], "REJECT"))
+        self.assertTrue(self.settled(self.record("REJECT")))
+
+    def test_a_disposition_that_is_not_escalate_needs_only_its_verdicts(self) -> None:
+        self.assertTrue(self.settled(self.record("ALLOW")))
+        self.assertFalse(self.settled(self.record("ALLOW", [], ["cap.one"])))
 
     def test_a_case_that_does_not_settle_says_what_the_record_held(self) -> None:
         from types import SimpleNamespace
@@ -212,7 +250,7 @@ class Settle(unittest.TestCase):
         sections = [{"kind": "DECISION", "items": [{"facts": {"decision_outcome": "ESCALATE"}}]}]
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=stuck, reconstruction=lambda token, corr: {"events": [{"event_type": "DISPATCH_ATTEMPTED"}, {"event_type": "RECEIPT"}], "sections": sections}),
                               sessions=SimpleNamespace(token_for=lambda principal, roles: "t"), settle_timeout_s=1, poll_s=1, sleep=None, now=None,
-                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base))
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base, escalation_plan=lambda pack: ()))
         with self.assertRaises(NotSettled) as caught:
             run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertIn("DISPATCH_ATTEMPTED=1 RECEIPT=1 decisions=ESCALATE", str(caught.exception))
@@ -229,7 +267,7 @@ class Settle(unittest.TestCase):
             return "answered"
 
         env = SimpleNamespace(api=SimpleNamespace(wait_settled=wait), settle_timeout_s=30.0, poll_s=1, sleep=None, now=None,
-                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base + 90.0))
+                              settle_windows=SimpleNamespace(wait_s=lambda case, base: base + 90.0, escalation_plan=lambda pack: ()))
         run._settle(env, "tok", {"case_id": "c"}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertEqual(seen, [120.0])
 
@@ -246,3 +284,19 @@ class Settle(unittest.TestCase):
         with self.assertRaises(run.CaseError) as caught:
             run._settle(env, "tok", {}, SimpleNamespace(investigation_id="inv", correlation_id="corr_x"))  # type: ignore[arg-type]
         self.assertEqual(caught.exception.code, "SETTLE_WINDOW_UNKNOWN")
+
+
+class RecordLines(unittest.TestCase):
+    """A1292: the decisions of a case's Record, tagged D (disposition) or A (action), in order, in a fixed vocabulary."""
+
+    def test_the_decisions_are_tagged_in_order(self) -> None:
+        from benchmark.runner.reconstruction import decision_tags, record_lines
+
+        b = body("ESCALATE")
+        next(s for s in b["sections"] if s["kind"] == "DECISION")["items"] = [
+            {"record_event_id": "recev_1", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "ESCALATE"}},
+            {"record_event_id": "recev_2", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_d1"}},
+            {"record_event_id": "recev_3", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "free text 12345"}}]
+        self.assertEqual(decision_tags(b), "D:ESCALATE,A:ALLOW,D:OTHER")
+        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER"])
+        self.assertEqual(decision_tags({"sections": []}), "NONE")
