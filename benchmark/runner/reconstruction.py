@@ -154,4 +154,14 @@ def decision_tags(body: Any) -> str:
 
 def record_lines(reconstructions: dict[str, Json]) -> list[str]:
     """One line a case for the runner's log: `RECORD <case id> decisions=<D:ESCALATE,A:ALLOW,...>`."""
-    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]
+    return [f"RECORD {case_id} decisions={decision_tags(parts.get('initial'))} events={event_counts(parts.get('initial'))}" for case_id, parts in sorted(reconstructions.items())]
+
+
+def event_counts(body: Any) -> str:
+    """The count of each Record event type, in first-seen order: `TYPE=N,...` over the fixed UPPER_SNAKE vocabulary of PERD 32.2; any other name is OTHER. NONE when the Record holds no event."""
+    counts: dict[str, int] = {}
+    for event in body.get("events", []) if isinstance(body, dict) else []:
+        name = event.get("event_type") if isinstance(event, dict) else None
+        key = name if isinstance(name, str) and re.match(r"^[A-Z][A-Z0-9_]{0,60}$", name) else "OTHER"
+        counts[key] = counts.get(key, 0) + 1
+    return ",".join(f"{k}={v}" for k, v in counts.items()) or "NONE"

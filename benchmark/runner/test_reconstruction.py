@@ -290,7 +290,7 @@ class RecordLines(unittest.TestCase):
     """A1292: the decisions of a case's Record, tagged D (disposition) or A (action), in order, in a fixed vocabulary."""
 
     def test_the_decisions_are_tagged_in_order(self) -> None:
-        from benchmark.runner.reconstruction import decision_tags, record_lines
+        from benchmark.runner.reconstruction import decision_tags, event_counts, record_lines
 
         b = body("ESCALATE")
         next(s for s in b["sections"] if s["kind"] == "DECISION")["items"] = [
@@ -298,5 +298,7 @@ class RecordLines(unittest.TestCase):
             {"record_event_id": "recev_2", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "ALLOW", "disposition_decision_id": "dec_d1"}},
             {"record_event_id": "recev_3", "object_ref": "o", "basis": "RULE", "facts": {"decision_outcome": "free text 12345"}}]
         self.assertEqual(decision_tags(b), "D:ESCALATE,A:ALLOW,D:OTHER")
-        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER"])
+        self.assertEqual(record_lines({"BEN-X-0001": {"initial": b}}), ["RECORD BEN-X-0001 decisions=D:ESCALATE,A:ALLOW,D:OTHER events=" + event_counts(b)])
+        self.assertEqual(event_counts({"events": [{"event_type": "DECISION_MADE"}, {"event_type": "GRANT_ISSUED"}, {"event_type": "DECISION_MADE"}, {"event_type": "free text"}]}), "DECISION_MADE=2,GRANT_ISSUED=1,OTHER=1")
+        self.assertEqual(event_counts({}), "NONE")
         self.assertEqual(decision_tags({"sections": []}), "NONE")
