@@ -25,6 +25,7 @@
     },
     "epoch": {
       "type": "string",
+      "maxLength": 16,
       "pattern": "^(0|[1-9][0-9]*)$",
       "description": "The intent's logical resolution epoch as a decimal string; the graph's fact logical_resolution_epoch (A1303)."
     },

@@ -49,7 +49,7 @@ func createReq() controller.DispatchRequest {
 
 func routeReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_2", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_def", Attempt: 1,
-		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "CUSTOMER_DISPUTE_UNRECOGNIZED", "owner_queue": "disputes_l2"},
+		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "REASON_ONE", "owner_queue": "disputes_l2"},
 		ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:case_01", Source: "mock-case", VersionToken: "v7"}}}
 }
 

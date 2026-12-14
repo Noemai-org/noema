@@ -16,7 +16,7 @@ import (
 func TestEvidenceWithTheReasonCodeDispatchesAndTheTargetIsNotSentIt(t *testing.T) {
 	rec := &recordsRecorder{write: ack}
 	req := evidenceReq()
-	req.Params["reason_code"] = "CUSTOMER_DISPUTE_UNRECOGNIZED"
+	req.Params["reason_code"] = "REASON_ONE"
 	got := bridge.CaseDispatcher{Case: &recorder{}, Records: rec}.Dispatch(context.Background(), req)
 	if got.Class != controller.TransportAck2xx || len(rec.evidence) != 1 {
 		t.Fatalf("result %+v, %d calls; want one dispatched append", got, len(rec.evidence))
@@ -33,7 +33,7 @@ func TestARouteWithItsCaseAndTheReasonCodeDispatches(t *testing.T) {
 	if got.Class != controller.TransportAck2xx || len(r.routes) != 1 {
 		t.Fatalf("result %+v, %d calls; want one dispatched route", got, len(r.routes))
 	}
-	if in := r.routes[0]; in.CaseID != "case_01" || in.OwnerQueue != "disputes_l2" || in.ExpectedVersionToken != "v7" {
+	if in := r.routes[0]; in.CaseID != "case_01" || in.OwnerQueue != routeReq().Params["owner_queue"] || in.ExpectedVersionToken != "v7" {
 		t.Errorf("route input %+v", in)
 	}
 }

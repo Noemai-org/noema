@@ -538,8 +538,10 @@ class GraphParams(unittest.TestCase):
         vocab = next(s for s in base["intent_nodes"][0]["slots"] if s["name"] == "question_type")["vocabulary"]
         self.assertEqual(set(m["values"]), set(vocab))
         self.assertLessEqual(set(m["values"].values()), {c["code"] for c in base["case_reasons"]})
-        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "payload": {"evidence_packet": True}})
-        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "owner_queue": {"policy_param": "owner_queue"}})
+        # A1314: the follow-up steps carry the case's reason code, the same map as the create's byte for byte; it builds the write's key and is never sent to the target
+        reason = nodes["create_escalation_case"]["reason_code"]
+        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "payload": {"evidence_packet": True}})
+        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "owner_queue": {"policy_param": "owner_queue"}})
 
     def test_case_reasons_are_unique_codes(self):
         base, graphs = real()

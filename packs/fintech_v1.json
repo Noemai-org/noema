@@ -1167,6 +1167,8 @@
         "connector_ref": "fin.case_system",
         "command": "route_case",
         "param_map": {
+          "case_id": "case_id",
+          "reason_code": "reason_code",
           "owner_queue": "owner_queue"
         }
       }
@@ -1262,7 +1264,8 @@
         "command": "append_evidence",
         "param_map": {
           "case_id": "case_id",
-          "payload": "payload"
+          "payload": "payload",
+          "reason_code": "reason_code"
         }
       }
     },

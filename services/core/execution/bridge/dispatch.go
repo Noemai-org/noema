@@ -158,8 +158,11 @@ func createInput(req controller.DispatchRequest, timeout time.Duration) (adapter
 
 func routeInput(req controller.DispatchRequest, timeout time.Duration) (adapters.RouteCaseInput, string) {
 	p := req.Params
-	if k := unknownParam(p, paramOwnerQueue); k != "" {
+	if k := unknownParam(p, paramCaseID, paramReasonCode, paramOwnerQueue); k != "" { // the reason code builds the write's key only (A1314) and is not sent
 		return adapters.RouteCaseInput{}, "UNKNOWN_PARAMETER"
+	}
+	if _, raw := targetCase(req); raw != "" { // the case the plan names must be the grant's target (INV-03)
+		return adapters.RouteCaseInput{}, raw
 	}
 	queue, ok := strParam(p, paramOwnerQueue)
 	if !ok || req.TargetRef == "" {
@@ -185,7 +188,7 @@ func targetCase(req controller.DispatchRequest) (string, string) {
 }
 
 func evidenceInput(req controller.DispatchRequest, timeout time.Duration) (adapters.AppendEvidenceInput, string) {
-	if k := unknownParam(req.Params, paramCaseID, paramPayload); k != "" {
+	if k := unknownParam(req.Params, paramCaseID, paramPayload, paramReasonCode); k != "" { // the reason code builds the write's key only (A1314) and is not sent
 		return adapters.AppendEvidenceInput{}, "UNKNOWN_PARAMETER"
 	}
 	caseID, raw := targetCase(req)
