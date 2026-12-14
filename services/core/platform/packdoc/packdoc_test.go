@@ -140,14 +140,30 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if len(view.Capabilities) == 0 {
 		t.Fatal("the view lost its capabilities")
 	}
-	got, err := packdoc.AdapterBindings(bound)
-	if err != nil || len(got) != 1 {
-		t.Fatalf("bindings %v, %v; want the one binding", got, err)
+	// The real pack carries its own bindings (EXE-16, A1229); the edit adds one on top of them and drops none.
+	base, err := packdoc.AdapterBindings(realPack(t))
+	if err != nil {
+		t.Fatalf("the real pack's bindings: %v", err)
 	}
+	got, err := packdoc.AdapterBindings(bound)
+	if err != nil || len(got) != len(base)+1 {
+		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
+	}
+	added := 0
 	for id, b := range got {
+		if want, ok := base[id]; ok {
+			if b.ConnectorRef != want.ConnectorRef || b.Command != want.Command {
+				t.Errorf("binding %q changed: %+v, was %+v", id, b, want)
+			}
+			continue
+		}
+		added++
 		if id == "" || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
 			t.Errorf("binding %q = %+v", id, b)
 		}
+	}
+	if added != 1 {
+		t.Errorf("added bindings = %d, want 1", added)
 	}
 	bad := edited(t, func(d map[string]any) {
 		d["capabilities"].([]any)[0].(map[string]any)["adapter_binding"] = map[string]any{"connector_ref": "x.system"}
