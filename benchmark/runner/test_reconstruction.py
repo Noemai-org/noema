@@ -309,7 +309,7 @@ class EnumCodes(unittest.TestCase):
         from benchmark.runner.reconstruction import enum_codes
 
         b = {"events": [{"event_id": "e1", "event_type": "RECEIPT"}, {"event_id": "e2", "event_type": "DECISION_MADE"}, {"event_id": "e3", "event_type": "VERDICT"}],
-             "payloads": [{"record_event_id": "e1", "payload": {"receipt_class": "OUTCOME_UNKNOWN", "target_ref": "tx_synth_1", "attempt": 1, "note": "free text"}},
+             "payloads": [{"record_event_id": "e1", "payload": {"receipt_class": "OUTCOME_UNKNOWN", "target_ref": "tx_synth_1", "attempt": 1, "note": "free text 12"}},
                           {"record_event_id": "e2", "payload": {"decision_outcome": "ALLOW"}},
                           {"record_event_id": "e3", "payload": {"verdict": {"state": "UNKNOWN", "receipt_id": "rcp_1"}}}]}
         self.assertEqual(enum_codes(b), "RECEIPT.receipt_class=OUTCOME_UNKNOWN,VERDICT.verdict.state=UNKNOWN")

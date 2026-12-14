@@ -167,12 +167,12 @@ def event_counts(body: Any) -> str:
     return ",".join(f"{k}={v}" for k, v in counts.items()) or "NONE"
 
 
-_ENUM = re.compile(r"^[A-Z][A-Z0-9_]{0,40}$")
+_ENUM = re.compile(r"^[A-Za-z][A-Za-z_]{0,40}$")  # a word: no digit, so no reference, no number and no identifier can pass
 _CODE_EVENTS = ("RECEIPT", "VERDICT", "VERIFICATION_READ", "RECOVERY_REQUESTED", "SECURITY_EVENT", "GRANT_SPENT", "REVALIDATION_FAILED")
 
 
 def enum_codes(body: Any) -> str:
-    """The enum-valued members of the payloads of the write path's events, as `EVENT.member=VALUE`, in order and without repeats: only a value that is itself an UPPER_SNAKE name is printed (a status, a class,
+    """The enum-valued members of the payloads of the write path's events, as `EVENT.member=VALUE`, in order and without repeats: only a value that is itself a word of letters and underscores is printed (a status, a class,
     a verdict, a reason code), never text, a reference or a number. NONE when the body serves none."""
     if not isinstance(body, dict):
         return "NONE"
