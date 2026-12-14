@@ -137,6 +137,28 @@ func ruleWhy(err error) string {
 	return "unnamed"
 }
 
+// readRefusal is ErrRead with the fixed name of why the payload could not be read (a closed vocabulary, never a value).
+type readRefusal struct{ why string }
+
+func (e readRefusal) Error() string { return e.why + ": " + ErrRead.Error() }
+func (e readRefusal) Unwrap() error { return ErrRead }
+
+func readWhy(err error) string {
+	switch {
+	case errors.Is(err, payloadread.ErrNoDeadline):
+		return "no deadline"
+	case errors.Is(err, payloadread.ErrUnusable):
+		return "unusable call"
+	case errors.Is(err, payloadread.ErrUnavailable):
+		return "store unavailable"
+	case errors.Is(err, payloadread.ErrScreenRefused):
+		return "screen refused"
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		return "context"
+	}
+	return "unnamed"
+}
+
 // itemRefusal is ErrItem with the fixed name of the condition that refused the item, so a refusal says which of them it was; the name is a closed vocabulary, never a value.
 type itemRefusal struct{ why string }
 
@@ -186,7 +208,7 @@ func (r *Reconciler) itemRows(ctx context.Context, tenantID string, it layer.Ite
 		case errors.Is(err, payloadread.ErrHashMismatch), errors.Is(err, payloadread.ErrNotObject), errors.Is(err, payloadread.ErrNotCanonical):
 			out.unsealed = err // the payload is not the sealed one, or not one object: the item is UNKNOWN, not an error (A260)
 		default:
-			return itemRows{}, &opError{kind: ErrRead, cause: err}
+			return itemRows{}, &opError{kind: readRefusal{readWhy(err)}, cause: err}
 		}
 	}
 	mapped, err := r.c.Mapping.Rows(it.Source, payload)
