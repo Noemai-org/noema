@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -142,7 +143,7 @@ func (d RouteDecider) decideStep(ctx context.Context, r RouteRequest, dispositio
 	}
 	if d.Fresh != nil {
 		// A1258: the step is decided on a fresh read. The snapshot sealed before the create does not hold the case; the one sealed now does, and the scope names the newest one.
-		if err := d.Fresh.Refresh(ctx, sc.Session, sc.IntentRef); err != nil {
+		if err := d.Fresh.Refresh(telemetry.WithCorrelation(ctx, r.CorrelationID), sc.Session, sc.IntentRef); err != nil { // the read's payload screen puts its event on this chain
 			return RouteResult{}, fmt.Errorf("trustport: read and seal a fresh snapshot: %w", err)
 		}
 		if sc, err = d.Scopes.ScopeFor(ctx, r.TenantID, r.CorrelationID, r.Session); err != nil {

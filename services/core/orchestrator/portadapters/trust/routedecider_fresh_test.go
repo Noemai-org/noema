@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
+	"github.com/Noemai-org/noema/services/core/platform/telemetry"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
 
@@ -16,10 +17,12 @@ import (
 type freshSpy struct {
 	sc    *scopeStub
 	asked []string
+	corr  []string
 	err   error
 }
 
-func (f *freshSpy) Refresh(_ context.Context, s intake.Session, intentRef string) error {
+func (f *freshSpy) Refresh(ctx context.Context, s intake.Session, intentRef string) error {
+	f.corr = append(f.corr, telemetry.CorrelationFrom(ctx))
 	f.asked = append(f.asked, s.TenantID+"/"+s.PrincipalID+"/"+intentRef)
 	if f.err == nil {
 		f.sc.s.EvidenceSnapshotID = "evs_fresh"
@@ -67,5 +70,21 @@ func TestAFreshReadThatFailsIsAnErrorAndTrustIsNotAsked(t *testing.T) {
 	d.Fresh = f
 	if _, err := d.DecideStep(ctx(t), trustport.StepRequest{RouteRequest: routeReq()}); err == nil || len(s.got) != 0 {
 		t.Fatalf("err %v, Trust asked %d times; want an error and Trust not asked", err, len(s.got))
+	}
+}
+
+// The fresh read runs under the step's own correlation, as the first read does under the request's: the screen of the payloads it reads puts its event on that chain and refuses a read with
+// none (REQ-CTX-007, REQ-AUD-004; A1257b).
+func TestTheFreshReadRunsUnderTheStepsCorrelation(t *testing.T) {
+	s := &stepSpy{res: withAllow(t, allowed("grt_1"))}
+	sc := routeScope()
+	f := &freshSpy{sc: sc}
+	d := decider(s, sc)
+	d.Fresh = f
+	if _, err := d.DecideStep(ctx(t), trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: "ten_1", CorrelationID: "corr_ab", CapabilityID: createCap}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.corr) != 1 || f.corr[0] != "corr_ab" {
+		t.Errorf("the fresh read saw correlations %v; want corr_ab", f.corr)
 	}
 }
