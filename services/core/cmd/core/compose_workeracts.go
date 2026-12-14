@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/orchestrator/investigations"
 	"log/slog"
+	"regexp"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/casesource"
@@ -161,9 +163,23 @@ func (l loggedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID stri
 	switch {
 	case l.log == nil:
 	case err != nil:
-		logUnrecorded(l.log, "ERROR", "execute_grant", nil, err)
+		logUnrecorded(l.log, "ERROR", "execute_grant", refusalWords(err), err)
 	case !run.Acknowledged():
 		logUnrecorded(l.log, "NOT_ACKNOWLEDGED", "execute_grant", []string{run.Void, run.State, run.TransportClass, run.RawCode}, nil)
 	}
 	return run, err
+}
+
+var refusalWordsRe = regexp.MustCompile(`^[A-Za-z ,'-]{1,160}$`)
+
+// refusalWords is the plan source's own reason for a refusal, when the error is one and the reason is plain words (a fixed sentence of the source, with no value in it); otherwise nothing.
+func refusalWords(err error) []string {
+	if !errors.Is(err, errPlanRefused) {
+		return nil
+	}
+	_, reason, ok := strings.Cut(err.Error(), errPlanRefused.Error()+": ")
+	if !ok || !refusalWordsRe.MatchString(reason) {
+		return nil
+	}
+	return []string{reason}
 }
