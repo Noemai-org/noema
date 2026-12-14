@@ -49,7 +49,7 @@ func createReq() controller.DispatchRequest {
 
 func routeReq() controller.DispatchRequest {
 	return controller.DispatchRequest{TenantID: "ten_aa", GrantID: "grt_2", PrincipalID: "usr_100", IdempotencyKey: "idk_v1_def", Attempt: 1,
-		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "case_01", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "REASON_ONE", "owner_queue": "disputes_l2"},
+		CapabilityID: bridge.CapRouteToInternalOwner, TargetRef: "fin.transaction:TX1", TimeoutMS: 1500, Params: map[string]any{"case_id": "case_01", "reason_code": "REASON_ONE", "owner_queue": "disputes_l2"},
 		ExpectedFrom: []controller.TargetVersion{{ResourceRef: "case:case_01", Source: "mock-case", VersionToken: "v7"}}}
 }
 
@@ -141,7 +141,7 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 		"a route with two expected versions": func(r *controller.DispatchRequest) { r.ExpectedFrom = append(r.ExpectedFrom, r.ExpectedFrom[0]) },
 		"a route with an unknown parameter":  func(r *controller.DispatchRequest) { r.Params["priority"] = "HIGH" },
 		"a route with no queue":              func(r *controller.DispatchRequest) { delete(r.Params, "owner_queue") },
-		"a route with no case":               func(r *controller.DispatchRequest) { r.TargetRef = "" },
+		"a route with no case":               func(r *controller.DispatchRequest) { delete(r.Params, "case_id") },
 	}
 	for name, mutate := range routeCases {
 		r := &recorder{write: adapters.WriteResult{Class: adapters.ClassAck2xx, ExternalAck: "x"}}
@@ -154,14 +154,21 @@ func TestDefectsMakeNoAdapterCall(t *testing.T) {
 	}
 }
 
-func grant() controller.Grant {
-	return controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_100", TargetRef: "case_01",
-		TargetVersions: []controller.TargetVersion{{ResourceRef: "case:case_01", Source: "mock-case", VersionToken: "v7"}}}
+// liveTarget is the grant's target as the live path issues it: the transaction, never a case (A1315). SYNTHETIC.
+const liveTarget = "fin.transaction:TX1"
+
+// ownCase is case_01 as the target holds it for the grant of grant(): the grant's tenant, principal and transaction.
+func ownCase(status, version string) adapters.CaseRecord {
+	return adapters.CaseRecord{CaseID: "case_01", Status: status, VersionToken: version, TenantID: "ten_aa", PrincipalID: "usr_100", TransactionRef: liveTarget}
 }
 
-// REQ-EXE-003, US-19: the route's revalidation reads the case fresh and compares status and version token.
+func grant() controller.Grant {
+	return controller.Grant{TenantID: "ten_aa", PrincipalID: "usr_100", TargetRef: liveTarget}
+}
+
+// A1315, REQ-EXE-003, US-19: the route's revalidation reads the plan's case fresh, requires it open or routed and returns its current version token as the version the write is conditional on.
 func TestRouteRevalidation(t *testing.T) {
-	step := controller.PlanStep{CapabilityID: bridge.CapRouteToInternalOwner}
+	step := controller.PlanStep{CapabilityID: bridge.CapRouteToInternalOwner, Params: routeReq().Params}
 	cases := []struct {
 		name    string
 		rec     adapters.CaseRecord
@@ -170,29 +177,46 @@ func TestRouteRevalidation(t *testing.T) {
 		facts   []string
 		wantErr bool
 	}{
-		{"unchanged", adapters.CaseRecord{Status: "OPEN", VersionToken: "v7"}, nil, true, nil, false},
-		{"already routed, same version", adapters.CaseRecord{Status: "ROUTED", VersionToken: "v7"}, nil, true, nil, false},
-		{"version moved", adapters.CaseRecord{Status: "OPEN", VersionToken: "v8"}, nil, false, []string{bridge.FactCaseVersion}, false},
-		{"status no longer open or routed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v7"}, nil, false, []string{bridge.FactCaseStatus}, false},
-		{"both changed", adapters.CaseRecord{Status: "CLOSED", VersionToken: "v9"}, nil, false, []string{bridge.FactCaseStatus, bridge.FactCaseVersion}, false},
+		{"open", ownCase("OPEN", "v7"), nil, true, nil, false},
+		{"already routed", ownCase("ROUTED", "v7"), nil, true, nil, false},
+		{"version moved since the snapshot is not a change", ownCase("OPEN", "v8"), nil, true, nil, false},
+		{"status no longer open or routed", ownCase("CLOSED", "v7"), nil, false, []string{bridge.FactCaseStatus}, false},
 		{"read unavailable", adapters.CaseRecord{}, &adapters.ReadError{Failure: adapters.ReadUnavailable, RawCode: "503"}, false, nil, true},
 	}
 	for _, c := range cases {
 		got, err := bridge.CaseRevalidator{Case: &recorder{get: c.rec, getErr: c.err}}.Revalidate(context.Background(), grant(), step)
-		if (err != nil) != c.wantErr || got.Passed != c.passed || len(got.ChangedFacts) != len(c.facts) {
+		if (err != nil) != c.wantErr || got.Passed != c.passed || !sameFacts(got.ChangedFacts, c.facts) {
 			t.Errorf("%s: %+v, %v", c.name, got, err)
 			continue
 		}
-		for i := range c.facts {
-			if got.ChangedFacts[i] != c.facts[i] {
-				t.Errorf("%s: facts %v, want %v", c.name, got.ChangedFacts, c.facts)
-			}
+		if c.passed && (len(got.ExpectedFrom) != 1 || got.ExpectedFrom[0].VersionToken != c.rec.VersionToken || got.ExpectedFrom[0].ResourceRef != "case:case_01") {
+			t.Errorf("%s: expected-from %+v, want the case's own version token", c.name, got.ExpectedFrom)
 		}
 	}
-	g := grant()
-	g.TargetVersions = nil
-	if _, err := (bridge.CaseRevalidator{Case: &recorder{}}).Revalidate(context.Background(), g, step); err == nil {
-		t.Error("a conditional write without an expected version revalidated")
+}
+
+// A1315: a case that is not the grant's tenant's, principal's or transaction's own fails revalidation, for every follow-up capability, and the plan must name its case.
+func TestAFollowUpWhoseCaseIsNotTheGrantsOwnFailsRevalidation(t *testing.T) {
+	for _, cap := range []string{bridge.CapRouteToInternalOwner, bridge.CapRecordInvestigationEvidence, bridge.CapLogComplaintReference} {
+		step := controller.PlanStep{CapabilityID: cap, Params: map[string]any{"case_id": "case_01"}}
+		for name, mutate := range map[string]func(*adapters.CaseRecord){
+			"another transaction": func(c *adapters.CaseRecord) { c.TransactionRef = "fin.transaction:TX2" },
+			"the bare id":         func(c *adapters.CaseRecord) { c.TransactionRef = "TX1" },
+			"another tenant":      func(c *adapters.CaseRecord) { c.TenantID = "ten_bb" },
+			"another principal":   func(c *adapters.CaseRecord) { c.PrincipalID = "usr_200" },
+			"another case id":     func(c *adapters.CaseRecord) { c.CaseID = "case_02" },
+		} {
+			rec := ownCase("OPEN", "v7")
+			mutate(&rec)
+			got, err := bridge.CaseRevalidator{Case: &recorder{get: rec}, Records: &recordsRecorder{cpage: adapters.ComplaintPage{Complete: true}}}.Revalidate(context.Background(), grant(), step)
+			if err == nil || got.Passed {
+				t.Errorf("%s, %s: %+v, %v; want an error", cap, name, got, err)
+			}
+		}
+		if _, err := (bridge.CaseRevalidator{Case: &recorder{get: ownCase("OPEN", "v7")}, Records: &recordsRecorder{}}).Revalidate(context.Background(), grant(),
+			controller.PlanStep{CapabilityID: cap, Params: map[string]any{}}); err == nil {
+			t.Errorf("%s: a step that names no case revalidated", cap)
+		}
 	}
 }
 

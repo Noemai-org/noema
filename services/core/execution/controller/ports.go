@@ -85,6 +85,9 @@ type KeyFields struct {
 type Revalidation struct {
 	Passed       bool
 	ChangedFacts []string // the facts that differ from the evidence set, ownership or freeze
+	// ExpectedFrom is the version of the write's target the revalidation itself read (A1315): a follow-up write acts on a case the sealed snapshot did not read, so the version it is conditional on
+	// is the one read here. Empty: the grant's own target versions are sent.
+	ExpectedFrom []TargetVersion
 }
 
 // Revalidator re-reads exactly the descriptor's revalidation reads, fresh, and compares them (E7).
