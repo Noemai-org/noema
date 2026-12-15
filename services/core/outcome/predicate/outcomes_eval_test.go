@@ -1,6 +1,8 @@
 package predicate_test
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -95,28 +97,6 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 			{"this subject's one and another subject's in the same epoch", ip.Env{Entities: map[string][]ip.Row{"complaint_ref": {row("subject", subject, "epoch", ip.Int(3)), row("subject", ip.Ref("tx_2"), "epoch", ip.Int(3))}},
 				Variables: map[string]ip.Value{"subject_resource": subject, "logical_resolution_epoch": ip.Int(3)}}, true},
 		},
-		// GW1 (A1320): the three governed corrections, each verified on the target's own ledger, exactly once
-		"fin.outcome.debit.reversed_once": {
-			{"one reversal of this debit", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
-			{"no correction at all", ip.Env{Entities: map[string][]ip.Row{"correction": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"two reversals of this debit are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL")), row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a refund of this debit is not a reversal", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a reversal of another transaction", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", ip.Ref("tx_2"), "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-		},
-		"fin.outcome.charge.refunded_once": {
-			{"one refund of this charge", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
-			{"no correction at all", ip.Env{Entities: map[string][]ip.Row{"correction": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"two refunds of this charge are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND")), row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a reversal of this charge is not a refund", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a refund of another transaction", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", ip.Ref("tx_2"), "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-		},
-		"fin.outcome.hold.present_once": {
-			{"one active hold on this transaction", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
-			{"no hold at all", ip.Env{Entities: map[string][]ip.Row{"hold": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"two active holds on this transaction are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("ACTIVE")), row("subject", subject, "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a released hold does not count", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("RELEASED"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-			{"a hold on another transaction", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", ip.Ref("tx_2"), "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
-		},
 		// status set
 		"fin.outcome.exception.status_explained": {
 			{"re-derived equals used and is a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("SUCCESS_CONFIRMED"), "classification_used": ip.Enum("SUCCESS_CONFIRMED")}}, true},
@@ -125,6 +105,13 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 			{"REJECTED_CONFIRMED on both sides is a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("REJECTED_CONFIRMED"), "classification_used": ip.Enum("REJECTED_CONFIRMED")}}, true},
 			{"both equal but not a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("SETTLEMENT_PENDING"), "classification_used": ip.Enum("SETTLEMENT_PENDING")}}, false},
 		},
+	}
+	// the outcomes of the governed-write path (GW1, A1320) are data: testdata/governed_outcomes.json holds their cases, so that this file names no pack word
+	for id, cases := range governedCases(t) {
+		if _, dup := tables[id]; dup {
+			t.Fatalf("%s has cases twice", id)
+		}
+		tables[id] = cases
 	}
 	if len(tables) != len(pack.Definitions) {
 		t.Fatalf("%d outcomes have cases, the pack defines %d: a new outcome needs evaluation cases", len(tables), len(pack.Definitions))
@@ -174,4 +161,58 @@ func TestRowOrderDoesNotChangeAnOutcomesResult(t *testing.T) {
 			t.Errorf("%s: row order changed the result: %v %v (%v, %v)", name, fwd, rev, errF, errR)
 		}
 	}
+}
+
+// governedCases reads testdata/governed_outcomes.json: per outcome, cases of entities (rows of members typed ref, enum or int) and the result wanted.
+func governedCases(t *testing.T) map[string][]evalCase {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/governed_outcomes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Variables map[string]map[string]any `json:"variables"`
+		Outcomes  map[string][]struct {
+			Name     string                                 `json:"name"`
+			Entities map[string][]map[string]map[string]any `json:"entities"`
+			Want     bool                                   `json:"want"`
+		} `json:"outcomes"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	value := func(m map[string]any) ip.Value {
+		switch {
+		case m["ref"] != nil:
+			return ip.Ref(m["ref"].(string))
+		case m["enum"] != nil:
+			return ip.Enum(m["enum"].(string))
+		case m["int"] != nil:
+			return ip.Int(int64(m["int"].(float64)))
+		}
+		t.Fatalf("a value of no known type: %v", m)
+		return ip.Value{}
+	}
+	vars := map[string]ip.Value{}
+	for name, v := range doc.Variables {
+		vars[name] = value(v)
+	}
+	out := map[string][]evalCase{}
+	for id, cases := range doc.Outcomes {
+		for _, c := range cases {
+			env := ip.Env{Entities: map[string][]ip.Row{}, Variables: vars}
+			for entity, rows := range c.Entities {
+				env.Entities[entity] = []ip.Row{}
+				for _, r := range rows {
+					row := ip.Row{}
+					for member, v := range r {
+						row[member] = value(v)
+					}
+					env.Entities[entity] = append(env.Entities[entity], row)
+				}
+			}
+			out[id] = append(out[id], evalCase{c.Name, env, c.Want})
+		}
+	}
+	return out
 }
