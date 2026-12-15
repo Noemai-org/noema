@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/platform/ids"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 )
@@ -290,6 +291,7 @@ func decisionRecorderConfig(in decisionInputs) (trustport.RecorderConfig, []stri
 	cfg.Begin, cfg.Facts, cfg.Keys, cfg.Clock, cfg.IDs, cfg.Entropy = in.Begin, in.Facts, in.Keys, in.Clock, ids.New(in.Clock, entropy), entropy
 	cfg.ConfirmationTTLCeiling = in.ConfirmationTTLCeiling
 	cfg.Appender = &chain.Appender{Clock: in.Clock, IDs: cfg.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: ring}}
+	cfg.Reserver = &exposure.Meter{Rec: cfg.Appender} // the exposure meter inside the Recorder's own transaction (A1130): ReserveIn needs the appender and the caller's deadline only
 	return cfg, nil, nil
 }
 

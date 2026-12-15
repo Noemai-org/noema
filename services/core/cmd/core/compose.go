@@ -445,6 +445,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
+			if err := composeGovernedGate(pack, logins, timeout, parts.Service); err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
 			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()

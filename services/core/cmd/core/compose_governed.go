@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"errors"
+
+	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/lattice"
+)
+
+// compose_governed.go is the adapter of the governed-write gate (GW1, A1320; REQ-TRU-014, INV-31, INV-32, INV-20, AGENT-16): it holds a pack's effect-state lattice and governed limits, both read from
+// the pack's verified limits files, and the tenant's exposure meter, and answers Trust's one question with the finality table (trust/finality). It holds no number of its own (INV-14): the
+// reason codes, the unit, the envelope and the approval threshold are the pack's. A capability the pack does not govern, or governs as a containment or a guarded update, is not finality-gated.
+
+// ErrGovernedGate is every refusal to build the adapter or to answer: the pack's files are not exactly right, or the meter cannot be read. The caller fails closed.
+var ErrGovernedGate = errors.New("cmd/core: the governed-write gate cannot answer")
+
+// ExposureReader reads the tenant's meter for one unit inside the tenant's own login (exposure_read): never cached. Declared is false when no envelope row exists.
+type ExposureReader interface {
+	Read(ctx context.Context, tenantID, unit string) (used, limit int64, declared bool, err error)
+}
+
+// governedGate is one pack's gate.
+type governedGate struct {
+	pack     *trustpack.Pack
+	table    lattice.Table
+	limits   finality.GovernedLimits
+	compens  map[string]bool // capabilities declared COMPENSATING
+	exposure ExposureReader
+}
+
+var _ intake.Governed = (*governedGate)(nil)
+
+// newGovernedGate reads the pack's lattice and its governed limits from the verified limits files the pack kept: exactly one file must load as each. A pack that declares no governed capability
+// returns nil and no error (nothing to gate). Governed capabilities with no lattice, no limits or no reason codes are an error: the gate is never silently absent.
+func newGovernedGate(p *trustpack.Pack, meter ExposureReader) (*governedGate, error) {
+	descriptors, ok := p.DescriptorsV3()
+	if !ok || len(p.GovernedCapabilities()) == 0 {
+		return nil, nil
+	}
+	compens := map[string]bool{}
+	for _, d := range descriptors {
+		if d.GovernedWrite != nil && d.GovernedWrite.Archetype == "COMPENSATING" {
+			compens[string(d.CapabilityId)] = true
+		}
+	}
+	if len(compens) == 0 {
+		return nil, nil
+	}
+	if meter == nil {
+		return nil, ErrGovernedGate
+	}
+	var table lattice.Table
+	var limits finality.GovernedLimits
+	tables, sets := 0, 0
+	for _, raw := range p.LimitsFiles() {
+		if t, err := lattice.Load(raw); err == nil {
+			table, tables = t, tables+1
+			continue
+		}
+		if g, err := finality.ParseLimits(raw); err == nil {
+			limits, sets = g, sets+1
+		}
+	}
+	r := table.Reasons()
+	if tables != 1 || sets != 1 || r.Reject == "" || r.NotEstablished == "" || r.EnvelopeFull == "" {
+		return nil, ErrGovernedGate
+	}
+	return &governedGate{pack: p, table: table, limits: limits, compens: compens, exposure: meter}, nil
+}
+
+// Evaluate answers the question. The remedy's magnitude is the plan step's, in the unit of the pack's limits; any other unit, no magnitude or a classification the table does not know
+// escalates (the table's own default).
+func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (intake.GovernedAnswer, error) {
+	if g == nil || !g.compens[q.CapabilityID] {
+		return intake.GovernedAnswer{}, nil
+	}
+	reasons := g.table.Reasons()
+	escalate := func(code string) (intake.GovernedAnswer, error) {
+		return intake.GovernedAnswer{Governed: true, Disposition: finality.Escalate, ReasonCode: code}, nil
+	}
+	m := q.Step.Magnitude
+	if m == nil || m.Value < 1 || m.Unit != g.limits.Limits.Unit {
+		return escalate(reasons.NotEstablished)
+	}
+	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
+	if adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy); err != nil || !adm.Allowed {
+		return escalate(reasons.EnvelopeFull)
+	}
+	used, limit, declared, err := g.exposure.Read(ctx, q.TenantID, m.Unit)
+	if err != nil {
+		return intake.GovernedAnswer{}, ErrGovernedGate
+	}
+	res := finality.Decide(finality.Input{
+		Declaration: g.table.Lookup(q.Classification),
+		Remedy:      remedy,
+		Meter:       finality.Meter{Declared: declared, Readable: true, Unit: m.Unit, Used: used, Limit: limit},
+	})
+	ans := intake.GovernedAnswer{Governed: true, Disposition: res.Disposition, Unit: m.Unit, Reserve: res.Reserve}
+	switch {
+	case res.Disposition == finality.Reject:
+		ans.ReasonCode = reasons.Reject
+	case res.Disposition == finality.Eligible:
+	case res.Reason == finality.ReasonFinalityNotEstablished:
+		ans.ReasonCode = reasons.NotEstablished
+	case res.Disposition == finality.Escalate && declared && g.table.Lookup(q.Classification).State == lattice.EffectAbsentConfirmed:
+		ans.ReasonCode = reasons.EnvelopeFull
+	default:
+		ans.ReasonCode = reasons.NotEstablished
+	}
+	return ans, nil
+}
