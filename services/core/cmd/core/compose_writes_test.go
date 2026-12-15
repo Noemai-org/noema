@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,8 +43,18 @@ func twNoWriteNode(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for n, c := range all {
-		if c.Predicate == "" {
+	names := make([]string, 0, len(all))
+	for n := range all {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, n := range names {
+		c := all[n]
+		required := false
+		for _, s := range c.Slots {
+			required = required || s.Required
+		}
+		if c.Predicate == "" && !required {
 			return n
 		}
 	}
