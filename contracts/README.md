@@ -601,6 +601,24 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **Migration note.** Additive for what it describes: no document is changed and none is invalid. A document that names an old value stays valid under the schema it was written with; it is not valid against `enums.v3` and a new value is not valid against `enums.v1` or `enums.v2`. Record events already stored keep the old values and stay readable. The drift guard (`tools/contracts/drift.py`) still compares `enums.v1` with the vendored `state-registry.md`; the registry, the SoT and PERD 22.3 carry the new names in the docs repository, and the guard moves to `enums.v3` when the vendored registry does. Generated Go and Pydantic models are regenerated (`make codegen`); no UI entry point reads `enums.v3`.
 - **Tests.** `tools/contracts/test_enums_v3.py`, fixtures `{valid,invalid}/enums.v3`, `services/core/trust/reconcile/legacy_names_test.go`.
 
+## approval-packet.v1: what the approver is shown (CON-12; REQ-TRU-015; PROVISIONAL)
+
+- **What changed.** One new file, `schemas/approval-packet.v1.json`, additive: it edits no existing contract. Members: the action, the value and how it was derived (a total and its parts, each pointing at the evidence it comes from), why it is eligible, the policy, the safety facts (effect-slot status, connector tier, risk signals, the delegation of N3), what happens on approval and on decline, the hashes the binding hash is made from, and the expiry.
+- **Reading, said plainly.** Plan revision 3 section 4.7 (the packet's field list) is not in the repository, so the member list is C1's reading of REQ-TRU-015's text. The Founders may edit it until the PR merges. `slot_status` is a pattern and `connector_tier` is `A`, `B` or `C` until `enums.v2` (CON-10) and the connector contracts (CON-11) fix the lists.
+- **The packet hash.** It is SHA-256 of the JCS of the document, taken by Trust, carried in the confirmation request and put inside the binding hash (REQ-TRU-015). It is not a member: a member holding the binding hash would make the hash depend on itself, and a test fixture says so.
+- **Masking.** No run of five digits in any text member (AGENT-13); the value is integer minor units. The money member is named `value`, not `amount`, because the validator reads a member named `amount*` as a money field (M4).
+- **Migration note.** None for existing readers. Assembly (Trust, from the Record and the evidence only) and the table (`0053_approval_packet.sql`) are later slices of CON-12.
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet/` (3 valid, 16 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
+- **Restack (A889).** `safety.delegation.actor_kind` and `delegation_id` now reference `enums.v2` `ActorKind` and `common.v2` `DelegationId` (noema#1203, carried by noema#1163), because #1163 no longer edits the v1 files. This schema is unmerged, so it is edited in place; no merged contract changes.
+
+## approval-packet-view.v1: what the approver's read route gives (CON-12 slice 4; A900; REQ-TRU-015; PROVISIONAL)
+
+- **What changed.** One new file, `schemas/approval-packet-view.v1.json`, additive: it edits no existing contract and the packet (`approval-packet.v1`) is unchanged. It is a projection of the packet: the action, the value and its derivation, the reason, the safety facts and what happens next, each coded field as `{code, label}` with the pack's plain-language label.
+- **Reading, said plainly.** A900 names the view, the route, the session identity, the approver role, masking and pack labels, and no member list; the list is C1's reading. It leaves out the tenant (the session names it, INV-12), the correlation, the policy version and the hashes of the binding; `packet_hash` is shown because the approver's evidence is bound to it (TRU-15, INV-25). The Founders may edit it until the PR merges.
+- **Masking.** The same five-digit rule as the packet applies to every label and text member (AGENT-13).
+- **Migration note.** None for existing readers: a new schema. The route is the next round of this PR.
+- **Tests.** `contracts/fixtures/{valid,invalid}/approval-packet-view/` (2 valid, 14 invalid; each invalid names the failing keyword) and the generated Go and Pydantic models.
+- **Restack (A889).** `safety.delegation.actor_kind` and `delegation_id` reference `enums.v2` `ActorKind` and `common.v2` `DelegationId` (noema#1203, carried by noema#1163); this schema is unmerged, so it is edited in place.
 
 ## Sources and gaps
 
