@@ -236,6 +236,8 @@ NOT built (none of it is blocked by a ruling; it is unwritten work):
 
 Expected red at this head: `core-frozen-diff` (A1322 not on `main`) and the three benchmark coverage tests. GW1 has not passed and no CASE line exists.
 
+- Piece (2), Outcome side, built (EL, 2026-12-15): `evidence/effectsource.Connector.FindEffect` answers the finding writer with the target's own answer on the read credential; `qualstore.Reader.InFlightHorizon` reads the horizon only from a verified record; `cmd/core` `governedOutcome` wraps the verifier (ACHIEVED or UNKNOWN of a governed write: effect finding under a read id taken from the grant id, then `slotsettle.Settle`; any failure is an error and no claimed verdict) and `completeGovernedOutcome` wires it per tenant on the tenant's own logins; the post-remedy sweep now also runs Trust's `exposure.Driver` (watch closes and expired grants) on the A1323 cadence. Tests: `compose_governed_outcome_test.go`, `compose_watchsweep_test.go`, `qualstore` horizon test. **[OPEN] OD-GW1-REMEDY-FIRSTREAD:** a remedy's post-remedy watch needs the original write's find_effect first read (original correlation, key, effect magnitude); no grant or pack field names the original, so `Request.RemedyWatch` stays nil and no watch opens (fail closed); smallest safe default: the pack's governed step names the original's key; invalidated by: the Architect preferring the recovery path to supply it. Envelope provisioning is the migrating role's `provision_exposure_envelope`, done in piece (4)'s bench-only load route.
+
 ## 2k. Session 2026-12-15 · A1331 nine generated cases (done) and what is next
 
 **Done and pushed in this piece**

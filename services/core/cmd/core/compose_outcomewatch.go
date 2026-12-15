@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	"github.com/Noemai-org/noema/services/core/outcome/postremedy"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/exposure"
 )
 
 // The Outcome watch's settings (STM-01, A1191; REQ-VER-004, REQ-VER-007, REQ-SEC-004; INV-29, AGENT-16). All four are required and none has a default; a missing one is a named gap of /readyz.
@@ -126,7 +130,7 @@ func checkOutcomeWatch(env Env) (missing []string, err error) {
 // buildOutcomeWatch builds the watch once all its settings are given and the Execution side's Outcome logins exist: one post-remedy writer per tenant on that tenant's own outcome_rw login, its
 // Record read on the tenant's record_read login, and the sweep loop over them in sorted tenant order, started under ctx. With a setting missing, or no Execution parts, it builds nothing and
 // returns no error: /readyz keeps naming the gap. The returned function stops the loop and closes the Record read pools.
-func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, logger *slog.Logger) (*outcomeWatch, func(), error) {
+func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSource, parts *executionParts, trust exposureIn, logger *slog.Logger) (*outcomeWatch, func(), error) {
 	noop := func() {}
 	set, missing, err := outcomeWatchSettingsFrom(env)
 	if err != nil {
@@ -146,6 +150,7 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 	rec := &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
 	w := &outcomeWatch{Writers: make(map[string]*postremedy.Writer, len(parts.OutcomePools)), fatal: make(chan error, 1)}
 	tenants := make([]string, 0, len(parts.OutcomePools))
+	var drivers map[string]exposureRunner
 	for tenant, pool := range parts.OutcomePools {
 		reader, ok := readers[tenant]
 		if !ok {
@@ -153,14 +158,18 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 			return nil, noop, fmt.Errorf("cmd/core: %s: tenant %s has no Record read login for the Outcome watch", EnvRecordReadDSNDir, tenant)
 		}
 		w.Writers[tenant] = &postremedy.Writer{Pool: pool, Reader: reader, Rec: rec, Clock: clk, IDs: ids, RollbackTimeout: set.Rollback}
+		if d, ok := trust.driver(tenant, reader, clk, ids, set.Rollback); ok {
+			if drivers == nil {
+				drivers = map[string]exposureRunner{}
+			}
+			drivers[tenant] = d
+		}
 		tenants = append(tenants, tenant)
 	}
 	sort.Strings(tenants)
 	w.Sweeper = &postremedy.Sweeper{
 		Clock: clk, Every: set.SweepEvery, Timeout: set.SweepTimeout, Tenants: tenants,
-		Sweep: func(ctx context.Context, tenantID string) (postremedy.SweepReport, error) {
-			return w.Writers[tenantID].SweepDue(ctx, tenantID, set.PageLimit)
-		},
+		Sweep: watchSweep(w.Writers, drivers, clk, set.PageLimit),
 		OnError: func(tenantID string, err error) {
 			logger.Error("outcome watch sweep", "tenant_id", tenantID, "error_class", fmt.Sprintf("%T", err)) // the error text is never logged (AGENT-13)
 		},
@@ -174,4 +183,50 @@ func buildOutcomeWatch(ctx context.Context, env Env, clk clock.Clock, ids chain.
 		}
 	}()
 	return w, func() { cancel(); <-done; closeReaders() }, nil
+}
+
+// exposureRunner is Trust's side of the sweep: it acts on the closes of watches and on grants that expired unspent (A893, A1130). trust/exposure.Driver implements it.
+type exposureRunner interface {
+	ProcessWatchClosed(ctx context.Context, tenantID string) (exposure.Report, error)
+	ProcessExpiredGrants(ctx context.Context, tenantID string, now time.Time) (exposure.ExpiryReport, error)
+}
+
+// dueSweeper is Outcome's side of the sweep: the post-remedy writer's SweepDue.
+type dueSweeper interface {
+	SweepDue(ctx context.Context, tenantID string, limit int) (postremedy.SweepReport, error)
+}
+
+// exposureIn is what Trust leaves for the sweep: the core-trust Record ring and each tenant's own trust_rw login.
+type exposureIn struct {
+	Signer chain.Signer
+	Logins map[string]*pgxpool.Pool
+}
+
+// driver is the tenant's exposure driver on its trust_rw login (the meter) and its record_read login (the rows). With no signer or no login there is none, and the sweep runs Outcome's side alone.
+func (e exposureIn) driver(tenant string, reader *pgxpool.Pool, clk clock.Clock, ids chain.IDSource, rollback time.Duration) (exposureRunner, bool) {
+	login := e.Logins[tenant]
+	if e.Signer == nil || login == nil || reader == nil {
+		return nil, false
+	}
+	rec := &chain.Appender{Clock: clk, IDs: ids, Signers: map[string]chain.Signer{trustRecordIdentity: e.Signer}}
+	return exposure.Driver{Rows: exposure.PoolRows{Pool: reader}, Meter: &exposure.Meter{Pool: login, Rec: rec, RollbackTimeout: rollback}}, true
+}
+
+// watchSweep is one tenant's sweep: Outcome closes the watches whose window is over, then Trust acts on every close and on every grant that expired unspent. The two run on the one cadence and the
+// one deadline of A1323; neither skips the other, and the errors are joined. A tenant with no writer is an error, never another tenant's sweep (INV-12).
+func watchSweep[W dueSweeper](writers map[string]W, drivers map[string]exposureRunner, clk clock.Clock, limit int) postremedy.SweepFunc {
+	return func(ctx context.Context, tenantID string) (postremedy.SweepReport, error) {
+		w, ok := writers[tenantID]
+		if !ok {
+			return postremedy.SweepReport{}, errNoGovernedTenant
+		}
+		rep, err := w.SweepDue(ctx, tenantID, limit)
+		d, has := drivers[tenantID]
+		if !has {
+			return rep, err
+		}
+		_, werr := d.ProcessWatchClosed(ctx, tenantID)
+		_, eerr := d.ProcessExpiredGrants(ctx, tenantID, clk.Now())
+		return rep, errors.Join(err, werr, eerr)
+	}
 }

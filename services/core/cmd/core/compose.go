@@ -57,6 +57,8 @@ type Components struct {
 	ServedTenants []string
 	// TrustLogins is the per-tenant Trust logins of the one shared set (A643), kept so recovery's reader reads the ALLOW decision as Trust's own login. Nil when Trust is not wired.
 	TrustLogins map[string]*pgxpool.Pool
+	// trustRecordSigner is the core-trust Record ring the Trust wiring built, kept for the exposure sweep (GW1). Nil when the wiring built none.
+	trustRecordSigner chain.Signer
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
 	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.
@@ -427,6 +429,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			screen.annotate(&wired)
 			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins}
+			c.trustRecordSigner = wired.TrustSigner()
 			if pack != nil {
 				ev.Pack = pack.PackBytes()
 			}
@@ -735,7 +738,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, logger) // A1191, A1323: the Outcome watch from its seven settings
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, exposureIn{Signer: c.trustRecordSigner, Logins: c.TrustLogins}, logger) // A1191, A1323: the Outcome watch from its seven settings
 	if err != nil {
 		closeExec()
 		closeComponents()

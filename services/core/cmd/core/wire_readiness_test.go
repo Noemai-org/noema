@@ -58,7 +58,7 @@ func TestEveryComponentFieldHasAReadinessName(t *testing.T) {
 			for j := 0; j < pt.NumField(); j++ {
 				fields = append(fields, "Ports."+pt.Field(j).Name)
 			}
-		case "AccessLog", "ServedTenants", "TrustLogins", "PackSets", "PolicyFacts", "TrustUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt":
+		case "AccessLog", "ServedTenants", "TrustLogins", "trustRecordSigner", "PackSets", "PolicyFacts", "TrustUnbuilt", "Understanding", "UnderstandingUnbuilt", "EvidenceUnbuilt", "EvidenceSettings", "InjectionFailures", "Escalation", "EscalationQueues", "OutcomeWatchUnbuilt":
 		default:
 			fields = append(fields, f.Name)
 		}
