@@ -30,7 +30,9 @@ type fakeGovFacts struct {
 	err error
 }
 
-func (f fakeGovFacts) Facts(context.Context, string, string) (governedFacts, error) { return f.f, f.err }
+func (f fakeGovFacts) Facts(context.Context, string, string) (governedFacts, error) {
+	return f.f, f.err
+}
 
 type fakeFindings struct {
 	got []effectfinding.Request
