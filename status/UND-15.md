@@ -233,3 +233,11 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Open questions (owner): the keyed route as a target contract (Founder); the decision-time version of the case for follow-up conditional writes (Founder).
 - Files to read first: `services/core/evidence/caseread/caseread.go`, `services/core/outcome/verifier/verifier.go`, `tools/packcheck/checks.py`.
 - Do not touch: `diag/G1-compile-class`; the settle windows; the workflows.
+
+## Session 2026-12-15 · UND-15 · the g1-compile recordings and the replay (A1319; EL)
+
+- `services/model/tests/fixtures/replay/g1-compile/manifest.json` `pack_sha256` (`350bdc02…`) is provenance: the pack as it was when the recordings were made (12 Dec). Replay is keyed by each call's `request_sha256`, not by the pack hash, so the later pack change (A1316, A1317) does not make the old recordings stale; they stay valid under the pins in their own Record.
+- The manifest lists 40 recorded calls (40 `request_sha256` entries). G1 run 49485967342 (head `652c0a99`) completed 5 of 5 cases with 0 errors on them. The run's log does not print a per-call served count, so "all 40 calls were replayed" is read from the manifest and the clean 5 of 5 (a call with no recording fails its case), not from a printed number.
+- No re-record: the compile ceiling is nearly spent.
+- Scorecard line of that run: `Cases: 5; complete: True; correct terminal handling: 5 of 5` (both legs).
+- A669 case 2 applies to this push: every changed file is under `status/`.
