@@ -82,6 +82,9 @@ func apvStored(t *testing.T, edit func(doc map[string]any)) approvalPacketRow {
 		t.Fatal(err)
 	}
 	doc["tenant_id"] = confTenant
+	// the contract fixture names the fintech pack's words; the route test uses neutral ones, which its label set is written for (INV-14)
+	doc["action"].(map[string]any)["capability_id"] = "zz.widget_correction"
+	doc["eligibility"].(map[string]any)["reason_code"] = "zz.reason.charge_differs_from_widget"
 	if edit != nil {
 		edit(doc)
 	}

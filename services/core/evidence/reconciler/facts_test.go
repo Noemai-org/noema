@@ -42,11 +42,28 @@ func TestFactsAreTheRowsTheMappingGivesWithTheItemsStatus(t *testing.T) {
 		2: {{Entity: "credit", Status: "KNOWN", Fields: map[string]snapshot.FactValue{"state": {Kind: snapshot.KindEnum, Text: "PENDING"}}}},
 	}
 	for i, exp := range want {
-		got := factsOf(t, w, i)
+		got := ofEntity(factsOf(t, w, i), exp[0].Entity)
 		if len(got) != 1 || got[0].Entity != exp[0].Entity || got[0].Status != exp[0].Status || len(got[0].Fields) != 1 || got[0].Fields["state"] != exp[0].Fields["state"] {
 			t.Errorf("item %d: %+v, want %+v", i, got, exp)
 		}
 	}
+	// GW1 (A1320): the ledger's one item gives a second row, the failed debit, which a posted debit does not hold: UNKNOWN with no field, never a fact of its own.
+	if all := factsOf(t, w, 0); len(all) != 2 {
+		t.Errorf("the ledger item gives %d facts, want the debit and the failed debit: %+v", len(all), all)
+	} else if fd := ofEntity(all, "failed_debit"); len(fd) != 1 || fd[0].Status != "UNKNOWN" || len(fd[0].Fields) != 0 {
+		t.Errorf("the failed debit of a posted debit: %+v, want one UNKNOWN fact with no field", fd)
+	}
+}
+
+// ofEntity is the facts of one entity.
+func ofEntity(facts []snapshot.Fact, entity string) []snapshot.Fact {
+	var out []snapshot.Fact
+	for _, f := range facts {
+		if f.Entity == entity {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // A365 refined: two payloads of one item that differ only in what the mapping drops or normalizes (a volatile field, an unmapped field, the order of the keys and of the entries, an
@@ -101,8 +118,14 @@ func TestAnItemThatGivesNoFieldIsUnknownAndANonKnownItemIsNotRead(t *testing.T) 
 		t.Errorf("a KNOWN item with no mapped field: %+v, want one UNKNOWN fact with no field", got)
 	}
 	stale := factsOf(t, w, 1)
-	if len(stale) != 1 || stale[0].Entity != "debit" || stale[0].Status != "STALE" || len(stale[0].Fields) != 0 {
-		t.Errorf("a STALE item: %+v, want one STALE debit with no field", stale)
+	// the ledger item has two rows (GW1, A1320): the debit and the failed debit; each is STALE with no field
+	if len(stale) != 2 || stale[0].Entity != "debit" || stale[1].Entity != "failed_debit" {
+		t.Fatalf("a STALE item: %+v, want a STALE debit and a STALE failed debit", stale)
+	}
+	for _, f := range stale {
+		if f.Status != "STALE" || len(f.Fields) != 0 {
+			t.Errorf("a STALE item: %+v, want STALE with no field", f)
+		}
 	}
 	for _, ref := range w.st.asked {
 		if ref == "pay_b" {

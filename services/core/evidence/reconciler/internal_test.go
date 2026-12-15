@@ -54,12 +54,18 @@ func item() layer.Item {
 }
 
 func TestATrustedRowThePayloadGaveNoFieldIsUnknownAndOneItDidGiveIsKnown(t *testing.T) {
+	// the ledger item has two rows (GW1, A1320): the debit and the failed debit
 	ev, err := internal(t, fixed{"entries": []any{}}).rows(context.Background(), "ten_demo", item())
-	if err != nil || len(ev) != 1 || ev[0].Status != reconcile.Unknown || len(ev[0].Fields) != 0 {
+	if err != nil || len(ev) != 2 || ev[0].Entity != "debit" || ev[1].Entity != "failed_debit" {
 		t.Fatalf("rows %+v, err %v", ev, err)
 	}
+	for _, r := range ev {
+		if r.Status != reconcile.Unknown || len(r.Fields) != 0 {
+			t.Fatalf("rows %+v, err %v", ev, err)
+		}
+	}
 	ev, err = internal(t, fixed{"entries": []any{map[string]any{"entry_type": "DEBIT", "posting_status": "POSTED"}}}).rows(context.Background(), "ten_demo", item())
-	if err != nil || len(ev) != 1 || ev[0].Status != reconcile.Known || len(ev[0].Fields) != 1 || !ev[0].Required {
+	if err != nil || len(ev) != 2 || ev[0].Status != reconcile.Known || len(ev[0].Fields) != 1 || !ev[0].Required || ev[1].Entity != "failed_debit" || ev[1].Status != reconcile.Unknown || len(ev[1].Fields) != 0 {
 		t.Fatalf("rows %+v, err %v", ev, err)
 	}
 }

@@ -95,6 +95,28 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 			{"this subject's one and another subject's in the same epoch", ip.Env{Entities: map[string][]ip.Row{"complaint_ref": {row("subject", subject, "epoch", ip.Int(3)), row("subject", ip.Ref("tx_2"), "epoch", ip.Int(3))}},
 				Variables: map[string]ip.Value{"subject_resource": subject, "logical_resolution_epoch": ip.Int(3)}}, true},
 		},
+		// GW1 (A1320): the three governed corrections, each verified on the target's own ledger, exactly once
+		"fin.outcome.debit.reversed_once": {
+			{"one reversal of this debit", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
+			{"no correction at all", ip.Env{Entities: map[string][]ip.Row{"correction": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"two reversals of this debit are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL")), row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a refund of this debit is not a reversal", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a reversal of another transaction", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", ip.Ref("tx_2"), "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+		},
+		"fin.outcome.charge.refunded_once": {
+			{"one refund of this charge", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
+			{"no correction at all", ip.Env{Entities: map[string][]ip.Row{"correction": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"two refunds of this charge are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REFUND")), row("corrects", subject, "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a reversal of this charge is not a refund", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", subject, "kind", ip.Enum("REVERSAL"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a refund of another transaction", ip.Env{Entities: map[string][]ip.Row{"correction": {row("corrects", ip.Ref("tx_2"), "kind", ip.Enum("REFUND"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+		},
+		"fin.outcome.hold.present_once": {
+			{"one active hold on this transaction", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, true},
+			{"no hold at all", ip.Env{Entities: map[string][]ip.Row{"hold": {}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"two active holds on this transaction are a duplicate effect", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("ACTIVE")), row("subject", subject, "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a released hold does not count", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", subject, "status", ip.Enum("RELEASED"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+			{"a hold on another transaction", ip.Env{Entities: map[string][]ip.Row{"hold": {row("subject", ip.Ref("tx_2"), "status", ip.Enum("ACTIVE"))}}, Variables: map[string]ip.Value{"subject_resource": subject}}, false},
+		},
 		// status set
 		"fin.outcome.exception.status_explained": {
 			{"re-derived equals used and is a confirmed class", ip.Env{Variables: map[string]ip.Value{"classification_rederived": ip.Enum("SUCCESS_CONFIRMED"), "classification_used": ip.Enum("SUCCESS_CONFIRMED")}}, true},
