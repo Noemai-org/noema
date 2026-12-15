@@ -1,6 +1,7 @@
 package predicate_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"testing"
@@ -178,7 +179,9 @@ func governedCases(t *testing.T) map[string][]evalCase {
 			Want     bool                                   `json:"want"`
 		} `json:"outcomes"`
 	}
-	if err := json.Unmarshal(raw, &doc); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber() // an integer is read as an integer, never through a float
+	if err := dec.Decode(&doc); err != nil {
 		t.Fatal(err)
 	}
 	value := func(m map[string]any) ip.Value {
@@ -188,7 +191,11 @@ func governedCases(t *testing.T) map[string][]evalCase {
 		case m["enum"] != nil:
 			return ip.Enum(m["enum"].(string))
 		case m["int"] != nil:
-			return ip.Int(int64(m["int"].(float64)))
+			n, err := m["int"].(json.Number).Int64()
+			if err != nil {
+				t.Fatalf("an int that is not an integer: %v", m)
+			}
+			return ip.Int(n)
 		}
 		t.Fatalf("a value of no known type: %v", m)
 		return ip.Value{}
