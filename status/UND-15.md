@@ -212,3 +212,24 @@ State (2026-11-19): the loader, the labels and the lookup of the recordings are 
 - Packcheck: `subject_variable` is now required; refused when absent, when not one of the binding's variables (or EPOCH), and when the success predicate never reads it, each with its own test. The A1316 `INTERNAL_PARAMS` (case_id, owner_queue) VERBATIM allowance applies only to a binding whose subject_variable passes all three; `verbatim_allowed` is back to A774's form.
 - Pack version: the pack's `pack_version` string (1.0.0) is the interface tag pinned by intents, benchmark journeys, proposer-swap proposals and CI workflow env (`fin@1`); it was NOT bumped. The identity pinned in the Record is the manifest SHA-256 of the pack file and the evidence mapping `fin.map.v1@4`, both changed in A1316. No golden embeds either, so no A752 regeneration was needed. `benchmark/replay/test_compare.py` asserts two runs under one pack pin replay IDENTICAL and runs under different pins are not compared.
 - Round trip: `adapters/outcome_e2e/payload_round_trip_test.go` through the real mock-case and the real adapter `FindEvidence`: non-ASCII, whitespace, JSON-looking payloads; the hash of the payload as received equals what `DiscloseParams` (HASHED) stores.
+
+# Session 2026-12-15 17:30 WAT · UND-15
+
+## Session summary
+- What changed (PR links): noema#1511, the live-run fixes, A1316 and A1317, closed at head `652c0a99` (G1 run 49485967342).
+  - Live-run fixes after the A1316 implementation: run 49467398799 stopped at the route disposition (`routeDecider` now decides through `DecideStep` with `DispositionDecisionID`); run 49470770522 stopped at T11 (policy facts: `PolicyQuery.Facts` carries the step's own facts, `stepGiven` in `intakeadapters/policies.go`); run 49473017136 stopped at T14 PLAN_INVALID (`answer()` fills `PermitParams` from the winning PERMIT rule); run 49462125513 never ran CI because the PR conflicted with main (merged main, one conflict in `platform/packdoc/packdoc_test.go`).
+  - A1316: the evidence write and the route are verified like the create, by key and through a verdict (see the A1316 section above).
+  - A1317: `FollowUp` makes the KeyHint verdict code; `subject_variable` is required by packcheck; replay under pinned versions and the payload round trip are tested.
+- Why: G1 run g1-a1315-b stopped at the evidence write because Outcome could not verify the evidence and the route.
+- Risks, and how they are contained: the KeyHint logic is verdict code (a wrong key could verify the wrong record); contained by the adversarial tests at caseread and verifier level and by the A1316 consistency checks (exactly one record under our key, equal in both reads). Migrations in this PR: core `0070_outcome_reads_intent_subject_ref.sql` (A1260, earlier commit `e3e9db665`) and mock-case `0005_route_idempotency_key.sql` (A1316); C2 reads them.
+- Departures from A1317: (1) `pack_version` (1.0.0) was not bumped: it is the interface tag pinned by intents, benchmark journeys, proposer-swap proposals and the CI workflow env (`fin@1`), and the `.github` edit is not mine to make; the identity pinned in the Record (manifest SHA-256, `fin.map.v1@4`) did change; no golden embeds either. (2) VERBATIM gating: the A1316 relaxation for `case_id` and `owner_queue` (INTERNAL_PARAMS) applies only to a binding whose explicit `subject_variable` is one of its variables, is not EPOCH and is read by its predicate; the `subject_variable` rule itself already existed on main. (3) The five-checkpoint commit order could not be reproduced (A1316 was one commit plus fixes).
+- Tests added (REQ-VER-001, REQ-VER-002, REQ-EXE-006; INV-04, INV-07, INV-12, AGENT-13): caseread and verifier KeyHint tests; `adapters/outcome_e2e/payload_round_trip_test.go`; `benchmark/replay/test_compare.py` `PinnedVersions`; packcheck refusals (no subject_variable, not one of its variables, never read).
+- Regression cases added: the three follow-up fault tests (TIMEOUT_AFTER_COMMIT on route and evidence) already on the branch.
+- Debt entries: to the Steward, in `debt.md`: bump `pack_version` and the pins in the CI workflow env (`fin@1`); owner IL; before GW1; a Founder approves the `.github` edit.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: SR reads #1511 once at the final green head; the Founder merges. Steward records A1316, A1317 and A1318, the [OPEN] entry for the keyed route as a target contract (Fineract has no case system), and the debt entry above.
+- Open questions (owner): the keyed route as a target contract (Founder); the decision-time version of the case for follow-up conditional writes (Founder).
+- Files to read first: `services/core/evidence/caseread/caseread.go`, `services/core/outcome/verifier/verifier.go`, `tools/packcheck/checks.py`.
+- Do not touch: `diag/G1-compile-class`; the settle windows; the workflows.
