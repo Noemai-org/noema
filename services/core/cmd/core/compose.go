@@ -764,6 +764,24 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	var readers map[string]*pgxpool.Pool
+	if len(effects) > 0 && execParts != nil && env.Getenv(EnvRecordReadDSNDir) != "" {
+		var closeReaders func()
+		readers, closeReaders, err = loginPools(ctx, env, EnvRecordReadDSNDir) // the tenants' record_read logins, for the finding and the slot settle (GW1)
+		if err != nil {
+			closeExec()
+			closeComponents()
+			return p, err
+		}
+		closeComponents = closeBoth(closeComponents, closeReaders)
+		p.Close = closeComponents
+	}
+	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
 	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams})
 	if err != nil {
 		closeExec()
@@ -793,7 +811,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, verifierGaps)
+	surf.Gaps = appendNewGaps(surf.Gaps, caseGaps, governedGaps, verifierGaps, outcomeGaps)
 	surf.Gaps = append(surf.Gaps, wpath.Gaps()...)
 	surf.Gaps = append(surf.Gaps, explainerGaps...)
 	closeSurfaces = closeBoth(closeSurfaces, closeExec)
