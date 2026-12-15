@@ -143,7 +143,7 @@ func (s *trustStandIn) issue(ctx context.Context, capability, target string, par
 func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 	params := map[string]any{"transaction_ref": txRef, "reason_code": reasonCode, "created_by_intent": intentRef, "epoch": int64(1)}
 	return s.issue(ctx, bridge.CapCreateEscalationCase, txRef, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ESCALATE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, false)
 }
 
 // IssueRouteGrant implements workflows.RouteGrantIssuer. The grant's target is the transaction, as on the live path; the case is the plan's case_id and the version the
@@ -151,7 +151,7 @@ func (s *trustStandIn) IssueCreate(ctx context.Context) (string, error) {
 func (s *trustStandIn) IssueRouteGrant(ctx context.Context, req workflows.RouteGrantRequest) (string, error) {
 	params := map[string]any{"owner_queue": req.PlannedQueue, "case_id": req.CaseID}
 	return s.issue(ctx, bridge.CapRouteToInternalOwner, txRef, params,
-		controller.KeyFields{TransactionID: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
+		controller.KeyFields{SubjectRef: txRef, LogicalAction: "ROUTE_CASE", ReasonCode: reasonCode, PolicyScope: policyScope, LogicalResolutionEpoch: "1"}, nil, true)
 }
 
 // stack is the core's side of the first end-to-end case, wired as the production code is wired, around a real mock-case.

@@ -134,7 +134,7 @@ func TestThePlanSourceRecomputesTheStepTheGrantNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := controller.PlanStep{PlanHash: w.grant.PlanHash, Step: 0, CapabilityID: w.capID, Registered: true, AdapterExists: true, Conditional: true, TimeoutMS: 2000,
-		Params: plsStepParams(), KeyFields: controller.KeyFields{TransactionID: "tx_998822", LogicalAction: w.capID, ReasonCode: packReasons[0], PolicyScope: plsPolicyID, LogicalResolutionEpoch: "0"}}
+		Params: plsStepParams(), KeyFields: controller.KeyFields{SubjectRef: "tx_998822", LogicalAction: w.capID, ReasonCode: packReasons[0], PolicyScope: plsPolicyID, LogicalResolutionEpoch: "0"}}
 	if !reflect.DeepEqual(step, want) {
 		t.Errorf("step %+v; want %+v", step, want)
 	}
@@ -496,7 +496,7 @@ func TestTheKeyFieldsGiveTheGoldenVectorsKeysByteForByte(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: v.Input.TenantID, PrincipalID: v.Input.PrincipalID, TransactionID: kf.TransactionID,
+			key := crypto.IdempotencyKey(crypto.IdempotencyKeyFields{TenantID: v.Input.TenantID, PrincipalID: v.Input.PrincipalID, SubjectRef: kf.SubjectRef,
 				LogicalAction: kf.LogicalAction, ReasonCode: kf.ReasonCode, PolicyScope: kf.PolicyScope, LogicalResolutionEpoch: kf.LogicalResolutionEpoch})
 			if key != v.Expected {
 				t.Errorf("key %s; the golden vector %s", key, v.Expected)
@@ -520,7 +520,7 @@ func TestAKeyFieldTheSourceDoesNotHoldRefusesTheStep(t *testing.T) {
 	if kf, err := func() (controller.KeyFields, error) {
 		sub, p, in, r := good()
 		return formKeyFields(firstPackID("action.x"), sub, p, in, r)
-	}(); err != nil || kf.LogicalResolutionEpoch != "0" || kf.TransactionID != "tx_998822" {
+	}(); err != nil || kf.LogicalResolutionEpoch != "0" || kf.SubjectRef != "tx_998822" {
 		t.Fatalf("a key of epoch 0 is held: %+v, %v", kf, err)
 	}
 	for name, edit := range map[string]func(sub *string, p map[string]any, in *planInputs, r *reasonCatalogue){

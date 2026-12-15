@@ -313,7 +313,7 @@ func formKeyFields(capabilityID, subject string, params map[string]any, in planI
 	if in.LogicalResolutionEpoch == nil || *in.LogicalResolutionEpoch < 0 {
 		return none, refusePlan("the investigation's epoch is not held, so the key has no logical resolution epoch")
 	}
-	return controller.KeyFields{TransactionID: subject, LogicalAction: capabilityID, ReasonCode: reason, PolicyScope: in.PolicyID, LogicalResolutionEpoch: strconv.FormatInt(*in.LogicalResolutionEpoch, 10)}, nil
+	return controller.KeyFields{SubjectRef: subject, LogicalAction: capabilityID, ReasonCode: reason, PolicyScope: in.PolicyID, LogicalResolutionEpoch: strconv.FormatInt(*in.LogicalResolutionEpoch, 10)}, nil
 }
 
 // stepString is the non-empty string value of a step parameter by name; an empty name, an absent parameter, an empty value and a value of another kind are errors.
