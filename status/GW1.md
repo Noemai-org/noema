@@ -197,3 +197,22 @@ Blocked (needs the Founder):
 
 Still unbuilt after those: governed Dispatcher/Qualifier/Revalidator, CONFIRM + packet + ninth bound value, effect finding/settlement/watch composition, connector bindings and qualification, bench-only load route, nine cases and drivers, `bench-gw1-stack.yml`, report.
 Expected red: core-frozen-diff (until A1322 on main); benchmark coverage tests (until the cases exist).
+
+## 2i. A1327 to A1329 read (EL, 2026-12-15): one A1312 stop, and the recordings dispatch
+
+### A1312 stop: A1327 collides with arch-lint `import-adapters`
+- A1327 makes `cmd/core` the only importer of `adapters/native`. Observed locally: a file in `services/core/cmd/core` that imports `adapters/native` fails `python3 -I tools/lint/run.py` with `lint FAIL [import-adapters] ... package "cmd" imports adapters; only execution and evidence may` (rule in `tools/lint/golint/imports.go`, line 65).
+- The neutrality guard (`tools/ci/neutrality_guard.json`, `l3_may_be_imported_from` = `cmd` and `adapters`) would accept `cmd`; arch-lint does not. A1327 forbids the exemption that would let `execution` or `evidence` import it instead. No third route exists: `internal/*` and any new area are refused by both checks.
+- The only way to satisfy A1327 is to loosen `import-adapters` so that `cmd` may import `adapters`. That weakens a check, so it is an A1312 item and I have not done it. Needed from the Architect, as one A-number: either (a) arch-lint `import-adapters` also allows area `cmd` (narrowest: only `services/core/cmd/core`, only `adapters/native` and the Vellum reference adapters), or (b) an exemption in the neutrality guard after all.
+- `effectread` already meets the port half of A1327: it imports no connector; its port is `Source.EffectRows(ctx, tenant, entity, ref, key)` (find the effect by key on the read credential), primitive types only; `native.Connector.EffectRows` has exactly that signature, so `cmd/core` can pass it with no adapter code once (a) or (b) is ruled.
+
+### A1328: recordings dispatch (for the Founder), and what is missing before it can run
+- Workflow: `bench-live-compile` (`.github/workflows/bench-live-compile.yml`), `workflow_dispatch`, ref `integ/gw1`. Inputs: `mode` dry-run first, then `run`; `provider` openai; `pack_ref` the fin pack ref of the head; `prior_spent_micros` the total of earlier runs; `hard_stop_usd` 5 (the estimate is about USD 0.001 per call, nine utterances, far under USD 2.00); `suite` and `run_id` as below. `bench-live` Environment approval is the Founder's.
+- Gap 1: the `g1` suite records only the five cases of `benchmark/replay/g1_inputs.json`; the workflow passes no inputs path, while `python -m benchmark.compile_acceptance` already takes `--record-only-inputs PATH`. Recording only the nine GW1 utterances needs a `gw1` suite option (flag `--g1 --record-only-inputs benchmark/replay/gw1_inputs.json`) in that workflow: a `.github` path outside this task's allowlist. I have not edited it.
+- Gap 2: `benchmark/replay/gw1_inputs.json` (the nine utterance keys, with its canonical-inputs file) derives from the nine generated cases, which are step 5 and are not built.
+- So the dispatch cannot be written with final keys yet. Next steps in order: nine generated cases, `gw1_inputs.json`, then a Founder-approved one-option edit of the workflow (or an A-number allowing me to make it), then the dispatch.
+
+### A1329: connector qualification
+- The kit exists (`benchmark/connector_kit`, BEN-38) and measures tier A on the live `mock_ledger` (synthetic target only, A1042). The controller's `Qualifier` reads a signature-verified record; the kit's records are unsigned, and no record store or signer for the core's `Qualifier` exists. mock_switch and mock_customer have no live target class in the kit. Not built; it is on the path of every governed write, so none can run until it is.
+
+State: nothing of A1327 to A1329 beyond the status text is changed in code. Unbuilt: governed Dispatcher, Qualifier, Revalidator; CONFIRM and packet hash; settlement and watch; bindings and the bench-only route; nine cases and drivers; entry path; `bench-gw1-stack.yml`.
