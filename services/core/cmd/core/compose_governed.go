@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -111,4 +112,41 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		ans.ReasonCode = reasons.NotEstablished
 	}
 	return ans, nil
+}
+
+// packMagnitudes is trustport.Magnitudes over a pack: the parameter is the one the capability's descriptor names as its magnitude bound, the unit is the one of the pack's governed limits. A capability
+// that declares no bound, or a pack whose limits do not load, names none.
+type packMagnitudes struct {
+	params map[string]string
+	unit   string
+}
+
+var _ trustport.Magnitudes = packMagnitudes{}
+
+func (m packMagnitudes) MagnitudeOf(capabilityID string) (string, string, bool) {
+	param, ok := m.params[capabilityID]
+	return param, m.unit, ok && m.unit != ""
+}
+
+// newPackMagnitudes reads the bounds from the pack's descriptors and the unit from its governed limits; a pack with no bound gives nil.
+func newPackMagnitudes(p *trustpack.Pack) trustport.Magnitudes {
+	descriptors, ok := p.DescriptorsV3()
+	if !ok {
+		return nil
+	}
+	params := map[string]string{}
+	for _, d := range descriptors {
+		if d.GovernedWrite != nil && d.GovernedWrite.MagnitudeBound != nil {
+			params[string(d.CapabilityId)] = string(d.GovernedWrite.MagnitudeBound.Parameter)
+		}
+	}
+	if len(params) == 0 {
+		return nil
+	}
+	for _, raw := range p.LimitsFiles() {
+		if g, err := finality.ParseLimits(raw); err == nil {
+			return packMagnitudes{params: params, unit: g.Limits.Unit}
+		}
+	}
+	return nil
 }

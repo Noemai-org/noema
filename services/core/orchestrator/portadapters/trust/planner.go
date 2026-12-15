@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/execution/registry"
@@ -42,11 +44,18 @@ type PlanGraphs interface {
 // BuildFunc builds a plan; planner.New is the default.
 type BuildFunc func(reg *registry.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error)
 
+// Magnitudes names, for a governed capability, the plan parameter that holds the magnitude the write moves and the unit the pack declares for it (GW1, A1320; REQ-CAP-006, REQ-TRU-014;
+// A1069). The composition fills it from the capability descriptors and the pack's limits; the adapter holds no parameter name and no unit (INV-14).
+type Magnitudes interface {
+	MagnitudeOf(capabilityID string) (parameter, unit string, ok bool)
+}
+
 // PlannerAdapter implements intake.Planner over execution/planner.
 type PlannerAdapter struct {
-	Registry *registry.Registry
-	Graphs   PlanGraphs
-	Build    BuildFunc
+	Registry   *registry.Registry
+	Graphs     PlanGraphs
+	Build      BuildFunc
+	Magnitudes Magnitudes // optional: nil means no step carries a magnitude
 }
 
 var _ intake.Planner = PlannerAdapter{}
@@ -97,9 +106,31 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 		if err != nil {
 			return intake.Plan{}, refusal("params_hash", fmt.Errorf("%w: hash the params of step %d: %v", intake.ErrPlanInvalid, i, err))
 		}
-		out.Steps = append(out.Steps, intake.PlanStep{CapabilityID: string(s.CapabilityId), TargetRef: g.Steps[i].TargetRef, ParamsHash: ph})
+		out.Steps = append(out.Steps, intake.PlanStep{CapabilityID: string(s.CapabilityId), TargetRef: g.Steps[i].TargetRef, ParamsHash: ph, Magnitude: p.magnitudeOf(string(s.CapabilityId), s.Params)})
 	}
 	return out, nil
+}
+
+// magnitudeOf reads the step's magnitude from the parameter the pack names for the capability. Anything but a whole number of at least one, as text or as a number, gives none: the
+// finality gate then has no magnitude and escalates (fail closed). It never reads a float.
+func (p PlannerAdapter) magnitudeOf(capabilityID string, params map[string]contracts.PlanV1StepsItemParamsValue) *intake.PlanMagnitude {
+	if p.Magnitudes == nil {
+		return nil
+	}
+	param, unit, ok := p.Magnitudes.MagnitudeOf(capabilityID)
+	if !ok || param == "" || unit == "" {
+		return nil
+	}
+	raw, ok := params[param]
+	if !ok {
+		return nil
+	}
+	text := strings.Trim(string(raw), `"`)
+	n, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || n < 1 || strconv.FormatInt(n, 10) != text {
+		return nil
+	}
+	return &intake.PlanMagnitude{Value: n, Unit: unit}
 }
 
 // readPlan is the plan of a read: the plan.v1 document with no step, hashed the way the planner hashes a plan. It still needs a graph version and an intent node.
