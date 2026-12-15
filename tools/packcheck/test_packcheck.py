@@ -511,7 +511,9 @@ class WriteWhen(unittest.TestCase):
         base, _ = real()
         nodes = {n["node_id"]: n.get("write_when") for n in base["intent_nodes"]}
         self.assertEqual(nodes["fin.payments.exception.investigate"], WRITE_WHEN)
-        self.assertEqual([k for k, v in nodes.items() if v], ["fin.payments.exception.investigate"])
+        # GW1 (A1320): the three governed-write intents say when they write, beside the investigate node.
+        self.assertEqual([k for k, v in nodes.items() if v], ["fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund",
+                                                              "fin.payments.disputed_transaction.hold"])
         self.assertFalse(any({"may_write", "write_when"} & set(s) for s in base["evidence_sources"]))
         self.assertFalse(any("produced_by" in d for d in base["evidence_descriptors"]))
 

@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "666c9e23e1a839ca43d2ba78a3bd5145d6e0dc94f87afda5c7bcf1ba4edb65bb"
+      "sha256": "a62f11353878229a878d6b776a78e44b335b226aa0780d5a0bbc7451958da843"
     },
     {
       "kind": "evidence_mapping",
@@ -38,6 +38,21 @@
       "kind": "action_graph",
       "path": "fintech/graph/g3_complaint.json",
       "sha256": "5c53952e59d1214e5378adb8e0ffa77f168e0733264425f230163b78cc1e0b2d"
+    },
+    {
+      "kind": "action_graph",
+      "path": "fintech/graph/g4_reverse.json",
+      "sha256": "975227ae0b891eb1dac53580d6440092c68bd09a856c69266e175c0c692635a2"
+    },
+    {
+      "kind": "action_graph",
+      "path": "fintech/graph/g5_refund.json",
+      "sha256": "39af6d1b591aa51013a53deaaa88a72e30dfabf0e5eeee02dc28e45e3d658e32"
+    },
+    {
+      "kind": "action_graph",
+      "path": "fintech/graph/g6_hold.json",
+      "sha256": "fa58a3ad6f23f69159f01ed313eaab1590b961e8ea605660e20fbbe5087b2fe7"
     },
     {
       "kind": "explanation_templates",

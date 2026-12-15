@@ -26,6 +26,11 @@
             "EMAIL",
             "PHONE"
           ]
+        },
+        {
+          "name": "new_value",
+          "type": "Reference",
+          "required": true
         }
       ],
       "disambiguation": {
@@ -43,7 +48,9 @@
       ],
       "examples": [
         "SYNTHETIC: change my email address"
-      ]
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "acct.graph.contact"
     },
     {
       "node_id": "acct.meta.out_of_scope",
@@ -300,6 +307,9 @@
         "EMAIL",
         "PHONE"
       ]
+    },
+    "new_value": {
+      "type": "Reference"
     }
   },
   "understanding": {
@@ -369,6 +379,9 @@
       "value_type": "STRING",
       "filter": "TEXT"
     }
+  ],
+  "action_graph_files": [
+    "acct/graph/g1_contact.json"
   ],
   "outcome_bindings": [
     {

@@ -23,12 +23,12 @@ class Manifest(unittest.TestCase):
     def test_it_names_the_pack_and_the_ids_the_files_carry(self) -> None:
         m, mapping, rules = load(MANIFEST), load(MAPPING), load(RULES)
         self.assertEqual(sorted(m), ["expected", "files", "label", "manifest_id", "note", "version"])
-        self.assertEqual((m["manifest_id"], m["version"], m["label"]), ("acct.manifest", 1, "SYNTHETIC"))
+        self.assertEqual((m["manifest_id"], m["version"], m["label"]), ("acct.manifest", 2, "SYNTHETIC"))  # A1320: version 2 lists the action graph
         self.assertEqual(m["expected"], {"evidence_mapping_id": f"{mapping['mapping_id']}@{mapping['version']}", "recon_rule_set_id": f"{rules['ruleset_id']}@{rules['version']}"})
 
     def test_it_pins_the_bytes_of_the_pack_the_mapping_and_the_rules(self) -> None:
         files = load(MANIFEST)["files"]
-        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("explanation_vocabulary", "acct/explanation/vocabulary.json")])  # A1151
+        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("explanation_vocabulary", "acct/explanation/vocabulary.json"), ("action_graph", "acct/graph/g1_contact.json")])  # A1151, A1320
         for f in files:
             self.assertEqual(f["sha256"], hashlib.sha256((PACKS / f["path"]).read_bytes()).hexdigest(), f["path"])
 

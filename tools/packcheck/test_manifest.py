@@ -33,7 +33,8 @@ PACK = "fintech_v1.json"
 INJECTION = "fintech/context/injection_patterns.v1.json"  # A645, A664: the injection-screen patterns are pinned too (none or one file below manifest version 4, exactly one from it, always with its expected id)
 LISTED = {"pack": PACK, "evidence_mapping": MAPPING, "recon_rules": RULES, "injection_patterns": INJECTION}
 # A510: the action graphs the pack names (`action_graph_files`) are pinned too, one `action_graph` entry each.
-GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json"]
+GRAPHS = ["fintech/graph/g1_investigate.json", "fintech/graph/g2_escalate.json", "fintech/graph/g3_complaint.json",
+          "fintech/graph/g4_reverse.json", "fintech/graph/g5_refund.json", "fintech/graph/g6_hold.json"]
 # A544 (interim): the limits files of the pack are pinned too, one `limits` entry each (an additive kind, as A510 added `action_graph`).
 LIMITS = [
     "fintech/limits/anchor_limits.json",  # A843: the REC-07 publisher defaults (A838)
@@ -139,7 +140,7 @@ class RealManifest(Base):
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "action_graph"), GRAPHS)  # A510
         self.assertEqual(sorted(f["path"] for f in doc["files"] if f["kind"] == "limits"), LIMITS)  # A544
         self.assertEqual([f["path"] for f in doc["files"] if f["kind"] == "priority_routing"], ["fintech/routing/priority_routing.v1.json"])  # PCK-09, A644
-        self.assertEqual(len(doc["files"]), 19)  # (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
+        self.assertEqual(len(doc["files"]), 22)  # (A1320) three more action graphs for the governed writes; (A1046) the two explanation templates, (A1151) the explanation vocabulary; the three single kinds, the three action graphs, the six limits files (PCK-08 added the governed-write limits), (A645) the injection patterns, (PCK-09) the priority routing and (A710) the matcher
 
     def test_each_listed_hash_is_the_independent_sha256_of_the_file(self):
         for f in self.load()["files"]:

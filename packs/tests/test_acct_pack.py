@@ -35,7 +35,7 @@ class AcctPackV1(unittest.TestCase):
 
     def test_the_input_schema_allows_email_and_phone_only(self):  # A860: email and phone only
         s = json.loads(INPUT_SCHEMA.read_text(encoding="utf-8"))
-        self.assertEqual(sorted(s["properties"]["channel"]["enum"]), ["email", "phone"])
+        self.assertEqual(sorted(s["properties"]["channel"]["enum"]), ["EMAIL", "PHONE"])
         self.assertIs(s["additionalProperties"], False)
         self.assertEqual(pack()["capabilities"][0]["input_schema"], "schemas/acct/update_contact_channel.v1.json")
 

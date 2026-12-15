@@ -11,8 +11,8 @@
     "channel": {
       "type": "string",
       "enum": [
-        "email",
-        "phone"
+        "EMAIL",
+        "PHONE"
       ]
     },
     "value": {

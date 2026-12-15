@@ -148,7 +148,9 @@
       ],
       "examples": [
         "SYNTHETIC: my debit failed, please reverse it"
-      ]
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.reverse"
     },
     {
       "node_id": "fin.payments.unmatched_charge.refund",
@@ -172,7 +174,9 @@
       ],
       "examples": [
         "SYNTHETIC: I was charged and got nothing, please refund it"
-      ]
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.refund"
     },
     {
       "node_id": "fin.payments.disputed_transaction.hold",
@@ -196,7 +200,9 @@
       ],
       "examples": [
         "SYNTHETIC: put a hold on that disputed transaction"
-      ]
+      ],
+      "write_when": "subject_resource != null",
+      "action_graph": "fin.graph.hold"
     }
   ],
   "trust_profiles": [
@@ -2785,6 +2791,9 @@
     "principal_id": {
       "type": "Reference"
     },
+    "original_magnitude": {
+      "type": "Integer"
+    },
     "intent_id": {
       "type": "Reference"
     },
@@ -2909,7 +2918,10 @@
   "action_graph_files": [
     "fintech/graph/g1_investigate.json",
     "fintech/graph/g2_escalate.json",
-    "fintech/graph/g3_complaint.json"
+    "fintech/graph/g3_complaint.json",
+    "fintech/graph/g4_reverse.json",
+    "fintech/graph/g5_refund.json",
+    "fintech/graph/g6_hold.json"
   ],
   "understanding": {
     "ranking": {
