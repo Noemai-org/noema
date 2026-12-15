@@ -119,3 +119,21 @@ func postSubject(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	}
 	reply(w, 200, map[string]string{"subject_ref": store.SubjectKind + ":" + id, "version_token": version})
 }
+
+// postFreeze (A1333) stands a hold on a record: no command and no outside writer changes it afterwards, and nothing releases it. The bench's own control: this target has no command for it (the
+// acct pack has no hold capability); the ledger's hold is a command, a governed write (A1334).
+func postFreeze(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	in, ok := decodeHold(r.Body)
+	if !ok || in.DurationMS != nil {
+		fail(w, 422, "a freeze has a ref and nothing else")
+		return
+	}
+	switch found, err := st.Freeze(r.Context(), subjectID(in.Ref)); {
+	case err != nil:
+		fail(w, 500, "store")
+	case !found:
+		fail(w, 404, "no such subject")
+	default:
+		reply(w, 200, map[string]string{"result": "FROZEN"})
+	}
+}

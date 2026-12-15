@@ -54,3 +54,7 @@ It never defaults. Set exactly one of `MOCK_CUSTOMER_BENCH_LISTEN` or `MOCK_CUST
 ## Loading a case (A927, A1043; bench listener and bench credential only)
 
 `POST /control/v1/load` replaces the principals with `{principal_id: {principal_id, display_name, roles, account_refs, beneficiaries}}`, the shape of `benchmark/fixtures/vellum.py`. A beneficiary may carry `owner`, as the fixture does; it must be that principal and is not served. An unknown or missing member refuses the whole load with 400. Load before a case runs, not during it. A restart adds the seed rows back beside the loaded ones.
+
+## Clock, horizon and record hold (A1333; bench listener and bench credential only)
+
+Mirrors `mock_ledger` (A1017, A1031). `POST /control/v1/clock` with `{"advance_seconds":n}` (0 to 31536000) advances this target's SYNTHETIC clock; it only goes forward and an idempotency key never expires here. The target declares `in_flight_horizon_seconds` (`store.InFlightHorizonSeconds`, 1): a dispatch that the advanced clock has carried past it is refused `DISPATCH_EXPIRED`, so the status read may truthfully call it absent. `POST /control/v1/freeze` with `{"ref":…}` stands a hold on a record: while it stands no command (`SUBJECT_HELD`) and no outside writer changes it, and nothing releases it. There is no clock or freeze route on the runtime listener. With these the kit measures this target; the tier is what it measures, never one set by hand.

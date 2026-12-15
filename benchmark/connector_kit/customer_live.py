@@ -1,6 +1,6 @@
 """A1332: the kit's `Target` over the running Vellum `mock_customer` (its one write is `acct.cap.update_contact_channel`), and the process that runs it. Same family as `live.py`: the connector's operations use the target's
-runtime surface, the harness's controls and its own view use the bench surface, and no target database is read. `mock_customer` has no clock control and no dispute hold, so `advance_clock` and `place_hold` raise
-Unsupported: a property the kit could not measure stays missing (A996), and the tier is what the kit measured, never a number set here. SYNTHETIC: the credentials are the invented ones of `live.py`.
+runtime surface, the harness's controls and its own view use the bench surface, and no target database is read. Since A1333 `mock_customer` has the controls `mock_ledger` has (a clock on the bench listener, an in-flight horizon, a record hold that stops every writer), so the kit measures what it measures; a property it cannot
+measure stays missing (A996), and the tier is what the kit measured, never a number set here. SYNTHETIC: the credentials are the invented ones of `live.py`.
 
 `python -m benchmark.connector_kit.customer_live --out FILE` writes the kit's result as measured, in the shape of `live.py`'s."""
 import argparse
@@ -29,11 +29,9 @@ class CustomerTarget(LiveTarget):
                 raise
             return {"result": "TRANSPORT_UNKNOWN"}
 
-    def advance_clock(self, seconds: int) -> None:
-        raise Unsupported("mock_customer has no clock control: a lag bound or a retention cannot be measured on it")
-
     def place_hold(self, subject: str) -> None:
-        raise Unsupported("mock_customer has no dispute hold")
+        """A1333: `mock_customer` has no hold command (the acct pack has no hold capability); the bench stands the same hold on the record, which stops every writer."""
+        self._control("/control/v1/freeze", {"ref": subject})
 
 
 class CustomerProcess(LedgerProcess):

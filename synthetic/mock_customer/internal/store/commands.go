@@ -16,6 +16,9 @@ func seedRecords() map[string]map[string]any {
 }
 
 func updateContactChannel(facts, params map[string]any) outcome {
+	if facts["hold"] == true {
+		return outcome{Refusal: "SUBJECT_HELD"} // A1333: a hold stops every writer
+	}
 	channel, _ := params["channel"].(string)
 	value, _ := params["value"].(string)
 	if (channel != "email" && channel != "phone") || value == "" {
