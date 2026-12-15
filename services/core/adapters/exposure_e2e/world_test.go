@@ -52,6 +52,7 @@ const (
 	envelope   = int64(1000)      // the SYNTHETIC limit of the tenant's envelope: Founder data in the product
 	emitterOut = "core-outcome"
 	emitterTru = "core-trust"
+	emitterExe = "core-execution"
 )
 
 // driftClock is the real instant plus an offset that the test moves forward: the database's own now() and the writers' clock agree to the millisecond, a window ends when the test says so, and time
@@ -92,11 +93,13 @@ type world struct {
 	audit            *pgxpool.Pool // a record_read login of the test itself, which reads the Record to assert it
 	other            *pgxpool.Pool // tenant B's Outcome login
 
-	clk      *driftClock
-	gen      *ids.Generator
-	signers  map[string]chain.Signer
-	trustRec *chain.Appender // holds core-trust's signing key only
-	outRec   *chain.Appender // holds core-outcome's signing key only
+	clk        *driftClock
+	gen        *ids.Generator
+	signers    map[string]chain.Signer
+	trustRec   *chain.Appender // holds core-trust's signing key only
+	outRec     *chain.Appender // holds core-outcome's signing key only
+	exeRec     *chain.Appender // holds core-execution's signing key only
+	dispatched int             // the DISPATCH_ATTEMPTED events the remedies built so far put at the head of the chain
 }
 
 func newWorld(t *testing.T) *world {
@@ -110,7 +113,7 @@ func newWorld(t *testing.T) *world {
 	}
 	clk := &driftClock{}
 	gen := ids.New(clk, nil)
-	signers := recordsig.For(t, admin, "exposure_e2e", nil, emitterTru, emitterOut)
+	signers := recordsig.For(t, admin, "exposure_e2e", nil, emitterTru, emitterOut, emitterExe)
 	read := testpg.TenantLogin(t, admin, dsn, "record_read", tenantA) // testpg makes one login per power and tenant: the tenant's Record read login serves every reader below
 	w := &world{admin: admin, dsn: dsn, clk: clk, gen: gen, signers: signers,
 		trust:     testpg.TenantLogin(t, admin, dsn, "trust_rw", tenantA),
@@ -122,6 +125,7 @@ func newWorld(t *testing.T) *world {
 		other:     testpg.TenantLogin(t, admin, dsn, "outcome_rw", tenantB),
 		trustRec:  &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{emitterTru: signers[emitterTru]}},
 		outRec:    &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{emitterOut: signers[emitterOut]}},
+		exeRec:    &chain.Appender{Clock: clk, IDs: gen, Signers: map[string]chain.Signer{emitterExe: signers[emitterExe]}},
 	}
 	if _, err := admin.Exec(ctx(t), `SELECT provision_exposure_envelope($1, $2, $3)`, tenantA, unit, envelope); err != nil {
 		t.Fatal(err)
@@ -381,8 +385,29 @@ func (w *world) remedy(t *testing.T, n int, unknown bool) remedy {
 	for _, to := range states {
 		w.exe(t, w.exec, `SELECT effect_slot_advance($1, 2, $2, $3)`, r.slot, to, r.grant2)
 	}
+	w.dispatchAttempted(t, r)
 	time.Sleep(20 * time.Millisecond) // a finding is read strictly after the slot's last transition (A945)
 	return r
+}
+
+// dispatchAttempted puts the remedy's DISPATCH_ATTEMPTED on the Record, as Execution writes it (object_ref is the grant it spent): a watch opens only at or after the dispatch of its own remedy
+// (migration 0067, A1217).
+func (w *world) dispatchAttempted(t testing.TB, r remedy) {
+	t.Helper()
+	c := ctx(t)
+	tx, err := w.exec.BeginTx(c, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(c) }()
+	version, _ := contracts.EventMinor("DISPATCH_ATTEMPTED")
+	if _, err := w.exeRec.Append(c, tx, chain.Event{TenantID: tenantA, CorrelationID: corr, WrittenBy: emitterExe, Actor: emitterExe, EventType: "DISPATCH_ATTEMPTED", ObjectRef: r.grant2, SchemaVersion: version}); err != nil {
+		t.Fatalf("the remedy's dispatch: %v", err)
+	}
+	if err := tx.Commit(c); err != nil {
+		t.Fatal(err)
+	}
+	w.dispatched++
 }
 
 // slotState is the state of the remedy's epoch as Execution's own login reads it.
@@ -528,10 +553,20 @@ func trustStep(typ string) step   { return step{typ, emitterTru} }
 func outcomeStep(typ string) step { return step{typ, emitterOut} }
 
 // chainIs asserts the tenant's whole chain, in chain order, is exactly these events (type and emitter; the emitter is also the actor), and that it verifies under the administrator's verifier too
-// (every hash and every signature: INV-11). It returns the events.
+// (every hash and every signature: INV-11). The chain begins with one DISPATCH_ATTEMPTED of core-execution for each remedy built (the precondition of a watch, migration 0067): the helper asserts
+// them first and returns the events after them, so that the tests' indexes are those of the events under test.
 func (w *world) chainIs(t testing.TB, want ...step) []rec {
 	t.Helper()
 	got := w.record(t)
+	if len(got) < w.dispatched {
+		t.Fatalf("the Record holds %d events, fewer than the %d dispatches of the remedies", len(got), w.dispatched)
+	}
+	for _, r := range got[:w.dispatched] {
+		if r.Type != "DISPATCH_ATTEMPTED" || r.By != emitterExe {
+			t.Fatalf("the Record begins with %s by %s, want the dispatch of a remedy by %s", r.Type, r.By, emitterExe)
+		}
+	}
+	got = got[w.dispatched:]
 	var have []step
 	for _, r := range got {
 		if r.By != r.Actor {
