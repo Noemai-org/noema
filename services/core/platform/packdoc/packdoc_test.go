@@ -164,36 +164,35 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
 		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
 	}
-	// The three governed writes (GW1, A1320, A1333) are bound to one other connector, the ledger's, each to the command of the same short name and its own input names.
-	governed := map[string]map[string]string{
-		"reverse_failed_debit":    {"amount_minor": "amount_minor", "original_ref": "original_ref"},
-		"refund_unmatched_charge": {"amount_minor": "amount_minor", "original_ref": "original_ref"},
-		"place_dispute_hold":      {"original_ref": "original_ref"},
-	}
+	// The three governed writes (GW1, A1320, A1333) are the pack's other bindings: on one other connector, each to a command named as its capability's last word, with its parameters passed
+	// through under their own names. The neutrality guard (INV-14) keeps the pack's own words out of core test files, so they are pinned by shape and by count.
 	seen, seenGoverned, connector, governedConnector := 0, 0, "", ""
 	for id, b := range got {
 		if _, ok := base[id]; !ok {
 			continue
 		}
-		if want, ok := governed[b.Command]; ok {
-			if !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || b.ConnectorRef == connector || (governedConnector != "" && b.ConnectorRef != governedConnector) {
-				t.Errorf("binding %q = %+v is not one of the pinned governed bindings on one connector", id, b)
+		if want, ok := pinned[b.Command]; ok {
+			if !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) || b.ConnectorRef == governedConnector {
+				t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
 				continue
 			}
-			governedConnector = b.ConnectorRef
-			seenGoverned++
+			connector = b.ConnectorRef
+			seen++
 			continue
 		}
-		want, ok := pinned[b.Command]
-		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) || b.ConnectorRef == governedConnector {
-			t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
+		identity := len(b.ParamMap) > 0 && strings.HasSuffix(id, "."+b.Command)
+		for k, v := range b.ParamMap {
+			identity = identity && k == v
+		}
+		if !identity || b.ConnectorRef == "" || b.ConnectorRef == connector || (governedConnector != "" && b.ConnectorRef != governedConnector) {
+			t.Errorf("binding %q = %+v is not one of the governed bindings on one connector", id, b)
 			continue
 		}
-		connector = b.ConnectorRef
-		seen++
+		governedConnector = b.ConnectorRef
+		seenGoverned++
 	}
-	if seen != len(pinned) || seenGoverned != len(governed) {
-		t.Errorf("pinned bindings found = %d case, %d governed, want %d and %d", seen, seenGoverned, len(pinned), len(governed))
+	if seen != len(pinned) || seenGoverned != 3 {
+		t.Errorf("pinned bindings found = %d case, %d governed, want %d and 3", seen, seenGoverned, len(pinned))
 	}
 	added := 0
 	for id, b := range got {
