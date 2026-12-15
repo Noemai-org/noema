@@ -40,7 +40,7 @@ func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 	}
 	out := verifier.TargetPage{Complete: page.Complete, NextCursor: page.NextCursor, Items: make([]verifier.TargetRecord, 0, len(page.Items))}
 	for _, c := range page.Items {
-		rec := verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: c.IdempotencyKey, SubjectRef: c.TransactionRef,
+		rec := verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: keyOf(c, q), SubjectRef: c.TransactionRef,
 			Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch}
 		if c.OwnerQueue != "" {
 			rec.Attributes = map[string]string{"owner_queue": c.OwnerQueue}
@@ -48,6 +48,17 @@ func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 		out.Items = append(out.Items, rec)
 	}
 	return out, nil
+}
+
+// keyOf is the key a case record is read under. A case holds two keys, the one it was created under and the one of its latest route (A1316). A read by key found it under the asked key, so
+// that key is the record's; a read by subject carries the receipt's key as a hint (never a filter), and the record holds it when it is one of the case's two; otherwise it holds the create key.
+func keyOf(c adapters.CaseRecord, q verifier.TargetQuery) string {
+	for _, k := range []string{q.IdempotencyKey, q.KeyHint} {
+		if k != "" && (k == c.IdempotencyKey || k == c.RouteIdempotencyKey) {
+			return k
+		}
+	}
+	return c.IdempotencyKey
 }
 
 func kindOf(err error) verifier.ReadKind {

@@ -172,7 +172,7 @@ func routeInput(req controller.DispatchRequest, timeout time.Duration) (adapters
 	if len(req.ExpectedFrom) != 1 || req.ExpectedFrom[0].VersionToken == "" {
 		return adapters.RouteCaseInput{}, "CONDITIONAL_WRITE_WITHOUT_EXPECTED_VERSION"
 	}
-	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: caseID, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, Timeout: timeout}, ""
+	return adapters.RouteCaseInput{TenantID: req.TenantID, CaseID: caseID, OwnerQueue: queue, ExpectedVersionToken: req.ExpectedFrom[0].VersionToken, IdempotencyKey: req.IdempotencyKey, Timeout: timeout}, ""
 }
 
 // targetCase returns the case a follow-up write acts on: the plan's case_id (A1315). The grant's target is the transaction and never a case; the case is bound to the grant by the plan hash and

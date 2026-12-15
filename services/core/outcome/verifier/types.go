@@ -157,7 +157,9 @@ type TargetQuery struct {
 	PrincipalID    string // set on a read by subject, never together with an idempotency key
 	IdempotencyKey string
 	SubjectRef     string
-	Cursor         string
+	// KeyHint is set on a read by subject: the idempotency key of the receipt being verified. It is never a filter. A reader whose records hold more than one key sets the record's IdempotencyKey to the hint when the hint is one of them.
+	KeyHint string
+	Cursor  string
 }
 
 // TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page
@@ -293,12 +295,11 @@ type Store interface {
 
 // Config wires a Verifier.
 type Config struct {
-	Clock   Clock
-	Waiter  Waiter
-	IDs     IDSource
-	Targets TargetReader
-	// TargetEntity names the evidence entity the reader serves, as the pack's evidence descriptors name it. There is no default: the core names no entity.
-	TargetEntity string
+	Clock  Clock
+	Waiter Waiter
+	IDs    IDSource
+	// Targets holds one reader per evidence entity, keyed by the entity's name as the pack's evidence descriptors name it. There is no default: the core names no entity.
+	Targets      map[string]TargetReader
 	Store        Store
 	Signer       Signer
 	Authenticity ReceiptAuthenticity

@@ -47,6 +47,10 @@ const (
 	// EnvOutcomeVerifyTimeout bounds one verification, in whole milliseconds. The write runner gives the verifier no deadline of its own, and the verifier refuses a call without one.
 	EnvOutcomeVerifyTimeout = "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS"
 
+	// EnvVerifierRecordCapability names the capability whose bound outcome reads the evidence-record entity: the verifier serves that entity with the attachment reader, as the case capability's
+	// setting (EnvExplainerCaseCapability) names the entity the case reader serves (A1316). It has no default: the core names no capability.
+	EnvVerifierRecordCapability = "NOEMA_VERIFIER_RECORD_CAPABILITY"
+
 	outcomeIdentity = "core-outcome" // the Record identity of Outcome's signer (migration 0004: purpose outcome-verdict)
 )
 
@@ -86,7 +90,14 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if env.Getenv(EnvExplainerCaseCapability) == "" {
 		gaps = append(gaps, "execution: "+EnvExplainerCaseCapability+" missing") // the capability whose bound outcome names the entity the case reader serves (A1125)
 	}
+	if env.Getenv(EnvVerifierRecordCapability) == "" {
+		gaps = append(gaps, "execution: "+EnvVerifierRecordCapability+" missing") // the capability whose bound outcome names the entity the evidence reader serves (A1316)
+	}
 	reader, caseGaps, err := caseread.Build(env.Getenv)
+	if err != nil {
+		return s, nil, err
+	}
+	records, _, err := caseread.Client(env.Getenv)
 	if err != nil {
 		return s, nil, err
 	}
@@ -106,7 +117,7 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	if len(gaps) > 0 {
 		return s, gaps, nil
 	}
-	v, err := buildVerifier(env, in, reader, raw)
+	v, err := buildVerifier(env, in, reader, records, raw)
 	if err != nil {
 		return s, nil, err
 	}
@@ -129,7 +140,7 @@ func verifierPackBytes(env Env, src PackSource) ([]byte, bool, error) {
 }
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader, raw []byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raw []byte) (orchestrator.Verifier, error) {
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
 		return nil, err
@@ -158,7 +169,7 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 	if err != nil {
 		return nil, err
 	}
-	targetEntity, err := outcomes.targetEntityOf(env.Getenv(EnvExplainerCaseCapability))
+	targets, err := outcomes.readers(env.Getenv(EnvExplainerCaseCapability), caseReader, env.Getenv(EnvVerifierRecordCapability), caseread.AttachmentReader{Records: records})
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +182,7 @@ func buildVerifier(env Env, in verifierIn, targets outcomeverifier.TargetReader,
 	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
 	for tenant, pool := range in.Parts.OutcomePools {
 		v, err := outcomeverifier.New(outcomeverifier.Config{
-			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets, TargetEntity: targetEntity,
+			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets,
 			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
 			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
 			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
@@ -251,7 +262,7 @@ func (k ringKeys) Lookup(_ context.Context, keyID string) (receiptsig.PublicKey,
 }
 
 // packOutcomes is the pack's outcome definitions and bindings. It implements request.Outcomes and holds the predicate scope the verifier compiles against. It names no capability, outcome
-// or variable of its own (INV-14): a binding whose variables have no single SUBJECT source has no subject variable and is refused, never guessed.
+// or variable of its own (INV-14): a binding that declares no subject variable among its variables is refused, never guessed.
 type packOutcomes struct {
 	scope    ip.Scope
 	defs     map[string]predicate.Definition
@@ -273,11 +284,29 @@ func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
 	return got[0], nil
 }
 
+// readers is the reader of each evidence entity the verifier serves: the entity the case capability's bound outcome reads is read by the case reader, and the one the record capability's bound
+// outcome reads by the attachment reader. Two capabilities that name the same entity, or one that names none or several, are refused: no entity is ever picked as "the first" (A1316, INV-14).
+func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.TargetReader, recordCapability string, records outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
+	caseEntity, err := o.targetEntityOf(caseCapability)
+	if err != nil {
+		return nil, err
+	}
+	recordEntity, err := o.targetEntityOf(recordCapability)
+	if err != nil {
+		return nil, err
+	}
+	if caseEntity == recordEntity {
+		return nil, ErrTargetEntity
+	}
+	return map[string]outcomeverifier.TargetReader{caseEntity: cases, recordEntity: records}, nil
+}
+
 type outcomeBinding struct {
-	CapabilityID string            `json:"capability_id"`
-	OutcomeID    string            `json:"outcome_id"`
-	Variables    map[string]string `json:"variables"`
-	RetrySafety  string            `json:"retry_safety"`
+	CapabilityID    string            `json:"capability_id"`
+	OutcomeID       string            `json:"outcome_id"`
+	SubjectVariable string            `json:"subject_variable"`
+	Variables       map[string]string `json:"variables"`
+	RetrySafety     string            `json:"retry_safety"`
 }
 
 var _ request.Outcomes = (*packOutcomes)(nil)
@@ -376,21 +405,16 @@ func (o *packOutcomes) For(_ context.Context, tenantID, capabilityID string) (re
 	}
 	sort.Strings(names)
 	bindings := make(map[string]request.Source, len(names))
-	subject := ""
 	for _, n := range names {
 		src, err := sourceOf(b.Variables[n])
 		if err != nil {
 			return request.Outcome{}, ErrOutcomeBinding
 		}
 		bindings[n] = src
-		if src.Kind == request.FromSubject {
-			if subject != "" {
-				return request.Outcome{}, ErrOutcomeBinding
-			}
-			subject = n
-		}
 	}
-	if subject == "" {
+	// The binding declares which of its variables names the subject, whatever its source (A1316). A binding that declares none, one that is not among its variables, or one bound to the epoch is refused.
+	subject := b.SubjectVariable
+	if src, ok := bindings[subject]; subject == "" || !ok || src.Kind == request.FromEpoch {
 		return request.Outcome{}, ErrOutcomeBinding
 	}
 	return request.Outcome{

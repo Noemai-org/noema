@@ -343,8 +343,14 @@ def disclosure_of(binding: dict, param: str) -> str:
     return (binding.get("disclosure") or {}).get(param, DEFAULT_DISCLOSURE)
 
 
+INTERNAL_PARAMS = frozenset({"case_id", "owner_queue"})
+
+
 def verbatim_allowed(param: str, variable_type: str | None) -> bool:
-    """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774)."""
+    """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774). A1316 relaxes
+    this for the two params that name the case system's own case and queue (INTERNAL_PARAMS): they are Noema's own references, not a person's, and the verification must compare them as they are."""
+    if param in INTERNAL_PARAMS:
+        return True
     if variable_type == "Reference":
         return False
     return not (set(param.split("_")) & IDENTIFIER_WORDS)

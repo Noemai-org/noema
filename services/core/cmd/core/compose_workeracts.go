@@ -20,6 +20,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/runnableport"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpg"
+	"github.com/Noemai-org/noema/services/core/outcome/request"
+	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"github.com/Noemai-org/noema/services/core/workflows"
 )
@@ -170,7 +172,8 @@ func (l loggedExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID stri
 	return run, err
 }
 
-// loggedVerifier reports each verification the escalation asks for, in the same fixed vocabulary: the verdict, or the layers and type of the error, never its message (A1310, A1257b).
+// loggedVerifier reports each verification the escalation asks for, in the same fixed vocabulary: the verdict, or, for a refusal, the NAME of the sentinel that ends it (A1316), then the layers and
+// type of the error; never its message (A1310, A1257b, AGENT-13).
 type loggedVerifier struct {
 	inner workflows.GrantVerifier
 	log   *slog.Logger
@@ -180,7 +183,7 @@ func (l loggedVerifier) VerifyGrant(ctx context.Context, req workflows.VerifyReq
 	verdict, err := l.inner.VerifyGrant(ctx, req)
 	if l.log != nil {
 		if err != nil {
-			logUnrecorded(l.log, "ERROR", "verify_read", []string{req.GrantID}, err)
+			logUnrecorded(l.log, "ERROR", "verify_read", []string{req.GrantID, sentinelName(err)}, err)
 		} else {
 			logUnrecorded(l.log, "VERDICT", "verify_read", []string{req.GrantID, verdict}, nil)
 		}
@@ -204,4 +207,30 @@ func refusalWords(err error) []string {
 		return nil
 	}
 	return []string{reason}
+}
+
+// sentinels are the refusals of the verification path, each with the fixed name the log carries. The name is the Go identifier of the sentinel, so a refusal reads as what it is and never as the
+// type of a bare errors.New.
+var sentinels = []struct {
+	err  error
+	name string
+}{
+	{ErrOutcomeBinding, "ErrOutcomeBinding"}, {ErrTargetEntity, "ErrTargetEntity"}, {ErrNoOutcomeForTenant, "ErrNoOutcomeForTenant"},
+	{request.ErrBinding, "request.ErrBinding"}, {request.ErrPlanStep, "request.ErrPlanStep"}, {request.ErrIncomplete, "request.ErrIncomplete"}, {request.ErrMismatch, "request.ErrMismatch"},
+	{request.ErrState, "request.ErrState"}, {request.ErrAckMissing, "request.ErrAckMissing"}, {request.ErrReceiptNotVerified, "request.ErrReceiptNotVerified"}, {request.ErrReceiptUnsigned, "request.ErrReceiptUnsigned"},
+	{outcomeverifier.ErrDefinition, "verifier.ErrDefinition"}, {outcomeverifier.ErrAlreadyVerified, "verifier.ErrAlreadyVerified"},
+}
+
+// sentinelName is the name of the first sentinel the error wraps, or "none" when it wraps none; the settle window, which is not a sentinel value, is named by its type.
+func sentinelName(err error) string {
+	for _, s := range sentinels {
+		if errors.Is(err, s.err) {
+			return s.name
+		}
+	}
+	var open *outcomeverifier.ErrSettleWindowOpen
+	if errors.As(err, &open) {
+		return "verifier.ErrSettleWindowOpen"
+	}
+	return "none"
 }

@@ -11,6 +11,7 @@ import string
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -921,7 +922,10 @@ class OutcomeBindings(unittest.TestCase):
         base, _ = real()
         got = {b["capability_id"]: b for b in base["outcome_bindings"]}
         self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
-        self.assertEqual(got[self.CAP]["variables"], {"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        # A1316 (changes an assertion): the route binds the subject too, and declares which variable is the subject; the evidence write's subject is the plan's case.
+        self.assertEqual(got[self.CAP]["variables"], {"subject_resource": "SUBJECT", "case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        self.assertEqual(got[self.CAP]["subject_variable"], "subject_resource")
+        self.assertEqual(got["fin.cap.record_investigation_evidence"]["subject_variable"], "case_id")
         self.assertEqual(self.hits(base), [])
 
     def test_the_complaint_outcome_binds_its_epoch_from_the_subjects_current_epoch(self):
@@ -968,14 +972,27 @@ class OutcomeBindings(unittest.TestCase):
         base, _ = real()
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
-        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+        with mock.patch.object(checks, "INTERNAL_PARAMS", frozenset()):  # A1316: without the two named internal params the A774 rule is whole
+            self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1316_the_case_and_the_queue_the_outcome_is_read_against_may_be_verbatim_and_nothing_else_is_relaxed(self):
+        """A1316: the case system's own case id and owner queue are Noema's references, not a person's, and a verification compares them as they are; every other identifier stays refused."""
+        self.assertEqual(checks.INTERNAL_PARAMS, frozenset({"case_id", "owner_queue"}))
+        self.assertTrue(checks.verbatim_allowed("case_id", "Reference"))
+        self.assertTrue(checks.verbatim_allowed("owner_queue", "Reference"))
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("beneficiary", "Reference"))
+        base, _ = real()
+        self.assertEqual(self.hits(base), [])
 
     def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
         base, _ = real()
         base["predicate_variables"]["case_id"] = {"type": "String"}
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
-        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+        with mock.patch.object(checks, "INTERNAL_PARAMS", frozenset()):
+            self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
         for name in ("account_number", "holder_name", "case_ref", "iban"):
             self.assertFalse(checks.verbatim_allowed(name, "String"), name)
         self.assertTrue(checks.verbatim_allowed("payload", "String"))

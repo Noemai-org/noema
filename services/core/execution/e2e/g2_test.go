@@ -329,7 +329,7 @@ func TestG2ARouteRacedByAnotherWriterAfterRevalidationIsRefusedAndTheGrantIsVoid
 	ctl := *st.ctl
 	ctl.Out = raceDispatcher{inner: st.ctl.Out, rival: func() {
 		rival = st.cases.RouteCase(bg(t), adapters.RouteCaseInput{TenantID: tenant, CaseID: caseID, OwnerQueue: "SETTLEMENT_OPS",
-			ExpectedVersionToken: cur.VersionToken, Timeout: 5 * time.Second})
+			ExpectedVersionToken: cur.VersionToken, IdempotencyKey: "idk_rival_route", Timeout: 5 * time.Second})
 	}}
 	run, err := bridge.GrantExecutor{Controller: &ctl}.ExecuteGrant(bg(t), tenant, grant)
 	if err != nil {

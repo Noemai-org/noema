@@ -234,7 +234,7 @@ const targetEntity = "case"
 
 // config is the verifier's configuration for this world and the pack it was built with.
 func (w *world) config() verifier.Config {
-	return verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: w.read, TargetEntity: targetEntity, Store: w.store, Signer: w.sign,
+	return verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: map[string]verifier.TargetReader{targetEntity: w.read}, Store: w.store, Signer: w.sign,
 		Authenticity: authenticityPort{w.auth}, Scope: w.pack.Scope, Budget: budget, Boundary: w.boundary}
 }
 
@@ -261,7 +261,7 @@ func (w *world) decided(t *testing.T) (verifier.Result, verifier.Write) {
 func cfgWithout(t *testing.T, cut func(*verifier.Config)) verifier.Config {
 	t.Helper()
 	w := newWorld(t)
-	c := verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: w.read, TargetEntity: targetEntity, Store: w.store, Signer: w.sign, Authenticity: authenticityPort{w.auth}, Budget: budget}
+	c := verifier.Config{Clock: w.clk, Waiter: w.wait, IDs: ids.New(w.clk, nil), Targets: map[string]verifier.TargetReader{targetEntity: w.read}, Store: w.store, Signer: w.sign, Authenticity: authenticityPort{w.auth}, Budget: budget}
 	cut(&c)
 	return c
 }
