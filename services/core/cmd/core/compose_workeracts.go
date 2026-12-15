@@ -40,10 +40,16 @@ func (t tenantGrantExecutor) ExecuteGrant(ctx context.Context, tenantID, grantID
 }
 
 // routeDecider is the cmd/core RouteDecider over Trust's session hand-off.
-type routeDecider struct{ next trustport.RouteRequestDecider }
+type routeDecider struct{ next stepDecider }
 
+// DecideRoute asks Trust for the route step as a step of the escalation that follows the disposition the workflow names (A534, A539): the disposition travels with the request, like the create's
+// and the evidence's, so the intake verifies it and the route is decided as a write of the plan (A1257). A route that names no case is no request (INV-01).
 func (r routeDecider) DecideRoute(ctx context.Context, d RouteDecision) (RouteDecisionResult, error) {
-	res, err := r.next.DecideRoute(ctx, trustport.RouteRequest{TenantID: d.TenantID, CorrelationID: d.CorrelationID, CaseID: d.CaseID, OwnerQueue: d.OwnerQueue, CapabilityID: d.CapabilityID})
+	if d.CaseID == "" {
+		return RouteDecisionResult{}, trustport.ErrRouteRequest
+	}
+	res, err := r.next.DecideStep(ctx, trustport.StepRequest{RouteRequest: trustport.RouteRequest{TenantID: d.TenantID, CorrelationID: d.CorrelationID, CaseID: d.CaseID, OwnerQueue: d.OwnerQueue, CapabilityID: d.CapabilityID},
+		DispositionDecisionID: d.DispositionDecisionID})
 	if err != nil {
 		return RouteDecisionResult{}, err
 	}
