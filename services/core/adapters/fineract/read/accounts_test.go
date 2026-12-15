@@ -1,4 +1,4 @@
-package targetread
+package read
 
 import (
 	"encoding/json"
@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
 
 // ENV-26 (REQ-ENV-009, REQ-ENV-012; A913, A989; INV-07, INV-12, AGENT-25). The fakes answer in the shapes proven live: the identity service of noema#1199 and
@@ -19,7 +20,7 @@ import (
 
 // exponent is the currency's number of decimal places, from the one table that holds it (contracts/currencies.json, M1).
 var exponent = sync.OnceValue(func() int {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "contracts", "currencies.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "..", "contracts", "currencies.json"))
 	if err != nil {
 		panic(err)
 	}
@@ -112,7 +113,7 @@ func book(t *testing.T) (*fakeBook, *Accounts) {
 	}
 	a, err := NewAccounts(AccountsConfig{
 		Tenant: "ten_aa", RefPrefix: "x.tx:", DataSource: "test-book",
-		Identity: Source{BaseURL: srv.URL, TokenFile: filepath.Join(dir, "token"), SyntheticHeader: "X-Test-Synthetic", DataSource: "test-identity"},
+		Identity: targetread.Source{BaseURL: srv.URL, TokenFile: filepath.Join(dir, "token"), SyntheticHeader: "X-Test-Synthetic", DataSource: "test-identity"},
 		Core:     CoreBank{BaseURL: srv.URL, Tenant: "bank_a", User: "reader", PasswordFile: filepath.Join(dir, "password")},
 		Accounts: map[string]int64{"acc_1": 11, "acc_2": 22}, HTTP: srv.Client(),
 	})

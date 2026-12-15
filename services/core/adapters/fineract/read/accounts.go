@@ -1,4 +1,4 @@
-package targetread
+package read
 
 import (
 	"bytes"
@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
+	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
 
 // CoreBank is the account system's REST API (the savings reads the qualified connector uses), read with a read-only user whose password is in a file.
@@ -27,7 +29,7 @@ type CoreBank struct{ BaseURL, Tenant, User, PasswordFile string }
 // AccountsConfig configures NewAccounts.
 type AccountsConfig struct {
 	Tenant, RefPrefix, DataSource string
-	Identity                      Source
+	Identity                      targetread.Source
 	Core                          CoreBank
 	Accounts                      map[string]int64 // account reference -> the account system's own id, from the seed
 	HTTP                          *http.Client
@@ -44,10 +46,25 @@ type Accounts struct {
 	http                  *http.Client
 }
 
+// service is the identity service with its token, as the record-service read path holds it (the same shape as targetread's own).
+type service struct {
+	targetread.Source
+	token string // never logged or returned in an error
+}
+
+var (
+	refRe = regexp.MustCompile(`\A[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}\z`)
+	preRe = regexp.MustCompile(`\A[a-z]+\.[a-z_]+:\z`)
+)
+
+func fail(f adapters.ReadFailure, code, hash string) error {
+	return &adapters.ReadError{Failure: f, RawCode: code, RawHash: hash}
+}
+
 var (
 	_ adapters.Transactions = (*Accounts)(nil)
 	_ adapters.Ledger       = (*Accounts)(nil)
-	_ Owner                 = (*Accounts)(nil)
+	_ targetread.Owner      = (*Accounts)(nil)
 )
 
 const maxStatement = 1 << 20

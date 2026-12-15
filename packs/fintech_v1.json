@@ -137,8 +137,7 @@
           "name": "subject_resource",
           "type": "Resource",
           "resource_kind": "fin.transaction",
-          "required": true,
-          "resolution": "candidate_search"
+          "required": true
         }
       ],
       "subject_slot": "subject_resource",
@@ -162,8 +161,7 @@
           "name": "subject_resource",
           "type": "Resource",
           "resource_kind": "fin.transaction",
-          "required": true,
-          "resolution": "candidate_search"
+          "required": true
         }
       ],
       "subject_slot": "subject_resource",
@@ -187,8 +185,7 @@
           "name": "subject_resource",
           "type": "Resource",
           "resource_kind": "fin.transaction",
-          "required": true,
-          "resolution": "candidate_search"
+          "required": true
         }
       ],
       "subject_slot": "subject_resource",

@@ -3,7 +3,7 @@
 `derive(fixture)` starts from `standin.derive(fixture)`, so the meaning of every fixture value stays in one place and the same case means the same thing on both read paths. A pure function: no
 I/O, no clock. It returns data for a loader; nothing here talks to a service.
 
-- Fineract keeps a day and names no counterparty, so each posting's `note` carries both, in the one form `services/core/adapters/targetread` reads (field order matters).
+- Fineract keeps a day and names no counterparty, so each posting's `note` carries both, in the one form `services/core/adapters/fineract/read` reads (field order matters).
 - A source the fixture marks UNAVAILABLE is listed in `needs_fault`: the run must make it unavailable, a seed cannot.
 - A transaction the ledger never posted cannot exist as a Fineract posting: it is listed in `not_representable` and no row is invented for it."""
 import json

@@ -9,7 +9,7 @@ from typing import Any
 from benchmark.fixtures import standin, vellum
 
 ROOT = Path(__file__).resolve().parents[2]
-GOLDEN = ROOT / "services" / "core" / "adapters" / "targetread" / "testdata" / "parity.json"
+GOLDEN = ROOT / "services" / "core" / "adapters" / "fineract" / "read" / "testdata" / "parity.json"
 
 
 def golden() -> dict[str, Any]:

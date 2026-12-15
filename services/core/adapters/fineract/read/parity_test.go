@@ -1,4 +1,4 @@
-package targetread
+package read
 
 import (
 	"encoding/base64"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/adapters/targetread"
 )
 
 // ENV-26 (A913): one fixture, two read paths, the same port values. testdata/parity.json is written by benchmark/fixtures (the stand-in payload and the
@@ -134,7 +135,7 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 		ids[ref] = id
 	}
 	target, err := NewAccounts(AccountsConfig{Tenant: "ten_aa", RefPrefix: "fin.transaction:", DataSource: "test-book",
-		Identity: Source{BaseURL: srv.URL, TokenFile: filepath.Join(dir, "token"), SyntheticHeader: "X-Test-Synthetic", DataSource: "test-identity"},
+		Identity: targetread.Source{BaseURL: srv.URL, TokenFile: filepath.Join(dir, "token"), SyntheticHeader: "X-Test-Synthetic", DataSource: "test-identity"},
 		Core:     CoreBank{BaseURL: srv.URL, Tenant: "bank_a", User: "reader", PasswordFile: filepath.Join(dir, "password")}, Accounts: ids, HTTP: srv.Client()})
 	if err != nil {
 		t.Fatal(err)
