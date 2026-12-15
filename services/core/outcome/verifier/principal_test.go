@@ -12,9 +12,9 @@ import (
 func TestARecordUnderOurKeyOfAnotherPrincipalIsInconsistentEvidence(t *testing.T) {
 	another := func(c *verifier.TargetRecord) { c.PrincipalID = "usr_999" }
 	cases := map[string]struct{ key, tx []step }{
-		"the key read holds it":          {key: []step{complete(withRecord(theCase(), another))}, tx: []step{complete(theCase())}},
-		"the subject read holds it":      {key: []step{complete(theCase())}, tx: []step{complete(withRecord(theCase(), another))}},
-		"both reads hold it":             {key: []step{complete(withRecord(theCase(), another))}, tx: []step{complete(withRecord(theCase(), another))}},
+		"the key read holds it":     {key: []step{complete(withRecord(theCase(), another))}, tx: []step{complete(theCase())}},
+		"the subject read holds it": {key: []step{complete(theCase())}, tx: []step{complete(withRecord(theCase(), another))}},
+		"both reads hold it":        {key: []step{complete(withRecord(theCase(), another))}, tx: []step{complete(withRecord(theCase(), another))}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
