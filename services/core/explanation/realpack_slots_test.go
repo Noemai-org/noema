@@ -32,12 +32,15 @@ var factIDOf = map[string]string{"payment.amount": "f1", "account": "f2", "payme
 func TestEveryRealTemplateHoldsTheSlotsOfItsOutcomeAndFillsFromKnownFacts(t *testing.T) {
 	tpl := load(t)
 	keys := summaryKeys(tpl)
-	if len(keys) != 35 {
-		t.Fatalf("%d templates, want 35 (5 outcomes by 7 classifications)", len(keys))
+	if len(keys) != 64 { // GW1 (A1320): the 5 outcomes above by 8 classifications (REJECTED_CONFIRMED joined) and the 3 governed-correction outcomes by 8, which hold no slot
+		t.Fatalf("%d templates, want 64 (8 outcomes by 8 classifications)", len(keys))
 	}
 	for _, key := range keys {
 		outcome, class, _ := strings.Cut(key, "/")
 		kinds, ok := groupKinds[outcome]
+		if !ok && !strings.HasPrefix(outcome, exception) { // a governed-correction outcome: its templates hold no slot
+			ok = true
+		}
 		if !ok {
 			t.Fatalf("%s: an outcome the inventory does not cover", key)
 		}
