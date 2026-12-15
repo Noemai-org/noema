@@ -235,3 +235,12 @@ NOT built (none of it is blocked by a ruling; it is unwritten work):
 6. Connector bindings for `mock_ledger`, `mock_switch`, `mock_customer` (including the refund command, channel lowercasing and the `Effects` rows), the bench-only load route on the bench listener, the nine cases and drivers, `bench-gw1-stack.yml`, the local pass of every case, the report.
 
 Expected red at this head: `core-frozen-diff` (A1322 not on `main`) and the three benchmark coverage tests. GW1 has not passed and no CASE line exists.
+
+## 2k. Session 2026-12-15 · A1331 nine generated cases (done) and what is next
+
+**Done and pushed in this piece**
+- `benchmark/generator/lib_gw1.py`: the nine GW1 cases (A1320), as their own suite `gw1-v1` at generator 1.5.2 (`generate_gw1`, CLI `python3 -m benchmark.generator gw1 --out <dir>`), the precedent of `governed-v1` (1.5.0) and `refusal-v1` (1.5.1). `generated-v1` keeps 327 cases, version 1.4.1 and every pin; no pinned digest or count was edited. Case 3's forbidden action is `write_to:fin.cap.refund_unmatched_charge` (the schema pattern); case 2's fault is the PERD §37.1 effect `TIMEOUT_AFTER_COMMIT`.
+- `coverage.report(also_covered=...)` counts the CAP tags of the gw1 suite (CAP only, never the quotas); the `generate` command and `test_default_suite_has_no_gaps` pass `gw1_covers()`. Tests: `test_gw1_cases.py` (nine cases, default suite untouched, reproducible, CLI output loads and validates).
+- Coverage result now: `fin.cap.reverse_failed_debit` and `fin.cap.refund_unmatched_charge` are covered. **`fin.cap.place_dispute_hold` is covered by none of the nine cases** (A1320 has no hold case). I did not tag a case for a capability it does not exercise. `test_default_suite_has_no_gaps` and the two `test_reproduce` tests (the generator exits 1 on a gap) stay red on that one tag. Decision needed (not an A1312 item I can resolve alone): a tenth hold case, or a ruling that the hold capability is outside this coverage count.
+
+**Next (in order):** `gw1_inputs.json` and the `gw1` suite in `bench-live-compile.yml`, then the one Founder message; kit targets for `mock_switch` / `mock_customer` and the ops-route driver (A1332); core composition (extend `effectsource.Connector` with Apply and ReadState; Qualifier, tier gate, dispatcher, revalidator); approval packet; Outcome side; bindings and bench load route; nine drivers; `bench-gw1-stack.yml`; composed-core test; report.

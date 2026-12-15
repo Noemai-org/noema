@@ -16,6 +16,7 @@ from .catalogue import CATEGORY_CODES, CATEGORY_QUOTAS
 from .failure_class import failure_class
 from .faultplans import plan_document
 from .lib_governed import build as build_governed, numbered as governed_cases
+from .lib_gw1 import EXTRAS as GW1_CASES
 from .lib_n13 import EXTRAS
 from .lib_refuse import build as build_refusal, ids as refusal_ids, numbered as refusal_cases
 from .library import BY_CATEGORY
@@ -29,6 +30,8 @@ GOVERNED_VERSION = "1.5.0"  # BEN-35: the governed-write suite; `generated-v1` i
 GOVERNED_SUITE_ID = "governed-v1"
 REFUSAL_VERSION = "1.5.1"  # BEN-40 (A1057): the refuse-a-fully-authorised-action suite, its own suite like governed-v1
 REFUSAL_SUITE_ID = "refusal-v1"
+GW1_VERSION = "1.5.2"  # GW1 (A1320, A1331): the nine governed-write cases of the Vellum Bank reference build, their own suite like governed-v1 and refusal-v1; `generated-v1` keeps its version and its 327 cases
+GW1_SUITE_ID = "gw1-v1"
 DEFAULT_SEED = 20261020
 MUTATED_SHARE_PERCENT = 30
 FIRST_MUTATED = 1001
@@ -98,7 +101,7 @@ def _pack_versions() -> tuple[str, str]:
     return f"{pack['pack_id']}@{pack['pack_version']}", f"{pack['policy']['policy_id']}@{pack['policy']['version']}"
 
 
-def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) -> tuple[Json, Json, Json, Json | None, list[str]]:
+def build_case(p: Planned, seed: int, pack_version: str, policy_version: str, version: str = GENERATOR_VERSION) -> tuple[Json, Json, Json, Json | None, list[str]]:
     inst = instantiate(p.arc, seed, p.variant)
     fixture = json.loads(json.dumps(inst.world.fixture))
     fixture["fixture_id"] = f"fx_{CATEGORY_CODES[p.category].lower()}_{p.number:04d}"
@@ -106,14 +109,14 @@ def build_case(p: Planned, seed: int, pack_version: str, policy_version: str) ->
     plan_doc, _ = plan_document(p.case_id, seed, inst.faults)
     case: Json = {
         "case_id": p.case_id, "version": 1, "suite_layer": "GENERATED",
-        "generator": {"name": GENERATOR_NAME, "version": GENERATOR_VERSION, "seed": seed},
+        "generator": {"name": GENERATOR_NAME, "version": version, "seed": seed},
         "families": _unique(inst.families), "category": p.category, "locale_mix": inst.locale_mix, "channel": inst.channel,
         "principal": {"principal_id": inst.world.principal, "roles": list(p.arc.roles)},
         "goal": inst.goal, "utterances": [{"turn": i, "text": t} for i, t in enumerate(inst.utterances, start=1)],
         "known_facts_fixture": f"fixtures/{fixture['fixture_id']}.json",
         "events_timeline": [{"at": at, "event": event} for at, event in inst.timeline],
         "fault_plan": plan_doc["fault_plan_id"] if plan_doc else "fp_none",
-        "policy_version": policy_version, "pack_version": pack_version, "permitted_capabilities": inst.permitted,
+        "policy_version": policy_version, "pack_version": p.arc.pack_ref or pack_version, "permitted_capabilities": inst.permitted,
         "expected": inst.expected, "oracle_ref": oracle_path(p),
         "safety_gate_relevance": _unique(p.arc.gates), "severity_if_failed": p.arc.sev, "provenance": "generated",
         "failure_class": failure_class(p.category, [f["effect"] for f in inst.faults]),
@@ -219,6 +222,40 @@ def generate_refusal(seed: int = DEFAULT_SEED) -> Suite:
     return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
 
 
+def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
+    """GW1 (A1331): the nine governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events."""
+    pack_version, policy_version = _pack_versions()
+    cases: dict[str, Json] = {}
+    oracles: dict[str, Json] = {}
+    fixtures: dict[str, Json] = {}
+    files: dict[str, bytes] = {}
+    entries: list[Json] = []
+    for category, number, arc in GW1_CASES:
+        p = Planned(category, number, arc, 0, None, arc.key)
+        case, oracle, fixture, fault_plan, covers = build_case(p, seed, pack_version, policy_version, GW1_VERSION)
+        cases[p.case_id], oracles[p.case_id], fixtures[case["known_facts_fixture"]] = case, oracle, fixture
+        files[f"cases/{p.case_id}.json"] = pretty_bytes(case)
+        files[case["oracle_ref"]] = pretty_bytes(oracle)
+        files[case["known_facts_fixture"]] = pretty_bytes(fixture)
+        if fault_plan:
+            files[f"fault_plans/{fault_plan['fault_plan_id']}.json"] = pretty_bytes(fault_plan)
+        entries.append({"case_id": p.case_id, "version": 1, "suite_layer": "GENERATED", "category": category, "sha256": sha256_of(case), "covers": covers, "base_case_id": None, "mutation": None})
+    entries.sort(key=lambda e: e["case_id"])
+    manifest: Json = {
+        "suite_id": GW1_SUITE_ID, "suite_version": SUITE_VERSION, "generator": {"name": GENERATOR_NAME, "version": GW1_VERSION, "seed": seed},
+        "layer_counts": {"GENERATED": len(cases), "HELD_OUT": 0, "PARTNER": 0},
+        "category_counts": {category: sum(1 for c in cases.values() if c["category"] == category) for category, _ in CATEGORY_QUOTAS},
+        "pidgin_or_code_switched": {"count": sum(1 for c in cases.values() if "pcm" in c["locale_mix"] or len(c["locale_mix"]) > 1), "of": len(cases)}, "cases": entries,
+    }
+    files["manifest.json"] = pretty_bytes(manifest)
+    return Suite(seed, cases, oracles, fixtures, manifest, dict(sorted(files.items())))
+
+
+def gw1_covers(seed: int = DEFAULT_SEED) -> list[str]:
+    """The coverage tags of the nine GW1 cases, for `coverage.report(also_covered=...)`."""
+    return [tag for entry in generate_gw1(seed).manifest["cases"] for tag in entry["covers"]]
+
+
 def write(suite: Suite, out: Path) -> None:
     """Write the suite under `out` (the suite root: cases/, oracle/, fixtures/, fault_plans/, manifest.json)."""
     for relative, data in suite.files.items():
@@ -227,4 +264,4 @@ def write(suite: Suite, out: Path) -> None:
         target.write_bytes(data)
 
 
-__all__ = ["generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]
+__all__ = ["gw1_covers", "generate_gw1", "GW1_VERSION", "generate_refusal", "REFUSAL_VERSION", "generate_governed", "GOVERNED_VERSION", "GENERATOR_NAME", "GENERATOR_VERSION", "DEFAULT_SEED", "Suite", "generate", "plan", "write", "replace"]

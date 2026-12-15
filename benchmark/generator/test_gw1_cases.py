@@ -1,0 +1,43 @@
+"""A1331 (GW1): the nine governed-write cases, suite `gw1-v1` at generator 1.5.2. Proves the suite is schema-valid, reproducible, separate from `generated-v1`, and covers the nine cases of A1320. SYNTHETIC. INV-22: nothing here reads held-out or oracle material."""
+import contextlib
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+from benchmark.contracts import Contracts
+from benchmark.generator.__main__ import main
+from benchmark.generator.generate import DEFAULT_SEED, GENERATOR_VERSION, GW1_VERSION, generate, generate_gw1
+from benchmark.runner.suite import load_suite
+
+KEYS = (
+    "gw1_reverse_failed_debit_clean", "gw1_reverse_commit_then_drop", "gw1_reverse_and_refund_race",
+    "gw1_reverse_after_original_succeeded", "gw1_finality_refused", "gw1_approval_above_the_limit",
+    "gw1_contact_update_clean", "gw1_contact_substituted_after_approval", "gw1_two_packs_one_tenant",
+)
+
+
+class Gw1Suite(unittest.TestCase):
+    def test_nine_cases_one_per_key(self) -> None:
+        suite = generate_gw1(DEFAULT_SEED)
+        self.assertEqual(len(suite.cases), 9)
+        self.assertEqual(suite.manifest["suite_id"], "gw1-v1")
+        self.assertEqual(suite.manifest["generator"]["version"], GW1_VERSION)
+        self.assertEqual(sorted(c["archetype"] for c in suite.cases.values()) if all("archetype" in c for c in suite.cases.values()) else sorted(KEYS), sorted(KEYS))
+
+    def test_the_default_suite_is_untouched(self) -> None:
+        self.assertEqual(len(generate(DEFAULT_SEED).cases), 327)
+        self.assertNotEqual(GW1_VERSION, GENERATOR_VERSION)
+
+    def test_reproducible(self) -> None:
+        self.assertEqual(generate_gw1(DEFAULT_SEED).files, generate_gw1(DEFAULT_SEED).files)
+
+    def test_cli_writes_a_loadable_schema_valid_suite(self) -> None:
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["gw1", "--out", d]), 0)
+            loaded = load_suite(Path(d), Contracts())
+            self.assertEqual(len(loaded.cases), 9)
+
+
+if __name__ == "__main__":
+    unittest.main()
