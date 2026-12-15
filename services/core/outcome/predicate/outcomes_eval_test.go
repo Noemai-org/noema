@@ -60,14 +60,14 @@ func TestEveryFintechOutcomeEvaluatesOnTheDataItNames(t *testing.T) {
 		// owner queue equals
 		// A1316 (changes an assertion): the route predicate also reads the subject, so the case that is in the planned queue must be this subject's.
 		"fin.outcome.exception.case_routed": {
-			{"the case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "DISPUTES", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, true},
+			{"the case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "QUEUE_A", "tx_1", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, true},
 			{"the case is in another queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "FRAUD", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, false},
-			{"another case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c2", "ROUTED", "DISPUTES", "tx_1", "int_1")}},
-				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, false},
-			{"the case is of another subject", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "DISPUTES", "tx_2", "int_1")}},
-				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("DISPUTES")}}, false},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
+			{"another case is in the planned queue", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c2", "ROUTED", "QUEUE_A", "tx_1", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
+			{"the case is of another subject", ip.Env{Entities: map[string][]ip.Row{"case": {caseRow("c1", "ROUTED", "QUEUE_A", "tx_2", "int_1")}},
+				Variables: map[string]ip.Value{"subject_resource": subject, "case_id": ip.Ref("c1"), "planned_queue": ip.Ref("QUEUE_A")}}, false},
 		},
 		// attachment hash equals
 		"fin.outcome.exception.evidence_recorded": {

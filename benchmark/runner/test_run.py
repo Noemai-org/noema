@@ -159,7 +159,8 @@ class RunCase(unittest.TestCase):
             rig_stub.state["cases"].append(otd.case("cas_1", tx=target))
             rig_stub.commands.append(otd.command(1, "create_case"))
 
-        script = Script(reconstruction=reconstruction("ESCALATE", writes=[("fin.cap.create_escalation_case", target)], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
+        # the whole escalation plan has its verdicts, so the Record settles (A1293)
+        script = Script(reconstruction=reconstruction("ESCALATE", writes=[("fin.cap.create_escalation_case", target), ("fin.cap.record_investigation_evidence", target), ("fin.cap.route_to_internal_owner", target)], events=["DECISION_MADE", "VERDICT"]), on_start=core_acts)
         with Rig(script) as rig:
             rig_stub = rig.stub
             result = run_case(rig.env, lc)
@@ -182,7 +183,7 @@ class RunCase(unittest.TestCase):
             run_case(rig.env, lc)
             own = (lc.case["principal"]["principal_id"], tuple(lc.case["principal"]["roles"]))
             self.assertEqual([own], [x for x in rig.sessions.asked if x[1] != ("audit",)])  # the conversation runs as the case's principal, once
-            self.assertEqual(1, len([x for x in rig.sessions.asked if x[1] == ("audit",)]))  # A476: the reconstruction is read by one audit principal of the runner's own
+            self.assertEqual(2, len([x for x in rig.sessions.asked if x[1] == ("audit",)]))  # A476, A1293: the settle wait reads the Record once and the case end reads it once, each by an audit principal of the runner's own
 
     def test_an_unsupported_fault_is_an_error_and_noema_is_never_called(self) -> None:
         lc = pick(lambda x: x.plan is not None and any(f["target"] == "mock-ledger" for f in x.plan["faults"]))

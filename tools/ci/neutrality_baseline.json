@@ -1353,7 +1353,6 @@
   "term:customer": 1
  },
  "services/core/outcome/predicate/outcomes_eval_test.go": {
-  "term:DISPUTE": 5,
   "term:SETTLEMENT": 2,
   "term:fin": 6
  },
