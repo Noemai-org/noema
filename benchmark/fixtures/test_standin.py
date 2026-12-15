@@ -41,9 +41,10 @@ class Derive(unittest.TestCase):
         entries = derive(fixture(direction="INCOMING"))["ledger_entries"]["TX1"]["entries"]
         self.assertEqual("CREDIT", entries[0]["entry_type"])
 
-    def test_not_posted_is_an_answer_with_no_entry_and_unavailable_is_an_unavailable_answer(self) -> None:
+    def test_not_posted_is_an_answer_with_one_not_posted_debit_carrying_its_amount_and_unavailable_is_an_unavailable_answer(self) -> None:
         none = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]
-        self.assertEqual(([], False), (none["entries"], none["unavailable"]))
+        self.assertEqual((False, [("DEBIT", "NOT_POSTED", 250000, "NGN")]), (none["unavailable"], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in none["entries"]]))
+        self.assertEqual([], derive(fixture(ledger="NOT_POSTED", direction="INCOMING"))["ledger_entries"]["TX1"]["entries"])
         down = derive(fixture(ledger="UNAVAILABLE"))["ledger_entries"]["TX1"]
         self.assertEqual(([], True), (down["entries"], down["unavailable"]))
 

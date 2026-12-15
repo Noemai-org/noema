@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/planner"
 	"github.com/Noemai-org/noema/services/core/execution/registry"
@@ -82,7 +81,11 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 	}
 	specs := make([]planner.StepSpec, 0, len(g.Steps))
 	for _, s := range g.Steps {
-		specs = append(specs, planner.StepSpec{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Params: s.Params, Preconditions: s.Preconditions, Postconditions: s.Postconditions})
+		params, err := p.magnitudeAsInteger(s)
+		if err != nil {
+			return intake.Plan{}, refusal("magnitude_text", err)
+		}
+		specs = append(specs, planner.StepSpec{NodeID: s.NodeID, CapabilityID: s.CapabilityID, Params: params, Preconditions: s.Preconditions, Postconditions: s.Postconditions})
 	}
 	build := p.Build
 	if build == nil {
@@ -111,6 +114,52 @@ func (p PlannerAdapter) Plan(ctx context.Context, r intake.PlanRequest) (intake.
 	return out, nil
 }
 
+// magnitudeAsInteger returns the step's params with the magnitude parameter as an integer. A fact reaches the plan as text, and the capability's schema asks for an integer, so the
+// planner converts, and only from plain decimal digit text (A1325): no sign, no point, no separator, no leading zero or other leading character, no overflow, nothing empty. Anything
+// else is refused and the case is not planned. A value that is already a number is left alone. The params of the graph are never changed in place.
+func (p PlannerAdapter) magnitudeAsInteger(s PlanGraphStep) (map[string]any, error) {
+	if p.Magnitudes == nil {
+		return s.Params, nil
+	}
+	param, _, ok := p.Magnitudes.MagnitudeOf(s.CapabilityID)
+	if !ok || param == "" {
+		return s.Params, nil
+	}
+	text, isText := s.Params[param].(string)
+	if !isText {
+		return s.Params, nil
+	}
+	n, err := plainDecimal(text)
+	if err != nil {
+		return nil, fmt.Errorf("%w: step %q param %q is not plain decimal digit text", intake.ErrPlanInvalid, s.NodeID, param)
+	}
+	out := make(map[string]any, len(s.Params))
+	for k, v := range s.Params {
+		out[k] = v
+	}
+	out[param] = n
+	return out, nil
+}
+
+// plainDecimal parses text made only of the digits 0 to 9, with no leading zero.
+func plainDecimal(text string) (int, error) {
+	if text == "" || text[0] == '0' {
+		return 0, errNotPlainDecimal
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			return 0, errNotPlainDecimal
+		}
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil {
+		return 0, errNotPlainDecimal
+	}
+	return n, nil
+}
+
+var errNotPlainDecimal = errors.New("not plain decimal digit text")
+
 // magnitudeOf reads the step's magnitude from the parameter the pack names for the capability. Anything but a whole number of at least one, as text or as a number, gives none: the
 // finality gate then has no magnitude and escalates (fail closed). It never reads a float.
 func (p PlannerAdapter) magnitudeOf(capabilityID string, params map[string]contracts.PlanV1StepsItemParamsValue) *intake.PlanMagnitude {
@@ -125,12 +174,11 @@ func (p PlannerAdapter) magnitudeOf(capabilityID string, params map[string]contr
 	if !ok {
 		return nil
 	}
-	text := strings.Trim(string(raw), `"`)
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || n < 1 || strconv.FormatInt(n, 10) != text {
+	n, err := plainDecimal(string(raw))
+	if err != nil {
 		return nil
 	}
-	return &intake.PlanMagnitude{Value: n, Unit: unit}
+	return &intake.PlanMagnitude{Value: int64(n), Unit: unit}
 }
 
 // readPlan is the plan of a read: the plan.v1 document with no step, hashed the way the planner hashes a plan. It still needs a graph version and an intent node.

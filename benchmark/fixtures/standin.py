@@ -63,7 +63,8 @@ def _ledger(tx: Json, start: str) -> Json:
     kind = "DEBIT" if tx["direction"] == "OUTGOING" else "CREDIT"
     base = {"account_ref": _acct(tx['owner']), "transaction_ref": _tail(tx["ref"]), "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
     if status == "NOT_POSTED":
-        entries: list[Json] = []
+        # A1325 (a): a debit that never posted is served as a debit entry marked NOT_POSTED, with its amount, so the pack's mapping reads the amount and the state from one entry. An incoming transaction has no debit and stays empty.
+        entries: list[Json] = [] if kind != "DEBIT" else [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": "DEBIT", "posting_status": "NOT_POSTED", "version": 1}]
     elif status == "POSTED":
         entries = [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": kind, "posting_status": "POSTED", "version": 1}]
     else:
