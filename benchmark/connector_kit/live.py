@@ -186,6 +186,8 @@ def _port() -> int:
 class LedgerProcess:
     """A throwaway PostgreSQL and one `mock_ledger` built from this repository, both on loopback."""
 
+    mock, prefix, database = "mock_ledger", "MOCK_LEDGER", "kit_ledger"  # A1332: `CustomerProcess` names mock_customer here, nothing else differs
+
     def __init__(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self._dir = Path(self._tmp.name)
@@ -203,19 +205,20 @@ class LedgerProcess:
         subprocess.run([f"{pg_bin}/pg_ctl", "-D", str(data), "-o", options, "-l", str(self._dir / "pg.log"), "-w", "start"], check=True, stdout=subprocess.DEVNULL)
         self._pg_data = data
         server = f"postgres://postgres@127.0.0.1:{pg_port}/postgres?sslmode=disable"
-        subprocess.run([f"{pg_bin}/psql", server, "-qc", "CREATE DATABASE kit_ledger"], check=True)
-        executable = self._dir / ("mock-ledger.exe" if os.name == "nt" else "mock-ledger")
-        subprocess.run(["go", "build", "-o", str(executable), "./cmd/mock-ledger"], cwd=ROOT / "synthetic" / "mock_ledger", check=True)
-        env = {"PATH": os.environ["PATH"], "MOCK_LEDGER_TENANT_ID": TENANT}
+        subprocess.run([f"{pg_bin}/psql", server, "-qc", f"CREATE DATABASE {self.database}"], check=True)
+        binary = self.mock.replace("_", "-")
+        executable = self._dir / (f"{binary}.exe" if os.name == "nt" else binary)
+        subprocess.run(["go", "build", "-o", str(executable), f"./cmd/{binary}"], cwd=ROOT / "synthetic" / self.mock, check=True)
+        env = {"PATH": os.environ["PATH"], f"{self.prefix}_TENANT_ID": TENANT}
         if os.name == "nt":
             env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]  # Windows cannot open a socket without it
-        dsn = urlsplit(server)._replace(path="/kit_ledger").geturl()
+        dsn = urlsplit(server)._replace(path=f"/{self.database}").geturl()
         for name, value in {"READ_CREDENTIAL_FILE": READ, "WRITE_CREDENTIAL_FILE": WRITE, "BENCH_CREDENTIAL_FILE": BENCH, "DSN_FILE": dsn}.items():
             path = self._dir / name
             path.write_text(value)
-            env[f"MOCK_LEDGER_{name}"] = str(path)
+            env[f"{self.prefix}_{name}"] = str(path)
         runtime_port, bench_port = _port(), _port()
-        env["MOCK_LEDGER_ADDR"], env["MOCK_LEDGER_BENCH_ADDR"] = f"127.0.0.1:{runtime_port}", f"127.0.0.1:{bench_port}"
+        env[f"{self.prefix}_ADDR"], env[f"{self.prefix}_BENCH_ADDR"] = f"127.0.0.1:{runtime_port}", f"127.0.0.1:{bench_port}"
         self._runtime, self._bench = f"http://127.0.0.1:{runtime_port}", f"http://127.0.0.1:{bench_port}"
         with open(self._dir / "mock.log", "wb") as log:
             self._process = subprocess.Popen([str(executable)], env=env, stdout=log, stderr=subprocess.STDOUT)
@@ -225,7 +228,7 @@ class LedgerProcess:
                 return
             except OSError:
                 time.sleep(0.1)
-        raise RuntimeError(f"mock_ledger did not start: {(self._dir / 'mock.log').read_bytes()[-600:]!r}")
+        raise RuntimeError(f"{self.mock} did not start: {(self._dir / 'mock.log').read_bytes()[-600:]!r}")
 
     def target(self, midway: str) -> LiveTarget:
         self._runs += 1
