@@ -37,10 +37,10 @@ func (r slqRouting) Lookup(phase string) (clocks.Entry, bool) {
 
 func slqRoutes() slqRouting {
 	return slqRouting{
-		"NOT_STARTED": {Priority: clocks.PriorityLow, OwnerQueue: "DISPUTES"},
-		"RUNNING":     {Priority: clocks.PriorityNormal, OwnerQueue: "DISPUTES"},
+		"NOT_STARTED": {Priority: clocks.PriorityLow, OwnerQueue: "QUEUE_A"},
+		"RUNNING":     {Priority: clocks.PriorityNormal, OwnerQueue: "QUEUE_A"},
 		"AT_RISK":     {Priority: clocks.PriorityHigh, OwnerQueue: "FRAUD_REVIEW"},
-		"BREACHED":    {Priority: clocks.PriorityHigh, OwnerQueue: "SETTLEMENT_OPS"},
+		"BREACHED":    {Priority: clocks.PriorityHigh, OwnerQueue: "QUEUE_C"},
 	}
 }
 
@@ -55,7 +55,7 @@ var slqSession = orchestrator.Session{TenantID: "ten_synthetic1", PrincipalID: "
 
 // Each of the four phases routes to the queue the pack gives it, and the phase is read for the session's tenant and the escalating decision only.
 func TestTheEscalationQueueIsTheOwnerQueueOfTheDecisionsSLAPhase(t *testing.T) {
-	for phase, want := range map[string]string{"NOT_STARTED": "DISPUTES", "RUNNING": "DISPUTES", "AT_RISK": "FRAUD_REVIEW", "BREACHED": "SETTLEMENT_OPS"} {
+	for phase, want := range map[string]string{"NOT_STARTED": "QUEUE_A", "RUNNING": "QUEUE_A", "AT_RISK": "FRAUD_REVIEW", "BREACHED": "QUEUE_C"} {
 		t.Run(phase, func(t *testing.T) {
 			ph := &slqPhases{phase: phase}
 			got, err := slaQueues{Phases: ph, Routing: slqRoutes()}.QueueFor(slqDeadline(t), slqSession, "dec_synthetic1")

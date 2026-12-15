@@ -20,22 +20,40 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/approvalpacket"
 )
 
+// testCurrency is the one currency of the POC's table, read from contracts/currencies.json (the table, never a literal: INV-14, AGENT-04).
+var testCurrency = func() contracts.MoneyV1CurrencyCode {
+	raw, err := os.ReadFile("../../../../contracts/currencies.json")
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		Currencies map[string]json.RawMessage `json:"currencies"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Currencies) != 1 {
+		panic("contracts/currencies.json is not the one-currency table")
+	}
+	for code := range doc.Currencies {
+		return contracts.MoneyV1CurrencyCode(code)
+	}
+	return ""
+}()
+
 const hashA = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 func good() approvalpacket.Input {
 	return approvalpacket.Input{
 		TenantID: "ten_demo", CorrelationID: "corr_4c21f9", ConfirmationRequestID: "cfr_2Q8", DecisionID: "dec_9F1",
-		CapabilityID: "fin.refund_correction", Summary: "Correct the amount of a refund the enterprise already made",
-		Target: "refund ending 2144",
+		CapabilityID: "zz.widget_correction", Summary: "Correct the amount of a widget the enterprise already made",
+		Target: "widget ending 2144",
 		// the money parameters the grant's params_hash binds, and the one the capability executes (A954): the executed figure is not passed in, it is read here
-		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: "NGN"}},
+		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
 		ExecutedParam: "amount",
-		// the pack's declared operation over the parts: the refund recorded, less the amount the customer was charged
+		// the pack's declared operation over the parts: the widget recorded, less the amount the end-user was charged
 		Parts: []approvalpacket.Part{
-			{Label: "Refund recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: "NGN"}, EvidenceRef: "evs_51A"},
-			{Label: "Amount the customer was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: "NGN"}, EvidenceRef: "evs_51B"},
+			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
+			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
 		},
-		ReasonCode: "fin.reason.charge_differs_from_refund", PolicyVersion: "fin.pol@3.2",
+		ReasonCode: "zz.reason.charge_differs_from_widget", PolicyVersion: "zz.pol@3.2",
 		SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
 		OnApprove:  "The correction is sent once through the connector and the outcome is verified before it is reported.",
 		OnDecline:  "Nothing is written and the case is escalated to a person.",
@@ -80,8 +98,8 @@ func TestBuildMasksTheTarget(t *testing.T) {
 // AGENT-13: text that comes from the pack (summary, labels, next step) is never masked silently; a digit run in it is refused.
 func TestBuildRefusesADigitRunInPackText(t *testing.T) {
 	cases := map[string]func(*approvalpacket.Input){
-		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct refund 1234567" },
-		"label":      func(i *approvalpacket.Input) { i.Parts[0].Label = "Refund 55555" },
+		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct widget 1234567" },
+		"label":      func(i *approvalpacket.Input) { i.Parts[0].Label = "Widget 55555" },
 		"on_approve": func(i *approvalpacket.Input) { i.OnApprove = "Send 12345 now" },
 		"on_decline": func(i *approvalpacket.Input) { i.OnDecline = "Call 12345" },
 	}
@@ -119,10 +137,10 @@ func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 			i.Parts[1].Op = approvalpacket.OpAdd
 		},
 		"a bound amount beyond 2^53": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 9007199254740992, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 9007199254740992, Currency: testCurrency}
 		},
 		"a negative bound amount": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: -1, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: -1, Currency: testCurrency}
 		},
 	}
 	for name, mutate := range cases {
@@ -142,10 +160,10 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 		"a part raised":  func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor++ },
 		"a part lowered": func(i *approvalpacket.Input) { i.Parts[1].Amount.AmountMinor++ },
 		"the bound amount raised": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: testCurrency}
 		},
 		"the bound amount lowered": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 1999999, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 1999999, Currency: testCurrency}
 		},
 		"another currency than the bound": func(i *approvalpacket.Input) {
 			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "USD"}
@@ -160,7 +178,7 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 		},
 		"another parameter named": func(i *approvalpacket.Input) { i.ExecutedParam = "fee" },
 		"a bound amount of nothing": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 0, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 0, Currency: testCurrency}
 		},
 	}
 	for name, mutate := range cases {
@@ -174,7 +192,7 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 	if err != nil {
 		t.Fatalf("a recomputed total equal to the bound amount is refused: %v", err)
 	}
-	if p.Value.Total.AmountMinor != 2000000 || p.Value.Total.Currency != "NGN" {
+	if p.Value.Total.AmountMinor != 2000000 || p.Value.Total.Currency != testCurrency {
 		t.Fatalf("the packet's total is %+v, want the bound amount", p.Value.Total)
 	}
 }
@@ -267,12 +285,12 @@ func TestHashMovesWithEveryMember(t *testing.T) {
 		t.Fatal("the same input gave two hashes")
 	}
 	changes := map[string]func(*approvalpacket.Input){
-		"target": func(i *approvalpacket.Input) { i.Target = "refund ending 2145" },
+		"target": func(i *approvalpacket.Input) { i.Target = "widget ending 2145" },
 		"total": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: "NGN"}
+			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: testCurrency}
 			i.Parts[0].Amount.AmountMinor++
 		},
-		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct a refund" },
+		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct a widget" },
 		"tier":       func(i *approvalpacket.Input) { i.ConnectorTier = "B" },
 		"expiry":     func(i *approvalpacket.Input) { i.ExpiresAt = i.ExpiresAt.Add(time.Second) },
 		"on_decline": func(i *approvalpacket.Input) { i.OnDecline = "Nothing is written." },

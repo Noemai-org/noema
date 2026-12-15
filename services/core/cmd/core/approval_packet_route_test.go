@@ -58,13 +58,13 @@ func (l apvLabels) Label(kind, code string) (string, bool) {
 
 func apvLabelSet() apvLabels {
 	return apvLabels{
-		{labelCapability, "fin.refund_correction"}:             "Correct a refund",
-		{labelReason, "fin.reason.charge_differs_from_refund"}: "The charge differs from the refund",
-		{labelSlotStatus, "RESERVED"}:                          "Room is held for this correction",
-		{labelConnectorTier, "A"}:                              "Verified connector",
-		{labelRiskSignal, "new_payee"}:                         "The payee is new",
-		{labelRiskSignal, "high_amount"}:                       "The amount is high",
-		{labelActorKind, "AGENT"}:                              "An automated agent asked for this",
+		{labelCapability, "zz.widget_correction"}:             "Correct a widget",
+		{labelReason, "zz.reason.charge_differs_from_widget"}: "The charge differs from the widget",
+		{labelSlotStatus, "RESERVED"}:                         "Room is held for this correction",
+		{labelConnectorTier, "A"}:                             "Verified connector",
+		{labelRiskSignal, "new_payee"}:                        "The payee is new",
+		{labelRiskSignal, "high_amount"}:                      "The amount is high",
+		{labelActorKind, "AGENT"}:                             "An automated agent asked for this",
 	}
 }
 
@@ -140,7 +140,7 @@ func TestTheApproverGetsTheViewOfTheStoredPacketWithThePacksLabels(t *testing.T)
 	if string(got.PacketHash) != rows.row.Hash || string(got.ConfirmationRequestId) != apvRequestID || string(got.DecisionId) != "dec_9F1" || string(got.ExpiresAt) != "2026-10-01T09:58:00Z" {
 		t.Errorf("identity members %+v", got)
 	}
-	if got.Action.Capability.Label != "Correct a refund" || string(got.Action.Capability.Code) != "fin.refund_correction" || got.Eligibility.Reason.Label != "The charge differs from the refund" ||
+	if got.Action.Capability.Label != "Correct a widget" || string(got.Action.Capability.Code) != "zz.widget_correction" || got.Eligibility.Reason.Label != "The charge differs from the widget" ||
 		got.Safety.SlotStatus.Label != "Room is held for this correction" || got.Safety.ConnectorTier.Label != "Verified connector" || len(got.Safety.RiskSignals) != 2 ||
 		got.Safety.RiskSignals[0].Label != "The payee is new" || got.Safety.RiskSignals[1].Label != "The amount is high" || got.Safety.Delegation == nil ||
 		got.Safety.Delegation.ActorKind.Label != "An automated agent asked for this" || got.Safety.Delegation.DelegationId == nil || string(*got.Safety.Delegation.DelegationId) != "dlg_9K2" {
@@ -163,12 +163,12 @@ func TestAPacketOfNoDelegationShowsNone(t *testing.T) {
 	}
 }
 
-// Only the approver role is served: a customer, ops or audit session, and no session at all, never reach the read (INV-12; the edge's role gate is not the only gate).
+// Only the approver role is served: a end-user, ops or audit session, and no session at all, never reach the read (INV-12; the edge's role gate is not the only gate).
 func TestOnlyTheApproverRoleReadsAPacket(t *testing.T) {
 	for name, tc := range map[string]struct {
 		role session.Role
 		want int
-	}{"customer": {session.RoleEndUser, http.StatusNotFound}, "ops": {session.RoleOps, http.StatusNotFound}, "audit": {session.RoleAudit, http.StatusNotFound}} {
+	}{"end-user": {session.RoleEndUser, http.StatusNotFound}, "ops": {session.RoleOps, http.StatusNotFound}, "audit": {session.RoleAudit, http.StatusNotFound}} {
 		t.Run(name, func(t *testing.T) {
 			rows := &apvPackets{found: true, row: apvStored(t, nil)}
 			h, iss := apvSetup(t, rows, apvLabelSet())
@@ -225,7 +225,7 @@ func TestAPacketWhoseHashIsNotItsTextsIsNeverShown(t *testing.T) {
 	row.Hash = "sha256:" + strings.Repeat("0", 64)
 	h, iss := apvSetup(t, &apvPackets{found: true, row: row}, apvLabelSet())
 	rec := apvGet(h, confToken(iss, session.RoleApprover, "prn_apr"), apvPath)
-	if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" || strings.Contains(rec.Body.String(), "refund") {
+	if code, _ := errBody(t, rec); rec.Code != http.StatusInternalServerError || code != "INTERNAL_SAFETY_BLOCK" || strings.Contains(rec.Body.String(), "widget") {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}
 }
@@ -234,7 +234,7 @@ func TestAPacketWhoseHashIsNotItsTextsIsNeverShown(t *testing.T) {
 func TestAStoredPacketThatIsNotTheContractsIsNeverShown(t *testing.T) {
 	for name, edit := range map[string]func(d map[string]any){
 		"an unknown member":   func(d map[string]any) { d["binding_hash"] = "sha256:" + strings.Repeat("c", 64) },
-		"an unmasked target":  func(d map[string]any) { d["action"].(map[string]any)["target"] = "refund 1234567890" },
+		"an unmasked target":  func(d map[string]any) { d["action"].(map[string]any)["target"] = "widget 1234567890" },
 		"another request's":   func(d map[string]any) { d["confirmation_request_id"] = "cfr_9ZZ" },
 		"a missing next step": func(d map[string]any) { delete(d, "next_step") },
 		"a total that is a string": func(d map[string]any) {

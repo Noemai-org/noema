@@ -18,8 +18,8 @@ import (
 func apDoc(tenant, request string, b cfBound, expires time.Time) map[string]any {
 	return map[string]any{
 		"schema_version": "1.0", "tenant_id": tenant, "confirmation_request_id": request, "decision_id": "dec_9F1", "correlation_id": "cor_1",
-		"action":      map[string]any{"capability_id": b.CapabilityID, "summary": "Correct a refund", "target": "refund ending 2144"},
-		"eligibility": map[string]any{"reason_code": "fin.reason.x", "evidence_set_hash": b.EvidenceSetHash},
+		"action":      map[string]any{"capability_id": b.CapabilityID, "summary": "Correct a widget", "target": "widget ending 2144"},
+		"eligibility": map[string]any{"reason_code": "zz.reason.x", "evidence_set_hash": b.EvidenceSetHash},
 		"policy":      map[string]any{"policy_version": b.PolicyVersion},
 		"hashes":      map[string]any{"intent_hash": b.IntentHash, "params_hash": b.ParamsHash, "plan_hash": b.PlanHash, "evidence_set_hash": b.EvidenceSetHash},
 		"expires_at":  expires.UTC().Format("2006-01-02T15:04:05Z"),

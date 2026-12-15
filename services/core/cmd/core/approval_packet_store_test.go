@@ -7,6 +7,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,24 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/approvalpacket"
 	"github.com/Noemai-org/noema/services/core/trust/confirm"
 )
+
+// testCurrency is the one currency of the POC's table, read from contracts/currencies.json (the table, never a literal: INV-14, AGENT-04).
+var testCurrency = func() contracts.MoneyV1CurrencyCode {
+	raw, err := os.ReadFile("../../../../contracts/currencies.json")
+	if err != nil {
+		panic(err)
+	}
+	var doc struct {
+		Currencies map[string]json.RawMessage `json:"currencies"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Currencies) != 1 {
+		panic("contracts/currencies.json is not the one-currency table")
+	}
+	for code := range doc.Currencies {
+		return contracts.MoneyV1CurrencyCode(code)
+	}
+	return ""
+}()
 
 func TestTheBuiltPacketIsTheOneTheDatabaseAcceptsAndAnAcceptRecordsItsHash(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -34,14 +54,14 @@ func TestTheBuiltPacketIsTheOneTheDatabaseAcceptsAndAnAcceptRecordsItsHash(t *te
 
 	in := approvalpacket.Input{
 		TenantID: "ten_demo", CorrelationID: "corr_4c21f9", ConfirmationRequestID: "cfr_2Q8", DecisionID: "dec_9F1",
-		CapabilityID: "fin.refund_correction", Summary: "Correct the amount of a refund the enterprise already made", Target: "refund ending 2144",
-		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: "NGN"}},
+		CapabilityID: "zz.widget_correction", Summary: "Correct the amount of a widget the enterprise already made", Target: "widget ending 2144",
+		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
 		ExecutedParam: "amount",
 		Parts: []approvalpacket.Part{
-			{Label: "Refund recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: "NGN"}, EvidenceRef: "evs_51A"},
-			{Label: "Amount the customer was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: "NGN"}, EvidenceRef: "evs_51B"},
+			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
+			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
 		},
-		ReasonCode: "fin.reason.charge_differs_from_refund", PolicyVersion: "fin.pol@3.2", SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
+		ReasonCode: "zz.reason.charge_differs_from_widget", PolicyVersion: "zz.pol@3.2", SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
 		OnApprove:  "The correction is sent once through the connector and the outcome is verified before it is reported.",
 		OnDecline:  "Nothing is written and the case is escalated to a person.",
 		IntentHash: "sha256:" + strings.Repeat("1", 64), ParamsHash: "sha256:" + strings.Repeat("2", 64), PlanHash: "sha256:" + strings.Repeat("3", 64),

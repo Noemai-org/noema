@@ -20,8 +20,8 @@ import (
 func PacketDoc(tenant, request, correlation, capability, policy, intent, params, plan, evidence string, expires time.Time) map[string]any {
 	return map[string]any{
 		"schema_version": "1.0", "tenant_id": tenant, "confirmation_request_id": request, "decision_id": "dec_9F1", "correlation_id": correlation,
-		"action":      map[string]any{"capability_id": capability, "summary": "Correct a refund", "target": "refund ending 2144"},
-		"eligibility": map[string]any{"reason_code": "fin.reason.x", "evidence_set_hash": evidence},
+		"action":      map[string]any{"capability_id": capability, "summary": "Correct a widget", "target": "widget ending 2144"},
+		"eligibility": map[string]any{"reason_code": "zz.reason.x", "evidence_set_hash": evidence},
 		"policy":      map[string]any{"policy_version": policy},
 		"hashes":      map[string]any{"intent_hash": intent, "params_hash": params, "plan_hash": plan, "evidence_set_hash": evidence},
 		"expires_at":  expires.UTC().Format("2006-01-02T15:04:05Z"),
