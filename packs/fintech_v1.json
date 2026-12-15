@@ -245,7 +245,7 @@
       "intent_nodes": [
         "fin.payments.exception.investigate"
       ],
-      "success_predicate": "exists(case where case.id == case_id and case.owner_queue == planned_queue)",
+      "success_predicate": "exists(case where case.id == case_id and case.subject == subject_resource and case.owner_queue == planned_queue)",
       "intermediate_states": [],
       "terminal_states": [
         "ACHIEVED",
@@ -1167,6 +1167,8 @@
         "connector_ref": "fin.case_system",
         "command": "route_case",
         "param_map": {
+          "case_id": "case_id",
+          "reason_code": "reason_code",
           "owner_queue": "owner_queue"
         }
       }
@@ -1255,6 +1257,15 @@
         "circuit_breaker": {
           "error_rate": 0.5,
           "window_s": 60
+        }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.case_system",
+        "command": "append_evidence",
+        "param_map": {
+          "case_id": "case_id",
+          "payload": "payload",
+          "reason_code": "reason_code"
         }
       }
     },
@@ -1997,6 +2008,17 @@
         "reason_code": "fin.reason.permitted"
       },
       {
+        "rule_id": "fin.pol.explicit.permit_investigation_read",
+        "class": "DEFAULT",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.payments.exception.investigate"
+        ],
+        "condition": "true",
+        "effect": "PERMIT",
+        "reason_code": "fin.reason.permitted"
+      },
+      {
         "rule_id": "fin.pol.default.permit_case_writes",
         "class": "DEFAULT",
         "evaluation_time": "AT_DECISION",
@@ -2416,18 +2438,29 @@
     {
       "capability_id": "fin.cap.route_to_internal_owner",
       "outcome_id": "fin.outcome.exception.case_routed",
+      "subject_variable": "subject_resource",
       "variables": {
+        "subject_resource": "SUBJECT",
         "case_id": "PLAN_PARAM:case_id",
         "planned_queue": "PLAN_PARAM:owner_queue"
+      },
+      "disclosure": {
+        "case_id": "VERBATIM",
+        "owner_queue": "VERBATIM"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     },
     {
       "capability_id": "fin.cap.record_investigation_evidence",
       "outcome_id": "fin.outcome.exception.evidence_recorded",
+      "subject_variable": "case_id",
       "variables": {
         "case_id": "PLAN_PARAM:case_id",
         "planned_payload_hash": "PLAN_PARAM:payload"
+      },
+      "disclosure": {
+        "case_id": "VERBATIM",
+        "payload": "HASHED"
       },
       "retry_safety": "QUERYABLE_BY_KEY"
     },

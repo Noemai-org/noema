@@ -83,6 +83,9 @@ def categorical_feature(feature: Feature, target: Target, candidate: Candidate) 
 
 def alias_feature(feature: Feature, target: Target, candidate: Candidate, matcher: PartyMatcher, *, phonetic: bool) -> Fraction:
     """How well the party named matches the text of the declared field, by the pack's party matcher."""
+    supplied = candidate.scores.get(feature.id)
+    if supplied is not None:
+        return supplied
     text = candidate.fields.get(feature.field)
     if not isinstance(text, str):
         return _ZERO

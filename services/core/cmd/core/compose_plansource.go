@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
@@ -214,8 +215,11 @@ func (s planSource) recompute(ctx context.Context, g controller.Grant, in planIn
 		}
 		return p, err
 	}}
+	// A step's evidence packet is stored among the facts (intake.EvidencePacketFact) and goes back to the planner as the packet, not as a fact, as the evaluation gave it.
+	facts, packet := maps.Clone(in.Facts), in.Facts[intake.EvidencePacketFact]
+	delete(facts, intake.EvidencePacketFact)
 	out, err := adapter.Plan(ctx, intake.PlanRequest{TenantID: g.TenantID, CorrelationID: in.CorrelationID, IntentID: in.IntentID, IntentVersion: in.IntentVersion, IntentHash: in.IntentHash,
-		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: in.Facts})
+		IntentNode: in.IntentNode, WriteRequired: true, Capabilities: in.Capabilities, PolicyParams: in.PolicyParams, Facts: facts, EvidencePacket: packet})
 	switch {
 	case errors.Is(err, intake.ErrPlanInvalid):
 		return contracts.PlanV1{}, "", fmt.Errorf("%w: %w", errPlanRefused, err)

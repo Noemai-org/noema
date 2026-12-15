@@ -97,7 +97,7 @@ class WholeRun(unittest.TestCase):
             self.assertEqual({case_id: {"state": "OPEN", "open_minor": 9}}, json.loads((out / "exposure.json").read_text()))
             self.assertEqual(1, len(called))
             reads = [json.loads(line) for line in (out / "requests.jsonl").read_text().splitlines() if RECONSTRUCTION_ROUTE in line]
-            self.assertEqual(2, len(reads), "the run-end read is in the request record too (A444)")
+            self.assertEqual(3, len(reads), "the settle read, the case-end read and the run-end read are in the request record (A444, A1293)")
 
     def test_a_run_end_read_that_fails_is_not_evaluated(self) -> None:
         with Rig(script()) as rig:

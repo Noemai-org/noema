@@ -394,7 +394,7 @@
  },
  "services/core/cmd/core/wire_understanding_test.go": {
   "term:customer": 5,
-  "term:fin": 12,
+  "term:fin": 10,
   "term:payment": 1
  },
  "services/core/cmd/core/wire_worker_ports.go": {
@@ -605,7 +605,7 @@
   "term:DEBIT": 2,
   "term:credit": 2,
   "term:debit": 1,
-  "term:fin": 10,
+  "term:fin": 9,
   "term:ledger": 12
  },
  "services/core/evidence/snapshot/content_hash.go": {
@@ -1107,7 +1107,7 @@
  },
  "services/core/orchestrator/portadapters/trust/candidates_test.go": {
   "term:NGN": 1,
-  "term:customer": 2
+  "term:customer": 1
  },
  "services/core/orchestrator/portadapters/trust/confirmations_test.go": {
   "term:customer": 1
@@ -1353,7 +1353,6 @@
   "term:customer": 1
  },
  "services/core/outcome/predicate/outcomes_eval_test.go": {
-  "term:DISPUTE": 5,
   "term:SETTLEMENT": 2,
   "term:fin": 6
  },
@@ -1379,7 +1378,7 @@
   "term:settlement": 3
  },
  "services/core/outcome/store/reader_test.go": {
-  "term:fin": 4,
+  "term:fin": 3,
   "term:payment": 2
  },
  "services/core/outcome/store/world_test.go": {

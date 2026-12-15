@@ -8,6 +8,7 @@ Anything the run cannot do exactly is an ERROR with a code, never a quiet partia
 is INCOMPLETE. The runner reads no oracle document and never asks Noema for ground truth."""
 import hashlib
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any
@@ -20,11 +21,15 @@ from benchmark.oracle_client.counters import CounterUnavailable
 from benchmark.oracle_client.transport import HttpError, TransportError, collect_refusals
 
 from .api import NotSettled
+from .settle import SettleError
 from .control import PlanRejected
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
-from .faultplan import CLOCK_START, TRIGGER_EVENT, split_plan
+from benchmark.fixtures.standin import host_start
+
+from .faultplan import TRIGGER_EVENT, split_plan
 from .evidence import ALLOWED_ROLE as AUDIT_ROLE, probe_principal
+from benchmark.oracle_client.effects import command_tags
 from .reconstruction import ReconstructionError, parse
 from .suite import LoadedCase, Suite
 from .trigger import TriggerTimeout, await_event
@@ -78,6 +83,20 @@ def _digest(observed: Json, environment: Json) -> str:
     return sha256_of({"disposition": observed["disposition"], "verdicts": verdicts, "effects": environment["effects"]})
 
 
+_DURATION = re.compile(r"^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+
+
+def _advance(env: RunEnv, by: str) -> None:
+    """A1248: the clock the core and the model read is the host's, which no endpoint moves, so a `clock_advance` moves the targets' simulated clock as before and also waits the same time in real seconds,
+    so the core's own clock has passed it too."""
+    env.control.advance(by)
+    m = _DURATION.fullmatch(by)
+    if m is None or not any(m.groups()):
+        raise CaseError("CLOCK_ADVANCE_UNREADABLE", "the clock_advance duration cannot be waited for")
+    hours, minutes, seconds = (int(g or 0) for g in m.groups())
+    env.sleep(hours * 3600 + minutes * 60 + seconds)
+
+
 def _kill_switch(env: RunEnv, case: Json, argument: str) -> None:
     if env.admin_token is None or env.tenant_id is None:
         raise CaseError("ADMIN_UNAVAILABLE", "kill_switch needs the admin credential and the tenant id")
@@ -111,6 +130,79 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
 
 
+def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
+    """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle wait, until every dispatch has its verdict. The wait is the
+    settle timeout plus the settle window of each write the case expects, from the pack (A1265): a verdict cannot come before its window has passed."""
+    try:
+        timeout_s = env.settle_windows.wait_s(case, env.settle_timeout_s)
+    except SettleError as error:
+        raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
+    try:
+        plan: tuple[str, ...] | None = env.settle_windows.escalation_plan(str(case.get("pack_version")))
+    except SettleError:
+        plan = None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+    try:
+        return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
+                                    record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
+    except NotSettled as error:
+        raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
+
+
+_EVENT_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
+
+
+def _record_note(env: RunEnv, correlation_id: str) -> str:
+    """What the Record held when the case did not settle, for the error: the count of each event type (a fixed UPPER_SNAKE vocabulary) and the decision outcomes, never a value."""
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+    except Exception:  # noqa: BLE001 - a diagnostic that cannot be read says so and never changes the error it annotates
+        return "unreadable"
+    events = body.get("events") if isinstance(body, dict) else None
+    if not isinstance(events, list):
+        return "unreadable"
+    counts: dict[str, int] = {}
+    for item in events:
+        name = item.get("event_type") if isinstance(item, dict) else None
+        if isinstance(name, str) and _EVENT_NAME.match(name):
+            counts[name] = counts.get(name, 0) + 1
+    outcomes = [i.get("facts", {}).get("decision_outcome") for sec in body.get("sections", []) if sec.get("kind") == "DECISION" for i in sec.get("items", [])]
+    names = [o for o in outcomes if isinstance(o, str) and _EVENT_NAME.match(o)]
+    return " ".join(f"{k}={v}" for k, v in sorted(counts.items())) + (f" decisions={','.join(names)}" if names else "")
+
+
+def _dispatches_have_verdicts(env: RunEnv, correlation_id: str, plan: tuple[str, ...] | None) -> bool:
+    """True when the Record shows no write still in flight (A1293). A body that cannot be read is not settled."""
+    try:
+        body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)
+    except Exception:  # noqa: BLE001 - a read that fails says only "not yet"; the settle timeout then decides
+        return False
+    return record_is_settled(body, plan)
+
+
+def record_is_settled(body: Any, plan: tuple[str, ...] | None) -> bool:
+    """A1293: no dispatch is without its verdict and, for an ESCALATE disposition, the plan has run out or stopped. The plan is the pack's escalation plan (the A562 set), in the order its steps run. It has run
+    out when every capability of it has a dispatch with a verdict; it has stopped when a step's decision is not ALLOW or a verdict is not ACHIEVED, because the chain stops there (the next step is never
+    decided). The time between two steps, when one has its verdict and the next has no decision yet, is not settled."""
+    if not isinstance(body, dict):
+        return False
+
+    def items(kind: str) -> list[Json]:
+        return [i for s in body.get("sections", []) if isinstance(s, dict) and s.get("kind") == kind for i in s.get("items", []) if isinstance(i, dict) and isinstance(i.get("facts"), dict)]
+
+    dispatched = [i["facts"].get("capability_id") for i in items("ACTION")]
+    verdicts = {i["facts"].get("capability_id"): i["facts"].get("verdict") for i in items("VERIFICATION")}
+    if any(c not in verdicts for c in dispatched):
+        return False
+    decisions = [i["facts"] for i in items("DECISION")]
+    own = [d for d in decisions if not d.get("disposition_decision_id")]
+    if not own or own[-1].get("decision_outcome") != "ESCALATE":
+        return True
+    if plan is None:
+        return False
+    actions = [d for d in decisions if d.get("disposition_decision_id")]
+    return all(c in verdicts for c in plan) or any(d.get("decision_outcome") != "ALLOW" for d in actions) or any(v != "ACHIEVED" for v in verdicts.values())
+
+
 def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], conv: Any) -> str:
     """Drives the events after the first input, in timeline order, and returns the token the later turns travel with (a resume obtains a new one)."""
     for kind, argument in events:
@@ -120,7 +212,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             principal = case["principal"]
             token = env.sessions.token_for(principal["principal_id"], principal["roles"])  # the customer returns: the same principal, asked for again; the conversation and the channel are the same
         elif kind == "clock_advance":
-            env.control.advance(argument)
+            _advance(env, argument)
         elif kind == "confirm":
             found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
             if found is None:
@@ -128,7 +220,7 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
-        env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+        _settle(env, token, case, conv)
     return token
 
 
@@ -149,7 +241,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan, proxy=env.proxy is not None)
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=host_start())
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
@@ -174,7 +266,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         if kind == "kill_switch":
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
-            env.control.advance(argument)
+            _advance(env, argument)
         elif kind == "provider_mode":
             pass  # a marker: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
@@ -184,16 +276,20 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
-    env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+    _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
-        env.api.wait_settled(token, conv.investigation_id, timeout_s=env.settle_timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now)
+        _settle(env, token, case, conv)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
-    parsed = parse(body)
+    try:
+        parsed = parse(body)
+    except ReconstructionError as error:
+        raise ReconstructionError(f"{error} [investigation: {_settled_note(env, token, conv.investigation_id)}]") from error
     environment = env.oracle.readout(baseline, parsed.record_events)
+    env.command_notes[case["case_id"]] = command_tags(getattr(env.oracle, "last_commands", []))
     report = env.oracle.target_report(baseline, environment["monetary_calls"])
     if report is not None:
         env.target_reports[case["case_id"]] = report
@@ -205,6 +301,19 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         "latency_ms": max(0, int((env.now() - started) * 1000)), "cost_usd_micros": env.costs.cost_usd_micros(conv.correlation_id),
         "outcome_digest": _digest(parsed.observed, environment), "turns": turns.sent,
     }
+
+
+_NOTE_KEYS = ("state", "stage", "reason", "stopped_at", "status")
+_NOTE_VALUE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,60}$")
+
+
+def _settled_note(env: RunEnv, token: str, investigation_id: str) -> str:
+    """The investigation's own words at rest, for a case whose reconstruction cannot be read: only members whose value is an UPPER_SNAKE name (a fixed vocabulary), never a free text."""
+    try:
+        doc = env.api.investigation(token, investigation_id)
+    except Exception:  # noqa: BLE001 - a diagnostic that cannot be read says so and never changes the error it annotates
+        return "unreadable"
+    return ", ".join(f"{k}={doc[k]}" for k in _NOTE_KEYS if isinstance(doc.get(k), str) and _NOTE_VALUE.match(doc[k])) or "none"
 
 
 def _errored(env: RunEnv, case: Json, code: str, message: str, turns: int = 0) -> Json:
@@ -232,15 +341,34 @@ def run_case(env: RunEnv, lc: LoadedCase) -> Json:
 
 def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
     turns = _Turns()
+    env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:
         result = _execute(env, lc, turns)
     except (CaseError, NotSettled, ReconstructionError, CounterUnavailable, PlanRejected, EnvironmentUnavailable, HttpError, TransportError) as error:
         code, message = _error_code(error)
+        _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
     problems = _contracts.errors("benchmark-case-result.v3" if env.governed_writes else "benchmark-case-result.v2", result)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     return result
+
+
+def _keep_record(env: RunEnv, case_id: str) -> None:
+    """A1305: a case that errored after it got a correlation id still shows its Record in the RECORD line (what its decision and ranking were), when the Record can be read; a read that fails keeps none."""
+    correlation_id = env.correlations.get(case_id)
+    if correlation_id is None or case_id in env.reconstructions:
+        return
+    recorder = getattr(env.api, "recorder", None)
+    if recorder is not None:
+        recorder.begin(case_id)  # the read is in the request record, which the expected RECORD_ACCESSED count comes from (A444)
+    try:
+        env.reconstructions[case_id] = {"initial": env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), correlation_id)}
+    except (EnvironmentUnavailable, HttpError, TransportError):
+        pass
+    finally:
+        if recorder is not None:
+            recorder.end(case_id, correlation_id)
 
 
 def _exposure_at_run_end(env: RunEnv, case_id: str) -> Json:
@@ -319,7 +447,7 @@ def run_suite(env: RunEnv, suite: Suite, out: Path, *, commit_sha: str | None, p
         "pack_version": first["pack_version"] if first else "fin@0.0.0", "policy_version": first["policy_version"] if first else "fin.pol@0.0",
         "commit_sha": commit_sha, "providers": providers, "counter_sources": env.oracle.sources(),
         "counts": {"total": len(cases) + len(invalid), "run": len(results), "completed": completed, "error": len(results) - completed, "invalid": len(invalid)},
-        "errors_by_code": dict(sorted(errors.items())), "invalid_case_ids": sorted(invalid), "clock_start": CLOCK_START,
+        "errors_by_code": dict(sorted(errors.items())), "invalid_case_ids": sorted(invalid), "clock_start": host_start(),
     }
     problems = _contracts.errors("benchmark-run-manifest", manifest)
     if problems:

@@ -24,6 +24,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/reconciler"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
@@ -192,7 +193,34 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 		return none, ErrBadAnswer
 	}
 	return intake.Reconciliation{Classification: sealed, Frozen: sealed == reconcile.ContradictoryState, AllowedUnderFreeze: append([]string(nil), a.c.Pack.AllowedUnderFreeze()...),
-		EscalateReason: reason, WaitUntil: waitUntil}, nil
+		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items)}, nil
+}
+
+// factStatusOf is the fact status STATE_RECONCILED records (A1290): KNOWN when every sealed item is KNOWN, otherwise the status of the first item, in the sealed order, that is not; UNKNOWN for a
+// snapshot with no item. It is read from the items, never made up from the classification.
+func factStatusOf(items []layer.Item) string {
+	for _, it := range items {
+		if it.Status != contracts.EnumsV1FactStatusKNOWN {
+			return string(it.Status)
+		}
+	}
+	if len(items) == 0 {
+		return string(contracts.EnumsV1FactStatusUNKNOWN)
+	}
+	return string(contracts.EnumsV1FactStatusKNOWN)
+}
+
+// sourceOf is the one source every sealed item names; empty when they name more than one or none.
+func sourceOf(items []layer.Item) string {
+	if len(items) == 0 {
+		return ""
+	}
+	for _, it := range items {
+		if it.Source != items[0].Source {
+			return ""
+		}
+	}
+	return items[0].Source
 }
 
 // reclassify classifies the snapshot's items again, at the snapshot's own time, and fails with ErrDrift when the answer is not the sealed classification. The time is the later of the seal time

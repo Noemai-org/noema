@@ -437,11 +437,20 @@ func TestThePlannerPlansThePacksGraphFromTheStoredIntent(t *testing.T) {
 		t.Fatalf("buildPlanner = %v, %v, %v", pl, missing, err)
 	}
 	plan, err := pl.Plan(t.Context(), intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true,
-		Capabilities: []string{first.CapabilityID}})
+		Capabilities: []string{first.CapabilityID}, Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}}) // A1303: the create step's params are the intent's own facts
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantHash, err := crypto.HashOf(map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code})
+	want := map[string]any{mapParamsFirst(first, target.Name): ref, mapParam.Name: code}
+	for _, q := range first.Params { // A1303: a fact param is the intent's own fact, as the plan request carries it
+		if q.Fact == intake.IntentIDFact {
+			want[q.Name] = cplIntent
+		}
+		if q.Fact == intake.ResolutionEpochFact {
+			want[q.Name] = "1"
+		}
+	}
+	wantHash, err := crypto.HashOf(want)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +535,8 @@ func TestTheTextBoundGivenIsTheOneThePlannerEnforces(t *testing.T) {
 	a := intentstore.Admitted{TenantID: cplTenant, IntentID: cplIntent, Version: 1, IntentNode: node, CorrelationID: "cor_synthetic1", JSON: canon, IntentHash: "sha256:" + hex.EncodeToString(sum[:])}
 	admitted := cplSlotsOf(a)
 	admitted.TargetRef = ref
-	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID}}
+	req := intake.PlanRequest{TenantID: cplTenant, IntentID: cplIntent, IntentVersion: 1, IntentHash: a.IntentHash, IntentNode: node, WriteRequired: true, Capabilities: []string{first.CapabilityID},
+		Facts: map[string]string{intake.IntentIDFact: cplIntent, intake.ResolutionEpochFact: "1"}} // A1303: the create step's params are the intent's own facts
 	bound := func(n int) intake.Planner {
 		pl, missing, err := buildPlanner(plannerInputs{Pack: p, Intents: cplIntentsFake{a: admitted}, Docs: cplDocsFake{a: a}, MaxTextBytes: n})
 		if err != nil || len(missing) != 0 || pl == nil {

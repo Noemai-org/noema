@@ -153,7 +153,7 @@ func recordEvidence(t *testing.T, ev *evaluation) {
 }
 
 func stepOf(ev *evaluation, step decide.GateStep) decide.StepFunc {
-	return map[decide.GateStep]decide.StepFunc{decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
+	return map[decide.GateStep]decide.StepFunc{decide.T3WritesEnabled: ev.t3, decide.T4Capability: ev.t4, decide.T10Reconciliation: ev.t10, decide.T11Policy: ev.t11, decide.T12Clocks: ev.t12}[step]
 }
 
 // run runs one step through the decide runner (EvaluateBound, so a CONFIRM's basis is checked as in production). The steps before it pass; the steps after it fail
@@ -590,7 +590,7 @@ func TestT11AsksThePolicyAboutTheRequest(t *testing.T) {
 	f := &fake{pol: decided(policy.Permit, "")}
 	run(t, newEv(t, f).withCapability(tCreateCap), decide.T11Policy)
 	want := PolicyQuery{TenantID: tTenant, IntentID: tIntentID, IntentVersion: 2, IntentNode: tNode, CapabilityID: tCreateCap, SnapshotID: tSnapshot, Now: tNow}
-	if f.gotQuery != want {
+	if !reflect.DeepEqual(f.gotQuery, want) {
 		t.Fatalf("query %+v, want %+v", f.gotQuery, want)
 	}
 	f2 := &fake{pol: decided(policy.Permit, "")}
@@ -1001,5 +1001,19 @@ func TestT10AWaitingAnswerThatIsNotAWaitFailsClosed(t *testing.T) {
 	} {
 		d, trace := run(t, newEv(t, &fake{rec: rec}), decide.T10Reconciliation)
 		failedClosed(t, name, d, trace, decide.T10Reconciliation)
+	}
+}
+
+// A1316, A1257: a continuation step's own facts reach the policy query, and an intent's own decision sends none.
+func TestT11SendsAContinuationStepsFactsToThePolicy(t *testing.T) {
+	f := &fake{pol: decided(policy.Permit, "")}
+	e := newEv(t, f).withCapability(tCreateCap)
+	run(t, e, decide.T11Policy)
+	if f.gotQuery.Facts != nil {
+		t.Fatalf("an intent's own decision sent facts %v", f.gotQuery.Facts)
+	}
+	ev := &evaluation{step: &stepScope{facts: map[string]string{"case_id": "cas_1"}}}
+	if got := ev.stepFacts(); !reflect.DeepEqual(got, map[string]string{"case_id": "cas_1"}) {
+		t.Fatalf("step facts %v", got)
 	}
 }

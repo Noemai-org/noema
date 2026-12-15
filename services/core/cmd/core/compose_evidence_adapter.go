@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -28,9 +29,11 @@ type evidenceIDs interface {
 type evidenceAdapterIn struct {
 	Settings *evidenceAdapterSettings
 	Source   *standinsource.Source
-	Pack     []byte
-	Clock    clock.Clock
-	IDs      evidenceIDs
+	// Cases is the case adapter's client, made from the read token only (A1252); nil leaves the case settings named as a gap.
+	Cases caseread.Lists
+	Pack  []byte
+	Clock clock.Clock
+	IDs   evidenceIDs
 	// Trust is the set of Trust logins: the adapter reads the intent and seals the snapshot as the tenant's own Trust login.
 	Trust map[string]*pgxpool.Pool
 	// Evidence is the per-tenant evidence login and the core-evidence appender, as buildEvidenceRecorder made them.
@@ -56,6 +59,7 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	}
 	haveSource := in.Source != nil && in.Source.Client != nil && in.Source.TenantID != ""
 	need(haveSource, standinsource.EnvURL)
+	need(!isNilValue(in.Cases), caseread.EnvReadTokenFile)
 	need(len(in.Pack) > 0, EnvPackManifest)
 	need(!isNilValue(in.Signer), EnvTrustKeyDir)
 	need(!isNilValue(in.Classifier), EnvPackManifest)
@@ -75,14 +79,16 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
 	adapter, err := in.Source.Adapter(standinsource.Parts{
-		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource},
-		Pack:  in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
+		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
+			Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
+		Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
+		Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 		Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 		Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
 		Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
 	})
 	if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
-		return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+		return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint}
 	}
 	return tenantEvidence{in.Source.TenantID: adapter}, nil
 }
@@ -111,7 +117,14 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		}
 		return recorderSettingMS(env, name)
 	}
+	caseClient, caseGaps, err := caseread.Client(env.Getenv)
+	if err != nil {
+		return err
+	}
 	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
+	if caseClient != nil {
+		in.Cases = caseClient
+	}
 	in.Evidence, _ = evRec.(tenantInjectionRecorder)
 	for _, b := range []struct {
 		name string
@@ -124,6 +137,9 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	router, gaps := buildEvidenceAdapters(in)
 	if len(srcGaps) > 0 { // some but not all of the stand-in settings: name the missing ones, not the URL as well
 		gaps = append(srcGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == standinsource.EnvURL })...)
+	}
+	if len(caseGaps) > 0 { // one of the two case settings is given: name the other, not the read token as well
+		gaps = append(caseGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == caseread.EnvReadTokenFile })...)
 	}
 	c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
 	if router != nil {

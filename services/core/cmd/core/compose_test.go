@@ -52,6 +52,8 @@ func full() Components {
 		Confirmations: &confirmationRouteConfig{},
 		// The events route (GET /v1/conversations/{conversation_ref}/events, EDG-02) is part of the slice too.
 		Events: &events.Handler{},
+		// The candidate read the model service's Evidence link calls (A1274) is part of the slice too.
+		EvidenceRead: &fakeRead{},
 	}
 }
 

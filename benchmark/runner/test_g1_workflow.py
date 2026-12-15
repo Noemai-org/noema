@@ -22,7 +22,7 @@ class G1StackWorkflow(unittest.TestCase):
     def test_the_runner_gets_the_five_idp_flags_from_the_bench_tokens_file_in_every_step_that_issues_a_token(self) -> None:
         # A517 and A572's order: the five IdP flags (--idp-binary, --idp-key, --idp-kid, --idp-audience, --tenant-id) are the ones `make bench-tokens` wrote to benchmark/out/idp/runner-args, with the
         # host path mapped to the runner's mount, in the run, the probes and both re-reads: one source, so a change of the key id, the audience or the tenant cannot reach one step and miss another.
-        for step in ("run", "evidence", "recovery", "replay"):
+        for step in ("run", "evidence", "recovery", "legb"):
             body = re.search(r"(?ms)- id: " + step + r"\n(.*?)(?=^      - )", self.text)
             assert body, step
             self.assertIn('idp_args="$(sed "s#$PWD/benchmark/out#/bench-out#g" benchmark/out/idp/runner-args', body.group(1), step)
@@ -176,13 +176,13 @@ class G1StackWorkflow(unittest.TestCase):
 
     # A476 and A502 (relayed): the core is restarted after the cases, then BO's reread adds after_recovery and after_replay before the package stamps the file.
     def test_the_core_is_restarted_after_the_evidence_and_the_two_rereads_follow_before_the_package(self) -> None:
-        order = [self.text.index(f"- id: {i}") for i in ("evidence", "restart", "recovery", "replay", "package")]
-        self.assertEqual(order, sorted(order), "evidence, restart, recovery, replay, package")
+        order = [self.text.index(f"- id: {i}") for i in ("evidence", "restart", "recovery", "package")]
+        self.assertEqual(order, sorted(order), "evidence, restart, recovery, package (A1254 C6: both re-reads are in the recovery step)")
         restart = re.search(r"(?ms)- id: restart\n(.*?)(?=^      - )", self.text)
         assert restart
         self.assertIn("if: always() && inputs.mode == 'full'", restart.group(1))
         self.assertIn("$compose restart core >> benchmark/out/joblog/restart.log 2>&1", restart.group(1))
-        for step, phase, needs in (("recovery", "after_recovery", "restart"), ("replay", "after_replay", "recovery")):
+        for step, phase, needs in (("recovery", "after_recovery", "restart"), ("recovery", "after_replay", "restart")):
             body = re.search(r"(?ms)- id: " + step + r"\n(.*?)(?=^      - )", self.text)
             assert body
             text = body.group(1)
@@ -196,11 +196,12 @@ class G1StackWorkflow(unittest.TestCase):
                 self.assertIn(flag, text, flag)
             self.assertIn(">> benchmark/out/joblog/reread.log 2>&1", text)
             self.assertNotIn("audit-credential", text, "A502: no credential file, no seeded principal")
-            self.assertIn(f'echo "{step}=$?" >> "$GITHUB_OUTPUT"', text)
+            self.assertIn('echo "recovery=$recovery" >> "$GITHUB_OUTPUT"', text)  # A1254 C6: the two re-reads are one step; the second one's exit is the output "replay"
+            self.assertIn('echo "replay=$?" >> "$GITHUB_OUTPUT"', text)
         result = re.search(r"(?ms)- name: Result .*?(?=^\S|\Z)", self.text)
         assert result
-        for name, step in (("RESTART", "restart"), ("RECOVERY", "recovery"), ("REPLAY", "replay")):
-            self.assertIn(f"{name}: ${{{{ steps.{step}.outputs.{step} }}}}", result.group(0))
+        for name, step, out in (("RESTART", "restart", "restart"), ("RECOVERY", "recovery", "recovery"), ("REPLAY", "recovery", "replay")):
+            self.assertIn(f"{name}: ${{{{ steps.{step}.outputs.{out} }}}}", result.group(0))
             self.assertRegex(result.group(0), r'\[ "\$\{' + name + r':-missing\}" = 0 \]')
 
     def test_the_package_step_runs_after_the_evidence_and_before_the_scan_and_a_failure_fails_the_result(self) -> None:
@@ -303,7 +304,7 @@ class G1StackWorkflow(unittest.TestCase):
 
     def test_the_leak_scan_allow_file_names_only_numeric_fields_and_the_scorers_metadata_lines(self) -> None:
         allow = (WORKFLOW.parents[2] / "tools" / "ci" / "g1_leakscan.allow").read_text().splitlines()
-        self.assertEqual(len([l for l in allow if l.strip()]), 14)
+        self.assertEqual(len([l for l in allow if l.strip()]), 16)  # A1254 C1: two lines for the replay's seed
         self.assertNotIn('"run_id"', "\n".join(allow), "the run id is allowed per run by the workflow, never by a standing pattern (C1 on noema#730)")
         for line in allow:
             if line.strip():
@@ -653,7 +654,7 @@ class G1StackWorkflow(unittest.TestCase):
         execs = [c for c in self.commands() if "$compose exec" in c]
         self.assertGreaterEqual(len(execs), 6, "the generator, the runner, the scorer and the three evidence commands")
         for command in execs:
-            self.assertRegex(command, r">> benchmark/out/joblog/[a-z]+\.log 2>&1\s*$", command[:120])
+            self.assertRegex(command, r">> benchmark/out/joblog/[a-z-]+\.log 2>&1\s*$", command[:120])
 
     def test_the_job_log_files_are_scanned_uploaded_and_shown_only_after_a_clean_scan(self) -> None:
         scan = re.search(r"(?ms)- id: scan\n.*?(?=^      - )", self.script)

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -42,7 +43,7 @@ const (
 	ledger     = "fin.src.core_ledger"
 	sw         = "fin.src.switch"
 	dest       = "fin.src.destination"
-	expected   = "fin.map.v1@3"
+	expected   = "fin.map.v1@4"
 	leak       = "payload-body-must-not-leak"
 	dsnLeak    = "postgres://trust_rw:hunter2@db.internal:5432/noema"
 )
@@ -74,7 +75,8 @@ func ruleSet(t *testing.T) *reconcile.RuleSet {
 
 func theMapping(t *testing.T, rs *reconcile.RuleSet) *mapping.Mapping {
 	t.Helper()
-	m, err := mapping.Parse(mustRead(t, packDir, "evidence_mapping", "mapping.v1.json"), rs, []string{ledger, sw, dest, "fin.src.case_system"}, expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
+	mraw := mustRead(t, packDir, "evidence_mapping", "mapping.v1.json")
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{ledger, sw, dest, "fin.src.case_system"}), expected, mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(packDir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -820,4 +822,23 @@ func TestAWaitingReclassificationCarriesTheEndOfTheWindow(t *testing.T) {
 			t.Errorf("%s: got %+v %v, want WaitUntil %d", name, got, err, until)
 		}
 	}
+}
+
+// withMappedSources is the sources the caller lists plus any other source a row of the mapping names: the mapping's own rows say what it reads from.
+func withMappedSources(raw []byte, base []string) []string {
+	var d struct {
+		Rows []struct {
+			Source string `json:"source"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return base
+	}
+	out := append([]string(nil), base...)
+	for _, r := range d.Rows {
+		if !slices.Contains(out, r.Source) {
+			out = append(out, r.Source)
+		}
+	}
+	return out
 }

@@ -50,10 +50,10 @@ func NewEscalationStarter(c workflowClient, w *WorkerConfig) (*EscalationStarter
 	return &EscalationStarter{c: c, w: w}, nil
 }
 
-// escalationWorkflowID is the one workflow id of a tenant's correlation: a second start of the same escalation names the same workflow and finds the first (idempotent start). It is
-// never shared by two tenants or two correlations.
-func escalationWorkflowID(tenantID, correlationID string) string {
-	return "escalate_" + tenantID + "_" + correlationID
+// escalationWorkflowID is the one workflow id of a tenant's disposition decision (A1255, item 2b): a second start of the same escalation names the same workflow and finds the first
+// (idempotent start). It is never shared by two tenants or two decisions.
+func escalationWorkflowID(tenantID, dispositionDecisionID string) string {
+	return "escalate_" + tenantID + "_" + dispositionDecisionID
 }
 
 // Start starts the escalation of the correlation once. The tenant is the verified session's (INV-12). A session with no tenant or principal, an incomplete case and a context with no
@@ -75,8 +75,8 @@ func (s *EscalationStarter) Start(ctx context.Context, r EscalationStart) (Start
 		}
 	}
 	in := workflows.EscalateInput{TenantID: r.Session.TenantID, CorrelationID: r.CorrelationID, CreateGrantID: r.CreateGrantID, PlannedQueue: r.PlannedQueue,
-		DispositionDecisionID: r.DispositionDecisionID, ActivityTimeout: s.w.ActivityTimeout}
-	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.CorrelationID), TaskQueue: s.w.TaskQueue,
+		DispositionDecisionID: r.DispositionDecisionID, RecordEvidence: true, ActivityTimeout: s.w.ActivityTimeout}
+	run, err := s.c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: escalationWorkflowID(r.Session.TenantID, r.DispositionDecisionID), TaskQueue: s.w.TaskQueue,
 		WorkflowIDReusePolicy: enumspb.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE},
 		workflows.EscalateWorkflowName, in)
 	if err != nil {

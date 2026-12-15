@@ -57,7 +57,7 @@ func TestAPackWhoseDocumentsCannotBeUsedIsRefused(t *testing.T) {
 		"a pack with no capabilities":     {dropKey("capabilities")},
 		"a pack with no variables":        {dropKey("predicate_variables")},
 		"a pack with no descriptors":      {dropKey("evidence_descriptors")},
-		"a rule for an intent node":       {rules(withRules(rule("fin.pol.node", "WORKFLOW", "AT_DECISION", node, "true", "REJECT", "fin.reason.permitted", nil)))},
+		"a rule for an unregistered node": {rules(withRules(rule("fin.pol.node", "WORKFLOW", "AT_DECISION", node+".ghost", "true", "REJECT", "fin.reason.permitted", nil)))}, // A1255: a registered node is a target now
 		"a rule for an unknown target":    {rules(withRules(rule("fin.pol.ghost", "WORKFLOW", "AT_DECISION", "fin.cap.ghost", "true", "REJECT", "fin.reason.permitted", nil)))},
 		"a condition naming nothing real": {rules(withRules(rule("fin.pol.bad", "WORKFLOW", "AT_DECISION", "fin.cap.lookup_account", "nowhere > 1", "REJECT", "fin.reason.permitted", nil)))},
 		"the same version twice":          {realPack(t), realPack(t)},

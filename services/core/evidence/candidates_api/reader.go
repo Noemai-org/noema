@@ -256,7 +256,7 @@ func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, ada
 			if n := utf8.RuneCountInString(text.Text); n < 1 || n > maxSurfaceRune {
 				return bad()
 			}
-			s.query.Counterparty, s.surface = text.Text, &text.Text
+			s.surface = &text.Text // for the core's own name match only: the words never go into the adapter query sent to the target (A1309, REQ-CTX-007, AGENT-09)
 		case (f.Role == sourceread.RoleUnit || f.Role == sourceread.RoleDirection) && head.Kind == "EQUALS":
 			var eq contracts.CandidatesRequestV2EqualsFilter
 			// A value outside the pack's closed set for the field is a bad request, not a complete answer with no candidate in it.
@@ -407,7 +407,14 @@ func (r Reader) match(surface *string, name string) (Match, error) {
 // candidateID is derived from the tenant, the principal and the reference, so it is stable, and it is not the reference.
 func candidateID(tenant, principal, ref string) string {
 	sum := sha256.Sum256([]byte(tenant + "\x00" + principal + "\x00" + ref))
-	return "cand_" + hex.EncodeToString(sum[:])[:idHexLen]
+	// Letters only: the id is recorded in CANDIDATES_RESOLVED, and a payload string with a run of more than four digits is refused by the Record, which a hex digest has by chance (A1312).
+	out := []byte(hex.EncodeToString(sum[:])[:idHexLen])
+	for i, c := range out {
+		if c >= '0' && c <= '9' {
+			out[i] = 'g' + (c - '0') // 0..9 become g..p; a..f stay: 16 letters in all
+		}
+	}
+	return "cand_" + string(out)
 }
 
 // currencyOK is true when the code is a value of the generated money.v1 currency enum (the POC set): it is decoded through `contracts.MoneyV1CurrencyCode`, never matched by a hand-written pattern.

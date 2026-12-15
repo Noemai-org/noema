@@ -56,9 +56,10 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 			ID             string     `json:"node_id"`
 			Slots          []nodeSlot `json:"slots"`
 			Disambiguation struct {
-				Strategy      string `json:"strategy"`
-				MaxCandidates int    `json:"max_candidates_before_escalate"`
-				OptionsKey    string `json:"options_key"`
+				Strategy      string       `json:"strategy"`
+				MaxCandidates int          `json:"max_candidates_before_escalate"`
+				AutoMargin    *json.Number `json:"auto_resolve_margin"`
+				OptionsKey    string       `json:"options_key"`
 				PartyMatcher  struct {
 					Expected map[string]string `json:"expected_values"`
 				} `json:"party_matcher"`
@@ -129,6 +130,13 @@ func candidateNodes(pack []byte, maxDigitRun int) (map[string]trustport.Candidat
 		}
 		node.MaxRaw, node.Fields, node.Permitted, node.Expected = ranking.MaxRaw, fields, permitted, maps.Clone(d.PartyMatcher.Expected)
 		node.Disambiguation = intake.Disambiguation{Floor: int64(floor), MaxCandidates: d.MaxCandidates, MaxDigitRun: maxDigitRun, OptionsKey: d.OptionsKey, AttributeOrder: order}
+		if d.AutoMargin != nil { // A1297: the node's own margin, read exactly; a margin that is not a share of one is an error, never a default
+			margin, ok := toBasisPoints(d.AutoMargin.String())
+			if !ok {
+				return nil, fmt.Errorf("%w: the node's auto-resolve margin is not a share of one", errCandidateNodes)
+			}
+			node.AutoResolve, node.AutoResolveMarginBP = true, margin
+		}
 		nodes[n.ID] = node
 	}
 	if len(nodes) == 0 {

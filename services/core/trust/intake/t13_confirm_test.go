@@ -64,7 +64,7 @@ func TestT13PendingWithANewRequestPlansThenRecordsOneConfirmAndOneRequest(t *tes
 	if !reflect.DeepEqual(f.calls, []string{"Confirmations.Status", "Planner.Plan", "Recorder.Record"}) {
 		t.Errorf("calls %v, want Status, then the Planner, then one Record", f.calls)
 	}
-	wantPlan := PlanRequest{TenantID: t13Tenant, CorrelationID: "corr_synth0001", IntentID: tIntent, IntentVersion: t13Version, IntentHash: tHash, IntentNode: "fin.payments.exception.investigate", WriteRequired: true}
+	wantPlan := PlanRequest{TenantID: t13Tenant, CorrelationID: "corr_synth0001", IntentID: tIntent, IntentVersion: t13Version, IntentHash: tHash, IntentNode: "fin.payments.exception.investigate", WriteRequired: true, Facts: map[string]string{IntentIDFact: tIntent}}
 	if len(f.planReq) != 1 || !reflect.DeepEqual(f.planReq[0], wantPlan) {
 		t.Errorf("plan request %+v, want %+v", f.planReq, wantPlan)
 	}

@@ -188,11 +188,14 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 	for name, mutate := range cases {
 		p, rec := healthy(), &recorder{}
 		mutate(p)
-		if _, err := run(t, reader(p, rec)); err != nil {
+		if _, err := run(t, withFinality(reader(p, rec))); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got := status(rec.got[idx[name]]); got != contracts.EnumsV1FactStatusUNKNOWN {
 			t.Errorf("%s: status %s, want UNKNOWN", name, got)
+		}
+		if got := status(rec.got[3]); strings.Contains(name, "A31") && got == contracts.EnumsV1FactStatusKNOWN { // A1250, A148: a state that can still change is not KNOWN in the finality item either
+			t.Errorf("%s: the finality item is KNOWN", name)
 		}
 	}
 }
@@ -435,4 +438,21 @@ func TestTheLedgerPayloadCarriesTheMaximumEntryVersionAsItsToken(t *testing.T) {
 			t.Errorf("unavailable ledger kept payload %#v", rec.got[0].Payload)
 		}
 	})
+}
+
+// A switch that answered "timed out" is a known observation: the rule set's EXECUTION_OUTCOME_UNKNOWN needs the switch KNOWN with that state, and the classification only escalates (INV-07, A1254).
+func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
+	p, rec := healthy(), &recorder{}
+	inner := p.sw
+	p.sw = func(c context.Context, s adapters.Scope, r string) (adapters.SwitchRead, error) {
+		got, err := inner(c, s, r)
+		got.Record.SemanticStatus, got.Record.IsTerminal, got.Record.DestinationAck = adapters.SwitchTimedOut, false, false
+		return got, err
+	}
+	if _, err := run(t, withFinality(reader(p, rec))); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(rec.got[1]); got != contracts.EnumsV1FactStatusKNOWN {
+		t.Errorf("a timed-out switch answer: status %s, want KNOWN", got)
+	}
 }

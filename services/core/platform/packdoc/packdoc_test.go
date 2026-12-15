@@ -150,11 +150,13 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if err != nil || len(got) != len(base)+1 {
 		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
 	}
-	// Pinned here, not read back from the same function: the real pack's two case bindings (A1229), by command, with their parameter maps. The neutrality guard (INV-14) keeps
+	// Pinned here, not read back from the same function: the real pack's case bindings (A1229), by command, with their parameter maps. The neutrality guard (INV-14) keeps
 	// the pack's own ids out of core test files, so the pin is by command and parameter map, and the connector is only required to be the same for both.
 	pinned := map[string]map[string]string{
 		"create_case": {"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"},
-		"route_case":  {"owner_queue": "owner_queue"},
+		"route_case":  {"case_id": "case_id", "owner_queue": "owner_queue", "reason_code": "reason_code"}, // the route acts on the plan case_id (A1315)
+		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
+		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
 	}
 	seen, connector := 0, ""
 	for id, b := range got {

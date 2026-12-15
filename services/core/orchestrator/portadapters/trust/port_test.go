@@ -344,3 +344,16 @@ func TestDispatchesNeverInventACount(t *testing.T) {
 		t.Fatalf("no tenant: %v", err)
 	}
 }
+
+// A1254, A581: the turn's request ID the run put in the context is the TurnID of the evaluation, so an ESCALATE reached before the policy was evaluated can be keyed and recorded (EC-E16).
+func TestDecideNamesTheTurnOfTheRunInTheEvaluation(t *testing.T) {
+	spy := &evalSpy{res: intake.Result{Decision: decisionOf(t, decide.Allow), DecisionID: "dec_AA11", GrantIDs: []string{"grt_AA11"}}}
+	p := trustport.Port{Evaluator: spy, Intents: &intentsStub{a: intake.AdmittedIntent{CorrelationID: "corr_AA11"}}, Records: &recordsStub{}}
+	ctx := orchestrator.WithTurnID(context.Background(), "0a1b2c3d-0a1b-4c3d-8a1b-0a1b2c3d4e5f")
+	if _, err := p.Decide(ctx, orchestrator.Session{TenantID: "ten_a", PrincipalID: "usr_a"}, "int_AA11@1", orchestrator.EvidenceRef{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.got) != 1 || spy.got[0].TurnID != "0a1b2c3d-0a1b-4c3d-8a1b-0a1b2c3d4e5f" {
+		t.Fatalf("the evaluation got turn id %q, want the turn's request ID", spy.got[0].TurnID)
+	}
+}

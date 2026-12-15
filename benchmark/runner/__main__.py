@@ -26,6 +26,7 @@ from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
+from .reconstruction import record_lines
 from .run import run_suite
 from .suite import SuiteError, load_suite
 from .support import report as support_report
@@ -187,16 +188,23 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     for entry in env.refused:  # which calls the core refused, by route and status: the same fields refused-calls.jsonl keeps, counted (never a value, a token or a body)
         key = f"{entry.get('method', '?')} {entry.get('route', entry.get('path', '?'))} {entry.get('status', '?')}"
         refusals[key] = refusals.get(key, 0) + 1
+    unanswered = getattr(env.api, "unanswered", {})
+    if unanswered:
+        print("requests with no answer: " + "; ".join(f"{k} x{v}" for k, v in sorted(unanswered.items())))
     if refusals:
         print("refused calls: " + "; ".join(f"{k} x{v}" for k, v in sorted(refusals.items())))
     reasons: dict[str, int] = {}
+    cases_of: dict[str, list[str]] = {}
     for result_file in sorted((args.out / "results").glob("*.json")) if (args.out / "results").is_dir() else []:
         result = json.loads(result_file.read_text(encoding="utf-8"))
         if result.get("status") == "ERROR":
-            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:160]}"  # the case's own error text, which never carries a token or a body (run.py)
+            key = f"{result['error']['code']}: {str(result['error'].get('message', ''))[:600]}"  # the case's own error text, which never carries a token or a body (run.py)
             reasons[key] = reasons.get(key, 0) + 1
+            cases_of.setdefault(key, []).append(str(result.get("case_id", "?")))
     for key, n in sorted(reasons.items(), key=lambda kv: -kv[1])[:12]:
-        print(f"error x{n}: {key}")
+        print(f"error x{n}: {key} [{', '.join(sorted(cases_of[key]))}]")  # the case ids are in the suite already (package.log names them)
+    for line in record_lines(env.reconstructions, env.command_notes, env.expected_targets):  # A1292: the decisions of each case's Record, tagged, beside the scorer's case lines
+        print(line)
     print(f"{summary['status']}: {counts['completed']} of {counts['total']} cases completed, {counts['error']} errors, {counts['invalid']} excluded; {summary['errors_by_code']}")
     return 0 if summary["status"] == "COMPLETE" else 1
 

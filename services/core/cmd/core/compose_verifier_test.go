@@ -36,7 +36,7 @@ func vEnv(t *testing.T, over map[string]string) Env {
 	}
 	m := map[string]string{
 		"NOEMA_CASE_URL": "http://case.invalid:8080", "NOEMA_CASE_READ_TOKEN_FILE": tok,
-		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
+		EnvExplainerCaseCapability: firstPackID("cap.create_escalation_case"), EnvVerifierRecordCapability: firstPackID("cap.record_investigation_evidence"), EnvOutcomeKeyDir: dir, EnvOutcomeKeyMaxActive: "2", EnvOutcomeReadBackoffs: "100,200", EnvOutcomeReadMaxPages: "5", EnvOutcomeRollbackTimeout: "5000", EnvOutcomeVerifyTimeout: "30000",
 	}
 	for k, v := range over {
 		if v == "" {
@@ -227,9 +227,18 @@ func TestThePacksBindingsGiveTheOutcomeDefinitionTheSubjectVariableAndTheSources
 	if err != nil || opened.Bindings["intent_id"].Kind != request.FromIntentID {
 		t.Errorf("opened %+v, err %v", opened, err)
 	}
+	// A1316 (changes an assertion): the binding declares its subject variable, whatever its source. The route's is the SUBJECT, the evidence write's is the plan's case id.
 	routed, err := o.For(context.Background(), "ten_aa", firstPackID("cap.route_to_internal_owner"))
-	if err == nil {
-		t.Errorf("a binding with no SUBJECT variable was accepted: %+v", routed)
+	if err != nil || routed.SubjectVariable != "subject_resource" || routed.Bindings["subject_resource"].Kind != request.FromSubject || routed.Bindings["case_id"].Kind != request.FromPlanParam {
+		t.Errorf("routed %+v, err %v", routed, err)
+	}
+	recorded, err := o.For(context.Background(), "ten_aa", firstPackID("cap.record_investigation_evidence"))
+	if err != nil || recorded.SubjectVariable != "case_id" || recorded.Bindings["case_id"].Kind != request.FromPlanParam || recorded.Bindings["case_id"].Name != "case_id" {
+		t.Errorf("recorded %+v, err %v", recorded, err)
+	}
+	// A1317: only the route updates a record an earlier write created, so only its reads ask for the key of the record's latest update.
+	if !routed.Capability.FollowUp || opened.Capability.FollowUp || recorded.Capability.FollowUp {
+		t.Errorf("follow-up: route %v, create %v, evidence %v; want true, false, false", routed.Capability.FollowUp, opened.Capability.FollowUp, recorded.Capability.FollowUp)
 	}
 	if _, err := o.For(context.Background(), "ten_aa", firstPackID("cap.not_in_the_pack")); err == nil {
 		t.Error("a capability the pack does not bind was accepted")
@@ -285,5 +294,21 @@ func TestAnUnsetCaseCapabilityIsANamedGapAndAnUnboundOneIsTheTypedRefusal(t *tes
 	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvExplainerCaseCapability, firstPackID("cap.not_bound")), vIn(t, "ten_aa"), writePathSeams{})
 	if !errors.Is(err, ErrTargetEntity) {
 		t.Fatalf("err %v; want ErrTargetEntity", err)
+	}
+}
+
+// A1316: the capability whose outcome reads the record entity is a required setting with no default, and one that reads the case entity is refused: two entities, two readers, never one for both.
+func TestTheRecordCapabilitySettingIsRequiredAndMustNameADifferentEntityFromTheCaseCapabilitys(t *testing.T) {
+	_, gaps, err := completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, ""), vIn(t, "ten_aa"), writePathSeams{})
+	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], EnvVerifierRecordCapability) {
+		t.Fatalf("gaps %v, err %v; want only the record capability named", gaps, err)
+	}
+	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, firstPackID("cap.create_escalation_case")), vIn(t, "ten_aa"), writePathSeams{})
+	if !errors.Is(err, ErrTargetEntity) {
+		t.Fatalf("err %v; want ErrTargetEntity: one reader cannot serve two entities", err)
+	}
+	_, _, err = completeVerifierSeam(vOver(vEnv(t, nil), EnvVerifierRecordCapability, firstPackID("cap.not_bound")), vIn(t, "ten_aa"), writePathSeams{})
+	if !errors.Is(err, ErrTargetEntity) {
+		t.Fatalf("err %v; want ErrTargetEntity for a capability with no bound outcome", err)
 	}
 }

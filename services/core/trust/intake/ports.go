@@ -57,7 +57,10 @@ type AdmittedIntent struct {
 	// SlotOrder is the required slots of the intent in the pack's declaration order, as the stored document lists them (A803 item 4). The adapter reads it from the stored document; the intake
 	// asks about the first of them that is not resolved. Empty for an adapter that does not give it.
 	SlotOrder []string
-	View      decide.IntentView
+	// LogicalResolutionEpoch is the epoch stored with the intent (A345 S1, A520), read by the adapter from the intent store's column and never from the request or a step (A1303). Zero means the adapter
+	// gave none; a stored epoch is at least one.
+	LogicalResolutionEpoch int
+	View                   decide.IntentView
 }
 
 // Intents reads admitted intents. Get returns ErrNotFound for an unknown intent and for another tenant's, the same answer for both.

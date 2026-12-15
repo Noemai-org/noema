@@ -22,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -456,13 +457,28 @@ func TestAPackFileChangedAfterTheManifestStopsStartup(t *testing.T) {
 	}
 }
 
+// nextVersionOf is the manifest's own id with its version raised by one (`name@N` becomes `name@N+1`), so the "other" id can never be the id the manifest holds now.
+func nextVersionOf(t *testing.T, id any) string {
+	t.Helper()
+	s, ok := id.(string)
+	at := strings.LastIndex(s, "@")
+	if !ok || at < 0 {
+		t.Fatalf("the manifest's id %v has no @version", id)
+	}
+	n, err := strconv.Atoi(s[at+1:])
+	if err != nil {
+		t.Fatalf("the manifest's id %q has no numeric version: %v", s, err)
+	}
+	return s[:at+1] + strconv.Itoa(n+1)
+}
+
 // A333 acceptance: an id other than the manifest's is refused. The manifest is edited to expect another id, with every digest still right.
 func TestAnIdOtherThanTheManifestsIsRefusedAtStartup(t *testing.T) {
 	m := newModelStub(t)
 	rec := undFakeRecorder(t, "ten_aa")
 	for name, edit := range map[string]func(exp map[string]any){
-		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = "fin.map.v1@4" },
-		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = "fin.recon.rules@3" },
+		"the mapping":  func(exp map[string]any) { exp["evidence_mapping_id"] = nextVersionOf(t, exp["evidence_mapping_id"]) },
+		"the rule set": func(exp map[string]any) { exp["recon_rule_set_id"] = nextVersionOf(t, exp["recon_rule_set_id"]) },
 	} {
 		dir := copyPack(t)
 		man := readJSON(t, filepath.Join(dir, undManifestRel))

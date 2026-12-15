@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Noemai-org/noema/services/core/adapters/synthetic_tushe"
+	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
@@ -45,8 +46,10 @@ type fRec struct{}
 
 func (fRec) Record(context.Context, layer.Observation) (layer.Item, error) { return layer.Item{}, nil }
 
+type fCases struct{ caseread.Lists }
+
 func fullParts() Parts {
-	return Parts{Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
+	return Parts{Cases: fCases{}, MaxListBytes: 1 << 16, Roles: roles(), Pack: []byte(sourcesPack), Intents: fIntents{}, Reconciler: fReconciler{}, Sealer: fSealer{}, Tx: fTx{}, Rec: fRec{}, Clock: clock.NewManual(time.Unix(0, 0)),
 		ReadTimeout: 2 * time.Second, SealTimeout: 3 * time.Second}
 }
 
@@ -74,6 +77,10 @@ func TestTheAdapterIsWiredFromTheSourceThePackAndTheGivenParts(t *testing.T) { /
 	if r.Sources != want || r.ReadBy != "TRUST" || r.ReadTimeout != 2*time.Second || r.Rec != p.Rec || r.Clock != p.Clock || !r.Synthetic || r.DataSource != "stand-in" {
 		t.Errorf("reader %+v", r)
 	}
+	wantCases, _ := CaseSourcesFor(p.Pack, p.Roles)
+	if r.CaseSources != wantCases || r.MaxPayloadBytes != 1<<16 || r.Cases != p.Cases || r.CaseRecords != p.Cases || a.Cases != readseal.Cases(r) {
+		t.Errorf("the case lists are not wired: %+v", r.CaseSources)
+	}
 	if r.Primary != src.Client || r.Switch != src.Client || r.Destination != src.Client {
 		t.Error("the read ports are not the stand-in client")
 	}
@@ -91,6 +98,8 @@ func TestAnAdapterWithAnyPartMissingOrAnyTimeoutNotPositiveIsNotBuilt(t *testing
 		"no read timeout": func(p *Parts) { p.ReadTimeout = 0 },
 		"no seal timeout": func(p *Parts) { p.SealTimeout = -time.Second },
 		"no slot":         func(p *Parts) { p.Roles.TransactionSlot = "" },
+		"no case port":    func(p *Parts) { p.Cases = nil },
+		"no list limit":   func(p *Parts) { p.MaxListBytes = 0 }, // A1252: no default
 		"an unknown role": func(p *Parts) { p.Roles.Switch = "acme.src.absent" },
 	}
 	for name, mutate := range cases {

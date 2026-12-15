@@ -11,6 +11,7 @@ import string
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -529,15 +530,19 @@ class GraphParams(unittest.TestCase):
     def test_the_real_escalation_graph_declares_the_specified_params(self):
         base, graphs = real()
         nodes = {n["node_id"]: {p["name"]: {k: v for k, v in p.items() if k != "name"} for p in n.get("params", [])} for n in graphs[G2]["nodes"]}
-        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code"})
+        self.assertEqual(nodes["create_escalation_case"].keys(), {"transaction_ref", "reason_code", "created_by_intent", "epoch"})  # A1303: the last two are the admitted intent's own facts
+        self.assertEqual(nodes["create_escalation_case"]["created_by_intent"], {"fact": "intent_id"})
+        self.assertEqual(nodes["create_escalation_case"]["epoch"], {"fact": "logical_resolution_epoch"})
         self.assertEqual(nodes["create_escalation_case"]["transaction_ref"], {"slot": "subject_resource"})
         m = nodes["create_escalation_case"]["reason_code"]["map"]
         self.assertEqual(m["from"], "question_type")
         vocab = next(s for s in base["intent_nodes"][0]["slots"] if s["name"] == "question_type")["vocabulary"]
         self.assertEqual(set(m["values"]), set(vocab))
         self.assertLessEqual(set(m["values"].values()), {c["code"] for c in base["case_reasons"]})
-        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "payload": {"evidence_packet": True}})
-        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "owner_queue": {"policy_param": "owner_queue"}})
+        # A1314: the follow-up steps carry the case's reason code, the same map as the create's byte for byte; it builds the write's key and is never sent to the target
+        reason = nodes["create_escalation_case"]["reason_code"]
+        self.assertEqual(nodes["record_investigation_evidence"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "payload": {"evidence_packet": True}})
+        self.assertEqual(nodes["route_to_internal_owner"], {"case_id": {"fact": "case_id"}, "reason_code": reason, "owner_queue": {"policy_param": "owner_queue"}})
 
     def test_case_reasons_are_unique_codes(self):
         base, graphs = real()
@@ -917,7 +922,10 @@ class OutcomeBindings(unittest.TestCase):
         base, _ = real()
         got = {b["capability_id"]: b for b in base["outcome_bindings"]}
         self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
-        self.assertEqual(got[self.CAP]["variables"], {"case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        # A1316 (changes an assertion): the route binds the subject too, and declares which variable is the subject; the evidence write's subject is the plan's case.
+        self.assertEqual(got[self.CAP]["variables"], {"subject_resource": "SUBJECT", "case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
+        self.assertEqual(got[self.CAP]["subject_variable"], "subject_resource")
+        self.assertEqual(got["fin.cap.record_investigation_evidence"]["subject_variable"], "case_id")
         self.assertEqual(self.hits(base), [])
 
     def test_the_complaint_outcome_binds_its_epoch_from_the_subjects_current_epoch(self):
@@ -961,17 +969,45 @@ class OutcomeBindings(unittest.TestCase):
         self.assertEqual(checks.disclosure_of({"variables": {}}, "any_param"), "HASHED")
 
     def test_verbatim_is_refused_for_a_reference_an_identifier_an_account_or_a_name(self):
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("beneficiary", "Reference"))
+
+    def _verbatim_case_binding(self, mutate):
         base, _ = real()
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
+        mutate(b)
+        return base
+
+    def test_a1317_the_case_and_the_queue_may_be_verbatim_only_in_a_binding_with_a_well_formed_subject_variable(self):
+        """A1317: INTERNAL_PARAMS (case_id, owner_queue) are VERBATIM-able only where the binding declares subject_variable explicitly, among its variables, read by its predicate."""
+        self.assertEqual(checks.INTERNAL_PARAMS, frozenset({"case_id", "owner_queue"}))
+        base = self._verbatim_case_binding(lambda b: None)
+        self.assertEqual([m for m in self.hits(base) if "VERBATIM" in m], [])
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("case_id", "Reference"))
+
+    def test_a1317_a_binding_with_no_subject_variable_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.pop("subject_variable"))
+        self.assertTrue(any("subject_variable is required" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1317_a_subject_variable_that_is_not_one_of_its_variables_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.__setitem__("subject_variable", "no_such_variable"))
+        self.assertTrue(any("subject_variable must be one of" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1317_a_subject_variable_the_predicate_never_reads_is_refused(self):
+        def mutate(b):
+            b["variables"]["unread_extra"] = next(v for k, v in b["variables"].items() if k != b["subject_variable"] and v != "EPOCH")
+            b["subject_variable"] = "unread_extra"
+        base = self._verbatim_case_binding(mutate)
+        self.assertTrue(any("never reads subject_variable" in m for m in self.hits(base)), self.hits(base))
         self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
 
     def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
-        base, _ = real()
-        base["predicate_variables"]["case_id"] = {"type": "String"}
-        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
-        b["disclosure"] = {"case_id": "VERBATIM"}
-        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
         for name in ("account_number", "holder_name", "case_ref", "iban"):
             self.assertFalse(checks.verbatim_allowed(name, "String"), name)
         self.assertTrue(checks.verbatim_allowed("payload", "String"))

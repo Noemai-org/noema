@@ -33,7 +33,10 @@ type Ranker struct {
 	fields, units map[string]string
 }
 
-var _ trustport.CandidateRanker = (*Ranker)(nil)
+var (
+	_ trustport.CandidateRanker   = (*Ranker)(nil)
+	_ trustport.CandidateResolver = (*Ranker)(nil)
+)
 
 // New reads `understanding.ranking` from the verified pack's bytes.
 func New(pack []byte) (*Ranker, error) {
@@ -116,6 +119,29 @@ func (r *Ranker) Rank(ctx context.Context, terms trustport.CandidateSearch, rows
 		out = append(out, trustport.CandidateScore{CandidateID: row.CandidateId, ScoreBP: r.cfg.ScoreBP(r.cfg.FeaturesOf(target, cand))})
 	}
 	return out, nil
+}
+
+// Resolve applies the pack's auto-resolve rule to the candidates (candidaterank.Config.Rank, A1297): the features are the pack's and the floor, the margin and the bounds are the pack's thresholds,
+// handed in for this call; the port holds none of them. Trust, not the port, acts on the result.
+func (r *Ranker) Resolve(ctx context.Context, terms trustport.CandidateSearch, rows []contracts.CandidatesResponseV3Candidate, th trustport.ResolveThresholds) (candidaterank.Resolution, error) {
+	if r == nil {
+		return candidaterank.Resolution{}, ErrConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return candidaterank.Resolution{}, err
+	}
+	cfg := r.cfg
+	cfg.FloorBP, cfg.MarginBP, cfg.MaxAboveFloor, cfg.MaxRaw = th.FloorBP, th.MarginBP, th.MaxAboveFloor, th.MaxRaw
+	cands := make([]candidaterank.Candidate, 0, len(rows))
+	for _, row := range rows {
+		cand, err := r.candidate(terms, row)
+		if err != nil {
+			return candidaterank.Resolution{}, err
+		}
+		cand.ResourceRef = string(row.ResourceRef)
+		cands = append(cands, cand)
+	}
+	return cfg.Rank(cands, r.target(terms), candidaterank.Context{})
 }
 
 func hasWindow(terms trustport.CandidateSearch) bool {

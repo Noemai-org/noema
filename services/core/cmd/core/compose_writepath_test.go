@@ -92,8 +92,8 @@ func TestWithEverySeamGivenTheWritePortsAreCompleteAndTheControllersCarryThePack
 	}
 	for tenant, ctl := range w.side.Controllers {
 		got, err := ctl.StepParams.Bound("fin.cap.route_to_internal_owner")
-		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingHashed {
-			t.Errorf("%s: step params %v, %v; want the pack's two bound params, hashed", tenant, got, err)
+		if err != nil || len(got) != 2 || got["case_id"] != controller.HandlingVerbatim || got["owner_queue"] != controller.HandlingVerbatim {
+			t.Errorf("%s: step params %v, %v; want the pack's two bound params, verbatim (A1316)", tenant, got, err)
 		}
 	}
 }

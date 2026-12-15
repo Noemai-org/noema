@@ -13,6 +13,7 @@ from benchmark.oracle_client.transport import read_secret
 from .api import PublicApi
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
+from .settle import SettleWindows
 
 Json = dict[str, Any]
 
@@ -153,7 +154,8 @@ class RunEnv:
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed
-    settle_timeout_s: float = 30.0
+    settle_timeout_s: float = 30.0  # the base wait; a case's wait adds the settle window of each write it expects (A1265)
+    settle_windows: SettleWindows = field(default_factory=SettleWindows)  # the pack's settle windows, read when a case with a write is run
     poll_s: float = 0.2
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], float] = time.monotonic
@@ -161,4 +163,6 @@ class RunEnv:
     correlations: dict[str, str] = field(default_factory=dict)  # case id -> the correlation id of its conversation; written to correlations.json for the evidence probes (noema#436)
     target_reports: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> attempts beside the targets' effects; written to target-effects.json (A966)
     refused: list[Json] = field(default_factory=list)  # every refused call of the run, redacted, by case; written to refused-calls.jsonl (A1001)
+    command_notes: dict[str, str] = field(default_factory=dict)  # case id -> the target's command rows as command_tags prints them (A1298)
+    expected_targets: dict[str, list[str]] = field(default_factory=dict)  # case id -> the targets its case file's expected writes name, for the RECORD line's ranking (A1305)
     reconstructions: dict[str, dict[str, Any]] = field(default_factory=dict)  # case id -> {"initial": the reconstruction body read when the case ended}; written to reconstructions.json for the G1 package (A444)

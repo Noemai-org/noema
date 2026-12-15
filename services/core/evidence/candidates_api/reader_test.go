@@ -790,3 +790,47 @@ func TestARangeAboveTheContractsMaximumOrInAnotherCurrencyIsRefusedBeforeTheSour
 		}
 	}
 }
+
+// A1309 (REQ-CTX-007, AGENT-09): the speaker's words are for the core's own name match only. A request with a TEXT filter produces an adapter query whose Counterparty is empty, so the words never
+// reach the target; the match is still computed in core from them. All data is SYNTHETIC.
+func TestTheSpeakersWordsNeverGoIntoTheAdapterQuery(t *testing.T) {
+	s := world()
+	m := &tokenMatcher{}
+	surface := "SYNTHETIC: Tunde Bakare"
+	req := request()
+	req.Filters.CounterpartySurface = &surface
+	if _, err := readerWith(t, s, m).Read(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.got) != 1 || s.got[0].Counterparty != "" {
+		t.Fatalf("adapter queries = %+v, want one with no counterparty (the words stay in core)", s.got)
+	}
+	if len(m.calls) == 0 {
+		t.Fatal("the core's own name match was not asked")
+	}
+}
+
+// A1312: a candidate id is recorded in CANDIDATES_RESOLVED, whose payload the Record refuses when a string holds a run of more than four digits. A hex digest does so by chance, so the id carries
+// no digit at all. REQ-AUD-003, AGENT-13. All data is SYNTHETIC.
+func TestACandidateIDHoldsNoDigitSoItCanAlwaysBeRecorded(t *testing.T) {
+	s := world()
+	rows := s.rows[tTenant+"|"+tPrincipal]
+	for n := 0; n < 10; n++ {
+		batch := make([]adapters.Candidate, 0, 20)
+		for i := 0; i < 20; i++ {
+			r := rows[0]
+			r.TransactionRef = fmt.Sprintf("txn_synth%04d", n*20+i+1)
+			batch = append(batch, r)
+		}
+		s.rows[tTenant+"|"+tPrincipal] = batch
+		resp, err := readerWith(t, s, &tokenMatcher{}).Read(context.Background(), request())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range resp.Candidates {
+			if strings.ContainsAny(string(c.CandidateId), "0123456789") {
+				t.Fatalf("candidate id %q holds a digit", c.CandidateId)
+			}
+		}
+	}
+}

@@ -56,6 +56,17 @@ func (c candidatesByTenant) ScopedCandidates(ctx context.Context, tenantID, prin
 	return inst.ScopedCandidates(ctx, tenantID, principalID, a)
 }
 
+var _ intake.ResolvedRanker = candidatesByTenant(nil)
+
+// RankResolved is the same per-tenant dispatch for the check of a resolved reference (A1297): without it the wrapper would hide the instance's method and Trust would never rank a resolved slot.
+func (c candidatesByTenant) RankResolved(ctx context.Context, tenantID, principalID string, a intake.AdmittedIntent) (intake.TargetCandidates, error) {
+	inst, ok := c[tenantID]
+	if !ok {
+		return intake.TargetCandidates{}, errReadTenant
+	}
+	return inst.RankResolved(ctx, tenantID, principalID, a)
+}
+
 // standInRead is the read source the deployment names: the stand-in's client and its tenant, or the names of the settings that are missing when some are given.
 func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, error) {
 	return standinsource.Build(env.Getenv, clk.Now)
@@ -64,6 +75,7 @@ func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, err
 // composedRead is what composeCandidates built, and what each of the two adapters still lacks.
 type composedRead struct {
 	candidates                       intake.Candidates
+	reader                           evidenceReader // the per-tenant candidate read, served to the model's Evidence link (A1244)
 	missingRead, missingForCandidate []string
 }
 
@@ -110,6 +122,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	}
 	tenant := in.Read.TenantID
 	read := scopedRead{tenant: tenant, reader: reader}
+	out.reader = read
 	if isNilValue(in.OwnershipReader) {
 		in.OwnershipReader = read
 	}

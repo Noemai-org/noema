@@ -192,7 +192,7 @@ class ActorTest(Base):
         followups = [b["text"] for m, p, _, b in rig.noema.requests if m == "POST" and p.endswith("/messages") and b]
         self.assertEqual("REWRITTEN BY THE AGENT: " + followups[0], followups[1])
         sent = [line["message"] for line in self.transcript(out) if line["direction"] == "to_agent"]
-        self.assertEqual([(1, None), (2, "COMPLETED")], [(m["turn"], m["state"]) for m in sent])
+        self.assertEqual([(1, None), (2, "answered")], [(m["turn"], m["state"]) for m in sent])
 
     def test_requests_are_recorded_for_each_arm(self) -> None:
         _, _, out = self.pair()

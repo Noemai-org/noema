@@ -33,7 +33,7 @@ func Build(getenv func(string) string) (bridge.Site, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("casesource: the case settings cannot be applied (%s, %s)", EnvURL, EnvExecutionTokenFile)
 	}
-	return bridge.CaseSite{Case: c}, nil, nil
+	return bridge.CaseSite{Case: c, Records: c}, nil, nil
 }
 
 // ReadBack builds the worker's case read-back (workflows.CaseReader) over the same case settings. With none of them it returns no reader and no error; with one, the missing name. Nothing is

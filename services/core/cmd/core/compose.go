@@ -59,6 +59,12 @@ type Components struct {
 	TrustLogins map[string]*pgxpool.Pool
 	// PackSets is the pack set of each tenant (A1174), read for its bound locale; nil without a pack set.
 	PackSets map[string]packset.Set
+	// EvidenceRead is the candidate read of the served tenant, answered to the model service's Evidence link on the internal listener (internal_listener.go); nil when the read is not wired.
+	EvidenceRead evidenceReader
+	// Escalation and EscalationQueues are the runner's ports for starting the escalation of an ESCALATE disposition (A1255): the first forwards to the real starter once the worker is built,
+	// the second names the queue from the pack's priority routing. Nil when their parts are not wired; the runner then ends in ESCALATING as it always did.
+	Escalation       orchestrator.Escalation
+	EscalationQueues orchestrator.EscalationQueues
 	// PolicyFacts is the fact source of Trust's policies, for the worker's runnable question (A1047). Nil when Trust's inputs are not wired.
 	PolicyFacts intakeadapters.FactSource
 	// AccessLog is where the RECORD_ACCESSED lines of Record reads go (REQ-AUD-003). It is required whenever Records is set: a Record reader that logs nothing is a startup error.
@@ -173,6 +179,7 @@ func missing(c Components, api http.Handler) []string {
 		{"input gateway", c.Gateway != nil},
 		{"confirmation route", c.Confirmations != nil},
 		{"events route", c.Events != nil},
+		{"evidence read", c.EvidenceRead != nil},
 	}
 	var names []string
 	for _, p := range parts {
@@ -407,6 +414,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			}
 			c.PolicyFacts = wired.Inputs.PolicyFacts
 			c.PackSets = wired.PackSets
+			c.EvidenceRead = wired.read.reader
 			adapters = wired.fill(adapters)
 			if c.TrustUnbuilt = stillUnbuilt(unbuilt.Names, adapters); len(c.TrustUnbuilt) > 0 {
 				break
@@ -419,7 +427,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			c.Ports.Trust = parts.Trust
+			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 		case err != nil && !errors.As(err, &unbuilt):
 			closeAll()
 			return Components{}, TrustParts{}, closeAll, err
@@ -431,7 +439,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			closers = append(closers, closeTrust)
-			c.Ports.Trust = parts.Trust
+			c.Ports.Trust = reportUnrecordedDecisions(parts.Trust, logger)
 			// The healthy path builds the confirmation route as well (A798), over the one set of Trust logins buildTrust opened.
 			c.TrustLogins = parts.Logins
 			if len(parts.Logins) > 0 {
@@ -695,6 +703,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if err != nil {
 		return p, err
 	}
+	if err := plugEscalationPlan(d, env, c, parts); err != nil {
+		closeComponents()
+		return p, err
+	}
 	execParts, closeExec, err := buildExecution(ctx, env) // the Execution side's pools and receipt ring (LANE-5 slice 1); none without its four settings
 	if err != nil {
 		closeExec()
@@ -731,6 +743,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	}
 	closeComponents = closeBoth(closeComponents, closeExplainer)
 	p.Close = closeComponents
+	lateEsc := &lateEscalation{}
+	if q := composeEscalationQueues(d, env, c, parts, clk); q != nil {
+		c.Escalation, c.EscalationQueues = lateEsc, q // A1255: the queue is the pack's; the starter is plugged in once the worker is built
+	}
 	c, surf, closeSurfaces, err := buildSurfaces(ctx, env, clk, ids, c, surfSeams, logger)
 	if err != nil {
 		closeSurfaces()
@@ -746,7 +762,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 	if wpath != nil {
 		side = wpath.side
 	}
-	workerActs, err := composeWorkerActivities(env, d, c, parts, side)
+	workerActs, steps, err := composeWorkerActivities(env, d, c, parts, side)
 	if err != nil {
 		closeSurfaces()
 		closeComponents()
@@ -757,6 +773,10 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeSurfaces()
 		closeComponents()
 		return p, err
+	}
+	if wc := rw.workflowClient(); wc != nil && steps != nil {
+		w, werr := LoadWorkerConfig(env)
+		plugEscalationStarter(lateEsc, steps, wc, w, werr, logger)
 	}
 	api, err := buildAPI(c, env, clk, ids)
 	if err != nil {

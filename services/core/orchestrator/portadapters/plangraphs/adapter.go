@@ -20,8 +20,38 @@ func (a Adapter) Graph(ctx context.Context, r intake.PlanRequest) (trustport.Pla
 	if err != nil {
 		return trustport.PlanGraph{}, fmt.Errorf("plangraphs: read the plan context: %w", err)
 	}
-	return a.GraphWith(ctx, r, pc)
+	g, err := a.GraphWith(ctx, r, pc)
+	if err != nil && errors.Is(err, trustport.ErrPlanGraphInvalid) {
+		return g, named(err)
+	}
+	return g, err
 }
+
+// named adds to a refusal, for the caller's report, which refusal it is, from a fixed vocabulary and by the typed error (never by its text). The error stays what it was (A1264).
+func named(err error) error {
+	for _, c := range []struct {
+		is   error
+		name string
+	}{
+		{ErrParamSource, "param_source"}, {ErrUnresolvedSlot, "unresolved_slot"}, {ErrTargetMismatch, "target_mismatch"}, {ErrWrongIntent, "wrong_intent"},
+		{ErrMapValue, "map_value"}, {ErrNotPlannable, "not_plannable"}, {ErrSlotKind, "slot_kind"}, {ErrFreeText, "free_text"}, {errRunnableNone, "no_runnable_none_named"},
+		{errRunnableNotInGraph, "no_runnable_not_in_graph"}, {ErrNoRunnable, "no_runnable"}, {ErrNoGraph, "no_graph"},
+	} {
+		if errors.Is(err, c.is) {
+			return namedRefusal{name: c.name, err: err}
+		}
+	}
+	return namedRefusal{name: "other", err: err}
+}
+
+type namedRefusal struct {
+	name string
+	err  error
+}
+
+func (n namedRefusal) Error() string      { return n.err.Error() }
+func (n namedRefusal) Unwrap() error      { return n.err }
+func (n namedRefusal) PlanReason() string { return n.name }
 
 // GraphWith returns the RUNNABLE steps of the pack's action graph for the request's intent node, in the graph's order, each with its params built from the admitted intent's
 // RESOLVED slots, the pack's own values, and the policy params, facts and evidence packet of pc, and from nothing else (INV-02, AGENT-09). Every step's TargetRef is the stored
@@ -54,6 +84,11 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 	if in.TargetRef == "" {
 		return trustport.PlanGraph{}, fmt.Errorf("%w: the admitted intent names no target", ErrTargetMismatch)
 	}
+	if !r.WriteRequired && len(pc.Runnable) == 0 {
+		// A1264 (A1257b): a read names no capability to run and its plan has no step (the Planner's read plan takes only the graph version), so there is no runnable set to ask for. A read
+		// that does name capabilities is built as before, so it gets no looser rule.
+		return trustport.PlanGraph{GraphVersion: pg.GraphVersion, Steps: []trustport.PlanGraphStep{}}, nil
+	}
 	runnable, err := runnableSet(pg, pc.Runnable)
 	if err != nil {
 		return trustport.PlanGraph{}, err
@@ -79,7 +114,7 @@ func (a Adapter) GraphWith(ctx context.Context, r intake.PlanRequest, pc PlanCon
 // runnableSet is the set of capability ids to plan. It must be non-empty and every id must be a capability of the graph: a runnable id the graph does not have is refused.
 func runnableSet(pg PackGraph, ids []string) (map[string]bool, error) {
 	if len(ids) == 0 {
-		return nil, fmt.Errorf("%w: the request names none", ErrNoRunnable)
+		return nil, fmt.Errorf("%w: %w: the request names none", ErrNoRunnable, errRunnableNone)
 	}
 	inGraph := make(map[string]bool, len(pg.Steps))
 	for _, s := range pg.Steps {
@@ -88,7 +123,7 @@ func runnableSet(pg PackGraph, ids []string) (map[string]bool, error) {
 	set := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if !inGraph[id] {
-			return nil, fmt.Errorf("%w: %q", ErrNoRunnable, id)
+			return nil, fmt.Errorf("%w: %w: %q", ErrNoRunnable, errRunnableNotInGraph, id)
 		}
 		set[id] = true
 	}
@@ -283,3 +318,8 @@ func copyData(v any) (any, error) {
 	}
 	return nil, fmt.Errorf("%w: a value that is not plain data", ErrParamSource)
 }
+
+var (
+	errRunnableNone       = errors.New("plangraphs: the request names no runnable capability")
+	errRunnableNotInGraph = errors.New("plangraphs: a runnable capability is not in the graph")
+)

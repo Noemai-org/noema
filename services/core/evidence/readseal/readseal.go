@@ -29,6 +29,11 @@ type Transactions interface {
 	ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
 }
 
+// Cases reads the case lists of one transaction and records the evidence; portread.Reader is the real one (A1250). It is optional here, and the composition refuses to start without it.
+type Cases interface {
+	ReadCases(ctx context.Context, scope adapters.Scope, correlationID, transactionRef string) ([]layer.Item, error)
+}
+
 // Classified is the state reconciliation of one evidence set, as the snapshot records it.
 type Classified struct {
 	ReconciliationID, Classification string
@@ -71,6 +76,7 @@ type Adapter struct {
 	ResourceKind    string
 	Intents         Intents
 	Transactions    Transactions
+	Cases           Cases
 	Reconciler      Reconciler
 	Sealer          Sealer
 	Tx              TxSource
@@ -133,6 +139,13 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	if err != nil {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the transaction: %w", err)
 	}
+	if a.Cases != nil { // the case lists are read after the transaction, as the same session, and sealed with it (A1250)
+		caseItems, err := a.Cases.ReadCases(ctx, adapters.Scope{TenantID: s.TenantID, PrincipalID: s.PrincipalID}, admitted.CorrelationID, txRef)
+		if err != nil {
+			return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: read the case lists: %w", err)
+		}
+		items = append(items, caseItems...)
+	}
 	if len(items) == 0 {
 		return orchestrator.EvidenceRef{}, fmt.Errorf("readseal: nothing was read: %w", snapshot.ErrEmptySet)
 	}
@@ -147,7 +160,7 @@ func (a *Adapter) Read(ctx context.Context, s orchestrator.Session, intentRef st
 	for i, it := range items {
 		ids[i] = it.EvidenceID
 		switch it.Status {
-		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNKNOWN, contracts.EnumsV1FactStatusUNAUTHORIZED:
+		case contracts.EnumsV1FactStatusUNAVAILABLE, contracts.EnumsV1FactStatusUNAUTHORIZED: // UNKNOWN is Trust's to handle: T9 reads it, T10 gives the pack's outcome-unknown reason (A1254, A3)
 			unavailable = true
 		}
 	}

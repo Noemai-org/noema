@@ -14,12 +14,15 @@ const sourcesPack = `{"evidence_sources":[
  {"source_id":"acme.src.primary","freshness_sla_seconds":300,"authoritative_for":["primary_posted"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
  {"source_id":"acme.src.switch","freshness_sla_seconds":60,"authoritative_for":[],"corroborating_for":["switch_result"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.destination","freshness_sla_seconds":120,"authoritative_for":[],"corroborating_for":[],"sensitivity":"S2_operational"},
+ {"source_id":"acme.src.final","freshness_sla_seconds":200,"authoritative_for":["final_state"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
+ {"source_id":"acme.src.case","freshness_sla_seconds":30,"authoritative_for":["case_status"],"corroborating_for":[],"sensitivity":"S3_financial_pii"},
  {"source_id":"acme.src.two","freshness_sla_seconds":10,"authoritative_for":["a","b"],"corroborating_for":[],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.mixed","freshness_sla_seconds":90,"authoritative_for":["switch_result"],"corroborating_for":["dest_posted"],"sensitivity":"S2_operational"},
  {"source_id":"acme.src.zero","freshness_sla_seconds":0,"authoritative_for":["a"],"corroborating_for":[],"sensitivity":"S2_operational"}]}`
 
 func roles() Roles {
-	return Roles{TransactionSlot: "slot_one", ResourceKind: "acme.thing", Primary: "acme.src.primary", Switch: "acme.src.switch", Destination: "acme.src.destination"}
+	return Roles{TransactionSlot: "slot_one", ResourceKind: "acme.thing", Primary: "acme.src.primary", Switch: "acme.src.switch", Destination: "acme.src.destination",
+		Finality: "acme.src.final", Case: "acme.src.case", Complaint: "acme.src.case", CaseKind: "acme.case", ComplaintKind: "acme.complaint"}
 }
 
 func TestEachRoleTakesItsDescriptorFromThePackAndTheKindFromTheRoles(t *testing.T) { // A1000, SoT 14
@@ -44,6 +47,7 @@ func TestARoleWhoseSourceIsNotInThePackIsRefusedByTheSettingsNameNotTheValue(t *
 		NamePrimary:     func(r *Roles) { r.Primary = "acme.src.absent" },
 		NameSwitch:      func(r *Roles) { r.Switch = "acme.src.absent" },
 		NameDestination: func(r *Roles) { r.Destination = "acme.src.absent" },
+		NameFinality:    func(r *Roles) { r.Finality = "acme.src.absent" },
 	} {
 		r := roles()
 		mutate(&r)
@@ -83,5 +87,38 @@ func TestADescriptorAuthoritativeForOneFactAndCorroboratingForAnotherIsReadForTh
 	}
 	if sw := got.Switch; sw.Authority != layer.AuthAuthoritative || sw.Fact != "switch_result" || sw.Limit != 90*time.Second {
 		t.Errorf("switch %+v; want authoritative for switch_result with its own limit", sw)
+	}
+}
+
+func TestTheFinalityRoleTakesItsDescriptorFromThePack(t *testing.T) { // A1250 (1)
+	got, err := SourcesFor([]byte(sourcesPack), roles())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := got.Finality; s.ID != "acme.src.final" || s.Authority != layer.AuthAuthoritative || s.Fact != "final_state" || s.Limit != 200*time.Second || s.ResourceKind != "acme.thing" {
+		t.Errorf("finality %+v", s)
+	}
+}
+
+func TestTheCaseListSourcesTakeTheirDescriptorsFromThePackAndTheirKindsFromTheRoles(t *testing.T) { // A1250 (2)
+	got, err := CaseSourcesFor([]byte(sourcesPack), roles())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := got.Case; c.ID != "acme.src.case" || c.Fact != "case_status" || c.Limit != 30*time.Second || c.ResourceKind != "acme.case" {
+		t.Errorf("case %+v", c)
+	}
+	if c := got.Complaint; c.ID != "acme.src.case" || c.ResourceKind != "acme.complaint" {
+		t.Errorf("complaint %+v", c)
+	}
+	for name, mutate := range map[string]func(*Roles){
+		NameCase:      func(r *Roles) { r.Case = "acme.src.absent" },
+		NameComplaint: func(r *Roles) { r.Complaint = "acme.src.absent" },
+	} {
+		r := roles()
+		mutate(&r)
+		if _, err := CaseSourcesFor([]byte(sourcesPack), r); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "acme.src.absent") {
+			t.Errorf("%s: err %v; want an error that names the setting and not the id", name, err)
+		}
 	}
 }

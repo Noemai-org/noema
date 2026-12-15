@@ -568,3 +568,17 @@ func TestTheDefaultClientDoesNotAssumeTheShapeOfTheProcessWideTransport(t *testi
 		t.Errorf("the default client's transport is %T (keep-alive disabled: %v), want an explicit *http.Transport with DisableKeepAlives", c.http.Transport, ok && tr.DisableKeepAlives)
 	}
 }
+
+// A1309 (REQ-CTX-007, AGENT-09): a query with no counterparty sends no counterparty parameter, which is what the reader now produces whatever the customer said.
+func TestAQueryWithNoCounterpartySendsNoCounterpartyParameter(t *testing.T) {
+	f := newFakeStandin(t)
+	f.body("/standin/v1/transactions", 200, candBody)
+	c := newStandinClient(t, f)
+	q := adapters.TransactionQuery{AccountRef: "acc_usr_aa", From: "2026-10-01T00:00:00Z", To: "2026-10-02T00:00:00Z", Limit: 10}
+	if _, err := c.FindCandidates(sdl(t, 5*time.Second), sScope, q); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.seen[0].query, "counterparty") {
+		t.Fatalf("query = %s, want no counterparty parameter", f.seen[0].query)
+	}
+}

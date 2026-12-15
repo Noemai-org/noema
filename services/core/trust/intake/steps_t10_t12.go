@@ -64,6 +64,9 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.Classification == "" {
 		return decide.FailStep(errAnswer)
 	}
+	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
+		e.reconciliation = &RecordReconciliation{Classification: string(rec.Classification), FactStatus: rec.FactStatus, Source: rec.Source}
+	}
 	rec.Frozen = freezesTarget(rec)                                                               // a confirmed reversal freezes the target as a contradiction does (A789)
 	e.frozen, e.allowedUnderFreeze = rec.Frozen, append([]string(nil), rec.AllowedUnderFreeze...) // T14 checks the plan's capabilities against the freeze
 	if rec.WaitUntil != 0 {
@@ -91,7 +94,28 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 		}
 		return decide.Continue()
 	}
+	if pass, err := e.disposedUnderA1256(ctx, rec); err != nil {
+		return decide.FailStep(err)
+	} else if pass {
+		return decide.Continue()
+	}
 	return escalate(r, rec.EscalateReason, decide.Authority{Technical: decide.Pass, Policy: decide.NotEvaluated, Business: decide.Pass})
+}
+
+// disposedUnderA1256 reports that a continuation passes T10's escalate branch (A1256, interim): the step is in the pack's escalation plan (A562); the target is not frozen and the
+// classification is not a contradiction (the freeze comes first); and the disposition the step names is, in the Record and as the session's tenant, an ESCALATE decision of this very
+// intent and correlation whose reason codes hold the reason T10 finds now. The snapshot is not compared: the route step re-reads after the create. Anything else escalates as before; a Record
+// that cannot be read is an error and the step fails closed. The first evaluation (no step) never passes. T11 and everything after it still apply to the step.
+func (e *evaluation) disposedUnderA1256(ctx context.Context, rec Reconciliation) (bool, error) {
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
+		!e.svc.Escalation.Contains(e.step.capabilityID) || rec.Frozen || rec.Classification == reconcile.ContradictoryState {
+		return false, nil
+	}
+	d, err := e.verifiedDisposition(ctx)
+	if err != nil || d == nil {
+		return false, err
+	}
+	return slices.Contains(d.ReasonCodes, rec.EscalateReason), nil
 }
 
 // goesOnUnmapped reports whether a classification the pack maps to nothing lets the evaluation go on. Only the classifications that name a settled, understood state do;
@@ -187,7 +211,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	params := map[string]map[string]string{}
 	for _, id := range ids {
 		res, err := e.svc.Ports.Policies.Evaluate(ctx, PolicyQuery{TenantID: e.req.Session.TenantID, IntentID: e.intentID, IntentVersion: e.version, IntentNode: e.intent.IntentNode,
-			CapabilityID: id, SnapshotID: e.snapshotID, Now: e.now})
+			CapabilityID: id, SnapshotID: e.snapshotID, Now: e.now, Facts: e.stepFacts()})
 		if err != nil {
 			return decide.FailStep(err)
 		}
@@ -317,6 +341,10 @@ func (e *evaluation) t12(ctx context.Context) decide.StepResult {
 		}
 		statuses = append(statuses, st)
 	}
+	if err := checkPhases(statuses); err != nil {
+		return decide.FailStep(err)
+	}
+	e.slaPhase = mostSevere(statuses)
 	if len(statuses) == 0 {
 		return e.afterClocks(ctx, r)
 	}
@@ -406,8 +434,16 @@ func (e *evaluation) authorizedCapabilities(ctx context.Context) ([]string, erro
 	if e.intent == nil {
 		return nil, errNoIntent
 	}
-	ids, err := e.svc.Ports.Capabilities.Authorized(ctx, *e.intent)
+	var ids []string
+	v, err := e.verifiedDisposition(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if e.step != nil && v != nil {
+		// A1257 (judgement, flagged in the PR): the intent's own graph does not name the steps of the escalation plan; a verified escalation step is authorized by the plan (A562) and by
+		// the Record's ESCALATE decision it follows, and by nothing wider. The Runnable port, the policy at T11, the budget at T12 and the one-step plan at T14 still decide it.
+		ids = []string{e.step.capabilityID}
+	} else if ids, err = e.svc.Ports.Capabilities.Authorized(ctx, *e.intent); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
@@ -439,7 +475,7 @@ func (e *evaluation) stepSet(ctx context.Context, authorized []string) ([]string
 		return nil, errStepNotAllowed
 	}
 	a := e.intent
-	ids, err := st.runnable.Runnable(ctx, RunnableQuery{TenantID: a.TenantID, IntentID: a.IntentID, IntentVersion: a.Version, IntentNode: a.IntentNode, SnapshotID: e.snapshotID, Facts: cloneStrings(st.facts), EvidencePacket: st.packet})
+	ids, err := st.runnable.Runnable(ctx, RunnableQuery{TenantID: a.TenantID, IntentID: a.IntentID, IntentVersion: a.Version, IntentNode: a.IntentNode, SnapshotID: e.snapshotID, CapabilityID: st.capabilityID, Facts: cloneStrings(st.facts), EvidencePacket: st.packet})
 	if err != nil {
 		return nil, err
 	}
@@ -471,4 +507,66 @@ func (e *evaluation) rateLimited(ctx context.Context, r decide.ResolvedIntent, i
 		}
 	}
 	return decide.Decision{}, false, nil
+}
+
+// verifiedDisposition is the Record's ESCALATE decision a continuation of the escalation plan names, when it is one (A1256, A1257): the step is in the pack's escalation plan (A562), the
+// decision is read from the Record as the session's tenant, never taken on the caller's word, and it is an ESCALATE of this very intent and correlation. It returns nil for anything else,
+// and an error when the Record cannot be read. The answer is read once per evaluation. Only a verified disposition makes a continuation an escalation step.
+func (e *evaluation) verifiedDisposition(ctx context.Context) (*RecordedDisposition, error) {
+	if e.dispositionRead {
+		return e.verified, e.dispositionErr
+	}
+	e.dispositionRead = true
+	if e.step == nil || e.step.disposition == "" || e.intent == nil || e.intent.CorrelationID == "" || e.svc.Dispositions == nil || e.svc.Escalation == nil ||
+		!e.svc.Escalation.Contains(e.step.capabilityID) {
+		return nil, nil
+	}
+	d, found, err := e.svc.Dispositions.Recorded(ctx, e.req.Session.TenantID, e.step.disposition)
+	if err != nil {
+		e.dispositionErr = err
+		return nil, err
+	}
+	if !found || d.Outcome != string(decide.Escalate) || d.IntentID != e.intent.IntentID || d.CorrelationID != e.intent.CorrelationID {
+		return nil, nil
+	}
+	e.verified = &d
+	return e.verified, nil
+}
+
+// severity lists the phases from the least severe to the most severe: a phase's position in it is its rank. A phase not in it ranks below all of them.
+var severity = []clocks.Phase{clocks.NotStarted, clocks.Running, clocks.AtRisk, clocks.Breached}
+
+// errUnknownPhase is a clock phase the severity list does not hold: the step stops (UNKNOWN) and never ranks it (A1287, INV-16).
+var errUnknownPhase = errors.New("intake: a clock phase the ranking does not know")
+
+// checkPhases refuses a status whose phase is not in the severity list.
+func checkPhases(statuses []clocks.Status) error {
+	for _, st := range statuses {
+		if !slices.Contains(severity, st.Phase) {
+			return errUnknownPhase
+		}
+	}
+	return nil
+}
+
+// mostSevere is the most severe phase of the statuses (BREACHED, AT_RISK, RUNNING, NOT_STARTED), and empty for none.
+func mostSevere(statuses []clocks.Status) string {
+	var best clocks.Phase
+	bestPos, have := 0, false
+	for _, st := range statuses {
+		for pos, ph := range severity {
+			if ph == st.Phase && (!have || pos > bestPos) {
+				best, bestPos, have = ph, pos, true
+			}
+		}
+	}
+	return string(best)
+}
+
+// stepFacts are the facts of the continuation step under decision, or none for an intent's own decision.
+func (e *evaluation) stepFacts() map[string]string {
+	if e.step == nil {
+		return nil
+	}
+	return cloneStrings(e.step.facts)
 }

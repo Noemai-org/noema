@@ -11,6 +11,7 @@ fixture in contracts/fixtures through this code, so a contract change that this 
 """
 
 import json
+from fractions import Fraction
 import re
 import unicodedata
 from datetime import UTC, datetime
@@ -363,7 +364,8 @@ def attribute_query(query: CandidateQuery, ranking: RankingConfig) -> AttributeQ
 
 def candidate_of(candidate: PackCandidate) -> Candidate:
     """What the ranking reads of a pack-driven answer: the id, the reference, the time and each attribute's value by the pack's key."""
-    return Candidate(candidate.candidate_id, candidate.resource_ref, candidate.occurred_at, {key: value.value for key, value in candidate.attributes.items()})
+    return Candidate(candidate.candidate_id, candidate.resource_ref, candidate.occurred_at, {key: value.value for key, value in candidate.attributes.items()},
+                     {fid: Fraction(num, den) for fid, (num, den) in candidate.feature_scores.items()})
 
 
 class EvidenceClientConfig:

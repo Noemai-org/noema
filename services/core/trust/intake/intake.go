@@ -24,6 +24,9 @@ type Service struct {
 	// Escalation is optional (A562): which capabilities belong to the pack's escalation plan. A decision records the ESCALATE disposition it follows only when one of its steps is in the set
 	// (REQ-TRU-010); a read or a step outside the set never carries one. Nil means no step is an escalation step, so none carries a disposition (fail closed). The composition builds it from pack data.
 	Escalation EscalationSteps
+	// Dispositions is optional (A1256): the Record's own answer about the disposition a continuation names. With it, a step of the escalation plan passes T10's escalate branch when the
+	// disposition is a recorded ESCALATE of the same intent and correlation for the same reason. Nil means no step passes it (fail closed, as before).
+	Dispositions Dispositions
 	// Rates is optional (TRU-11, REQ-TRU-012): the per-principal rate check of T11. Nil means no capability is rate limited, so a deployment that has not composed the adapter limits nothing;
 	// a composed adapter that cannot answer is an error and T11 fails closed. It is a field of the Service and not of Ports because cmd/core wires every Ports field and refuses to start
 	// without it; the adapter is composed after the G1 run (status/TRU-11.md).
@@ -48,6 +51,10 @@ type Result struct {
 	GrantIDs   []string
 	// ConfirmationRequestID is set only for a CONFIRM that T13 recorded: the confirmation request the approver answers, created by this evaluation or already open.
 	ConfirmationRequestID string
+	// FailedBecause names the intake error that failed a step (a fixed vocabulary, never error text); empty when no step failed.
+	FailedBecause string
+	// FailedError is the error that failed the step, for a report that describes it by type and static text only (A1310); nil when no step failed with an error.
+	FailedError error
 }
 
 // ErrNotBuilt is what a step that does not exist yet returns: the evaluation ends in UNKNOWN INTERNAL_ERROR at that step (fail closed, INV-16).
@@ -110,7 +117,7 @@ func (e *evaluation) run(ctx context.Context, steps decide.Steps) Result {
 	if d.Outcome() == decide.Clarify {
 		d, trace = e.recordClarify(ctx, d, trace)
 	}
-	res := Result{Decision: d, Trace: trace}
+	res := Result{Decision: d, Trace: trace, FailedBecause: e.failedBecause, FailedError: e.failedErr}
 	switch d.Outcome() {
 	case decide.Allow, decide.Confirm:
 		res.DecisionID, res.GrantIDs, res.ConfirmationRequestID = e.late.recorded.DecisionID, append([]string(nil), e.late.recorded.GrantIDs...), e.late.requestID

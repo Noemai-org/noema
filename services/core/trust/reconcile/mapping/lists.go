@@ -204,3 +204,29 @@ func wholeNumber(raw any) (int64, bool) {
 	}
 	return n, true
 }
+
+// ListOnly says whether every row the mapping gives for the source is a list entity: the source feeds the reconciliation rule set nothing, and Rows gives none for it (A1254, A1).
+func (m *Mapping) ListOnly(source string) bool {
+	found := false
+	for _, spec := range m.rows {
+		if spec.Source == source {
+			if spec.RowsFrom == "" {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+// ListEntities gives the names of the list entities the mapping has for the source, sorted.
+func (m *Mapping) ListEntities(source string) []string {
+	var out []string
+	for _, l := range m.lists {
+		if l.source == source {
+			out = append(out, l.entity)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

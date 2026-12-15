@@ -6,6 +6,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 )
 
 const (
@@ -14,18 +15,29 @@ const (
 	EnvEvidenceSourcePrimary     = "NOEMA_EVIDENCE_SOURCE_PRIMARY"
 	EnvEvidenceSourceSwitch      = "NOEMA_EVIDENCE_SOURCE_SWITCH"
 	EnvEvidenceSourceDestination = "NOEMA_EVIDENCE_SOURCE_DESTINATION"
+	// A1250: the finality item is read from the destination's answer; the case lists are read through the case read port. The size limit of one list has no default (A1252).
+	EnvEvidenceSourceFinality  = "NOEMA_EVIDENCE_SOURCE_FINALITY"
+	EnvEvidenceSourceCase      = "NOEMA_EVIDENCE_SOURCE_CASE"
+	EnvEvidenceSourceComplaint = "NOEMA_EVIDENCE_SOURCE_COMPLAINT"
+	EnvEvidenceCaseKind        = "NOEMA_EVIDENCE_CASE_KIND"
+	EnvEvidenceComplaintKind   = "NOEMA_EVIDENCE_COMPLAINT_KIND"
+	EnvEvidenceMaxListBytes    = "NOEMA_EVIDENCE_MAX_LIST_BYTES"
 )
 
-// evidenceAdapterSettings is what the five settings say.
+// evidenceAdapterSettings is what the settings say.
 type evidenceAdapterSettings struct {
 	TransactionSlot, ResourceKind                  string
 	PrimarySource, SwitchSource, DestinationSource string
+	FinalitySource, CaseSource, ComplaintSource    string
+	CaseKind, ComplaintKind                        string
+	MaxListBytes                                   int
 }
 
 // buildEvidenceAdapterSettings reads the five settings. With none it returns nothing (not configured: /readyz names "evidence"). With some but not all it returns the names of the
 // missing ones. A present setting of a wrong shape is an error that names it.
 func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterSettings, []string, error) {
-	names := []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination}
+	names := []string{EnvEvidenceTransactionSlot, EnvEvidenceResourceKind, EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination,
+		EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint, EnvEvidenceCaseKind, EnvEvidenceComplaintKind, EnvEvidenceMaxListBytes}
 	var given, gaps []string
 	for _, n := range names {
 		if getenv(n) == "" {
@@ -49,13 +61,25 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 		{EnvEvidenceSourcePrimary, evidenceSourceRe},
 		{EnvEvidenceSourceSwitch, evidenceSourceRe},
 		{EnvEvidenceSourceDestination, evidenceSourceRe},
+		{EnvEvidenceSourceFinality, evidenceSourceRe},
+		{EnvEvidenceSourceCase, evidenceSourceRe},
+		{EnvEvidenceSourceComplaint, evidenceSourceRe},
+		{EnvEvidenceCaseKind, evidenceKindRe},
+		{EnvEvidenceComplaintKind, evidenceKindRe},
+		{EnvEvidenceMaxListBytes, evidenceBytesRe},
 	}
 	for _, sh := range shapes {
 		if !sh.re.MatchString(getenv(sh.name)) {
 			return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", sh.name)
 		}
 	}
+	maxBytes, err := strconv.Atoi(getenv(EnvEvidenceMaxListBytes))
+	if err != nil || maxBytes < 1 {
+		return nil, nil, fmt.Errorf("cmd/core: %s is not of the shape the Evidence adapter accepts", EnvEvidenceMaxListBytes)
+	}
 	return &evidenceAdapterSettings{
+		FinalitySource: getenv(EnvEvidenceSourceFinality), CaseSource: getenv(EnvEvidenceSourceCase), ComplaintSource: getenv(EnvEvidenceSourceComplaint),
+		CaseKind: getenv(EnvEvidenceCaseKind), ComplaintKind: getenv(EnvEvidenceComplaintKind), MaxListBytes: maxBytes,
 		TransactionSlot: getenv(EnvEvidenceTransactionSlot), ResourceKind: getenv(EnvEvidenceResourceKind),
 		PrimarySource: getenv(EnvEvidenceSourcePrimary), SwitchSource: getenv(EnvEvidenceSourceSwitch), DestinationSource: getenv(EnvEvidenceSourceDestination),
 	}, nil, nil
@@ -65,5 +89,6 @@ func buildEvidenceAdapterSettings(getenv func(string) string) (*evidenceAdapterS
 var (
 	evidenceSlotRe   = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 	evidenceKindRe   = regexp.MustCompile(`^[a-z][a-z0-9]*\.[a-z][a-z0-9_]*$`)
+	evidenceBytesRe  = regexp.MustCompile(`^[0-9]{1,9}$`)
 	evidenceSourceRe = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 )

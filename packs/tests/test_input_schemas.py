@@ -23,6 +23,15 @@ DERIVED_OR_IDENTITY = {
 }
 
 
+# A1311 (A1303): the create alone offers these two, filled from the admitted intent's own id and stored epoch by the plan, never by a caller or a model; no other schema may.
+FILLED_FROM_THE_INTENT = {"epoch", "created_by_intent"}
+CREATE = "fin.cap.create_escalation_case"
+
+
+def forbidden_for(capability_id):
+    return DERIVED_OR_IDENTITY - FILLED_FROM_THE_INTENT if capability_id == CREATE else DERIVED_OR_IDENTITY
+
+
 def capabilities(prohibited):
     return [c for c in PACK["capabilities"] if bool(c["prohibited"]) is prohibited]
 
@@ -52,7 +61,8 @@ class InputSchemas(unittest.TestCase):
                 props = set(s.get("properties", {}))
                 self.assertTrue(props, "a tool takes at least one key")
                 self.assertLessEqual(set(s.get("required", [])), props)
-                self.assertFalse(props & DERIVED_OR_IDENTITY, f"derived or identity fields offered: {sorted(props & DERIVED_OR_IDENTITY)}")
+                banned = forbidden_for(c["capability_id"])
+                self.assertFalse(props & banned, f"derived or identity fields offered: {sorted(props & banned)}")
                 self.assertEqual(s.get("title"), c["capability_id"])
 
     def test_a_schema_refuses_an_identity_or_derived_field(self):
@@ -61,7 +71,7 @@ class InputSchemas(unittest.TestCase):
                 s = json.loads((PACKS / c["input_schema"]).read_text(encoding="utf-8"))
                 example = {k: "x" for k in s.get("required", [])}
                 # Security Reviewer (noema#417): the conformance test sends an extra field and requires a refusal, for every never-supplied name.
-                for bad in sorted(DERIVED_OR_IDENTITY):
+                for bad in sorted(forbidden_for(c["capability_id"])):
                     with self.subTest(extra=bad), self.assertRaises(jsonschema.ValidationError):
                         jsonschema.validate({**example, bad: "x"}, s)
 

@@ -53,7 +53,7 @@ From the repository root: `python3 -m unittest benchmark.policies.test_policy_3_
 
 ## Changelog
 
-- **3.2 (29 Nov 2026, A796):** only the version changed from 3.1; the same seven rules, the same conditions, effects and reason codes. The cases that publish it (`pol_publish_before_decision`, `pol_publish_after_grant`, `pol_outage_during_publish`, event `policy_publish:fin.pol.v3.2`) prove "void and revalidate", not a behaviour change: publishing a version voids every unspent grant of an earlier one (INV-26) and the execution re-reads. An explanation of such a case says nothing about an "old" or "stricter" policy.
+- **3.2 (29 Nov 2026, A796):** only the version changed from 3.1; the same rules (eight since A1255), the same conditions, effects and reason codes. The cases that publish it (`pol_publish_before_decision`, `pol_publish_after_grant`, `pol_outage_during_publish`, event `policy_publish:fin.pol.v3.2`) prove "void and revalidate", not a behaviour change: publishing a version voids every unspent grant of an earlier one (INV-26) and the execution re-reads. An explanation of such a case says nothing about an "old" or "stricter" policy.
 
 ## Keeping it equal
 

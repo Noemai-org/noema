@@ -10,8 +10,9 @@ from benchmark.oracle_client.transport import HttpError, JsonClient, TransportEr
 from benchmark.runner.request_log import RequestRecorder
 
 Json = dict[str, Any]
-# PERD §28.2 states that move on their own. Any other state is at rest: waiting for the customer, the outside world, or an end.
-IN_FLIGHT = frozenset({"RECEIVED", "INTERPRETING", "EVALUATING", "PLANNED", "EXECUTING", "RECOVERING", "ESCALATING", "EXPLAINING"})
+# GET /v1/investigations/{id} answers one of the six public stages of investigation-response.v1 (A187, A1261), never an internal state. Two move on their own; the others wait for a
+# person or have ended. `unavailable` also covers ESCALATING, which is still running: wait_settled leaves that one to the caller's check.
+IN_FLIGHT = frozenset({"understanding", "working"})
 
 
 class NotSettled(Exception):
@@ -29,6 +30,7 @@ class Conversation:
 class PublicApi:
     def __init__(self, base_url: str, *, timeout: float = 10.0, recorder: RequestRecorder | None = None) -> None:
         self.base_url, self.timeout, self.recorder = base_url.rstrip("/"), timeout, recorder
+        self.unanswered: dict[str, int] = {}  # route template -> requests that got no answer (a timeout, a reset): the core may have served them, so a RECORD_ACCESSED mismatch can be read against this
 
     def _client(self, token: str) -> JsonClient:
         return JsonClient(self.base_url, token=token, timeout=self.timeout)
@@ -42,6 +44,9 @@ class PublicApi:
             if self.recorder is not None:
                 self.recorder.record(method, template, error.status)
             raise
+        except TransportError:
+            self.unanswered[template] = self.unanswered.get(template, 0) + 1
+            raise
         finally:
             if self.recorder is not None and client.last_status is not None and client.last_status < 300:
                 self.recorder.record(method, template, client.last_status)
@@ -51,7 +56,9 @@ class PublicApi:
         if locale_hint:
             body["locale_hint"] = locale_hint
         data, headers = self._call(token, "POST", "/v1/conversations", "/v1/conversations", body)
-        correlation = {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
+        # The answer's own `correlation_id` is the investigation's (A234; the Record's events are under it); the header is the request's, a different id (inputgateway/handler.go: "the investigation's correlation, which the
+        # success body reports, is another thing"). The header stays the fallback for a body that has none.
+        correlation = str(data.get("correlation_id") or "") or {k.lower(): v for k, v in headers.items()}.get("noema-correlation-id", "")
         return Conversation(data["investigation_id"], data["conversation_ref"], data["state"], correlation)
 
     def message(self, token: str, conversation_ref: str, request_id: str, *, text: str | None = None, option_id: str | None = None,
@@ -70,12 +77,13 @@ class PublicApi:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 
     def wait_settled(self, token: str, investigation_id: str, *, timeout_s: float, poll_s: float, sleep: Callable[[float], None] = time.sleep,
-                     now: Callable[[], float] = time.monotonic) -> str:
-        """Poll the investigation until its state is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess."""
+                     now: Callable[[], float] = time.monotonic, record_settled: Callable[[], bool] | None = None) -> str:
+        """Poll the investigation until its stage is at rest. A wait that outlasts `timeout_s` is NotSettled, never a guess. With `record_settled`, a stage that is not in flight is at rest only once
+        that check says so (A1261, A1293: an escalation's plan can still be running while the stage reads `unavailable` or `answered`); the same timeout bounds it."""
         started = now()
         while True:
             state = str(self.investigation(token, investigation_id)["state"])
-            if state not in IN_FLIGHT:
+            if state not in IN_FLIGHT and (record_settled is None or record_settled()):
                 return state
             if now() - started >= timeout_s:
                 raise NotSettled(f"still {state} after {timeout_s:g}s")

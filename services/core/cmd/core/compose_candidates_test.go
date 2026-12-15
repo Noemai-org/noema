@@ -164,9 +164,9 @@ func TestCandidatesAreReadScoredAndLabelledFromThePack(t *testing.T) {
 		t.Fatalf("%d candidates; want the principal's two", len(got.Ranked))
 	}
 	for _, r := range got.Ranked {
-		// OPEN (CONFLICT on the pull request): the adapter does not put the end user's words in the read (REQ-CTX-007) and the read computes the recipient match only from them, so the
-		// recipient's weight is never earned: amount and time give 5500 of the pack's 7000 floor, and Trust offers none of these. This pins today's behaviour so the fix changes it in sight.
-		if r.Score != 5500 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 "+packUnit) || !strings.Contains(r.Display, "account ending 4321") ||
+		// A1309: the adapter sends the Party slot's TEXT as the read's filter (the words stay in the reader's surface and never reach the target), so the recipient's weight is earned with the
+		// amount and the time: 8000 against the pack's 7000 floor. This pin moved from 5500 under A1309.
+		if r.Score != 8000 || got.Disambiguation.Floor != 7000 || !strings.Contains(r.Display, "20,000.00 "+packUnit) || !strings.Contains(r.Display, "account ending 4321") ||
 			strings.Contains(r.Display, "Synthetic Person") || strings.Contains(r.Display, "00004321") {
 			t.Errorf("score %d (floor %d), display %q", r.Score, got.Disambiguation.Floor, r.Display)
 		}

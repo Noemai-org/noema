@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"errors"
+	"github.com/Noemai-org/noema/services/core/platform/candidaterank"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
@@ -167,7 +168,45 @@ type RecordRequest struct {
 	// TurnID is the client's request ID of the turn the request answers (A581, A590; interim, relayed): set by the intake from Request.TurnID, and only on an ESCALATE recorded with an
 	// incomplete basis, so that a replay of the same turn returns the stored decision and a new turn records a new one. Empty for every other decision.
 	TurnID string
+	// PlanInputs are what the plan of an ALLOW with write steps is recomputed from (A917, A1009): set by T15 for a decision that has steps, nil for every other.
+	PlanInputs *RecordPlanInputs
+	// Resolution and Reconciliation are what T7 and T10 made in this evaluation, for the CANDIDATES_RESOLVED and STATE_RECONCILED events the Recorder appends with the decision (A1290). Each is
+	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
+	Resolution     *RecordResolution
+	Reconciliation *RecordReconciliation
 }
+
+// RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.
+type RecordResolution struct {
+	SetID      string
+	Resolution candidaterank.Resolution
+}
+
+// RecordReconciliation is what T10 reconciled: the derived classification, the fact status of the sealed items and, when they name one source, that source.
+type RecordReconciliation struct {
+	Classification string
+	FactStatus     string
+	Source         string
+}
+
+// RecordPlanInputs are the inputs of the plan of an ALLOW decision: the capabilities the planner was asked to plan, the policy params of each, the facts a continuation learned (the evidence
+// packet of a step is kept in them under EvidencePacketFact) and the SLA phase of the evaluation.
+type RecordPlanInputs struct {
+	Capabilities []string
+	PolicyParams map[string]map[string]string
+	Facts        map[string]string
+	SLAPhase     string
+}
+
+// EvidencePacketFact is the key under which the evidence packet of a continuation step is kept among the stored facts: the plan of that step is recomputed from it.
+const EvidencePacketFact = "evidence_packet_hash"
+
+// The two facts Trust puts into every plan request from the admitted intent (A1303): the intent's id, and its stored logical resolution epoch as a decimal string. A graph `fact` param may name them
+// (`created_by_intent`, `epoch` of a case create). They come from the admitted intent and from nowhere else, so a step's or a caller's fact of the same name is replaced.
+const (
+	IntentIDFact        = "intent_id"
+	ResolutionEpochFact = "logical_resolution_epoch"
+)
 
 // NewConfirmationRequest is a confirmation request to create, as plain values. The first eight are the binding of SoT 43.2a (confirm.BindingInput); the intake does not import
 // trust/confirm, so it names them here and the Recorder checks them and computes the hash. Requirement is the contract's approver requirement (SELF, MAKER_CHECKER or

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from benchmark.oracle_client.transport import HttpError, JsonClient
+from benchmark.oracle_client.transport import HttpError, JsonClient, TransportError
 from benchmark.runner.api import PublicApi
 from benchmark.runner.request_log import FIELDS, RequestRecorder
 from benchmark.runner.testdata import CORRELATION, USER_TOKEN, FakeNoema, Script
@@ -115,6 +115,38 @@ class Transport(unittest.TestCase):
             client = JsonClient(fake.url, token=USER_TOKEN)
             self.assertIsNone(client.last_status)
             client.request("GET", "/v1/investigations/inv_0001")
+            self.assertEqual(200, client.last_status)
+
+
+class Unanswered(unittest.TestCase):
+    def test_a_request_that_got_no_answer_is_counted_by_route_and_not_recorded_as_answered(self) -> None:
+        import socket
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        r = RequestRecorder()
+        r.begin("BEN-A-0001")
+        api = PublicApi(f"http://127.0.0.1:{port}", timeout=1.0, recorder=r)
+        with self.assertRaises(TransportError):
+            api.reconstruction("tok", "corr_x")
+        self.assertEqual({"/v1/reconstructions/{correlation_id}": 1}, api.unanswered)
+        r.end("BEN-A-0001", "corr_x")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "requests.jsonl"
+            r.write(path)
+            self.assertEqual("", path.read_text(encoding="utf-8"))
+
+    def test_an_answer_whose_body_fails_after_the_headers_is_still_an_answered_request(self) -> None:
+        import socketserver, threading
+        class Short(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                self.request.recv(4096)
+                self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{")
+        with socketserver.TCPServer(("127.0.0.1", 0), Short) as server:
+            threading.Thread(target=server.handle_request, daemon=True).start()
+            client = JsonClient(f"http://127.0.0.1:{server.server_address[1]}", token="tok", timeout=2.0)
+            with self.assertRaises(Exception):
+                client.request("GET", "/v1/x")
             self.assertEqual(200, client.last_status)
 
 
