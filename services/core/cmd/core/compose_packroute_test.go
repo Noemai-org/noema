@@ -98,14 +98,28 @@ func routeFinMembers(t *testing.T) map[string][]byte {
 	return membersOf(p)
 }
 
-// routeAcctMembers is the acct pack file as it is on main: one file, no manifest, no graph, no limits.
+// routeAcctMembers is the acct pack file and the action graphs it names (GW1: the contact update has one), as members the way the verified pack set gives them: no limits.
 func routeAcctMembers(t *testing.T) map[string][]byte {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(psrcPacks(), "acct_v1.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return map[string][]byte{"pack": raw}
+	members := map[string][]byte{"pack": raw}
+	var head struct {
+		Graphs []string `json:"action_graph_files"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range head.Graphs {
+		b, err := os.ReadFile(filepath.Join(psrcPacks(), filepath.FromSlash(g)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		members["graph:"+g] = b
+	}
+	return members
 }
 
 func routeSet(t *testing.T, packs map[string]map[string][]byte) packset.Set {
@@ -224,7 +238,11 @@ func TestATenantIsNeverRoutedToAPackItIsNotBoundTo(t *testing.T) {
 // INV-16: a capability that two packs of one tenant both declare is ambiguous; no router is built, so nothing is read against a guess. A second tenant that holds only one of them is not affected.
 func TestACapabilityTwoPacksOfOneTenantDeclareRefusesTheRouter(t *testing.T) {
 	acct := routeAcctMembers(t)
-	twin := map[string][]byte{"pack": []byte(strings.Replace(string(acct["pack"]), `"pack_id": "acct"`, `"pack_id": "acct2"`, 1))}
+	twin := map[string][]byte{}
+	for name, b := range acct {
+		twin[name] = b
+	}
+	twin["pack"] = []byte(strings.Replace(string(acct["pack"]), `"pack_id": "acct"`, `"pack_id": "acct2"`, 1))
 	if string(twin["pack"]) == string(acct["pack"]) {
 		t.Fatal("the synthetic twin was not made: the pack id was not found")
 	}

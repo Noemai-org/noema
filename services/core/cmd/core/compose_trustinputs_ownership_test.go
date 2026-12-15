@@ -34,7 +34,7 @@ func tiOwnedNode(t *testing.T) (node, kind string) {
 	}
 	slices.Sort(names)
 	for _, n := range names {
-		if whens[n].Predicate != "" {
+		if strings.Contains(whens[n].Predicate, "question_type") { // GW1: the governed intents also have a write_when, over their subject alone; this node reads its slots to decide
 			return n, kinds[n]
 		}
 	}

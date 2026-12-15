@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
@@ -67,6 +68,8 @@ type verifierIn struct {
 	Clock clock.Clock
 	IDs   chain.IDSource
 	Pack  PackSource
+	// Effects is, for each governed capability, the connector whose find_effect its verdict reads (A1326 gap 8). None, none is read, and a governed write then has no reader to be verified by.
+	Effects map[string]effectread.Source
 }
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
@@ -142,6 +145,7 @@ func verifierPackBytes(env Env, src PackSource) ([]byte, bool, error) {
 
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
 func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raw []byte) (orchestrator.Verifier, error) {
+	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
 		return nil, err
@@ -170,7 +174,11 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 	if err != nil {
 		return nil, err
 	}
-	targets, err := outcomes.readers(env.Getenv(EnvExplainerCaseCapability), caseReader, env.Getenv(EnvVerifierRecordCapability), caseread.AttachmentReader{Records: records})
+	governed, err := outcomes.effectReaders(in.Effects)
+	if err != nil {
+		return nil, err
+	}
+	targets, err := outcomes.readers(env.Getenv(EnvExplainerCaseCapability), caseReader, env.Getenv(EnvVerifierRecordCapability), caseread.AttachmentReader{Records: records}, governed)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +295,7 @@ func (o *packOutcomes) targetEntityOf(capabilityID string) (string, error) {
 
 // readers is the reader of each evidence entity the verifier serves: the entity the case capability's bound outcome reads is read by the case reader, and the one the record capability's bound
 // outcome reads by the attachment reader. Two capabilities that name the same entity, or one that names none or several, are refused: no entity is ever picked as "the first" (A1316, INV-14).
-func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.TargetReader, recordCapability string, records outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
+func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.TargetReader, recordCapability string, records outcomeverifier.TargetReader, governed map[string]outcomeverifier.TargetReader) (map[string]outcomeverifier.TargetReader, error) {
 	caseEntity, err := o.targetEntityOf(caseCapability)
 	if err != nil {
 		return nil, err
@@ -299,7 +307,14 @@ func (o *packOutcomes) readers(caseCapability string, cases outcomeverifier.Targ
 	if caseEntity == recordEntity {
 		return nil, ErrTargetEntity
 	}
-	return map[string]outcomeverifier.TargetReader{caseEntity: cases, recordEntity: records}, nil
+	out := map[string]outcomeverifier.TargetReader{caseEntity: cases, recordEntity: records}
+	for entity, reader := range governed { // GW1 (A1326 gap 8): the entities of the governed capabilities, read from find_effect; one that the two above already serve is a defect, never a replacement
+		if _, taken := out[entity]; taken {
+			return nil, ErrTargetEntity
+		}
+		out[entity] = reader
+	}
+	return out, nil
 }
 
 type outcomeBinding struct {

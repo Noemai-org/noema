@@ -66,6 +66,18 @@ type Entity struct {
 	When        *When            `json:"when"`
 	Fields      map[string]Field `json:"fields"`
 	Corrections *Corrections     `json:"corrections"`
+	// Effects is the row a find_effect answer makes of this entity, by the pack command that made the effect (GW1, A1326 gap 8): the verdict of a governed write is read from the target's own
+	// answer by idempotency key, never from a state read.
+	Effects []EffectRow `json:"effects"`
+}
+
+// EffectRow is the row of an entity that an effect of one pack command makes. ID says which value is the row's id: the effect's own reference ("effect") or the subject's ("subject"). Link, when
+// set, names the field that holds the subject; Fields are constants.
+type EffectRow struct {
+	Command string            `json:"command"`
+	ID      string            `json:"id"`
+	Link    string            `json:"link_field"`
+	Fields  map[string]string `json:"fields"`
 }
 
 // When is a fact and the value it must have.
@@ -482,4 +494,49 @@ func (c *Connector) Describe(ctx context.Context) (contracts.ActionConnectorV1De
 		out.OtherWriters = []contracts.ActionConnectorV1DescribeResponseOtherWritersItem{}
 	}
 	return out, nil
+}
+
+// The three answers of find_effect, in the contract's words (INV-37): only an authoritative absence is an absence.
+const (
+	EffectFound  = "FOUND"
+	EffectAbsent = "ABSENT_AUTHORITATIVE"
+	EffectNotYet = "NOT_YET_KNOWN"
+)
+
+// EffectRows asks the target for the effect under key with the read credential (INV-38) and gives the class of its answer, the name of the id field of the entity, and the rows the entity has
+// when the effect was found (none otherwise). FOUND with a command the entity does not name is an error (the answer does not fit the entity), never an empty page; NOT_YET_KNOWN is an answer,
+// never an absence. It returns plain values only, so that a reader in another package can take it through its own interface without importing this one.
+func (c *Connector) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref, key string) (class, idField string, rows []map[string]any, err error) {
+	spec, known := c.binding.Entities[entity]
+	_, kind, _, ok := c.of(ref)
+	if tenant != c.tenant || !known || !ok || kind != spec.Kind {
+		return "", "", nil, errors.New("native: another tenant, or no such entity of that subject")
+	}
+	raw := c.FindEffect(ctx, contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: schema, Operation: "find_effect", Kind: "request", TenantId: tenant,
+		SubjectRef: contracts.CommonV1ResourceRef(ref), IdempotencyKey: contracts.CommonV1IdempotencyKeyId(key)})
+	var found contracts.ActionConnectorV1FindEffectResponseOption1
+	var absent contracts.ActionConnectorV1FindEffectResponseOption2
+	switch {
+	case json.Unmarshal(raw, &found) == nil:
+		for _, e := range spec.Effects {
+			if e.Command != found.Effect.Command {
+				continue
+			}
+			row := map[string]any{spec.IDField: string(found.Effect.EffectRef)}
+			if e.ID == "subject" {
+				row[spec.IDField] = ref
+			}
+			if e.Link != "" {
+				row[e.Link] = ref
+			}
+			for name, v := range e.Fields {
+				row[name] = v
+			}
+			return EffectFound, spec.IDField, []map[string]any{row}, nil
+		}
+		return "", "", nil, errors.New("native: the effect is of a command the entity does not name")
+	case json.Unmarshal(raw, &absent) == nil:
+		return EffectAbsent, spec.IDField, []map[string]any{}, nil
+	}
+	return EffectNotYet, spec.IDField, []map[string]any{}, nil
 }

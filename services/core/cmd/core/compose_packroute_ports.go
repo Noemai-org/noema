@@ -74,7 +74,10 @@ func buildRefPorts(rp routedPack, graph string) refPorts {
 	if out.caps, err = trustpack.NewCapabilities(p, graph); err != nil {
 		// A pack that names no graph (its only writes are governed ones, GW1) has no graph to authorize writes by; a pack that names a graph without the escalation graph stays refused.
 		if out.caps, err = trustpack.NewCapabilitiesWithoutGraph(p); err != nil {
-			return refPorts{err: errPackRouteLoad}
+			// A pack with graphs of its own and without the escalation graph (the contact pack): it is authorized by the narrower rule only.
+			if out.caps, err = trustpack.NewCapabilitiesWithoutEscalation(p, graph); err != nil {
+				return refPorts{err: errPackRouteLoad}
+			}
 		}
 	}
 	if out.scope, err = trustpack.NewScope(p); err != nil {
