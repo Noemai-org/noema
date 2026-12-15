@@ -35,7 +35,10 @@
     "fin.reason.contradictory_state": "Sources disagree about this transaction",
     "fin.reason.execution_outcome_unknown": "It is not known whether the action took effect",
     "fin.reason.sla_at_risk": "The case deadline is close",
-    "fin.reason.sla_breached": "The case deadline has passed"
+    "fin.reason.sla_breached": "The case deadline has passed",
+    "fin.reason.already_corrected": "The debit has already been corrected",
+    "fin.reason.finality_not_established": "It is not yet confirmed that the debit failed for good",
+    "fin.reason.exposure_envelope_full": "The correction limit for this period is used up"
   },
   "slot_status": {
     "RESERVED": "Reserved, no request has been sent yet",

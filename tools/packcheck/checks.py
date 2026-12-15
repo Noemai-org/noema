@@ -1414,12 +1414,42 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
 LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
 
 
-def check_effect_lattice(lattice: dict, classifications: list[str]) -> list[Problem]:
+LATTICE_REASON = re.compile(r"\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\Z")
+LATTICE_NAME = re.compile(r"\A[a-z][a-z0-9_.]{0,63}\Z")
+
+
+def _lattice_reasons(reasons: object, reason_codes: set[str] | None) -> list[Problem]:
+    """The three pack reason codes Trust gives when the finality table refuses or escalates: each is a reason code, and (where the pack's catalogue is known) a code of it."""
+    names = ("reject", "not_established", "envelope_full")
+    if not isinstance(reasons, dict) or set(reasons) != set(names):
+        return [("effect_lattice", "`reasons` is not a closed object of reject, not_established and envelope_full")]
+    out: list[Problem] = []
+    for name in names:
+        code = reasons[name]
+        if not isinstance(code, str) or not LATTICE_REASON.match(code):
+            out.append(("effect_lattice", f"reasons.{name} is not a reason code"))
+        elif reason_codes is not None and code not in reason_codes:
+            out.append(("effect_lattice", f"reasons.{name} is not a code of the pack's reason catalogue"))
+    return out
+
+
+def _lattice_original(original: object) -> list[Problem]:
+    """Where the sealed original's magnitude is: a source, a list of the payload, at least one and at most eight equality conditions, and the field that holds it."""
+    ok = isinstance(original, dict) and set(original) == {"source", "list", "where", "field"} and all(isinstance(original[k], str) and LATTICE_NAME.match(original[k]) for k in ("source", "list", "field"))
+    where = original.get("where") if isinstance(original, dict) else None
+    ok = ok and isinstance(where, list) and 1 <= len(where) <= 8 and all(isinstance(c, dict) and set(c) == {"field", "equals"} and isinstance(c["field"], str) and LATTICE_NAME.match(c["field"])
+                                                                          and isinstance(c["equals"], str) and c["equals"] != "" for c in where)
+    return [] if ok else [("effect_lattice", "`original` is not a source, a list, one to eight field/equals conditions and a field")]
+
+
+def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes: set[str] | None = None) -> list[Problem]:
     """GW1 (A1320, REQ-TRU-013; INV-14, INV-32): the pack's classification table is exactly what trust/lattice.Load reads: a closed list, every member present, one row per classification of the pack's rule set, one of the nine
     core states, a finality of IRREVOCABLE, REVOCABLE_WITHIN (with a positive whole window) or UNDECLARED. A classification the table does not name is not an error here: the core maps it to INSUFFICIENT_EVIDENCE."""
     out: list[Problem] = []
-    if not isinstance(lattice, dict) or set(lattice) != {"classifications"} or not isinstance(lattice["classifications"], list) or not lattice["classifications"]:
-        return [("effect_lattice", "the table is not a closed object with a non-empty `classifications` list")]
+    if not isinstance(lattice, dict) or not {"classifications"} <= set(lattice) <= {"classifications", "reasons", "original"} or not isinstance(lattice["classifications"], list) or not lattice["classifications"]:
+        return [("effect_lattice", "the table is not a closed object with a non-empty `classifications` list and, optionally, `reasons` and `original`")]
+    out.extend(_lattice_reasons(lattice.get("reasons"), reason_codes) if "reasons" in lattice else [])
+    out.extend(_lattice_original(lattice["original"]) if "original" in lattice else [])
     seen: set[str] = set()
     for i, row in enumerate(lattice["classifications"]):
         where = f"classifications[{i}]"
@@ -1661,7 +1691,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
         except (ValueError, OSError) as exc:
             problems.append(("effect_lattice", str(exc)))
         else:
-            problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})))
+            problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})), {r["code"] for r in pack.get("reason_catalogue", [])})
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():
