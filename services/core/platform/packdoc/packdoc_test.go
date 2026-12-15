@@ -5,6 +5,7 @@ package packdoc_test
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -140,28 +141,51 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	if len(view.Capabilities) == 0 {
 		t.Fatal("the view lost its capabilities")
 	}
+	// The real pack carries its own bindings (EXE-16, A1229); the edit adds one on top of them and drops none.
 	base, err := packdoc.AdapterBindings(realPack(t))
 	if err != nil {
-		t.Fatalf("the real pack's own bindings: %v", err)
-	}
-	var boundID string
-	{
-		var d map[string]any
-		if err := json.Unmarshal(bound, &d); err != nil {
-			t.Fatal(err)
-		}
-		boundID, _ = d["capabilities"].([]any)[0].(map[string]any)["capability_id"].(string)
-	}
-	if _, already := base[boundID]; boundID == "" || already {
-		t.Fatalf("the capability the test binds (%q) must be one the real pack does not bind already", boundID)
+		t.Fatalf("the real pack's bindings: %v", err)
 	}
 	got, err := packdoc.AdapterBindings(bound)
 	if err != nil || len(got) != len(base)+1 {
 		t.Fatalf("bindings %v, %v; want the real pack's %d and the one added", got, err, len(base))
 	}
-	b, ok := got[boundID]
-	if !ok || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
-		t.Errorf("binding %q = %+v (found %v)", boundID, b, ok)
+	// Pinned here, not read back from the same function: the real pack's case bindings (A1229), by command, with their parameter maps. The neutrality guard (INV-14) keeps
+	// the pack's own ids out of core test files, so the pin is by command and parameter map, and the connector is only required to be the same for both.
+	pinned := map[string]map[string]string{
+		"create_case": {"created_by_intent": "created_by_intent", "epoch": "epoch", "owner_queue": "owner_queue", "priority": "priority", "reason_code": "reason_code", "transaction_ref": "transaction_ref"},
+		"route_case":  {"case_id": "case_id", "owner_queue": "owner_queue", "reason_code": "reason_code"}, // the route acts on the plan case_id (A1315)
+		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
+		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
+	}
+	seen, connector := 0, ""
+	for id, b := range got {
+		if _, ok := base[id]; !ok {
+			continue
+		}
+		want, ok := pinned[b.Command]
+		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) {
+			t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
+			continue
+		}
+		connector = b.ConnectorRef
+		seen++
+	}
+	if seen != len(pinned) {
+		t.Errorf("pinned case bindings found = %d, want %d", seen, len(pinned))
+	}
+	added := 0
+	for id, b := range got {
+		if _, ok := base[id]; ok {
+			continue
+		}
+		added++
+		if id == "" || b.ConnectorRef != "x.system" || b.Command != "do_it" || b.ParamMap["a"] != "b" {
+			t.Errorf("binding %q = %+v", id, b)
+		}
+	}
+	if added != 1 {
+		t.Errorf("added bindings = %d, want 1", added)
 	}
 	bad := edited(t, func(d map[string]any) {
 		d["capabilities"].([]any)[0].(map[string]any)["adapter_binding"] = map[string]any{"connector_ref": "x.system"}
