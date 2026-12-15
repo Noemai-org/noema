@@ -164,21 +164,36 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 		// The evidence write's binding (UND-15, A1229 and A1316 on this branch): a third case binding, on the same connector.
 		"append_evidence": {"case_id": "case_id", "payload": "payload", "reason_code": "reason_code"},
 	}
-	seen, connector := 0, ""
+	// The three governed writes (GW1, A1320, A1333) are bound to one other connector, the ledger's, each to the command of the same short name and its own input names.
+	governed := map[string]map[string]string{
+		"reverse_failed_debit":    {"amount_minor": "amount_minor", "original_ref": "original_ref"},
+		"refund_unmatched_charge": {"amount_minor": "amount_minor", "original_ref": "original_ref"},
+		"place_dispute_hold":      {"original_ref": "original_ref"},
+	}
+	seen, seenGoverned, connector, governedConnector := 0, 0, "", ""
 	for id, b := range got {
 		if _, ok := base[id]; !ok {
 			continue
 		}
+		if want, ok := governed[b.Command]; ok {
+			if !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || b.ConnectorRef == connector || (governedConnector != "" && b.ConnectorRef != governedConnector) {
+				t.Errorf("binding %q = %+v is not one of the pinned governed bindings on one connector", id, b)
+				continue
+			}
+			governedConnector = b.ConnectorRef
+			seenGoverned++
+			continue
+		}
 		want, ok := pinned[b.Command]
-		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) {
+		if !ok || !maps.Equal(b.ParamMap, want) || b.ConnectorRef == "" || (connector != "" && b.ConnectorRef != connector) || b.ConnectorRef == governedConnector {
 			t.Errorf("binding %q = %+v is not one of the pinned case bindings on one connector", id, b)
 			continue
 		}
 		connector = b.ConnectorRef
 		seen++
 	}
-	if seen != len(pinned) {
-		t.Errorf("pinned case bindings found = %d, want %d", seen, len(pinned))
+	if seen != len(pinned) || seenGoverned != len(governed) {
+		t.Errorf("pinned bindings found = %d case, %d governed, want %d and %d", seen, seenGoverned, len(pinned), len(governed))
 	}
 	added := 0
 	for id, b := range got {
