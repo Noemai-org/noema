@@ -204,16 +204,25 @@ export function parseApprovalPacketViewV1Value(v: unknown, p: string = "$"): App
 /** ApprovalPacketViewV1ValueDerivationItem, generated from approval-packet-view.v1.json#/properties/value/properties/derivation/items. */
 export interface ApprovalPacketViewV1ValueDerivationItem {
   label: string;
+  op: ApprovalPacketViewV1ValueDerivationItemOp;
   part: MoneyV1Money;
 }
 
 export function parseApprovalPacketViewV1ValueDerivationItem(v: unknown, p: string = "$"): ApprovalPacketViewV1ValueDerivationItem {
   const o = obj(v, p);
-  closed(o, ["label", "part"], p);
+  closed(o, ["label", "op", "part"], p);
   return {
     label: str(req(o, "label", p), p + ".label", {pattern: PATTERN_0, minLength: 1, maxLength: 80}),
+    op: parseApprovalPacketViewV1ValueDerivationItemOp(req(o, "op", p), p + ".op"),
     part: parseMoneyV1Money(req(o, "part", p), p + ".part"),
   };
+}
+
+/** ApprovalPacketViewV1ValueDerivationItemOp, generated from approval-packet-view.v1.json#/properties/value/properties/derivation/items/properties/op. The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`. */
+export type ApprovalPacketViewV1ValueDerivationItemOp = "add" | "subtract";
+
+export function parseApprovalPacketViewV1ValueDerivationItemOp(v: unknown, p: string = "$"): ApprovalPacketViewV1ValueDerivationItemOp {
+  return oneOfLit(v, p, ["add", "subtract"] as const);
 }
 
 /** ApprovalPacketViewV1, generated from approval-packet-view.v1.json. REQ-TRU-015, REQ-UI-001 (CON-12 slice 4; A900). What the read route of the approval packet gives the approver: a projection of approval-packet.v1 and nothing else, with every code paired with the plain-language label ... */

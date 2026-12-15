@@ -151,18 +151,27 @@ export function parseApprovalPacketV1Value(v: unknown, p: string = "$"): Approva
 /** ApprovalPacketV1ValueDerivationItem, generated from approval-packet.v1.json#/properties/value/properties/derivation/items. */
 export interface ApprovalPacketV1ValueDerivationItem {
   label: string;
+  op: ApprovalPacketV1ValueDerivationItemOp;
   part: MoneyV1Money;
   evidence_ref?: CommonV1SnapshotId;
 }
 
 export function parseApprovalPacketV1ValueDerivationItem(v: unknown, p: string = "$"): ApprovalPacketV1ValueDerivationItem {
   const o = obj(v, p);
-  closed(o, ["label", "part", "evidence_ref"], p);
+  closed(o, ["label", "op", "part", "evidence_ref"], p);
   return {
     label: str(req(o, "label", p), p + ".label", {pattern: PATTERN_0, minLength: 1, maxLength: 80}),
+    op: parseApprovalPacketV1ValueDerivationItemOp(req(o, "op", p), p + ".op"),
     part: parseMoneyV1Money(req(o, "part", p), p + ".part"),
     ...(has(o, "evidence_ref") ? { evidence_ref: parseCommonV1SnapshotId(o["evidence_ref"], p + ".evidence_ref") } : {}),
   };
+}
+
+/** ApprovalPacketV1ValueDerivationItemOp, generated from approval-packet.v1.json#/properties/value/properties/derivation/items/properties/op. The sign of this part in the total, as the pack declares it for the capability (A892, A982): the total is the sum of the parts with `add` and less the parts with `subtract`. */
+export type ApprovalPacketV1ValueDerivationItemOp = "add" | "subtract";
+
+export function parseApprovalPacketV1ValueDerivationItemOp(v: unknown, p: string = "$"): ApprovalPacketV1ValueDerivationItemOp {
+  return oneOfLit(v, p, ["add", "subtract"] as const);
 }
 
 /** ApprovalPacketV1, generated from approval-packet.v1.json. REQ-TRU-015 (CON-12). What the human approver is shown, assembled by Trust from the Record and the evidence only, never from model output, and masked: no run of five digits anywhere (AGENT-13). The packet's own hash i... */
