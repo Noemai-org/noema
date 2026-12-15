@@ -216,3 +216,22 @@ Expected red: core-frozen-diff (until A1322 on main); benchmark coverage tests (
 - The kit exists (`benchmark/connector_kit`, BEN-38) and measures tier A on the live `mock_ledger` (synthetic target only, A1042). The controller's `Qualifier` reads a signature-verified record; the kit's records are unsigned, and no record store or signer for the core's `Qualifier` exists. mock_switch and mock_customer have no live target class in the kit. Not built; it is on the path of every governed write, so none can run until it is.
 
 State: nothing of A1327 to A1329 beyond the status text is changed in code. Unbuilt: governed Dispatcher, Qualifier, Revalidator; CONFIRM and packet hash; settlement and watch; bindings and the bench-only route; nine cases and drivers; entry path; `bench-gw1-stack.yml`.
+
+## 2j. A1330 to A1332 applied in part (EL, 2026-12-15): what is built, what is not
+
+Built, each with a test seen failing first where it is new behaviour, and green locally (`go vet`, `go test ./execution/... ./trust/...`, `tools/lint/run.py`, neutrality guard clean):
+- A1330: `evidence/effectsource` (the builder; imports only `adapters/native`; `cmd/core` imports no adapter), with one narrow `exempt_imports` entry in `tools/ci/neutrality_guard.json` citing A1330, A949 and A1225. `effectread` stays port-only. The `import-adapters` lint rule is untouched.
+- `execution/bridge.ConnectorDispatcher`: the generic dispatcher of a governed write (descriptor command and parameter names via `binding.Table`, the grant's slot and expected version, every contract answer read as its own transport class, silence and unknown answers as `NO_RESPONSE`). `DispatchRequest.SlotKey` added and set from the grant. Tests: `connector_dispatch_test.go`.
+- `execution/bridge.ConnectorRevalidator`: E7 over the target's own `read_state`; passes only while the grant's version is the version now; an unreadable target, a missing version or another resource is an error (the grant is void). Tests: `connector_revalidate_test.go`.
+- `trust/confirm`: the approval packet's hash as a ninth bound value, present only when there is a packet; with none the binding is the eight-value binding byte for byte (the golden is unchanged). Test: `TestThePacketHashIsANinthBoundValueOnlyWhenThereIsAPacket`.
+- PR #1516 body rewritten: files grouped, the A1322 exemption, the missing trailers on `66e08aa33`, the plan and the honest checklist.
+
+NOT built (none of it is blocked by a ruling; it is unwritten work):
+1. A1331: the `gw1` suite in `bench-live-compile.yml`, the nine generated cases (the three benchmark coverage tests are red until then), `benchmark/replay/gw1_inputs.json`, and the single message to the Founder with the click steps. The recordings are therefore not requested yet and no entry-path test exists.
+2. A1332: live kit target classes for `mock_switch` and `mock_customer`; the issuer. Finding: a signing route already exists in `cmd/ops` (`qualificationProvisioner`, A1024), and `qualsig/boundary_test.go` lets only `cmd/ops` import the signer. The issuer should therefore be a bench driver that posts the kit's measured record to that ops route, not a second signer; this keeps A1024 intact. The key is generated at bench stack start and file-mounted. The core's start-up still does not load a verifier ring (README of `qualsig`): the Qualifier source is not composed.
+3. Composition in `cmd/core`: the governed Dispatcher, Qualifier (`qualstore.Reader`), Revalidator and the tier gate; `effectsource` exposes only `EffectRows` so far, and must also expose `Apply` and `ReadState` (the ports above take them).
+4. The approval packet itself (derivation, reader, storage at CONFIRM), the packet hash computed into the recorder's binding, self-approval refusal, the ops inspector card.
+5. Outcome side: composing `effectfinding.Writer`, `slotsettle.Settler` on ACHIEVED, the remedy watch with the A1323 settings, the exposure sweeps, envelope provisioning. Neither `effectfinding` nor `slotsettle` is composed anywhere outside tests today.
+6. Connector bindings for `mock_ledger`, `mock_switch`, `mock_customer` (including the refund command, channel lowercasing and the `Effects` rows), the bench-only load route on the bench listener, the nine cases and drivers, `bench-gw1-stack.yml`, the local pass of every case, the report.
+
+Expected red at this head: `core-frozen-diff` (A1322 not on `main`) and the three benchmark coverage tests. GW1 has not passed and no CASE line exists.
