@@ -12,6 +12,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
 
 const binding = `{"kinds":{"x.thing":"t"},"commands":{"x.cap.make":{"kind":"x.thing","target_command":"make","subject_param":"ref"}},
@@ -50,4 +51,21 @@ func TestTheBuiltConnectorAnswersFindEffectWithTheReadCredentialOnly(t *testing.
 			t.Errorf("a call carried %q", a)
 		}
 	}
+}
+
+func TestTheBuiltConnectorIsTheApplierAndTheStateReaderOfTheGovernedPorts(t *testing.T) { // GW1 (A1330, A1331): the ports of execution/bridge, with no adapter imported there
+	read := filepath.Join(t.TempDir(), "read")
+	if err := os.WriteFile(read, []byte("read-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := effectsource.Build("ten_synthetic01", []byte(binding), map[string]effectsource.Target{"t": {BaseURL: "http://127.0.0.1:1", ReadTokenFile: read, HTTP: &http.Client{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var _ interface {
+		Apply(context.Context, contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse
+	} = c
+	var _ interface {
+		ReadState(context.Context, contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error)
+	} = c
 }

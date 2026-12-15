@@ -53,3 +53,13 @@ func Build(tenant contracts.CommonV1TenantId, binding []byte, targets map[string
 func (c *Connector) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref, key string) (string, string, []map[string]any, error) {
 	return c.native.EffectRows(ctx, tenant, entity, ref, key)
 }
+
+// Apply is bridge.Applier: one write through the connector, with the write credential. The connector answers every failure as a contract answer, never an error (REQ-EXE-011).
+func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
+	return c.native.Apply(ctx, req)
+}
+
+// ReadState is bridge.StateReader: the target's own state of one resource with the read credential, which E7 compares with the grant's version.
+func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
+	return c.native.ReadState(ctx, req)
+}
