@@ -239,6 +239,7 @@ BENCH_CORE_SETTINGS = {
     "NOEMA_OUTCOME_KEY_MAX_ACTIVE": "2",
     # A1047: the Outcome verifier's read budget and bounds (SYNTHETIC bench values; no default in code).
     "NOEMA_OUTCOME_READ_BACKOFFS_MS": "200,400,800", "NOEMA_OUTCOME_READ_MAX_PAGES": "5", "NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS": "5000", "NOEMA_OUTCOME_VERIFY_TIMEOUT_MS": "30000",
+    "NOEMA_OUTCOME_WATCH_SWEEP_MS": "5000", "NOEMA_OUTCOME_WATCH_SWEEP_TIMEOUT_MS": "5000", "NOEMA_OUTCOME_WATCH_ROLLBACK_TIMEOUT_MS": "30000", "NOEMA_OUTCOME_WATCH_PAGE_LIMIT": "100",
     # A1024, A1046 (EXE-15): the connector qualification key ring the core verifies with (the verifying half only; the ops process signs). SYNTHETIC bench values: the directory the one-shot writes, and a rotation
     # overlap of 2 that mirrors the other rings (no ruling gives a number; the Architect confirms). Required by the core with no default (AGENT-16).
     "NOEMA_QUALIFICATION_KEY_DIR": "/run/qualification-keys",

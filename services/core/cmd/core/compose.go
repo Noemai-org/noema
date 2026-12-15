@@ -731,6 +731,17 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
+	watch, closeWatch, err := buildOutcomeWatch(ctx, env, clk, ids, execParts, logger) // A1191, A1323: the Outcome watch from its seven settings
+	if err != nil {
+		closeExec()
+		closeComponents()
+		return p, err
+	}
+	if watch != nil {
+		c.OutcomeWatch, c.OutcomeWatchUnbuilt = watch, nil
+		closeComponents = closeBoth(closeComponents, closeWatch)
+		p.Close = closeComponents
+	}
 	seams, caseGaps, err := completeCaseSeams(env, completeWriteSeams(d.WritePath, execParts)) // the case Site's Dispatcher and Revalidator from their two settings (A707, A1037)
 	if err != nil {
 		closeExec()

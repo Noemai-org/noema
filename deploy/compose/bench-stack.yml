@@ -213,6 +213,12 @@ services:
       NOEMA_OUTCOME_READ_MAX_PAGES: "5"
       NOEMA_OUTCOME_ROLLBACK_TIMEOUT_MS: "5000"
       NOEMA_OUTCOME_VERIFY_TIMEOUT_MS: "30000"
+      # A1323 (the Outcome watch, STM-01): bench-only values, SYNTHETIC and non-canonical, none in code or a pack: a 5 s sweep period, a 5 s deadline for one tenant's sweep, a 30 s rollback bound
+      # for a failed watch write and 100 open watches listed per sweep. netcheck pins all four.
+      NOEMA_OUTCOME_WATCH_SWEEP_MS: "5000"
+      NOEMA_OUTCOME_WATCH_SWEEP_TIMEOUT_MS: "5000"
+      NOEMA_OUTCOME_WATCH_ROLLBACK_TIMEOUT_MS: "30000"
+      NOEMA_OUTCOME_WATCH_PAGE_LIMIT: "100"
       # A1024, A1046 (EXE-15), SYNTHETIC bench values, no default in code (AGENT-16): the connector qualification key ring the core VERIFIES with (never signs) and its rotation overlap, 2 as the other rings'; the
       # Architect confirms the number. netcheck pins both.
       NOEMA_QUALIFICATION_KEY_DIR: /run/qualification-keys

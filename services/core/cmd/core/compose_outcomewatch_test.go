@@ -9,7 +9,11 @@ import (
 	"time"
 )
 
-var outcomeWatchNames = []string{EnvOutcomeDSNDir, EnvOutcomeKeyDir, EnvOutcomeKeyMaxActive, EnvOutcomeWatchSweepMS}
+// the seven settings in order: the four of A1191 and the three values of A1323
+func watchEnvFull() envMap {
+	return envMap{EnvOutcomeDSNDir: "/run/outcome-dsn", EnvOutcomeKeyDir: "/run/outcome-keys", EnvOutcomeKeyMaxActive: "2", EnvOutcomeWatchSweepMS: "5000",
+		EnvOutcomeWatchSweepTimeoutMS: "5000", EnvOutcomeWatchRollbackTimeoutMS: "30000", EnvOutcomeWatchPageLimit: "100"}
+}
 
 func TestTheOutcomeWatchSettingsAreNamedAsTheRulingNamesThem(t *testing.T) {
 	for got, want := range map[string]string{EnvOutcomeDSNDir: "NOEMA_OUTCOME_DSN_DIR", EnvOutcomeKeyDir: "NOEMA_OUTCOME_KEY_DIR", EnvOutcomeKeyMaxActive: "NOEMA_OUTCOME_KEY_MAX_ACTIVE", EnvOutcomeWatchSweepMS: "NOEMA_OUTCOME_WATCH_SWEEP_MS"} {
@@ -25,18 +29,18 @@ func TestWithNoneOfTheOutcomeWatchSettingsEachIsNamedAndNothingIsInvented(t *tes
 		t.Fatal(err)
 	}
 	if strings.Join(missing, ",") != strings.Join(outcomeWatchNames, ",") {
-		t.Fatalf("missing %v, want all four in order", missing)
+		t.Fatalf("missing %v, want all seven in order", missing)
 	}
 	if set != (outcomeWatchSettings{}) {
 		t.Fatalf("settings %+v, want the zero value: there is no default (AGENT-16)", set)
 	}
-	if _, m, err := outcomeWatchSettingsFrom(Env{}); err != nil || len(m) != 4 {
+	if _, m, err := outcomeWatchSettingsFrom(Env{}); err != nil || len(m) != 7 {
 		t.Fatalf("no Getenv: %v %v", m, err)
 	}
 }
 
 func TestEachOutcomeWatchSettingIsNamedWhileItIsTheOnlyOneMissing(t *testing.T) {
-	full := envMap{EnvOutcomeDSNDir: "/run/outcome-dsn", EnvOutcomeKeyDir: "/run/outcome-keys", EnvOutcomeKeyMaxActive: "2", EnvOutcomeWatchSweepMS: "30000"}
+	full := watchEnvFull()
 	for _, name := range outcomeWatchNames {
 		e := envMap{}
 		for k, v := range full {
@@ -52,23 +56,25 @@ func TestEachOutcomeWatchSettingIsNamedWhileItIsTheOnlyOneMissing(t *testing.T) 
 }
 
 func TestAllFourOutcomeWatchSettingsGiveTheSettingsAndNoGap(t *testing.T) {
-	e := envMap{EnvOutcomeDSNDir: "/run/outcome-dsn", EnvOutcomeKeyDir: "/run/outcome-keys", EnvOutcomeKeyMaxActive: "2", EnvOutcomeWatchSweepMS: "30000"}
+	e := watchEnvFull()
 	set, missing, err := outcomeWatchSettingsFrom(Env{Getenv: e.get})
 	if err != nil || len(missing) != 0 {
 		t.Fatalf("missing %v, err %v", missing, err)
 	}
-	if set.DSNDir != "/run/outcome-dsn" || set.KeyDir != "/run/outcome-keys" || set.KeyMaxActive != 2 || set.SweepEvery != 30*time.Second {
+	if set.DSNDir != "/run/outcome-dsn" || set.KeyDir != "/run/outcome-keys" || set.KeyMaxActive != 2 || set.SweepEvery != 5*time.Second || set.SweepTimeout != 5*time.Second || set.Rollback != 30*time.Second || set.PageLimit != 100 {
 		t.Fatalf("settings %+v", set)
 	}
 }
 
 func TestAnInvalidOutcomeWatchSettingStopsTheProcessAndTheErrorNeverEchoesTheValue(t *testing.T) {
 	base := func() envMap {
-		return envMap{EnvOutcomeDSNDir: "/run/outcome-dsn", EnvOutcomeKeyDir: "/run/outcome-keys", EnvOutcomeKeyMaxActive: "2", EnvOutcomeWatchSweepMS: "30000"}
+		return watchEnvFull()
 	}
 	for _, c := range []struct{ name, value string }{
 		{EnvOutcomeKeyMaxActive, "0"}, {EnvOutcomeKeyMaxActive, "1000"}, {EnvOutcomeKeyMaxActive, "abc"}, {EnvOutcomeKeyMaxActive, "-1"},
 		{EnvOutcomeWatchSweepMS, "0"}, {EnvOutcomeWatchSweepMS, "-5"}, {EnvOutcomeWatchSweepMS, "1.5"}, {EnvOutcomeWatchSweepMS, "x9secret"}, {EnvOutcomeWatchSweepMS, "007"},
+		{EnvOutcomeWatchSweepTimeoutMS, "0"}, {EnvOutcomeWatchSweepTimeoutMS, "x9secret"}, {EnvOutcomeWatchRollbackTimeoutMS, "-5"}, {EnvOutcomeWatchRollbackTimeoutMS, "1.5"},
+		{EnvOutcomeWatchPageLimit, "0"}, {EnvOutcomeWatchPageLimit, "x9secret"}, {EnvOutcomeWatchPageLimit, "-1"},
 	} {
 		e := base()
 		e[c.name] = c.value

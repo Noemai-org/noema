@@ -152,7 +152,7 @@ func TestReadyzOfTheProductionBuildNamesWhatIsMissingAndLeaksNothing(t *testing.
 	defer closer()
 	code, body, raw := readyz(t, composeReadiness(c, nil))
 	want := wantReason("interpreter", "evidence", "trust", "explainer", "edge chain", "input gateway", "confirmation route", "events route", "evidence read", "outcome watch",
-		"outcome watch: "+EnvOutcomeDSNDir+" missing", "outcome watch: "+EnvOutcomeKeyDir+" missing", "outcome watch: "+EnvOutcomeKeyMaxActive+" missing", "outcome watch: "+EnvOutcomeWatchSweepMS+" missing")
+		"outcome watch: "+EnvOutcomeDSNDir+" missing", "outcome watch: "+EnvOutcomeKeyDir+" missing", "outcome watch: "+EnvOutcomeKeyMaxActive+" missing", "outcome watch: "+EnvOutcomeWatchSweepMS+" missing", "outcome watch: "+EnvOutcomeWatchSweepTimeoutMS+" missing", "outcome watch: "+EnvOutcomeWatchRollbackTimeoutMS+" missing", "outcome watch: "+EnvOutcomeWatchPageLimit+" missing")
 	if code != http.StatusServiceUnavailable || body["status"] != "not_ready" || body["reason"] != want || len(body) != 2 {
 		t.Fatalf("status %d, body %s; want 503, not_ready and %q", code, raw, want)
 	}
