@@ -161,28 +161,90 @@ func TestACaseIsReadOncePerPage(t *testing.T) {
 	}
 }
 
-// A1316: a case holds the key of its create and the key of its latest route; each is found under its own key, in both reads, and the verifier sees one record under each.
+// A1316, A1317: a case holds the key of its create and the key of its latest route; each is found under its own key, in both reads, by the read of its own role, and the verifier sees one record
+// under each.
 func TestACaseCreatedAndRoutedIsFoundOnceUnderEachOfItsKeys(t *testing.T) {
 	c := adapters.CaseRecord{CaseID: aCase, TenantID: aTenant, PrincipalID: aPrincipal, TransactionRef: "sim.transaction:TX1", IdempotencyKey: "idk_create", RouteIdempotencyKey: "idk_route", Status: "ROUTED", OwnerQueue: "QUEUE_B"}
 	s := &stubCase{t: t, page: adapters.CasePage{Items: []adapters.CaseRecord{c}, Complete: true}}
 	r := caseread.Reader{Cases: s}
-	for _, k := range []string{"idk_create", "idk_route"} {
-		byKey, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, IdempotencyKey: k})
+	for k, followUp := range map[string]bool{"idk_create": false, "idk_route": true} {
+		byKey, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, IdempotencyKey: k, FollowUp: followUp})
 		if err != nil || len(byKey.Items) != 1 || byKey.Items[0].IdempotencyKey != k {
 			t.Fatalf("by key %s: %v %+v", k, err, byKey)
 		}
-		bySubject, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", KeyHint: k})
+		bySubject, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", KeyHint: k, FollowUp: followUp})
 		if err != nil || len(bySubject.Items) != 1 || !bySubject.Items[0].Equal(byKey.Items[0]) {
 			t.Fatalf("by subject with hint %s: %v %+v, want the record of the read by key", k, err, bySubject)
 		}
 	}
-	noHint, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1"})
-	if noHint.Items[0].IdempotencyKey != "idk_create" {
-		t.Fatalf("with no hint the record holds its create key: %+v", noHint.Items[0])
+	// An empty hint is today's behaviour: the record holds its create key, and nothing is filtered.
+	for _, followUp := range []bool{false, true} {
+		noHint, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", FollowUp: followUp})
+		if len(noHint.Items) != 1 || noHint.Items[0].IdempotencyKey != "idk_create" {
+			t.Fatalf("with no hint the record holds its create key (follow-up %v): %+v", followUp, noHint.Items)
+		}
 	}
-	stranger, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", KeyHint: "idk_other"})
-	if stranger.Items[0].IdempotencyKey != "idk_create" {
-		t.Fatalf("a hint that is neither key is no filter and no key: %+v", stranger.Items[0])
+}
+
+// A1317: the hint is verdict code, never echoed. A hint that is neither of the case's keys is no filter and no key; a key of the other role is never the record's key and finds nothing by key.
+func TestAHintIsNeverEchoedAndAKeyOfTheOtherRoleNeverMatches(t *testing.T) {
+	c := adapters.CaseRecord{CaseID: aCase, TenantID: aTenant, PrincipalID: aPrincipal, TransactionRef: "sim.transaction:TX1", IdempotencyKey: "idk_create", RouteIdempotencyKey: "idk_route", Status: "ROUTED", OwnerQueue: "QUEUE_B"}
+	r := caseread.Reader{Cases: &stubCase{t: t, page: adapters.CasePage{Items: []adapters.CaseRecord{c}, Complete: true}}}
+	bySubject := func(hint string, followUp bool) verifier.TargetRecord {
+		t.Helper()
+		p, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", KeyHint: hint, FollowUp: followUp})
+		if err != nil || len(p.Items) != 1 {
+			t.Fatalf("hint %q: %v %+v", hint, err, p)
+		}
+		return p.Items[0]
+	}
+	for _, followUp := range []bool{false, true} {
+		if got := bySubject("idk_wrong", followUp).IdempotencyKey; got != "idk_create" {
+			t.Fatalf("a wrong hint (follow-up %v) became the record's key: %q", followUp, got)
+		}
+	}
+	if got := bySubject("idk_route", false).IdempotencyKey; got != "idk_create" {
+		t.Fatalf("a route key asked of a create read became the record's key: %q", got)
+	}
+	// A create key asked of a follow-up read is the case's own create key and equals the hint by coincidence only; a verification sees it held under the hint by the by-subject read and by no
+	// record of the read by key, and the verifier refuses the two reads as inconsistent (see its tests).
+	for k, followUp := range map[string]bool{"idk_route": false, "idk_create": true} {
+		byKey, err := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, IdempotencyKey: k, FollowUp: followUp})
+		if err != nil || len(byKey.Items) != 0 {
+			t.Fatalf("key %s asked by the read of the other role found %+v, %v; want nothing", k, byKey.Items, err)
+		}
+	}
+}
+
+// A1317: two cases for one subject, each under its own keys: each is found exactly once under its own key, and the other's key finds nothing of it.
+func TestTwoCasesOfOneSubjectAreEachFoundOnceUnderTheirOwnKey(t *testing.T) {
+	one := adapters.CaseRecord{CaseID: "cas_1", TenantID: aTenant, PrincipalID: aPrincipal, TransactionRef: "sim.transaction:TX1", IdempotencyKey: "idk_create_1", RouteIdempotencyKey: "idk_route_1", Status: "ROUTED"}
+	two := adapters.CaseRecord{CaseID: "cas_2", TenantID: aTenant, PrincipalID: aPrincipal, TransactionRef: "sim.transaction:TX1", IdempotencyKey: "idk_create_2", RouteIdempotencyKey: "idk_route_2", Status: "ROUTED"}
+	r := caseread.Reader{Cases: &stubCase{t: t, page: adapters.CasePage{Items: []adapters.CaseRecord{one, two}, Complete: true}}}
+	for id, k := range map[string]string{"cas_1": "idk_create_1", "cas_2": "idk_create_2"} {
+		byKey, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, IdempotencyKey: k})
+		if len(byKey.Items) != 1 || byKey.Items[0].ID != id || byKey.Items[0].IdempotencyKey != k {
+			t.Fatalf("by key %s: %+v, want exactly the record of %s", k, byKey.Items, id)
+		}
+		bySubject, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, PrincipalID: aPrincipal, SubjectRef: "sim.transaction:TX1", KeyHint: k})
+		held := 0
+		for _, rec := range bySubject.Items {
+			if rec.IdempotencyKey == k {
+				held++
+				if rec.ID != id {
+					t.Fatalf("the hint %s was taken by %s", k, rec.ID)
+				}
+			}
+		}
+		if held != 1 {
+			t.Fatalf("by subject, the hint %s is held by %d records, want 1", k, held)
+		}
+	}
+	for id, k := range map[string]string{"cas_1": "idk_route_1", "cas_2": "idk_route_2"} {
+		byKey, _ := r.FindRecords(context.Background(), verifier.TargetQuery{TenantID: aTenant, IdempotencyKey: k, FollowUp: true})
+		if len(byKey.Items) != 1 || byKey.Items[0].ID != id {
+			t.Fatalf("by route key %s: %+v, want exactly the record of %s", k, byKey.Items, id)
+		}
 	}
 }
 

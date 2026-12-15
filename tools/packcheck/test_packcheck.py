@@ -969,30 +969,45 @@ class OutcomeBindings(unittest.TestCase):
         self.assertEqual(checks.disclosure_of({"variables": {}}, "any_param"), "HASHED")
 
     def test_verbatim_is_refused_for_a_reference_an_identifier_an_account_or_a_name(self):
-        base, _ = real()
-        b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
-        b["disclosure"] = {"case_id": "VERBATIM"}
-        with mock.patch.object(checks, "INTERNAL_PARAMS", frozenset()):  # A1316: without the two named internal params the A774 rule is whole
-            self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
-
-    def test_a1316_the_case_and_the_queue_the_outcome_is_read_against_may_be_verbatim_and_nothing_else_is_relaxed(self):
-        """A1316: the case system's own case id and owner queue are Noema's references, not a person's, and a verification compares them as they are; every other identifier stays refused."""
-        self.assertEqual(checks.INTERNAL_PARAMS, frozenset({"case_id", "owner_queue"}))
-        self.assertTrue(checks.verbatim_allowed("case_id", "Reference"))
-        self.assertTrue(checks.verbatim_allowed("owner_queue", "Reference"))
         for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
             self.assertFalse(checks.verbatim_allowed(name, "String"), name)
         self.assertFalse(checks.verbatim_allowed("beneficiary", "Reference"))
-        base, _ = real()
-        self.assertEqual(self.hits(base), [])
 
-    def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
+    def _verbatim_case_binding(self, mutate):
         base, _ = real()
-        base["predicate_variables"]["case_id"] = {"type": "String"}
         b = next(x for x in base["outcome_bindings"] if x["capability_id"] == self.CAP)
         b["disclosure"] = {"case_id": "VERBATIM"}
-        with mock.patch.object(checks, "INTERNAL_PARAMS", frozenset()):
-            self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+        mutate(b)
+        return base
+
+    def test_a1317_the_case_and_the_queue_may_be_verbatim_only_in_a_binding_with_a_well_formed_subject_variable(self):
+        """A1317: INTERNAL_PARAMS (case_id, owner_queue) are VERBATIM-able only where the binding declares subject_variable explicitly, among its variables, read by its predicate."""
+        self.assertEqual(checks.INTERNAL_PARAMS, frozenset({"case_id", "owner_queue"}))
+        base = self._verbatim_case_binding(lambda b: None)
+        self.assertEqual([m for m in self.hits(base) if "VERBATIM" in m], [])
+        for name in ("account_number", "holder_name", "payer_ref", "iban", "subject_id"):
+            self.assertFalse(checks.verbatim_allowed(name, "String"), name)
+        self.assertFalse(checks.verbatim_allowed("case_id", "Reference"))
+
+    def test_a1317_a_binding_with_no_subject_variable_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.pop("subject_variable"))
+        self.assertTrue(any("subject_variable is required" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1317_a_subject_variable_that_is_not_one_of_its_variables_is_refused(self):
+        base = self._verbatim_case_binding(lambda b: b.__setitem__("subject_variable", "no_such_variable"))
+        self.assertTrue(any("subject_variable must be one of" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_a1317_a_subject_variable_the_predicate_never_reads_is_refused(self):
+        def mutate(b):
+            b["variables"]["unread_extra"] = next(v for k, v in b["variables"].items() if k != b["subject_variable"] and v != "EPOCH")
+            b["subject_variable"] = "unread_extra"
+        base = self._verbatim_case_binding(mutate)
+        self.assertTrue(any("never reads subject_variable" in m for m in self.hits(base)), self.hits(base))
+        self.assertTrue(any("VERBATIM" in m and "case_id" in m for m in self.hits(base)), self.hits(base))
+
+    def test_verbatim_is_refused_by_the_params_name_even_when_the_variable_is_not_a_reference(self):
         for name in ("account_number", "holder_name", "case_ref", "iban"):
             self.assertFalse(checks.verbatim_allowed(name, "String"), name)
         self.assertTrue(checks.verbatim_allowed("payload", "String"))

@@ -93,6 +93,8 @@ type Expect struct {
 type Capability struct {
 	ID          string
 	RetrySafety string
+	// FollowUp is true when the capability updates a record an earlier write created: its key is read as the key of the record's latest update (A1317).
+	FollowUp bool
 }
 
 // Definition is the part of the pack's outcome definition the verifier needs.
@@ -160,6 +162,7 @@ func Build(in Inputs) (verifier.Request, error) {
 		Bindings:       bound,
 		TransactionRef: subject,
 		QueryableByKey: in.Capability.RetrySafety == "QUERYABLE_BY_KEY",
+		FollowUp:       in.Capability.FollowUp,
 	}, nil
 }
 

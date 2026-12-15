@@ -90,6 +90,8 @@ type Request struct {
 	Bindings       map[string]string // reference variables of the predicate (subject_resource, intent_id, ...), from the plan and the intent
 	TransactionRef string            // the subject whose records are read
 	QueryableByKey bool              // the capability's retry safety is QUERYABLE_BY_KEY
+	// FollowUp is true when the capability updates a record an earlier write created (A1317): the reads ask for the record's key of its latest update.
+	FollowUp bool
 	// RemedyWatch asks that the post-remedy watch of this verification's decision be opened if, and only if, the verdict is ACHIEVED (A1132, A1147). The verifier hands it to its Store with an ACHIEVED
 	// verdict and with no other; it opens nothing itself. nil asks for none.
 	RemedyWatch *RemedyWatch
@@ -159,7 +161,10 @@ type TargetQuery struct {
 	SubjectRef     string
 	// KeyHint is set on a read by subject: the idempotency key of the receipt being verified. It is never a filter. A reader whose records hold more than one key sets the record's IdempotencyKey to the hint when the hint is one of them.
 	KeyHint string
-	Cursor  string
+	// FollowUp is set when the write under verification updates a record an earlier write created (a follow-up): its key is the record's key of its latest update, never the key it was created
+	// under. A reader whose records hold two keys matches only the key of that role, so one capability's key never verifies the other's (A1317).
+	FollowUp bool
+	Cursor   string
 }
 
 // TargetPage is a page with its completeness marker: an empty page with Complete means "no such record"; an incomplete page

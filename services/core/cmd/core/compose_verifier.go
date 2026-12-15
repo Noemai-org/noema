@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
+	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/signing"
 	ip "github.com/Noemai-org/noema/services/core/internal/predicate"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
@@ -419,7 +420,7 @@ func (o *packOutcomes) For(_ context.Context, tenantID, capabilityID string) (re
 	}
 	return request.Outcome{
 		Definition:      request.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs},
-		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety},
+		SubjectVariable: subject, Bindings: bindings, Capability: request.Capability{ID: capabilityID, RetrySafety: b.RetrySafety, FollowUp: capabilityID == bridge.CapRouteToInternalOwner},
 	}, nil
 }
 

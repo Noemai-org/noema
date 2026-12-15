@@ -236,6 +236,10 @@ func TestThePacksBindingsGiveTheOutcomeDefinitionTheSubjectVariableAndTheSources
 	if err != nil || recorded.SubjectVariable != "case_id" || recorded.Bindings["case_id"].Kind != request.FromPlanParam || recorded.Bindings["case_id"].Name != "case_id" {
 		t.Errorf("recorded %+v, err %v", recorded, err)
 	}
+	// A1317: only the route updates a record an earlier write created, so only its reads ask for the key of the record's latest update.
+	if !routed.Capability.FollowUp || opened.Capability.FollowUp || recorded.Capability.FollowUp {
+		t.Errorf("follow-up: route %v, create %v, evidence %v; want true, false, false", routed.Capability.FollowUp, opened.Capability.FollowUp, recorded.Capability.FollowUp)
+	}
 	if _, err := o.For(context.Background(), "ten_aa", firstPackID("cap.not_in_the_pack")); err == nil {
 		t.Error("a capability the pack does not bind was accepted")
 	}

@@ -137,7 +137,7 @@ func (f *followUp) verify(outcomeID, key string, tx string, bindings map[string]
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	res, err := v.Verify(bg(f.t), verifier.Request{TenantID: tenant, ReceiptID: "rcp_follow", VerificationID: "vrf_follow_" + string(rune('a'+f.n)), TransactionRef: tx, QueryableByKey: true, Bindings: bindings,
+	res, err := v.Verify(bg(f.t), verifier.Request{TenantID: tenant, ReceiptID: "rcp_follow", VerificationID: "vrf_follow_" + string(rune('a'+f.n)), TransactionRef: tx, QueryableByKey: true, FollowUp: outcomeID == routeOutcome, Bindings: bindings,
 		Definition: verifier.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs}})
 	if err != nil {
 		f.t.Fatalf("verify %s: %v", outcomeID, err)

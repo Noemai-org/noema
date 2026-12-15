@@ -248,11 +248,11 @@ func (r *run) verdict(success, pending *ip.Program) decision {
 	if !r.req.QueryableByKey {
 		return unknown(ReasonNotQueryableByKey)
 	}
-	byKey, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey}, queryByKey)
+	byKey, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, IdempotencyKey: r.rc.IdempotencyKey, FollowUp: r.req.FollowUp}, queryByKey)
 	if reason != "" {
 		return unknown(reason)
 	}
-	byTx, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef, KeyHint: r.rc.IdempotencyKey}, queryBySubject)
+	byTx, reason := r.readAll(TargetQuery{TenantID: r.req.TenantID, PrincipalID: r.rc.PrincipalID, SubjectRef: r.req.TransactionRef, KeyHint: r.rc.IdempotencyKey, FollowUp: r.req.FollowUp}, queryBySubject)
 	if reason != "" {
 		return unknown(reason)
 	}

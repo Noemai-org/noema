@@ -40,6 +40,9 @@ func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 	}
 	out := verifier.TargetPage{Complete: page.Complete, NextCursor: page.NextCursor, Items: make([]verifier.TargetRecord, 0, len(page.Items))}
 	for _, c := range page.Items {
+		if q.IdempotencyKey != "" && q.IdempotencyKey != roleKey(c, q) {
+			continue // found through the key of the other role (a create key asked as a route key, or the reverse): not this write's record (A1317)
+		}
 		rec := verifier.TargetRecord{ID: c.CaseID, TenantID: c.TenantID, PrincipalID: c.PrincipalID, IdempotencyKey: keyOf(c, q), SubjectRef: c.TransactionRef,
 			Status: c.Status, CreatedByIntent: c.CreatedByIntent, Epoch: c.Epoch}
 		if c.OwnerQueue != "" {
@@ -50,11 +53,20 @@ func (r Reader) FindRecords(ctx context.Context, q verifier.TargetQuery) (verifi
 	return out, nil
 }
 
-// keyOf is the key a case record is read under. A case holds two keys, the one it was created under and the one of its latest route (A1316). A read by key found it under the asked key, so
-// that key is the record's; a read by subject carries the receipt's key as a hint (never a filter), and the record holds it when it is one of the case's two; otherwise it holds the create key.
+// roleKey is the key of the case that the read is about: the key of its latest route for a follow-up read, the key it was created under for any other (A1317).
+func roleKey(c adapters.CaseRecord, q verifier.TargetQuery) string {
+	if q.FollowUp {
+		return c.RouteIdempotencyKey
+	}
+	return c.IdempotencyKey
+}
+
+// keyOf is the key a case record is read under. A case holds two keys, the one it was created under and the one of its latest route (A1316). The key of the role the read is about (roleKey)
+// is the only one that can be the asked key or the hint: a read by key holds the record under the asked key; a read by subject carries the receipt's key as a hint (never a filter), and the
+// record holds it only when it equals the role's key of the case exactly. Otherwise the record holds the case's own create key and the hint is never echoed (A1317).
 func keyOf(c adapters.CaseRecord, q verifier.TargetQuery) string {
 	for _, k := range []string{q.IdempotencyKey, q.KeyHint} {
-		if k != "" && (k == c.IdempotencyKey || k == c.RouteIdempotencyKey) {
+		if k != "" && k == roleKey(c, q) {
 			return k
 		}
 	}

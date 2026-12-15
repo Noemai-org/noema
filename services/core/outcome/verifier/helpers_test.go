@@ -91,6 +91,12 @@ func (r *reader) transactionQuery() (verifier.TargetQuery, bool) {
 	return verifier.TargetQuery{}, false
 }
 
+func (r *reader) queriesSeen() []verifier.TargetQuery {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]verifier.TargetQuery(nil), r.queries...)
+}
+
 func (r *reader) reads() int { r.mu.Lock(); defer r.mu.Unlock(); return len(r.queries) }
 
 func complete(cs ...verifier.TargetRecord) step {

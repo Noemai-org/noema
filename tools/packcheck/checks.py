@@ -343,14 +343,13 @@ def disclosure_of(binding: dict, param: str) -> str:
     return (binding.get("disclosure") or {}).get(param, DEFAULT_DISCLOSURE)
 
 
+# A1316, A1317: the two params that name the case system's own case and queue are Noema's own references, not a person's, and a verification must compare them as they are. They may be VERBATIM
+# only in a binding that declares its subject variable explicitly (see check_outcome_bindings); verbatim_allowed itself is A774's rule, unchanged.
 INTERNAL_PARAMS = frozenset({"case_id", "owner_queue"})
 
 
 def verbatim_allowed(param: str, variable_type: str | None) -> bool:
-    """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774). A1316 relaxes
-    this for the two params that name the case system's own case and queue (INTERNAL_PARAMS): they are Noema's own references, not a person's, and the verification must compare them as they are."""
-    if param in INTERNAL_PARAMS:
-        return True
+    """Whether a param may be written VERBATIM: not when its predicate variable is a Reference, and not when a word of its name says identifier, account or name (A774)."""
     if variable_type == "Reference":
         return False
     return not (set(param.split("_")) & IDENTIFIER_WORDS)
@@ -383,9 +382,15 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
         if b["retry_safety"] != cap["retry_safety"]:
             out.append(("outcome_bindings", f"{where}: retry_safety is not the capability's own"))
         subject = b.get("subject_variable")
-        if subject is not None and b["variables"].get(subject) in (None, "EPOCH"):
-            out.append(("outcome_bindings", f"{where}: subject_variable must be one of the binding's variables, and never the one bound to EPOCH"))
         predicate = (outcomes.get(b["outcome_id"]) or {}).get("success_predicate", "")
+        if subject is None:
+            out.append(("outcome_bindings", f"{where}: subject_variable is required: the binding declares which of its variables names the subject"))
+        elif b["variables"].get(subject) in (None, "EPOCH"):
+            out.append(("outcome_bindings", f"{where}: subject_variable must be one of the binding's variables, and never the one bound to EPOCH"))
+        elif not re.search(rf"(?<![\w.]){re.escape(subject)}(?![\w])", predicate):
+            out.append(("outcome_bindings", f"{where}: the outcome's success predicate never reads subject_variable {subject}"))
+        # A1317: the one allowance of this rule. Whatever the subject variable's source, a binding that declares it explicitly, among its variables, read by its predicate, may disclose INTERNAL_PARAMS VERBATIM.
+        subject_declared = subject is not None and b["variables"].get(subject) not in (None, "EPOCH") and re.search(rf"(?<![\w.]){re.escape(subject)}(?![\w])", predicate) is not None
         try:
             inputs = set(validate.load_strict(pack_dir / cap["input_schema"]).get("properties", {}))
         except (OSError, ValueError, KeyError):
@@ -410,7 +415,7 @@ def check_outcome_bindings(pack: dict, pack_dir: Path) -> list[Problem]:
         for param, how in sorted((b.get("disclosure") or {}).items()):
             if param not in params:
                 out.append(("outcome_bindings", f"{where}: disclosure names {param}, which is not a PLAN_PARAM of the binding"))
-            elif how == "VERBATIM" and not verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")):
+            elif how == "VERBATIM" and not (verbatim_allowed(param, (declared.get(params[param]) or {}).get("type")) or (param in INTERNAL_PARAMS and subject_declared)):
                 out.append(("outcome_bindings", f"{where}: disclosure of {param} cannot be VERBATIM: it is an identifier, an account or a name"))
     return out
 

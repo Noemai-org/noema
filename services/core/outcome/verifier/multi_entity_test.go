@@ -62,6 +62,7 @@ func routeWorld(t *testing.T, byKey, bySubject step) *world {
 	w.req = verifier.Request{TenantID: tenant, ReceiptID: rcpt, VerificationID: "vrf_rt", TransactionRef: subject, QueryableByKey: true,
 		Bindings:   map[string]string{"subject_resource": subject, "case_id": caseRef, "planned_queue": "QUEUE_B"},
 		Definition: verifier.Definition{OutcomeID: def.OutcomeID, SuccessPredicate: def.SuccessPredicate, SettleWindowSeconds: def.SettleWindowSecs}}
+	w.req.FollowUp = true // the route updates the case its create made (A1317)
 	w.store.receipt.IdempotencyKey = routeKey
 	w.build(t, w.pack)
 	return w
@@ -114,8 +115,13 @@ func TestARouteIsAchievedFromTheCaseUnderItsOwnKey(t *testing.T) {
 	w := routeWorld(t, complete(routedCase()), complete(routedCase()))
 	res, _ := w.decided(t)
 	want(t, res, verifier.Achieved, verifier.ReasonPredicateTrue)
-	if q, ok := w.read.transactionQuery(); !ok || q.SubjectRef != subject || q.KeyHint != routeKey || q.IdempotencyKey != "" {
-		t.Fatalf("the by-subject read carries the route's key as a hint and never as a filter: %+v", q)
+	if q, ok := w.read.transactionQuery(); !ok || q.SubjectRef != subject || q.KeyHint != routeKey || q.IdempotencyKey != "" || !q.FollowUp {
+		t.Fatalf("the by-subject read carries the route's key as a hint and never as a filter, and says it is a follow-up: %+v", q)
+	}
+	for _, q := range w.read.queriesSeen() {
+		if !q.FollowUp {
+			t.Fatalf("a read of a follow-up write did not say so (A1317): %+v", q)
+		}
 	}
 }
 
@@ -130,6 +136,11 @@ func TestARouteThatIsNotOurEffectIsNeverAchieved(t *testing.T) {
 		"nothing landed":                  {complete(), complete(theCase()), verifier.NotAchieved, verifier.ReasonVerifiedAbsent},
 		"our key routed to another queue": {complete(routedCase(func(c *verifier.TargetRecord) { c.Attributes["owner_queue"] = "QUEUE_C" })), complete(routedCase(func(c *verifier.TargetRecord) { c.Attributes["owner_queue"] = "QUEUE_C" })), verifier.NotAchieved, verifier.ReasonPredicateFalse},
 		"a case of another transaction":   {complete(routedCase(func(c *verifier.TargetRecord) { c.SubjectRef = "TX9" })), complete(routedCase()), verifier.Unknown, verifier.ReasonInconsistent},
+		// A1317: the key is verdict code. A wrong hint makes the record of the read by subject differ from the record of the read by key; a record held under the create key, asked as the route's,
+		// is another capability's key, and neither ever verifies.
+		"a wrong hint: the two reads differ":              {complete(routedCase()), complete(routedCase(func(c *verifier.TargetRecord) { c.IdempotencyKey = "idk_wrong_hint" })), verifier.Unknown, verifier.ReasonInconsistent},
+		"the create key asked as the route's, by key":     {complete(create), complete(create), verifier.Unknown, verifier.ReasonInconsistent},
+		"the create key asked as the route's, by subject": {complete(), complete(create), verifier.Unknown, verifier.ReasonInconsistent},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := routeWorld(t, tc.byKey, tc.bySubject)
