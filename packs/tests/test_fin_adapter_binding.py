@@ -21,6 +21,14 @@ BOUND = {
 }
 
 
+# GW1 (A1320, A1333): the three governed capabilities are bound to the core ledger, and the tier gate reads their connector and command (REQ-EXE-010). Their parameter names are the capability's own input schema.
+GOVERNED = {
+    "fin.cap.reverse_failed_debit": ("fin.core_ledger", "reverse_failed_debit", ["original_ref", "amount_minor"]),
+    "fin.cap.refund_unmatched_charge": ("fin.core_ledger", "refund_unmatched_charge", ["original_ref", "amount_minor"]),
+    "fin.cap.place_dispute_hold": ("fin.core_ledger", "place_dispute_hold", ["original_ref"]),
+}
+
+
 def accepted_params(func: str) -> set[str]:
     """The parameter names the dispatcher's input builder accepts: its unknownParam list, each constant resolved to its string."""
     src = DISPATCH.read_text(encoding="utf-8")
@@ -51,7 +59,17 @@ class FinAdapterBinding(unittest.TestCase):
 
     def test_no_other_capability_is_bound(self) -> None:
         bound = sorted(c for c, d in capabilities().items() if "adapter_binding" in d)
-        self.assertEqual(bound, sorted(BOUND))
+        self.assertEqual(bound, sorted([*BOUND, *GOVERNED]))
+
+    def test_the_governed_capabilities_are_bound_to_the_core_ledger(self) -> None:
+        caps = capabilities()
+        for cap_id, (connector, command, names) in GOVERNED.items():
+            with self.subTest(cap_id):
+                binding = caps[cap_id]["adapter_binding"]
+                self.assertEqual((binding["connector_ref"], binding["command"]), (connector, command))
+                self.assertEqual(binding["param_map"], {n: n for n in names})
+                self.assertEqual(sorted(binding["param_map"]), sorted(json.loads((ROOT / "packs" / "fintech" / "schemas" / (command + ".v1.json")).read_text(encoding="utf-8"))["properties"]))
+                self.assertFalse(caps[cap_id]["prohibited"])
 
     def test_a_bound_capability_is_never_prohibited(self) -> None:
         caps = capabilities()

@@ -2138,6 +2138,14 @@
           "parameter": "amount_minor",
           "at_most": "ORIGINAL"
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.core_ledger",
+        "command": "reverse_failed_debit",
+        "param_map": {
+          "original_ref": "original_ref",
+          "amount_minor": "amount_minor"
+        }
       }
     },
     {
@@ -2225,6 +2233,14 @@
           "parameter": "amount_minor",
           "at_most": "ORIGINAL"
         }
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.core_ledger",
+        "command": "refund_unmatched_charge",
+        "param_map": {
+          "original_ref": "original_ref",
+          "amount_minor": "amount_minor"
+        }
       }
     },
     {
@@ -2308,6 +2324,13 @@
         },
         "min_connector_tier": "B",
         "blind_spot": "The hold contains only what the target enforces against every writer."
+      },
+      "adapter_binding": {
+        "connector_ref": "fin.core_ledger",
+        "command": "place_dispute_hold",
+        "param_map": {
+          "original_ref": "original_ref"
+        }
       }
     }
   ],
