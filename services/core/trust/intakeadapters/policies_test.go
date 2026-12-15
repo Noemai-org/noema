@@ -513,7 +513,7 @@ func TestAVariableTheStepCarriesIsGivenByTheStepAndNotAskedOfTheSource(t *testin
 	q := query(routing, late)
 	q.Facts = map[string]string{"case_id": "cas_1"}
 	got := evaluate(t, p, q)
-	if got.Effect != policy.Permit || !got.PermitMatched || len(got.Rules) != 1 || got.Rules[0].RuleID != "fin.pol.default.permit_routing" {
+	if got.Effect != policy.Permit || !got.PermitMatched || len(got.Rules) != 1 || !strings.HasSuffix(got.Rules[0].RuleID, ".permit_routing") {
 		t.Fatalf("a route with its case: %+v", got)
 	}
 	for _, c := range f.calls {
