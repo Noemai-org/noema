@@ -49,14 +49,14 @@ Run: `cd services/core && go test ./cmd/core -run TestEveryGovernedWrite`; `pyth
 | 4 | Pack set per tenant for two packs in one tenant (case 9): `packset` is composed for one pack per tenant; two in one tenant is untested | to be written |
 | 5 | The reference-build connector bindings for the fin commands on `mock_ledger` and `mock_switch` (acct on `mock_customer`) | to be written |
 | 6 | The nine cases as committed generator cases and drivers; `bench-gw1-stack.yml` | none yet |
-| 7 | `effect_slot_settle` grant for Outcome's login (A1026): not yet checked against migrations on this branch | to be written (a forward-only migration if absent; C2 reads it) |
+| 7 | CLOSED, no migration needed: `effect_slot_settle` is already granted to `outcome_rw` by migration 0059 (`GRANT EXECUTE ON FUNCTION effect_slot_settle(text, integer, text) TO outcome_rw`), which this branch carries | none |
 
 Tests (a) to (f) of the brief are written for (a), (b), (c), (d), (e) and (f) as far as the pack data goes. (d) a connector bound with a tier high enough, and (e) revalidation reads, are checked as pack declarations only; the runtime check (a bound connector with a qualification record) is part of gap 5.
 
 ## 3. Order of the remaining work (same task, same branch)
 
 1. Gaps 1 and 2: the fin pack v2 and the acct binding, with the §5 values as pack data only, never in code, and packcheck, the manifest pins and every golden regenerated under A752. Apply the G1 lesson to every binding (declared `subject_variable`, VERBATIM or HASHED chosen per plan param, the entity the target stores).
-2. Gaps 3, 4 and 7: the composition and its tests, then the migration if A1026's grant is absent.
+2. Gaps 3 and 4: the composition and its tests (gap 7 is closed: no migration).
 3. Gap 5: the connector bindings and the qualification records.
 4. Gap 6: the nine cases, their drivers, and the workflow.
 5. Local database-backed runs where a database exists; read the rest in CI. The G1 lesson: the stack is not the debugger.
@@ -67,4 +67,4 @@ None.
 
 ## Not done
 
-Everything in gaps 1 to 7. No GW1 result is claimed.
+Everything in gaps 1 to 6. No GW1 result is claimed.
