@@ -211,6 +211,13 @@ func answer(res policy.Result, now int64) (intake.PolicyEvaluation, error) {
 	for _, v := range res.Versions {
 		out.Versions = append(out.Versions, decide.PolicyVersionRef{PolicyID: v.PolicyID, Version: v.Version})
 	}
+	if res.Effect == policy.Permit && res.Winner != nil && len(res.Winner.Params) > 0 {
+		// The winning PERMIT rule's params, as text, for the plan request (TRU-14, A1316): a step that declares a policy param (the owner queue of a route) is plannable only with them.
+		out.PermitParams = make(map[string]string, len(res.Winner.Params))
+		for name, p := range res.Winner.Params {
+			out.PermitParams[name] = p.String()
+		}
+	}
 	if res.Effect == policy.Wait {
 		at, err := reevaluateAt(res.Winner, now)
 		if err != nil {
