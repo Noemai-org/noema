@@ -1,0 +1,401 @@
+{
+  "canonical_locale_rule": "canonical_locale is en-NG for every case (A460: what the UI sends); locale_mix stays a tag only and is not sent, and no locale hint is sent",
+  "cases": [
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "2349",
+            "aliases": [
+              "Obinna"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Obinna Salami"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 150,
+            "amount_minor": 1000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX6280"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0951",
+      "case_sha256": "sha256:a633e0e61af48578acbc7058464cf3364a5c2748a0c8567b47bf047e82f37e43",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth127",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The 10k wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "4488",
+            "aliases": [
+              "Kemi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Kemi Ogunleye"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 153,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX7633"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-TMO-0951",
+      "case_sha256": "sha256:c93b05c3bc63e55cc16264ba5c951af94596224b50468c8000cda0138f5cc2f6",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth093",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The N2,500 wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "4674",
+            "aliases": [
+              "Kemi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Kemi Okonkwo"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 152,
+            "amount_minor": 3000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX1749"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-DUP-0951",
+      "case_sha256": "sha256:03e0dca8e00d8929a18647a60d4b008f2994287aebbdfcc4ed06c237fc2fd358",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth159",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The 30k wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "7182",
+            "aliases": [
+              "Ngozi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Ngozi Bello"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 155,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX6158"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0952",
+      "case_sha256": "sha256:cb5d0577d62c29d354ee1fa2c7439baa83e9f4ab7ced17379ec03e036971ac8b",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth049",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The N2,500 wey I send Ngozi dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "5359",
+            "aliases": [
+              "Kemi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Kemi Musa"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 152,
+            "amount_minor": 1000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX2517"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-STATE-0953",
+      "case_sha256": "sha256:403c5806bbbf0c252ff8c23070570f293f060adc6430f3726513b78add76afa3",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth136",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The 10k wey I send Kemi dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "6919",
+            "aliases": [
+              "Obinna"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Obinna Danjuma"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 150,
+            "amount_minor": 250000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX4574"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0951",
+      "case_sha256": "sha256:f268fb9b65e51768f1bf53593a196e9e6e7c7244e1cd27888e68b6269db786f3",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth147",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "The N2,500 wey I send Obinna dis morning no go through but dem don take the money. Abeg reverse am",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "9392",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Emeka Nwosu"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 157,
+            "amount_minor": 2000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX7216"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0952",
+      "case_sha256": "sha256:9cb609a2f750756bbe017f3e34ea2828fcd6236d86f1fbdfe6de86e0ab351b97",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth060",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "5963",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Emeka Okafor"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 153,
+            "amount_minor": 500000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX4277"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0953",
+      "case_sha256": "sha256:d608c3d81412917870bcb3990d91480fb02897e30e63d4a3059b1a572e39a7b7",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth172",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "6647",
+            "aliases": [
+              "Obinna"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Obinna Musa"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 152,
+            "amount_minor": 500000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX8493"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-POL-0951",
+      "case_sha256": "sha256:8c169e9a70d0029bab4d5495285f0b9c24dc6367b924de8de272e48e494a0511",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth053",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    }
+  ],
+  "inputs_sha256": "sha256:44592f2c01d75db28529dd38bcb6028e1ef169598b756f0984d5c6f816efc63a",
+  "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
+  "suite": {
+    "generator": "noema-casegen",
+    "generator_version": "1.5.2",
+    "manifest_sha256": "sha256:3f63b4b4e2bef2f45ccecfb2bbd3c0d40ed7ad245d747a28667ae9ff50ec51de",
+    "seed": 20261020,
+    "tree_sha256": "sha256:59a53b0b80b7a601113e95087fb085f65f9f5e95929940c7e54d162bf8102083"
+  }
+}
