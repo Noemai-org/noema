@@ -42,6 +42,8 @@ type FreshBinding struct {
 	// form of the sorted, distinct JSON array of their "policy_id@version" strings, for one policy version as for many. Empty when none took part or one cannot be bound. It is the
 	// policy_version of confirm.BindingInput, and the Writer binds the same value, so the two agree byte for byte.
 	PolicyVersion string
+	// OriginalMagnitude is the sealed original's magnitude T10 kept (GW1): the adapter that asks the Planner for the plan hash gives it the same fact T14 does, so the two plans are the same plan.
+	OriginalMagnitude *PlanMagnitude
 }
 
 // RequestSpec says how to create the confirmation request T13 asks for. Requirement is the approver requirement of the contract: SELF, MAKER_CHECKER or ROLE:<role> (the role in

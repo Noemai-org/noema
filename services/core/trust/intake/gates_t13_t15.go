@@ -227,7 +227,7 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 // version is the composite of EVERY policy version that took part in T11 (decide.CompositePolicyVersion, A341, A367): "sha256:" and a hash, whether one policy took part or several. It
 // is empty when none did, or when one cannot be bound; empty values are passed on as empty and T13 refuses a Given answer for them.
 func (e *evaluation) freshBinding() FreshBinding {
-	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash}
+	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original)}
 	if composite, err := decide.CompositePolicyVersion(e.policyVersions); err == nil {
 		b.PolicyVersion = composite
 	}
@@ -277,7 +277,7 @@ func (e *evaluation) planRequest() PlanRequest {
 		// empty here never means "plan everything"; Facts and EvidencePacket stay empty, a first evaluation has no verified result to carry.
 		r.Capabilities = append([]string(nil), e.first...)
 	}
-	r.Facts = WithIntentFacts(r.Facts, *a)
+	r.Facts = WithOriginalMagnitude(WithIntentFacts(r.Facts, *a), e.original)
 	return r
 }
 

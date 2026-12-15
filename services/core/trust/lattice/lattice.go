@@ -88,8 +88,17 @@ var unmapped = Declaration{State: InsufficientEvidence, Finality: Finality{Kind:
 
 // Table maps a pack's classifications onto declarations. The zero Table maps nothing.
 type Table struct {
-	byName  map[string]Declaration
-	reasons Reasons
+	byName      map[string]Declaration
+	reasons     Reasons
+	original    Original
+	hasOriginal bool
+}
+
+// Original returns where the pack says the original effect's magnitude is, and whether it says.
+func (t Table) Original() (Original, bool) {
+	o := t.original
+	o.Where = append([]Condition(nil), o.Where...)
+	return o, t.hasOriginal
 }
 
 // Reasons are the pack reason codes (`<vertical>.reason.<name>`) Trust gives when the finality table refuses or escalates: Reject when the effect is confirmed or a correction already exists,
@@ -130,9 +139,50 @@ type reasonsDoc struct {
 	EnvelopeFull   *string `json:"envelope_full"`
 }
 
+type conditionDoc struct {
+	Field  *string `json:"field"`
+	Equals *string `json:"equals"`
+}
+
+type originalDoc struct {
+	Source *string        `json:"source"`
+	List   *string        `json:"list"`
+	Where  []conditionDoc `json:"where"`
+	Field  *string        `json:"field"`
+}
+
 type tableDoc struct {
-	Classifications []rowDoc    `json:"classifications"`
-	Reasons         *reasonsDoc `json:"reasons"`
+	Classifications []rowDoc     `json:"classifications"`
+	Reasons         *reasonsDoc  `json:"reasons"`
+	Original        *originalDoc `json:"original"`
+}
+
+// Condition is one equality a list element must satisfy.
+type Condition struct{ Field, Equals string }
+
+// Original says where, in the sealed evidence of one source, the original effect's magnitude is: the element of the payload's list whose listed fields all equal the given texts, and the field of
+// it that holds the magnitude as a whole number (GW1, OD-GW1-AMOUNT). It is pack data; the core holds no source id, list name or field name (INV-14).
+type Original struct {
+	Source string
+	List   string
+	Where  []Condition
+	Field  string
+}
+
+var memberName = regexp.MustCompile(`\A[a-z][a-z0-9_.]{0,63}\z`)
+
+func (d *originalDoc) original() (Original, bool) {
+	if d.Source == nil || d.List == nil || d.Field == nil || len(d.Where) == 0 || len(d.Where) > 8 || !memberName.MatchString(*d.Source) || !memberName.MatchString(*d.List) || !memberName.MatchString(*d.Field) {
+		return Original{}, false
+	}
+	o := Original{Source: *d.Source, List: *d.List, Field: *d.Field}
+	for _, c := range d.Where {
+		if c.Field == nil || c.Equals == nil || !memberName.MatchString(*c.Field) || *c.Equals == "" {
+			return Original{}, false
+		}
+		o.Where = append(o.Where, Condition{Field: *c.Field, Equals: *c.Equals})
+	}
+	return o, true
 }
 
 var reasonCode = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
@@ -162,6 +212,13 @@ func Load(raw []byte) (Table, error) {
 		byName[name] = d
 	}
 	t := Table{byName: byName}
+	if doc.Original != nil {
+		o, ok := doc.Original.original()
+		if !ok {
+			return Table{}, ErrTable
+		}
+		t.original, t.hasOriginal = o, true
+	}
 	if doc.Reasons != nil {
 		r := doc.Reasons
 		if r.Reject == nil || r.NotEstablished == nil || r.EnvelopeFull == nil || !reasonCode.MatchString(*r.Reject) || !reasonCode.MatchString(*r.NotEstablished) || !reasonCode.MatchString(*r.EnvelopeFull) {
@@ -206,6 +263,7 @@ func (r rowDoc) declaration() (string, Declaration, bool) {
 var definedMembers = map[string]bool{
 	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
 	"reasons": true, "reject": true, "not_established": true, "envelope_full": true,
+	"original": true, "source": true, "list": true, "where": true, "field": true, "equals": true,
 }
 
 // hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the

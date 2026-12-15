@@ -113,5 +113,16 @@
     "reject": "fin.reason.already_corrected",
     "not_established": "fin.reason.finality_not_established",
     "envelope_full": "fin.reason.exposure_envelope_full"
+  },
+  "original": {
+    "source": "fin.src.core_ledger",
+    "list": "entries",
+    "where": [
+      {
+        "field": "entry_type",
+        "equals": "DEBIT"
+      }
+    ],
+    "field": "amount_minor"
   }
 }

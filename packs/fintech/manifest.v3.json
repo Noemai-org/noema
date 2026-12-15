@@ -57,7 +57,7 @@
     {
       "kind": "limits",
       "path": "fintech/limits/effect_lattice.json",
-      "sha256": "99cd838ef9ad25a94b8c0ca4c786a19cd7d66420c92c74740b591a55f6e71c0c"
+      "sha256": "28eeda0f3123b0cf8288197a17a0efc0e8688661abe68bf28a00a9e5736317b8"
     },
     {
       "kind": "limits",

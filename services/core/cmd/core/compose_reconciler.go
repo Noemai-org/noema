@@ -47,7 +47,7 @@ func buildReconcilerInput(in trustInputsIn) (intake.Reconciler, error) {
 		return nil, inputsFail("the payload reader cannot be built", err)
 	}
 	a, err := reconcileradapter.New(reconcileradapter.Config{
-		Snapshots: store, Classifiers: reconcileradapter.ReconcilerAt(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads}), Pack: pack, Timeout: in.ReconcileTimeout,
+		Original: newOriginalReader(in.Verified.Limits, payloads), Snapshots: store, Classifiers: reconcileradapter.ReconcilerAt(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads}), Pack: pack, Timeout: in.ReconcileTimeout,
 	})
 	if err != nil {
 		return nil, inputsFail("the Reconciler adapter cannot be built", err)

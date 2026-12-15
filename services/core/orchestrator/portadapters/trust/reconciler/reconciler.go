@@ -110,6 +110,11 @@ type readingAt struct{ at time.Time }
 // Now returns the instant the clock was made for.
 func (r readingAt) Now() time.Time { return r.at }
 
+// OriginalReader reads, from the sealed items of a snapshot, the magnitude of the original effect a remedy would correct, where the pack says it is. Nil and no error when the items hold none.
+type OriginalReader interface {
+	OriginalOf(ctx context.Context, tenantID string, items []layer.Item) (*intake.PlanMagnitude, error)
+}
+
 // Pack is the pack's routing of a classification, as data the composition loads (SoT 51): this package holds neither a reason code nor a capability ID.
 type Pack interface {
 	// EscalateReason is the reason code `<vertical>.reason.<name>` the pack maps the classification to when it maps it to ESCALATE; empty when it maps it to nothing.
@@ -120,6 +125,8 @@ type Pack interface {
 
 // Config is what New needs. Every part is required and none has a default (AGENT-16). Timeout bounds one call; the composition takes it from NOEMA_TRUST_RECONCILE_TIMEOUT_MS.
 type Config struct {
+	// Original reads the sealed original's magnitude for a governed remedy (GW1, OD-GW1-AMOUNT). Optional: nil means the reconciliation gives none and a governed write then escalates.
+	Original    OriginalReader
 	Snapshots   Snapshots
 	Classifiers ClassifierAt
 	Pack        Pack
@@ -192,8 +199,14 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 	if reason != "" && !reasonRe.MatchString(reason) {
 		return none, ErrBadAnswer
 	}
+	var original *intake.PlanMagnitude
+	if a.c.Original != nil {
+		if original, err = a.c.Original.OriginalOf(ctx, tenantID, append([]layer.Item(nil), s.Items...)); err != nil {
+			return none, &opError{kind: ErrRead, cause: err}
+		}
+	}
 	return intake.Reconciliation{Classification: sealed, Frozen: sealed == reconcile.ContradictoryState, AllowedUnderFreeze: append([]string(nil), a.c.Pack.AllowedUnderFreeze()...),
-		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items)}, nil
+		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original}, nil
 }
 
 // factStatusOf is the fact status STATE_RECONCILED records (A1290): KNOWN when every sealed item is KNOWN, otherwise the status of the first item, in the sealed order, that is not; UNKNOWN for a

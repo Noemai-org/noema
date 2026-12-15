@@ -2,6 +2,7 @@ package intake
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 )
@@ -47,4 +48,29 @@ type Governed interface {
 type RecordReservation struct {
 	Unit      string
 	Magnitude int64
+}
+
+// OriginalMagnitudeFact is the plan fact that carries the sealed original's magnitude as decimal text (GW1, OD-GW1-AMOUNT). A graph param names it with `fact`; nothing else supplies a remedy's amount.
+const OriginalMagnitudeFact = "original_magnitude"
+
+// WithOriginalMagnitude adds the fact to a copy of the facts, and removes any value of the same name that came from elsewhere. A nil magnitude, or one under one, adds nothing, so a param that
+// names the fact is not plannable (fail closed).
+func WithOriginalMagnitude(in map[string]string, m *PlanMagnitude) map[string]string {
+	out := cloneStrings(in)
+	if out == nil {
+		out = map[string]string{}
+	}
+	delete(out, OriginalMagnitudeFact)
+	if m != nil && m.Value >= 1 {
+		out[OriginalMagnitudeFact] = strconv.FormatInt(m.Value, 10)
+	}
+	return out
+}
+
+func clonePlanMagnitude(m *PlanMagnitude) *PlanMagnitude {
+	if m == nil {
+		return nil
+	}
+	c := *m
+	return &c
 }
