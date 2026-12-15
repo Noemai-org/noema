@@ -127,7 +127,7 @@ func (d limitsDoc) build() (GovernedLimits, bool) {
 	}
 	return GovernedLimits{
 		Limits: Limits{Unit: unit, ApprovalAbove: above, ApprovalValiditySeconds: valid, StepUpMaxAgeSeconds: stepUp,
-			PrincipalRemediesPerDay: count, PrincipalMagnitudePerDay: perPrincipal, TenantMagnitudePerDay: perTenant},
+			PrincipalRemediesPerDay: count, PrincipalMagnitudePerDay: perPrincipal, TenantMagnitudePerDay: perTenant, WatchWindowSeconds: watch},
 		Envelope: envelope, RevocabilityWindowSeconds: revocability, LateArrivalWatchSeconds: watch, ContactCoolingOffSeconds: cooling, ValuesVersion: version,
 	}, true
 }

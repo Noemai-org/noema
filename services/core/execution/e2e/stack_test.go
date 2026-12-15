@@ -211,3 +211,8 @@ func (s *stack) reader(t *testing.T) *pgxpool.Pool {
 }
 
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *tickClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}

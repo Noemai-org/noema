@@ -229,3 +229,8 @@ func (w *world) count(t *testing.T, query string, args ...any) int {
 	}
 	return n
 }
+
+// After is not used by this test clock: a test that waits on it is wrong, so it says so.
+func (c *tickClock) After(time.Duration) <-chan time.Time {
+	panic("synthetic clock: After is not used here")
+}

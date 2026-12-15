@@ -37,12 +37,12 @@ const (
 var declaredWriters = map[string]declared{
 	"execution/ledger/ledger.go:record": {types: []string{"REVALIDATION_FAILED", "REVALIDATION_PASSED", "SECURITY_EVENT", "GRANT_VOIDED", "GRANT_SPENT", "DISPATCH_ATTEMPTED", "RECEIPT"}, versionFromTable: true,
 		reason: "Ledger.record takes the event type from its callers (Append's controller.Event, Void, Spend, Complete) and the version from contracts.EventMinor at run time (A1136, A1154); the package's own database tests decode the signed body of REVALIDATION_FAILED and GRANT_VOIDED and compare it with the table"},
-	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
-		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
 	"outcome/postremedy/writer.go:appendEvent": {versionFromTable: true,
 		reason: "OUT-06 (A1136, A1133): the post-remedy writer takes the SchemaVersion of each of its three events from contracts.EventMinor(type), never from a literal; the types resolve from its callers"},
 	"trust/recorder/state_events.go:AppendCandidatesResolved": {types: []string{"CANDIDATES_RESOLVED"},
 		reason: "the event type is the constant candidaterank.EventType (platform/candidaterank/share.go), which the walk does not resolve across packages; the writer names no SchemaVersion, so the chain default applies and the test holds it to the table (A1290)"},
+	"trust/exposure/meter.go:append": {types: []string{"EXPOSURE_RESERVED", "EXPOSURE_RELEASED", "EXPOSURE_RECORDED"}, versionFromTable: true,
+		reason: "Meter.append takes the event type from its three callers (Reserve, Release, ReleaseExpiredGrant, RecordLate) and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the column and the signed body"},
 	"execution/slotsettle/settle.go:move": {types: []string{"EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN"}, versionFromTable: true,
 		reason: "Settler.move takes the event type from payloadOf and the version from contracts.EventMinor at run time (A1136); the package's own database tests decode the signed body of both events and compare it with the table"},
 }
