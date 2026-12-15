@@ -5,6 +5,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"maps"
 	"net/http"
@@ -112,7 +113,25 @@ func postRelease(w http.ResponseWriter, r *http.Request, st *store.Store) {
 }
 
 func postSubject(w http.ResponseWriter, r *http.Request, st *store.Store) {
-	id, version, err := st.NewSubject(r.Context())
+	var in struct {
+		Template string `json:"template"`
+	}
+	if raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1024)); err != nil {
+		fail(w, 400, "body")
+		return
+	} else if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&in) != nil || dec.More() {
+			fail(w, 400, "body")
+			return
+		}
+	}
+	id, version, err := st.NewSubject(r.Context(), in.Template)
+	if errors.Is(err, store.ErrTemplate) {
+		fail(w, 400, "template")
+		return
+	}
 	if err != nil {
 		fail(w, 500, "store")
 		return

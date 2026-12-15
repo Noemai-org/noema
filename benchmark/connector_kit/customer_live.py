@@ -37,9 +37,9 @@ class CustomerTarget(LiveTarget):
 class CustomerProcess(LedgerProcess):
     mock, prefix, database = "mock_customer", "MOCK_CUSTOMER", "kit_customer"
 
-    def target(self, midway: str) -> CustomerTarget:
+    def target(self, midway: str, command: str = COMMAND) -> CustomerTarget:
         self._runs += 1
-        return CustomerTarget(self._runtime, self._bench, midway, f"run{self._runs}")
+        return CustomerTarget(self._runtime, self._bench, midway, f"run{self._runs}", command)
 
 
 def main(argv: list[str] | None = None) -> int:
