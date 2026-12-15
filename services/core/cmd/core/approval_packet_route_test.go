@@ -168,7 +168,7 @@ func TestOnlyTheApproverRoleReadsAPacket(t *testing.T) {
 	for name, tc := range map[string]struct {
 		role session.Role
 		want int
-	}{"customer": {session.RoleCustomer, http.StatusNotFound}, "ops": {session.RoleOps, http.StatusNotFound}, "audit": {session.RoleAudit, http.StatusNotFound}} {
+	}{"customer": {session.RoleEndUser, http.StatusNotFound}, "ops": {session.RoleOps, http.StatusNotFound}, "audit": {session.RoleAudit, http.StatusNotFound}} {
 		t.Run(name, func(t *testing.T) {
 			rows := &apvPackets{found: true, row: apvStored(t, nil)}
 			h, iss := apvSetup(t, rows, apvLabelSet())
