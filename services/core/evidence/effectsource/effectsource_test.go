@@ -13,6 +13,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
+	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
 )
 
 const binding = `{"kinds":{"x.thing":"t"},"commands":{"x.cap.make":{"kind":"x.thing","target_command":"make","subject_param":"ref"}},
@@ -68,4 +70,44 @@ func TestTheBuiltConnectorIsTheApplierAndTheStateReaderOfTheGovernedPorts(t *tes
 	var _ interface {
 		ReadState(context.Context, contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error)
 	} = c
+}
+
+func findEffectServer(t *testing.T, body string) *effectsource.Connector {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test-Synthetic", "true") // an answer the target does not label synthetic is not read (AGENT-25)
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	read := filepath.Join(t.TempDir(), "read")
+	if err := os.WriteFile(read, []byte("read-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := effectsource.Build("ten_synthetic01", []byte(binding), map[string]effectsource.Target{"t": {BaseURL: srv.URL, ReadTokenFile: read, HTTP: srv.Client()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestTheConnectorAnswersTheFindingWriterWithTheTargetsOwnAnswer(t *testing.T) { // GW1 (A1335, A1326 gap 8; INV-37, INV-38): FOUND, ABSENT_AUTHORITATIVE and NOT_YET_KNOWN, nothing else
+	q := effectfinding.Query{TenantID: "ten_synthetic01", SubjectRef: "x.thing:T1", IdempotencyKey: "idk_v1_ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"}
+	head := `"schema_version":"1.0","operation":"find_effect","kind":"response"`
+	for name, tc := range map[string]struct {
+		body string
+		kind effectverify.Kind
+	}{
+		"found":    {`{` + head + `,"result":"FOUND","effect":{"command":"make","effect_ref":"E1","applied_at":"2026-10-01T09:40:00Z"}}`, effectverify.Found},
+		"absent":   {`{` + head + `,"result":"ABSENT_AUTHORITATIVE","as_of":"2026-10-01T09:41:00Z"}`, effectverify.AbsentAuthoritative},
+		"not yet":  {`{` + head + `,"result":"NOT_YET_KNOWN"}`, effectverify.NotYetKnown},
+		"nonsense": {`not json`, effectverify.NotYetKnown},
+	} {
+		a, err := findEffectServer(t, tc.body).FindEffect(context.Background(), q)
+		if err != nil || a.Kind != tc.kind {
+			t.Errorf("%s: %+v %v, want %s", name, a, err, tc.kind)
+		}
+		if tc.kind == effectverify.Found && (a.Effect == nil || a.Effect.EffectRef != "E1" || a.Effect.AppliedAt.IsZero()) {
+			t.Errorf("%s: the found effect is %+v", name, a.Effect)
+		}
+	}
 }
