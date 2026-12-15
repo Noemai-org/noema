@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from benchmark.compile_acceptance.record_only import load_inputs
+from benchmark.generator.generate import generate_gw1
 from benchmark.replay import gw1_inputs
 
 HERE = Path(__file__).resolve().parent
@@ -11,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 
 class Gw1Inputs(unittest.TestCase):
     def test_the_committed_file_equals_a_fresh_export(self) -> None:
-        self.assertEqual(gw1_inputs.PATH.read_bytes(), gw1_inputs.canonical(gw1_inputs.build(gw1_inputs.generate_gw1(gw1_inputs.SEED))) + b"\n")
+        self.assertEqual(gw1_inputs.PATH.read_bytes(), gw1_inputs.canonical(gw1_inputs.build(generate_gw1(gw1_inputs.SEED))) + b"\n")
 
     def test_ten_cases_and_no_expectation(self) -> None:
         doc = json.loads(gw1_inputs.PATH.read_text(encoding="utf-8"))

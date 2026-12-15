@@ -240,7 +240,8 @@ class SyntheticOnlyTierA(unittest.TestCase):
     """A1042: finality and other writers are probed on synthetic targets only; tier A is for those, and the limit is written down."""
 
     def test_a_target_not_declared_synthetic_is_never_tier_a(self) -> None:
-        for extra in ({}, {"synthetic_target": False}):
+        extras: list[dict[str, Any]] = [{}, {"synthetic_target": False}]
+        for extra in extras:
             body = qualify(ReferenceTarget(set()), connector_id="reference", command="fin.cmd.reverse", retry_horizon_seconds=3600, valid_days=30, now=NOW, **extra)["record"]
             self.assertEqual(("B", ["UNFENCED_OTHER_WRITERS"]), (body["tier"], body["missing_guarantees"]), extra)
 
