@@ -211,7 +211,7 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 	params := map[string]map[string]string{}
 	for _, id := range ids {
 		res, err := e.svc.Ports.Policies.Evaluate(ctx, PolicyQuery{TenantID: e.req.Session.TenantID, IntentID: e.intentID, IntentVersion: e.version, IntentNode: e.intent.IntentNode,
-			CapabilityID: id, SnapshotID: e.snapshotID, Now: e.now})
+			CapabilityID: id, SnapshotID: e.snapshotID, Now: e.now, Facts: e.stepFacts()})
 		if err != nil {
 			return decide.FailStep(err)
 		}
@@ -561,4 +561,12 @@ func mostSevere(statuses []clocks.Status) string {
 		}
 	}
 	return string(best)
+}
+
+// stepFacts are the facts of the continuation step under decision, or none for an intent's own decision.
+func (e *evaluation) stepFacts() map[string]string {
+	if e.step == nil {
+		return nil
+	}
+	return cloneStrings(e.step.facts)
 }

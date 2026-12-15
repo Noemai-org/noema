@@ -49,6 +49,9 @@ type PolicyQuery struct {
 	CapabilityID  string // empty when the intent names no capability
 	SnapshotID    string
 	Now           int64
+	// Facts are the facts a continuation step carries as its own (the case a route or an evidence step acts on): a variable the rules read that is named here is given by the step, and the
+	// source is asked for no more than the rest. Empty for an intent's own decision (A1316, A1257).
+	Facts map[string]string
 }
 
 // PolicyEvaluation is the result of the tenant's active policy set for one request (PERD 23.4).

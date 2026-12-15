@@ -127,9 +127,16 @@ func (p *Policies) Evaluate(ctx context.Context, q intake.PolicyQuery) (intake.P
 		return intake.PolicyEvaluation{}, err
 	}
 	need := p.c.Book.need(target)
-	given, err := p.c.Facts.PolicyFacts(ctx, q, need)
+	byStep, rest := stepGiven(q.Facts, need, p.c.Book.scope)
+	given, err := p.c.Facts.PolicyFacts(ctx, q, rest)
 	if err != nil {
 		return intake.PolicyEvaluation{}, fail(nil, "the facts could not be read", err)
+	}
+	for name, v := range byStep {
+		if given.Variables == nil {
+			given.Variables = map[string]predicate.Value{}
+		}
+		given.Variables[name] = v
 	}
 	env, err := checkFacts(given, need, p.c.Book.scope)
 	if err != nil {
@@ -225,4 +232,20 @@ func reevaluateAt(winner *policy.Applied, now int64) (int64, error) {
 		return 0, fail(ErrRule, "the winning rule needs a whole number of seconds from one that fits the clock", fmt.Errorf("rule %s needs %s", winner.RuleID, waitParam))
 	}
 	return now + w.Int, nil
+}
+
+// stepGiven splits the need of a continuation step: a variable the step carries as its own (its facts, named by the query) is given with the kind the pack declares for it, and the source
+// is asked only for the rest. A variable the step does not carry stays with the source, which refuses what it cannot give (A1316, A1257).
+func stepGiven(facts map[string]string, need FactNeed, sc predicate.Scope) (map[string]predicate.Value, FactNeed) {
+	given := map[string]predicate.Value{}
+	rest := FactNeed{Entities: need.Entities}
+	for _, name := range need.Variables {
+		t, declared := sc.Variables[name]
+		if text := facts[name]; text != "" && declared {
+			given[name] = predicate.Value{Kind: t.Kind, S: text}
+			continue
+		}
+		rest.Variables = append(rest.Variables, name)
+	}
+	return given, rest
 }
