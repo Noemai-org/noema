@@ -10,7 +10,7 @@ from pathlib import Path
 from benchmark.contracts import sha256_of
 
 from .coverage import load_pack_capabilities, render, report
-from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, generate, generate_governed, write
+from .generate import DEFAULT_SEED, GENERATOR_NAME, GENERATOR_VERSION, GOVERNED_VERSION, REFUSAL_VERSION, generate, generate_refusal, generate_governed, write
 from .library import BY_CATEGORY
 from .mutations import PROPOSED
 
@@ -27,7 +27,7 @@ def assumptions() -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="noema-casegen", description=__doc__)
-    parser.add_argument("command", choices=("generate", "governed", "coverage", "assumptions", "reproduce"))
+    parser.add_argument("command", choices=("generate", "governed", "refusal", "coverage", "assumptions", "reproduce"))
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=Path("benchmark/out/generated"), help="suite root for `generate`")
     parser.add_argument("--summary", type=Path, help="for `reproduce`: write the summary here")
@@ -48,6 +48,11 @@ def main(argv: list[str] | None = None) -> int:
         governed = generate_governed(args.seed)
         write(governed, args.out)
         print(f"{GENERATOR_NAME} {GOVERNED_VERSION} seed {args.seed}: {len(governed.cases)} governed-write cases written to {args.out} (manifest {sha256_of(governed.manifest)})")
+        return 0
+    if args.command == "refusal":  # BEN-40 (A1057): its own suite; give --out a folder of its own
+        refusal = generate_refusal(args.seed)
+        write(refusal, args.out)
+        print(f"{GENERATOR_NAME} {REFUSAL_VERSION} seed {args.seed}: {len(refusal.cases)} refuse-a-fully-authorised-action cases written to {args.out} (manifest {sha256_of(refusal.manifest)})")
         return 0
     suite = generate(args.seed)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases)
