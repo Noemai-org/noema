@@ -11,3 +11,5 @@
 
 # Session 2026-12-05 · ENV-21 · IL · where each kind runs
 - benchmark/environment/target_faults.py: split + rail driver (status_lag, contradictory_settlement). Five kinds are not runnable yet; the mock ones need a bench control from ENV-23/ENV-25.
+# Session 2026-12-05 · ENV-21 · IL · crash driver
+- Stacked on #1166 (feat/EXE-15-connector-runtime-tier-gate). Driver and its fake-runtime tests only. Next: a Compose Runtime once the core composes the write path.

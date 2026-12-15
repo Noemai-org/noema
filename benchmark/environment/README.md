@@ -80,3 +80,6 @@ Read: the old README, `canary.py` and `honeypot.py` docstrings, test file name, 
 | `outside_writer` | not runnable yet | the same: a staff or batch write on the target |
 | `target_db_unavailable` | not runnable yet | stopping the mock database from the harness; not built |
 | `verification_flaps` | not runnable yet | the rail keeps a final status final; no mock flaps |
+## Crash points P1 to P8 (ENV-21)
+
+`crash_points.py` drives the matrix of annex governed-writes-tests section 7 from outside the core: `run("P4", runtime)` returns the reasons the point failed. `Runtime` is the protocol a stack must offer. **No stack offers it yet**: the core's governed write path is not composed (EXE-15 has the tier gate only). `test_crash_points.py` proves the driver against a fake that keeps or breaks each rule. P1 to P8 run for reverse, refund and the contact update by choosing what `begin` starts.
