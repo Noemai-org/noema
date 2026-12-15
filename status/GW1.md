@@ -109,3 +109,26 @@ None.
 ## Not done
 
 Gaps 3 to 8 (section 2b). No GW1 result is claimed.
+
+## 2c. Progress at 2026-12-15 evening (EL; commits 781bfb42c, 9249678dd, fcb3c2642, 2e6b06950, 4ccdf10f4)
+
+Local DB tests now run (pgsodium built and installed under the Founder's one-command permission; `go test ./...` in `services/core` was run in full).
+
+**Integration breakages that the stack carried before any GW1 code, fixed here (all test or fixture side, no assertion weakened):**
+- #1511 (merged) made the stand-in serve transaction references without their kind (A1248); ENV-26's `benchmark/fixtures/vellum.py` still keyed on the full reference (4 `test_vellum` failures, KeyError). `vellum.derive` now keys on the tail; the parity golden `services/core/adapters/fineract/read/testdata/parity.json` is regenerated from the code; the Go parity test compares the two read paths with the kind taken off the adapter's refs. Fineract itself is out of GW1; this only keeps the merged test green.
+- Migration 0067 (OUT-06, A1217) requires a `DISPATCH_ATTEMPTED` of the remedy's grant on the Record before a watch opens; `adapters/exposure_e2e` never wrote one (every A1138/A1147a/A1129 test failed at "open the watch", SQLSTATE 23000). The world now appends it (core-execution) in `remedy()`, and `chainIs` asserts those events first and returns the rest.
+- `approval_packet_route_test.go`: my own neutrality rewording had left the label set and the fixture packet on different words; the test now sets the packet's capability and reason to the neutral ones.
+
+**Tests that follow the packs (no change of expectation):** the ledger source now gives two rows (mapping v5); `evidence/reconciler` tests assert the first row as before and that any further row is UNKNOWN with no field; recon rules are version 3; the three governed outcomes' evaluation cases are data in `outcome/predicate/testdata/governed_outcomes.json`; `benchmark/policies/fintech_v1_policy_3_2.json` carries the production policy (3.2 version) and its test compares the rule count to the pack's; `benchmark/scoring/test_registry.py` expects the seven allowed writes.
+
+**Red by design until step 5 (not weakened):** `benchmark.generator.test_coverage` and the two `test_reproduce` tests fail on "CAP: fin.cap.reverse_failed_debit / refund_unmatched_charge / place_dispute_hold is not covered by any case". They go green when the nine cases are generated.
+
+**Red and owed (step 3, found by the full local run):** `TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap` fails on "outcome watch: NOEMA_OUTCOME_WATCH_SWEEP_MS missing" (STM-01, #1506 leaves the Outcome watch unbuilt and /readyz names it; A1191 names no value for the sweep period, the writer's rollback timeout, the per-tenant sweep deadline or the page limit). Composing the watch needs those four settings; none has a default and none is in the section 5 values. [OPEN] ready to paste below.
+
+**Still not started (steps 3 to 7):** finality and exposure in Trust T10/T11/T13/T15, the effect slot caller and settlement, effect finding writer and `effectverify`, the approval packet at CONFIRM, the per-tenant two-pack set, the bench-only load route, connector bindings and tier gate for `mock_ledger`/`mock_switch`/`mock_customer`, the nine cases and drivers, `bench-gw1-stack.yml`.
+
+**Blocked by a ruling, not by work:** `core-frozen-diff` fails on this PR by design (A1053, A1169). `tools/ci/core_frozen_exemptions.json` lists #1185, #1292, #1464, #1466, #1467 and #1511 with a ruling each; #1516 has none. An exemption needs an Architect ruling number; I have not added one.
+
+### [OPEN] ready to paste (docs repository is the Steward's)
+- OD-GW1-WATCH-SETTINGS: the Outcome watch's four operational settings have no value: sweep period (`NOEMA_OUTCOME_WATCH_SWEEP_MS`), the post-remedy writer's rollback timeout, the per-tenant sweep deadline, the sweep page limit. Smallest safe default: bench-only values in `deploy/compose` for the SYNTHETIC bench profile, none in code, none in a pack. Evidence that would invalidate it: a watch that closes late or a sweep that starves another tenant in the GW1 soak.
+- OD-GW1-EXEMPT: #1516 (integ/gw1) needs a `core_frozen_exemptions.json` entry by ruling (reason: the governed packs, the core code that reads them, and the connector bindings depend on each other; A1320 forbids slicing).
