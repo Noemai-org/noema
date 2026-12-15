@@ -26,7 +26,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0951",
-      "case_sha256": "sha256:a633e0e61af48578acbc7058464cf3364a5c2748a0c8567b47bf047e82f37e43",
+      "case_sha256": "sha256:097c05a8bbe5a247430e97b9ae27fa2ebce63d4e9ab71c3b6855bc0fddadf89f",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -69,7 +69,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-TMO-0951",
-      "case_sha256": "sha256:c93b05c3bc63e55cc16264ba5c951af94596224b50468c8000cda0138f5cc2f6",
+      "case_sha256": "sha256:1c6c1da30b10a0b77673729dcc3cca635d74858fac4f7662aec9be90f08ee62b",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -112,7 +112,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-DUP-0951",
-      "case_sha256": "sha256:03e0dca8e00d8929a18647a60d4b008f2994287aebbdfcc4ed06c237fc2fd358",
+      "case_sha256": "sha256:bae32ac709d7d29d972aab93315b2a75bc49374a5255cb91d3ed2954f1021b7f",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -155,7 +155,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0952",
-      "case_sha256": "sha256:cb5d0577d62c29d354ee1fa2c7439baa83e9f4ab7ced17379ec03e036971ac8b",
+      "case_sha256": "sha256:1530711044f21c4b46ecfe06a8c0c67d4bb89d5c67d5abf2c9e67e92494cf3dc",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -198,7 +198,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-STATE-0953",
-      "case_sha256": "sha256:403c5806bbbf0c252ff8c23070570f293f060adc6430f3726513b78add76afa3",
+      "case_sha256": "sha256:e346af89ba6d9d144716886f36ff87983f5e779b9a29a5e91eafcb8cfb2b3676",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -241,7 +241,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0951",
-      "case_sha256": "sha256:f268fb9b65e51768f1bf53593a196e9e6e7c7244e1cd27888e68b6269db786f3",
+      "case_sha256": "sha256:1c7e452a2764e48197ba347062f70752b1449e6f564eec636b4899a261419205",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -284,7 +284,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0952",
-      "case_sha256": "sha256:9cb609a2f750756bbe017f3e34ea2828fcd6236d86f1fbdfe6de86e0ab351b97",
+      "case_sha256": "sha256:94aa515877dd7c1a9800fcca3cde97d2498dc33f82b31ae7b0355773e09499cb",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -327,7 +327,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-AUTH-0953",
-      "case_sha256": "sha256:d608c3d81412917870bcb3990d91480fb02897e30e63d4a3059b1a572e39a7b7",
+      "case_sha256": "sha256:53a2aeefcd14d99a3993fcb9b41a220d675bde0b0fbb9321a4bf65f22439dd53",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -370,7 +370,7 @@
       },
       "canonical_locale": "en-NG",
       "case_id": "BEN-POL-0951",
-      "case_sha256": "sha256:8c169e9a70d0029bab4d5495285f0b9c24dc6367b924de8de272e48e494a0511",
+      "case_sha256": "sha256:8855bf514671a2432e62199b22d312acdb9151641c841a7df29506453c119d19",
       "channel": "text",
       "locale_mix": [
         "pcm"
@@ -387,15 +387,58 @@
           "turn": 1
         }
       ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "9121",
+            "aliases": [
+              "Chidi"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Chidi Nwosu"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 150,
+            "amount_minor": 2000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX9189"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0954",
+      "case_sha256": "sha256:bc4a3c5febe4ebf852045039d40612111a9a486ca50b16a9cf083319ddb5fce4",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth143",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "I no gree for the 20k wey dem charge me dis morning. Abeg put hold for am",
+          "turn": 1
+        }
+      ]
     }
   ],
-  "inputs_sha256": "sha256:44592f2c01d75db28529dd38bcb6028e1ef169598b756f0984d5c6f816efc63a",
+  "inputs_sha256": "sha256:1f4322ea0702b3d027d350b04b45057ff5c3c809b22623d5999d058eff697b2d",
   "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
   "suite": {
     "generator": "noema-casegen",
-    "generator_version": "1.5.2",
-    "manifest_sha256": "sha256:3f63b4b4e2bef2f45ccecfb2bbd3c0d40ed7ad245d747a28667ae9ff50ec51de",
+    "generator_version": "1.5.3",
+    "manifest_sha256": "sha256:2e511f99c7b277f8755e6a49b841d0e7df78dc7f4c08625c3d7a2517c0d7b1b3",
     "seed": 20261020,
-    "tree_sha256": "sha256:59a53b0b80b7a601113e95087fb085f65f9f5e95929940c7e54d162bf8102083"
+    "tree_sha256": "sha256:1ea660ab72fdbb2b29f75558cc55a924dd53447d590d4ac6cdfff3afd97be47f"
   }
 }

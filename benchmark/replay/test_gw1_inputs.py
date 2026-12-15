@@ -13,7 +13,7 @@ class Gw1Inputs(unittest.TestCase):
     def test_the_committed_file_equals_a_fresh_export(self) -> None:
         self.assertEqual(gw1_inputs.PATH.read_bytes(), gw1_inputs.canonical(gw1_inputs.build(gw1_inputs.generate_gw1(gw1_inputs.SEED))) + b"\n")
 
-    def test_nine_cases_and_no_expectation(self) -> None:
+    def test_ten_cases_and_no_expectation(self) -> None:
         doc = json.loads(gw1_inputs.PATH.read_text(encoding="utf-8"))
         self.assertEqual([c["case_id"] for c in doc["cases"]], list(gw1_inputs.CASES))
         text = gw1_inputs.PATH.read_text(encoding="utf-8")
@@ -21,11 +21,11 @@ class Gw1Inputs(unittest.TestCase):
             self.assertNotIn(f'"{word}', text)
 
     def test_the_loader_finds_the_fixture_beside_the_file_by_name(self) -> None:
-        self.assertEqual(len(load_inputs(HERE / "gw1_inputs.json")), 9)
+        self.assertEqual(len(load_inputs(HERE / "gw1_inputs.json")), 10)
         self.assertEqual(len(load_inputs(HERE / "g1_inputs.json")), 5)
 
     def test_the_loader_accepts_the_file_with_its_fixture(self) -> None:
-        self.assertEqual(len(load_inputs(HERE / "gw1_inputs.json", HERE / "gw1_canonical_inputs.json")), 9)
+        self.assertEqual(len(load_inputs(HERE / "gw1_inputs.json", HERE / "gw1_canonical_inputs.json")), 10)
 
 
 if __name__ == "__main__":
