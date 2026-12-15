@@ -22,12 +22,15 @@ func realPack(t *testing.T) []byte {
 	return raw
 }
 
-// edited is the real pack with one change made to its decoded form.
+// edited is the real pack without its governed writes (the plain view cannot carry them; DecodeGoverned is tested below) and with one change made to its decoded form.
 func edited(t *testing.T, change func(map[string]any)) []byte {
 	t.Helper()
 	var d map[string]any
 	if err := json.Unmarshal(realPack(t), &d); err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range d["capabilities"].([]any) {
+		delete(c.(map[string]any), "governed_write")
 	}
 	change(d)
 	out, err := json.Marshal(d)
@@ -53,7 +56,7 @@ func TestTheRealPackIsVersion3AndGivesTheView(t *testing.T) {
 	if err := json.Unmarshal(realPack(t), &head); err != nil || !strings.HasPrefix(head.SchemaVersion, "3.") {
 		t.Fatalf("schema_version %q, %v", head.SchemaVersion, err)
 	}
-	doc, err := packdoc.Decode(realPack(t))
+	doc, err := packdoc.Decode(edited(t, func(map[string]any) {}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +90,7 @@ func TestAMemberTheViewCannotCarryRefusesThePack(t *testing.T) {
 		})
 	}
 	t.Run("data after the end", func(t *testing.T) {
-		if _, err := packdoc.Decode(append(realPack(t), []byte(" {}")...)); !errors.Is(err, packdoc.ErrDecode) {
+		if _, err := packdoc.Decode(append(edited(t, func(map[string]any) {}), []byte(" {}")...)); !errors.Is(err, packdoc.ErrDecode) {
 			t.Fatalf("got %v, want ErrDecode", err)
 		}
 	})
@@ -122,8 +125,11 @@ func TestAGovernedWriteIsTheOneRefusalACallerCanTellApart(t *testing.T) {
 			t.Fatalf("%s: got %v, want ErrDecode and not ErrGovernedWrite", name, err)
 		}
 	}
-	if _, err := packdoc.Decode(realPack(t)); err != nil {
-		t.Fatalf("the real pack: %v", err)
+	if _, err := packdoc.Decode(edited(t, func(map[string]any) {})); err != nil {
+		t.Fatalf("the real pack without its governed writes: %v", err)
+	}
+	if _, err := packdoc.Decode(realPack(t)); !errors.Is(err, packdoc.ErrGovernedWrite) {
+		t.Fatalf("the real pack declares governed writes: got %v, want ErrGovernedWrite", err)
 	}
 }
 
@@ -192,5 +198,31 @@ func TestAV3AdapterBindingIsKeptNotRefused(t *testing.T) {
 	})
 	if _, err := packdoc.Decode(bad); !errors.Is(err, packdoc.ErrDecode) {
 		t.Errorf("an incomplete binding: got %v, want ErrDecode", err)
+	}
+}
+
+// GW1 (A1320; REQ-CAP-006, REQ-TRU-014; INV-31, INV-34): the caller that opted in gets the view of a governed pack and the ids of its governed capabilities; the plain Decode keeps refusing.
+func TestDecodeGovernedGivesTheViewAndTheIdsOfTheGovernedCapabilities(t *testing.T) {
+	doc, ids, err := packdoc.DecodeGoverned(realPack(t))
+	if err != nil {
+		t.Fatalf("the real pack: %v", err)
+	}
+	if len(ids) != 3 || len(doc.Capabilities) == 0 {
+		t.Fatalf("%d governed ids %v, %d capabilities; want three governed capabilities", len(ids), ids, len(doc.Capabilities))
+	}
+	if _, err := packdoc.Decode(realPack(t)); !errors.Is(err, packdoc.ErrGovernedWrite) {
+		t.Fatalf("Decode of a governed pack: got %v, want ErrGovernedWrite", err)
+	}
+	_, none, err := packdoc.DecodeGoverned(edited(t, func(map[string]any) {}))
+	if err != nil || len(none) != 0 {
+		t.Fatalf("a pack with no governed write: ids %v, err %v", none, err)
+	}
+	for name, raw := range map[string][]byte{
+		"an unknown member": edited(t, func(d map[string]any) { d["surprise"] = true }),
+		"not a pack":        []byte(`{"not":"a pack"}`),
+	} {
+		if _, _, err := packdoc.DecodeGoverned(raw); !errors.Is(err, packdoc.ErrDecode) {
+			t.Fatalf("%s: got %v, want ErrDecode", name, err)
+		}
 	}
 }

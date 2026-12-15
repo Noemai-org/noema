@@ -37,7 +37,7 @@ func internal(t *testing.T, p Payloads) *Reconciler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{"fin.src.core_ledger", "fin.src.switch", "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@4", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
+	m, err := mapping.Parse(mraw, rs, withMappedSources(mraw, []string{"fin.src.core_ledger", "fin.src.switch", "fin.src.destination", "fin.src.case_system"}), "fin.map.v1@5", mapping.Limits{MaxBytes: 1 << 20, MaxDepth: 32}, caseScope(t, filepath.Join(dir, "..", "fintech_v1.json")))
 	if err != nil {
 		t.Fatal(err)
 	}

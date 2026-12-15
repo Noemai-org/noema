@@ -425,7 +425,7 @@ class SubjectSlot(unittest.TestCase):
         base, _ = real()
         declared = {n["node_id"]: n.get("subject_slot") for n in base["intent_nodes"]}
         self.assertEqual(declared["fin.payments.exception.investigate"], "subject_resource")
-        self.assertEqual([k for k, v in declared.items() if v], ["fin.payments.exception.investigate"])
+        self.assertEqual([k for k, v in declared.items() if v], ["fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold"])  # GW1 adds the three governed-write nodes
         for n in base["intent_nodes"]:
             if n["node_id"] in declared and declared[n["node_id"]]:
                 slot = next(s for s in n["slots"] if s["name"] == declared[n["node_id"]])
@@ -921,7 +921,7 @@ class OutcomeBindings(unittest.TestCase):
     def test_the_real_pack_binds_each_of_its_writes_that_can_be_bound(self):
         base, _ = real()
         got = {b["capability_id"]: b for b in base["outcome_bindings"]}
-        self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.record_investigation_evidence", "fin.cap.route_to_internal_owner"])
+        self.assertEqual(sorted(got), ["fin.cap.create_escalation_case", "fin.cap.log_complaint_reference", "fin.cap.place_dispute_hold", "fin.cap.record_investigation_evidence", "fin.cap.refund_unmatched_charge", "fin.cap.reverse_failed_debit", "fin.cap.route_to_internal_owner"])
         # A1316 (changes an assertion): the route binds the subject too, and declares which variable is the subject; the evidence write's subject is the plan's case.
         self.assertEqual(got[self.CAP]["variables"], {"subject_resource": "SUBJECT", "case_id": "PLAN_PARAM:case_id", "planned_queue": "PLAN_PARAM:owner_queue"})
         self.assertEqual(got[self.CAP]["subject_variable"], "subject_resource")

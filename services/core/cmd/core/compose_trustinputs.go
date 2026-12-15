@@ -237,7 +237,7 @@ func buildEvidenceInput(in trustInputsIn) (intake.Evidence, error) {
 	if len(in.Verified.Pack) == 0 || in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
 		return nil, nil
 	}
-	doc, err := packdoc.Decode(in.Verified.Pack)
+	doc, _, err := packdoc.DecodeGoverned(in.Verified.Pack)
 	if err != nil {
 		return nil, inputsFail("the pack's trust profiles cannot be read", err)
 	}

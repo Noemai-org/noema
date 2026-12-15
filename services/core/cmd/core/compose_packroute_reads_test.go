@@ -89,8 +89,8 @@ func TestTheEvidenceScopeOfACapabilityIsReadFromThePackThatDeclaresIt(t *testing
 	}
 }
 
-// A1161, REQ-TRU-012 (Trust): the rate a capability declares is read from the pack that declares it. The fin read is the fin pack's own; the acct pack is pack.v2, which trustpack cannot
-// decode, so Trust refuses it (errPackRouteNoTrustPack) and never answers it from another pack.
+// A1161, REQ-TRU-012 (Trust): the rate a capability declares is read from the pack that declares it. The fin read is the fin pack's own; the acct pack, a governed pack, is carried since GW1 and answers
+// for its own capability and never from another pack.
 func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPackItCannotDecode(t *testing.T) {
 	r, err := newPackRouter(routeWorld(t))
 	if err != nil {
@@ -109,8 +109,8 @@ func TestTheRateOfACapabilityIsReadFromThePackThatDeclaresItAndTrustRefusesAPack
 	if err != nil || limit != wantLimit || declared != wantDeclared {
 		t.Fatalf("fin rate %d/%v (want %d/%v), err %v", limit, declared, wantLimit, wantDeclared, err)
 	}
-	if _, _, err := r.RateOf("ten_aa", routeAcctCap); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("acct: got %v, want errPackRouteNoTrustPack", err)
+	if _, _, err := r.RateOf("ten_aa", routeAcctCap); err != nil {
+		t.Fatalf("acct: got %v, want the acct pack's own answer (GW1)", err)
 	}
 	if _, _, err := r.RateOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("an unbound tenant: got %v, want errPackRouteUnknown", err)

@@ -49,6 +49,8 @@ func packErr(format string, args ...any) error {
 // Pack is the pack's data as the adapters read it, loaded once and read-only after that, so it is safe to share. The zero value is not a pack: every adapter built from it, or from
 // a nil *Pack, refuses.
 type Pack struct {
+	// governed is the ids of the capabilities the pack declares as governed writes (GW1, A1320): a caller that acts on a capability of this set owes it an effect slot, finality and a connector tier.
+	governed map[string]struct{}
 	// raw is the pack file as LoadPack read and decoded it: the one copy of its bytes (PackBytes).
 	raw []byte
 	// limits is the verified bytes of the limits files the manifest pins, by pinned path (LoadVerifiedWithLimits); nil when none were given.
@@ -113,7 +115,7 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	if err != nil {
 		return nil, packErr("the pack file cannot be read: %v", err)
 	}
-	doc, err := packdoc.Decode(raw)
+	doc, governed, err := packdoc.DecodeGoverned(raw)
 	if err != nil {
 		return nil, packErr("the pack does not decode: %v", err)
 	}
@@ -123,6 +125,7 @@ func LoadPack(root fs.FS, packFile string) (*Pack, error) {
 	}
 	p := &Pack{raw: raw, reg: reg, capRoles: map[string]map[string]struct{}{}, nodes: map[string]nodeAuthority{}, writes: map[string][]string{}, graphRoots: map[string]map[string]struct{}{}, rooted: map[string][]string{}, owned: map[string]nodeOwnership{}, writeNodes: map[string]WriteWhen{}, graphData: map[string]GraphData{}, nodeHeads: map[string]nodeHead{}, planGraphs: map[string]planGraph{}}
 	p.ref = string(doc.PackId) + "@" + string(doc.PackVersion)
+	p.governed = setOf(governed)
 	for _, d := range doc.Capabilities {
 		p.capRoles[string(d.CapabilityId)] = setOf(d.Authority.RolesAllowed)
 	}

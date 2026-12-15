@@ -957,7 +957,7 @@
  "services/core/internal/corpus/reconcile_test.go": {
   "term:CREDIT": 13,
   "term:credit": 37,
-  "term:debit": 39,
+  "term:debit": 37,
   "term:reversal": 14,
   "term:settlement": 10
  },

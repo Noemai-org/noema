@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
-	"github.com/Noemai-org/noema/services/core/platform/packdoc"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -89,7 +88,7 @@ func newPackRouter(sets map[string]packset.Set) (*packRouter, error) {
 				return nil, errPackRouteLoad
 			}
 			rp := routedPack{Ref: ref, Raw: raw}
-			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 && !carriesGovernedWrite(raw) {
+			if doc.Schema == packSchemaV1 || doc.Schema == packSchemaV3 {
 				p, err := trustPackOf(func(name string) ([]byte, bool) { return set.Member(ref, name) })
 				if err != nil {
 					return nil, errPackRouteLoad
@@ -135,13 +134,6 @@ func trustPackOf(member func(name string) ([]byte, bool)) (*trustpack.Pack, erro
 		graphs[path] = b
 	}
 	return trustpack.LoadVerified(raw, graphs)
-}
-
-// carriesGovernedWrite says whether the pack.v1 view refuses the pack only because it declares a governed write, which that view cannot carry. Every other answer of the view is
-// trustPackOf's to act on.
-func carriesGovernedWrite(raw []byte) bool {
-	_, err := packdoc.Decode(raw)
-	return errors.Is(err, packdoc.ErrGovernedWrite)
 }
 
 // claim records that ref declares the name, and refuses a name another pack of the tenant already declared. An empty name is the pack's own error and is not recorded.

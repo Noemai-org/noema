@@ -48,7 +48,7 @@ func psV2Pack(t *testing.T) *trustpack.Pack {
 func psV1Pack(t *testing.T) *trustpack.Pack {
 	t.Helper()
 	v := tiVerified(t)
-	view, err := packdoc.Decode(v.Pack)
+	view, _, err := packdoc.DecodeGoverned(v.Pack)
 	if err != nil {
 		t.Fatal(err)
 	}

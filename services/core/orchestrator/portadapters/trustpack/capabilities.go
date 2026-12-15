@@ -32,6 +32,19 @@ func NewCapabilities(p *Pack, graphID string) (Capabilities, error) {
 	return Capabilities{pack: p, graphID: graphID, writes: writes}, nil
 }
 
+// NewCapabilitiesWithoutGraph builds the adapter for a pack that names no action graph at all, such as a pack whose only write is a governed one (GW1, A1320): no intent rooting a graph
+// exists in it, so none is authorized the write capabilities of a graph. A pack that names a graph is refused (ErrEscalationGraph): it is built with NewCapabilities and the graph it must
+// have, never without one. A nil pack is ErrConfig.
+func NewCapabilitiesWithoutGraph(p *Pack) (Capabilities, error) {
+	if !p.usable() {
+		return Capabilities{}, ErrConfig
+	}
+	if len(p.graphRoots) != 0 {
+		return Capabilities{}, fmt.Errorf("%w: the pack names a graph", ErrEscalationGraph)
+	}
+	return Capabilities{pack: p}, nil
+}
+
 func (c Capabilities) usable(ctx context.Context) error {
 	if !c.pack.usable() {
 		return ErrConfig

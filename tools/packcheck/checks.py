@@ -1411,6 +1411,41 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
     return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
+LATTICE_STATES = ("EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE")
+
+
+def check_effect_lattice(lattice: dict, classifications: list[str]) -> list[Problem]:
+    """GW1 (A1320, REQ-TRU-013; INV-14, INV-32): the pack's classification table is exactly what trust/lattice.Load reads: a closed list, every member present, one row per classification of the pack's rule set, one of the nine
+    core states, a finality of IRREVOCABLE, REVOCABLE_WITHIN (with a positive whole window) or UNDECLARED. A classification the table does not name is not an error here: the core maps it to INSUFFICIENT_EVIDENCE."""
+    out: list[Problem] = []
+    if not isinstance(lattice, dict) or set(lattice) != {"classifications"} or not isinstance(lattice["classifications"], list) or not lattice["classifications"]:
+        return [("effect_lattice", "the table is not a closed object with a non-empty `classifications` list")]
+    seen: set[str] = set()
+    for i, row in enumerate(lattice["classifications"]):
+        where = f"classifications[{i}]"
+        if not isinstance(row, dict) or set(row) != {"classification", "state", "terminal", "freezes_target", "finality"}:
+            out.append(("effect_lattice", f"{where}: not a closed row of the five members"))
+            continue
+        name = row["classification"]
+        if name in seen:
+            out.append(("effect_lattice", f"{where}: {name} is named twice"))
+        seen.add(name)
+        if name not in classifications:
+            out.append(("effect_lattice", f"{where}: {name} is not a classification of the pack's rule set"))
+        if row["state"] not in LATTICE_STATES:
+            out.append(("effect_lattice", f"{where}: the state is not one of the nine core states"))
+        if not isinstance(row["terminal"], bool) or not isinstance(row["freezes_target"], bool):
+            out.append(("effect_lattice", f"{where}: terminal and freezes_target are booleans"))
+        fin = row["finality"]
+        if not isinstance(fin, dict) or fin.get("kind") not in ("IRREVOCABLE", "REVOCABLE_WITHIN", "UNDECLARED") or set(fin) - {"kind", "window_seconds"}:
+            out.append(("effect_lattice", f"{where}: the finality is not a kind and, for REVOCABLE_WITHIN only, a window"))
+        elif (fin["kind"] == "REVOCABLE_WITHIN") != ("window_seconds" in fin) or ("window_seconds" in fin and (not isinstance(fin["window_seconds"], int) or isinstance(fin["window_seconds"], bool) or fin["window_seconds"] < 1)):
+            out.append(("effect_lattice", f"{where}: a window is declared exactly for REVOCABLE_WITHIN and is a positive whole number of seconds"))
+        elif row["state"] != "EFFECT_ABSENT_CONFIRMED" and fin["kind"] != "UNDECLARED" and row["state"] not in ("EFFECT_CONFIRMED", "CORRECTION_CONFIRMED"):
+            out.append(("effect_lattice", f"{where}: a state that is not settled declares no finality"))
+    return out
+
+
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
@@ -1617,6 +1652,16 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("trust_routing", str(exc)))
         else:
             problems += check_limits_schema(limits) + check_clarification_times(limits) + check_trust_routing(pack, limits)
+    # GW1 (A1320): the classification table of the lattice sits beside it as a limits file; when present it must be exactly what the core loads, against the rule set of the same pack.
+    lattice_path = limits_path.parent / "effect_lattice.json"
+    if lattice_path.is_file():
+        try:
+            lattice = validate.load_strict(lattice_path)
+            rules = validate.load_strict(limits_path.parent.parent / "recon_rules" / "rules.v1.json")
+        except (ValueError, OSError) as exc:
+            problems.append(("effect_lattice", str(exc)))
+        else:
+            problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})))
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():

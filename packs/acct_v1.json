@@ -32,7 +32,9 @@
         "strategy": "ranked_candidates",
         "auto_resolve_margin": 0.35,
         "max_candidates_before_escalate": 4,
-        "party_matcher": {"matcher_ref": "acct/lexicons/contact_matcher.json"}
+        "party_matcher": {
+          "matcher_ref": "acct/lexicons/contact_matcher.json"
+        }
       },
       "lexicon_refs": [],
       "trust_profile": "acct.trust.contact.update",
@@ -53,7 +55,9 @@
       "lexicon_refs": [],
       "trust_profile": null,
       "outcome_definitions": [],
-      "examples": ["SYNTHETIC: what is the weather?"]
+      "examples": [
+        "SYNTHETIC: what is the weather?"
+      ]
     }
   ],
   "trust_profiles": [
@@ -301,7 +305,12 @@
   "understanding": {
     "ranking": {
       "features": [
-        {"id": "contact_value", "kind": "alias", "field": "contact_value", "weight": "1"}
+        {
+          "id": "contact_value",
+          "kind": "alias",
+          "field": "contact_value",
+          "weight": "1"
+        }
       ],
       "absolute_floor": "0.70",
       "max_raw_candidates": 20
@@ -341,12 +350,35 @@
     }
   },
   "locale_formats": [
-    {"locale": "en-NG", "date": "D MMM YYYY", "time": "HH:mm", "number": "#,###"}
+    {
+      "locale": "en-NG",
+      "date": "D MMM YYYY",
+      "time": "HH:mm",
+      "number": "#,###"
+    }
   ],
   "resource_kinds": {
-    "acct.profile": {"time_bounded": false}
+    "acct.profile": {
+      "time_bounded": false
+    }
   },
   "candidate_features": [
-    {"key": "contact_value", "source_role": "PARTY_NAME", "value_type": "STRING", "filter": "TEXT"}
+    {
+      "key": "contact_value",
+      "source_role": "PARTY_NAME",
+      "value_type": "STRING",
+      "filter": "TEXT"
+    }
+  ],
+  "outcome_bindings": [
+    {
+      "capability_id": "acct.cap.update_contact_channel",
+      "outcome_id": "acct.outcome.contact_channel.updated",
+      "subject_variable": "subject_resource",
+      "variables": {
+        "subject_resource": "SUBJECT"
+      },
+      "retry_safety": "QUERYABLE_BY_KEY"
+    }
   ]
 }

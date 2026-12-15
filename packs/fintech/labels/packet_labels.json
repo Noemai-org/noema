@@ -23,7 +23,10 @@
     "fin.cap.close_or_resolve_case": "Close or resolve a case",
     "fin.cap.modify_sla_or_regulatory_clock": "Change a case deadline",
     "fin.cap.edit_or_delete_evidence": "Edit or delete evidence",
-    "fin.cap.downgrade_case_priority": "Lower a case priority"
+    "fin.cap.downgrade_case_priority": "Lower a case priority",
+    "fin.cap.reverse_failed_debit": "Reverse a debit that failed",
+    "fin.cap.refund_unmatched_charge": "Refund a charge nothing was delivered for",
+    "fin.cap.place_dispute_hold": "Place a hold on a disputed transaction"
   },
   "reason": {
     "fin.reason.open_case_exists": "A case is already open for this transaction",

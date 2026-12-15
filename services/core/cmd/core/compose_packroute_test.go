@@ -162,8 +162,28 @@ func TestACapabilityIsRoutedToThePackThatDeclaresItInOneTenant(t *testing.T) {
 	if !reg.Registered(routeFinCap) || reg.Registered(routeAcctCap) {
 		t.Fatal("the fin pack must answer for its own capability and not for the acct pack's")
 	}
-	if _, err := acct.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("a pack.v2 pack is not decoded by trustpack: got %v, want errPackRouteNoTrustPack", err)
+	acctPack, err := acct.TrustPack()
+	if err != nil || !strings.HasPrefix(acctPack.Ref(), "acct@") {
+		t.Fatalf("the acct route's trustpack.Pack (GW1: a governed pack is carried): %v", err)
+	}
+	if !acctPack.IsGovernedWrite(routeAcctCap) || acctPack.IsGovernedWrite(routeFinCap) {
+		t.Fatal("the acct pack must name its contact update, and only it, a governed write")
+	}
+}
+
+// A pack of a version trustpack does not decode is still routed with the verified bytes of its own file and no trustpack.Pack: Trust refuses it (errPackRouteNoTrustPack).
+func TestAPackOfAnotherVersionIsRoutedWithoutATrustPack(t *testing.T) {
+	other := map[string][]byte{"pack": []byte(`{"schema_version":"2.0","capabilities":[{"capability_id":"x.cap"}],"intent_nodes":[{"node_id":"x.node"}]}`)}
+	r, err := newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"x@1": other})})
+	if err != nil {
+		t.Fatalf("a pack of another version must be routed: %v", err)
+	}
+	route, err := r.PackOfCapability("ten_aa", "x.cap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := route.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
+		t.Fatalf("got %v, want errPackRouteNoTrustPack", err)
 	}
 }
 
@@ -276,8 +296,9 @@ func TestOnlyAGovernedWriteLeavesAVersion3PackWithoutATrustPack(t *testing.T) {
 	if err != nil || route.Ref != "fin@1" || !bytes.Equal(route.Raw, governed["pack"]) {
 		t.Fatalf("the governed pack's route: ref %q, err %v", route.Ref, err)
 	}
-	if _, err := route.TrustPack(); !errors.Is(err, errPackRouteNoTrustPack) {
-		t.Fatalf("got %v, want errPackRouteNoTrustPack", err)
+	tp, err := route.TrustPack()
+	if err != nil || len(tp.GovernedCapabilities()) == 0 || tp.IsGovernedWrite(routeFinCap) {
+		t.Fatalf("the governed pack must carry a trustpack.Pack that names its governed capabilities and not a plain one: %v", err)
 	}
 	broken := routeFinWith(t, map[string]any{"surprise": true})
 	_, err = newPackRouter(map[string]packset.Set{"ten_aa": routeSet(t, map[string]map[string][]byte{"fin@1": broken})})

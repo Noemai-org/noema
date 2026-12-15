@@ -37,7 +37,7 @@ const (
 	sw       = "fin.src.switch"
 	dest     = "fin.src.destination"
 	caseSys  = "fin.src.case_system"
-	expected = "fin.map.v1@4"
+	expected = "fin.map.v1@5"
 )
 
 var (
