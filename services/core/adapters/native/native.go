@@ -41,15 +41,18 @@ type Binding struct {
 	Entities map[string]Entity  `json:"entities"` // by evidence entity
 }
 
-// Command is what one pack command becomes on its target. Subject names the pack parameter that must hold the subject's own ID; Rename gives the target's name of each other parameter;
+// Command is what one pack command becomes on its target. Subject names the pack parameter that must hold the subject's own ID or reference; Rename gives the target's name of each other parameter;
 // Drop lists parameters the target takes another way; Lookup fills one target parameter from a fact of the subject. A parameter named by none of them refuses the apply.
 type Command struct {
-	Kind    string            `json:"kind"`
-	Target  string            `json:"target_command"`
-	Subject string            `json:"subject_param"`
-	Rename  map[string]string `json:"rename"`
-	Drop    []string          `json:"drop"`
-	Lookup  *Lookup           `json:"lookup"`
+	Kind    string `json:"kind"`
+	Target  string `json:"target_command"`
+	Subject string `json:"subject_param"`
+	// GrantSubject says the pack's command has no subject parameter: the subject is the grant's own (the request's subject_ref) and nothing else names it. Exactly one of Subject and GrantSubject is set.
+	GrantSubject bool              `json:"subject_from_grant"`
+	Rename       map[string]string `json:"rename"`
+	Lower        []string          `json:"lower"` // parameters whose value the target takes in lower case (a channel kind, for one); no other value is changed
+	Drop         []string          `json:"drop"`
+	Lookup       *Lookup           `json:"lookup"`
 }
 
 // Lookup sets the target parameter To to the subject's fact FactPrefix plus the value of the pack parameter From. A subject with no such fact is refused: the value is never taken from the caller.
@@ -168,7 +171,7 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 		c.targets[name] = out
 	}
 	for _, cmd := range binding.Commands {
-		if binding.Kinds[cmd.Kind] == "" || cmd.Target == "" || cmd.Subject == "" {
+		if binding.Kinds[cmd.Kind] == "" || cmd.Target == "" || (cmd.Subject == "") == !cmd.GrantSubject {
 			return nil, errConfig
 		}
 	}
@@ -384,16 +387,18 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 	for name, v := range req.Params {
 		given[name] = json.RawMessage(v)
 	}
-	var subject string
-	if json.Unmarshal(given[cmd.Subject], &subject) != nil || subject != id {
-		return refused("SUBJECT_MISMATCH") // never apply to a subject the grant does not name (A886)
+	if !cmd.GrantSubject {
+		var subject string
+		if json.Unmarshal(given[cmd.Subject], &subject) != nil || (subject != id && subject != string(req.SubjectRef)) { // the parameter holds the subject's ID or its reference
+			return refused("SUBJECT_MISMATCH") // never apply to a subject the grant does not name (A886)
+		}
 	}
 	params := map[string]any{"subject": id}
 	for name, v := range given {
 		switch {
 		case name == cmd.Subject || slices.Contains(cmd.Drop, name):
 		case cmd.Rename[name] != "":
-			params[cmd.Rename[name]] = v
+			params[cmd.Rename[name]] = lowered(cmd, name, v)
 		default:
 			return refused("PARAMETER_INVALID")
 		}
@@ -539,4 +544,20 @@ func (c *Connector) EffectRows(ctx context.Context, tenant contracts.CommonV1Ten
 		return EffectAbsent, spec.IDField, []map[string]any{}, nil
 	}
 	return EffectNotYet, spec.IDField, []map[string]any{}, nil
+}
+
+// lowered is the value of a parameter as the target takes it: lower case when the binding lists the parameter, the value as it came otherwise. A value that is not a string is left as it is.
+func lowered(cmd Command, name string, v json.RawMessage) json.RawMessage {
+	if !slices.Contains(cmd.Lower, name) {
+		return v
+	}
+	var text string
+	if json.Unmarshal(v, &text) != nil {
+		return v
+	}
+	out, err := json.Marshal(strings.ToLower(text))
+	if err != nil {
+		return v
+	}
+	return out
 }
