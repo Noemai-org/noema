@@ -2611,6 +2611,21 @@
       "code": "fin.reason.sla_breached",
       "meaning": "The regulatory clock is breached",
       "produced_by": "CLOCK_MAPPING"
+    },
+    {
+      "code": "fin.reason.already_corrected",
+      "meaning": "The effect is confirmed or a correction already exists, so no correction is made",
+      "produced_by": "STATE_MAPPING"
+    },
+    {
+      "code": "fin.reason.finality_not_established",
+      "meaning": "An absence of the effect is not yet final, so a person decides",
+      "produced_by": "STATE_MAPPING"
+    },
+    {
+      "code": "fin.reason.exposure_envelope_full",
+      "meaning": "The residual-risk envelope has no room for this correction, so a person decides",
+      "produced_by": "STATE_MAPPING"
     }
   ],
   "evidence_descriptors": [

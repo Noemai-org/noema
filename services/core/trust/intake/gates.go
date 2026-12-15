@@ -6,6 +6,7 @@ import (
 	"regexp"
 
 	"github.com/Noemai-org/noema/services/core/trust/decide"
+	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
 // evaluation holds what one Evaluate call learns as it goes: the admitted intent T1 read, the capability T4 saw, the evaluation's one clock reading (Unix
@@ -23,6 +24,7 @@ type evaluation struct {
 	// resolution and reconciliation are what T7 and T10 made, kept for the events the Recorder writes with the decision (A1290). nil while the step has not run in this evaluation.
 	resolution     *RecordResolution
 	reconciliation *RecordReconciliation
+	classification reconcile.Classification // T10: the classification the reconciliation derived, for the governed gate of T11
 	now            int64
 	bb             *decide.BasisBuilder
 	// policyVersions are the policy versions T11 used, kept for the Decision Input (REQ-TRU-007).

@@ -99,6 +99,8 @@ type PlanStep struct {
 	CapabilityID string
 	TargetRef    string
 	ParamsHash   string
+	// Magnitude is what the step moves, set by the Planner's adapter only for a capability whose descriptor names a magnitude parameter (GW1, A1320); nil for every other step.
+	Magnitude *PlanMagnitude
 }
 
 // Plan is a plan as plain values. Hash is the plan hash ("sha256:" and 64 lower-case hex). A plan for a read has no step and still has its hash (ruling A205, Q3), so
@@ -174,6 +176,10 @@ type RecordRequest struct {
 	// nil when its step did not run in this evaluation: no event is written for a step that was not run.
 	Resolution     *RecordResolution
 	Reconciliation *RecordReconciliation
+	// Reservation is the room the decision takes in the exposure meter (GW1, A1320; REQ-TRU-014): set by T15 only for an ALLOW whose write step the finality table found eligible with room,
+	// and always for that step, which is the one of ReservationStep. nil for every other decision.
+	Reservation     *RecordReservation
+	ReservationStep int
 }
 
 // RecordResolution is the candidate ranking of T7: the candidate set the Candidates adapter named (empty: the Recorder mints one) and the ranking itself.

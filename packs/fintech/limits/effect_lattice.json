@@ -108,5 +108,10 @@
         "kind": "UNDECLARED"
       }
     }
-  ]
+  ],
+  "reasons": {
+    "reject": "fin.reason.already_corrected",
+    "not_established": "fin.reason.finality_not_established",
+    "envelope_full": "fin.reason.exposure_envelope_full"
+  }
 }

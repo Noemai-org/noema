@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "93c0859807d7b72785f8cc89cd1b188f627ccda7afde31224ecfdc8cf5ea9f31"
+      "sha256": "666c9e23e1a839ca43d2ba78a3bd5145d6e0dc94f87afda5c7bcf1ba4edb65bb"
     },
     {
       "kind": "evidence_mapping",
@@ -57,7 +57,7 @@
     {
       "kind": "limits",
       "path": "fintech/limits/effect_lattice.json",
-      "sha256": "054ffaac10cdfe42fc582d8284e6bf941991e86aca1dc1c2edb9eeee58a5ecd2"
+      "sha256": "99cd838ef9ad25a94b8c0ca4c786a19cd7d66420c92c74740b591a55f6e71c0c"
     },
     {
       "kind": "limits",

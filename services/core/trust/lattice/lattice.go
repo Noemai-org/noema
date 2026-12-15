@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"regexp"
 )
 
 // State is one of the nine core states of the lattice. Trust decides only on these.
@@ -86,7 +87,18 @@ func (d Declaration) Final() bool { return d.Finality.Kind == Irrevocable }
 var unmapped = Declaration{State: InsufficientEvidence, Finality: Finality{Kind: Undeclared}}
 
 // Table maps a pack's classifications onto declarations. The zero Table maps nothing.
-type Table struct{ byName map[string]Declaration }
+type Table struct {
+	byName  map[string]Declaration
+	reasons Reasons
+}
+
+// Reasons are the pack reason codes (`<vertical>.reason.<name>`) Trust gives when the finality table refuses or escalates: Reject when the effect is confirmed or a correction already exists,
+// NotEstablished when an absence is not final, and EnvelopeFull when the declared envelope has no room. They are pack data; the table holds none of its own (INV-14). A table that declares none gives
+// empty codes, and a caller that needs one fails closed.
+type Reasons struct{ Reject, NotEstablished, EnvelopeFull string }
+
+// Reasons returns the table's reason codes.
+func (t Table) Reasons() Reasons { return t.reasons }
 
 // Lookup returns the declaration of a classification, compared exactly (no case folding, no trimming). An unmapped one is INSUFFICIENT_EVIDENCE with finality UNDECLARED.
 func (t Table) Lookup(classification string) Declaration {
@@ -112,9 +124,18 @@ type rowDoc struct {
 	Finality       *finalityDoc `json:"finality"`
 }
 
-type tableDoc struct {
-	Classifications []rowDoc `json:"classifications"`
+type reasonsDoc struct {
+	Reject         *string `json:"reject"`
+	NotEstablished *string `json:"not_established"`
+	EnvelopeFull   *string `json:"envelope_full"`
 }
+
+type tableDoc struct {
+	Classifications []rowDoc    `json:"classifications"`
+	Reasons         *reasonsDoc `json:"reasons"`
+}
+
+var reasonCode = regexp.MustCompile(`\A[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*\z`)
 
 // Load reads the pack's table: a closed object with a non-empty list, every member of every row present, none unknown (a name in another letter case is unknown), none repeated, no data after the document. A table that fails any
 // of this is refused whole and maps nothing.
@@ -140,7 +161,15 @@ func Load(raw []byte) (Table, error) {
 		}
 		byName[name] = d
 	}
-	return Table{byName: byName}, nil
+	t := Table{byName: byName}
+	if doc.Reasons != nil {
+		r := doc.Reasons
+		if r.Reject == nil || r.NotEstablished == nil || r.EnvelopeFull == nil || !reasonCode.MatchString(*r.Reject) || !reasonCode.MatchString(*r.NotEstablished) || !reasonCode.MatchString(*r.EnvelopeFull) {
+			return Table{}, ErrTable
+		}
+		t.reasons = Reasons{Reject: *r.Reject, NotEstablished: *r.NotEstablished, EnvelopeFull: *r.EnvelopeFull}
+	}
+	return t, nil
 }
 
 func (r rowDoc) declaration() (string, Declaration, bool) {
@@ -176,6 +205,7 @@ func (r rowDoc) declaration() (string, Declaration, bool) {
 // and the later one would win (SR finding on #1176). Every key must therefore be one of these byte for byte. A name defined here but at the wrong depth is refused by DisallowUnknownFields.
 var definedMembers = map[string]bool{
 	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
+	"reasons": true, "reject": true, "not_established": true, "envelope_full": true,
 }
 
 // hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the

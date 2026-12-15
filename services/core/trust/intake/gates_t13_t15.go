@@ -35,12 +35,14 @@ var (
 
 // lateState is what T3 and T13 to T15 learn as the call goes. It is private to one call.
 type lateState struct {
-	needsWrite           bool         // T3: the request leads to a write
-	plan                 *Plan        // T14: the validated plan
-	confirmationID       string       // T13: the event of the confirmation the ALLOW follows
-	confirmationPlanHash string       // T13: the plan hash that confirmation was given for (A230)
-	requestID            string       // T13: the confirmation request a recorded CONFIRM names (created by this evaluation, or already open)
-	recorded             RecordResult // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
+	needsWrite           bool               // T3: the request leads to a write
+	plan                 *Plan              // T14: the validated plan
+	confirmationID       string             // T13: the event of the confirmation the ALLOW follows
+	confirmationPlanHash string             // T13: the plan hash that confirmation was given for (A230)
+	requestID            string             // T13: the confirmation request a recorded CONFIRM names (created by this evaluation, or already open)
+	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
+	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
+	reservationStep      int
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
@@ -464,7 +466,7 @@ func (e *evaluation) t15(ctx context.Context) decide.StepResult {
 	res, err := e.record(ctx, RecordRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, PrincipalID: a.PrincipalID, IntentID: a.IntentID,
 		IntentHash: a.IntentHash, IntentVersion: a.Version, Decision: d, Evaluated: e.bb.Sealed(), BasisDigest: digest, PlanHash: plan.Hash, Steps: steps,
 		ConfirmationEventID: e.late.confirmationID, ConfirmationPlanHash: e.late.confirmationPlanHash, ConfirmationBindingEvidenceHash: bindingEvidence,
-		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps))})
+		DispositionDecisionID: e.recordedDisposition(steps), PlanInputs: e.planInputs(len(steps)), Reservation: e.late.reservation, ReservationStep: e.late.reservationStep})
 	if err != nil {
 		return decide.FailStep(err)
 	}

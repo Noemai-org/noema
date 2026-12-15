@@ -64,6 +64,7 @@ func (e *evaluation) t10(ctx context.Context) decide.StepResult {
 	if rec.Classification == "" {
 		return decide.FailStep(errAnswer)
 	}
+	e.classification = rec.Classification
 	if rec.FactStatus != "" { // an adapter that names no fact status gives the Record nothing to say, so no event is made up
 		e.reconciliation = &RecordReconciliation{Classification: string(rec.Classification), FactStatus: rec.FactStatus, Source: rec.Source}
 	}
@@ -241,6 +242,11 @@ func (e *evaluation) t11(ctx context.Context) decide.StepResult {
 		e.policyParams = params
 	}
 	if goOn {
+		if gd, stop, err := e.governedGate(ctx, r); err != nil {
+			return decide.FailStep(err)
+		} else if stop {
+			return decide.Stop(gd)
+		}
 		return decide.Continue()
 	}
 	if d.Outcome() == decide.Confirm {
