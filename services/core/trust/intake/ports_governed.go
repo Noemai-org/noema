@@ -62,7 +62,7 @@ func WithOriginalMagnitude(in map[string]string, m *PlanMagnitude) map[string]st
 	}
 	delete(out, OriginalMagnitudeFact)
 	if m != nil && m.Value >= 1 {
-		out[OriginalMagnitudeFact] = strconv.FormatInt(m.Value, 10)
+		out[OriginalMagnitudeFact] = strconv.Itoa(int(m.Value))
 	}
 	return out
 }

@@ -172,7 +172,7 @@ type Original struct {
 var memberName = regexp.MustCompile(`\A[a-z][a-z0-9_.]{0,63}\z`)
 
 func (d *originalDoc) original() (Original, bool) {
-	if d.Source == nil || d.List == nil || d.Field == nil || len(d.Where) == 0 || len(d.Where) > 8 || !memberName.MatchString(*d.Source) || !memberName.MatchString(*d.List) || !memberName.MatchString(*d.Field) {
+	if d.Source == nil || d.List == nil || d.Field == nil || len(d.Where) == 0 || !memberName.MatchString(*d.Source) || !memberName.MatchString(*d.List) || !memberName.MatchString(*d.Field) {
 		return Original{}, false
 	}
 	o := Original{Source: *d.Source, List: *d.List, Field: *d.Field}
