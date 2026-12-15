@@ -30,7 +30,7 @@ class Seed(unittest.TestCase):
         by_id = {p["external_id"]: (account["account_ref"], p) for account in seed["accounts"] for p in account["postings"] if p["external_id"] is not None}
         for rows in payload["candidates"].values():
             for row in rows:
-                account_ref, posting = by_id[row["transaction_ref"].split(":", 1)[1]]
+                account_ref, posting = by_id[row["transaction_ref"]]
                 note = json.loads(posting["note"])
                 self.assertEqual((row["account_ref"], row["amount_minor"], row["occurred_at"], row["counterparty"] or ""),
                                  (account_ref, posting["amount_minor"], note["at"], note["counterparty"]), row["transaction_ref"])

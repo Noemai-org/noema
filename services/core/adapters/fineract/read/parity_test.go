@@ -121,6 +121,8 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
+	// The stand-in serves a transaction reference without its resource kind (A1248); this adapter prefixes it. The facts are equal once the kind is taken off.
+	const kind = "fin.transaction:"
 	fake := targetFake(doc)
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -134,7 +136,7 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 	for id, ref := range fake.external {
 		ids[ref] = id
 	}
-	target, err := NewAccounts(AccountsConfig{Tenant: "ten_aa", RefPrefix: "fin.transaction:", DataSource: "test-book",
+	target, err := NewAccounts(AccountsConfig{Tenant: "ten_aa", RefPrefix: kind, DataSource: "test-book",
 		Identity: targetread.Source{BaseURL: srv.URL, TokenFile: filepath.Join(dir, "token"), SyntheticHeader: "X-Test-Synthetic", DataSource: "test-identity"},
 		Core:     CoreBank{BaseURL: srv.URL, Tenant: "bank_a", User: "reader", PasswordFile: filepath.Join(dir, "password")}, Accounts: ids, HTTP: srv.Client()})
 	if err != nil {
@@ -151,12 +153,18 @@ func TestTheTwoReadPathsGiveTheSameCandidatesAndLedgerForOneFixture(t *testing.T
 		q := adapters.TransactionQuery{Limit: adapters.MaxCandidatePage}
 		a, err1 := standin.FindCandidates(deadline(t), who, q)
 		b, err2 := target.FindCandidates(deadline(t), who, q)
+		for i := range b.Items {
+			b.Items[i].TransactionRef = strings.TrimPrefix(b.Items[i].TransactionRef, kind)
+		}
 		if err1 != nil || err2 != nil || a.Complete != b.Complete || !reflect.DeepEqual(a.Items, b.Items) {
 			t.Fatalf("%s candidates:\nstand-in %+v %v\ntarget   %+v %v", principal, a, err1, b, err2)
 		}
 		for _, c := range a.Items {
 			x, err1 := standin.LedgerEntries(deadline(t), who, c.TransactionRef)
-			y, err2 := target.LedgerEntries(deadline(t), who, c.TransactionRef)
+			y, err2 := target.LedgerEntries(deadline(t), who, kind+c.TransactionRef)
+			for i := range y.Entries {
+				y.Entries[i].TransactionRef = strings.TrimPrefix(y.Entries[i].TransactionRef, kind)
+			}
 			if err1 != nil || err2 != nil || x.Unavailable != y.Unavailable || !reflect.DeepEqual(x.Entries, y.Entries) {
 				t.Fatalf("%s ledger:\nstand-in %+v %v\ntarget   %+v %v", c.TransactionRef, x, err1, y, err2)
 			}

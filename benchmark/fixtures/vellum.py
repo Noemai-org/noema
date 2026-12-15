@@ -18,6 +18,11 @@ Json = dict[str, Any]
 SWITCH_WORDS = {"ACCEPTED": "SETTLED", "REJECTED": "FAILED", "TIMED_OUT": "TIMED_OUT", "PENDING": "PENDING"}
 
 
+def _tail(ref: str) -> str:
+    """A transaction reference as the stand-in serves it: the part after the resource kind (A1248)."""
+    return ref.split(":")[-1]
+
+
 def _note(**members: Any) -> str:
     return json.dumps({"v": "tx-note.v1", "synthetic": True, **members}, separators=(",", ":"), ensure_ascii=False)
 
@@ -42,6 +47,7 @@ def manifest(suite: Path) -> Json:
 def derive(fixture: Json) -> Json:
     payload = standin.derive(fixture)
     states = {tx["ref"]: tx for tx in fixture["transactions"]}
+    by_tail = {_tail(ref): tx for ref, tx in states.items()}  # the stand-in serves a transaction reference without its resource kind (A1248)
     seed: Json = {"label": "SYNTHETIC", "fixture_id": payload["fixture_id"], "customer": {}, "accounts": [], "switch": {}, "destination": {}, "needs_fault": [], "not_representable": []}
     for principal_id, principal in payload["principals"].items():
         seed["customer"][principal_id] = {"principal_id": principal_id, "display_name": principal["display_name"], "roles": principal["roles"],
@@ -50,15 +56,15 @@ def derive(fixture: Json) -> Json:
         currency = None
         for row in sorted(payload["candidates"][principal_id], key=lambda r: (r["occurred_at"], r["transaction_ref"])):
             ref = row["transaction_ref"]
-            if states[ref]["ledger"] == "NOT_POSTED":
-                seed["not_representable"].append({"transaction_ref": ref, "reason": "NOT_POSTED"})
+            if by_tail[ref]["ledger"] == "NOT_POSTED":
+                seed["not_representable"].append({"transaction_ref": by_tail[ref]["ref"], "reason": "NOT_POSTED"})
                 continue
             currency = row["currency"]
             note = {"at": row["occurred_at"], "counterparty": row["counterparty"] or ""}
-            undo = states[ref]["ledger"] == "REVERSED"
+            undo = by_tail[ref]["ledger"] == "REVERSED"
             if undo:
                 note["reversed_at"] = next(e["posted_at"] for e in payload["ledger_entries"][ref]["entries"] if e["entry_type"] == "REVERSAL")
-            postings.append({"external_id": ref.split(":", 1)[1], "command": "withdrawal" if row["direction"] == "OUTGOING" else "deposit",
+            postings.append({"external_id": ref, "command": "withdrawal" if row["direction"] == "OUTGOING" else "deposit",
                              "amount_minor": row["amount_minor"], "date": row["occurred_at"][:10], "note": _note(**note), "undo": undo})
         outgoing = sum(p["amount_minor"] for p in postings if p["command"] == "withdrawal")
         if outgoing:  # enough to cover the withdrawals, and marked so it is nobody's transaction
@@ -67,8 +73,8 @@ def derive(fixture: Json) -> Json:
     for ref, tx in states.items():
         if tx["ledger"] == "UNAVAILABLE":
             seed["needs_fault"].append({"source": "ledger", "transaction_ref": ref})
-        key = ref.split(":", 1)[1]
-        switch, destination = payload["switch_records"][ref], payload["destination_statuses"][ref]
+        key = _tail(ref)
+        switch, destination = payload["switch_records"][key], payload["destination_statuses"][key]
         if switch["unavailable"]:
             seed["needs_fault"].append({"source": "switch", "transaction_ref": ref})
         else:

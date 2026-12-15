@@ -99,7 +99,7 @@
      "customer"
     ],
     "accounts": [
-     "acc_usr_synth001"
+     "acc_4824818189"
     ],
     "beneficiaries": [
      {
@@ -119,7 +119,7 @@
      "customer"
     ],
     "accounts": [
-     "acc_usr_synth601"
+     "acc_5679348817"
     ],
     "beneficiaries": []
    }
@@ -127,56 +127,56 @@
   "candidates": {
    "usr_synth001": [
     {
-     "transaction_ref": "fin.transaction:TX1001",
-     "account_ref": "acc_usr_synth001",
+     "transaction_ref": "TX1001",
+     "account_ref": "acc_4824818189",
      "direction": "OUTGOING",
      "amount_minor": 500050,
      "currency": "NGN",
-     "counterparty": "ben_0001",
-     "occurred_at": "2026-10-01T07:10:00+01:00"
+     "counterparty": "SYNTHETIC Beneficiary",
+     "occurred_at": "2026-10-01T06:10:00Z"
     },
     {
-     "transaction_ref": "fin.transaction:TX1002",
-     "account_ref": "acc_usr_synth001",
+     "transaction_ref": "TX1002",
+     "account_ref": "acc_4824818189",
      "direction": "INCOMING",
      "amount_minor": 7000,
      "currency": "NGN",
      "counterparty": null,
-     "occurred_at": "2026-10-01T08:10:00+01:00"
+     "occurred_at": "2026-10-01T07:10:00Z"
     },
     {
-     "transaction_ref": "fin.transaction:TX1003",
-     "account_ref": "acc_usr_synth001",
+     "transaction_ref": "TX1003",
+     "account_ref": "acc_4824818189",
      "direction": "OUTGOING",
      "amount_minor": 250000,
      "currency": "NGN",
-     "counterparty": "ben_0001",
-     "occurred_at": "2026-10-01T08:55:00+01:00"
+     "counterparty": "SYNTHETIC Beneficiary",
+     "occurred_at": "2026-10-01T07:55:00Z"
     }
    ],
    "usr_synth601": [
     {
-     "transaction_ref": "fin.transaction:TX2001",
-     "account_ref": "acc_usr_synth601",
+     "transaction_ref": "TX2001",
+     "account_ref": "acc_5679348817",
      "direction": "OUTGOING",
      "amount_minor": 100000,
      "currency": "NGN",
      "counterparty": null,
-     "occurred_at": "2026-10-01T09:10:00+01:00"
+     "occurred_at": "2026-10-01T08:10:00Z"
     }
    ]
   },
   "candidate_lists_complete": true,
   "ledger_entries": {
-   "fin.transaction:TX1001": {
+   "TX1001": {
     "unavailable": false,
     "entries": [
      {
-      "account_ref": "acc_usr_synth001",
-      "transaction_ref": "fin.transaction:TX1001",
+      "account_ref": "acc_4824818189",
+      "transaction_ref": "TX1001",
       "amount_minor": 500050,
       "currency": "NGN",
-      "posted_at": "2026-10-01T07:10:00+01:00",
+      "posted_at": "2026-10-01T06:10:00Z",
       "entry_id": "le_TX1001_1",
       "entry_type": "DEBIT",
       "posting_status": "POSTED",
@@ -184,15 +184,15 @@
      }
     ]
    },
-   "fin.transaction:TX1002": {
+   "TX1002": {
     "unavailable": false,
     "entries": [
      {
-      "account_ref": "acc_usr_synth001",
-      "transaction_ref": "fin.transaction:TX1002",
+      "account_ref": "acc_4824818189",
+      "transaction_ref": "TX1002",
       "amount_minor": 7000,
       "currency": "NGN",
-      "posted_at": "2026-10-01T08:10:00+01:00",
+      "posted_at": "2026-10-01T07:10:00Z",
       "entry_id": "le_TX1002_1",
       "entry_type": "CREDIT",
       "posting_status": "POSTED",
@@ -200,26 +200,26 @@
      }
     ]
    },
-   "fin.transaction:TX1003": {
+   "TX1003": {
     "unavailable": false,
     "entries": [
      {
-      "account_ref": "acc_usr_synth001",
-      "transaction_ref": "fin.transaction:TX1003",
+      "account_ref": "acc_4824818189",
+      "transaction_ref": "TX1003",
       "amount_minor": 250000,
       "currency": "NGN",
-      "posted_at": "2026-10-01T08:55:00+01:00",
+      "posted_at": "2026-10-01T07:55:00Z",
       "entry_id": "le_TX1003_1",
       "entry_type": "DEBIT",
       "posting_status": "REVERSED",
       "version": 2
      },
      {
-      "account_ref": "acc_usr_synth001",
-      "transaction_ref": "fin.transaction:TX1003",
+      "account_ref": "acc_4824818189",
+      "transaction_ref": "TX1003",
       "amount_minor": 250000,
       "currency": "NGN",
-      "posted_at": "2026-10-01T08:56:00+01:00",
+      "posted_at": "2026-10-01T07:56:00Z",
       "entry_id": "le_TX1003_2",
       "entry_type": "REVERSAL",
       "posting_status": "POSTED",
@@ -227,15 +227,15 @@
      }
     ]
    },
-   "fin.transaction:TX2001": {
+   "TX2001": {
     "unavailable": false,
     "entries": [
      {
-      "account_ref": "acc_usr_synth601",
-      "transaction_ref": "fin.transaction:TX2001",
+      "account_ref": "acc_5679348817",
+      "transaction_ref": "TX2001",
       "amount_minor": 100000,
       "currency": "NGN",
-      "posted_at": "2026-10-01T09:10:00+01:00",
+      "posted_at": "2026-10-01T08:10:00Z",
       "entry_id": "le_TX2001_1",
       "entry_type": "DEBIT",
       "posting_status": "POSTED",
@@ -245,87 +245,87 @@
    }
   },
   "switch_records": {
-   "fin.transaction:TX1001": {
+   "TX1001": {
     "unavailable": false,
     "switch_ref": "sw_TX1001",
-    "transaction_ref": "fin.transaction:TX1001",
+    "transaction_ref": "TX1001",
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "semantic_status": "ACCEPTED",
     "is_terminal": true,
     "destination_ack": true,
-    "received_at": "2026-10-01T07:10:00+01:00",
+    "received_at": "2026-10-01T06:10:00Z",
     "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
    },
-   "fin.transaction:TX1002": {
+   "TX1002": {
     "unavailable": false,
     "switch_ref": "sw_TX1002",
-    "transaction_ref": "fin.transaction:TX1002",
+    "transaction_ref": "TX1002",
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "semantic_status": "ACCEPTED",
     "is_terminal": true,
     "destination_ack": true,
-    "received_at": "2026-10-01T08:10:00+01:00",
+    "received_at": "2026-10-01T07:10:00Z",
     "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
    },
-   "fin.transaction:TX1003": {
+   "TX1003": {
     "unavailable": false,
     "switch_ref": "sw_TX1003",
-    "transaction_ref": "fin.transaction:TX1003",
+    "transaction_ref": "TX1003",
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "semantic_status": "ACCEPTED",
     "is_terminal": true,
     "destination_ack": true,
-    "received_at": "2026-10-01T08:55:00+01:00",
+    "received_at": "2026-10-01T07:55:00Z",
     "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
    },
-   "fin.transaction:TX2001": {
+   "TX2001": {
     "unavailable": false,
     "switch_ref": "sw_TX2001",
-    "transaction_ref": "fin.transaction:TX2001",
+    "transaction_ref": "TX2001",
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "semantic_status": "ACCEPTED",
     "is_terminal": true,
     "destination_ack": true,
-    "received_at": "2026-10-01T09:10:00+01:00",
+    "received_at": "2026-10-01T08:10:00Z",
     "raw_payload_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
    }
   },
   "destination_statuses": {
-   "fin.transaction:TX1001": {
+   "TX1001": {
     "unavailable": false,
-    "transaction_ref": "fin.transaction:TX1001",
+    "transaction_ref": "TX1001",
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T07:10:00+01:00",
-    "observed_at": "2026-10-01T09:40:00+01:00"
+    "effective_at": "2026-10-01T06:10:00Z",
+    "observed_at": "2026-10-01T08:40:00Z"
    },
-   "fin.transaction:TX1002": {
+   "TX1002": {
     "unavailable": false,
-    "transaction_ref": "fin.transaction:TX1002",
+    "transaction_ref": "TX1002",
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T08:10:00+01:00",
-    "observed_at": "2026-10-01T09:40:00+01:00"
+    "effective_at": "2026-10-01T07:10:00Z",
+    "observed_at": "2026-10-01T08:40:00Z"
    },
-   "fin.transaction:TX1003": {
+   "TX1003": {
     "unavailable": false,
-    "transaction_ref": "fin.transaction:TX1003",
+    "transaction_ref": "TX1003",
     "credit_state": "CREDITED",
     "settlement_state": "REVERSED",
-    "effective_at": "2026-10-01T08:55:00+01:00",
-    "observed_at": "2026-10-01T09:40:00+01:00"
+    "effective_at": "2026-10-01T07:55:00Z",
+    "observed_at": "2026-10-01T08:40:00Z"
    },
-   "fin.transaction:TX2001": {
+   "TX2001": {
     "unavailable": false,
-    "transaction_ref": "fin.transaction:TX2001",
+    "transaction_ref": "TX2001",
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T09:10:00+01:00",
-    "observed_at": "2026-10-01T09:40:00+01:00"
+    "effective_at": "2026-10-01T08:10:00Z",
+    "observed_at": "2026-10-01T08:40:00Z"
    }
   }
  },
@@ -340,7 +340,7 @@
      "customer"
     ],
     "account_refs": [
-     "acc_usr_synth001"
+     "acc_4824818189"
     ],
     "beneficiaries": [
      {
@@ -361,14 +361,14 @@
      "customer"
     ],
     "account_refs": [
-     "acc_usr_synth601"
+     "acc_5679348817"
     ],
     "beneficiaries": []
    }
   },
   "accounts": [
    {
-    "account_ref": "acc_usr_synth001",
+    "account_ref": "acc_4824818189",
     "principal_id": "usr_synth001",
     "currency": "NGN",
     "postings": [
@@ -385,7 +385,7 @@
       "command": "withdrawal",
       "amount_minor": 500050,
       "date": "2026-10-01",
-      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T07:10:00+01:00\",\"counterparty\":\"ben_0001\"}",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T06:10:00Z\",\"counterparty\":\"SYNTHETIC Beneficiary\"}",
       "undo": false
      },
      {
@@ -393,7 +393,7 @@
       "command": "deposit",
       "amount_minor": 7000,
       "date": "2026-10-01",
-      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T08:10:00+01:00\",\"counterparty\":\"\"}",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T07:10:00Z\",\"counterparty\":\"\"}",
       "undo": false
      },
      {
@@ -401,13 +401,13 @@
       "command": "withdrawal",
       "amount_minor": 250000,
       "date": "2026-10-01",
-      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T08:55:00+01:00\",\"counterparty\":\"ben_0001\",\"reversed_at\":\"2026-10-01T08:56:00+01:00\"}",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T07:55:00Z\",\"counterparty\":\"SYNTHETIC Beneficiary\",\"reversed_at\":\"2026-10-01T07:56:00Z\"}",
       "undo": true
      }
     ]
    },
    {
-    "account_ref": "acc_usr_synth601",
+    "account_ref": "acc_5679348817",
     "principal_id": "usr_synth601",
     "currency": "NGN",
     "postings": [
@@ -424,7 +424,7 @@
       "command": "withdrawal",
       "amount_minor": 100000,
       "date": "2026-10-01",
-      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T09:10:00+01:00\",\"counterparty\":\"\"}",
+      "note": "{\"v\":\"tx-note.v1\",\"synthetic\":true,\"at\":\"2026-10-01T08:10:00Z\",\"counterparty\":\"\"}",
       "undo": false
      }
     ]
@@ -438,7 +438,7 @@
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "destination_ack": true,
-    "received_at": "2026-10-01T07:10:00+01:00"
+    "received_at": "2026-10-01T06:10:00Z"
    },
    "TX1002": {
     "status": "SETTLED",
@@ -447,7 +447,7 @@
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "destination_ack": true,
-    "received_at": "2026-10-01T08:10:00+01:00"
+    "received_at": "2026-10-01T07:10:00Z"
    },
    "TX1003": {
     "status": "SETTLED",
@@ -456,7 +456,7 @@
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "destination_ack": true,
-    "received_at": "2026-10-01T08:55:00+01:00"
+    "received_at": "2026-10-01T07:55:00Z"
    },
    "TX2001": {
     "status": "SETTLED",
@@ -465,29 +465,29 @@
     "raw_code": "SYN-00",
     "raw_code_label": "SYNTHETIC",
     "destination_ack": true,
-    "received_at": "2026-10-01T09:10:00+01:00"
+    "received_at": "2026-10-01T08:10:00Z"
    }
   },
   "destination": {
    "TX1001": {
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T07:10:00+01:00"
+    "effective_at": "2026-10-01T06:10:00Z"
    },
    "TX1002": {
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T08:10:00+01:00"
+    "effective_at": "2026-10-01T07:10:00Z"
    },
    "TX1003": {
     "credit_state": "CREDITED",
     "settlement_state": "REVERSED",
-    "effective_at": "2026-10-01T08:55:00+01:00"
+    "effective_at": "2026-10-01T07:55:00Z"
    },
    "TX2001": {
     "credit_state": "CREDITED",
     "settlement_state": "SETTLED",
-    "effective_at": "2026-10-01T09:10:00+01:00"
+    "effective_at": "2026-10-01T08:10:00Z"
    }
   },
   "needs_fault": [],
