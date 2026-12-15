@@ -254,6 +254,14 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		if binding, err = bindingOf(r, basis); err != nil {
 			return Result{}, fmt.Errorf("%w: the confirmation's binding cannot be computed: %v", ErrRequest, err)
 		}
+		// The resolution the spend needs is the stored answer's: an ACCEPT of a request of this tenant, bound to the request's own binding hash (so the database still compares it with the ALLOW's own
+		// step) and to the request's own expiry. No answer, a DECLINE or another tenant's answer inserts nothing, and the spend below is then refused as not valid. A replay finds its row.
+		if _, err := tx.Exec(ctx, `INSERT INTO confirmation_resolution (tenant_id, confirmation_event_id, confirmation_request_id, binding_hash, accepted_at, expires_at)
+			SELECT a.tenant_id, a.confirmation_event_id, a.confirmation_request_id, q.binding_hash, a.answered_at, q.expires_at
+			FROM confirmation_answer a JOIN confirmation_request q ON q.tenant_id = a.tenant_id AND q.confirmation_request_id = a.confirmation_request_id
+			WHERE a.tenant_id = $1 AND a.confirmation_event_id = $2 AND a.response = 'ACCEPT' ON CONFLICT DO NOTHING`, r.TenantID, r.ConfirmationEventID); err != nil {
+			return Result{}, fmt.Errorf("%srecord the confirmation: %w", errPrefix, err)
+		}
 	}
 	// A186: one decision per full input tuple. Writers of one input are serialised, the stored decision (if any) is read, and only a tuple with none is written.
 	key := inputKey{tenant: r.TenantID, intentID: r.IntentID, intentHash: string(r.IntentHash), snapshot: basis.EvidenceSnapshotID, policy: policy}

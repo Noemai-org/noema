@@ -245,6 +245,8 @@ Expected red at this head: `core-frozen-diff` (A1322 not on `main`) and the thre
   4. Self-approval refusal exists (`confirm.eligible`: MAKER_CHECKER refuses the requester). The inspector card is not started.
 - Pieces (4) to (8) NOT built: the mocks' existing control routes (`/control/v1/subjects`, `/hold`, `/load`) are the load surface; `mock_ledger` has no `/control/v1/load`, and no exposure envelope is seeded anywhere (`provision_exposure_envelope` is the migrating role's). The ten drivers, `bench-gw1-stack.yml`, the composed-core test and the PR body refresh are not done. GW1 has NOT passed: no CASE line exists and no run link exists.
 
+- Piece (3) point 3 resolved (EL, 2026-12-15): nothing on the live path wrote `confirmation_resolution`, so an ALLOW after an accepted answer was refused as not valid. `recorder.Write` now inserts the resolution from the stored ACCEPT answer and its request (the request's own binding hash and expiry, so the database still compares the spend's binding with the ALLOW's own step; no answer or a DECLINE inserts nothing; replay-safe), before the confirmation state is resolved. Test `TestAnAllowThatFollowsAnAcceptedAnswerWritesTheResolutionItsSpendNeeds` (seen failing for the right reason, real PostgreSQL; the whole recorder suite passes). OD-GW1-PACKET-TEXT and OD-GW1-PACKET-BINDING stand.
+
 ## 2k. Session 2026-12-15 · A1331 nine generated cases (done) and what is next
 
 **Done and pushed in this piece**

@@ -726,3 +726,46 @@ func TestAConfirmationGivenForAnotherPolicyVersionThanTheCompositeIsRefused(t *t
 		}
 	}
 }
+
+// GW1 (REQ-TRU-008, INV-25, INV-03): the ALLOW that follows an accepted answer writes the resolution row its spend needs, from the stored request and answer, in its own transaction. Nothing else on the
+// live path writes it, so without this a confirmation given through the answer route could never be spent.
+func TestAnAllowThatFollowsAnAcceptedAnswerWritesTheResolutionItsSpendNeeds(t *testing.T) {
+	w := newWorld(t)
+	b := evaluatedWith(t, "evs_01ABC", "3.1")
+	c := confirmRequest(t, w, "evs_01ABC", true) // a request whose values are letters-bearing hashes (the payload guard refuses an all-digit hash)
+	_ = b
+	n := c.ConfirmationRequest
+	in := confirm.BindingInput{PrincipalID: n.PrincipalID, IntentHash: n.IntentHash, CapabilityID: n.CapabilityID, TargetRef: n.TargetRef, ParamsHash: n.ParamsHash,
+		EvidenceSetHash: n.ConfirmationBindingEvidenceHash, PlanHash: n.PlanHash, PolicyVersion: n.PolicyVersion}
+	res, err := w.write(t, c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := testpg.StorePacket(ctx(t), w.admin, w.trust, tenant, res.ConfirmationRequestID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.trust.Exec(ctx(t), `INSERT INTO confirmation_answer (tenant_id, confirmation_event_id, confirmation_request_id, response, approver_id, approver_roles) VALUES ($1, $2, $3, 'ACCEPT', $4, '{}')`,
+		tenant, given, res.ConfirmationRequestID, in.PrincipalID); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_resolution`); n != 0 {
+		t.Fatalf("%d resolutions before the ALLOW, want 0", n)
+	}
+	a := allowWith(t, "evs_01DEF", given)
+	a.IntentHash, a.DispositionDecisionID = contracts.CommonV1Hash(in.IntentHash), seededDispositionL
+	a.ConfirmationPlanHash, a.ConfirmationBindingEvidenceHash = contracts.CommonV1Hash(in.PlanHash), contracts.CommonV1Hash(in.EvidenceSetHash)
+	a.Steps[0].PrincipalID, a.Steps[0].ParamsHash, a.Steps[0].PlanHash = in.PrincipalID, contracts.CommonV1Hash(in.ParamsHash), contracts.CommonV1Hash(in.PlanHash)
+	if _, err := w.write(t, a, true); err != nil {
+		t.Fatalf("the ALLOW that follows the answer was refused: %v", err)
+	}
+	if n := w.count(t, `SELECT count(*) FROM confirmation_resolution`); n != 1 || w.spends(t) != 1 {
+		t.Errorf("resolutions %d, spends %d, want 1 and 1", n, w.spends(t))
+	}
+	var bound string
+	if err := w.admin.QueryRow(ctx(t), `SELECT binding_hash FROM confirmation_resolution WHERE tenant_id = $1`, tenant).Scan(&bound); err != nil {
+		t.Fatal(err)
+	}
+	if want := bindingHashOf(t, in); bound != want {
+		t.Errorf("the resolution binds %q, want the request's own %q", bound, want)
+	}
+}
