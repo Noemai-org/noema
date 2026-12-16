@@ -92,6 +92,7 @@ type Table struct {
 	reasons     Reasons
 	original    Original
 	hasOriginal bool
+	variants    map[string]map[string]Finality // classification -> the sealed original's stated finality (IRREVOCABLE, REVOCABLE, UNDECLARED) -> the finality it declares (A1353)
 }
 
 // Original returns where the pack says the original effect's magnitude is, and whether it says.
@@ -117,6 +118,29 @@ func (t Table) Lookup(classification string) Declaration {
 	return unmapped
 }
 
+// Stated finality values, as the sealed original's member names them (A1353). Any other value, and an absent member, means UNDECLARED: it fails closed and is never irrevocable.
+const (
+	StatedIrrevocable = "IRREVOCABLE"
+	StatedRevocable   = "REVOCABLE"
+	StatedUndeclared  = "UNDECLARED"
+)
+
+// LookupStated is Lookup for a classification whose finality the sealed original states (A1353). Where the row carries variants, the declaration's finality is the variant the stated value names; a
+// value that is empty, unknown or in another letter case is UNDECLARED, never irrevocable. A row without variants answers as Lookup does, whatever is stated.
+func (t Table) LookupStated(classification, stated string) Declaration {
+	d := t.Lookup(classification)
+	v, ok := t.variants[classification]
+	if !ok {
+		return d
+	}
+	f, ok := v[stated]
+	if !ok {
+		f = v[StatedUndeclared]
+	}
+	d.Finality = f
+	return d
+}
+
 // ErrTable is returned for any pack table that is not exactly right. A refused table maps nothing.
 var ErrTable = errors.New("lattice: the pack's classification table is not exactly right")
 
@@ -131,6 +155,14 @@ type rowDoc struct {
 	Terminal       *bool        `json:"terminal"`
 	FreezesTarget  *bool        `json:"freezes_target"`
 	Finality       *finalityDoc `json:"finality"`
+	Variants       *variantsDoc `json:"variants"`
+}
+
+// variantsDoc is the finality of a row for each value the sealed original can state (A1353): all three, each of the kind its name says.
+type variantsDoc struct {
+	Irrevocable *finalityDoc `json:"irrevocable"`
+	Revocable   *finalityDoc `json:"revocable"`
+	Undeclared  *finalityDoc `json:"undeclared"`
 }
 
 type reasonsDoc struct {
@@ -150,6 +182,8 @@ type originalDoc struct {
 	Where  []conditionDoc `json:"where"`
 	Field  *string        `json:"field"`
 	Watch  *watchDoc      `json:"watch"`
+	// Finality names the member of the same element that states the original's finality (A1353).
+	Finality *string `json:"finality"`
 }
 
 type watchDoc struct {
@@ -177,6 +211,8 @@ type Original struct {
 	Field  string
 	// Watch names the fields of the same element that hold the original write's key, correlation, capability and target reference (A1338); nil when the pack declares none.
 	Watch *WatchFields
+	// Finality is the member of the same element that states the original's finality: IRREVOCABLE, REVOCABLE or UNDECLARED (A1353). Empty when the pack declares none; the stated finality is then UNDECLARED.
+	Finality string
 }
 
 // WatchFields are the member names of the sealed original element that name the original write, for the post-remedy watch's first read. All four are given or none.
@@ -189,6 +225,12 @@ func (d *originalDoc) original() (Original, bool) {
 		return Original{}, false
 	}
 	o := Original{Source: *d.Source, List: *d.List, Field: *d.Field}
+	if d.Finality != nil {
+		if !memberName.MatchString(*d.Finality) {
+			return Original{}, false
+		}
+		o.Finality = *d.Finality
+	}
 	if w := d.Watch; w != nil {
 		if w.Key == nil || w.Correlation == nil || w.Capability == nil || w.Target == nil || !memberName.MatchString(*w.Key) || !memberName.MatchString(*w.Correlation) || !memberName.MatchString(*w.Capability) || !memberName.MatchString(*w.Target) {
 			return Original{}, false
@@ -223,14 +265,25 @@ func Load(raw []byte) (Table, error) {
 		return Table{}, ErrTable
 	}
 	byName := make(map[string]Declaration, len(doc.Classifications))
+	var variants map[string]map[string]Finality
 	for _, r := range doc.Classifications {
 		name, d, ok := r.declaration()
 		if _, dup := byName[name]; !ok || dup {
 			return Table{}, ErrTable
 		}
 		byName[name] = d
+		if r.Variants != nil {
+			v, ok := r.Variants.finalities()
+			if !ok {
+				return Table{}, ErrTable
+			}
+			if variants == nil {
+				variants = map[string]map[string]Finality{}
+			}
+			variants[name] = v
+		}
 	}
-	t := Table{byName: byName}
+	t := Table{byName: byName, variants: variants}
 	if doc.Original != nil {
 		o, ok := doc.Original.original()
 		if !ok {
@@ -246,6 +299,36 @@ func Load(raw []byte) (Table, error) {
 		t.reasons = Reasons{Reject: *r.Reject, NotEstablished: *r.NotEstablished, EnvelopeFull: *r.EnvelopeFull}
 	}
 	return t, nil
+}
+
+// finalities reads the three variants; each is of the kind its name says, a window only for the revocable one and positive.
+func (v *variantsDoc) finalities() (map[string]Finality, bool) {
+	kinds := []struct {
+		name string
+		doc  *finalityDoc
+		kind FinalityKind
+	}{{StatedIrrevocable, v.Irrevocable, Irrevocable}, {StatedRevocable, v.Revocable, RevocableWithin}, {StatedUndeclared, v.Undeclared, Undeclared}}
+	out := make(map[string]Finality, len(kinds))
+	for _, k := range kinds {
+		if k.doc == nil || k.doc.Kind == nil || FinalityKind(*k.doc.Kind) != k.kind {
+			return nil, false
+		}
+		f := Finality{Kind: k.kind}
+		if k.kind == RevocableWithin {
+			if k.doc.WindowSeconds == nil {
+				return nil, false
+			}
+			w, err := k.doc.WindowSeconds.Int64()
+			if err != nil || w < 1 || beyondTheContractCeiling(k.doc.WindowSeconds.String()) {
+				return nil, false
+			}
+			f.WindowSeconds = w
+		} else if k.doc.WindowSeconds != nil {
+			return nil, false
+		}
+		out[k.name] = f
+	}
+	return out, true
 }
 
 func (r rowDoc) declaration() (string, Declaration, bool) {
@@ -283,6 +366,7 @@ var definedMembers = map[string]bool{
 	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
 	"reasons": true, "reject": true, "not_established": true, "envelope_full": true,
 	"original": true, "source": true, "list": true, "where": true, "field": true, "equals": true, "watch": true, "key": true, "correlation": true, "capability": true, "target": true,
+	"variants": true, "irrevocable": true, "revocable": true, "undeclared": true,
 }
 
 // hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the

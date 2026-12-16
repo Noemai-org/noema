@@ -28,15 +28,34 @@ type Target struct {
 // Connector is the connector built from a binding. It is the effectread.Source of the verdict (find_effect with the read credential) and the holder of the connector for the ports built in
 // this package.
 type Connector struct {
-	native *native.Connector
+	native   *native.Connector
+	byTenant map[contracts.CommonV1TenantId]*native.Connector // A1343: one native connector per served tenant; a call for another tenant goes to `native`, which refuses it
+}
+
+// of returns the connector of a tenant; a tenant this connector does not serve gets the first one, which refuses any tenant but its own (fail closed).
+func (c *Connector) of(tenant contracts.CommonV1TenantId) *native.Connector {
+	if n, ok := c.byTenant[tenant]; ok {
+		return n
+	}
+	return c.native
 }
 
 var _ effectread.Source = (*Connector)(nil)
 
 // Build parses the binding (data, never code) and builds its connector. A missing tenant, an empty or malformed binding, an unbound kind and a target that is not completely configured are errors.
 func Build(tenant contracts.CommonV1TenantId, binding []byte, targets map[string]Target) (*Connector, error) {
-	if tenant == "" || len(binding) == 0 {
+	return BuildFor([]contracts.CommonV1TenantId{tenant}, binding, targets)
+}
+
+// BuildFor is Build for several tenants (A1343): one connector per tenant on the same binding and targets. The first tenant answers for a call about a tenant that is not served, and refuses it.
+func BuildFor(tenants []contracts.CommonV1TenantId, binding []byte, targets map[string]Target) (*Connector, error) {
+	if len(tenants) == 0 || len(binding) == 0 {
 		return nil, errors.New("effectsource: there is no tenant or no binding")
+	}
+	for _, t := range tenants {
+		if t == "" {
+			return nil, errors.New("effectsource: there is no tenant or no binding")
+		}
 	}
 	b, err := native.ParseBinding(binding)
 	if err != nil {
@@ -46,32 +65,39 @@ func Build(tenant contracts.CommonV1TenantId, binding []byte, targets map[string
 	for name, t := range targets {
 		in[name] = native.Target{BaseURL: t.BaseURL, ReadTokenFile: t.ReadTokenFile, WriteTokenFile: t.WriteTokenFile, HTTP: t.HTTP}
 	}
-	c, err := native.New(tenant, b, in)
-	if err != nil {
-		return nil, err
+	out := &Connector{byTenant: make(map[contracts.CommonV1TenantId]*native.Connector, len(tenants))}
+	for _, t := range tenants {
+		c, err := native.New(t, b, in)
+		if err != nil {
+			return nil, err
+		}
+		if out.native == nil {
+			out.native = c
+		}
+		out.byTenant[t] = c
 	}
-	return &Connector{native: c}, nil
+	return out, nil
 }
 
 // EffectRows is effectread.Source: the target's own answer to find_effect by key, with the read credential.
 func (c *Connector) EffectRows(ctx context.Context, tenant contracts.CommonV1TenantId, entity, ref, key string) (string, string, []map[string]any, error) {
-	return c.native.EffectRows(ctx, tenant, entity, ref, key)
+	return c.of(tenant).EffectRows(ctx, tenant, entity, ref, key)
 }
 
 // Apply is bridge.Applier: one write through the connector, with the write credential. The connector answers every failure as a contract answer, never an error (REQ-EXE-011).
 func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1ApplyRequest) contracts.ActionConnectorV1ApplyResponse {
-	return c.native.Apply(ctx, req)
+	return c.of(req.TenantId).Apply(ctx, req)
 }
 
 // ReadState is bridge.StateReader: the target's own state of one resource with the read credential, which E7 compares with the grant's version.
 func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
-	return c.native.ReadState(ctx, req)
+	return c.of(req.TenantId).ReadState(ctx, req)
 }
 
 // FindEffect is effectfinding.EffectReader: the target's own answer to find_effect for one idempotency key, with the read credential and no other. Only the three answers of the contract are passed on;
 // anything else, silence included, is NOT_YET_KNOWN, never an absence (INV-37). It has no write method (INV-38).
 func (c *Connector) FindEffect(ctx context.Context, q effectfinding.Query) (effectfinding.Answer, error) {
-	raw := c.native.FindEffect(ctx, contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: "1.0", Operation: "find_effect", Kind: "request", TenantId: contracts.CommonV1TenantId(q.TenantID),
+	raw := c.of(contracts.CommonV1TenantId(q.TenantID)).FindEffect(ctx, contracts.ActionConnectorV1FindEffectRequest{SchemaVersion: "1.0", Operation: "find_effect", Kind: "request", TenantId: contracts.CommonV1TenantId(q.TenantID),
 		SubjectRef: contracts.CommonV1ResourceRef(q.SubjectRef), IdempotencyKey: contracts.CommonV1IdempotencyKeyId(q.IdempotencyKey)})
 	notYet := effectfinding.Answer{Kind: effectverify.NotYetKnown}
 	var head struct {

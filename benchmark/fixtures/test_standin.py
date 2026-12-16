@@ -48,6 +48,14 @@ class Derive(unittest.TestCase):
             for entry in derive(fixture(ledger=status))["ledger_entries"]["TX1"]["entries"]:
                 self.assertEqual([], [m for m in members if m in entry], status)
 
+    def test_the_finality_of_a_failed_debit_is_stated_only_where_the_fixture_states_it(self) -> None:
+        """A1353: no `ledger_finality` leaves the member out (the core reads that as UNDECLARED); a stated one rides on the not-posted debit only."""
+        self.assertNotIn("finality", derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for kind in ("IRREVOCABLE", "REVOCABLE", "UNDECLARED"):
+            self.assertEqual(kind, derive(fixture(ledger="NOT_POSTED", ledger_finality=kind))["ledger_entries"]["TX1"]["entries"][0]["finality"])
+        for entry in derive(fixture(ledger="POSTED", ledger_finality="REVOCABLE"))["ledger_entries"]["TX1"]["entries"]:
+            self.assertNotIn("finality", entry)
+
     def test_an_incoming_transaction_is_a_credit(self) -> None:
         entries = derive(fixture(direction="INCOMING"))["ledger_entries"]["TX1"]["entries"]
         self.assertEqual("CREDIT", entries[0]["entry_type"])

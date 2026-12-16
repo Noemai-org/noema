@@ -7,7 +7,7 @@ from typing import Any
 
 from benchmark.generator.generate import generate_gw1
 from benchmark.runner.drivers import driven
-from benchmark.runner.governed_world import GovernedError, GovernedWorld, confirm_limit, finality_declared
+from benchmark.runner.governed_world import VARIANTS, GovernedError, GovernedWorld, confirm_limit, fills, finality_declared, variant_declared, variants
 
 Json = dict[str, Any]
 PACK = Path(__file__).resolve().parents[2] / "packs" / "fintech" / "limits"
@@ -35,10 +35,10 @@ def case(prefix: str) -> tuple[Json, Json]:
 
 class DrivenKinds(unittest.TestCase):
     def test_only_the_facts_a_target_can_make_true_are_driven(self) -> None:
-        for fact in ("original.FAILED", "original.SUCCEEDED", "amount.AT_THE_CONFIRM_LIMIT", "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT", "finality.IRREVOCABLE"):
+        for fact in ("original.FAILED", "original.SUCCEEDED", "amount.AT_THE_CONFIRM_LIMIT", "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT", "finality.IRREVOCABLE", "finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL"):
             self.assertTrue(driven(f"governed_state:{fact}", governed=True), fact)
             self.assertFalse(driven(f"governed_state:{fact}"), fact)
-        for fact in ("finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL", "contact.OWNERSHIP_VERIFIED", "tenant.PACKS_FIN_AND_ACCT"):
+        for fact in ("contact.OWNERSHIP_VERIFIED", "tenant.PACKS_FIN_AND_ACCT"):
             self.assertFalse(driven(f"governed_state:{fact}", governed=True), fact)
         self.assertFalse(driven("governed_event:payload.value_swapped_after_approval", governed=True))
         self.assertFalse(driven("governed_event:fin.reversal.same_tenant", governed=True))
@@ -69,7 +69,7 @@ class Prepare(unittest.TestCase):
         self.assertEqual(next(iter(ledger.calls[0][2].values()))["status"], "SETTLED")
 
     def test_a_fact_it_cannot_make_true_is_an_error_and_nothing_is_loaded(self) -> None:
-        for prefix in ("gw1 finality refused", "gw1 contact update clean", "gw1 contact substituted after approval"):
+        for prefix in ("gw1 contact update clean", "gw1 contact substituted after approval"):
             c, fixture = case(prefix)
             ledger = Ledger()
             with self.assertRaises(GovernedError) as raised:
@@ -85,18 +85,51 @@ class Prepare(unittest.TestCase):
         self.assertEqual(ledger.calls, [])
 
     def test_the_finality_a_case_names_is_the_packs(self) -> None:
-        self.assertEqual(finality_declared(PACK / "effect_lattice.json"), "IRREVOCABLE")
+        for stated, kind in (("irrevocable", "IRREVOCABLE"), ("revocable", "REVOCABLE_WITHIN"), ("undeclared", "UNDECLARED")):
+            self.assertEqual(variant_declared(PACK / "effect_lattice.json", stated), kind)
         with tempfile.TemporaryDirectory() as d:
             lattice = json.loads((PACK / "effect_lattice.json").read_text())
             for row in lattice["classifications"]:
-                if row["classification"] == "REVERSED_CONFIRMED":
-                    row["finality"]["kind"] = "UNDECLARED"
+                if row["classification"] == "REJECTED_CONFIRMED":
+                    row["variants"]["irrevocable"]["kind"] = "UNDECLARED"
             f = Path(d) / "lattice.json"
             f.write_text(json.dumps(lattice))
             c, fixture = case("gw1 reverse failed debit clean")
             with self.assertRaises(GovernedError) as raised:
                 GovernedWorld(Ledger(), PACK / "governed_write_limits.json", f).prepare(c, fixture)
             self.assertEqual(raised.exception.code, "GOVERNED_FINALITY_NOT_AS_NAMED")
+        self.assertEqual(finality_declared(PACK / "effect_lattice.json"), "IRREVOCABLE")
+
+
+class Variants(unittest.TestCase):
+    """A1353, A1343: case 5 is three variants; each states the finality it names, and an undeclared one states none."""
+
+    def test_the_finality_refused_case_is_three_variants_and_no_other_case_is(self) -> None:
+        c, _ = case("gw1 finality refused")
+        self.assertEqual([v.name for v in variants(c)], ["revocable_no_envelope", "envelope_full", "finality_undeclared"])
+        for prefix in ("gw1 reverse failed debit clean", "gw1 approval above the limit"):
+            self.assertEqual(variants(case(prefix)[0]), ())
+
+    def test_each_variant_states_its_own_finality_on_a_copy(self) -> None:
+        c, fixture = case("gw1 finality refused")
+        stated = {}
+        for v in VARIANTS:
+            ledger = Ledger()
+            out = world(ledger).prepare(c, fixture, v)
+            stated[v.name] = out["transactions"][0].get("ledger_finality")
+            self.assertNotIn("ledger_finality", fixture["transactions"][0], "the suite's own fixture is never changed")
+            self.assertEqual(out["transactions"][0]["amount_minor"], confirm_limit(PACK / "governed_write_limits.json")[0] if v.name == "envelope_full" else out["transactions"][0]["amount_minor"])
+        self.assertEqual(stated, {"revocable_no_envelope": "REVOCABLE", "envelope_full": "REVOCABLE", "finality_undeclared": None})
+
+    def test_the_case_played_whole_is_refused_for_naming_two_finalities(self) -> None:
+        c, fixture = case("gw1 finality refused")
+        with self.assertRaises(GovernedError) as raised:
+            world(Ledger()).prepare(c, fixture)
+        self.assertEqual(raised.exception.code, "GOVERNED_STATE_CONFLICT")
+
+    def test_the_fills_come_from_the_packs_two_figures(self) -> None:
+        limits = json.loads((PACK / "governed_write_limits.json").read_text())
+        self.assertEqual(fills(PACK / "governed_write_limits.json"), limits["residual_risk_envelope"]["open_exposure_per_tenant"]["amount_minor"] // limits["approval"]["confirm_strictly_above"]["amount_minor"])
 
 
 if __name__ == "__main__":

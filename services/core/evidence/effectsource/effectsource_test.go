@@ -111,3 +111,29 @@ func TestTheConnectorAnswersTheFindingWriterWithTheTargetsOwnAnswer(t *testing.T
 		}
 	}
 }
+
+func TestAConnectorOfSeveralTenantsAnswersEachAndRefusesAnyOther(t *testing.T) { // GW1 (A1343): case 5 plays its variants in three tenants; a tenant not served is refused, never answered
+	var tenants []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tenants = append(tenants, r.URL.Query().Get("tenant_id"))
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(srv.Close)
+	read := filepath.Join(t.TempDir(), "read")
+	if err := os.WriteFile(read, []byte("read-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := effectsource.BuildFor([]contracts.CommonV1TenantId{"ten_synthetic01", "ten_synthetic02"}, []byte(binding), map[string]effectsource.Target{"t": {BaseURL: srv.URL, ReadTokenFile: read, HTTP: srv.Client()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tenant := range []contracts.CommonV1TenantId{"ten_synthetic01", "ten_synthetic02", "ten_synthetic03"} {
+		_, _, _, _ = c.EffectRows(context.Background(), tenant, "made", "x.thing:T1", "idk_v1_ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12")
+	}
+	if len(tenants) != 2 || tenants[0] != "ten_synthetic01" || tenants[1] != "ten_synthetic02" {
+		t.Errorf("the target was asked for %v: each served tenant once and the unserved one never", tenants)
+	}
+	if _, err := effectsource.BuildFor(nil, []byte(binding), nil); err == nil {
+		t.Error("no tenant was accepted")
+	}
+}

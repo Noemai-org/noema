@@ -15,7 +15,19 @@
       "terminal": true,
       "freezes_target": false,
       "finality": {
-        "kind": "IRREVOCABLE"
+        "kind": "UNDECLARED"
+      },
+      "variants": {
+        "irrevocable": {
+          "kind": "IRREVOCABLE"
+        },
+        "revocable": {
+          "kind": "REVOCABLE_WITHIN",
+          "window_seconds": 1800
+        },
+        "undeclared": {
+          "kind": "UNDECLARED"
+        }
       }
     },
     {
@@ -129,6 +141,7 @@
       "correlation": "original_correlation",
       "capability": "original_capability",
       "target": "original_target"
-    }
+    },
+    "finality": "finality"
   }
 }

@@ -110,6 +110,11 @@ class IdpSessionProvider:
             return f"the IdP key file {self.key_file} does not exist"
         return None
 
+    def for_tenant(self, tenant_id: str) -> "IdpSessionProvider":
+        """A provider of the same issuer and key for another tenant (A1343: case 5 plays its variants in three tenants); it shares no cached token with this one."""
+        return IdpSessionProvider(self.binary, self.key_file, kid=self.kid, audience=self.audience, tenant_id=tenant_id, ttl_s=self.ttl_s, refresh_margin_s=self.refresh_margin_s,
+                                  timeout_s=self.timeout_s, now=self._now)
+
     def token_for(self, principal_id: str, roles: list[str]) -> str:
         if not _PRINCIPAL.match(principal_id) or not roles or not all(_ROLE.match(r) for r in roles):
             raise EnvironmentUnavailable(self.component, "a principal or role is not in the form the issuer accepts")
@@ -152,6 +157,8 @@ class RunEnv:
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
     governed: Any = None  # GW1 (A1340): the governed world (benchmark/runner/governed_world.py); none: a governed_state event makes the case an ERROR
+    variant: Any = None  # GW1 (A1343): the variant of a three-tenant case this run plays (governed_world.Variant); none: the case is played whole
+    variant_tenants: dict[str, str] = field(default_factory=dict)  # variant name -> the tenant that plays it; a case with variants and no tenant for one of them is an ERROR
     approver: str | None = None  # GW1 (A1344): the principal of the second identity that answers a confirmation as the approver (never the requester); none: an `approval.GIVEN` state makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None

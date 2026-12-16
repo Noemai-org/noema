@@ -83,6 +83,8 @@ const (
 	PostingPending  PostingStatus = "PENDING"
 	PostingPosted   PostingStatus = "POSTED"
 	PostingReversed PostingStatus = "REVERSED"
+	// PostingNotPosted is an entry that was attempted and never posted: an explicit fact of the source, never inferred from an empty list (INV-19; A1325 (a), A1353).
+	PostingNotPosted PostingStatus = "NOT_POSTED"
 )
 
 // LedgerEntry is the normalised fin.ledger_entry payload.
@@ -103,6 +105,25 @@ type LedgerEntry struct {
 	OriginalCorrelation string
 	OriginalCapability  string
 	OriginalTarget      string
+	// Finality is how final the source says the entry's absence is (A1353, v2 of the entry): IRREVOCABLE, REVOCABLE or UNDECLARED, mapped from the source's own status. A source that states none, or one that
+	// states a value outside the three, leaves it empty, and an empty finality means UNDECLARED, never irrevocable (fail closed). Present only on the entry of a failed attempt.
+	Finality string
+}
+
+// The three values an entry's finality may carry.
+const (
+	FinalityIrrevocable = "IRREVOCABLE"
+	FinalityRevocable   = "REVOCABLE"
+	FinalityUndeclared  = "UNDECLARED"
+)
+
+// KnownFinality returns the finality as the entry states it when it is one of the three, and empty otherwise: an unknown value is the same as none (A1353).
+func KnownFinality(s string) string {
+	switch s {
+	case FinalityIrrevocable, FinalityRevocable, FinalityUndeclared:
+		return s
+	}
+	return ""
 }
 
 var (
@@ -120,7 +141,7 @@ func (e LedgerEntry) Validate() error {
 		return malformed("ledger.entry_type")
 	}
 	switch e.PostingStatus {
-	case PostingPending, PostingPosted, PostingReversed:
+	case PostingPending, PostingPosted, PostingReversed, PostingNotPosted:
 	default:
 		return malformed("ledger.posting_status")
 	}

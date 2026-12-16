@@ -98,8 +98,9 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	if err != nil {
 		return intake.GovernedAnswer{}, ErrGovernedGate
 	}
+	declaration := g.table.LookupStated(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
 	res := finality.Decide(finality.Input{
-		Declaration: g.table.Lookup(q.Classification),
+		Declaration: declaration,
 		Remedy:      remedy,
 		Meter:       finality.Meter{Declared: declared, Readable: true, Unit: m.Unit, Used: used, Limit: limit},
 	})
@@ -110,7 +111,7 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	case res.Disposition == finality.Eligible:
 	case res.Reason == finality.ReasonFinalityNotEstablished:
 		ans.ReasonCode = reasons.NotEstablished
-	case res.Disposition == finality.Escalate && declared && g.table.Lookup(q.Classification).State == lattice.EffectAbsentConfirmed:
+	case res.Disposition == finality.Escalate && declared && declaration.State == lattice.EffectAbsentConfirmed:
 		ans.ReasonCode = reasons.EnvelopeFull
 	default:
 		ans.ReasonCode = reasons.NotEstablished

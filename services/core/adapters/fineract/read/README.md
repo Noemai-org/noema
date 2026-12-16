@@ -28,3 +28,7 @@ Tests: `cd services/core && go test ./adapters/fineract/read/`.
 ## The original write of a failed attempt (A1342)
 
 The ledger entry's four optional members (`OriginalKey`, `OriginalCorrelation`, `OriginalCapability`, `OriginalTarget`) are left empty here. Fineract holds a posting or it holds nothing: it has no row for a failed attempt, so no entry this adapter reads is the original of one, and it holds no field for the correlation or the capability. No value is invented; a remedy that needs one fails closed.
+
+## The finality of a failed attempt (A1353)
+
+The ledger entry's `Finality` is left empty here. Fineract states no finality for a failed attempt (it holds no row for one), so the core reads the empty value as `UNDECLARED`, and a remedy of a Fineract-held attempt escalates; it is never read as irrevocable.

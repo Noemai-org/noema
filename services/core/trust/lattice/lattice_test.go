@@ -128,9 +128,9 @@ func TestATableThatIsNotExactlyRightIsRefusedWhole(t *testing.T) {
 	}
 }
 
-// INV-14, REQ-TRU-013: the core carries no domain classification name. Every upper-case string literal in this package's non-test source is one of the nine states or three finality kinds.
+// INV-14, REQ-TRU-013: the core carries no domain classification name. Every upper-case string literal in this package's non-test source is one of the nine states, the three finality kinds or the three finality statements of A1353.
 func TestNoSourceFileNamesAClassificationOfAPack(t *testing.T) {
-	allowed := map[string]bool{"UNDECLARED": true, "IRREVOCABLE": true, "REVOCABLE_WITHIN": true}
+	allowed := map[string]bool{"UNDECLARED": true, "IRREVOCABLE": true, "REVOCABLE_WITHIN": true, "REVOCABLE": true} // REVOCABLE: the third value a sealed original may state about its finality (A1353)
 	for _, s := range []string{"EFFECT_CONFIRMED", "EFFECT_ABSENT_CONFIRMED", "EFFECT_PENDING", "EFFECT_UNKNOWN", "CORRECTION_CONFIRMED", "CORRECTION_PENDING", "CONTRADICTORY", "ORDER_UNCERTAIN", "INSUFFICIENT_EVIDENCE"} {
 		allowed[s] = true
 	}

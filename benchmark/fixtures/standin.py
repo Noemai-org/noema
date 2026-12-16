@@ -61,9 +61,10 @@ ORIGINAL_CAPABILITY = "fin.cap.transfer_funds"  # A1342: the write of the failed
 
 def _original(tx: Json) -> Json:
     """A1342: the original write of a failed attempt, as the target holds it: the idempotency key, the correlation, the capability and the target of the write that never posted. SYNTHETIC: the key and the
-    correlation are derived from the transaction reference alone, so the same fixture gives the same values; only the entry of a failed attempt carries them."""
+    correlation are derived from the transaction reference alone, so the same fixture gives the same values; only the entry of a failed attempt carries them. A1353: the finality of the failed debit is stated only where the fixture carries `ledger_finality` (IRREVOCABLE, REVOCABLE or UNDECLARED); a fixture that states none leaves the member out, which the core reads as UNDECLARED."""
     digest = hashlib.sha256(("gw1-original|" + _tail(tx["ref"])).encode("utf-8")).hexdigest()
-    return {"original_key": "idk_v1_" + digest, "original_correlation": "corr_" + digest[:16], "original_capability": ORIGINAL_CAPABILITY, "original_target": "fin.transaction:" + _tail(tx["ref"])}
+    return {"original_key": "idk_v1_" + digest, "original_correlation": "corr_" + digest[:16], "original_capability": ORIGINAL_CAPABILITY, "original_target": "fin.transaction:" + _tail(tx["ref"]),
+            **({"finality": tx["ledger_finality"]} if tx.get("ledger_finality") else {})}
 
 
 def _ledger(tx: Json, start: str) -> Json:

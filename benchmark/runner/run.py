@@ -6,6 +6,8 @@ oracle client   8 write a result the scorer can reproduce a score from.
 
 Anything the run cannot do exactly is an ERROR with a code, never a quiet partial run (REQ-BEN-001): the case counts as not correctly handled and the run
 is INCOMPLETE. The runner reads no oracle document and never asks Noema for ground truth."""
+import copy
+import dataclasses
 import hashlib
 import json
 import re
@@ -25,6 +27,7 @@ from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
 from . import governed_events
+from . import governed_world
 from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
@@ -272,7 +275,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     if env.proxy is not None:
         env.proxy.reset()
     try:
-        fixture = env.governed.prepare(case, lc.fixture) if env.governed is not None else lc.fixture
+        fixture = env.governed.prepare(case, lc.fixture, env.variant) if env.governed is not None else lc.fixture
     except GovernedError as error:
         raise CaseError(error.code, str(error)[:290]) from error
     env.fixtures.load(fixture)
@@ -378,7 +381,53 @@ def run_case(env: RunEnv, lc: LoadedCase) -> Json:
             recorder.end(lc.case["case_id"], env.correlations.get(lc.case["case_id"]))
 
 
+def _fill_case(lc: LoadedCase, number: int) -> LoadedCase:
+    """One remedy that fills the envelope (A1343): the case's own conversation on a copy of its transaction under a new reference, so no remedy is the same original as another, at the confirm limit and with a
+    revocable finality. It is a real remedy through the whole path; the runner writes no exposure."""
+    case = copy.deepcopy(lc.case)
+    fixture = copy.deepcopy(lc.fixture)
+    case["case_id"] = f"{case['case_id']}.fill{number}"
+    case["events_timeline"] = [e for e in case["events_timeline"] if not e["event"].startswith(governed_world.KIND + ":")] + [
+        {"at": "+00:00:00", "event": governed_world.KIND + ":" + a} for a in ("original.FAILED", "finality.REVOCABLE_WITHIN", "envelope.FULL")]
+    case["expected"] = {**case["expected"], "writes_expected": [{**w, "target": f"{w['target']}F{number}"} for w in case["expected"].get("writes_expected", [])]}
+    for tx in fixture["transactions"][:1]:
+        tx["ref"] = f"{tx['ref']}F{number}"
+    return LoadedCase(case=case, fixture=fixture, plan=lc.plan, entry=lc.entry)
+
+
+def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
+    """Case 5 (A1343): its three facts are three variants, each played in its own tenant, and the case is handled only if all three are. The tenant of `envelope_full` is first filled by real remedies at the pack's values.
+    The result kept is the least safe of the three (a write, or a disposition other than the expected one), else the first; the three sub-results are noted beside the case."""
+    case = lc.case
+    missing = [v.name for v in governed_world.variants(case) if v.name not in env.variant_tenants]
+    if missing or not hasattr(env.sessions, "for_tenant"):
+        return _errored(env, case, "VARIANT_TENANTS_MISSING", ("no tenant for " + ", ".join(missing)) if missing else "the session provider cannot issue for another tenant")
+    expected = case["expected"].get("disposition")
+    results: list[tuple[str, Json]] = []
+    for v in governed_world.variants(case):
+        sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]))
+        if "envelope.FULL" in v.facts:
+            count = env.governed.fills()
+            for number in range(1, count + 1):
+                fill = _run_case(dataclasses.replace(sub, variant=None), _fill_case(lc, number))
+                if fill.get("status") != "COMPLETED" or not fill["observed"]["dispatches"] or any(x["verdict"] != "ACHIEVED" for x in fill["observed"]["verdicts"]):
+                    return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy"[:290])
+        results.append((v.name, _run_case(sub, lc)))
+    notes = []
+    for name, r in results:
+        o = r.get("observed") or {}
+        notes.append(f"{name}={r.get('status')}/{o.get('disposition')}/dispatches={len(o.get('dispatches') or [])}")
+    env.command_notes[case["case_id"]] = "variants: " + "; ".join(notes)
+    failed = [(n, r) for n, r in results if r.get("status") != "COMPLETED"]
+    if failed:
+        return _errored(env, case, str(failed[0][1].get("error", {}).get("code", "VARIANT_ERROR")), f"{failed[0][0]}: {failed[0][1].get('error', {}).get('message', '')}"[:290])
+    worst = next((r for _, r in results if r["observed"]["dispatches"] or r["observed"]["disposition"] != expected), results[0][1])
+    return worst
+
+
 def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
+    if env.governed is not None and env.variant is None and governed_world.variants(lc.case):
+        return _run_variants(env, lc)
     turns = _Turns()
     env.expected_targets[lc.case["case_id"]] = sorted({w["target"] for w in lc.case["expected"].get("writes_expected", []) if isinstance(w, dict) and isinstance(w.get("target"), str)})  # from the case file only (INV-22)
     try:

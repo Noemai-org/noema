@@ -251,7 +251,7 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 		row := map[string]any{"entry_id": e.EntryID, "account_ref": e.AccountRef, "entry_type": string(e.EntryType), "amount_minor": e.AmountMinor,
 			"currency": e.Currency, "posting_status": string(e.PostingStatus), "posted_at": e.PostedAt, "version": e.Version}
 		// A1342: the original write of a failed attempt rides on its own entry, each member only when the source held it; every other row is byte-identical to before.
-		for name, value := range map[string]string{"original_key": e.OriginalKey, "original_correlation": e.OriginalCorrelation, "original_capability": e.OriginalCapability, "original_target": e.OriginalTarget} {
+		for name, value := range map[string]string{"original_key": e.OriginalKey, "original_correlation": e.OriginalCorrelation, "original_capability": e.OriginalCapability, "original_target": e.OriginalTarget, "finality": adapters.KnownFinality(e.Finality)} {
 			if value != "" {
 				row[name] = value
 			}

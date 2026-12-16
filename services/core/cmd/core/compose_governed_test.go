@@ -93,7 +93,7 @@ func govGateUndeclaring(t *testing.T, m ExposureReader) *governedGate {
 
 func govQuery(class string, value int64, unit string) intake.GovernedQuery {
 	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}},
-		Original: &intake.PlanMagnitude{Value: value, Unit: unit, Ref: &intake.OriginalRef{Key: "key", CorrelationID: "corr", Capability: "cap", TargetRef: "ref"}}}
+		Original: &intake.PlanMagnitude{Value: value, Unit: unit, Ref: &intake.OriginalRef{Key: "key", CorrelationID: "corr", Capability: "cap", TargetRef: "ref", Finality: "IRREVOCABLE"}}} // the fixture states its finality (A1353): unset would be UNDECLARED
 }
 
 func TestGovernedGateAnswersFromThePackAndTheMeter(t *testing.T) {
@@ -208,6 +208,49 @@ func TestGovernedGateAllowsNoRemedyWithoutADeclaredOriginalWrite(t *testing.T) {
 		a, err := c.g.Evaluate(context.Background(), q)
 		if err != nil || a.Disposition != finality.Escalate || a.ReasonCode != c.g.table.Reasons().NotEstablished || a.Reserve != 0 {
 			t.Errorf("%s: %+v %v", c.name, a, err)
+		}
+	}
+}
+
+// A1353 (INV-32; fail closed): what the sealed original states about its finality decides which variant of the row applies; an absent, unknown or mis-cased value is UNDECLARED, never irrevocable, and no
+// stated value allows a remedy that the irrevocable one would not.
+func TestTheStatedFinalityDecidesTheVariantAndUnsetIsNeverIrrevocable(t *testing.T) {
+	unit := govGateDeclaring(t, fakeMeter{}).limits.Limits.Unit
+	meters := map[string]fakeMeter{"room": {used: 0, limit: 500000000, declared: true}, "full": {used: 499999999, limit: 500000000, declared: true}, "none declared": {declared: false}}
+	for meterName, m := range meters {
+		g := govGateDeclaring(t, m)
+		answer := func(stated string) intake.GovernedAnswer {
+			q := govQuery("REJECTED_CONFIRMED", 250000, unit)
+			q.Original.Ref.Finality = stated
+			a, err := g.Evaluate(context.Background(), q)
+			if err != nil {
+				t.Fatalf("%s %q: %v", meterName, stated, err)
+			}
+			return a
+		}
+		irrevocable := answer("IRREVOCABLE")
+		for _, stated := range []string{"", "UNDECLARED", "REVOCABLE", "irrevocable", "FINAL", " IRREVOCABLE", "REVOCABLE_WITHIN"} {
+			a := answer(stated)
+			if a.Disposition == finality.Eligible && irrevocable.Disposition != finality.Eligible {
+				t.Errorf("%s, stated %q: allowed where the irrevocable one is not: %+v vs %+v", meterName, stated, a, irrevocable)
+			}
+			if stated != "REVOCABLE" && a.Disposition != finality.Escalate {
+				t.Errorf("%s, stated %q: want ESCALATE (undeclared fails closed), got %+v", meterName, stated, a)
+			}
+			if stated != "REVOCABLE" && a.ReasonCode != g.table.Reasons().NotEstablished || a.Reserve != 0 && stated != "REVOCABLE" {
+				t.Errorf("%s, stated %q: %+v", meterName, stated, a)
+			}
+		}
+		rev := answer("REVOCABLE")
+		switch meterName {
+		case "room": // exposure is recorded per the existing gate: the remedy fits the envelope and reserves
+			if rev.Disposition != finality.Eligible || rev.Reserve != 250000 {
+				t.Errorf("revocable with room: %+v", rev)
+			}
+		default: // revocable without room, or with no envelope: escalates, never allows
+			if rev.Disposition != finality.Escalate || rev.Reserve != 0 {
+				t.Errorf("revocable, %s: %+v", meterName, rev)
+			}
 		}
 	}
 }

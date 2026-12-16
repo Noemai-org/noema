@@ -51,5 +51,41 @@ class EffectLatticeMembers(unittest.TestCase):
         self.assertTrue(problems(lambda d: d["original"].update(watch={**whole, "key": ""})))
 
 
+GOVERNED = json.loads((ROOT / "packs/fintech/limits/governed_write_limits.json").read_text())
+
+
+def row(doc: dict) -> dict:
+    return next(r for r in doc["classifications"] if r["classification"] == "REJECTED_CONFIRMED")
+
+
+class FinalityVariants(unittest.TestCase):
+    """A1353 (INV-32): the finality a confirmed absence has depends on what the sealed original states; unset or unknown is UNDECLARED, and the window is the Founder's value."""
+
+    def test_the_shipped_variants_and_window_agree_with_the_founders_value(self) -> None:
+        self.assertEqual(checks.check_revocable_window(LATTICE, GOVERNED), [])
+        self.assertEqual(GOVERNED["revocability_window_ms"] // 1000, row(LATTICE)["variants"]["revocable"]["window_seconds"])
+
+    def test_a_window_that_differs_from_the_founders_value_is_refused(self) -> None:
+        doc = copy.deepcopy(LATTICE)
+        row(doc)["variants"]["revocable"]["window_seconds"] += 1
+        self.assertTrue(checks.check_revocable_window(doc, GOVERNED))
+        self.assertTrue(checks.check_revocable_window(LATTICE, {**GOVERNED, "revocability_window_ms": GOVERNED["revocability_window_ms"] + 1000}))
+
+    def test_a_row_with_variants_must_default_to_undeclared(self) -> None:
+        self.assertTrue(problems(lambda d: row(d).update(finality={"kind": "IRREVOCABLE"})))
+
+    def test_the_three_variants_are_exactly_the_three_kinds(self) -> None:
+        self.assertTrue(problems(lambda d: row(d)["variants"].pop("undeclared")))
+        self.assertTrue(problems(lambda d: row(d)["variants"].update(irrevocable={"kind": "UNDECLARED"})))
+        self.assertTrue(problems(lambda d: row(d)["variants"].update(revocable={"kind": "REVOCABLE_WITHIN"})))
+        self.assertTrue(problems(lambda d: row(d)["variants"].update(undeclared={"kind": "UNDECLARED", "window_seconds": 5})))
+
+    def test_only_a_confirmed_absence_has_variants(self) -> None:
+        def edit(d: dict) -> None:
+            r = next(x for x in d["classifications"] if x["classification"] == "SUCCESS_CONFIRMED")
+            r["variants"] = copy.deepcopy(row(d)["variants"])
+        self.assertTrue(problems(edit))
+
+
 if __name__ == "__main__":
     unittest.main()

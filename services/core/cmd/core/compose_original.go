@@ -105,7 +105,11 @@ func (r originalReader) refOf(obj map[string]any) (*intake.OriginalRef, bool) {
 		}
 		v[i] = s
 	}
-	return &intake.OriginalRef{Key: v[0], CorrelationID: v[1], Capability: v[2], TargetRef: v[3]}, true
+	stated, _ := obj[r.where.Finality].(string) // absent, not text or undeclared in the pack: empty, and the gate reads empty as UNDECLARED (A1353)
+	if r.where.Finality == "" {
+		stated = ""
+	}
+	return &intake.OriginalRef{Key: v[0], CorrelationID: v[1], Capability: v[2], TargetRef: v[3], Finality: stated}, true
 }
 
 func originalMatches(obj map[string]any, where []lattice.Condition) bool {

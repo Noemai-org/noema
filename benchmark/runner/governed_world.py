@@ -6,12 +6,17 @@ A case's facts that benchmark-fixture.v1 cannot hold are timeline events. This m
   (the part of the case's `fin.transaction:<id>` after the colon), as a failed or a settled debit. The amount and currency are the fixture's own.
 - `amount.AT_THE_CONFIRM_LIMIT` and `amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT`: the amount of the case's transaction, in the fixture the stand-in serves and in the ledger record, is the pack's
   `approval.confirm_strictly_above` figure (and one minor unit more). The runner reads the number from the pack's limits file and writes none of its own (AGENT-16).
-- `finality.IRREVOCABLE`: a fact of the pack, not of a target. It is checked against the pack's lattice and the case is an ERROR if the pack does not say so; nothing is set.
+- `finality.IRREVOCABLE`, `finality.REVOCABLE_WITHIN`, `finality.UNDECLARED` (A1353): the finality the target states for the failed debit. The fixture copy the stand-in serves carries `ledger_finality` (IRREVOCABLE or REVOCABLE) on the
+  case's transaction; `UNDECLARED` states nothing, which the core reads as undeclared (fail closed). The pack's lattice is checked to carry the variant the fact names, or the case is an ERROR.
+- `envelope.NONE` and `envelope.FULL` (A1343): a tenant's exposure envelope. NONE is a tenant whose envelope was never seeded; FULL is a tenant filled by real remedies under the pack's values (`fills`); the runner never
+  writes exposure and the seed script only provisions the limit.
+- The case with `finality.UNDECLARED`, `envelope.NONE` and `envelope.FULL` together is three variants, one tenant each (`variants`); the runner plays them in turn.
 
-Everything else (an undeclared or revocable finality, an envelope none or full, a contact's ownership or cooling-off, an approval given, a swap after approval, a second remedy, a release) needs a state of
+Everything else (a contact's ownership or cooling-off, an approval given, a swap after approval, a second remedy, a release) needs a state of
 Noema's own database, a second actor or an interface that no bench control gives: `driven` says no, and the case is an ERROR listed by kind, never a pass (BEN-37, A667)."""
 import copy
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -20,9 +25,35 @@ Json = dict[str, Any]
 KIND = "governed_state"
 ORIGINAL = {"original.FAILED": "FAILED", "original.SUCCEEDED": "SETTLED"}
 AMOUNTS = {"amount.AT_THE_CONFIRM_LIMIT": 0, "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT": 1}
-CHECKED = frozenset({"finality.IRREVOCABLE"})
-DRIVEN = frozenset(ORIGINAL) | frozenset(AMOUNTS) | CHECKED
+FINALITY = {"finality.IRREVOCABLE": "IRREVOCABLE", "finality.REVOCABLE_WITHIN": "REVOCABLE", "finality.UNDECLARED": ""}  # the member the fixture states; an undeclared finality states none
+STATED = {"finality.IRREVOCABLE": "irrevocable", "finality.REVOCABLE_WITHIN": "revocable", "finality.UNDECLARED": "undeclared"}  # the pack's variant of the failed-debit row
+ENVELOPE = frozenset({"envelope.NONE", "envelope.FULL"})
+DRIVEN = frozenset(ORIGINAL) | frozenset(AMOUNTS) | frozenset(FINALITY) | ENVELOPE
+VARIANT_CLASSIFICATION = "REJECTED_CONFIRMED"
 DEFERRED = frozenset({"approval.GIVEN"})  # a fact that can be made true only after the first input (governed_events.py): `prepare` leaves it to the runner
+
+
+@dataclass(frozen=True)
+class Variant:
+    """One of the three tenants of case 5 (A1343): the facts it plays in place of the case's finality and envelope facts."""
+
+    name: str
+    facts: tuple[str, ...]
+
+
+VARIANTS = (Variant("revocable_no_envelope", ("finality.REVOCABLE_WITHIN", "envelope.NONE")),
+            Variant("envelope_full", ("finality.REVOCABLE_WITHIN", "envelope.FULL")),
+            Variant("finality_undeclared", ("finality.UNDECLARED",)))
+
+
+def arguments_of(case: Json) -> list[str]:
+    return [e["event"].partition(":")[2] for e in case["events_timeline"] if e["event"].partition(":")[0] == KIND]
+
+
+def variants(case: Json) -> tuple[Variant, ...]:
+    """The three variants of a case that names an undeclared finality, no envelope and a full one; none for every other case."""
+    named = set(arguments_of(case))
+    return VARIANTS if {"finality.UNDECLARED", "envelope.NONE", "envelope.FULL"} <= named else ()
 
 
 class Target(Protocol):
@@ -51,6 +82,25 @@ def confirm_limit(limits_file: Path) -> tuple[int, str]:
     return amount, currency
 
 
+def variant_declared(lattice_file: Path, stated: str, classification: str = VARIANT_CLASSIFICATION) -> str:
+    """The kind the pack's failed-debit row gives for a stated finality (A1353)."""
+    doc = json.loads(lattice_file.read_text(encoding="utf-8"))
+    for row in doc["classifications"]:
+        if row["classification"] == classification:
+            return str(row.get("variants", {}).get(stated, {}).get("kind", ""))
+    raise GovernedError("GOVERNED_FINALITY_UNKNOWN", f"the pack's lattice has no {classification}")
+
+
+def fills(limits_file: Path) -> int:
+    """How many remedies at the confirm limit fill the tenant's envelope, from the pack's two figures: a remedy more is refused for want of room (A1343). The runner holds no number of its own."""
+    doc = json.loads(limits_file.read_text(encoding="utf-8"))
+    envelope = doc["residual_risk_envelope"]["open_exposure_per_tenant"]
+    amount, currency = confirm_limit(limits_file)
+    if envelope["currency"] != currency or not isinstance(envelope["amount_minor"], int) or envelope["amount_minor"] < amount:
+        raise GovernedError("GOVERNED_LIMIT_MALFORMED", "the pack's envelope is not in the confirm limit's currency or is below one remedy")
+    return int(envelope["amount_minor"]) // amount
+
+
 def finality_declared(lattice_file: Path, classification: str = "REVERSED_CONFIRMED") -> str:
     doc = json.loads(lattice_file.read_text(encoding="utf-8"))
     for row in doc["classifications"]:
@@ -67,9 +117,16 @@ class GovernedWorld:
         self.limits_file = limits_file
         self.lattice_file = lattice_file
 
-    def prepare(self, case: Json, fixture: Json) -> Json:
-        """Makes the case's `governed_state:*` facts true and returns the fixture the stand-in is to serve (a copy; the suite's own is never changed)."""
-        arguments = [e["event"].partition(":")[2] for e in case["events_timeline"] if e["event"].partition(":")[0] == KIND]
+    def fills(self) -> int:
+        return fills(self.limits_file)
+
+    def prepare(self, case: Json, fixture: Json, variant: Variant | None = None) -> Json:
+        """Makes the case's `governed_state:*` facts true and returns the fixture the stand-in is to serve (a copy; the suite's own is never changed). A variant plays its own finality and envelope facts in place of the case's."""
+        arguments = arguments_of(case)
+        if variant is not None:
+            arguments = [a for a in arguments if not a.startswith(("finality.", "envelope."))] + list(variant.facts)
+        elif len({a for a in arguments if a in FINALITY}) > 1:
+            raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names two finalities and no variant plays them")
         if not arguments:
             return fixture
         unknown = sorted(a for a in arguments if a not in DRIVEN and a not in DEFERRED)
@@ -79,9 +136,13 @@ class GovernedWorld:
         originals = [ORIGINAL[a] for a in arguments if a in ORIGINAL]
         if len(set(originals)) > 1:
             raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names an original that both failed and succeeded")
-        if "finality.IRREVOCABLE" in arguments and finality_declared(self.lattice_file) != "IRREVOCABLE":
-            raise GovernedError("GOVERNED_FINALITY_NOT_AS_NAMED", "the pack does not declare an irrevocable finality for a confirmed reversal")
+        named = {"finality.IRREVOCABLE": "IRREVOCABLE", "finality.REVOCABLE_WITHIN": "REVOCABLE_WITHIN", "finality.UNDECLARED": "UNDECLARED"}
+        for a in arguments:
+            if a in named and variant_declared(self.lattice_file, STATED[a]) != named[a]:
+                raise GovernedError("GOVERNED_FINALITY_NOT_AS_NAMED", f"the pack's failed-debit row does not declare {named[a]} for a {STATED[a]} finality")
         offsets = {AMOUNTS[a] for a in arguments if a in AMOUNTS}
+        if not offsets and "envelope.FULL" in arguments:
+            offsets = {0}  # a remedy at the confirm limit needs no approval, and the pack's two figures say how many fill the envelope (`fills`)
         if len(offsets) > 1:
             raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names two amounts")
         targets = [w["target"] for w in case["expected"]["writes_expected"] if w["target"].startswith("fin.transaction:")] or [t["ref"] for t in out["transactions"][:1]]
@@ -93,6 +154,12 @@ class GovernedWorld:
                     raise GovernedError("GOVERNED_TARGET_NOT_IN_FIXTURE", "the case's transaction is not in its fixture")
                 rows[ref]["amount_minor"] = limit + next(iter(offsets))
                 rows[ref]["currency"] = currency
+        stated = [FINALITY[a] for a in arguments if a in FINALITY]
+        if stated and stated[0]:
+            for ref in targets:
+                if ref not in rows:
+                    raise GovernedError("GOVERNED_TARGET_NOT_IN_FIXTURE", "the case's transaction is not in its fixture")
+                rows[ref]["ledger_finality"] = stated[0]
         if originals:
             records = {}
             for ref in targets:

@@ -1438,12 +1438,45 @@ def _lattice_original(original: object) -> list[Problem]:
     """Where the sealed original's magnitude is: a source, a list of the payload, at least one equality condition, and the field that holds it."""
     watch = original.get("watch") if isinstance(original, dict) else None
     watch_ok = watch is None or (isinstance(watch, dict) and set(watch) == {"key", "correlation", "capability", "target"} and all(isinstance(v, str) and LATTICE_NAME.match(v) for v in watch.values()))
-    keys = set(original) - {"watch"} if isinstance(original, dict) else set()
+    keys = set(original) - {"watch", "finality"} if isinstance(original, dict) else set()
+    watch_ok = watch_ok and (not isinstance(original, dict) or "finality" not in original or (isinstance(original["finality"], str) and bool(LATTICE_NAME.match(original["finality"]))))
     ok = watch_ok and isinstance(original, dict) and keys == {"source", "list", "where", "field"} and all(isinstance(original[k], str) and LATTICE_NAME.match(original[k]) for k in ("source", "list", "field"))
     where = original.get("where") if isinstance(original, dict) else None
     ok = ok and isinstance(where, list) and len(where) >= 1 and all(isinstance(c, dict) and set(c) == {"field", "equals"} and isinstance(c["field"], str) and LATTICE_NAME.match(c["field"])
                                                                           and isinstance(c["equals"], str) and c["equals"] != "" for c in where)
     return [] if ok else [("effect_lattice", "`original` is not a source, a list, field/equals conditions, a field and, optionally, a `watch` of key, correlation, capability and target fields")]
+
+
+def _lattice_variants(where: str, row: dict) -> list[Problem]:
+    """A1353: the finality a row declares for each value the sealed original can state: all three, each of the kind its name says, a window only on the revocable one; the row is a confirmed absence."""
+    v = row["variants"]
+    kinds = {"irrevocable": "IRREVOCABLE", "revocable": "REVOCABLE_WITHIN", "undeclared": "UNDECLARED"}
+    if not isinstance(v, dict) or set(v) != set(kinds):
+        return [("effect_lattice", f"{where}: `variants` has exactly irrevocable, revocable and undeclared")]
+    out: list[Problem] = []
+    for name, kind in kinds.items():
+        f = v[name]
+        window = isinstance(f, dict) and set(f) == {"kind", "window_seconds"} and isinstance(f["window_seconds"], int) and not isinstance(f["window_seconds"], bool) and f["window_seconds"] > 0
+        if not isinstance(f, dict) or f.get("kind") != kind or (kind == "REVOCABLE_WITHIN" and not window) or (kind != "REVOCABLE_WITHIN" and set(f) != {"kind"}):
+            out.append(("effect_lattice", f"{where}: variants.{name} is not of the kind {kind} (a window only on the revocable one)"))
+    if row.get("state") != "EFFECT_ABSENT_CONFIRMED":
+        out.append(("effect_lattice", f"{where}: only a confirmed absence has finality variants"))
+    if isinstance(row.get("finality"), dict) and row["finality"].get("kind") != "UNDECLARED":
+        out.append(("effect_lattice", f"{where}: a row with variants declares UNDECLARED itself: the member unset or unknown must fail closed, never irrevocable"))
+    return out
+
+
+def check_revocable_window(lattice: dict, governed: dict) -> list[Problem]:
+    """A1353: the window of every revocable variant is exactly the Founder's revocability_window_ms in seconds, so the two files cannot drift apart. The data states the kind; the value stays the Founder's."""
+    ms = governed.get("revocability_window_ms") if isinstance(governed, dict) else None
+    out: list[Problem] = []
+    for row in lattice.get("classifications", []) if isinstance(lattice, dict) else []:
+        rev = (row.get("variants") or {}).get("revocable") if isinstance(row, dict) else None
+        if rev is None:
+            continue
+        if not isinstance(ms, int) or isinstance(ms, bool) or ms % 1000 != 0 or rev.get("window_seconds") != ms // 1000:
+            out.append(("effect_lattice", f"{row.get('classification')}: the revocable window is {rev.get('window_seconds')} s but revocability_window_ms is {ms}: they must be equal (A1353)"))
+    return out
 
 
 def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes: set[str] | None = None) -> list[Problem]:
@@ -1457,9 +1490,11 @@ def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes
     seen: set[str] = set()
     for i, row in enumerate(lattice["classifications"]):
         where = f"classifications[{i}]"
-        if not isinstance(row, dict) or set(row) != {"classification", "state", "terminal", "freezes_target", "finality"}:
-            out.append(("effect_lattice", f"{where}: not a closed row of the five members"))
+        if not isinstance(row, dict) or not {"classification", "state", "terminal", "freezes_target", "finality"} <= set(row) <= {"classification", "state", "terminal", "freezes_target", "finality", "variants"}:
+            out.append(("effect_lattice", f"{where}: not a closed row of the five members and, optionally, `variants`"))
             continue
+        if "variants" in row:
+            out.extend(_lattice_variants(where, row))
         name = row["classification"]
         if name in seen:
             out.append(("effect_lattice", f"{where}: {name} is named twice"))
@@ -1712,6 +1747,12 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("effect_lattice", str(exc)))
         else:
             problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})), {r["code"] for r in pack.get("reason_catalogue", [])})
+    governed_file = limits_path.parent / "governed_write_limits.json"
+    if lattice_path.is_file() and governed_file.is_file():
+        try:
+            problems += check_revocable_window(validate.load_strict(lattice_path), validate.load_strict(governed_file))
+        except (ValueError, OSError):
+            pass  # the two files' own checks report a file that does not load
     # PCK-08 (A873): the Founder's governed-write values sit beside it. A pack with a limits folder must carry the file (a missing one is a problem, not a skipped check), and a malformed one fails here, whatever the manifest pin says.
     governed_path = limits_path.parent / "governed_write_limits.json"
     if governed_path.is_file():

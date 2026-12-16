@@ -24,7 +24,7 @@ from .policy import HttpPolicyPublisher
 from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
-from .governed_world import GovernedWorld
+from .governed_world import VARIANTS, GovernedWorld
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
@@ -91,6 +91,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--proxy-url", help="the hostility proxy's control listener (bench_net); its per-route request log is the source of monetary_calls (Founder's decision of 4 Nov, source (a))")
     p.add_argument("--declare-no-monetary-route", metavar="REASON", help="declare that this run exposes no monetary route, with the reason; recorded, not observed")
     p.add_argument("--tenant-id", help="the tenant the admin API addresses, for kill_switch events")
+    p.add_argument("--variant-tenant", action="append", default=[], metavar="NAME=TENANT", help="the tenant that plays a variant of a three-tenant case (revocable_no_envelope, envelope_full, finality_undeclared; A1343), repeatable")
     p.add_argument("--provider", action="append", default=[], help="a model provider used in this run (repeatable)")
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
     p.add_argument("--only-file", type=Path, help="run only the case ids in this file, one per line (BEN-29)")
@@ -185,6 +186,12 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
     env.approver = args.approver_principal
+    for given in args.variant_tenant:
+        name, _, tenant = given.partition("=")
+        if name not in {v.name for v in VARIANTS} or not tenant or name in env.variant_tenants:
+            print(f"refused: --variant-tenant takes NAME=TENANT once per variant, NAME one of {', '.join(v.name for v in VARIANTS)}")
+            return 2
+        env.variant_tenants[name] = tenant
     if all(governed_args):
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file)
     if runner is not None:

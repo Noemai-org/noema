@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 )
@@ -14,7 +15,7 @@ import (
 const (
 	EnvBindingFile = "NOEMA_GOVERNED_BINDING_FILE" // the binding data (kinds, commands, entities), as adapters/native.ParseBinding reads it
 	EnvTargetsFile = "NOEMA_GOVERNED_TARGETS_FILE" // {"<target>": {"base_url", "read_token_file", "write_token_file"}}: where each system is and which files hold its two credentials
-	EnvTenant      = "NOEMA_GOVERNED_TENANT_ID"    // the one tenant this connector serves
+	EnvTenant      = "NOEMA_GOVERNED_TENANT_ID"    // the tenant this connector serves; several, separated by spaces or commas, are served by one connector each (A1343)
 )
 
 type targetFile struct {
@@ -58,7 +59,11 @@ func FromEnv(getenv func(string) string) (*Connector, []string, error) {
 	for name, t := range in {
 		targets[name] = Target{BaseURL: t.BaseURL, ReadTokenFile: t.ReadTokenFile, WriteTokenFile: t.WriteTokenFile, HTTP: &http.Client{}}
 	}
-	c, err := Build(contracts.CommonV1TenantId(getenv(EnvTenant)), binding, targets)
+	var tenants []contracts.CommonV1TenantId
+	for _, t := range strings.FieldsFunc(getenv(EnvTenant), func(r rune) bool { return r == ' ' || r == ',' }) {
+		tenants = append(tenants, contracts.CommonV1TenantId(t))
+	}
+	c, err := BuildFor(tenants, binding, targets)
 	if err != nil {
 		return nil, nil, fmt.Errorf("effectsource: the governed settings cannot be applied (%s, %s, %s)", EnvBindingFile, EnvTargetsFile, EnvTenant)
 	}

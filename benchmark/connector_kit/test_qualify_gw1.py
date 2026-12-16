@@ -44,6 +44,19 @@ class PostOnly(unittest.TestCase):
         code, calls, out = self.run_post([result("a", "A", "A"), result("b", "C", "B")])
         self.assertEqual((3, 0, ["b"]), (code, len(calls), out["below_minimum"]))
 
+    def test_every_tenant_of_a_list_gets_every_record(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "q.json", Path(d) / "p.json"
+            src.write_text(json.dumps({"results": [result("a", "A", "A")], "posted": [], "below_minimum": []}))
+            seen: list[str] = []
+
+            def post(url: str, tenant: str, record: object, context: object) -> str:
+                seen.append(tenant)
+                return "PROVISIONED"
+
+            self.assertEqual(0, post_only(src, out, "https://ops:8443", "ten_alpha ten_beta ten_gamma", None, post))
+            self.assertEqual(["ten_alpha", "ten_beta", "ten_gamma"], seen)
+
     def test_an_answer_that_is_not_provisioned_is_a_stop(self) -> None:
         self.assertEqual(3, self.run_post([result("a", "A", "A")], "REFUSED")[0])
 

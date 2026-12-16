@@ -27,7 +27,7 @@ services:
       PGDATABASE: noema
       PGUSER: noema_migration_login
       PGPASSFILE: /tmp/pgpass
-      NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      NOEMA_ENVELOPE_TENANTS: "${NOEMA_ENVELOPE_TENANTS:-${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}}"  # A1343: the tenants whose envelope is seeded; case 5's no-envelope tenant is left out
       GW1_LIMITS_FILE: /limits/governed_write_limits.json
     secrets: [migrator_password_file]
     depends_on:
@@ -40,7 +40,7 @@ services:
     environment:
       NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
       NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
-      NOEMA_GOVERNED_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      NOEMA_GOVERNED_TENANT_ID: "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
     depends_on:
       gw1-envelope-seed:
         condition: service_completed_successfully

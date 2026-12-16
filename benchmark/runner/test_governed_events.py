@@ -15,11 +15,31 @@ Json = dict[str, Any]
 class World:
     """A governed world that makes nothing true: the events are what is under test."""
 
-    def prepare(self, case: Json, fixture: Json) -> Json:
+    def __init__(self) -> None:
+        self.played: list[tuple[str, str | None]] = []
+
+    def prepare(self, case: Json, fixture: Json, variant: Any = None) -> Json:
+        self.played.append((case["case_id"], variant.name if variant is not None else None))
         return fixture
+
+    def fills(self) -> int:
+        return 2
 
 
 CONFIRMING = Script(sse=[("confirmation", {"confirmation_request_id": "cnf_0001"})])
+
+
+class Tenanted:
+    """A session provider that remembers the tenant it was made for."""
+
+    def __init__(self, inner: Any, tenant: str | None = None) -> None:
+        self.inner, self.tenant = inner, tenant
+
+    def token_for(self, principal_id: str, roles: list[str]) -> str:
+        return str(self.inner.token_for(principal_id, roles))
+
+    def for_tenant(self, tenant: str) -> "Tenanted":
+        return Tenanted(self.inner, tenant)
 
 
 def rig(script: Script | None = None, *, approver: str | None = "bench-approver") -> Rig:
@@ -125,3 +145,33 @@ class FurtherSubmissions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThreeTenants(unittest.TestCase):
+    """A1343: case 5 is played as three variants, each in its own tenant, the envelope tenant after real remedies; and handled only if all three are."""
+
+    def case5(self) -> Any:
+        from benchmark.runner.test_run import plain_case
+        lc = plain_case()
+        case = json.loads(json.dumps(lc.case))
+        case["events_timeline"] += [{"at": "+00:00:00", "event": "governed_state:" + a} for a in ("original.FAILED", "finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL")]
+        from benchmark.runner.suite import LoadedCase
+        return LoadedCase(case, lc.fixture, lc.plan, lc.entry)
+
+    def test_a_variant_with_no_tenant_is_an_error_and_nothing_runs(self) -> None:
+        r = rig()
+        r.env.sessions = Tenanted(r.env.sessions)
+        result = run_case(r.env, self.case5())
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "VARIANT_TENANTS_MISSING"))
+        self.assertEqual(r.env.governed.played, [])
+
+    def test_the_envelope_tenant_is_filled_by_real_remedies_or_the_case_is_an_error(self) -> None:
+        """The stand-in core dispatches nothing, so the first fill is not a real remedy: the case is an ERROR, never a pass, and no remedy more is tried."""
+        r = rig()
+        r.env.sessions = Tenanted(r.env.sessions)
+        r.env.variant_tenants = {"revocable_no_envelope": "ten_aa", "envelope_full": "ten_bb", "finality_undeclared": "ten_cc"}
+        result = run_case(r.env, self.case5())
+        self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "ENVELOPE_NOT_FILLED"))
+        played = r.env.governed.played
+        self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
+        self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)

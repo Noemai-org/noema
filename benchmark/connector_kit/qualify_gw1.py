@@ -62,10 +62,10 @@ def post_only(source: Path, out: Path, ops_url: str, tenant: str, context: Any, 
     if not results or short or doc.get("below_minimum"):
         out.write_text(json.dumps({"posted": [], "below_minimum": short}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 3
-    posted = [{"capability": r["capability"], "answer": post(ops_url, tenant, r["record"], context)} for r in results]
+    posted = [{"tenant": t, "capability": r["capability"], "answer": post(ops_url, t, r["record"], context)} for t in tenant.split() for r in results]  # A1343: several tenants, space-separated, each get the same records
     out.write_text(json.dumps({"posted": posted, "below_minimum": []}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     for row in posted:
-        print(f"{row['capability']}: {row['answer']}")
+        print(f"{row['tenant']} {row['capability']}: {row['answer']}")
     return 0 if all(row["answer"] == "PROVISIONED" for row in posted) else 3
 
 

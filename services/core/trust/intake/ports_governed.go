@@ -25,6 +25,8 @@ type OriginalRef struct {
 	CorrelationID string
 	Capability    string
 	TargetRef     string
+	// Finality is the finality the sealed original states, as the pack's declaration names its member (A1353); empty when the original states none, which the gate reads as UNDECLARED.
+	Finality string
 }
 
 // GovernedQuery is one question about the one write step of the plan: which capability, over which sealed evidence and which classification, for whom, and how much.

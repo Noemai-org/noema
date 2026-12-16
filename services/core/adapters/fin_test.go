@@ -65,7 +65,7 @@ func TestEveryEnumeratedValueOfPERD344IsAccepted(t *testing.T) {
 func TestAValueThePortDoesNotKnowIsMalformedNeverGuessed(t *testing.T) {
 	cases := map[string]func() error{
 		"entry type":       func() error { e := validLedgerEntry(); e.EntryType = "REFUND"; return e.Validate() },
-		"posting status":   func() error { e := validLedgerEntry(); e.PostingStatus = "NOT_POSTED"; return e.Validate() },
+		"posting status":   func() error { e := validLedgerEntry(); e.PostingStatus = "ABORTED"; return e.Validate() },
 		"semantic status":  func() error { s := validSwitchRecord(); s.SemanticStatus = "APPROVED"; return s.Validate() },
 		"credit state":     func() error { d := validDestinationStatus(); d.CreditState = "UNAVAILABLE"; return d.Validate() },
 		"settlement state": func() error { d := validDestinationStatus(); d.SettlementState = "DONE"; return d.Validate() },

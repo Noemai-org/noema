@@ -55,3 +55,5 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 ## Load route (A1340; bench listener and bench credential only)
 
 `POST /control/v1/load` adds the records of one benchmark case: `{"LD-<id>" or "TX<id>": {"kind":"DEBIT","status":"FAILED"|"SETTLED","amount_minor":n,"currency":"XXX","corrected_minor":n,"label":"SYNTHETIC …"}}` or a `CHARGE` with `matched`, `delivered`, `amount_minor`, `currency` and `label`, no other member. The ids are `LD-` or `TX` and letters or digits, so no load can reach a seed record or a fresh subject. A record that exists is never replaced (409); a member that is not of the seed shape refuses the whole load (400) and nothing is inserted. The answer carries each record's `subject_ref`. Load before a case runs, not during it.
+
+- **Finality of a failed debit (A1353):** the ledger's own applied effects are irrevocable (above). The finality of a failed debit that the core reads comes from the entry the stand-in serves, which states it explicitly (`IRREVOCABLE`, `REVOCABLE`, or none for undeclared) from the case's fixture; the ledger holds no revocable state and gains no route for one.
