@@ -92,7 +92,7 @@ jobs:
           cat benchmark/out/joblog/qualify.log
           if [ "$code" -eq 3 ]; then echo "::error::a measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi
           [ "$code" -eq 0 ] || { echo "::error::the qualification run failed (exit $code)"; exit "$code"; }
-          $compose run --rm gw1-qualification-post >> benchmark/out/joblog/qualify.log 2>&1
+          $compose run --rm --no-deps gw1-qualification-post >> benchmark/out/joblog/qualify.log 2>&1
           code=$?
           tail -n 12 benchmark/out/joblog/qualify.log
           [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }

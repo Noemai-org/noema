@@ -41,6 +41,10 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn("/tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1", wf)
         self.assertNotIn("\n          python3 -m benchmark.connector_kit.qualify_gw1", wf)
 
+    def test_the_post_runs_without_starting_its_dependencies_again(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("run --rm --no-deps gw1-qualification-post", wf, "the stack is already up; running its one-shots again failed the step")
+
 
 if __name__ == "__main__":
     unittest.main()
