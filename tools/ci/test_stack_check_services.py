@@ -94,6 +94,14 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
         self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
 
+    def test_a_failed_scan_names_the_rule_s_matched_name_and_never_the_value(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
+        self.assertIn("matched the name", block)
+        self.assertNotIn("print(v", block)
+        self.assertNotIn("{v", block)
+        self.assertNotIn("{line", block)
+
 
 if __name__ == "__main__":
     unittest.main()

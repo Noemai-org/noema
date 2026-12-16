@@ -248,6 +248,24 @@ jobs:
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          # A1380 (EL): when the scan finds a named secret in a text file, say which NAME the scanner's own rule matched (the word before the separator, never the value) and the file and line, so the cause can be
+          # fixed at its source. The value, the rest of the line and every other finding stay unprinted; the scan result and the upload decision are unchanged.
+          if [ "${PIPESTATUS[0]}" != 0 ] && [ -d benchmark/out/joblog ]; then
+            python3 -I - <<'PY' || true
+          import re, sys
+          from pathlib import Path
+          sys.path.insert(0, "tools/ci")
+          import leakscan
+          for f in sorted(Path("benchmark/out/joblog").glob("*.log")):
+              for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                  for m in leakscan.NAMED_SECRET.finditer(line):
+                      v = m.group("quoted") if m.group("q") else m.group("bare")
+                      if v is None or len(v) < leakscan.MIN_SECRET_VALUE or v.startswith(("/", "file:")) or leakscan.PLACEHOLDER.match(v.strip("[]<>(){}")):
+                          continue
+                      name = re.split(r"[\\\"':=\s]", m.group(0), 1)[0]
+                      print(f"named-secret rule matched the name {name[:64]!r} in joblog/{f.name}:{n}")
+          PY
+          fi
           exit 0
       # BO's package row 12 (noema#875), computed and not attested: the stamped list of the files the artifact holds, one relative path per line, and its comparison with the scanner's own inventory. The two
       # sets must be the same set: a file uploaded without being scanned, or scanned without being uploaded, is a mismatch and the Result step fails. The list is made from the same paths the upload names
