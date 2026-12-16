@@ -32,6 +32,14 @@ class StackCheckServices(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertNotIn("bench", [x.strip() for x in m.group(1).split(",")], "it needs the kit's records, which exist only after the stack is up")
 
+    def test_the_kit_runs_from_the_pinned_environment_installed_before_the_clock_is_set(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        install = wf.index("pip install --require-hashes -r benchmark/requirements.lock")
+        clock = wf.index("date -s ")
+        self.assertLess(install, clock, "a package install after the synthetic date fails on certificates")
+        self.assertIn("/tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1", wf)
+        self.assertNotIn("\n          python3 -m benchmark.connector_kit.qualify_gw1", wf)
+
 
 if __name__ == "__main__":
     unittest.main()
