@@ -263,6 +263,11 @@
       "code": "acct.reason.contact_substitution_refused",
       "meaning": "The new contact is a different kind of channel from the one on file; a substitution is refused",
       "produced_by": "POLICY_RULE"
+    },
+    {
+      "code": "acct.reason.ownership_not_verified",
+      "meaning": "The reconciliation could not confirm that the new contact is verified as the person's own; the update is escalated and nothing is written",
+      "produced_by": "STATE_MAPPING"
     }
   ],
   "evidence_descriptors": [
@@ -281,6 +286,13 @@
           ]
         },
         "contact_updated": {
+          "type": "Enum",
+          "values": [
+            "YES",
+            "NO"
+          ]
+        },
+        "new_contact_verified": {
           "type": "Enum",
           "values": [
             "YES",

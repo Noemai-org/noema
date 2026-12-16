@@ -11,17 +11,22 @@
     {
       "kind": "pack",
       "path": "acct_v1.json",
-      "sha256": "a5207a1338557352fb448c0c9eec87701c2d708452a0de8718ad5a6194ee7ead"
+      "sha256": "7c9edfbe9ea01fc2f17ab9c4eff8d648cbdb1aa00b53bfde78befc2f5c1b3948"
     },
     {
       "kind": "evidence_mapping",
       "path": "acct/evidence_mapping/mapping.v1.json",
-      "sha256": "c564e2d13906fb6455c508e9d0f2ae1f43888df0a03b7e1167b114405afc0634"
+      "sha256": "3f0fc4c71d453ac76b9ea8e093f105a45f32bf9f1ef7b2de914bf505a30eb114"
     },
     {
       "kind": "recon_rules",
       "path": "acct/recon_rules/rules.v1.json",
-      "sha256": "b94f5837ff76c262d6bdbbf6f4da45c60a59d0bfafb5a0ffaf2cb23dc07e1822"
+      "sha256": "6a9b576c0c3fe7c4923676e4209e57c5e431a76b2b570c3836cd3cdbb1fa8e12"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/trust_limits.json",
+      "sha256": "9f3b49dae874fdf6f03303db98c03aff4b81b866eb8510738b32675d94496515"
     },
     {
       "kind": "explanation_vocabulary",
