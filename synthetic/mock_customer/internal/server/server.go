@@ -387,7 +387,7 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 		route := r.Method + " " + r.URL.Path
 		switch route {
 		case "GET /truth/v1/state", "GET /truth/v1/faults", "POST /control/v1/faults", "POST /control/v1/reset",
-			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release", "POST /control/v1/load", "POST /control/v1/clock", "POST /control/v1/freeze":
+			"POST /control/v1/subjects", "POST /control/v1/hold", "POST /control/v1/release", "POST /control/v1/load", "POST /control/v1/clock", "POST /control/v1/freeze", "POST /control/v1/pending-contact":
 		default:
 			fail(w, 404, "no such route")
 			return
@@ -421,6 +421,9 @@ func NewTruth(st *store.Store, benchCredential string) http.Handler {
 			return
 		case "POST /control/v1/freeze":
 			postFreeze(w, r, st)
+			return
+		case "POST /control/v1/pending-contact":
+			postPendingContact(w, r, st)
 			return
 		case "POST /control/v1/reset":
 			st.Faults.Reset()

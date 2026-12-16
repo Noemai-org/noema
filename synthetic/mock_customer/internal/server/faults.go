@@ -137,3 +137,30 @@ func postFreeze(w http.ResponseWriter, r *http.Request, st *store.Store) {
 		reply(w, 200, map[string]string{"result": "FROZEN"})
 	}
 }
+
+// pendingContactIn is the body of the outside writer's control: the subject, the channel and value of the contact now pending, and whether the enterprise has verified it.
+type pendingContactIn struct {
+	Ref      string `json:"ref"`
+	Channel  string `json:"channel"`
+	Value    string `json:"value"`
+	Verified bool   `json:"verified"`
+}
+
+// postPendingContact (A1363) replaces the pending contact as another writer would. The value is never echoed.
+func postPendingContact(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	var in pendingContactIn
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&in) != nil || dec.More() || !subjectRe.MatchString(in.Ref) || (in.Channel != "email" && in.Channel != "phone") || in.Value == "" || len(in.Value) > 128 {
+		fail(w, 422, "a pending contact has a ref, a channel (email or phone), a value and verified")
+		return
+	}
+	switch found, err := st.SetPendingContact(r.Context(), subjectID(in.Ref), in.Channel, in.Value, in.Verified); {
+	case err != nil:
+		fail(w, 500, "store")
+	case !found:
+		fail(w, 404, "no such subject")
+	default:
+		reply(w, 200, map[string]string{"result": "PENDING_CONTACT_SET"})
+	}
+}

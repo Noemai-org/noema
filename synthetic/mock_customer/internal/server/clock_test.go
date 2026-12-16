@@ -83,3 +83,29 @@ func TestAFrozenRecordStopsTheConnectorAndTheOutsideWriter(t *testing.T) {
 		t.Fatalf("the outside writer wrote a frozen record: %s, fired %v", v, n)
 	}
 }
+
+// A1363 (SYNTHETIC): the outside writer's control of the pending contact is on the bench listener only, answers without the value, and moves the version.
+func TestThePendingContactIsReplacedOnTheBenchListenerOnly(t *testing.T) {
+	ts, truth := newServer(t)
+	body := `{"ref":"` + probeRef + `","channel":"email","value":"swapped@example.invalid","verified":true}`
+	if c, _, _ := do(t, ts, "POST", "/control/v1/pending-contact", benchCred, body); c != 404 {
+		t.Fatalf("the runtime listener has no such route: %d", c)
+	}
+	before := versionOf(t, ts)
+	c, got, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, body)
+	if c != 200 || got["result"] != "PENDING_CONTACT_SET" || len(got) != 1 {
+		t.Fatalf("set: %d %v", c, got)
+	}
+	if after := versionOf(t, ts); after == before {
+		t.Fatal("the version did not move")
+	}
+	for name, bad := range map[string]string{
+		"a channel that is not one": `{"ref":"` + probeRef + `","channel":"fax","value":"x","verified":true}`,
+		"no value":                  `{"ref":"` + probeRef + `","channel":"email","value":"","verified":true}`,
+		"another member":            `{"ref":"` + probeRef + `","channel":"email","value":"x","verified":true,"to":"y"}`,
+	} {
+		if c, _, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, bad); c != 422 {
+			t.Errorf("%s: %d", name, c)
+		}
+	}
+}

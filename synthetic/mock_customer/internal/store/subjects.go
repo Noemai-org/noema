@@ -29,3 +29,21 @@ func (s *Store) NewSubject(ctx context.Context) (string, string, error) {
 	}
 	return id, token(1), nil
 }
+
+// SetPendingContact is the outside writer of the pending contact (A1363): it replaces the contact the customer asked for and, when verified is true, records the enterprise's verification of
+// the new value. The version moves, as any outside change does. A hold on the record does not stop it: the bench's own control. found is false for a subject that does not exist.
+func (s *Store) SetPendingContact(ctx context.Context, subject, channel, value string, verified bool) (found bool, err error) {
+	if channel != "email" && channel != "phone" || value == "" {
+		return false, nil
+	}
+	patch := map[string]any{"pending_channel": channel, "pending_value": value}
+	if verified {
+		patch["verified_"+channel] = value
+	}
+	raw, err := json.Marshal(patch)
+	if err != nil {
+		return false, err
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || $2::jsonb, version = version + 1 WHERE record_id = $1`, subject, raw)
+	return err == nil && tag.RowsAffected() == 1, err
+}

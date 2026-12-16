@@ -104,7 +104,7 @@ type Store struct {
 
 	Faults Faults // armed by the benchmark on the bench listener only (A960)
 
-	hookAfterExpiry func() // nil outside tests: runs between the horizon check of Apply and its commit
+	hookAfterExpiry func()       // nil outside tests: runs between the horizon check of Apply and its commit
 	advanced        atomic.Int64 // seconds the bench has advanced the clock (A1031, A1333)
 	clockMu         sync.RWMutex // an apply holds it shared from its horizon check to its commit; Advance takes it alone, so the clock cannot pass the horizon in between
 }
@@ -255,7 +255,7 @@ func (s *Store) ReadState(ctx context.Context, subject string) (State, bool, err
 	if err != nil {
 		return State{}, false, err
 	}
-	return State{Facts: facts, VersionToken: token(version), Corrections: corr, AsOf: asOf}, true, nil
+	return State{Facts: withPendingFacts(facts), VersionToken: token(version), Corrections: corr, AsOf: asOf}, true, nil
 }
 
 func (s *Store) enter(key string, arrived int64) {
