@@ -76,6 +76,8 @@ type Components struct {
 	TrustUnbuilt []string
 	// Confirmations is the confirmation route's ports (POST /v1/confirmations/{confirmation_request_id}, A341, noema#754); the route is mounted only with it.
 	Confirmations *confirmationRouteConfig
+	// ApprovalPacket is the approver's packet route (GET /v1/confirmations/{confirmation_request_id}/packet, A900, A1336); mounted only with it, which needs the pack's packet labels.
+	ApprovalPacket *approvalPacketRouteConfig
 	// Events is the events route (GET /v1/conversations/{conversation_ref}/events, EDG-02); the route is mounted only with it.
 	Events *events.Handler
 	// Understanding is what buildUnderstanding made, for the later Trust and Evidence wiring (RuleSet, Mapping, PackRef, SealTimeout). It is not a component: Ports.Interpreter is the one
@@ -129,6 +131,9 @@ func apiRoutes(c Components, ids session.IDs) []edge.Route {
 			cfg.Logger = c.AccessLog // the one redacted process logger (redactedLog); a route with its own logger keeps it
 		}
 		routes = append(routes, confirmationRoute(cfg))
+	}
+	if c.ApprovalPacket != nil {
+		routes = append(routes, approvalPacketRoute(*c.ApprovalPacket))
 	}
 	if c.Events != nil {
 		routes = append(routes, edge.Route{Pattern: events.Route, Roles: rolesEndUser, Handler: c.Events})
@@ -424,6 +429,10 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
 				Read: read, ReadMissing: readMissing})
 			if err != nil {
+				closeAll()
+				return Components{}, TrustParts{}, closeAll, err
+			}
+			if c.ApprovalPacket, err = buildApprovalPacketRoute(env, logins, verified.PacketLabels); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
