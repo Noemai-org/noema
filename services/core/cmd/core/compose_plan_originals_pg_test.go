@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +34,7 @@ func TestThePlanInputsCarryTheOriginalWriteToTheWrapperOnTheTenantsOwnLogin(t *t
 	}
 	trust := testpg.TenantLogin(t, admin, dsn, "trust_rw", "ten_a")
 	whole := fmt.Sprintf(`{%q:"12500",%q:"idk_v1_%s",%q:"corr_abc123",%q:"zz.cap.original",%q:"zz.thing:one"}`,
-		intake.OriginalMagnitudeFact, intake.OriginalKeyFact, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", intake.OriginalCorrelationFact, intake.OriginalCapabilityFact, intake.OriginalTargetRefFact)
+		intake.OriginalMagnitudeFact, intake.OriginalKeyFact, strings.Repeat("ab", 32), intake.OriginalCorrelationFact, intake.OriginalCapabilityFact, intake.OriginalTargetRefFact)
 	partial := fmt.Sprintf(`{%q:"12500"}`, intake.OriginalMagnitudeFact)
 	for id, facts := range map[string]string{"dec_whole": whole, "dec_partial": partial} {
 		if _, err := trust.Exec(ctx, `INSERT INTO decision_plan_inputs (tenant_id, decision_id, capabilities, policy_params, facts, sla_phase) VALUES ('ten_a', $1, '["zz.cap.original"]'::jsonb, '{}'::jsonb, $2::jsonb, 'RUNNING')`, id, facts); err != nil {
