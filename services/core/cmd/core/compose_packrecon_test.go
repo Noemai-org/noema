@@ -51,15 +51,20 @@ func TestTheSecondPacksOwnershipFailureEscalatesWithItsOwnReasonAndTheRejectedSt
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Limits) != 1 {
-		t.Fatalf("the pack carries %d limits files, want its trust limits", len(p.Limits))
-	}
+	seen := 0
 	for path, raw := range p.Limits {
+		if !strings.HasSuffix(path, "trust_limits.json") {
+			continue // the governed-write limits (A1372) are another file
+		}
+		seen++
 		if !strings.Contains(string(raw), `"INSUFFICIENT_EVIDENCE", "reason_code": "acct.reason.ownership_not_verified"`) {
 			t.Errorf("%s does not map INSUFFICIENT_EVIDENCE to the ownership reason", path)
 		}
 		if strings.Contains(string(raw), "REJECTED_CONFIRMED") {
 			t.Errorf("%s maps the settled state to an escalation", path)
 		}
+	}
+	if seen != 1 {
+		t.Fatalf("the pack carries %d trust limits files, want one", seen)
 	}
 }

@@ -37,6 +37,16 @@
       "kind": "action_graph",
       "path": "acct/graph/g1_contact.json",
       "sha256": "af5481d49ef7c49462f7d999d6bb790079c11f013fb7646b21a5fbb2b14b81cc"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/governed_write_limits.json",
+      "sha256": "1a100134268e2093667b3d0e7597d3b6ee0b7c163c53f32c396e3a74a6d6fd87"
+    },
+    {
+      "kind": "packet_labels",
+      "path": "acct/labels/packet_labels.json",
+      "sha256": "5613298d70fc0043dcce44cfcfbfbd180e54bc77c760dbe89f87a69c80d3fbe5"
     }
   ]
 }

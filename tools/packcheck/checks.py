@@ -1405,6 +1405,15 @@ def _priority_routing_problems(member: Path | None, pack_file: Path | None, root
 GOVERNED_WRITE_LIMITS_SCHEMA = ROOT / "packs/schemas/governed_write_limits.v1.json"
 
 
+FIN_GOVERNED_LIMITS = ROOT / "packs/fintech/limits/governed_write_limits.json"
+DRIFT_EXEMPT = ("pack_id", "source")
+
+
+def check_governed_limits_drift(limits: dict, fin: dict) -> list[Problem]:
+    """A1372 (PCK-08; AGENT-16): every member a pack's governed-write limits share with fin's equals fin's value (the file is copied from fin by ruling). `pack_id` and `source` differ by design. The message names the member, never a value."""
+    return [("governed_write_limits", f"{k}: differs from fin's value (the file is copied from fin by ruling A1372)") for k in sorted(set(limits) & set(fin)) if k not in DRIFT_EXEMPT and limits[k] != fin[k]]
+
+
 def check_governed_write_limits(limits: dict) -> list[Problem]:
     """PCK-08 (A873; AGENT-16; REQ-AGT-005): the pack's governed-write limits file is valid against its schema: every Founder value present, a time a positive integer, money integer minor units plus a three-letter currency,
     owner Founder, a version, the SYNTHETIC label and nothing unknown. The message names the member, never a value."""
@@ -1762,6 +1771,8 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("governed_write_limits", str(exc)))
         else:
             problems += check_governed_write_limits(governed)
+            if governed.get("pack_id") != "fin" and FIN_GOVERNED_LIMITS.is_file():
+                problems += check_governed_limits_drift(governed, validate.load_strict(FIN_GOVERNED_LIMITS))
     elif governed_path.parent.is_dir():
         problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
     # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
