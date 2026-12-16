@@ -37,6 +37,7 @@ class StackCheckServices(unittest.TestCase):
         install = wf.index("pip install --require-hashes -r benchmark/requirements.lock")
         clock = wf.index("date -s ")
         self.assertLess(install, clock, "a package install after the synthetic date fails on certificates")
+        self.assertLess(wf.index("go mod download"), clock, "the kit builds the mocks; their modules come from the network, which the synthetic date breaks")
         self.assertIn("/tmp/venv/bin/python -m benchmark.connector_kit.qualify_gw1", wf)
         self.assertNotIn("\n          python3 -m benchmark.connector_kit.qualify_gw1", wf)
 

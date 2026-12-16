@@ -63,6 +63,9 @@ jobs:
         run: |
           python -m venv /tmp/venv
           /tmp/venv/bin/pip install --require-hashes -r benchmark/requirements.lock
+      - name: Download the Go modules the kit builds with (before the synthetic clock is set)
+        run: |
+          for d in synthetic/*/ services/core; do [ -f "$d/go.mod" ] && (cd "$d" && go mod download); done
       - name: Pull and build the images (before the synthetic clock is set)
         run: make bench-images
       - name: Set the host clock to the synthetic start and make the certificates then (SYNTHETIC, A1248)
