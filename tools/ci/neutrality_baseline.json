@@ -236,7 +236,6 @@
   "term:fin": 1
  },
  "packs/schemas/governed_write_limits.v1.json": {
-  "pack_id_literal": 1,
   "term:fin": 1
  },
  "packs/schemas/manifest.v1.json": {
