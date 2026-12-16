@@ -15,17 +15,17 @@ PACK = ROOT / "packs" / "fintech_v1.json"
 DISPATCH = ROOT / "services" / "core" / "execution" / "bridge" / "dispatch.go"
 
 BOUND = {
-    "fin.cap.create_escalation_case": ("fin.case_system", "create_case", "createInput"),
-    "fin.cap.route_to_internal_owner": ("fin.case_system", "route_case", "routeInput"),
-    "fin.cap.record_investigation_evidence": ("fin.case_system", "append_evidence", "evidenceInput"),  # A1254 B2: the escalation graph's third write
+    "fin.cap.create_escalation_case": ("fin_case_system", "create_case", "createInput"),
+    "fin.cap.route_to_internal_owner": ("fin_case_system", "route_case", "routeInput"),
+    "fin.cap.record_investigation_evidence": ("fin_case_system", "append_evidence", "evidenceInput"),  # A1254 B2: the escalation graph's third write
 }
 
 
 # GW1 (A1320, A1333): the three governed capabilities are bound to the core ledger, and the tier gate reads their connector and command (REQ-EXE-010). Their parameter names are the capability's own input schema.
 GOVERNED = {
-    "fin.cap.reverse_failed_debit": ("fin.core_ledger", "reverse_failed_debit", ["original_ref", "amount_minor"]),
-    "fin.cap.refund_unmatched_charge": ("fin.core_ledger", "refund_unmatched_charge", ["original_ref", "amount_minor"]),
-    "fin.cap.place_dispute_hold": ("fin.core_ledger", "place_dispute_hold", ["original_ref"]),
+    "fin.cap.reverse_failed_debit": ("fin_core_ledger", "reverse_failed_debit", ["original_ref", "amount_minor"]),
+    "fin.cap.refund_unmatched_charge": ("fin_core_ledger", "refund_unmatched_charge", ["original_ref", "amount_minor"]),
+    "fin.cap.place_dispute_hold": ("fin_core_ledger", "place_dispute_hold", ["original_ref"]),
 }
 
 

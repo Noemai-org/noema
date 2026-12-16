@@ -1211,7 +1211,7 @@
         }
       },
       "adapter_binding": {
-        "connector_ref": "fin.case_system",
+        "connector_ref": "fin_case_system",
         "command": "create_case",
         "param_map": {
           "transaction_ref": "transaction_ref",
@@ -1404,7 +1404,7 @@
         }
       },
       "adapter_binding": {
-        "connector_ref": "fin.case_system",
+        "connector_ref": "fin_case_system",
         "command": "route_case",
         "param_map": {
           "case_id": "case_id",
@@ -1500,7 +1500,7 @@
         }
       },
       "adapter_binding": {
-        "connector_ref": "fin.case_system",
+        "connector_ref": "fin_case_system",
         "command": "append_evidence",
         "param_map": {
           "case_id": "case_id",
@@ -2140,7 +2140,7 @@
         }
       },
       "adapter_binding": {
-        "connector_ref": "fin.core_ledger",
+        "connector_ref": "fin_core_ledger",
         "command": "reverse_failed_debit",
         "param_map": {
           "original_ref": "original_ref",
@@ -2235,7 +2235,7 @@
         }
       },
       "adapter_binding": {
-        "connector_ref": "fin.core_ledger",
+        "connector_ref": "fin_core_ledger",
         "command": "refund_unmatched_charge",
         "param_map": {
           "original_ref": "original_ref",
@@ -2326,7 +2326,7 @@
         "blind_spot": "The hold contains only what the target enforces against every writer."
       },
       "adapter_binding": {
-        "connector_ref": "fin.core_ledger",
+        "connector_ref": "fin_core_ledger",
         "command": "place_dispute_hold",
         "param_map": {
           "original_ref": "original_ref"

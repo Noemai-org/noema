@@ -7,7 +7,7 @@ from typing import Any
 
 from benchmark.connector_kit.provision import Refused, post_record
 
-RECORD: dict[str, Any] = {"schema_version": "1.0", "connector_id": "fin.core_ledger", "command": "place_dispute_hold", "tier": "A", "missing_guarantees": []}
+RECORD: dict[str, Any] = {"schema_version": "1.0", "connector_id": "fin_core_ledger", "command": "place_dispute_hold", "tier": "A", "missing_guarantees": []}
 
 
 class Route(unittest.TestCase):

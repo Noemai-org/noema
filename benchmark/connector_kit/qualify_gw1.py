@@ -17,7 +17,7 @@ from benchmark.connector_kit.provision import post_record, tls_context
 Json = dict[str, Any]
 RANK = {"A": 3, "B": 2, "C": 1}
 PACKS = (ROOT / "packs" / "fintech_v1.json", ROOT / "packs" / "acct_v1.json")
-PROCESS = {"fin.core_ledger": LedgerProcess, "acct.profile_system": CustomerProcess}  # which running mock stands for which connector the packs name
+PROCESS = {"fin_core_ledger": LedgerProcess, "acct_profile_system": CustomerProcess}  # which running mock stands for which connector the packs name
 
 
 def writes(packs: tuple[Path, ...]) -> list[Json]:

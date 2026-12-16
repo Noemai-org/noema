@@ -200,7 +200,7 @@
         "blind_spot": "A change the customer makes in their own app between our read and our write is caught only by the version check."
       },
       "adapter_binding": {
-        "connector_ref": "acct.profile_system",
+        "connector_ref": "acct_profile_system",
         "command": "update_contact_channel",
         "param_map": {
           "channel": "channel",
