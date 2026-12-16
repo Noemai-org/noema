@@ -45,6 +45,13 @@ class StackCheckServices(unittest.TestCase):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn("run --rm --no-deps gw1-qualification-post", wf, "the stack is already up; running its one-shots again failed the step")
 
+    def test_the_stack_holds_the_three_tenants_the_variants_and_the_post_name(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        job_env = wf[wf.index("    env:"):wf.index("    steps:")]
+        self.assertIn('NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
+        self.assertIn('NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"', job_env, "ten_beta is case 5's tenant with no envelope")
+        self.assertIn('NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
+
 
 if __name__ == "__main__":
     unittest.main()

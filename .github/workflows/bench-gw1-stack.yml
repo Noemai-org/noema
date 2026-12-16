@@ -40,6 +40,11 @@ jobs:
       NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
+      # The stack's tenants (A1343, A1368): the variants of case 5 name ten_beta and ten_gamma, and the records are posted to all three, so the stack must hold all three. The envelope is seeded for every tenant but
+      # the one that is the case's no-envelope tenant (ten_beta); the governed connector serves each of the three.
+      NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"
+      NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"
+      NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
