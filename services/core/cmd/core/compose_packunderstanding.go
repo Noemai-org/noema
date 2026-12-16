@@ -225,3 +225,15 @@ func (r *packRegistry) PartsOf(tenantID, node string) (packParts, bool) {
 	}
 	return packParts{}, false
 }
+
+// PartsOfSetRef gives the parts of the pack with this exact set ref in the tenant's set (`<vertical>@<major>`); a tenant with no set, and a ref that is not in it, give none.
+func (r *packRegistry) PartsOfSetRef(tenantID, setRef string) (packParts, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, tp := range r.tenants[tenantID] {
+		if tp.Parts.SetRef == setRef {
+			return tp.Parts, true
+		}
+	}
+	return packParts{}, false
+}

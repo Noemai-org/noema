@@ -93,6 +93,8 @@ type trustWired struct {
 	Locales tenantLocales
 	// Routed answers the Trust ports that read a pack (Capabilities, Scope, Authority, Writes) from the pack of the session's tenant (A1174, A1161); nil without a pack set, and then the single pack answers.
 	Routed *routedTrust
+	// RoutedInputs answers Ownership, Evidence, Reconciler, Policies and Clocks from the pack of the session's tenant that declares the intent node (GW1, A1359); nil without a pack set, and then the single pack answers.
+	RoutedInputs *routedInputs
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -181,6 +183,12 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	var routedIns *routedInputs
+	if routed != nil && in.Understanding.Packs != nil { // GW1, A1359: the inputs that read about a target are built per pack of each tenant's set and routed by the intent node
+		if routedIns, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
+			return trustWired{}, err
+		}
+	}
 	di, err := decisionInputsFrom(in)
 	if err != nil {
 		return trustWired{}, err
@@ -201,7 +209,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
@@ -267,6 +275,23 @@ func (w trustWired) fill(a TrustAdapters) TrustAdapters {
 	}
 	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
 		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+	}
+	if w.RoutedInputs != nil { // likewise for the inputs that read about a target: each pack's own, never the single pack's. An input the single pack could not build (a part it needs is absent) stays a named gap.
+		if w.Inputs.Ownership != nil {
+			a.Ownership = w.RoutedInputs
+		}
+		if w.Inputs.Evidence != nil {
+			a.Evidence = w.RoutedInputs
+		}
+		if w.Inputs.Reconciler != nil {
+			a.Reconciler = w.RoutedInputs
+		}
+		if w.Inputs.Policies != nil {
+			a.Policies = w.RoutedInputs
+		}
+		if w.Inputs.Clocks != nil {
+			a.Clocks = w.RoutedInputs
+		}
 	}
 	return a
 }

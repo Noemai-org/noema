@@ -196,3 +196,55 @@ func TestARoutedInputsNeedsARouterANodeSourceAndEveryPackOfTheSets(t *testing.T)
 		t.Error("no node source: built")
 	}
 }
+
+// packInputsFixture binds the two real packs to one tenant and returns what the builder needs: the router, the registry of the Understanding half (bound) and the base inputs.
+func packInputsFixture(t *testing.T) (*packRouter, *packRegistry, packset.Set) {
+	t.Helper()
+	set := realSet(t)
+	router, err := newPackRouter(map[string]packset.Set{"ten_aa": set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := newPackRegistry(packParts{})
+	err = reg.bind(map[string]packset.Set{"ten_aa": set}, testPackLimits, nil, func(_ string, p packParts) (tenantPack, error) { return tenantPack{Parts: p}, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return router, reg, set
+}
+
+func TestEachPacksInputsAreBuiltFromItsOwnBytesRuleSetMappingLimitsAndLists(t *testing.T) {
+	router, reg, _ := packInputsFixture(t)
+	base := trustInputsIn{Tenants: []string{"ten_aa"}}
+	got := map[string]trustInputsIn{}
+	for _, ref := range []string{realPacks[0].ref, realPacks[1].ref} {
+		parts, ok := reg.PartsOfSetRef("ten_aa", ref)
+		if !ok {
+			t.Fatalf("the registry has no parts for %q", ref)
+		}
+		rp, ok := router.tenants["ten_aa"].packs[ref]
+		if !ok {
+			t.Fatalf("the router has no pack %q", ref)
+		}
+		in, err := packInputsIn(base, rp, parts)
+		if err != nil {
+			t.Fatalf("%s: %v", ref, err)
+		}
+		got[ref] = in
+	}
+	a, b := got[realPacks[0].ref], got[realPacks[1].ref]
+	if a.RuleSet == b.RuleSet || a.Mapping == b.Mapping || string(a.Verified.Pack) == string(b.Verified.Pack) || a.Pack == b.Pack {
+		t.Fatal("two packs share a rule set, a mapping, a pack file or a trust pack")
+	}
+	if len(b.Verified.Limits) == 0 {
+		t.Error("the second pack's own limits files are not carried")
+	}
+	for ref, in := range got {
+		if in.Pack == nil || in.RuleSet == nil || in.Mapping == nil || len(in.Verified.Pack) == 0 || len(in.Tenants) != 1 {
+			t.Errorf("%s: an input of the pack is missing", ref)
+		}
+	}
+	if _, ok := reg.PartsOfSetRef("ten_bb", realPacks[0].ref); ok {
+		t.Error("a tenant with no set has parts")
+	}
+}
