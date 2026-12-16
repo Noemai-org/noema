@@ -53,13 +53,34 @@ def run(packs: tuple[Path, ...], now: datetime) -> list[Json]:
     return results
 
 
+def post_only(source: Path, out: Path, ops_url: str, tenant: str, context: Any) -> int:
+    """Posts the records a measuring run wrote to `source` (the stack's own network cannot be reached from where the kit's mocks run, A1346). The records are the kit's, read as written: a file
+    that reports a measured tier below a capability's minimum, or that holds no result, posts NOTHING and exits 3; every answer is kept, and any answer but PROVISIONED exits 3."""
+    doc = json.loads(source.read_text(encoding="utf-8"))
+    results = doc.get("results") or []
+    short = [r["capability"] for r in results if below(r["record"]["tier"], r["min_tier"])]
+    if not results or short or doc.get("below_minimum"):
+        out.write_text(json.dumps({"posted": [], "below_minimum": short}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return 3
+    posted = [{"capability": r["capability"], "answer": post_record(ops_url, tenant, r["record"], context)} for r in results]
+    out.write_text(json.dumps({"posted": posted, "below_minimum": []}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    for row in posted:
+        print(f"{row['capability']}: {row['answer']}")
+    return 0 if all(row["answer"] == "PROVISIONED" for row in posted) else 3
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="python -m benchmark.connector_kit.qualify_gw1")
     p.add_argument("--out", required=True)
+    p.add_argument("--post-only", type=Path, help="post the records of an earlier measuring run (its --out file) and measure nothing; needs the ops arguments")
     p.add_argument("--pack", action="append", type=Path)
     for name in ("ops-url", "tenant", "ops-ca", "operator-cert", "operator-key"):
         p.add_argument(f"--{name}")
     a = p.parse_args(argv)
+    if a.post_only is not None:
+        if not all([a.ops_url, a.tenant, a.ops_ca, a.operator_cert, a.operator_key]):
+            p.error("--post-only needs --ops-url, --tenant, --ops-ca, --operator-cert and --operator-key")
+        return post_only(a.post_only, Path(a.out), a.ops_url, a.tenant, tls_context(a.ops_ca, a.operator_cert, a.operator_key))
     if missing_tools():
         p.error(f"not run: no {', '.join(missing_tools())} here")
     ops = [a.ops_url, a.tenant, a.ops_ca, a.operator_cert, a.operator_key]

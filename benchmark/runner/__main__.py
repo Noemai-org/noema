@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-writes", action="store_true", help="A1096: write benchmark-case-result.v3 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
     p.add_argument("--governed-ledger-url", help="GW1 (A1340): the ledger target's bench listener (bench_net); with its credential and the pack's two files it lets the runner make the governed_state facts of the GW1 cases true")
     p.add_argument("--governed-ledger-credential-file", type=Path, help="the ledger target's own bench credential, a file")
+    p.add_argument("--approver-principal", help="GW1 (A1344): the principal of the second identity (role approver, never the requester) that answers a confirmation; without it an approval.GIVEN state is an ERROR")
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
@@ -148,7 +149,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
         return 2
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args))
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None)
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -183,6 +184,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
+    env.approver = args.approver_principal
     if all(governed_args):
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file)
     if runner is not None:

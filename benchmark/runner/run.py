@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from benchmark.oracle_client.transport import HttpError, TransportError, collect
 from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
+from . import governed_events
 from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
@@ -221,8 +223,26 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
+        elif kind == governed_events.KIND:
+            further = case["locale_mix"][0]
+            env.api.message(token, conv.conversation_ref, _request_id(env, case, f"event-{argument}"), text=governed_events.text(argument, further))  # a further utterance of the same requester, through the public surface (A1344)
         _settle(env, token, case, conv)
     return token
+
+
+def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
+    """`approval.GIVEN` (A1344): the confirmation request is read from the requester's own conversation; a second identity, never the requester, reads the packet and answers ACCEPT on the same public route.
+    What the core makes of the approver's role, the step-up evidence and the packet is the core's to judge and is read from the Record afterwards."""
+    found = env.api.confirmation_id(env.api.events(token, conv.conversation_ref, timeout_s=env.settle_timeout_s))
+    if found is None:
+        raise CaseError("CONFIRMATION_NOT_FOUND", "the investigation never asked for a confirmation, so there is nothing to approve")
+    try:
+        who = governed_events.approver_for(case["principal"]["principal_id"], env.approver)
+    except ValueError as error:
+        raise CaseError("APPROVER_NOT_SECOND_IDENTITY", str(error)) from error
+    approver_token = env.sessions.token_for(who, [governed_events.APPROVER_ROLE])
+    env.api.packet(approver_token, found)
+    env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT")
 
 
 class _Turns:
@@ -236,7 +256,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -276,12 +296,26 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             pass  # a marker for provider_mode: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
-    conv = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale)
+    together = [a for k, a in after if k == governed_events.KIND and a in governed_events.CONCURRENT]  # submitted with the first input, not after it (A1344: the race)
+    after = [(k, a) for k, a in after if not (k == governed_events.KIND and a in governed_events.CONCURRENT)]
+    turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
+    if together:
+        def starter(label: str, text: str) -> Callable[[], Any]:
+            return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale)
+
+        starts = [starter("t1", texts[0]), *[starter(f"race-{a}", governed_events.text(a, locale)) for a in together]]
+        conv, *raced = governed_events.start_together(starts)
+    else:
+        conv, raced = env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale), []
     env.correlations[case["case_id"]] = conv.correlation_id
     for document_id in triggers:
         _publish_after_grant(env, case, conv, document_id)
     _settle(env, token, case, conv)
+    for other in raced:
+        _settle(env, token, case, other)
+    if any(e["event"] == "governed_state:" + governed_events.APPROVAL for e in case["events_timeline"]):
+        _approve(env, case, token, conv)
+        _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1

@@ -73,6 +73,10 @@ class PublicApi:
         body = {"request_id": request_id, "response": response}
         return str(self._call(token, "POST", "/v1/confirmations/{confirmation_request_id}", f"/v1/confirmations/{confirmation_request_id}", body)[0]["state"])
 
+    def packet(self, token: str, confirmation_request_id: str) -> Json:
+        """The approval packet the approver reads before answering (GET /v1/confirmations/{id}/packet, A900)."""
+        return self._call(token, "GET", "/v1/confirmations/{confirmation_request_id}/packet", f"/v1/confirmations/{confirmation_request_id}/packet")[0]
+
     def investigation(self, token: str, investigation_id: str) -> Json:
         return self._call(token, "GET", "/v1/investigations/{investigation_id}", f"/v1/investigations/{investigation_id}")[0]
 

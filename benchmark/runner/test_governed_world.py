@@ -38,9 +38,10 @@ class DrivenKinds(unittest.TestCase):
         for fact in ("original.FAILED", "original.SUCCEEDED", "amount.AT_THE_CONFIRM_LIMIT", "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT", "finality.IRREVOCABLE"):
             self.assertTrue(driven(f"governed_state:{fact}", governed=True), fact)
             self.assertFalse(driven(f"governed_state:{fact}"), fact)
-        for fact in ("finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL", "contact.OWNERSHIP_VERIFIED", "approval.GIVEN", "tenant.PACKS_FIN_AND_ACCT"):
+        for fact in ("finality.UNDECLARED", "finality.REVOCABLE_WITHIN", "envelope.NONE", "envelope.FULL", "contact.OWNERSHIP_VERIFIED", "tenant.PACKS_FIN_AND_ACCT"):
             self.assertFalse(driven(f"governed_state:{fact}", governed=True), fact)
-        self.assertFalse(driven("governed_event:second_remedy.refund.same_original", governed=True))
+        self.assertFalse(driven("governed_event:payload.value_swapped_after_approval", governed=True))
+        self.assertFalse(driven("governed_event:fin.reversal.same_tenant", governed=True))
 
 
 class Prepare(unittest.TestCase):

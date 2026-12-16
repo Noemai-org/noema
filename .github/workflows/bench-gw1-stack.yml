@@ -2,7 +2,7 @@
 # workflow_dispatch only; it reads no secret and calls no model provider of its own (the model service is the bench's). SYNTHETIC. Same rules as bench-g1-stack: the inputs reach the shell only
 # through the environment and are validated; nothing the runner prints reaches the job log before the leak scan has passed; a run that did not run FAILS the job and is never evidence.
 #
-# What this run does not do (status/GW1.md section 2j): it does not post the qualification of the writes (A1332) and it can drive only the governed_state facts that benchmark/runner/governed_world.py names;
+# What this run does not do (status/GW1.md section 2j): it posts the kit's measured qualification of the writes through the ops route (A1346) and it can drive only the facts that benchmark/runner/governed_world.py and governed_events.py name;
 # a case it cannot drive is an ERROR in the results, never a pass, and the Result step fails on it.
 name: bench-gw1-stack
 on:
@@ -36,7 +36,8 @@ jobs:
       BENCH_MAX_BODY_BYTES: ${{ inputs.max_body_bytes }}
       GIVEN_RUN_ID: ${{ inputs.run_id }}
       MODE: ${{ inputs.mode }}
-      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml
+      BENCH_OVERLAY: -f deploy/compose/bench-gw1.yml -f deploy/compose/bench-gw1-ops.yml
+      NOEMA_BENCH_OPS: "1" # the ops listener (bench-ops.yml): the kit's measured qualification records are posted through it (A1346)
       BENCH_PROFILES: --profile vellum
       CGO_ENABLED: "0"
     steps:
@@ -69,6 +70,22 @@ jobs:
           rm -f deploy/compose/secrets/tls/*.crt deploy/compose/secrets/tls/*.key
       - name: Start the bench stack with the Vellum targets
         run: make bench-up
+      - name: Qualify the writes with the kit and post what it measured through the ops route (A1346, A1351)
+        run: |
+          set -eu
+          mkdir -p benchmark/out/joblog
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha
+          compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
+          set +e
+          python3 -m benchmark.connector_kit.qualify_gw1 --out benchmark/out/qualification.json > benchmark/out/joblog/qualify.log 2>&1
+          code=$?
+          cat benchmark/out/joblog/qualify.log
+          if [ "$code" -eq 3 ]; then echo "::error::a measured tier is below the capability's minimum: nothing was posted (an A1312 stop)"; exit 3; fi
+          [ "$code" -eq 0 ] || { echo "::error::the qualification run failed (exit $code)"; exit "$code"; }
+          $compose run --rm gw1-qualification-post >> benchmark/out/joblog/qualify.log 2>&1
+          code=$?
+          tail -n 12 benchmark/out/joblog/qualify.log
+          [ "$code" -eq 0 ] || { echo "::error::the records were not all provisioned through the ops route (exit $code)"; exit 3; }
       - id: run
         name: Run the gw1-v1 suite in the runner container
         env:

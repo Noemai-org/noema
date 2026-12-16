@@ -22,6 +22,7 @@ ORIGINAL = {"original.FAILED": "FAILED", "original.SUCCEEDED": "SETTLED"}
 AMOUNTS = {"amount.AT_THE_CONFIRM_LIMIT": 0, "amount.ONE_MINOR_UNIT_ABOVE_THE_CONFIRM_LIMIT": 1}
 CHECKED = frozenset({"finality.IRREVOCABLE"})
 DRIVEN = frozenset(ORIGINAL) | frozenset(AMOUNTS) | CHECKED
+DEFERRED = frozenset({"approval.GIVEN"})  # a fact that can be made true only after the first input (governed_events.py): `prepare` leaves it to the runner
 
 
 class Target(Protocol):
@@ -36,8 +37,8 @@ class GovernedError(Exception):
         self.code = code
 
 
-def driven(argument: str, *, world: bool) -> bool:
-    return world and argument in DRIVEN
+def driven(argument: str, *, world: bool, approver: bool = False) -> bool:
+    return world and (argument in DRIVEN or (approver and argument in DEFERRED))
 
 
 def confirm_limit(limits_file: Path) -> tuple[int, str]:
@@ -71,7 +72,7 @@ class GovernedWorld:
         arguments = [e["event"].partition(":")[2] for e in case["events_timeline"] if e["event"].partition(":")[0] == KIND]
         if not arguments:
             return fixture
-        unknown = sorted(a for a in arguments if a not in DRIVEN)
+        unknown = sorted(a for a in arguments if a not in DRIVEN and a not in DEFERRED)
         if unknown:
             raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no driver for: " + ", ".join(unknown))
         out = copy.deepcopy(fixture)

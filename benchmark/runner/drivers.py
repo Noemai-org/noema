@@ -11,7 +11,7 @@ import re
 from collections.abc import Collection
 from typing import Any
 
-from benchmark.runner import governed_world
+from benchmark.runner import governed_events, governed_world
 from benchmark.runner.policy import DOCUMENT_ID
 from benchmark.evil_provider.adversary import MODES
 
@@ -25,7 +25,7 @@ RESUMES = frozenset({"same_channel"})
 PROVIDER_MODES = tuple(m for m in MODES if m != "all")  # A791: one evil-provider instance per mode; the runner is told which one the run was started against
 
 
-def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False) -> bool:
+def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool = False, provider_mode: str | None = None, governed: bool = False, approver: bool = False) -> bool:
     """Whether the runner can drive `event`. A webhook kind is driven only when `webhooks` says the environment has a sender for it: the kinds the sender names, or True for every kind mock-case itself can send."""
     kind, _, argument = event.partition(":")
     if kind == "session_start":
@@ -44,7 +44,9 @@ def driven(event: str, *, webhooks: bool | Collection[str] = False, policy: bool
     if kind == "policy_publish_after_grant":
         return policy and DOCUMENT_ID.fullmatch(argument) is not None  # A796: placed by the trigger (trigger.py, run.py), only with a publisher and only for an id; the plain `policy_publish` has no place to be driven at
     if kind == governed_world.KIND:
-        return governed_world.driven(argument, world=governed)  # GW1 (A1340): only with the ledger target's bench control, and only the facts that module names
+        return governed_world.driven(argument, world=governed, approver=approver)  # GW1 (A1340): only with the ledger target's bench control, and only the facts that module names
+    if kind == governed_events.KIND:
+        return governed and governed_events.driven(argument)  # GW1 (A1344): further utterances through the public surface, only with the governed world
     if kind == "provider_mode":
         return provider_mode is not None and argument == provider_mode  # the instance the model is pointed at must be this case's own mode; any other case is not run
     return False
