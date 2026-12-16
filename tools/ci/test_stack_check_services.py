@@ -94,14 +94,14 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
         self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
 
-    def test_a_failed_scan_names_the_rule_s_matched_name_and_never_the_value(self):
+    def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
-        self.assertIn("matched the name", block)
+        self.assertIn("<value of %d characters>", block)
         self.assertIn('if [ "$scan_code" != 0 ]', block, "the scan's exit code is kept before another command resets PIPESTATUS")
         self.assertNotIn("print(v", block)
         self.assertNotIn("{v", block)
-        self.assertNotIn("{line", block)
+        self.assertIn('kinds != {"named_secret_value"}', block, "a line with any other finding is never printed")
 
 
 if __name__ == "__main__":

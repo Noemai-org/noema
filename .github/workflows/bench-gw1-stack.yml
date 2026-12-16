@@ -249,22 +249,29 @@ jobs:
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           scan_code=${PIPESTATUS[0]}
           echo "scan=$scan_code" >> "$GITHUB_OUTPUT"
-          # A1380 (EL): when the scan finds a named secret in a text file, say which NAME the scanner's own rule matched (the word before the separator, never the value) and the file and line, so the cause can be
-          # fixed at its source. The value, the rest of the line and every other finding stay unprinted; the scan result and the upload decision are unchanged.
+          # A1380 (EL): when the scan finds ONLY named-secret values on a line of a joblog text file, print that line with each matched value replaced by its length, so the cause can be fixed at its source. A line with
+          # any other kind of finding is never printed, and no value is. The scan result and the upload decision are unchanged.
           if [ "$scan_code" != 0 ] && [ -d benchmark/out/joblog ]; then
             python3 -I - <<'PY' || true
-          import re, sys
+          import sys
           from pathlib import Path
           sys.path.insert(0, "tools/ci")
           import leakscan
           for f in sorted(Path("benchmark/out/joblog").glob("*.log")):
               for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
+                  kinds = {x.kind for x in leakscan.scan_text(line, "x")}
+                  if kinds != {"named_secret_value"}:
+                      continue
+                  out, last = [], 0
                   for m in leakscan.NAMED_SECRET.finditer(line):
                       v = m.group("quoted") if m.group("q") else m.group("bare")
                       if v is None or len(v) < leakscan.MIN_SECRET_VALUE or v.startswith(("/", "file:")) or leakscan.PLACEHOLDER.match(v.strip("[]<>(){}")):
                           continue
-                      name = re.split(r"[\\\"':=\s]", m.group(0), 1)[0]
-                      print(f"named-secret rule matched the name {name[:64]!r} in joblog/{f.name}:{n}")
+                      a = m.start("quoted") if m.group("q") else m.start("bare")
+                      out.append(line[last:a] + "<value of %d characters>" % len(v))
+                      last = a + len(v)
+                  out.append(line[last:])
+                  print(f"joblog/{f.name}:{n}: " + "".join(out)[:400])
           PY
           fi
           exit 0
