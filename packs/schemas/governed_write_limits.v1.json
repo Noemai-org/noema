@@ -18,7 +18,7 @@
   },
   "properties": {
     "schema_version": {"const": "1.0"},
-    "pack_id": {"enum": ["fin", "acct"]},
+    "pack_id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,15}$"},
     "label": {"const": "SYNTHETIC"},
     "owner": {"const": "Founder"},
     "values_version": {"type": "integer", "minimum": 1},
