@@ -1,0 +1,36 @@
+# The GW1 stack run (A1340, A1345): this is the entry GitHub lists so that the workflow can be dispatched. The real workflow is on the integration branch (integ/gw1, noema#1516): dispatch THIS
+# workflow with "Use workflow from" set to that branch, and GitHub runs that branch's file. Run from `main`, this entry runs nothing and fails, so it is never taken for a run. It reads no secret.
+# Same name and inputs as the branch's file. SYNTHETIC.
+name: bench-gw1-stack
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Run ID to record (letters, digits, dot, dash, underscore; default gw1-stack-gh<github run id>)"
+        type: string
+        default: ""
+      mode:
+        description: "full: the ten gw1-v1 cases, scored. stack-check: bring the stack up and check that every service is running and healthy; it runs no suite and is NOT EVIDENCE."
+        type: choice
+        options:
+          - full
+          - stack-check
+        default: stack-check
+      max_body_bytes:
+        description: "The core's request body limit in bytes (NOEMA_MAX_BODY_BYTES). No default: no value is approved in the repository, so the person who dispatches gives it."
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bench-gw1-stack-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  gw1-stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: This entry runs nothing
+        run: |
+          echo "::error::This is the listing entry on main. Dispatch bench-gw1-stack with 'Use workflow from' set to integ/gw1."
+          exit 1
