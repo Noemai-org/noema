@@ -61,6 +61,14 @@ class StackCheckServices(unittest.TestCase):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn("row 12: file names only", wf)
 
+    def test_a_stack_check_scans_only_what_a_stack_check_produces(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        line = [l for l in wf.splitlines() if l.strip().startswith('[ "$MODE" = stack-check ] && set --')][0]
+        for absent in ("run-b", "score-b", "replay", "evidence", "service-logs-b", "summary.md"):
+            self.assertNotIn(absent, line)
+        for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
+            self.assertIn(present, line)
+
 
 if __name__ == "__main__":
     unittest.main()
