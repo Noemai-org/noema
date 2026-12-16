@@ -103,6 +103,21 @@ class StackCheckServices(unittest.TestCase):
         self.assertNotIn("{v", block)
         self.assertIn('if not kinds <= {"named_secret_value"}', block, "a line with any other finding is never printed")
 
+    def test_the_runner_reads_copies_of_the_target_tokens_it_owns(self):
+        """A1380: the targets' bench tokens are mode 0400 owned by 65532, so the runner (the bench user) reads copies made once by a root one-shot with no network, and the workflow names those paths."""
+        d = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())
+        one = d["services"]["gw1-runner-credentials"]
+        self.assertEqual(one["network_mode"], "none")
+        self.assertEqual(one["user"], "0:0")
+        self.assertTrue(all(v.endswith(":ro") for v in one["volumes"] if "/src/" in v))
+        runner = d["services"]["bench-runner"]
+        self.assertEqual(runner["depends_on"]["gw1-runner-credentials"]["condition"], "service_completed_successfully")
+        self.assertIn("gw1_runner_credentials:/creds/gw1:ro", runner["volumes"])
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        for name in ("mock-ledger", "mock-customer"):
+            self.assertIn(f"/creds/gw1/{name}/token", wf)
+            self.assertNotIn(f" /creds/{name}/token", wf)
+
 
 if __name__ == "__main__":
     unittest.main()

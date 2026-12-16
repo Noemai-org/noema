@@ -149,10 +149,10 @@ jobs:
                 --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
                 --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
                 --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
-                --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/mock-ledger/token \
+                --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/gw1/mock-ledger/token \
                 --approver-principal usr_approver01 --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha \
                 --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
-                --target-state mock-ledger,http://mock-ledger:8097,/creds/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/mock-customer/token \
+                --target-state mock-ledger,http://mock-ledger:8097,/creds/gw1/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/gw1/mock-customer/token \
                 $idp_args >> benchmark/out/joblog/runner.log 2>&1
               code=$?
             fi
