@@ -172,6 +172,11 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
+	if len(sets) > 0 && in.Understanding.BindPacks != nil { // A1361: each pack of each tenant's set gets its own Understanding parts and Interpreter, from the bytes the set verified
+		if err := in.Understanding.BindPacks(sets); err != nil {
+			return trustWired{}, err
+		}
+	}
 	routed, err := buildRoutedTrust(in, sets, timeout)
 	if err != nil {
 		return trustWired{}, err

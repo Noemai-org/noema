@@ -42,6 +42,8 @@ var (
 	ErrTurn = errors.New(prefix + "the turn cannot be interpreted")
 	// ErrSession marks a resolved session that is not the verified session's (another principal or tenant) or is not valid.
 	ErrSession = errors.New(prefix + "the resolved session is not the verified session")
+	// ErrPackRef marks a turn whose declared pack is not one the session's tenant is bound to, or that names none where the tenant needs one. The text names neither (AGENT-13).
+	ErrPackRef = errors.New(prefix + "the declared pack is not one this tenant may use")
 	// ErrPack marks pack data the port cannot trust, or an admitted node the pack does not describe.
 	ErrPack = errors.New(prefix + "the pack does not describe the intent")
 	// ErrInput marks a turn whose INPUT_RECEIVED the Record does not confirm for this session and turn, or whose object_ref is not a minted input ID: nothing is compiled.
@@ -77,13 +79,26 @@ type Required interface {
 	RequiredSlots(node string) ([]string, bool)
 }
 
-// Config is what New needs. Every part is required; there are no defaults.
+// Pack is one pack a turn can be about: its reference `<vertical>@<x.y.z>` and the required slots of its intent nodes (A1361).
+type Pack struct {
+	Ref      string
+	Required Required
+}
+
+// Packs chooses the pack of a turn for the session's tenant. declared is the pack the conversation declared ("" when it declared none). It answers with a pack the tenant is bound to or with
+// ErrPackRef, the same error for a pack that does not exist and for one the tenant is not bound to. It reads nothing from the text or from the model (A1361, INV-02, AGENT-09).
+type Packs interface {
+	Select(tenantID, declared string) (Pack, error)
+}
+
+// Config is what New needs. Every part is required; there are no defaults. The packs are given one way: Packs (a tenant with several packs), or PackRef and Required (one pack for every tenant).
 type Config struct {
 	Sessions    Sessions
 	Interpreter Interpreter
 	Clock       clock.Clock
-	PackRef     string // `<vertical>@<x.y.z>`
+	PackRef     string // `<vertical>@<x.y.z>`; with Required, instead of Packs
 	Required    Required
+	Packs       Packs
 	Admissions  orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
 }
 
@@ -94,7 +109,11 @@ var _ orchestrator.Interpreter = (*Port)(nil)
 
 // New refuses a configuration with a missing part or a malformed pack reference.
 func New(c Config) (*Port, error) {
-	if c.Sessions == nil || c.Interpreter == nil || c.Clock == nil || c.Required == nil || c.Admissions == nil || !packRefRe.MatchString(c.PackRef) {
+	single := c.Required != nil || c.PackRef != ""
+	if c.Sessions == nil || c.Interpreter == nil || c.Clock == nil || c.Admissions == nil || (c.Packs != nil) == single {
+		return nil, ErrNotUsable
+	}
+	if single && (c.Required == nil || !packRefRe.MatchString(c.PackRef)) {
 		return nil, ErrNotUsable
 	}
 	return &Port{c: c}, nil
@@ -121,6 +140,10 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if n := utf8.RuneCountInString(text); n < 1 || n > maxTextChars || !utf8.ValidString(text) || !uuidRe.MatchString(t.RequestID) || !corrRe.MatchString(t.CorrelationID) {
 		return orchestrator.Interpretation{}, ErrTurn
 	}
+	chosen, err := p.pack(s.TenantID, t.PackRef)
+	if err != nil {
+		return orchestrator.Interpretation{}, err
+	}
 	r, err := p.c.Sessions.Resolve(ctx, s)
 	if err != nil {
 		return orchestrator.Interpretation{}, err
@@ -141,7 +164,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 		return orchestrator.Interpretation{}, ErrTurn
 	}
 	res, err := p.c.Interpreter.Interpret(ctx, interpreter.Input{Session: r.Session, Actor: r.ActorKind + ":" + r.Session.PrincipalID, CorrelationID: t.CorrelationID, RawRef: a.ObjectRef,
-		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: p.c.PackRef}})
+		Request: understanding.CompileRequest{CanonicalInput: ci, PackRef: chosen.Ref}})
 	if err != nil {
 		var rej *understanding.Rejection
 		if errors.As(err, &rej) {
@@ -151,7 +174,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	}
 	o := res.Intent.Object()
 	ref := string(o.IntentId) + "@" + strconv.Itoa(int(o.Version))
-	required, ok := p.c.Required.RequiredSlots(string(o.IntentNode))
+	required, ok := chosen.Required.RequiredSlots(string(o.IntentNode))
 	if !ok {
 		return orchestrator.Interpretation{}, ErrPack
 	}
@@ -243,4 +266,20 @@ func RequiredFromPack(raw []byte) (Required, error) {
 func (f fromPack) RequiredSlots(node string) ([]string, bool) {
 	r, ok := f[node]
 	return append([]string(nil), r...), ok
+}
+
+// pack chooses the pack of the turn. With Packs it is the tenant's own choice; with one pack it is that pack, and a conversation that declared another is refused (A1361: a declared pack the
+// process does not serve is never answered with the one it does).
+func (p *Port) pack(tenantID, declared string) (Pack, error) {
+	if p.c.Packs != nil {
+		chosen, err := p.c.Packs.Select(tenantID, declared)
+		if err != nil || chosen.Required == nil || !packRefRe.MatchString(chosen.Ref) {
+			return Pack{}, ErrPackRef
+		}
+		return chosen, nil
+	}
+	if declared != "" && declared != p.c.PackRef {
+		return Pack{}, ErrPackRef
+	}
+	return Pack{Ref: p.c.PackRef, Required: p.c.Required}, nil
 }

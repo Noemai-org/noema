@@ -223,6 +223,7 @@ var Types = map[string]func() any{
 	"connector-qualification-record.v1":                                                 func() any { return new(ConnectorQualificationRecordV1) },
 	"context-snapshot.v1":                                                               func() any { return new(ContextSnapshotV1) },
 	"conversation-response.v1":                                                          func() any { return new(ConversationResponseV1) },
+	"conversation-start-request.v1":                                                     func() any { return new(ConversationStartRequestV1) },
 	"customer-answer.v1":                                                                func() any { return new(CustomerAnswerV1) },
 	"decision-grant.v1":                                                                 func() any { return new(DecisionGrantV1) },
 	"decision-grant.v2":                                                                 func() any { return new(DecisionGrantV2) },
