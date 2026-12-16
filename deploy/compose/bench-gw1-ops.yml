@@ -6,7 +6,8 @@ services:
   gw1-qualification-post:
     # The bench runner's image (A1368): the kit imports the contract validator (jsonschema), which only that image installs, from the hash-pinned benchmark/requirements.lock. A plain Python image stopped here with ModuleNotFoundError.
     image: noema-bench-runner:dev
-    profiles: [bench]
+    # Its own profile (A1368): `compose run` starts it by name after the kit has written the records; `bench-up` must not start it before they exist (it exited 1 on the missing file and failed the start).
+    profiles: [gw1-post]
     networks: [data_net]
     user: "${NOEMA_BENCH_UID:?set by the workflow}:${NOEMA_BENCH_GID:?set by the workflow}"
     restart: "no"

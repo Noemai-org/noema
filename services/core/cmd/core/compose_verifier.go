@@ -410,6 +410,14 @@ func (o *packOutcomes) For(_ context.Context, tenantID, capabilityID string) (re
 	if o == nil || tenantID == "" {
 		return request.Outcome{}, ErrOutcomeBinding
 	}
+	return o.outcomeOf(capabilityID)
+}
+
+// outcomeOf is the pack's outcome of one capability. It reads the pack alone and needs no tenant: the composition asks it at start for each governed capability's settle window (A1368).
+func (o *packOutcomes) outcomeOf(capabilityID string) (request.Outcome, error) {
+	if o == nil {
+		return request.Outcome{}, ErrOutcomeBinding
+	}
 	b, ok := o.bindings[capabilityID]
 	if !ok {
 		return request.Outcome{}, ErrOutcomeBinding

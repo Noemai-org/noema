@@ -25,6 +25,13 @@ class StackCheckServices(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), "noema-bench-runner:dev")
 
+    def test_qualification_post_is_not_started_by_bench_up(self):
+        text = (COMPOSE / "bench-gw1-ops.yml").read_text()
+        block = text[text.index("gw1-qualification-post:"):]
+        m = re.search(r"\n    profiles: \[([^\]]*)\]", block)
+        self.assertIsNotNone(m)
+        self.assertNotIn("bench", [x.strip() for x in m.group(1).split(",")], "it needs the kit's records, which exist only after the stack is up")
+
 
 if __name__ == "__main__":
     unittest.main()

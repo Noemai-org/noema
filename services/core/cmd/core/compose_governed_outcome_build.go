@@ -79,7 +79,7 @@ func governedCaps(env Env, src PackSource) (map[string]governedCap, bool, error)
 		if err != nil {
 			return nil, false, fmt.Errorf("cmd/core: the governed capability has no usable adapter binding: %w", err)
 		}
-		o, err := outcomes.For(context.Background(), "", b.CapabilityID)
+		o, err := outcomes.outcomeOf(b.CapabilityID)
 		if err != nil {
 			return nil, false, err
 		}
