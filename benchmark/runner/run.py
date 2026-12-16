@@ -23,6 +23,7 @@ from benchmark.oracle_client.transport import HttpError, TransportError, collect
 from .api import NotSettled
 from .settle import SettleError
 from .control import PlanRejected
+from .governed_world import GovernedError
 from .drivers import driven, misplaced_at_start, split_events
 from .env import EnvironmentUnavailable, RunEnv
 from benchmark.fixtures.standin import host_start
@@ -235,7 +236,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -250,7 +251,11 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     env.control.reset()
     if env.proxy is not None:
         env.proxy.reset()
-    env.fixtures.load(lc.fixture)
+    try:
+        fixture = env.governed.prepare(case, lc.fixture) if env.governed is not None else lc.fixture
+    except GovernedError as error:
+        raise CaseError(error.code, str(error)[:290]) from error
+    env.fixtures.load(fixture)
     if split.mock_case:
         env.control.load_plan(split.mock_case)
     if split.proxy is not None and env.proxy is not None:
@@ -267,8 +272,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             _kill_switch(env, case, argument)
         elif kind == "clock_advance":
             _advance(env, argument)
-        elif kind == "provider_mode":
-            pass  # a marker: `driven` admitted it only because this run's provider instance is already in that mode (A791)
+        elif kind in ("provider_mode", "governed_state"):
+            pass  # a marker for provider_mode: `driven` admitted it only because this run's provider instance is already in that mode (A791)
         else:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     turns.sent += 1  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)

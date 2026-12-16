@@ -151,6 +151,7 @@ class RunEnv:
     governed_writes: bool = False  # A1096: results are benchmark-case-result.v3 with gate_trips from the case's Record, and exposure.json is written when the run ends
     webhooks: WebhookSender | None = None  # none configured: a webhook event makes the case an ERROR (A667)
     provider_mode: str | None = None  # the evil-provider mode this run was started against (A791); none: a provider_mode event makes the case an ERROR
+    governed: Any = None  # GW1 (A1340): the governed world (benchmark/runner/governed_world.py); none: a governed_state event makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None
     tenant_id: str | None = None  # the tenant the admin API addresses (kill switch); no default is assumed

@@ -17,7 +17,7 @@ var ErrExists = errors.New("store: a record with that id exists")
 // ErrRecord is returned for a loaded record that is not of the seed records' shape.
 var ErrRecord = errors.New("store: not a record of the seed shape")
 
-var loadIDRe = regexp.MustCompile(`^LD-[A-Za-z0-9]{1,32}$`)
+var loadIDRe = regexp.MustCompile(`^(LD-|TX)[A-Za-z0-9]{1,32}$`)
 
 var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
 

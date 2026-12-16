@@ -16,7 +16,7 @@ from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
 from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
-from benchmark.oracle_client.transport import read_secret
+from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
 
 from .api import PublicApi
@@ -24,6 +24,7 @@ from .policy import HttpPolicyPublisher
 from .drivers import FORGED, PROVIDER_MODES
 from .control import MockCaseControl, ProxyControl
 from .cost import CostFiles
+from .governed_world import GovernedWorld
 from .env import DirSessionProvider, IdpSessionProvider, RunEnv, SessionProvider, UnavailableFixtureLoader
 from .request_log import RequestRecorder
 from .reconstruction import record_lines
@@ -100,6 +101,10 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--policy-publisher-url", help="the helper that publishes a pre-approved policy document by its id (A791, A796); with it the runner drives policy_publish_after_grant: it holds no credential and sends none")
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--governed-writes", action="store_true", help="A1096: write benchmark-case-result.v3 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
+    p.add_argument("--governed-ledger-url", help="GW1 (A1340): the ledger target's bench listener (bench_net); with its credential and the pack's two files it lets the runner make the governed_state facts of the GW1 cases true")
+    p.add_argument("--governed-ledger-credential-file", type=Path, help="the ledger target's own bench credential, a file")
+    p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
+    p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
     args = p.parse_args(argv)
 
@@ -138,8 +143,12 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     if payloads is not None and FORGED in payloads and not args.webhook_relay_url:
         print(f"refused: the {FORGED} payload needs --webhook-relay-url: mock-case would sign it, so the harness posts it to the relay itself")
         return 2
+    governed_args = [args.governed_ledger_url, args.governed_ledger_credential_file, args.governed_limits_file, args.governed_lattice_file]
+    if any(governed_args) and not all(governed_args):
+        print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
+        return 2
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode)
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args))
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -174,6 +183,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
+    if all(governed_args):
+        env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file)
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
         return 0

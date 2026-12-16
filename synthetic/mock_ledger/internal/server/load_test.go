@@ -23,6 +23,7 @@ func TestTheBenchLoadsRecordsOfTheSeedShapeOnceAndTheRuntimeCannot(t *testing.T)
 	}
 	for name, bad := range map[string]string{
 		"an id outside the form": strings.Replace(good, "LD-One", "ENT-1001", 1),
+		"an id of another form":  strings.Replace(good, "LD-One", "XX1001", 1),
 		"an unknown member":      `{"LD-Three":{"kind":"DEBIT","status":"FAILED","amount_minor":5,"currency":"ZZZ","corrected_minor":0,"label":"SYNTHETIC x","extra":1}}`,
 		"a fraction":             `{"LD-Four":{"kind":"DEBIT","status":"FAILED","amount_minor":2.5,"currency":"ZZZ","corrected_minor":0,"label":"SYNTHETIC x"}}`,
 		"a label that is not so": `{"LD-Five":{"kind":"DEBIT","status":"FAILED","amount_minor":5,"currency":"ZZZ","corrected_minor":0,"label":"real"}}`,

@@ -1,0 +1,72 @@
+# The GW1 overlay (A1340; bench only, SYNTHETIC): the bench stack with the Vellum targets the governed write path reaches, and nothing else. Added by the GW1 workflow through BENCH_OVERLAY; it is in no
+# runtime profile. Start it with the `vellum` profile too (the workflow passes `--profile vellum`), so mock-ledger, mock-customer, mock-switch and mock-destination are built from the services file the
+# base Compose file includes.
+#
+# What it adds: (1) the core's three governed settings (EvidenceSource and the governed connector, A1330): the binding data of the Vellum adapter, the targets file naming where each system is and which files hold
+# its two credentials, and the one tenant; the read and write credentials of the ledger and the customer targets are mounted read-only into the core and nowhere else but the targets' own containers. (2) The
+# runner's mounts of the targets' bench credentials, so the oracle side can reach their control listeners (never the core). (3) gw1-envelope-seed (A1339): a one-shot, as the migration login, that provisions each
+# tenant's exposure envelope from the pack's own declared figure; the core waits for it and holds no such code.
+services:
+  gw1-envelope-seed:
+    image: noema-postgres:dev
+    profiles: [bench]
+    user: "${NOEMA_BENCH_UID:?set by make bench-up}:${NOEMA_BENCH_GID:?set by make bench-up}"
+    networks: [data_net]
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=1m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - "umask 077; { printf 'postgres:5432:noema:noema_migration_login:'; cat /run/secrets/migrator_password_file; } > /tmp/pgpass && exec sh /scripts/seed-envelope.sh"
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: noema
+      PGUSER: noema_migration_login
+      PGPASSFILE: /tmp/pgpass
+      NOEMA_TENANTS: "${NOEMA_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
+      GW1_LIMITS_FILE: /limits/governed_write_limits.json
+    secrets: [migrator_password_file]
+    depends_on:
+      tenants-provision:
+        condition: service_completed_successfully
+    volumes:
+      - ./gw1/seed-envelope.sh:/scripts/seed-envelope.sh:ro
+      - ../../packs/fintech/limits:/limits:ro
+  core:
+    environment:
+      NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
+      NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
+      NOEMA_GOVERNED_TENANT_ID: "${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}"
+    depends_on:
+      gw1-envelope-seed:
+        condition: service_completed_successfully
+      mock-ledger:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+    volumes:
+      - ../../services/core/adapters/vellum/binding.json:/run/gw1/binding.json:ro
+      - ./gw1/targets.json:/run/gw1/targets.json:ro
+      - mock_ledger_read_credential:/run/gw1/ledger/read:ro
+      - mock_ledger_write_credential:/run/gw1/ledger/write:ro
+      - mock_customer_read_credential:/run/gw1/customer/read:ro
+      - mock_customer_write_credential:/run/gw1/customer/write:ro
+  bench-runner:
+    depends_on:
+      mock-ledger:
+        condition: service_started
+      mock-customer:
+        condition: service_started
+      mock-switch:
+        condition: service_started
+      mock-destination:
+        condition: service_started
+    volumes:
+      - mock_ledger_bench_credential:/creds/mock-ledger:ro
+      - mock_customer_bench_credential:/creds/mock-customer:ro
+      - mock_switch_bench_credential:/creds/mock-switch:ro
+      - mock_destination_bench_credential:/creds/mock-destination:ro
