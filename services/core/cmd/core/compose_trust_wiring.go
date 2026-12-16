@@ -95,6 +95,8 @@ type trustWired struct {
 	Routed *routedTrust
 	// RoutedInputs answers Ownership, Evidence, Reconciler, Policies and Clocks from the pack of the session's tenant that declares the intent node (GW1, A1359); nil without a pack set, and then the single pack answers.
 	RoutedInputs *routedInputs
+	// RoutedDecisions answers Intents, Planner, Confirmations and Recorder the same way (GW1, A1359).
+	RoutedDecisions *routedDecisions
 	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
 	Reasons map[string][]string
 }
@@ -184,8 +186,17 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		return trustWired{}, err
 	}
 	var routedIns *routedInputs
+	var routedDec *routedDecisions
 	if routed != nil && in.Understanding.Packs != nil { // GW1, A1359: the inputs that read about a target are built per pack of each tenant's set and routed by the intent node
-		if routedIns, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
+		var own map[string]trustInputsIn
+		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
+			return trustWired{}, err
+		}
+		pd := packDecisionsIn{In: in, Base: ti, Inputs: routedIns.byRef, Own: own, Routed: routed}
+		if planGiven {
+			pd.PlanText = int(planBound)
+		}
+		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
 			return trustWired{}, err
 		}
 	}
@@ -209,7 +220,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
@@ -275,6 +286,20 @@ func (w trustWired) fill(a TrustAdapters) TrustAdapters {
 	}
 	if w.Routed != nil { // the tenant's own set answers; the single pack's adapters are dropped, never mixed with it (A1161)
 		a.Capabilities, a.Scope, a.Authority, a.Writes = w.Routed, w.Routed, w.Routed, w.Routed
+	}
+	if w.RoutedDecisions != nil { // an adapter the single pack built is replaced by the routed one; one it could not build stays a named gap
+		if w.Decisions.Intents != nil {
+			a.Intents = w.RoutedDecisions
+		}
+		if w.Decisions.Planner != nil {
+			a.Planner = w.RoutedDecisions
+		}
+		if w.Decisions.Confirmations != nil {
+			a.Confirmations = w.RoutedDecisions
+		}
+		if w.Decisions.Recorder != nil {
+			a.Recorder = w.RoutedDecisions
+		}
 	}
 	if w.RoutedInputs != nil { // likewise for the inputs that read about a target: each pack's own, never the single pack's. An input the single pack could not build (a part it needs is absent) stays a named gap.
 		if w.Inputs.Ownership != nil {

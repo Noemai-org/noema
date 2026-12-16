@@ -193,6 +193,7 @@ func packInputsIn(base trustInputsIn, rp routedPack, parts packParts) (trustInpu
 			return trustInputsIn{}, err
 		}
 		in.ListEntities = lists
+		in.NoLists = len(lists) == 0
 	}
 	return in, nil
 }
@@ -200,19 +201,31 @@ func packInputsIn(base trustInputsIn, rp routedPack, parts packParts) (trustInpu
 // buildRoutedInputs builds the Trust inputs of every pack of every tenant's set, once per pack ref (the tenants bound to a ref share its bytes), and routes them. A pack that cannot be built is
 // left out: it has no instance, and what it declares is refused (errPackInputNotBuilt), never answered by another pack. The sealed-snapshot reader that finds a snapshot's node is the tenants'
 // own Trust logins.
-func buildRoutedInputs(base trustInputsIn, router *packRouter, reg *packRegistry) (*routedInputs, error) {
+func buildRoutedInputs(base trustInputsIn, router *packRouter, reg *packRegistry) (*routedInputs, map[string]trustInputsIn, error) {
 	if router == nil || reg == nil {
-		return nil, trustport.ErrConfig
+		return nil, nil, trustport.ErrConfig
 	}
 	pools, err := base.pools()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	snapshots, err := trustport.NewSealedSnapshots(txLogins{pools}, base.Timeout)
 	if err != nil {
-		return nil, inputsFail("the sealed snapshot reader cannot be built", err)
+		return nil, nil, inputsFail("the sealed snapshot reader cannot be built", err)
 	}
+	byRef, ins, err := buildPerPackInputs(base, router, reg)
+	if err != nil {
+		return nil, nil, err
+	}
+	routed, err := newRoutedInputs(router, sealedSnapshotNodes{snapshots}, byRef)
+	return routed, ins, err
+}
+
+// buildPerPackInputs builds the Trust inputs of every pack of every tenant's set, once per pack ref (the tenants bound to a ref share its bytes), with the inputs of the builder for each. A pack that
+// cannot be built is left out: it has no instance, and what it declares is refused (errPackInputNotBuilt), never answered by another pack.
+func buildPerPackInputs(base trustInputsIn, router *packRouter, reg *packRegistry) (map[string]trustInputs, map[string]trustInputsIn, error) {
 	byRef := map[string]trustInputs{}
+	ins := map[string]trustInputsIn{}
 	for tenant, tr := range router.tenants {
 		for ref, rp := range tr.packs {
 			if _, done := byRef[ref]; done {
@@ -228,10 +241,10 @@ func buildRoutedInputs(base trustInputsIn, router *packRouter, reg *packRegistry
 			}
 			built, err := buildTrustInputs(in)
 			if err != nil {
-				return nil, err // a part that is present and invalid stops the process
+				return nil, nil, err // a part that is present and invalid stops the process
 			}
-			byRef[ref] = built
+			byRef[ref], ins[ref] = built, in
 		}
 	}
-	return newRoutedInputs(router, sealedSnapshotNodes{snapshots}, byRef)
+	return byRef, ins, nil
 }

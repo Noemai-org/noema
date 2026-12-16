@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
@@ -256,7 +257,7 @@ func (d taggedDecisions) Get(_ context.Context, tenantID, _ string, _ int) (inta
 	return intake.AdmittedIntent{TenantID: tenantID, IntentNode: d.tag}, nil
 }
 func (d taggedDecisions) LatestVersion(context.Context, string, string) (int, error) { return 7, nil }
-func (d taggedDecisions) Verify(context.Context, intake.AdmittedIntent) error       { return nil }
+func (d taggedDecisions) Verify(context.Context, intake.AdmittedIntent) error        { return nil }
 func (d taggedDecisions) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
 	return intake.Plan{Hash: d.tag}, nil
 }
@@ -314,7 +315,10 @@ func TestDecisionsAreRoutedByTheNodeOfTheIntentAndRefuseWhenNoPackAnswers(t *tes
 		"get, unknown intent":     func() error { _, e := d.Get(ctx, w.tenant, "int_nowhere", 1); return e },
 		"get, tenant with no set": func() error { _, e := d.Get(ctx, w.lone, "int_first", 1); return e },
 		"record, no intent":       func() error { _, e := d.Record(ctx, intake.RecordRequest{TenantID: w.tenant}); return e },
-		"plan, unknown node":      func() error { _, e := d.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: "no.such.node"}); return e },
+		"plan, unknown node": func() error {
+			_, e := d.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: "no.such.node"})
+			return e
+		},
 		"status, unknown node": func() error {
 			_, e := d.Status(ctx, intake.AdmittedIntent{TenantID: w.tenant, IntentNode: "no.such.node"}, intake.FreshBinding{})
 			return e
@@ -335,5 +339,44 @@ func TestDecisionsAreRoutedByTheNodeOfTheIntentAndRefuseWhenNoPackAnswers(t *tes
 	}
 	if _, err := d2.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: w.secondNode}); !errors.Is(err, errPackInputNotBuilt) {
 		t.Errorf("a pack with no decisions built: %v; want errPackInputNotBuilt", err)
+	}
+}
+
+// Both real packs get Trust inputs built from their own bytes under the same shared logins and screen; which inputs each has is what its own data gives.
+func TestBothRealPacksGetTheirOwnTrustInputsBuilt(t *testing.T) {
+	router, reg, _ := packInputsFixture(t)
+	w := twIn(t)
+	base := trustInputsIn{Tenants: []string{"ten_aa"}, Pools: tiPools(t, "ten_aa"), Timeout: time.Second, Clock: w.Clock, Screen: w.Screen, OwnershipReader: w.OwnershipReader, ReconcileTimeout: time.Second,
+		Payloads: &trustPayloads{pools: tiPools(t, "ten_aa"), maxBytes: 1 << 20}}
+	byRef, ins, err := buildPerPackInputs(base, router, reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{realPacks[0].ref, realPacks[1].ref} {
+		in, ok := byRef[ref]
+		if !ok || len(ins[ref].Verified.Pack) == 0 {
+			t.Fatalf("%s: no inputs were built", ref)
+		}
+		if in.Evidence == nil || in.Policies == nil || in.Reconciler == nil || in.Clocks == nil {
+			t.Errorf("%s: Evidence %v Policies %v Reconciler %v Clocks %v; want each built from the pack's own data", ref, in.Evidence != nil, in.Policies != nil, in.Reconciler != nil, in.Clocks != nil)
+		}
+	}
+}
+
+// A pack that declares a clock, in its book or on a trust profile, or that cannot be read, is never taken for a pack with none: Clocks stays a gap until its anchors are given (INV-19, INV-16).
+func TestAPackIsTakenForOneWithNoClocksOnlyWhenItDeclaresNone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pack string
+		want bool
+	}{
+		"none":                 {`{"clocks":[],"trust_profiles":[{"clocks":[]}]}`, true},
+		"book clock":           {`{"clocks":[{}],"trust_profiles":[]}`, false},
+		"profile clock":        {`{"clocks":[],"trust_profiles":[{"clocks":["c"]}]}`, false},
+		"not a pack":           {`not json`, false},
+		"no clocks key at all": {`{}`, true},
+	} {
+		if got := packDeclaresNoClocks([]byte(tc.pack)); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
 }
