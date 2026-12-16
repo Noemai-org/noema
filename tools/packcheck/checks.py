@@ -989,6 +989,7 @@ MANIFEST_KIND_LAYOUT = {
     "injection_patterns": ("{folder}/context", "*.json"),  # A645, A664: exactly one from manifest version 4, none or one below it, always with its expected id
     "priority_routing": ("{folder}/routing", "*.json"),  # PCK-09, A644: at most one
     "explanation_vocabulary": ("{folder}/explanation", "*.json"),  # A1151: at most one
+    "packet_labels": ("{folder}/labels", "packet_labels*.json"),  # A1336: at most one
     "explanation_templates": ("{folder}/templates", "*.json"),  # A1046: every template file and forbidden-claim file of the folder is pinned; additive, no version gate
 }
 PACK_FOLDER = re.compile(r"^[a-z][a-z0-9_]*$")  # a pack's own folder: a plain name, so it is safe in a path and in a glob
@@ -1008,7 +1009,7 @@ SINGLE_KINDS = ("pack", "evidence_mapping", "recon_rules")
 MANIFEST_INJECTION_FROM_VERSION = 4  # A664 (interim): the first manifest version that must list the injection patterns
 MANIFEST_MATCHER_FROM_VERSION = 5  # A710 (A695, OD-P-117): the first manifest version that must list the recipient matcher's data
 # `priority_routing` is listed at most once (PCK-09, A644); the pack that lists it is held to its schema and to the pack's own phases and queues.
-OPTIONAL_KINDS = ("priority_routing", "explanation_vocabulary")
+OPTIONAL_KINDS = ("priority_routing", "explanation_vocabulary", "packet_labels")
 PRIORITY_ROUTING_SCHEMA = ROOT / "packs/schemas/priority_routing.v1.json"
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:")
 
@@ -1529,7 +1530,7 @@ def check_explanation_vocabulary(doc: dict, pack: dict, templates: dict[str, dic
     return out
 
 
-PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v1.json"
+PACKET_LABELS_SCHEMA = ROOT / "packs/schemas/packet_labels.v2.json"
 PACKET_LABEL_FAMILIES = ("capability", "reason", "slot_status", "connector_tier", "risk_signal", "actor_kind")
 
 
@@ -1542,6 +1543,8 @@ def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     out += [("packet_labels", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
     if out:
         return out
+    if labels["pack_id"] != pack.get("pack_id"):
+        return [("packet_labels", "pack_id: not the id of the pack the labels are checked against")]
     enums = validate.load_strict(validate.SCHEMAS / "enums.v2.json")["$defs"]
     wanted = {
         "capability": {cap["capability_id"] for cap in pack.get("capabilities", [])},
@@ -1561,6 +1564,20 @@ def check_packet_labels(labels: dict, pack: dict) -> list[Problem]:
     for member, text in sorted(labels["next_step"].items()):
         if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
             out.append(("packet_labels", f"next_step: the text {member} reads as a code, not plain language"))
+    # A1336 (AGENT-15; REQ-TRU-017): each governed-write capability has exactly one set of packet texts, none for any other, and none reads as a code.
+    governed = {cap["capability_id"] for cap in pack.get("capabilities", []) if "governed_write" in cap}
+    have_g = set(labels["governed"])
+    out += [("packet_labels", f"governed: no packet texts for {code}") for code in sorted(governed - have_g)]
+    out += [("packet_labels", f"governed: texts for {code}, which declares no governed write") for code in sorted(have_g - governed)]
+    catalogue = {r["code"] for r in pack.get("reason_catalogue", [])}
+    for code, texts in sorted(labels["governed"].items()):
+        if texts["reason_code"] not in catalogue:
+            out.append(("packet_labels", f"governed: the reason code of {code} is not in the pack's reason catalogue"))
+        for member, text in sorted(texts.items()):
+            if member in ("reason_code", "approver_requirement"):
+                continue
+            if re.search(r"[A-Za-z0-9]+[_.][A-Za-z0-9]+", text) or re.fullmatch(r"[A-Z][A-Z0-9_]*", text.strip()):
+                out.append(("packet_labels", f"governed: the text {member} of {code} reads as a code, not plain language"))
     return out
 
 

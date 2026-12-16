@@ -251,7 +251,13 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	// the spend unless the confirmation was given for exactly this binding.
 	var binding string
 	if d.Outcome() == decide.Allow && r.ConfirmationEventID != "" {
-		if binding, err = bindingOf(r, basis); err != nil {
+		// A1337: a request that was made with a packet is bound to its hash (the ninth value), read from the request the stored answer answers; a request with none keeps the eight values.
+		var packetHash string
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(q.approval_packet_hash, '') FROM confirmation_answer a JOIN confirmation_request q ON q.tenant_id = a.tenant_id AND q.confirmation_request_id = a.confirmation_request_id
+			WHERE a.tenant_id = $1 AND a.confirmation_event_id = $2`, r.TenantID, r.ConfirmationEventID).Scan(&packetHash); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Result{}, fmt.Errorf("%sread the packet the confirmation was given for: %w", errPrefix, err)
+		}
+		if binding, err = bindingOf(r, basis, packetHash); err != nil {
 			return Result{}, fmt.Errorf("%w: the confirmation's binding cannot be computed: %v", ErrRequest, err)
 		}
 		// The resolution the spend needs is the stored answer's: an ACCEPT of a request of this tenant, bound to the request's own binding hash (so the database still compares it with the ALLOW's own
@@ -332,7 +338,7 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 		if requestID, err = w.IDs.ID("cfr"); err != nil || !requestRe.MatchString(requestID) {
 			return Result{}, fmt.Errorf("%w: confirmation request id: %v", ErrRequest, err)
 		}
-		if requestBinding, err = bindingOfRequest(r.ConfirmationRequest); err != nil {
+		if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, ""); err != nil {
 			return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
 		}
 	}
@@ -436,12 +442,28 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	// The confirmation request of a CONFIRM is a row and an event of the same transaction, right after the decision (record first, EC-E16): both commit with the decision or not at all
 	// (A552). The row is written first so that the event carries the expiry the row has, which is the database's clock plus the TTL.
 	if requestID != "" {
-		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, d.IntentVersion())
+		// A1337: the packet is built first, in this transaction, with the request id already minted and the deadline from the database's clock; its hash is the ninth value of the binding,
+		// so the request is bound to the one packet its approver will be shown. A request with no packet spec keeps the eight-value binding byte for byte.
+		var packet builtPacket
+		if r.ConfirmationRequest.Packet != nil {
+			if packet, err = w.buildPacket(ctx, tx, r, requestID, decisionID); err != nil {
+				return Result{}, err
+			}
+			if requestBinding, err = bindingOfRequest(r.ConfirmationRequest, packet.Hash); err != nil {
+				return Result{}, fmt.Errorf("%w: the binding cannot be computed: %v", ErrRequest, err)
+			}
+		}
+		expires, err := w.insertRequest(ctx, tx, r, requestID, requestBinding, packet.Hash, d.IntentVersion())
 		if err != nil {
 			return Result{}, err
 		}
+		if packet.Hash != "" {
+			if err := w.storePacket(ctx, tx, r.TenantID, requestID, packet); err != nil {
+				return Result{}, err
+			}
+		}
 		if _, err := w.Appender.Append(ctx, tx, chain.Event{TenantID: r.TenantID, CorrelationID: r.CorrelationID, WrittenBy: emitter, Actor: actor, EventType: "CONFIRMATION_REQUESTED",
-			ObjectRef: requestID, Payload: confirmationRequested(r.ConfirmationRequest, requestID, decisionID, requestBinding, expires)}); err != nil {
+			ObjectRef: requestID, Payload: confirmationRequested(r.ConfirmationRequest, requestID, decisionID, requestBinding, packet.Hash, expires)}); err != nil {
 			return Result{}, fmt.Errorf("%sappend CONFIRMATION_REQUESTED: %w", errPrefix, err)
 		}
 	}

@@ -344,8 +344,13 @@ func newRequest(c *intake.NewConfirmationRequest) *recorder.NewConfirmationReque
 	if c == nil {
 		return nil
 	}
-	return &recorder.NewConfirmationRequest{PrincipalID: c.PrincipalID, IntentHash: c.IntentHash, CapabilityID: c.CapabilityID, TargetRef: c.TargetRef, ParamsHash: c.ParamsHash,
+	out := &recorder.NewConfirmationRequest{PrincipalID: c.PrincipalID, IntentHash: c.IntentHash, CapabilityID: c.CapabilityID, TargetRef: c.TargetRef, ParamsHash: c.ParamsHash,
 		ConfirmationBindingEvidenceHash: c.ConfirmationBindingEvidenceHash, PlanHash: c.PlanHash, PolicyVersion: c.PolicyVersion, Requirement: c.Requirement, RequesterID: c.RequesterID, ExpiresAt: c.ExpiresAt}
+	if p := c.Packet; p != nil {
+		out.Packet = &recorder.PacketSpec{Summary: p.Summary, ReasonCode: p.ReasonCode, SlotStatus: p.SlotStatus, ConnectorTier: p.ConnectorTier, RiskSignals: append([]string(nil), p.RiskSignals...),
+			OnApprove: p.OnApprove, OnDecline: p.OnDecline, DerivationLabel: p.DerivationLabel, ExecutedParam: p.ExecutedParam, Currency: p.Currency, AmountMinor: p.AmountMinor}
+	}
+	return out
 }
 
 // declinedShape is A470, A507 and A542 (interim, relayed, not yet committed): a REJECT for DECLINED_BY_APPROVER MUST name its declined request, and only a REJECT for DECLINED_BY_APPROVER may name the confirmation request it rests on, and the name has the shape

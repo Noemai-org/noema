@@ -43,6 +43,7 @@ type lateState struct {
 	recorded             RecordResult       // T13 (a CONFIRM) and T15 (an ALLOW): what the Recorder wrote
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
+	confirmRequired      bool // the governed gate found the write step above the approval threshold (A1337)
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
@@ -218,16 +219,25 @@ func (e *evaluation) newRequest(ctx context.Context, spec RequestSpec) (NewConfi
 	if !bindingValueRe.MatchString(s.CapabilityID) || !bindingValueRe.MatchString(s.TargetRef) {
 		return NewConfirmationRequest{}, nil, errAnswer
 	}
-	return NewConfirmationRequest{PrincipalID: a.PrincipalID, IntentHash: a.IntentHash, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: s.ParamsHash,
+	req := NewConfirmationRequest{PrincipalID: a.PrincipalID, IntentHash: a.IntentHash, CapabilityID: s.CapabilityID, TargetRef: s.TargetRef, ParamsHash: s.ParamsHash,
 		ConfirmationBindingEvidenceHash: fresh.ConfirmationBindingEvidenceHash, PlanHash: p.Hash, PolicyVersion: fresh.PolicyVersion, Requirement: spec.Requirement, RequesterID: a.PrincipalID,
-		ExpiresAt: e.now + int64(spec.TTL/time.Second)}, nil, nil
+		ExpiresAt: e.now + int64(spec.TTL/time.Second)}
+	if spec.Packet != nil {
+		// A1337: the packet shows the amount the one step moves, which only the plan knows. A step with no magnitude has no amount to show, so there is no packet to bind and no approval to ask
+		// for: the evaluation ends in UNKNOWN (fail closed), never in a request an approver could answer without seeing what it moves.
+		if s.Magnitude == nil || s.Magnitude.Value < 1 || s.Magnitude.Unit == "" {
+			return NewConfirmationRequest{}, nil, errAnswer
+		}
+		req.Packet = &PacketSpec{PacketTerms: *spec.Packet, Currency: s.Magnitude.Unit, AmountMinor: s.Magnitude.Value}
+	}
+	return req, nil, nil
 }
 
 // freshBinding is the two values of the confirmation binding that only this evaluation knows (INV-25): the evidence content digest T9 kept (A435) and the policy version T11 used. The policy
 // version is the composite of EVERY policy version that took part in T11 (decide.CompositePolicyVersion, A341, A367): "sha256:" and a hash, whether one policy took part or several. It
 // is empty when none did, or when one cannot be bound; empty values are passed on as empty and T13 refuses a Given answer for them.
 func (e *evaluation) freshBinding() FreshBinding {
-	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original)}
+	b := FreshBinding{ConfirmationBindingEvidenceHash: e.confirmationBindingEvidenceHash, OriginalMagnitude: clonePlanMagnitude(e.original), ConfirmRequired: e.late.confirmRequired}
 	if composite, err := decide.CompositePolicyVersion(e.policyVersions); err == nil {
 		b.PolicyVersion = composite
 	}

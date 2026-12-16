@@ -87,7 +87,8 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		return escalate(reasons.NotEstablished)
 	}
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
-	if adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy); err != nil || !adm.Allowed {
+	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
+	if err != nil || !adm.Allowed {
 		return escalate(reasons.EnvelopeFull)
 	}
 	used, limit, declared, err := g.exposure.Read(ctx, q.TenantID, m.Unit)
@@ -99,7 +100,7 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		Remedy:      remedy,
 		Meter:       finality.Meter{Declared: declared, Readable: true, Unit: m.Unit, Used: used, Limit: limit},
 	})
-	ans := intake.GovernedAnswer{Governed: true, Disposition: res.Disposition, Unit: m.Unit, Reserve: res.Reserve}
+	ans := intake.GovernedAnswer{Governed: true, Disposition: res.Disposition, Unit: m.Unit, Reserve: res.Reserve, Confirm: res.Disposition == finality.Eligible && adm.Confirm}
 	switch {
 	case res.Disposition == finality.Reject:
 		ans.ReasonCode = reasons.Reject

@@ -642,3 +642,7 @@ Date: 2026-12-11. Status: [REC] until a decision record adopts it (PERD P.2); th
 - **What changed.** `schemas/candidates-request.v3.json` is new beside v2, which is not edited. It is v2 whose `filters` may be empty: the search of a resource kind with no time window. `pack.v3` (not yet released) gains an optional `resource_kinds` map whose one member is `time_bounded`.
 - **Migration note.** None for existing documents. A kind that is not listed, or has no `time_bounded`, is time-bounded and is still asked with v2.
 
+
+## 2026-12-16 · approval-packet.v2 (UND-GW1, ruling A1337; REQ-TRU-015, REQ-TRU-017; INV-25; AGENT-15)
+
+`schemas/approval-packet.v2.json` is the approval packet with two changes from v1: `schema_version` is major 2, and `policy.policy_version` also accepts `sha256:<64 hex>`. Why: a confirmation request is bound to the composite of every policy version of its decision (trust/decide.CompositePolicyVersion), which has the hash form, and the database requires the packet's policy version to equal the request's (migration 0053), so a v1 packet could never agree with a real request. Nothing else is widened and the view (approval-packet-view.v1) is unchanged. Migration note: a producer sets schema_version to 2.0; v1 is kept and nothing is removed. Fixtures under `fixtures/valid|invalid/approval-packet.v2`; types regenerated (`make codegen`).

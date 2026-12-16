@@ -112,7 +112,7 @@ var (
 	reCapability = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
 	reHash       = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	reReason     = regexp.MustCompile(`^([A-Z][A-Z0-9_]{2,63}|[a-z][a-z0-9]*\.reason\.[a-z][a-z0-9_]*)$`)
-	rePolicy     = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?$`)
+	rePolicy     = regexp.MustCompile(`^(?:[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*@[0-9]+\.[0-9]+(\.[0-9]+)?|sha256:[0-9a-f]{64})$`)
 	reSlot       = regexp.MustCompile(`^[A-Z][A-Z_]{1,40}$`)
 	reRisk       = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
 	reSummary    = regexp.MustCompile(`^[\s\S]{1,200}$`)
@@ -137,8 +137,8 @@ func limit(text string) int64 {
 }
 
 // Build assembles the packet. It fails closed: any member outside its bound refuses the whole packet.
-func Build(in Input) (contracts.ApprovalPacketV1, error) {
-	var zero contracts.ApprovalPacketV1
+func Build(in Input) (contracts.ApprovalPacketV2, error) {
+	var zero contracts.ApprovalPacketV2
 	checks := []struct {
 		name string
 		re   *regexp.Regexp
@@ -193,21 +193,21 @@ func Build(in Input) (contracts.ApprovalPacketV1, error) {
 	if err != nil {
 		return zero, err
 	}
-	return contracts.ApprovalPacketV1{
-		SchemaVersion:         "1.0",
+	return contracts.ApprovalPacketV2{
+		SchemaVersion:         "2.0",
 		TenantId:              contracts.CommonV1TenantId(in.TenantID),
 		CorrelationId:         contracts.CommonV1CorrelationId(in.CorrelationID),
 		ConfirmationRequestId: contracts.CommonV1ConfirmationRequestId(in.ConfirmationRequestID),
 		DecisionId:            contracts.CommonV1DecisionId(in.DecisionID),
-		Action:                contracts.ApprovalPacketV1Action{CapabilityId: contracts.CommonV1PackId(in.CapabilityID), Summary: in.Summary, Target: target},
+		Action:                contracts.ApprovalPacketV2Action{CapabilityId: contracts.CommonV1PackId(in.CapabilityID), Summary: in.Summary, Target: target},
 		Value:                 value,
-		Eligibility:           contracts.ApprovalPacketV1Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash)},
-		Policy:                contracts.ApprovalPacketV1Policy{PolicyVersion: in.PolicyVersion},
-		Safety: contracts.ApprovalPacketV1Safety{
-			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV1SafetyConnectorTier(in.ConnectorTier), RiskSignals: risks, Delegation: deleg,
+		Eligibility:           contracts.ApprovalPacketV2Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash)},
+		Policy:                contracts.ApprovalPacketV2Policy{PolicyVersion: in.PolicyVersion},
+		Safety: contracts.ApprovalPacketV2Safety{
+			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV2SafetyConnectorTier(in.ConnectorTier), RiskSignals: risks, Delegation: deleg,
 		},
-		NextStep: contracts.ApprovalPacketV1NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
-		Hashes: contracts.ApprovalPacketV1Hashes{
+		NextStep: contracts.ApprovalPacketV2NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
+		Hashes: contracts.ApprovalPacketV2Hashes{
 			IntentHash: contracts.CommonV1Hash(in.IntentHash), ParamsHash: contracts.CommonV1Hash(in.ParamsHash),
 			PlanHash: contracts.CommonV1Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash),
 		},
@@ -239,7 +239,7 @@ func riskSignals(in []string) ([]string, error) {
 	return out, nil
 }
 
-func delegation(d *Delegation) (*contracts.ApprovalPacketV1SafetyDelegation, error) {
+func delegation(d *Delegation) (*contracts.ApprovalPacketV2SafetyDelegation, error) {
 	if d == nil {
 		return nil, nil
 	}
@@ -250,7 +250,7 @@ func delegation(d *Delegation) (*contracts.ApprovalPacketV1SafetyDelegation, err
 	default:
 		return nil, fmt.Errorf("%w: safety.delegation.actor_kind", ErrInvalid)
 	}
-	out := &contracts.ApprovalPacketV1SafetyDelegation{ActorKind: kind}
+	out := &contracts.ApprovalPacketV2SafetyDelegation{ActorKind: kind}
 	if d.DelegationID != "" {
 		if !reDelegation.MatchString(d.DelegationID) {
 			return nil, fmt.Errorf("%w: safety.delegation.delegation_id", ErrInvalid)
@@ -267,15 +267,15 @@ func money(m contracts.MoneyV1Money) bool {
 
 // derive recomputes the total from the parts through their declared operations. The running figure starts at nothing and stays within 0 to the contract's ceiling, so a part that would take it
 // below zero or past 2^53-1 refuses the packet.
-func derive(parts []Part) (contracts.ApprovalPacketV1Value, error) {
-	var zero contracts.ApprovalPacketV1Value
+func derive(parts []Part) (contracts.ApprovalPacketV2Value, error) {
+	var zero contracts.ApprovalPacketV2Value
 	if len(parts) == 0 || int64(len(parts)) > limit(maxPartsText) {
 		return zero, fmt.Errorf("%w: value", ErrDerivation)
 	}
 	currency := parts[0].Amount.Currency
 	ceiling := limit(maxMinorText)
 	var running int64
-	items := make([]contracts.ApprovalPacketV1ValueDerivationItem, 0, len(parts))
+	items := make([]contracts.ApprovalPacketV2ValueDerivationItem, 0, len(parts))
 	for _, p := range parts {
 		if !money(p.Amount) || p.Amount.Currency != currency {
 			return zero, fmt.Errorf("%w: value.derivation", ErrDerivation)
@@ -301,7 +301,7 @@ func derive(parts []Part) (contracts.ApprovalPacketV1Value, error) {
 		if err := packText("value.derivation.label", p.Label); err != nil {
 			return zero, err
 		}
-		item := contracts.ApprovalPacketV1ValueDerivationItem{Label: p.Label, Op: contracts.ApprovalPacketV1ValueDerivationItemOp(p.Op), Part: p.Amount}
+		item := contracts.ApprovalPacketV2ValueDerivationItem{Label: p.Label, Op: contracts.ApprovalPacketV2ValueDerivationItemOp(p.Op), Part: p.Amount}
 		if p.EvidenceRef != "" {
 			if !reSnapshot.MatchString(p.EvidenceRef) {
 				return zero, fmt.Errorf("%w: value.derivation.evidence_ref", ErrInvalid)
@@ -311,7 +311,7 @@ func derive(parts []Part) (contracts.ApprovalPacketV1Value, error) {
 		}
 		items = append(items, item)
 	}
-	return contracts.ApprovalPacketV1Value{Total: contracts.MoneyV1Money{AmountMinor: contracts.MoneyV1MinorAmount(running), Currency: currency}, Derivation: items}, nil
+	return contracts.ApprovalPacketV2Value{Total: contracts.MoneyV1Money{AmountMinor: contracts.MoneyV1MinorAmount(running), Currency: currency}, Derivation: items}, nil
 }
 
 // bound checks the recomputed total against the amount the grant executes: the named bound parameter must exist, be valid money, and equal the total in amount and currency.
@@ -338,7 +338,7 @@ func instant(t time.Time) (contracts.CommonV1Timestamp, error) {
 }
 
 // Hash is "sha256:" and the hex SHA-256 of the RFC 8785 form of the packet.
-func Hash(p contracts.ApprovalPacketV1) (string, error) {
+func Hash(p contracts.ApprovalPacketV2) (string, error) {
 	canon, err := crypto.CanonicalJSON(p)
 	if err != nil {
 		return "", fmt.Errorf("approvalpacket: canonical form: %w", err)

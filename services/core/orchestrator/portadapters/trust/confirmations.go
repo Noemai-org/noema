@@ -25,11 +25,20 @@ type ConfirmationTerms struct {
 	Required    bool
 	Requirement string // SELF, MAKER_CHECKER or ROLE:<role>
 	ExpiresIn   time.Duration
+	// Packet is the pack's texts for the approval packet of the capability (A1337); nil for a capability the pack governs no write of, whose request has no packet.
+	Packet *intake.PacketTerms
 }
 
 // ConfirmationPolicy reads the terms from the pack's policy.
 type ConfirmationPolicy interface {
 	Terms(ctx context.Context, a intake.AdmittedIntent) (ConfirmationTerms, error)
+}
+
+// GovernedConfirmationPolicy is the optional second question of a policy (A1337): the terms of the confirmation of a governed write that the governed gate found above the pack's approval
+// threshold, when no policy rule asked for one. Required false (or no such policy) means the pack gives no terms, and the evaluation ends in an error: a write that needs a person is never
+// allowed because the pack says nothing about who that person is.
+type GovernedConfirmationPolicy interface {
+	GovernedTerms(ctx context.Context, a intake.AdmittedIntent) (ConfirmationTerms, error)
 }
 
 // StoredAnswer is the approver's answer to a request, as the store holds it.
@@ -97,6 +106,18 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	if err != nil {
 		return intake.Confirmation{}, fmt.Errorf("trustport: read the confirmation policy: %w", err)
 	}
+	if f.ConfirmRequired {
+		gp, ok := d.Policy.(GovernedConfirmationPolicy)
+		if !ok {
+			return intake.Confirmation{}, fmt.Errorf("%w: the policy gives no terms for a governed approval", ErrBadAnswer)
+		}
+		if terms, err = gp.GovernedTerms(ctx, a); err != nil {
+			return intake.Confirmation{}, fmt.Errorf("trustport: read the governed confirmation terms: %w", err)
+		}
+		if !terms.Required {
+			return intake.Confirmation{}, fmt.Errorf("%w: the pack gives no terms for a governed approval", ErrBadAnswer)
+		}
+	}
 	if !terms.Required {
 		return intake.Confirmation{Status: intake.ConfirmationNotRequired}, nil
 	}
@@ -107,7 +128,7 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	if err != nil {
 		return intake.Confirmation{}, err
 	}
-	fresh := intake.Confirmation{Status: intake.ConfirmationPending, NewRequest: &intake.RequestSpec{Requirement: terms.Requirement, TTL: terms.ExpiresIn}}
+	fresh := intake.Confirmation{Status: intake.ConfirmationPending, NewRequest: &intake.RequestSpec{Requirement: terms.Requirement, TTL: terms.ExpiresIn, Packet: terms.Packet}}
 	stored, found, err := d.Store.Latest(ctx, a.TenantID, a.PrincipalID, a.IntentID, a.Version)
 	if err != nil {
 		return intake.Confirmation{}, fmt.Errorf("trustport: read the confirmation store: %w", err)

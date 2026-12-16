@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "2.0",
   "pack_id": "fin",
   "label": "SYNTHETIC",
   "locale": "en-NG",
@@ -66,5 +66,28 @@
   "next_step": {
     "on_approve": "The change is sent once, and its result is checked and recorded.",
     "on_decline": "Nothing is changed and the request is closed."
+  },
+  "governed": {
+    "fin.cap.reverse_failed_debit": {
+      "on_approve": "One reversing entry is posted once for the amount shown, and its result is checked and recorded.",
+      "on_decline": "Nothing is posted and the request is closed.",
+      "derivation_label": "Amount of the debit that failed",
+      "reason_code": "fin.reason.permitted",
+      "approver_requirement": "MAKER_CHECKER"
+    },
+    "fin.cap.refund_unmatched_charge": {
+      "on_approve": "One refund entry is posted once for the amount shown, and its result is checked and recorded.",
+      "on_decline": "Nothing is refunded and the request is closed.",
+      "derivation_label": "Amount of the charge nothing was delivered for",
+      "reason_code": "fin.reason.permitted",
+      "approver_requirement": "MAKER_CHECKER"
+    },
+    "fin.cap.place_dispute_hold": {
+      "on_approve": "The hold is placed once on the transaction shown, and its result is checked and recorded.",
+      "on_decline": "No hold is placed and the request is closed.",
+      "derivation_label": "Amount held on the transaction",
+      "reason_code": "fin.reason.permitted",
+      "approver_requirement": "MAKER_CHECKER"
+    }
   }
 }

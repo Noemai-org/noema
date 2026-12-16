@@ -55,6 +55,11 @@
       "sha256": "fa58a3ad6f23f69159f01ed313eaab1590b961e8ea605660e20fbbe5087b2fe7"
     },
     {
+      "kind": "packet_labels",
+      "path": "fintech/labels/packet_labels.json",
+      "sha256": "b6dd6697662fa1d25793762d51df0731753154d0e5f6d0c14670afe58ee9c568"
+    },
+    {
       "kind": "explanation_templates",
       "path": "fintech/templates/en-NG.forbidden.json",
       "sha256": "0daa0142cc2005d09e4bf4eadaa6278dc36cfbab5a283a9ce848db1fb275b65f"

@@ -403,3 +403,31 @@ func TestT15NeverCarriesAConfirmationRequest(t *testing.T) {
 		t.Errorf("outcome %s, request %+v", res.Decision.Outcome(), rec0(t, f).ConfirmationRequest)
 	}
 }
+
+// A1337 (REQ-TRU-015, REQ-TRU-017; INV-25): a request asked for with packet terms carries the packet spec the Recorder builds the packet from: the pack's texts and the one step's own figure. A step
+// that moves no amount has nothing to show an approver, so the evaluation ends in UNKNOWN and nothing is recorded (fail closed).
+func TestT13ACommandWithPacketTermsCarriesThePacketSpecWithTheStepsFigure(t *testing.T) {
+	f := pendingNew(newFake13())
+	terms := PacketTerms{Summary: "Post one entry", ReasonCode: "zz.reason.permitted", SlotStatus: "RESERVED", ConnectorTier: "A", OnApprove: "It is posted once.", OnDecline: "Nothing is posted.",
+		DerivationLabel: "Amount of the item", ExecutedParam: "amount_minor"}
+	f.conf.NewRequest.Packet = &terms
+	f.plan.Steps[0].Magnitude = &PlanMagnitude{Value: 120000, Unit: "ZZZ"}
+	res := run13(t, confirmEval(t, f))
+	if res.Decision.Outcome() != decide.Confirm {
+		t.Fatalf("outcome %s %v, want CONFIRM", res.Decision.Outcome(), codes13(res.Decision))
+	}
+	got := rec0(t, f).ConfirmationRequest.Packet
+	if got == nil || got.PacketTerms.Summary != terms.Summary || got.Currency != "ZZZ" || got.AmountMinor != 120000 || got.ExecutedParam != "amount_minor" {
+		t.Fatalf("the packet spec recorded is %+v; want the pack's terms and the step's figure", got)
+	}
+}
+
+func TestT13PacketTermsForAStepWithNoMagnitudeEndInUnknownAndRecordNothing(t *testing.T) {
+	f := pendingNew(newFake13())
+	f.conf.NewRequest.Packet = &PacketTerms{Summary: "x", ReasonCode: "zz.reason.permitted", SlotStatus: "RESERVED", ConnectorTier: "A", OnApprove: "a", OnDecline: "b", DerivationLabel: "c", ExecutedParam: "amount_minor"}
+	res := run13(t, confirmEval(t, f))
+	if res.Decision.Outcome() != decide.Unknown {
+		t.Fatalf("outcome %s, want UNKNOWN", res.Decision.Outcome())
+	}
+	wantRecordedNothing(t, "no magnitude", f)
+}

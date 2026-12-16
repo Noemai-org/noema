@@ -44,6 +44,9 @@ type FreshBinding struct {
 	PolicyVersion string
 	// OriginalMagnitude is the sealed original's magnitude T10 kept (GW1): the adapter that asks the Planner for the plan hash gives it the same fact T14 does, so the two plans are the same plan.
 	OriginalMagnitude *PlanMagnitude
+	// ConfirmRequired is set when the governed gate found the one write step above the pack's approval threshold (A1337, finality.Admit): a person confirms it although no policy rule asked for a
+	// confirmation. The adapter then asks the pack for the terms of a governed approval (ConfirmationPath, GovernedConfirmationPolicy), and a pack that gives none ends the evaluation in UNKNOWN.
+	ConfirmRequired bool
 }
 
 // RequestSpec says how to create the confirmation request T13 asks for. Requirement is the approver requirement of the contract: SELF, MAKER_CHECKER or ROLE:<role> (the role in
@@ -53,6 +56,29 @@ type FreshBinding struct {
 type RequestSpec struct {
 	Requirement string
 	TTL         time.Duration
+	// Packet, when set, asks for the approval packet of the request (A1337): the pack's texts for the capability. Trust adds the one step's own figures and the writer builds the packet in the
+	// request's transaction. Nil means a request with no packet.
+	Packet *PacketTerms
+}
+
+// PacketTerms are the texts and facts the pack gives the approval packet of one governed capability. ExecutedParam is the grant parameter that holds the magnitude (A954).
+type PacketTerms struct {
+	Summary         string
+	ReasonCode      string
+	SlotStatus      string
+	ConnectorTier   string
+	RiskSignals     []string
+	OnApprove       string
+	OnDecline       string
+	DerivationLabel string
+	ExecutedParam   string
+}
+
+// PacketSpec is PacketTerms with the figure of the one write step: the money it moves, in the unit the pack declares (a currency code) and integer minor units.
+type PacketSpec struct {
+	PacketTerms
+	Currency    string
+	AmountMinor int64
 }
 
 // Confirmation is the answer of Confirmations.Status. EventID names the confirmation event a Given answer rests on; the grant of the ALLOW follows it.
@@ -231,6 +257,8 @@ type NewConfirmationRequest struct {
 	Requirement                     string
 	RequesterID                     string
 	ExpiresAt                       int64
+	// Packet is set when the request asked for an approval packet (A1337): the Recorder builds it in the request's own transaction and binds its hash.
+	Packet *PacketSpec
 }
 
 // RecordResult is what was written: the decision ID, the IDs of the grants issued, one per step in step order, and, when the request created a confirmation request, its ID.

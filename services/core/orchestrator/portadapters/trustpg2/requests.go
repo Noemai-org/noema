@@ -138,11 +138,11 @@ func (r Requests) Latest(ctx context.Context, tenantID, principalID, intentID st
 	)
 	b := &out.Request.Binding
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at
+			requirement, requester_id, expires_at, COALESCE(approval_packet_hash, '')
 		FROM confirmation_request WHERE tenant_id = $1 AND principal_id = $2 AND intent_id = $3
 		ORDER BY requested_at DESC, confirmation_request_id DESC LIMIT 1`, tenantID, principalID, intentID).
 		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion,
-			&out.Request.Requirement, &out.Request.RequesterID, &expires)
+			&out.Request.Requirement, &out.Request.RequesterID, &expires, &b.PacketHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RequestRecord{}, false, nil
 	}
@@ -189,9 +189,9 @@ func (r Requests) lookup(ctx context.Context, tenantID, requestID string, at *ti
 	// The verdict is the database's: expires_at at or before its now() (or the instant a test names) is expired, so a request exactly at its expiry is expired (A607, A612). The expiry
 	// comes back as timestamptz, at the microsecond precision the database keeps; nothing here is rounded.
 	err := r.Pool.QueryRow(ctx, `SELECT confirmation_request_id, principal_id, intent_hash, capability_id, target_ref, params_hash, evidence_set_hash, plan_hash, policy_version,
-			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now())
+			requirement, requester_id, expires_at, expires_at <= COALESCE($3::timestamptz, now()), COALESCE(approval_packet_hash, '')
 		FROM confirmation_request WHERE tenant_id = $1 AND confirmation_request_id = $2`, tenantID, requestID, at).
-		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired)
+		Scan(&out.Request.ID, &b.PrincipalID, &b.IntentHash, &b.CapabilityID, &b.TargetRef, &b.ParamsHash, &b.EvidenceSetHash, &b.PlanHash, &b.PolicyVersion, &out.Request.Requirement, &out.Request.RequesterID, &expires, &out.Expired, &b.PacketHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return confirm.StoredRequest{}, false, nil
 	}

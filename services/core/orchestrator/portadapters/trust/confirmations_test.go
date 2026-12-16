@@ -496,3 +496,40 @@ func TestStatusChangedEvidenceContentSupersedesTheRequest(t *testing.T) {
 		t.Fatalf("open request, changed content: %+v %v", got, err)
 	}
 }
+
+// A1337 (REQ-TRU-015; INV-34): when the governed gate found the write above the approval threshold, the policy's governed terms decide, and they carry the packet terms into the request spec; a
+// policy that gives none (or cannot be asked) ends the evaluation in an error, never in NotRequired.
+type cpGovPolicy struct {
+	cpPolicy
+	gov trustport.ConfirmationTerms
+}
+
+func (p *cpGovPolicy) GovernedTerms(context.Context, intake.AdmittedIntent) (trustport.ConfirmationTerms, error) {
+	return p.gov, nil
+}
+
+func TestStatusForAGovernedApprovalUsesTheGovernedTermsAndCarriesThePacketTerms(t *testing.T) {
+	pol := &cpGovPolicy{gov: trustport.ConfirmationTerms{Required: true, Requirement: "MAKER_CHECKER", ExpiresIn: cpTTL, Packet: &intake.PacketTerms{Summary: "Post one entry"}}}
+	pol.terms = trustport.ConfirmationTerms{} // no policy rule asks for a confirmation
+	p, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: pol, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := cpFresh()
+	f.ConfirmRequired = true
+	got, err := p.Status(cpCtx(t), cpAdmitted(), f)
+	if err != nil || got.Status != intake.ConfirmationPending || got.NewRequest == nil || got.NewRequest.Requirement != "MAKER_CHECKER" || got.NewRequest.Packet == nil || got.NewRequest.Packet.Summary != "Post one entry" {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	pol.gov = trustport.ConfirmationTerms{}
+	if _, err := p.Status(cpCtx(t), cpAdmitted(), f); err == nil {
+		t.Fatal("a governed approval with no terms from the pack was answered; want an error")
+	}
+	plain, err := trustport.NewConfirmationPath(trustport.ConfirmationDeps{Policy: &cpPolicy{}, Store: &cpStore{}, Planner: &cpPlanner{hash: "sha256:dd"}, Clock: clock.NewManual(cpNow)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plain.Status(cpCtx(t), cpAdmitted(), f); err == nil {
+		t.Fatal("a policy that cannot give governed terms answered; want an error")
+	}
+}

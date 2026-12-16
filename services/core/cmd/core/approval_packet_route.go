@@ -112,7 +112,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 	if !hashForm.MatchString(row.Hash) || row.Hash != "sha256:"+hex.EncodeToString(sum[:]) {
 		return nil, errPacketNotServable
 	}
-	var pkt contracts.ApprovalPacketV1
+	var pkt contracts.ApprovalPacketV2
 	if err := json.Unmarshal([]byte(row.JSON), &pkt); err != nil {
 		return nil, errPacketNotServable
 	}
@@ -129,7 +129,7 @@ func packetView(row approvalPacketRow, tenant, requestID string, labels PacketLa
 		}
 		return l, nil
 	}
-	view := contracts.ApprovalPacketViewV1{SchemaVersion: pkt.SchemaVersion, ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV1Hash(row.Hash),
+	view := contracts.ApprovalPacketViewV1{SchemaVersion: "1.0", ConfirmationRequestId: pkt.ConfirmationRequestId, DecisionId: pkt.DecisionId, PacketHash: contracts.CommonV1Hash(row.Hash),
 		ExpiresAt: pkt.ExpiresAt, NextStep: contracts.ApprovalPacketViewV1NextStep{OnApprove: pkt.NextStep.OnApprove, OnDecline: pkt.NextStep.OnDecline}}
 	var err error
 	if view.Action.Capability.Label, err = label(labelCapability, string(pkt.Action.CapabilityId)); err != nil {

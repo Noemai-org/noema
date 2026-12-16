@@ -28,9 +28,12 @@ var errConfirmPolicy = errors.New("cmd/core: the confirmation policy needs the v
 type packConfirmationPolicy struct {
 	requirements map[string]string
 	ttl          time.Duration
+	// governed is the terms of the approval of each governed write the pack gives packet texts for (A1337); empty when the pack pins no packet labels or governs no write.
+	governed map[string]trustport.ConfirmationTerms
 }
 
 var _ trustport.ConfirmationPolicy = packConfirmationPolicy{}
+var _ trustport.GovernedConfirmationPolicy = packConfirmationPolicy{}
 
 // newPackConfirmationPolicy reads the approver requirement of each capability from the pack. A nil pack and a ceiling that is not positive are an error: there is no default expiry.
 func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packConfirmationPolicy, error) {
@@ -41,7 +44,20 @@ func newPackConfirmationPolicy(p *trustpack.Pack, ceiling time.Duration) (packCo
 	if err != nil {
 		return packConfirmationPolicy{}, err
 	}
-	return packConfirmationPolicy{requirements: reqs, ttl: ceiling}, nil
+	governed, err := governedTerms(p, ceiling)
+	if err != nil {
+		return packConfirmationPolicy{}, err
+	}
+	return packConfirmationPolicy{requirements: reqs, ttl: ceiling, governed: governed}, nil
+}
+
+// GovernedTerms is the terms of the approval of the governed write the stored intent asks for (A1337): the approver requirement, the expiry and the packet texts the pack gives that capability. A
+// capability the pack gives none for has no terms (Required false), and the evaluation then ends in an error: no approval is asked for a packet nobody can build.
+func (c packConfirmationPolicy) GovernedTerms(ctx context.Context, a intake.AdmittedIntent) (trustport.ConfirmationTerms, error) {
+	if err := ctx.Err(); err != nil {
+		return trustport.ConfirmationTerms{}, err
+	}
+	return c.governed[a.RequestedCapability], nil
 }
 
 // Terms is the requirement of the capability the stored intent asks for (A370). A capability with no CONFIRM rule, and an intent that asks for none, are not asked for a confirmation.

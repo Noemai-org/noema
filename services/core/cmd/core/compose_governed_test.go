@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
@@ -98,5 +99,47 @@ func TestGovernedGateLeavesAnUngovernedCapabilityAlone(t *testing.T) {
 	q.CapabilityID = "x.cap.other"
 	if a, err := g.Evaluate(context.Background(), q); err != nil || a.Governed {
 		t.Fatalf("%+v %v", a, err)
+	}
+}
+
+// A1337 (REQ-TRU-015; INV-34; AGENT-16): a remedy strictly above the pack's approval threshold is eligible and needs a person; one at the threshold does not.
+func TestGovernedGateAsksForAnApprovalStrictlyAboveTheThresholdOnly(t *testing.T) {
+	g := govGate(t, fakeMeter{used: 0, limit: 500000000, declared: true})
+	unit, above := g.limits.Limits.Unit, g.limits.Limits.ApprovalAbove
+	for _, c := range []struct {
+		name string
+		val  int64
+		want bool
+	}{{"at the threshold", above, false}, {"one minor unit above it", above + 1, true}} {
+		a, err := g.Evaluate(context.Background(), govQuery("REJECTED_CONFIRMED", c.val, unit))
+		if err != nil || a.Disposition != finality.Eligible || a.Confirm != c.want {
+			t.Errorf("%s: %+v %v; want eligible with confirm %v", c.name, a, err, c.want)
+		}
+	}
+}
+
+// A1337: the terms of a governed approval are the pack's: the requirement and the texts of its packet labels, the descriptor's summary and magnitude parameter, and the validity of its limits.
+func TestTheGovernedTermsAreThePacksAndEveryGovernedCapabilityHasThem(t *testing.T) {
+	dir := psrcCopy(t)
+	p, err := packload.Load(dir, psrcManifest, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := trustpack.LoadVerifiedWithLimits(p.Pack, p.ActionGraphs, p.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk = pk.WithPacketLabels(p.PacketLabels)
+	pol, err := newPackConfirmationPolicy(pk, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pol.GovernedTerms(context.Background(), intake.AdmittedIntent{RequestedCapability: govCap})
+	if err != nil || !got.Required || got.Requirement != "MAKER_CHECKER" || got.Packet == nil || got.Packet.ExecutedParam == "" || got.Packet.OnApprove == "" ||
+		got.Packet.DerivationLabel == "" || got.Packet.ReasonCode == "" || got.Packet.Summary == "" || got.ExpiresIn <= 0 || got.ExpiresIn > time.Hour {
+		t.Fatalf("%+v %v; want the pack's terms for a governed approval", got, err)
+	}
+	if none, err := pol.GovernedTerms(context.Background(), intake.AdmittedIntent{RequestedCapability: "no.such.capability"}); err != nil || none.Required {
+		t.Fatalf("%+v %v; want no terms for a capability the pack governs no write of", none, err)
 	}
 }

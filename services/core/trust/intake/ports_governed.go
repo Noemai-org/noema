@@ -36,6 +36,8 @@ type GovernedAnswer struct {
 	ReasonCode  string
 	Unit        string
 	Reserve     int64
+	// Confirm is set for an ELIGIBLE write whose magnitude is strictly above the pack's approval threshold (finality.Admit): a person confirms it before any grant (INV-34, REQ-TRU-015).
+	Confirm bool
 }
 
 // Governed is the finality and exposure gate of a governed write.

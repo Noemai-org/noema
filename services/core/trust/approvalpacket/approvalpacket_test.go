@@ -73,11 +73,11 @@ func TestBuildYieldsAPacketTheContractAccepts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var back contracts.ApprovalPacketV1
+	var back contracts.ApprovalPacketV2
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatalf("the contract refuses the built packet: %v", err)
 	}
-	if string(p.ExpiresAt) != "2026-10-01T09:58:00Z" || p.Eligibility.EvidenceSetHash != p.Hashes.EvidenceSetHash || string(p.SchemaVersion) != "1.0" {
+	if string(p.ExpiresAt) != "2026-10-01T09:58:00Z" || p.Eligibility.EvidenceSetHash != p.Hashes.EvidenceSetHash || string(p.SchemaVersion) != "2.0" {
 		t.Fatalf("unexpected packet: %s", raw)
 	}
 }
@@ -312,7 +312,7 @@ func TestHashMovesWithEveryMember(t *testing.T) {
 	}
 }
 
-func mustBuild(t *testing.T, in approvalpacket.Input) contracts.ApprovalPacketV1 {
+func mustBuild(t *testing.T, in approvalpacket.Input) contracts.ApprovalPacketV2 {
 	t.Helper()
 	p, err := approvalpacket.Build(in)
 	if err != nil {
@@ -397,5 +397,19 @@ func TestBuildStatesEachPartsSignFromThePack(t *testing.T) {
 		if got := doc.Value.Derivation[i]["op"]; got != w {
 			t.Errorf("part %d: op %v, want %q", i, got, w)
 		}
+	}
+}
+
+// A1337 (REQ-TRU-015; INV-25): the policy version of a request is the composite hash of its decision's policy versions, so the packet accepts that form and no other free text.
+func TestThePacketAcceptsTheCompositePolicyVersionOfARequest(t *testing.T) {
+	in := good()
+	in.PolicyVersion = "sha256:" + strings.Repeat("a", 64)
+	p, err := approvalpacket.Build(in)
+	if err != nil || string(p.Policy.PolicyVersion) != in.PolicyVersion {
+		t.Fatalf("%v %q; want the composite form carried", err, p.Policy.PolicyVersion)
+	}
+	in.PolicyVersion = "sha256:xyz"
+	if _, err := approvalpacket.Build(in); !errors.Is(err, approvalpacket.ErrInvalid) {
+		t.Fatalf("%v; want ErrInvalid for a hash of the wrong form", err)
 	}
 }

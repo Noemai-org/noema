@@ -41,6 +41,7 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 		if ans.ReasonCode != "" || ans.Reserve < 0 || (ans.Reserve > 0 && ans.Unit == "") {
 			return decide.Decision{}, false, errAnswer
 		}
+		e.late.confirmRequired = ans.Confirm
 		if ans.Reserve > 0 {
 			e.late.reservation, e.late.reservationStep = &RecordReservation{Unit: ans.Unit, Magnitude: ans.Reserve}, 0
 		}
