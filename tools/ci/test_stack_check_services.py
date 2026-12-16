@@ -98,6 +98,7 @@ class StackCheckServices(unittest.TestCase):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
         self.assertIn("matched the name", block)
+        self.assertIn('if [ "$scan_code" != 0 ]', block, "the scan's exit code is kept before another command resets PIPESTATUS")
         self.assertNotIn("print(v", block)
         self.assertNotIn("{v", block)
         self.assertNotIn("{line", block)

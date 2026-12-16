@@ -247,10 +247,11 @@ jobs:
           fi
           # BO's row 12 (noema#875): the scanner writes the stamped inventory of the files it read, relative to benchmark/out; the next step lists the files the upload will hold and compares the two.
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
-          echo "scan=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          scan_code=${PIPESTATUS[0]}
+          echo "scan=$scan_code" >> "$GITHUB_OUTPUT"
           # A1380 (EL): when the scan finds a named secret in a text file, say which NAME the scanner's own rule matched (the word before the separator, never the value) and the file and line, so the cause can be
           # fixed at its source. The value, the rest of the line and every other finding stay unprinted; the scan result and the upload decision are unchanged.
-          if [ "${PIPESTATUS[0]}" != 0 ] && [ -d benchmark/out/joblog ]; then
+          if [ "$scan_code" != 0 ] && [ -d benchmark/out/joblog ]; then
             python3 -I - <<'PY' || true
           import re, sys
           from pathlib import Path
