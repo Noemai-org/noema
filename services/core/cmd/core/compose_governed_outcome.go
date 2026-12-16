@@ -17,6 +17,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
+	"github.com/Noemai-org/noema/services/core/outcome/verifier"
 )
 
 // governedCap is what the pack gives for one governed capability.
@@ -24,6 +25,11 @@ type governedCap struct {
 	ConnectorRef        string // the descriptor's adapter_binding.connector_ref: with Command it names the qualification record
 	Command             string // the descriptor's adapter_binding.command: the command the target's effect must carry
 	SettleWindowSeconds int64  // the pack's settle window of the capability's outcome
+	// Remedy is set for a COMPENSATING capability: its ACHIEVED verdict opens the post-remedy watch (A1338). Unit and WatchWindowSeconds are the pack's governed limits' (the unit of the original's
+	// magnitude and the pack's late_arrival_watch_ms in whole seconds).
+	Remedy             bool
+	Unit               string
+	WatchWindowSeconds int64
 }
 
 // governedFacts are the facts of one grant that the finding is about.
@@ -57,6 +63,13 @@ type governedTenant struct {
 	Findings findingRecorder
 	Settler  slotSettler
 	Horizons horizonSource
+	// Originals gives a remedy's original write, read from the plan inputs of its decision.
+	Originals originalSource
+}
+
+// originalSource reads the original write a remedy's decision was planned with. Absent is (zero, false, nil).
+type originalSource interface {
+	Original(ctx context.Context, tenantID, decisionID string) (originalWrite, bool, error)
 }
 
 var errNoGovernedTenant = errors.New("cmd/core: the tenant has no Outcome parts for governed writes")
@@ -67,6 +80,9 @@ type governedOutcome struct {
 	Tenants map[string]governedTenant
 	// Timeout bounds the finding and the settle when the caller gave no deadline of its own.
 	Timeout time.Duration
+	// Reader is the connector's find_effect on the read credential, for the first read of a remedy's original (A1338); Clock is the composition's.
+	Reader effectfinding.EffectReader
+	Clock  effectfinding.Clock
 }
 
 var _ orchestrator.Verifier = governedOutcome{}
@@ -106,10 +122,16 @@ func (g governedOutcome) Verify(ctx context.Context, s orchestrator.Session, dec
 		return "", fmt.Errorf("cmd/core: the in-flight horizon of %s: %w", grantID, err)
 	}
 	window := c.SettleWindowSeconds
+	var watch *verifier.RemedyWatch
+	if c.Remedy {
+		if watch, err = g.remedyWatch(ctx, t, c, s.TenantID, grantID, f, horizon); err != nil {
+			return "", err
+		}
+	}
 	if _, err := t.Findings.Record(ctx, effectfinding.Request{
 		TenantID: s.TenantID, CorrelationID: f.CorrelationID, ReadID: readID, Capability: f.CapabilityID, TargetRef: f.TargetRef, SubjectRef: f.TargetRef,
 		IdempotencyKey: f.IdempotencyKey, ExpectedCommand: c.Command, SlotKey: f.SlotKey, SlotEpoch: f.SlotEpoch, DispatchedAt: f.DispatchedAt,
-		SettleWindowSeconds: &window, InFlightHorizonSeconds: &horizon,
+		SettleWindowSeconds: &window, InFlightHorizonSeconds: &horizon, RemedyWatch: watch,
 	}); err != nil {
 		return "", fmt.Errorf("cmd/core: the effect finding of %s: %w", grantID, err)
 	}

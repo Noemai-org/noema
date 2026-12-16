@@ -14,6 +14,17 @@ import (
 type PlanMagnitude struct {
 	Value int64
 	Unit  string
+	// Ref names the sealed original's write where the pack's lattice declares where to read it (A1338): the key, correlation, capability and target reference the post-remedy watch's first read needs.
+	// nil when the pack declares none; a remedy is then not allowed (fail closed).
+	Ref *OriginalRef
+}
+
+// OriginalRef is the original write of a remedy, as the sealed original names it (A1338; outcome/postremedy FirstRead).
+type OriginalRef struct {
+	Key           string
+	CorrelationID string
+	Capability    string
+	TargetRef     string
 }
 
 // GovernedQuery is one question about the one write step of the plan: which capability, over which sealed evidence and which classification, for whom, and how much.
@@ -25,7 +36,9 @@ type GovernedQuery struct {
 	SnapshotID     string
 	Classification string // the classification T10 derived, as the pack names it
 	Step           PlanStep
-	Now            int64
+	// Original is the sealed original T10 kept, with the write it names where the pack declares it (A1338); nil when the reconciliation gave none.
+	Original *PlanMagnitude
+	Now      int64
 }
 
 // GovernedAnswer is what the adapter says. Governed is false for a capability the pack does not govern: nothing else is then read. For a governed one, Disposition is the finality table's
@@ -55,6 +68,14 @@ type RecordReservation struct {
 // OriginalMagnitudeFact is the plan fact that carries the sealed original's magnitude as decimal text (GW1, OD-GW1-AMOUNT). A graph param names it with `fact`; nothing else supplies a remedy's amount.
 const OriginalMagnitudeFact = "original_magnitude"
 
+// The plan facts that carry the sealed original's write (A1338), as text, beside the magnitude. They are stored with the decision's plan inputs (immutable) and are the post-remedy watch's only source.
+const (
+	OriginalKeyFact         = "original_key"
+	OriginalCorrelationFact = "original_correlation"
+	OriginalCapabilityFact  = "original_capability"
+	OriginalTargetRefFact   = "original_target_ref"
+)
+
 // WithOriginalMagnitude adds the fact to a copy of the facts, and removes any value of the same name that came from elsewhere. A nil magnitude, or one under one, adds nothing, so a param that
 // names the fact is not plannable (fail closed).
 func WithOriginalMagnitude(in map[string]string, m *PlanMagnitude) map[string]string {
@@ -62,9 +83,14 @@ func WithOriginalMagnitude(in map[string]string, m *PlanMagnitude) map[string]st
 	if out == nil {
 		out = map[string]string{}
 	}
-	delete(out, OriginalMagnitudeFact)
+	for _, name := range []string{OriginalMagnitudeFact, OriginalKeyFact, OriginalCorrelationFact, OriginalCapabilityFact, OriginalTargetRefFact} {
+		delete(out, name)
+	}
 	if m != nil && m.Value >= 1 {
 		out[OriginalMagnitudeFact] = strconv.Itoa(int(m.Value))
+		if r := m.Ref; r != nil && r.Key != "" && r.CorrelationID != "" && r.Capability != "" && r.TargetRef != "" {
+			out[OriginalKeyFact], out[OriginalCorrelationFact], out[OriginalCapabilityFact], out[OriginalTargetRefFact] = r.Key, r.CorrelationID, r.Capability, r.TargetRef
+		}
 	}
 	return out
 }
@@ -74,5 +100,9 @@ func clonePlanMagnitude(m *PlanMagnitude) *PlanMagnitude {
 		return nil
 	}
 	c := *m
+	if m.Ref != nil {
+		r := *m.Ref
+		c.Ref = &r
+	}
 	return &c
 }

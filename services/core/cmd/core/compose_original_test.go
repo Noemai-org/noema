@@ -6,10 +6,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/platform/packload"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/trust/lattice"
 )
 
@@ -80,5 +82,40 @@ func TestTheSealedOriginalsMagnitudeIsReadWherethePackSaysAndNowhereElse(t *test
 	}
 	if newOriginalReader(map[string][]byte{}, fixedPayloads{}) != nil {
 		t.Error("a pack that declares nothing gives a reader")
+	}
+}
+
+// A1338 (INV-14, fail closed): where the pack declares the members that name the original write, the sealed element gives them whole or the original gives no magnitude; where it declares none, the
+// magnitude carries no reference.
+func TestTheSealedOriginalNamesItsWriteWherethePackDeclaresItWholeOrNotAtAll(t *testing.T) {
+	decl := lattice.Original{Source: "s.src", List: "entries", Where: []lattice.Condition{{Field: "kind", Equals: "ORIG"}}, Field: "amt",
+		Watch: &lattice.WatchFields{Key: "k", Correlation: "c", Capability: "p", Target: "t"}}
+	elem := func(drop string) map[string]any {
+		e := map[string]any{"kind": "ORIG", "amt": json.Number("250000"), "k": "key1", "c": "corr1", "p": "cap1", "t": "ref1"}
+		delete(e, drop)
+		return e
+	}
+	item := layer.Item{Source: "s.src"}
+	for _, c := range []struct {
+		name    string
+		decl    lattice.Original
+		element map[string]any
+		want    *intake.OriginalRef
+		none    bool
+	}{
+		{"declared and whole", decl, elem(""), &intake.OriginalRef{Key: "key1", CorrelationID: "corr1", Capability: "cap1", TargetRef: "ref1"}, false},
+		{"a declared member is missing", decl, elem("c"), nil, true},
+		{"declared none", lattice.Original{Source: "s.src", List: "entries", Where: decl.Where, Field: "amt"}, elem(""), nil, false},
+	} {
+		r := originalReader{where: c.decl, unit: "ZZZ", payloads: fixedPayloads{"": {"entries": []any{c.element}}}}
+		m, err := r.OriginalOf(context.Background(), "ten_aa", []layer.Item{item})
+		switch {
+		case err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case c.none && m != nil:
+			t.Errorf("%s: a magnitude %+v was given", c.name, m)
+		case !c.none && (m == nil || m.Value != 250000 || !reflect.DeepEqual(m.Ref, c.want)):
+			t.Errorf("%s: %+v", c.name, m)
+		}
 	}
 }

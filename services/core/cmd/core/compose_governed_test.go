@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/platform/packload"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/lattice"
 )
 
 var govCap = firstPackID("cap.reverse_failed_debit")
@@ -45,12 +47,35 @@ func govGate(t *testing.T, m ExposureReader) *governedGate {
 	return g
 }
 
+// govGateDeclaring is govGate over a lattice that declares where the sealed original names its write (A1338), as a pack that supports a remedy would.
+func govGateDeclaring(t *testing.T, m ExposureReader) *governedGate {
+	t.Helper()
+	g := govGate(t, m)
+	for _, raw := range g.pack.LimitsFiles() {
+		var doc map[string]any
+		if json.Unmarshal(raw, &doc) != nil || doc["original"] == nil {
+			continue
+		}
+		doc["original"].(map[string]any)["watch"] = map[string]any{"key": "k_field", "correlation": "c_field", "capability": "p_field", "target": "t_field"}
+		edited, _ := json.Marshal(doc)
+		tbl, err := lattice.Load(edited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.table = tbl
+		return g
+	}
+	t.Fatal("the pack declares no original")
+	return nil
+}
+
 func govQuery(class string, value int64, unit string) intake.GovernedQuery {
-	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}}}
+	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}},
+		Original: &intake.PlanMagnitude{Value: value, Unit: unit, Ref: &intake.OriginalRef{Key: "key", CorrelationID: "corr", Capability: "cap", TargetRef: "ref"}}}
 }
 
 func TestGovernedGateAnswersFromThePackAndTheMeter(t *testing.T) {
-	g := govGate(t, fakeMeter{used: 0, limit: 500000000, declared: true})
+	g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
 	unit := g.limits.Limits.Unit
 	r := g.table.Reasons()
 	cases := []struct {
@@ -79,7 +104,7 @@ func TestGovernedGateAnswersFromThePackAndTheMeter(t *testing.T) {
 }
 
 func TestGovernedGateEscalatesWhenTheEnvelopeIsFull(t *testing.T) {
-	g := govGate(t, fakeMeter{used: 499999999, limit: 500000000, declared: true})
+	g := govGateDeclaring(t, fakeMeter{used: 499999999, limit: 500000000, declared: true})
 	a, err := g.Evaluate(context.Background(), govQuery("REJECTED_CONFIRMED", 250000, g.limits.Limits.Unit))
 	if err != nil || a.Disposition != finality.Escalate || a.ReasonCode != g.table.Reasons().EnvelopeFull || a.Reserve != 0 {
 		t.Fatalf("%+v %v", a, err)
@@ -87,7 +112,7 @@ func TestGovernedGateEscalatesWhenTheEnvelopeIsFull(t *testing.T) {
 }
 
 func TestGovernedGateIsClosedWhenTheMeterCannotBeRead(t *testing.T) {
-	g := govGate(t, fakeMeter{err: errors.New("down")})
+	g := govGateDeclaring(t, fakeMeter{err: errors.New("down")})
 	if a, err := g.Evaluate(context.Background(), govQuery("REJECTED_CONFIRMED", 250000, g.limits.Limits.Unit)); !errors.Is(err, ErrGovernedGate) || a.Governed {
 		t.Fatalf("%+v %v", a, err)
 	}
@@ -104,7 +129,7 @@ func TestGovernedGateLeavesAnUngovernedCapabilityAlone(t *testing.T) {
 
 // A1337 (REQ-TRU-015; INV-34; AGENT-16): a remedy strictly above the pack's approval threshold is eligible and needs a person; one at the threshold does not.
 func TestGovernedGateAsksForAnApprovalStrictlyAboveTheThresholdOnly(t *testing.T) {
-	g := govGate(t, fakeMeter{used: 0, limit: 500000000, declared: true})
+	g := govGateDeclaring(t, fakeMeter{used: 0, limit: 500000000, declared: true})
 	unit, above := g.limits.Limits.Unit, g.limits.Limits.ApprovalAbove
 	for _, c := range []struct {
 		name string
@@ -141,5 +166,26 @@ func TestTheGovernedTermsAreThePacksAndEveryGovernedCapabilityHasThem(t *testing
 	}
 	if none, err := pol.GovernedTerms(context.Background(), intake.AdmittedIntent{RequestedCapability: "no.such.capability"}); err != nil || none.Required {
 		t.Fatalf("%+v %v; want no terms for a capability the pack governs no write of", none, err)
+	}
+}
+
+// A1338 (REQ-TRU-013; INV-02; fail closed): a pack whose lattice declares no original write cannot have a remedy allowed, and neither can a remedy whose sealed original named none.
+func TestGovernedGateAllowsNoRemedyWithoutADeclaredOriginalWrite(t *testing.T) {
+	m := fakeMeter{used: 0, limit: 500000000, declared: true}
+	for _, c := range []struct {
+		name string
+		g    *governedGate
+		edit func(q *intake.GovernedQuery)
+	}{
+		{"the pack declares none", govGate(t, m), func(*intake.GovernedQuery) {}},
+		{"the sealed original named none", govGateDeclaring(t, m), func(q *intake.GovernedQuery) { q.Original.Ref = nil }},
+		{"there is no sealed original", govGateDeclaring(t, m), func(q *intake.GovernedQuery) { q.Original = nil }},
+	} {
+		q := govQuery("REJECTED_CONFIRMED", 250000, c.g.limits.Limits.Unit)
+		c.edit(&q)
+		a, err := c.g.Evaluate(context.Background(), q)
+		if err != nil || a.Disposition != finality.Escalate || a.ReasonCode != c.g.table.Reasons().NotEstablished || a.Reserve != 0 {
+			t.Errorf("%s: %+v %v", c.name, a, err)
+		}
 	}
 }

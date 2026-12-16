@@ -42,6 +42,14 @@ class EffectLatticeMembers(unittest.TestCase):
         self.assertTrue(problems(lambda d: d["original"].update(where=[{"field": "x", "equals": ""}])))
         self.assertTrue(problems(lambda d: d["original"].update(extra="x")))
 
+    def test_the_watch_names_the_original_write_whole_or_not_at_all(self) -> None:
+        """A1338: `original.watch` gives the key, correlation, capability and target fields together, or is absent."""
+        whole = {"key": "idempotency_key", "correlation": "correlation_id", "capability": "capability_id", "target": "target_ref"}
+        self.assertEqual(problems(lambda d: d["original"].update(watch=dict(whole))), [])
+        self.assertTrue(problems(lambda d: d["original"].update(watch={k: v for k, v in whole.items() if k != "key"})))
+        self.assertTrue(problems(lambda d: d["original"].update(watch={**whole, "extra": "x"})))
+        self.assertTrue(problems(lambda d: d["original"].update(watch={**whole, "key": ""})))
+
 
 if __name__ == "__main__":
     unittest.main()

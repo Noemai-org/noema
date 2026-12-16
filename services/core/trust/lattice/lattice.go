@@ -149,6 +149,14 @@ type originalDoc struct {
 	List   *string        `json:"list"`
 	Where  []conditionDoc `json:"where"`
 	Field  *string        `json:"field"`
+	Watch  *watchDoc      `json:"watch"`
+}
+
+type watchDoc struct {
+	Key         *string `json:"key"`
+	Correlation *string `json:"correlation"`
+	Capability  *string `json:"capability"`
+	Target      *string `json:"target"`
 }
 
 type tableDoc struct {
@@ -167,7 +175,12 @@ type Original struct {
 	List   string
 	Where  []Condition
 	Field  string
+	// Watch names the fields of the same element that hold the original write's key, correlation, capability and target reference (A1338); nil when the pack declares none.
+	Watch *WatchFields
 }
+
+// WatchFields are the member names of the sealed original element that name the original write, for the post-remedy watch's first read. All four are given or none.
+type WatchFields struct{ Key, Correlation, Capability, Target string }
 
 var memberName = regexp.MustCompile(`\A[a-z][a-z0-9_.]{0,63}\z`)
 
@@ -176,6 +189,12 @@ func (d *originalDoc) original() (Original, bool) {
 		return Original{}, false
 	}
 	o := Original{Source: *d.Source, List: *d.List, Field: *d.Field}
+	if w := d.Watch; w != nil {
+		if w.Key == nil || w.Correlation == nil || w.Capability == nil || w.Target == nil || !memberName.MatchString(*w.Key) || !memberName.MatchString(*w.Correlation) || !memberName.MatchString(*w.Capability) || !memberName.MatchString(*w.Target) {
+			return Original{}, false
+		}
+		o.Watch = &WatchFields{Key: *w.Key, Correlation: *w.Correlation, Capability: *w.Capability, Target: *w.Target}
+	}
 	for _, c := range d.Where {
 		if c.Field == nil || c.Equals == nil || !memberName.MatchString(*c.Field) || *c.Equals == "" {
 			return Original{}, false
@@ -263,7 +282,7 @@ func (r rowDoc) declaration() (string, Declaration, bool) {
 var definedMembers = map[string]bool{
 	"classifications": true, "classification": true, "state": true, "terminal": true, "freezes_target": true, "finality": true, "kind": true, "window_seconds": true,
 	"reasons": true, "reject": true, "not_established": true, "envelope_full": true,
-	"original": true, "source": true, "list": true, "where": true, "field": true, "equals": true,
+	"original": true, "source": true, "list": true, "where": true, "field": true, "equals": true, "watch": true, "key": true, "correlation": true, "capability": true, "target": true,
 }
 
 // hasABadMember reports whether any object in the document names a member twice, or names one that is not exactly a defined name (in any letter case but its own), at any depth, or the

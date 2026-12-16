@@ -22,6 +22,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/outcome/store"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/finality"
 )
 
 type grantRowQuerier interface {
@@ -34,7 +35,7 @@ type grantFacts struct {
 	Pool   grantRowQuerier
 }
 
-const grantSlotSQL = `SELECT COALESCE(json->>'slot_key', ''), COALESCE((json->>'slot_epoch')::bigint, 0), COALESCE(json->>'target_ref', '') FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`
+const grantSlotSQL = `SELECT COALESCE(json->>'slot_key', ''), COALESCE((json->>'slot_epoch')::bigint, 0), COALESCE(json->>'target_ref', ''), COALESCE(json->>'decision_id', '') FROM decision_grant WHERE tenant_id = $1 AND grant_id = $2`
 
 func (g grantFacts) Facts(ctx context.Context, tenantID, grantID string) (governedFacts, error) {
 	f, err := g.Reader.Load(ctx, tenantID, grantID)
@@ -42,7 +43,7 @@ func (g grantFacts) Facts(ctx context.Context, tenantID, grantID string) (govern
 		return governedFacts{}, err
 	}
 	out := governedFacts{CapabilityID: f.CapabilityID, CorrelationID: f.Receipt.CorrelationID, IdempotencyKey: f.Receipt.IdempotencyKey, DispatchedAt: f.Receipt.DispatchedAt}
-	if err := g.Pool.QueryRow(ctx, grantSlotSQL, tenantID, grantID).Scan(&out.SlotKey, &out.SlotEpoch, &out.TargetRef); err != nil {
+	if err := g.Pool.QueryRow(ctx, grantSlotSQL, tenantID, grantID).Scan(&out.SlotKey, &out.SlotEpoch, &out.TargetRef, &out.DecisionID); err != nil {
 		return governedFacts{}, fmt.Errorf("the grant's slot cannot be read: %w", err)
 	}
 	return out, nil
@@ -62,6 +63,13 @@ func governedCaps(env Env, src PackSource) (map[string]governedCap, bool, error)
 	if err != nil {
 		return nil, false, err
 	}
+	var unit string
+	var window int64
+	for _, raw := range p.LimitsFiles() {
+		if g, err := finality.ParseLimits(raw); err == nil {
+			unit, window = g.Limits.Unit, g.Limits.WatchWindowSeconds
+		}
+	}
 	out := map[string]governedCap{}
 	for i := range ds {
 		if ds[i].GovernedWrite == nil {
@@ -76,6 +84,11 @@ func governedCaps(env Env, src PackSource) (map[string]governedCap, bool, error)
 			return nil, false, err
 		}
 		out[b.CapabilityID] = governedCap{ConnectorRef: b.ConnectorRef, Command: b.Operation, SettleWindowSeconds: o.Definition.SettleWindowSeconds}
+		if ds[i].GovernedWrite.Archetype == "COMPENSATING" {
+			c := out[b.CapabilityID]
+			c.Remedy, c.Unit, c.WatchWindowSeconds = true, unit, window
+			out[b.CapabilityID] = c
+		}
 	}
 	return out, false, nil
 }
@@ -160,12 +173,29 @@ func completeGovernedOutcome(env Env, in governedOutcomeIn, s writePathSeams) (w
 			return s, nil, err
 		}
 		tenants[tenant] = governedTenant{
-			Facts:    grantFacts{Reader: store.Reader{Pool: outPool}, Pool: outPool},
-			Findings: w,
-			Settler:  &slotsettle.Settler{TenantID: tenant, Pool: exePool, Reader: rr, Rec: exeRec, RollbackTimeout: rollback},
-			Horizons: &qualstore.Reader{Pool: exePool, Verifier: qv},
+			Facts:     grantFacts{Reader: store.Reader{Pool: outPool}, Pool: outPool},
+			Originals: planOriginals{Pool: exePool},
+			Findings:  w,
+			Settler:   &slotsettle.Settler{TenantID: tenant, Pool: exePool, Reader: rr, Rec: exeRec, RollbackTimeout: rollback},
+			Horizons:  &qualstore.Reader{Pool: exePool, Verifier: qv},
 		}
 	}
-	s.Verifier = governedOutcome{Inner: s.Verifier, Caps: caps, Tenants: tenants, Timeout: timeout}
+	s.Verifier = governedOutcome{Inner: s.Verifier, Caps: caps, Tenants: tenants, Timeout: timeout, Reader: reader, Clock: in.Clock}
 	return s, nil, nil
+}
+
+// planOriginals reads the original write of a remedy from the plan inputs stored with its decision (A1338), on the tenant's own Execution login.
+type planOriginals struct{ Pool grantRowQuerier }
+
+const planFactsSQL = `SELECT facts FROM decision_plan_inputs WHERE tenant_id = $1 AND decision_id = $2`
+
+func (p planOriginals) Original(ctx context.Context, tenantID, decisionID string) (originalWrite, bool, error) {
+	var raw []byte
+	if err := p.Pool.QueryRow(ctx, planFactsSQL, tenantID, decisionID).Scan(&raw); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return originalWrite{}, false, nil
+		}
+		return originalWrite{}, false, fmt.Errorf("the plan inputs cannot be read: %w", err)
+	}
+	return parseOriginalWrite(raw)
 }

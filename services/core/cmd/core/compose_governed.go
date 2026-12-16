@@ -86,6 +86,9 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	if m == nil || m.Value < 1 || m.Unit != g.limits.Limits.Unit {
 		return escalate(reasons.NotEstablished)
 	}
+	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
+		return escalate(reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
+	}
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
 	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
 	if err != nil || !adm.Allowed {

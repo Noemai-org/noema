@@ -29,7 +29,7 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 	}
 	s := p.Steps[0]
 	ans, err := e.svc.Governed.Evaluate(ctx, GovernedQuery{TenantID: e.req.Session.TenantID, PrincipalID: e.intent.PrincipalID, IntentID: e.intentID, CapabilityID: s.CapabilityID,
-		SnapshotID: e.snapshotID, Classification: string(e.classification), Step: s, Now: e.now})
+		SnapshotID: e.snapshotID, Classification: string(e.classification), Step: s, Original: e.original, Now: e.now})
 	if err != nil {
 		return decide.Decision{}, false, err
 	}

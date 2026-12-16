@@ -57,6 +57,7 @@ func newOriginalReader(limitsFiles map[string][]byte, payloads PayloadSource) re
 
 func (r originalReader) OriginalOf(ctx context.Context, tenantID string, items []layer.Item) (*intake.PlanMagnitude, error) {
 	var found []int64
+	var refs []*intake.OriginalRef
 	for _, it := range items {
 		if it.Source != r.where.Source {
 			continue
@@ -75,13 +76,36 @@ func (r originalReader) OriginalOf(ctx context.Context, tenantID string, items [
 			if !ok {
 				return nil, nil // a value that is not a whole number of at least one is no magnitude
 			}
+			ref, ok := r.refOf(obj)
+			if !ok {
+				return nil, nil // the pack declares where the original write is named and this element does not name it whole: nothing is guessed
+			}
 			found = append(found, v)
+			refs = append(refs, ref)
 		}
 	}
 	if len(found) != 1 {
 		return nil, nil // none, or two originals for one reference: nothing is chosen between them
 	}
-	return &intake.PlanMagnitude{Value: found[0], Unit: r.unit}, nil
+	return &intake.PlanMagnitude{Value: found[0], Unit: r.unit, Ref: refs[0]}, nil
+}
+
+// refOf reads the original write's key, correlation, capability and target reference from the element, at the member names the pack's lattice declares (A1338). A pack that declares none gives nil
+// and true: the magnitude then carries no reference and a remedy is not allowed by the governed gate. A declared member that is missing, not text or empty is false.
+func (r originalReader) refOf(obj map[string]any) (*intake.OriginalRef, bool) {
+	w := r.where.Watch
+	if w == nil {
+		return nil, true
+	}
+	var v [4]string
+	for i, field := range []string{w.Key, w.Correlation, w.Capability, w.Target} {
+		s, ok := obj[field].(string)
+		if !ok || s == "" {
+			return nil, false
+		}
+		v[i] = s
+	}
+	return &intake.OriginalRef{Key: v[0], CorrelationID: v[1], Capability: v[2], TargetRef: v[3]}, true
 }
 
 func originalMatches(obj map[string]any, where []lattice.Condition) bool {

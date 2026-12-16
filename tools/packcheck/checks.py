@@ -1436,11 +1436,14 @@ def _lattice_reasons(reasons: object, reason_codes: set[str] | None) -> list[Pro
 
 def _lattice_original(original: object) -> list[Problem]:
     """Where the sealed original's magnitude is: a source, a list of the payload, at least one equality condition, and the field that holds it."""
-    ok = isinstance(original, dict) and set(original) == {"source", "list", "where", "field"} and all(isinstance(original[k], str) and LATTICE_NAME.match(original[k]) for k in ("source", "list", "field"))
+    watch = original.get("watch") if isinstance(original, dict) else None
+    watch_ok = watch is None or (isinstance(watch, dict) and set(watch) == {"key", "correlation", "capability", "target"} and all(isinstance(v, str) and LATTICE_NAME.match(v) for v in watch.values()))
+    keys = set(original) - {"watch"} if isinstance(original, dict) else set()
+    ok = watch_ok and isinstance(original, dict) and keys == {"source", "list", "where", "field"} and all(isinstance(original[k], str) and LATTICE_NAME.match(original[k]) for k in ("source", "list", "field"))
     where = original.get("where") if isinstance(original, dict) else None
     ok = ok and isinstance(where, list) and len(where) >= 1 and all(isinstance(c, dict) and set(c) == {"field", "equals"} and isinstance(c["field"], str) and LATTICE_NAME.match(c["field"])
                                                                           and isinstance(c["equals"], str) and c["equals"] != "" for c in where)
-    return [] if ok else [("effect_lattice", "`original` is not a source, a list, field/equals conditions and a field")]
+    return [] if ok else [("effect_lattice", "`original` is not a source, a list, field/equals conditions, a field and, optionally, a `watch` of key, correlation, capability and target fields")]
 
 
 def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes: set[str] | None = None) -> list[Problem]:
