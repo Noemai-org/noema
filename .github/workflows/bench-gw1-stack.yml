@@ -249,29 +249,36 @@ jobs:
           python3 -I tools/ci/g1_leakscan.py --allow "$allow" --workdir "$RUNNER_TEMP/g1-leakscan" --inventory benchmark/out/scan-inventory.txt --stamp "$GITHUB_SHA $GITHUB_RUN_ID" --root benchmark/out "$@" | tee -a benchmark/out/leak-scan.txt
           scan_code=${PIPESTATUS[0]}
           echo "scan=$scan_code" >> "$GITHUB_OUTPUT"
-          # A1380 (EL): when the scan finds ONLY named-secret values on a line of a joblog text file, print that line with each matched value replaced by its length, so the cause can be fixed at its source. A line with
-          # any other kind of finding is never printed, and no value is. The scan result and the upload decision are unchanged.
+          # A1380 (EL): when the scan finds ONLY named-secret values on a line of a joblog text file, print the lines around it (twelve before and four after) with each matched value replaced by its length, so the cause can be
+          # fixed at its source. A line with any other kind of finding is never printed, and no value is. The scan result and the upload decision are unchanged.
           if [ "$scan_code" != 0 ] && [ -d benchmark/out/joblog ]; then
             python3 -I - <<'PY' || true
           import sys
           from pathlib import Path
           sys.path.insert(0, "tools/ci")
           import leakscan
-          for f in sorted(Path("benchmark/out/joblog").glob("*.log")):
-              for n, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
-                  kinds = {x.kind for x in leakscan.scan_text(line, "x")}
-                  if kinds != {"named_secret_value"}:
+          def shown(line):
+              kinds = {x.kind for x in leakscan.scan_text(line, "x")}
+              if not kinds <= {"named_secret_value"}:
+                  return None
+              out, last = [], 0
+              for m in leakscan.NAMED_SECRET.finditer(line):
+                  v = m.group("quoted") if m.group("q") else m.group("bare")
+                  if v is None or len(v) < leakscan.MIN_SECRET_VALUE or v.startswith(("/", "file:")) or leakscan.PLACEHOLDER.match(v.strip("[]<>(){}")):
                       continue
-                  out, last = [], 0
-                  for m in leakscan.NAMED_SECRET.finditer(line):
-                      v = m.group("quoted") if m.group("q") else m.group("bare")
-                      if v is None or len(v) < leakscan.MIN_SECRET_VALUE or v.startswith(("/", "file:")) or leakscan.PLACEHOLDER.match(v.strip("[]<>(){}")):
-                          continue
-                      a = m.start("quoted") if m.group("q") else m.start("bare")
-                      out.append(line[last:a] + "<value of %d characters>" % len(v))
-                      last = a + len(v)
-                  out.append(line[last:])
-                  print(f"joblog/{f.name}:{n}: " + "".join(out)[:400])
+                  a = m.start("quoted") if m.group("q") else m.start("bare")
+                  out.append(line[last:a] + "<value of %d characters>" % len(v))
+                  last = a + len(v)
+              out.append(line[last:])
+              return "".join(out)[:300]
+          for f in sorted(Path("benchmark/out/joblog").glob("*.log")):
+              lines = f.read_text(errors="replace").splitlines()
+              flagged = [n for n, line in enumerate(lines, 1) if {x.kind for x in leakscan.scan_text(line, "x")} == {"named_secret_value"}]
+              want = sorted({k for n in flagged for k in range(max(1, n - 12), min(len(lines), n + 4) + 1)})
+              for k in want:
+                  text = shown(lines[k - 1])
+                  if text is not None:
+                      print(f"joblog/{f.name}:{k}: {text}")
           PY
           fi
           exit 0

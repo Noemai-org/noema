@@ -101,7 +101,7 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('if [ "$scan_code" != 0 ]', block, "the scan's exit code is kept before another command resets PIPESTATUS")
         self.assertNotIn("print(v", block)
         self.assertNotIn("{v", block)
-        self.assertIn('kinds != {"named_secret_value"}', block, "a line with any other finding is never printed")
+        self.assertIn('if not kinds <= {"named_secret_value"}', block, "a line with any other finding is never printed")
 
 
 if __name__ == "__main__":
