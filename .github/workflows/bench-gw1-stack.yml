@@ -136,6 +136,7 @@ jobs:
             [ "$collector_dead" -eq 0 ] || code=3
             $compose exec -T bench-runner python -c 'import http.client as h; c = h.HTTPConnection("core", 8080, timeout=5); c.request("GET", "/readyz"); r = c.getresponse(); print(r.status); print(r.read(4096).decode("utf-8", "replace"))' >> benchmark/out/joblog/readyz.log 2>&1
             echo "stack-check: /readyz answered $(head -n 1 benchmark/out/joblog/readyz.log)"
+            [ "$(head -n 1 benchmark/out/joblog/readyz.log)" = 200 ] || { echo "::error::stack-check: /readyz did not answer 200 (the body is in the readyz.log group below)"; code=3; }
           else
             $compose exec -T bench-runner python -m benchmark.generator gw1 --seed 20261020 --out /bench-out/suite >> benchmark/out/joblog/generator.log 2>&1
             gen=$?

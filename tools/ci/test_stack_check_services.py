@@ -75,6 +75,10 @@ class StackCheckServices(unittest.TestCase):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn('NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"', wf)
 
+    def test_a_stack_check_fails_when_the_core_is_not_ready(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('/readyz did not answer 200', wf, "a 503 from /readyz means the core lacks a part of the write path; the stack-check must not pass over it")
+
 
 if __name__ == "__main__":
     unittest.main()
