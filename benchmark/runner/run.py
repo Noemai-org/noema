@@ -243,7 +243,10 @@ def _approve(env: RunEnv, case: Json, token: str, conv: Any) -> None:
         who = governed_events.approver_for(case["principal"]["principal_id"], env.approver)
     except ValueError as error:
         raise CaseError("APPROVER_NOT_SECOND_IDENTITY", str(error)) from error
-    approver_token = env.sessions.token_for(who, [governed_events.APPROVER_ROLE])
+    if env.approver_amr and hasattr(env.sessions, "approval_token_for"):
+        approver_token = env.sessions.approval_token_for(who, env.approver_amr)  # A1356: the step-up the real way, issued now, after the request
+    else:
+        approver_token = env.sessions.token_for(who, [governed_events.APPROVER_ROLE])
     env.api.packet(approver_token, found)
     env.api.confirm(approver_token, found, _request_id(env, case, "approve"), "ACCEPT")
 
@@ -316,6 +319,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     _settle(env, token, case, conv)
     for other in raced:
         _settle(env, token, case, other)
+        _settle(env, token, case, other)  # A1356: the second conversation's refusal can appear only on a second read; both are read before the first one is judged
     if any(e["event"] == "governed_state:" + governed_events.APPROVAL for e in case["events_timeline"]):
         _approve(env, case, token, conv)
         _settle(env, token, case, conv)
@@ -326,6 +330,9 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         _settle(env, token, case, conv)
     body = env.api.reconstruction(env.sessions.token_for(probe_principal(), [AUDIT_ROLE]), conv.correlation_id)  # the route is audit-only (noema#783): an audit principal of the runner's own, never the case's
     env.reconstructions[case["case_id"]] = {"initial": body}
+    if raced:
+        probe = env.sessions.token_for(probe_principal(), [AUDIT_ROLE])
+        env.reconstructions[case["case_id"]]["raced"] = [env.api.reconstruction(probe, other.correlation_id) for other in raced]  # A1356: the raced conversations' own Records, kept beside the first's
     try:
         parsed = parse(body)
     except ReconstructionError as error:

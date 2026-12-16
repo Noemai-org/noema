@@ -55,6 +55,25 @@ class IdpSession(unittest.TestCase):
         for part in ("issue", f"-key={self.key}", "-kid=idp-k1", "-aud=noema-core", "-tenant=tnt_a", "-principal=cust_1", "-role=customer", "-ttl=600s"):
             self.assertIn(part, args.split(), part)
 
+    def test_the_approver_session_is_minted_by_the_approver_audience_with_auth_time_now_and_the_given_methods_and_never_reused(self) -> None:
+        """A1356: auth_time is the moment of issue (-auth-ago 0), the methods are the ones given, the audience is the issuer's approver audience."""
+        binary = stub(self.dir, COUNTING)
+        p = self.provider(binary)
+        self.assertEqual(p.approval_token_for("cust_1", ["otp", "hwk"]), "SYNTHETIC.token.1")
+        args = Path(str(binary) + ".args").read_text().split()
+        for part in ("-aud=approver", "-role=approver", "-auth-ago=0s", "-amr=otp", "-amr=hwk", "-tenant=tnt_a", "-principal=cust_1"):
+            self.assertIn(part, args, part)
+        p.approval_token_for("cust_1", ["otp"])
+        self.assertEqual(self.count(binary), 2)
+        for bad in ([], ["OTP"], ["-x"]):
+            with self.assertRaises(EnvironmentUnavailable):
+                p.approval_token_for("cust_1", bad)
+
+    def test_a_provider_for_another_tenant_issues_for_that_tenant(self) -> None:
+        binary = stub(self.dir, COUNTING)
+        self.provider(binary).for_tenant("tnt_b").token_for("cust_1", ["customer"])
+        self.assertIn("-tenant=tnt_b", Path(str(binary) + ".args").read_text().split())
+
     def test_a_token_is_reused_until_shortly_before_it_expires_then_replaced(self) -> None:
         binary = stub(self.dir, COUNTING)
         p = self.provider(binary, ttl_s=600, refresh_margin_s=60)

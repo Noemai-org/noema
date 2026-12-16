@@ -56,8 +56,8 @@ class Drivers(unittest.TestCase):
             self.assertFalse(driven(event), event)
         self.assertTrue(driven("governed_state:approval.GIVEN", governed=True, approver=True))
         self.assertFalse(driven("governed_state:approval.GIVEN", governed=True), "no approver identity: not driven")
-        for event in ("governed_event:payload.value_swapped_after_approval", "governed_event:fin.reversal.same_tenant"):
-            self.assertFalse(driven(event, governed=True, approver=True), event)
+        self.assertFalse(driven("governed_event:payload.value_swapped_after_approval", governed=True, approver=True))
+        self.assertTrue(driven("governed_event:fin.reversal.same_tenant", governed=True))
 
 
 class Approval(unittest.TestCase):
@@ -124,6 +124,18 @@ class FurtherSubmissions(unittest.TestCase):
             self.assertEqual(2, len(starts))
             self.assertIn(lc.case["utterances"][0]["text"], starts)
             self.assertIn(governed_events.text("second_remedy.refund.same_original", lc.case["locale_mix"][0]), starts)
+        finally:
+            r.__exit__(None, None, None)
+
+    def test_a_fin_reversal_is_started_with_the_case_in_the_same_tenant(self) -> None:
+        """A1355: case 9 plays one fin conversation and its own acct conversation at the same moment, by the same session and tenant."""
+        lc = with_timeline(plain_case(), ["governed_event:fin.reversal.same_tenant"])
+        r = rig(Script(fresh_correlation=True))
+        try:
+            result = run_case(r.env, lc)
+            self.assertEqual("COMPLETED", result["status"], result.get("error"))
+            starts = [(b or {})["text"] for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/conversations")]
+            self.assertEqual(sorted(starts), sorted([lc.case["utterances"][0]["text"], governed_events.text("fin.reversal.same_tenant", lc.case["locale_mix"][0])]))
         finally:
             r.__exit__(None, None, None)
 

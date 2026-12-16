@@ -96,7 +96,7 @@ jobs:
           base_run_id="${GIVEN_RUN_ID:-gw1-stack-gh$GITHUB_RUN}"
           run_id="${base_run_id}-a"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1 ten_beta=fin@1 ten_gamma=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="$BENCH_MAX_BODY_BYTES" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out benchmark/out/joblog
           : > benchmark/out/mock-case.log
@@ -133,7 +133,7 @@ jobs:
                 --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
                 --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
                 --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/mock-ledger/token \
-                --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha \
+                --approver-principal usr_approver01 --approver-amr otp --variant-tenant revocable_no_envelope=ten_beta --variant-tenant envelope_full=ten_gamma --variant-tenant finality_undeclared=ten_alpha \
                 --governed-limits-file /repo/packs/fintech/limits/governed_write_limits.json --governed-lattice-file /repo/packs/fintech/limits/effect_lattice.json \
                 --target-state mock-ledger,http://mock-ledger:8097,/creds/mock-ledger/token --target-state mock-customer,http://mock-customer:8100,/creds/mock-customer/token \
                 $idp_args >> benchmark/out/joblog/runner.log 2>&1
@@ -157,7 +157,7 @@ jobs:
         run: |
           set +e
           collected=0
-          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1 ten_beta=fin@1 ten_gamma=fin@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json"
+          export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/service-logs benchmark/out/joblog
           for svc in core model hostility-proxy standin mock-ledger mock-customer gw1-envelope-seed; do

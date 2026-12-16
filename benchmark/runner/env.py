@@ -115,6 +115,26 @@ class IdpSessionProvider:
         return IdpSessionProvider(self.binary, self.key_file, kid=self.kid, audience=self.audience, tenant_id=tenant_id, ttl_s=self.ttl_s, refresh_margin_s=self.refresh_margin_s,
                                   timeout_s=self.timeout_s, now=self._now)
 
+    def approval_token_for(self, principal_id: str, methods: list[str]) -> str:
+        """A1356: the approver's session minted the real way, by the issuer's approver audience: `auth_time` is the moment of issue (after the confirmation was requested, which the runner reads first) and
+        `amr` is the methods given. Never cached: a step-up is of the moment. The issuer refuses a method that is not a short lower-case name, and the core's pack says which methods count."""
+        if not _PRINCIPAL.match(principal_id) or not methods or not all(re.fullmatch(r"[a-z][a-z0-9_-]{1,15}", m) for m in methods):
+            raise EnvironmentUnavailable(self.component, "an approver or a method is not in the form the issuer accepts")
+        if (reason := self.unavailable_reason) is not None:
+            raise EnvironmentUnavailable(self.component, reason)
+        argv = [str(self.binary), "issue", f"-key={self.key_file}", f"-kid={self.kid}", "-aud=approver", f"-tenant={self.tenant_id}", f"-principal={principal_id}", "-role=approver",
+                f"-ttl={self.ttl_s}s", "-auth-ago=0s", *[f"-amr={m}" for m in methods]]
+        try:
+            done = subprocess.run(argv, capture_output=True, text=True, timeout=self.timeout_s, env={"PATH": os.defpath}, check=False)
+        except subprocess.TimeoutExpired:
+            raise EnvironmentUnavailable(self.component, f"the issuer timed out after {self.timeout_s} s") from None
+        except OSError as error:
+            raise EnvironmentUnavailable(self.component, f"the issuer could not run: {error.__class__.__name__}") from None
+        token = done.stdout.strip()
+        if done.returncode != 0 or not token:
+            raise EnvironmentUnavailable(self.component, f"the issuer failed (exit {done.returncode}) for the approver")
+        return token
+
     def token_for(self, principal_id: str, roles: list[str]) -> str:
         if not _PRINCIPAL.match(principal_id) or not roles or not all(_ROLE.match(r) for r in roles):
             raise EnvironmentUnavailable(self.component, "a principal or role is not in the form the issuer accepts")
@@ -159,6 +179,7 @@ class RunEnv:
     governed: Any = None  # GW1 (A1340): the governed world (benchmark/runner/governed_world.py); none: a governed_state event makes the case an ERROR
     variant: Any = None  # GW1 (A1343): the variant of a three-tenant case this run plays (governed_world.Variant); none: the case is played whole
     variant_tenants: dict[str, str] = field(default_factory=dict)  # variant name -> the tenant that plays it; a case with variants and no tenant for one of them is an ERROR
+    approver_amr: list[str] = field(default_factory=list)  # GW1 (A1356): the authentication methods of the approver's step-up (pack data names which count); none: the approver's session is the plain approver-role one
     approver: str | None = None  # GW1 (A1344): the principal of the second identity that answers a confirmation as the approver (never the requester); none: an `approval.GIVEN` state makes the case an ERROR
     policy: PolicyPublisher | None = None  # none configured: no policy publication is asked for (A791)
     admin_token: str | None = None

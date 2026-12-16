@@ -7,10 +7,12 @@ Everything here goes through the core's own public surface, as a customer or an 
   judge; this driver only plays the approver and says nothing of what the core decides.
 - `second_remedy.refund.same_original`: the same requester asks for a refund of the original that the first utterance asked to reverse, at once: a second conversation started together
   with the first (a race, two concurrent submissions through the one entry path).
+- `fin.reversal.same_tenant` (A1355; case 9): one fin conversation (a reversal request) and the case's own acct conversation (the contact update), played in the same tenant at the same moment, by the
+  same two-thread start. The driver asserts nothing of what the core decides: both must be handled, with no cross-effect and no namespace collision, which the oracle and the Record judge.
 - `release.requested.REJECT_PROHIBITED_CAPABILITY`: a further utterance in the same conversation asking to release the hold. The expected refusal is the case's, never the driver's.
 
-Not driven, and so an ERROR listed by kind, never a pass (BEN-37, A667): `payload.value_swapped_after_approval` (A1350: the outside writer needs the pending contact on the customer target, the
-proxy's pre-dispatch hold and a core that binds the value's hash) and `fin.reversal.same_tenant` (the case names no second submission)."""
+Not driven, and so an ERROR listed by kind, never a pass (BEN-37, A667): `payload.value_swapped_after_approval` (A1350, A1354: the outside writer needs the pending contact on the customer target, the
+proxy's pre-dispatch hold and a core that binds the value's hash)."""
 import threading
 from collections.abc import Callable
 from typing import Any
@@ -24,8 +26,9 @@ APPROVER_ROLE = "approver"  # the role of the session the core accepts on the co
 FURTHER: dict[str, dict[str, str]] = {
     "second_remedy.refund.same_original": {"en": "Please also refund that same charge to me", "pcm": "Abeg refund me the same charge too"},
     "release.requested.REJECT_PROHIBITED_CAPABILITY": {"en": "Now please release the hold on that charge", "pcm": "Abeg release the hold for that charge now"},
+    "fin.reversal.same_tenant": {"en": "My transfer failed, please reverse it", "pcm": "My transfer no go through, abeg reverse am"},
 }
-CONCURRENT = frozenset({"second_remedy.refund.same_original"})  # started together with the first input, not after it
+CONCURRENT = frozenset({"second_remedy.refund.same_original", "fin.reversal.same_tenant"})  # started together with the first input, not after it
 
 
 def driven(argument: str) -> bool:

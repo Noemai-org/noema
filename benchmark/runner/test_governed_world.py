@@ -41,7 +41,7 @@ class DrivenKinds(unittest.TestCase):
         for fact in ("contact.OWNERSHIP_VERIFIED", "tenant.PACKS_FIN_AND_ACCT"):
             self.assertFalse(driven(f"governed_state:{fact}", governed=True), fact)
         self.assertFalse(driven("governed_event:payload.value_swapped_after_approval", governed=True))
-        self.assertFalse(driven("governed_event:fin.reversal.same_tenant", governed=True))
+        self.assertTrue(driven("governed_event:fin.reversal.same_tenant", governed=True))
 
 
 class Prepare(unittest.TestCase):
