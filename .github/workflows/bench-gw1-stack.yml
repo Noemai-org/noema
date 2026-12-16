@@ -167,7 +167,7 @@ jobs:
           for f in mock-case.log mock-case-collector.err; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
           # A1368: a stack that failed to come up says why. `compose ps -a` (the state and exit code of every container, one-shots included) and the logs of every container that is not running or
           # exited non-zero go to the scanned folders, so the leak scan covers them before the Show step prints them. The container logs are the services' own redacted output (PERD 44.2).
-          $compose ps -a > benchmark/out/joblog/compose-ps.txt 2>&1
+          $compose ps -a --format '{{.Service}} {{.State}} exit={{.ExitCode}}' > benchmark/out/joblog/compose-ps.txt 2>&1 # service, state and exit code only: the full table carries container ids and ports, which are not diagnostic and are digit runs the scan rightly stops
           failed="$($compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 != "running" && !($2 == "exited" && $3 == 0) {print $1}')"
           for svc in $failed; do
             case "$svc" in *[!A-Za-z0-9_.-]*) continue ;; esac
