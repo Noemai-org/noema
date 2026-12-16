@@ -13,7 +13,7 @@ unit="$(printf '%s' "$flat" | sed -n 's/.*"open_exposure_per_tenant"[^}]*"curren
 for tenant in ${NOEMA_ENVELOPE_TENANTS:-${NOEMA_TENANTS:-}}; do
   case "$tenant" in ten_[0-9A-Za-z][0-9A-Za-z]*) ;; *) die "'$tenant' is not a tenant ID" ;; esac
   have="$(psql -X -At -v ON_ERROR_STOP=1 -v tenant="$tenant" -v unit="$unit" <<'SQL'
-SELECT limit_minor FROM exposure_envelope WHERE tenant_id = :'tenant' AND currency = :'unit';
+SELECT limit_magnitude FROM exposure_envelope WHERE tenant_id = :'tenant' AND unit = :'unit';
 SQL
 )"
   if [ -n "$have" ]; then
