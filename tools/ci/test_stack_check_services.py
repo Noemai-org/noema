@@ -1,0 +1,30 @@
+"""A1368: two faults the first stack runs showed, kept from coming back (REQ-ENV-004, REQ-OPS-006; SYNTHETIC).
+
+1. The main postgres health check must connect over TCP. The image's first start runs a temporary server on the unix socket only; `pg_isready` over the socket passes against it, so the
+   dependants started and the `migrate` step found the database unreachable.
+2. `gw1-qualification-post` runs the kit, which imports `jsonschema`; only the bench runner's image installs it.
+"""
+import pathlib
+import re
+import unittest
+
+COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
+
+
+class StackCheckServices(unittest.TestCase):
+    def test_postgres_health_check_uses_tcp(self):
+        text = (COMPOSE / "docker-compose.yml").read_text()
+        checks = re.findall(r'pg_isready[^"]*', text)
+        self.assertTrue(checks, "no pg_isready health check found")
+        for c in checks:
+            self.assertIn("-h 127.0.0.1", c, "a pg_isready check over the unix socket passes against the init-time server")
+
+    def test_qualification_post_uses_the_runner_image(self):
+        text = (COMPOSE / "bench-gw1-ops.yml").read_text()
+        m = re.search(r"gw1-qualification-post:\n(?:\s*#.*\n)*\s*image: (\S+)", text)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "noema-bench-runner:dev")
+
+
+if __name__ == "__main__":
+    unittest.main()
