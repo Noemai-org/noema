@@ -8,6 +8,8 @@ import pathlib
 import re
 import unittest
 
+import yaml
+
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
 
 
@@ -78,6 +80,13 @@ class StackCheckServices(unittest.TestCase):
     def test_a_stack_check_fails_when_the_core_is_not_ready(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn('/readyz did not answer 200', wf, "a 503 from /readyz means the core lacks a part of the write path; the stack-check must not pass over it")
+
+    def test_the_gw1_stack_replays_the_gw1_recordings(self):
+        """A1362: the model of the GW1 stack replays the gw1 recordings, mounted over the g1 mount at the same target; the g1 mount in the base file is untouched."""
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["volumes"]
+        self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1], [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True)])
+        base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
+        self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
 
 
 if __name__ == "__main__":

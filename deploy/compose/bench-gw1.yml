@@ -7,6 +7,16 @@
 # runner's mounts of the targets' bench credentials, so the oracle side can reach their control listeners (never the core). (3) gw1-envelope-seed (A1339): a one-shot, as the migration login, that provisions each
 # tenant's exposure envelope from the pack's own declared figure; the core waits for it and holds no such code.
 services:
+  model:
+    volumes:
+      # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 49892101603, head 446e2e377) replace the g1 mount at the same target; compose merges a
+      # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/gw1-compile
+        target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
   gw1-envelope-seed:
     image: noema-postgres:dev
     profiles: [bench]
