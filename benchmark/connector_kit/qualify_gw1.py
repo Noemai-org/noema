@@ -53,7 +53,7 @@ def run(packs: tuple[Path, ...], now: datetime) -> list[Json]:
     return results
 
 
-def post_only(source: Path, out: Path, ops_url: str, tenant: str, context: Any) -> int:
+def post_only(source: Path, out: Path, ops_url: str, tenant: str, context: Any, post: Any = post_record) -> int:
     """Posts the records a measuring run wrote to `source` (the stack's own network cannot be reached from where the kit's mocks run, A1346). The records are the kit's, read as written: a file
     that reports a measured tier below a capability's minimum, or that holds no result, posts NOTHING and exits 3; every answer is kept, and any answer but PROVISIONED exits 3."""
     doc = json.loads(source.read_text(encoding="utf-8"))
@@ -62,7 +62,7 @@ def post_only(source: Path, out: Path, ops_url: str, tenant: str, context: Any) 
     if not results or short or doc.get("below_minimum"):
         out.write_text(json.dumps({"posted": [], "below_minimum": short}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return 3
-    posted = [{"capability": r["capability"], "answer": post_record(ops_url, tenant, r["record"], context)} for r in results]
+    posted = [{"capability": r["capability"], "answer": post(ops_url, tenant, r["record"], context)} for r in results]
     out.write_text(json.dumps({"posted": posted, "below_minimum": []}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     for row in posted:
         print(f"{row['capability']}: {row['answer']}")

@@ -3,7 +3,6 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from benchmark.connector_kit.qualify_gw1 import PACKS, below, post_only, writes
 
@@ -27,9 +26,14 @@ class PostOnly(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src, out = Path(d) / "q.json", Path(d) / "p.json"
             src.write_text(json.dumps({"results": results, "posted": [], "below_minimum": []}))
-            with mock.patch("benchmark.connector_kit.qualify_gw1.post_record", return_value=answer) as post:
-                code = post_only(src, out, "https://ops:8443", "ten_alpha", None)
-            return code, post.call_args_list, json.loads(out.read_text())
+            calls: list[object] = []
+
+            def post(url: str, tenant: str, record: object, context: object) -> str:
+                calls.append(record)
+                return answer
+
+            code = post_only(src, out, "https://ops:8443", "ten_alpha", None, post)
+            return code, calls, json.loads(out.read_text())
 
     def test_every_record_is_posted_as_the_kit_wrote_it_and_all_provisioned_is_success(self) -> None:
         code, calls, out = self.run_post([result("a", "A", "A"), result("b", "B", "B")])
