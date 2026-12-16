@@ -1,0 +1,198 @@
+package main
+
+// GW1, A1359 and A1361 slice B (REQ-TRU-016, REQ-TRU-003, REQ-TRU-007, REQ-CTX-003, REQ-SEC-004; INV-11, INV-12, INV-14, INV-16, INV-19; AGENT-13): the Trust inputs that read about evidence
+// (Ownership T8, Evidence T9, Reconciler T10, Policies T11, Clocks) are routed to the pack of the SESSION's tenant that declares the intent node, as the four pack-reading ports already are.
+// A snapshot is routed by the node of the intent it was sealed for, read from the tenant's own sealed snapshot (never from the caller). A node no pack of the tenant's set declares, a tenant with
+// no set, a snapshot whose node cannot be read and a pack whose inputs are not built all refuse; nothing is answered by another pack. The two packs are the REAL packs on main, found
+// through the shared fixture (INV-14: this file spells no pack's name). No database; every tenant, snapshot and answer is SYNTHETIC.
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/Noemai-org/noema/services/core/trust/clocks"
+	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
+)
+
+// tagged is one pack's answer: every input of the fake pack returns its own tag, so a wrong route is visible in the answer.
+type tagged struct{ tag string }
+
+func (g tagged) OwnsTarget(context.Context, string, string, intake.AdmittedIntent) (bool, error) {
+	return g.tag == "owner", nil
+}
+func (g tagged) SnapshotFreshness(context.Context, string, string) (intake.SnapshotEvidence, error) {
+	return intake.SnapshotEvidence{IntentID: g.tag}, nil
+}
+func (g tagged) Reconcile(context.Context, string, string) (intake.Reconciliation, error) {
+	return intake.Reconciliation{Source: g.tag}, nil
+}
+func (g tagged) Evaluate(context.Context, intake.PolicyQuery) (intake.PolicyEvaluation, error) {
+	return intake.PolicyEvaluation{ReasonCode: g.tag}, nil
+}
+func (g tagged) Applicable(context.Context, intake.ClockQuery) (intake.ClockSet, error) {
+	return intake.ClockSet{AtRisk: clocks.Ratio{}}, nil
+}
+func (g tagged) Route(_ context.Context, _ intake.ClockQuery, _ []clocks.Status) (intake.ClockRouting, error) {
+	return intake.ClockRouting{ReasonCode: g.tag}, nil
+}
+
+// fixedNodes answers the node a snapshot was sealed for.
+type fixedNodes map[string]string
+
+func (f fixedNodes) NodeOfSnapshot(_ context.Context, tenant, snapshotID string) (string, error) {
+	if n, ok := f[tenant+"/"+snapshotID]; ok {
+		return n, nil
+	}
+	return "", errors.New("no such snapshot")
+}
+
+type twoPackWorld struct {
+	router       *packRouter
+	firstRef     string // the set refs of the two real packs
+	secondRef    string
+	firstNode    string // an intent node each declares, as its file declares it
+	secondNode   string
+	first        tagged
+	second       tagged
+	snapshotOf   fixedNodes
+	routed       *routedInputs
+	tenant, lone string
+}
+
+func nodeOfRef(t *testing.T, r *packRouter, tenant, ref string) string {
+	t.Helper()
+	var nodes []string
+	for n, owner := range r.tenants[tenant].nodes {
+		if owner == ref {
+			nodes = append(nodes, n)
+		}
+	}
+	if len(nodes) == 0 {
+		t.Fatalf("the pack %q declares no intent node", ref)
+	}
+	slices.Sort(nodes)
+	return nodes[0]
+}
+
+func newTwoPackWorld(t *testing.T) twoPackWorld {
+	t.Helper()
+	sets := map[string]packset.Set{"ten_aa": realSet(t)}
+	router, err := newPackRouter(sets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := twoPackWorld{router: router, firstRef: realPacks[0].ref, secondRef: realPacks[1].ref, tenant: "ten_aa", lone: "ten_zz"}
+	w.firstNode, w.secondNode = nodeOfRef(t, router, w.tenant, w.firstRef), nodeOfRef(t, router, w.tenant, w.secondRef)
+	w.first, w.second = tagged{tag: "first"}, tagged{tag: "second"}
+	w.snapshotOf = fixedNodes{w.tenant + "/evs_first": w.firstNode, w.tenant + "/evs_second": w.secondNode, w.lone + "/evs_x": w.firstNode}
+	byRef := map[string]trustInputs{
+		w.firstRef:  {Ownership: w.first, Evidence: w.first, Reconciler: w.first, Policies: w.first, Clocks: w.first},
+		w.secondRef: {Ownership: w.second, Evidence: w.second, Reconciler: w.second, Policies: w.second, Clocks: w.second},
+	}
+	w.routed, err = newRoutedInputs(router, w.snapshotOf, byRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
+
+func TestEvidenceAndReconcilerAreRoutedByTheNodeTheSnapshotWasSealedFor(t *testing.T) {
+	w := newTwoPackWorld(t)
+	ctx := context.Background()
+	for snap, want := range map[string]string{"evs_first": "first", "evs_second": "second"} {
+		ev, err := w.routed.SnapshotFreshness(ctx, w.tenant, snap)
+		if err != nil || ev.IntentID != want {
+			t.Errorf("evidence of %s: %q, %v; want the %s pack's", snap, ev.IntentID, err, want)
+		}
+		rec, err := w.routed.Reconcile(ctx, w.tenant, snap)
+		if err != nil || rec.Source != want {
+			t.Errorf("reconciliation of %s: %q, %v; want the %s pack's", snap, rec.Source, err, want)
+		}
+	}
+}
+
+func TestPoliciesAndClocksAreRoutedByTheIntentNodeOfTheQuery(t *testing.T) {
+	w := newTwoPackWorld(t)
+	ctx := context.Background()
+	for node, want := range map[string]string{w.firstNode: "first", w.secondNode: "second"} {
+		pe, err := w.routed.Evaluate(ctx, intake.PolicyQuery{TenantID: w.tenant, IntentNode: node})
+		if err != nil || pe.ReasonCode != want {
+			t.Errorf("policy for %s: %q, %v; want the %s pack's", node, pe.ReasonCode, err, want)
+		}
+		cr, err := w.routed.Route(ctx, intake.ClockQuery{TenantID: w.tenant, IntentNode: node}, nil)
+		if err != nil || cr.ReasonCode != want {
+			t.Errorf("clock route for %s: %q, %v; want the %s pack's", node, cr.ReasonCode, err, want)
+		}
+		if _, err := w.routed.Applicable(ctx, intake.ClockQuery{TenantID: w.tenant, IntentNode: node}); err != nil {
+			t.Errorf("clocks applicable for %s: %v", node, err)
+		}
+	}
+}
+
+func TestOwnershipIsAskedOfThePackThatDeclaresTheIntentsNode(t *testing.T) {
+	w := newTwoPackWorld(t)
+	ctx := context.Background()
+	got, err := w.routed.OwnsTarget(ctx, w.tenant, "usr_1", intake.AdmittedIntent{TenantID: w.tenant, IntentNode: w.firstNode})
+	if err != nil || got {
+		t.Errorf("first pack's ownership: %v, %v", got, err)
+	}
+	if _, err := w.routed.OwnsTarget(ctx, w.tenant, "usr_1", intake.AdmittedIntent{TenantID: w.tenant, IntentNode: "no.such.node"}); !errors.Is(err, errPackRouteUnknown) {
+		t.Errorf("a node no pack declares: %v; want errPackRouteUnknown, never owned and never not owned", err)
+	}
+}
+
+func TestAnInputIsRefusedForANodeNoPackDeclaresATenantWithNoSetAndASnapshotWithNoNode(t *testing.T) {
+	w := newTwoPackWorld(t)
+	ctx := context.Background()
+	cases := map[string]func() error{
+		"policy, unknown node": func() error {
+			_, e := w.routed.Evaluate(ctx, intake.PolicyQuery{TenantID: w.tenant, IntentNode: "no.such.node"})
+			return e
+		},
+		"policy, no tenant set": func() error {
+			_, e := w.routed.Evaluate(ctx, intake.PolicyQuery{TenantID: w.lone, IntentNode: w.firstNode})
+			return e
+		},
+		"clocks, unknown node": func() error {
+			_, e := w.routed.Applicable(ctx, intake.ClockQuery{TenantID: w.tenant, IntentNode: "no.such.node"})
+			return e
+		},
+		"evidence, no tenant set": func() error { _, e := w.routed.SnapshotFreshness(ctx, w.lone, "evs_x"); return e },
+		"evidence, no node":       func() error { _, e := w.routed.SnapshotFreshness(ctx, w.tenant, "evs_nowhere"); return e },
+		"reconcile, no node":      func() error { _, e := w.routed.Reconcile(ctx, w.tenant, "evs_nowhere"); return e },
+	}
+	for name, call := range cases {
+		if err := call(); err == nil {
+			t.Errorf("%s: answered; want a refusal", name)
+		}
+	}
+}
+
+func TestAPackWhoseInputIsNotBuiltRefusesAndNoOtherPackAnswersForIt(t *testing.T) {
+	w := newTwoPackWorld(t)
+	byRef := map[string]trustInputs{w.firstRef: {Evidence: w.first, Reconciler: w.first, Policies: w.first, Clocks: w.first, Ownership: w.first}, w.secondRef: {Evidence: w.second}}
+	r, err := newRoutedInputs(w.router, w.snapshotOf, byRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if _, err := r.Reconcile(ctx, w.tenant, "evs_second"); !errors.Is(err, errPackInputNotBuilt) {
+		t.Errorf("a pack with no Reconciler: %v; want errPackInputNotBuilt", err)
+	}
+	if _, err := r.Evaluate(ctx, intake.PolicyQuery{TenantID: w.tenant, IntentNode: w.secondNode}); !errors.Is(err, errPackInputNotBuilt) {
+		t.Errorf("a pack with no Policies: %v; want errPackInputNotBuilt", err)
+	}
+}
+
+func TestARoutedInputsNeedsARouterANodeSourceAndEveryPackOfTheSets(t *testing.T) {
+	w := newTwoPackWorld(t)
+	if _, err := newRoutedInputs(nil, w.snapshotOf, nil); err == nil {
+		t.Error("no router: built")
+	}
+	if _, err := newRoutedInputs(w.router, nil, nil); err == nil {
+		t.Error("no node source: built")
+	}
+}
