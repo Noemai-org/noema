@@ -45,6 +45,7 @@ jobs:
       NOEMA_TENANTS: "ten_alpha ten_beta ten_gamma"
       NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"
       NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"
+      NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

@@ -101,7 +101,9 @@ services:
       NOEMA_SESSION_PUBLIC_KEY_FILE: /run/idp/public.pem
       NOEMA_SESSION_KID: "${BENCH_KID:-bench-k1}"
       NOEMA_SESSION_AUDIENCE: "${BENCH_AUDIENCE:-noema-core}"
-      NOEMA_SESSION_TENANTS: "${STANDIN_TENANT_ID:-ten_alpha}"
+      # A1368: the tenants the core serves, comma separated. With none given it serves the stand-in tenant alone; a stack that holds more tenants (the GW1 run: three) names them all, or the core builds
+      # a pack set for the stand-in tenant only and /readyz stays 503 on "a tenant's bound locale".
+      NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"
       NOEMA_SESSION_LIMITS_FILE: /run/idp/session_limits.json
       # A1244: the internal listener the model service's Evidence link calls (POST /internal/v1/evidence/candidates), mutual TLS only. It serves with the core's one certificate and key (the key is the core_client_key copy).
       NOEMA_INTERNAL_ADDR: ":8443"

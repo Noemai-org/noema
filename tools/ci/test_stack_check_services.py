@@ -69,6 +69,12 @@ class StackCheckServices(unittest.TestCase):
         for present in ("benchmark/out/run ", "benchmark/out/score ", "benchmark/out/service-logs ", "benchmark/out/joblog ", "mock-case.log", "mock-case-collector.err"):
             self.assertIn(present, line)
 
+    def test_the_core_serves_every_tenant_the_stack_holds(self):
+        stack = (COMPOSE / "bench-stack.yml").read_text()
+        self.assertIn('NOEMA_SESSION_TENANTS: "${NOEMA_SESSION_TENANTS:-${STANDIN_TENANT_ID:-ten_alpha}}"', stack)
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('NOEMA_SESSION_TENANTS: "ten_alpha,ten_beta,ten_gamma"', wf)
+
 
 if __name__ == "__main__":
     unittest.main()
