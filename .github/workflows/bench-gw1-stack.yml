@@ -124,7 +124,7 @@ jobs:
           if [ "$MODE" = stack-check ]; then
             code=0
             for svc in core model postgres temporal ui mock-case hostility-proxy standin mock-ledger mock-customer mock-switch mock-destination; do
-              row="$($compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1)"
+              row="$($compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1 | sed 's/ *$//')"
               case "$row" in
                 "$svc running healthy"|"$svc running") ;;
                 *) echo "::error::stack-check: $svc is not running and healthy (${row:-no row})"; code=3 ;;
@@ -252,7 +252,7 @@ jobs:
             echo "stamp: $GITHUB_SHA $GITHUB_RUN_ID"
             { find run run-b score score-b replay evidence service-logs service-logs-b joblog -type f 2>/dev/null; for f in mock-case.log mock-case-collector.err record-accessed.txt summary.md; do [ -f "$f" ] && echo "$f"; done; } | sort
           } > artifact-files.txt
-          if [ -f scan-inventory.txt ] && [ "$(tail -n +2 scan-inventory.txt | sort)" = "$(tail -n +2 artifact-files.txt | sort)" ]; then echo "files_match=0" >> "$GITHUB_OUTPUT"; else echo "files_match=1" >> "$GITHUB_OUTPUT"; echo "::error::row 12: the uploaded set and the scanned set differ"; fi
+          if [ -f scan-inventory.txt ] && [ "$(tail -n +2 scan-inventory.txt | sort)" = "$(tail -n +2 artifact-files.txt | sort)" ]; then echo "files_match=0" >> "$GITHUB_OUTPUT"; else echo "files_match=1" >> "$GITHUB_OUTPUT"; echo "::error::row 12: the uploaded set and the scanned set differ"; echo "::group::row 12: file names only (< scanned, > uploaded)"; [ -f scan-inventory.txt ] || echo "no scan inventory was written"; diff <(tail -n +2 scan-inventory.txt 2>/dev/null | sort) <(tail -n +2 artifact-files.txt | sort); echo "::endgroup::"; fi
           exit 0
       - name: Upload the artifacts (only if the leak scan is clean)
         if: always() && steps.scan.outputs.scan == '0'

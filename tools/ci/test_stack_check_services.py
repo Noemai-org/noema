@@ -52,6 +52,15 @@ class StackCheckServices(unittest.TestCase):
         self.assertIn('NOEMA_ENVELOPE_TENANTS: "ten_alpha ten_gamma"', job_env, "ten_beta is case 5's tenant with no envelope")
         self.assertIn('NOEMA_GOVERNED_TENANTS: "ten_alpha ten_beta ten_gamma"', job_env)
 
+    def test_a_service_with_no_health_check_is_read_as_running(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        line = [l for l in wf.splitlines() if "{{.Service}} {{.State}} {{.Health}}" in l][0]
+        self.assertIn("sed 's/ *$//'", line, "a service with no health check prints an empty Health and a trailing space, which is not the row the case expects")
+
+    def test_a_row_12_mismatch_names_the_files_that_differ(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("row 12: file names only", wf)
+
 
 if __name__ == "__main__":
     unittest.main()
