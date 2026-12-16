@@ -88,6 +88,12 @@ class StackCheckServices(unittest.TestCase):
         base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
         self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
 
+    def test_a_full_run_that_ended_in_its_first_leg_scans_what_it_produced(self):
+        """A full run with no second leg is scanned over the first leg's existing paths, so its logs can be read; a complete full run keeps the fixed list."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
+        self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
+
 
 if __name__ == "__main__":
     unittest.main()
