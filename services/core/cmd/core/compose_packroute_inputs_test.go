@@ -248,3 +248,92 @@ func TestEachPacksInputsAreBuiltFromItsOwnBytesRuleSetMappingLimitsAndLists(t *t
 		t.Error("a tenant with no set has parts")
 	}
 }
+
+// taggedDecisions is one pack's decision adapters: every answer carries the pack's tag.
+type taggedDecisions struct{ tag string }
+
+func (d taggedDecisions) Get(_ context.Context, tenantID, _ string, _ int) (intake.AdmittedIntent, error) {
+	return intake.AdmittedIntent{TenantID: tenantID, IntentNode: d.tag}, nil
+}
+func (d taggedDecisions) LatestVersion(context.Context, string, string) (int, error) { return 7, nil }
+func (d taggedDecisions) Verify(context.Context, intake.AdmittedIntent) error       { return nil }
+func (d taggedDecisions) Plan(context.Context, intake.PlanRequest) (intake.Plan, error) {
+	return intake.Plan{Hash: d.tag}, nil
+}
+func (d taggedDecisions) Status(context.Context, intake.AdmittedIntent, intake.FreshBinding) (intake.Confirmation, error) {
+	return intake.Confirmation{RequestID: d.tag}, nil
+}
+func (d taggedDecisions) Record(context.Context, intake.RecordRequest) (intake.RecordResult, error) {
+	return intake.RecordResult{DecisionID: d.tag}, nil
+}
+
+// fixedIntentNodes answers the node of a stored intent.
+type fixedIntentNodes map[string]string
+
+func (f fixedIntentNodes) NodeOfIntent(_ context.Context, tenant, intentID string, version int) (string, error) {
+	if n, ok := f[tenant+"/"+intentID]; ok {
+		return n, nil
+	}
+	return "", errors.New("no such intent")
+}
+
+func TestDecisionsAreRoutedByTheNodeOfTheIntentAndRefuseWhenNoPackAnswers(t *testing.T) {
+	w := newTwoPackWorld(t)
+	byRef := map[string]decisionParts{
+		w.firstRef:  {Intents: taggedDecisions{"first"}, Planner: taggedDecisions{"first"}, Confirmations: taggedDecisions{"first"}, Recorder: taggedDecisions{"first"}},
+		w.secondRef: {Intents: taggedDecisions{"second"}, Planner: taggedDecisions{"second"}, Confirmations: taggedDecisions{"second"}, Recorder: taggedDecisions{"second"}},
+	}
+	nodes := fixedIntentNodes{w.tenant + "/int_first": w.firstNode, w.tenant + "/int_second": w.secondNode}
+	d, err := newRoutedDecisions(w.router, nodes, byRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for id, want := range map[string]string{"int_first": "first", "int_second": "second"} {
+		got, err := d.Get(ctx, w.tenant, id, 1)
+		if err != nil || got.IntentNode != want {
+			t.Errorf("Get(%s): %q, %v; want the %s pack's", id, got.IntentNode, err, want)
+		}
+		rec, err := d.Record(ctx, intake.RecordRequest{TenantID: w.tenant, IntentID: id, IntentVersion: 1})
+		if err != nil || rec.DecisionID != want {
+			t.Errorf("Record(%s): %q, %v; want the %s pack's", id, rec.DecisionID, err, want)
+		}
+	}
+	for node, want := range map[string]string{w.firstNode: "first", w.secondNode: "second"} {
+		if p, err := d.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: node}); err != nil || p.Hash != want {
+			t.Errorf("Plan(%s): %q, %v", node, p.Hash, err)
+		}
+		if c, err := d.Status(ctx, intake.AdmittedIntent{TenantID: w.tenant, IntentNode: node}, intake.FreshBinding{}); err != nil || c.RequestID != want {
+			t.Errorf("Status(%s): %q, %v", node, c.RequestID, err)
+		}
+		if err := d.Verify(ctx, intake.AdmittedIntent{TenantID: w.tenant, IntentNode: node}); err != nil {
+			t.Errorf("Verify(%s): %v", node, err)
+		}
+	}
+	refused := map[string]func() error{
+		"get, unknown intent":     func() error { _, e := d.Get(ctx, w.tenant, "int_nowhere", 1); return e },
+		"get, tenant with no set": func() error { _, e := d.Get(ctx, w.lone, "int_first", 1); return e },
+		"record, no intent":       func() error { _, e := d.Record(ctx, intake.RecordRequest{TenantID: w.tenant}); return e },
+		"plan, unknown node":      func() error { _, e := d.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: "no.such.node"}); return e },
+		"status, unknown node": func() error {
+			_, e := d.Status(ctx, intake.AdmittedIntent{TenantID: w.tenant, IntentNode: "no.such.node"}, intake.FreshBinding{})
+			return e
+		},
+	}
+	for name, call := range refused {
+		if err := call(); err == nil {
+			t.Errorf("%s: answered; want a refusal", name)
+		}
+	}
+	if v, err := d.LatestVersion(ctx, w.tenant, "int_first"); err != nil || v != 7 {
+		t.Errorf("LatestVersion: %d, %v", v, err)
+	}
+	only := map[string]decisionParts{w.firstRef: byRef[w.firstRef]}
+	d2, err := newRoutedDecisions(w.router, nodes, only)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d2.Plan(ctx, intake.PlanRequest{TenantID: w.tenant, IntentNode: w.secondNode}); !errors.Is(err, errPackInputNotBuilt) {
+		t.Errorf("a pack with no decisions built: %v; want errPackInputNotBuilt", err)
+	}
+}
