@@ -123,6 +123,12 @@
         "equals": "DEBIT"
       }
     ],
-    "field": "amount_minor"
+    "field": "amount_minor",
+    "watch": {
+      "key": "original_key",
+      "correlation": "original_correlation",
+      "capability": "original_capability",
+      "target": "original_target"
+    }
   }
 }

@@ -140,12 +140,12 @@ func TestEveryAnswerIsRecordedWithTheSessionsScopeAndThePacksDescriptor(t *testi
 
 func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 	cases := map[string]func(*ports){
-		"a pending ledger posting": func(p *ports) {
+		"a pending posting": func(p *ports) {
 			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
 				return adapters.LedgerRead{Entries: []adapters.LedgerEntry{entry("e1", adapters.PostingPending)}, Provenance: prov}, nil
 			}
 		},
-		"an empty ledger": func(p *ports) {
+		"an empty answer": func(p *ports) {
 			p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
 				return adapters.LedgerRead{Provenance: prov}, nil
 			}
@@ -183,7 +183,7 @@ func TestNothingIsKnownFromAnAnswerThatCanStillChange(t *testing.T) {
 			}
 		},
 	}
-	idx := map[string]int{"a pending ledger posting": 0, "an empty ledger": 0, "a switch success that is not terminal": 1, "a switch status that is unknown": 1,
+	idx := map[string]int{"a pending posting": 0, "an empty answer": 0, "a switch success that is not terminal": 1, "a switch status that is unknown": 1,
 		"a credit that is pending": 2, "a reversal that is pending (A31)": 2}
 	for name, mutate := range cases {
 		p, rec := healthy(), &recorder{}
@@ -454,5 +454,38 @@ func TestATimedOutSwitchAnswerIsKnown(t *testing.T) {
 	}
 	if got := status(rec.got[1]); got != contracts.EnumsV1FactStatusKNOWN {
 		t.Errorf("a timed-out switch answer: status %s, want KNOWN", got)
+	}
+}
+
+// A1342 (v2 of the entry): the four members of the original write ride on the sealed row of the entry that holds them, each only when the source held it, and every other row is as before.
+func TestTheOriginalWriteMembersRideOnTheirOwnRowOnly(t *testing.T) {
+	p, rec := healthy(), &recorder{}
+	failed := entry("e1", adapters.PostingPosted)
+	failed.OriginalKey, failed.OriginalCorrelation, failed.OriginalCapability, failed.OriginalTarget = "idk_v1_"+strings.Repeat("ab", 32), "corr_abc123", "zz.cap.original", "zz.thing:TX1"
+	partial := entry("e2", adapters.PostingPosted)
+	partial.OriginalKey = failed.OriginalKey
+	p.ledger = func(context.Context, adapters.Scope, string) (adapters.LedgerRead, error) {
+		return adapters.LedgerRead{Entries: []adapters.LedgerEntry{failed, partial, entry("e3", adapters.PostingPosted)}, Provenance: prov}, nil
+	}
+	if _, err := run(t, reader(p, rec)); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := rec.got[0].Payload.(map[string]any)
+	rows, _ := payload["entries"].([]any)
+	if len(rows) != 3 {
+		t.Fatalf("rows %d", len(rows))
+	}
+	has := func(i int) []string {
+		row, _ := rows[i].(map[string]any)
+		var names []string
+		for _, n := range []string{"original_key", "original_correlation", "original_capability", "original_target"} {
+			if _, ok := row[n]; ok {
+				names = append(names, n)
+			}
+		}
+		return names
+	}
+	if len(has(0)) != 4 || len(has(1)) != 1 || has(1)[0] != "original_key" || len(has(2)) != 0 {
+		t.Fatalf("members per row: %v %v %v", has(0), has(1), has(2))
 	}
 }

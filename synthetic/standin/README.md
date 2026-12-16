@@ -144,3 +144,7 @@ With `STANDIN_CLOCK_START` set, the identity check (expiry and the five-minute l
 `go test -race ./...` in this directory (REQ-ENV-002: credential separation; REQ-CTX-006: never a global search; REQ-ENV-004: same load, same bytes; BD-08: no write). `internal/standin/testdata/derive-golden.json` is a real `derive` output; see `testdata/README.md`.
 
 `internal/standin/testdata/` is a data-only folder: `derive-golden.json` and its own short README (left as it was).
+
+## Ledger entry v2 (A1342)
+
+A `fin.ledger_entry` may carry four optional members, `original_key`, `original_correlation`, `original_capability` and `original_target`: the idempotency key, correlation, capability and target of the write of a failed attempt. They are present only on the entry that is the original of a failed attempt (the not-posted debit); every other entry is byte-identical to version 1. The stand-in serves the entries it was loaded with and adds nothing; `benchmark/fixtures/standin.py` derives the four for a not-posted debit from the transaction reference alone (SYNTHETIC). Migration note: a reader that does not know them refuses the entry (the wire is strict), so the core's reader and this stand-in change together. There is no JSON contract file for the entry (PERD 34.4 is its text); the adapter's `LedgerEntry` is the typed form.

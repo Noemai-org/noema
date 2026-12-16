@@ -56,6 +56,16 @@ def _at(minutes_before: int, start: str) -> str:
     return _z(datetime.fromisoformat(start) - timedelta(minutes=minutes_before))
 
 
+ORIGINAL_CAPABILITY = "fin.cap.transfer_funds"  # A1342: the write of the failed attempt, a transfer; SYNTHETIC
+
+
+def _original(tx: Json) -> Json:
+    """A1342: the original write of a failed attempt, as the target holds it: the idempotency key, the correlation, the capability and the target of the write that never posted. SYNTHETIC: the key and the
+    correlation are derived from the transaction reference alone, so the same fixture gives the same values; only the entry of a failed attempt carries them."""
+    digest = hashlib.sha256(("gw1-original|" + _tail(tx["ref"])).encode("utf-8")).hexdigest()
+    return {"original_key": "idk_v1_" + digest, "original_correlation": "corr_" + digest[:16], "original_capability": ORIGINAL_CAPABILITY, "original_target": "fin.transaction:" + _tail(tx["ref"])}
+
+
 def _ledger(tx: Json, start: str) -> Json:
     status = _need(tx["ledger"], LEDGER, "ledger")
     if status == "UNAVAILABLE":
@@ -64,7 +74,7 @@ def _ledger(tx: Json, start: str) -> Json:
     base = {"account_ref": _acct(tx['owner']), "transaction_ref": _tail(tx["ref"]), "amount_minor": tx["amount_minor"], "currency": tx["currency"], "posted_at": _at(tx["age_minutes"], start)}
     if status == "NOT_POSTED":
         # A1325 (a): a debit that never posted is served as a debit entry marked NOT_POSTED, with its amount, so the pack's mapping reads the amount and the state from one entry. An incoming transaction has no debit and stays empty.
-        entries: list[Json] = [] if kind != "DEBIT" else [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": "DEBIT", "posting_status": "NOT_POSTED", "version": 1}]
+        entries: list[Json] = [] if kind != "DEBIT" else [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": "DEBIT", "posting_status": "NOT_POSTED", "version": 1, **_original(tx)}]
     elif status == "POSTED":
         entries = [{**base, "entry_id": f"le_{tx['ref'].split(':')[-1]}_1", "entry_type": kind, "posting_status": "POSTED", "version": 1}]
     else:

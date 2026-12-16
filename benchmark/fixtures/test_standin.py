@@ -37,6 +37,17 @@ class Derive(unittest.TestCase):
         entries = derive(fixture())["ledger_entries"]["TX1"]["entries"]
         self.assertEqual([("DEBIT", "POSTED", 250000, "NGN")], [(e["entry_type"], e["posting_status"], e["amount_minor"], e["currency"]) for e in entries])
 
+    def test_only_the_entry_of_a_failed_attempt_carries_the_original_write(self) -> None:
+        """A1342: the four optional members of the entry (key, correlation, capability, target) ride on the not-posted debit and on no other entry; the same fixture gives the same values."""
+        members = ("original_key", "original_correlation", "original_capability", "original_target")
+        failed = derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0]
+        self.assertTrue(failed["original_key"].startswith("idk_v1_") and len(failed["original_key"]) == 7 + 64)
+        self.assertEqual("fin.transaction:TX1", failed["original_target"])
+        self.assertEqual(failed, derive(fixture(ledger="NOT_POSTED"))["ledger_entries"]["TX1"]["entries"][0])
+        for status in ("POSTED", "REVERSED"):
+            for entry in derive(fixture(ledger=status))["ledger_entries"]["TX1"]["entries"]:
+                self.assertEqual([], [m for m in members if m in entry], status)
+
     def test_an_incoming_transaction_is_a_credit(self) -> None:
         entries = derive(fixture(direction="INCOMING"))["ledger_entries"]["TX1"]["entries"]
         self.assertEqual("CREDIT", entries[0]["entry_type"])

@@ -96,7 +96,21 @@ type LedgerEntry struct {
 	PostingStatus  PostingStatus
 	PostedAt       string // RFC 3339, the target's clock (SYNTHETIC in the POC)
 	Version        int64
+	// The original write of a failed attempt (A1342, v2 of the entry): the idempotency key, the correlation, the capability and the target the write was sent with, as the source holds them.
+	// Each is optional and present only on the entry that is the original of a failed attempt; a source that does not hold one leaves it empty, and nothing here invents it. A remedy that
+	// needs one the entry lacks fails closed. Every other entry carries none of the four.
+	OriginalKey         string
+	OriginalCorrelation string
+	OriginalCapability  string
+	OriginalTarget      string
 }
+
+var (
+	originalKeyRe         = regexp.MustCompile(`^idk_v1_[0-9a-f]{64}$`)
+	originalCorrelationRe = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
+	originalCapabilityRe  = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+$`)
+	originalTargetRe      = regexp.MustCompile(`^[a-z][a-z0-9]*(\.[a-z][a-z0-9_]*)+:[A-Za-z0-9_.-]{1,64}$`)
+)
 
 // Validate refuses an entry with a missing field or a value the port does not know.
 func (e LedgerEntry) Validate() error {
@@ -120,6 +134,15 @@ func (e LedgerEntry) Validate() error {
 	}
 	if e.Version <= 0 {
 		return malformed("ledger.version")
+	}
+	for field, check := range map[string]struct {
+		value string
+		re    *regexp.Regexp
+	}{"original_key": {e.OriginalKey, originalKeyRe}, "original_correlation": {e.OriginalCorrelation, originalCorrelationRe},
+		"original_capability": {e.OriginalCapability, originalCapabilityRe}, "original_target": {e.OriginalTarget, originalTargetRe}} {
+		if check.value != "" && !check.re.MatchString(check.value) {
+			return malformed("entry." + field)
+		}
 	}
 	return nil
 }

@@ -304,3 +304,33 @@ func TestReversalPendingIsNonTerminalAndNeverAFinalState(t *testing.T) {
 		t.Fatal("a state the port does not know is never terminal")
 	}
 }
+
+// A1342 (v2 of the entry): the four members of the original write are optional, each is checked when present, and an entry that carries none is valid as before.
+func TestTheOriginalWriteMembersAreOptionalAndEachIsCheckedWhenPresent(t *testing.T) {
+	e := validLedgerEntry()
+	only := e
+	if err := e.Validate(); err != nil {
+		t.Fatalf("an entry with none of the four: %v", err)
+	}
+	good := [4]string{"idk_v1_" + strings.Repeat("ab", 32), "corr_abc123", "zz.cap.original", "zz.thing:one"}
+	e.OriginalKey, e.OriginalCorrelation, e.OriginalCapability, e.OriginalTarget = good[0], good[1], good[2], good[3]
+	if err := e.Validate(); err != nil {
+		t.Fatalf("an entry with all four: %v", err)
+	}
+	for name, bad := range map[string][4]string{
+		"key":         {"idk_v1_short", good[1], good[2], good[3]},
+		"correlation": {good[0], "c", good[2], good[3]},
+		"capability":  {good[0], good[1], "Not A Capability", good[3]},
+		"target":      {good[0], good[1], good[2], "no colon"},
+	} {
+		x := e
+		x.OriginalKey, x.OriginalCorrelation, x.OriginalCapability, x.OriginalTarget = bad[0], bad[1], bad[2], bad[3]
+		if err := x.Validate(); err == nil {
+			t.Fatalf("a malformed %s must be refused, never passed on", name)
+		}
+	}
+	only.OriginalKey = good[0]
+	if err := only.Validate(); err != nil {
+		t.Fatalf("a source that holds only the key leaves the others absent: %v", err)
+	}
+}

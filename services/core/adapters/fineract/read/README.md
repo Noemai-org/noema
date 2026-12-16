@@ -24,3 +24,7 @@ Tests: `cd services/core && go test ./adapters/fineract/read/`.
 
 
 Tests: `cd services/core && go test ./adapters/fineract/read/`.
+
+## The original write of a failed attempt (A1342)
+
+The ledger entry's four optional members (`OriginalKey`, `OriginalCorrelation`, `OriginalCapability`, `OriginalTarget`) are left empty here. Fineract holds a posting or it holds nothing: it has no row for a failed attempt, so no entry this adapter reads is the original of one, and it holds no field for the correlation or the capability. No value is invented; a remedy that needs one fails closed.
