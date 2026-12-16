@@ -69,6 +69,28 @@ func govGateDeclaring(t *testing.T, m ExposureReader) *governedGate {
 	return nil
 }
 
+// govGateUndeclaring is govGate over a lattice whose original write names no members (the pack declares none, A1338): a remedy is never allowed over it.
+func govGateUndeclaring(t *testing.T, m ExposureReader) *governedGate {
+	t.Helper()
+	g := govGate(t, m)
+	for _, raw := range g.pack.LimitsFiles() {
+		var doc map[string]any
+		if json.Unmarshal(raw, &doc) != nil || doc["original"] == nil {
+			continue
+		}
+		delete(doc["original"].(map[string]any), "watch")
+		edited, _ := json.Marshal(doc)
+		tbl, err := lattice.Load(edited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.table = tbl
+		return g
+	}
+	t.Fatal("the pack declares no original")
+	return nil
+}
+
 func govQuery(class string, value int64, unit string) intake.GovernedQuery {
 	return intake.GovernedQuery{TenantID: "ten_aa", CapabilityID: govCap, Classification: class, Step: intake.PlanStep{CapabilityID: govCap, Magnitude: &intake.PlanMagnitude{Value: value, Unit: unit}},
 		Original: &intake.PlanMagnitude{Value: value, Unit: unit, Ref: &intake.OriginalRef{Key: "key", CorrelationID: "corr", Capability: "cap", TargetRef: "ref"}}}
@@ -177,7 +199,7 @@ func TestGovernedGateAllowsNoRemedyWithoutADeclaredOriginalWrite(t *testing.T) {
 		g    *governedGate
 		edit func(q *intake.GovernedQuery)
 	}{
-		{"the pack declares none", govGate(t, m), func(*intake.GovernedQuery) {}},
+		{"the pack declares none", govGateUndeclaring(t, m), func(*intake.GovernedQuery) {}},
 		{"the sealed original named none", govGateDeclaring(t, m), func(q *intake.GovernedQuery) { q.Original.Ref = nil }},
 		{"there is no sealed original", govGateDeclaring(t, m), func(q *intake.GovernedQuery) { q.Original = nil }},
 	} {

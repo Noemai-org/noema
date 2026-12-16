@@ -43,6 +43,9 @@ func TestTheSealedOriginalsMagnitudeIsReadWherethePackSaysAndNowhereElse(t *test
 		if kind == original {
 			e[decl.Where[0].Field] = decl.Where[0].Equals
 		}
+		if decl.Watch != nil { // the pack declares the members that name the original write (A1342): the sealed element carries them
+			e[decl.Watch.Key], e[decl.Watch.Correlation], e[decl.Watch.Capability], e[decl.Watch.Target] = "k1", "c1", "p1", "t1"
+		}
 		return e
 	}
 	src, list := decl.Source, decl.List
