@@ -5,7 +5,8 @@
   "additionalProperties": false,
   "required": [
     "channel",
-    "value"
+    "value",
+    "value_hash"
   ],
   "properties": {
     "channel": {
@@ -19,6 +20,10 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 254
+    },
+    "value_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
     }
   }
 }

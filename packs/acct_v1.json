@@ -26,11 +26,6 @@
             "EMAIL",
             "PHONE"
           ]
-        },
-        {
-          "name": "new_value",
-          "type": "Reference",
-          "required": true
         }
       ],
       "disambiguation": {
@@ -204,7 +199,8 @@
         "command": "update_contact_channel",
         "param_map": {
           "channel": "channel",
-          "value": "value"
+          "value": "value",
+          "value_hash": "value_hash"
         }
       }
     }
@@ -320,7 +316,10 @@
         "PHONE"
       ]
     },
-    "new_value": {
+    "contact_value": {
+      "type": "Reference"
+    },
+    "contact_value_hash": {
       "type": "Reference"
     }
   },

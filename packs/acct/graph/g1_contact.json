@@ -27,7 +27,11 @@
         },
         {
           "name": "value",
-          "slot": "new_value"
+          "fact": "contact_value"
+        },
+        {
+          "name": "value_hash",
+          "fact": "contact_value_hash"
         }
       ]
     }
