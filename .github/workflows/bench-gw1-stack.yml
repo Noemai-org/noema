@@ -165,6 +165,16 @@ jobs:
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
           done
           for f in mock-case.log mock-case-collector.err; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
+          # A1368: a stack that failed to come up says why. `compose ps -a` (the state and exit code of every container, one-shots included) and the logs of every container that is not running or
+          # exited non-zero go to the scanned folders, so the leak scan covers them before the Show step prints them. The container logs are the services' own redacted output (PERD 44.2).
+          $compose ps -a > benchmark/out/joblog/compose-ps.txt 2>&1
+          failed="$($compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' 2>/dev/null | awk '$2 != "running" && !($2 == "exited" && $3 == 0) {print $1}')"
+          for svc in $failed; do
+            case "$svc" in *[!A-Za-z0-9_.-]*) continue ;; esac
+            [ -e "benchmark/out/service-logs/$svc.log" ] && [ -s "benchmark/out/service-logs/$svc.log" ] && continue
+            $compose logs --no-color --no-log-prefix --tail 200 "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err"
+          done
+          printf '%s\n' $failed > benchmark/out/joblog/failed-services.txt
           echo "collected=$collected" >> "$GITHUB_OUTPUT"
           exit 0
       - name: Return the host clock to real time (before any upload; A1248)
@@ -185,6 +195,14 @@ jobs:
       # one (Codex P2 on noema#591). The file is scanned with the artifacts and published to the step summary only if the scan is clean (the summary is public like the artifacts).
       # Criterion 8: a leak scan over every artifact the run produced, the summary included, with a canary planted where the scanner must find it. A scanner that finds nothing is
       # NOT RUN, never clean. The allow file lets only named numeric fields and the scorer's own metadata lines through the digit-run rule: no other exception.
+      # A1368: a run that failed before the suite ran (the stack did not come up) has not produced the folders of a full run, and the scan refuses a path it is told to read and cannot find (exit 2),
+      # which hid the very log that said why. Only a FAILED job gets the missing folders made empty, and the note says so; a run that did not fail and lacks a folder is still refused.
+      - name: Name what a failed run did not produce, so the scan can read what it did
+        if: failure()
+        run: |
+          mkdir -p benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence benchmark/out/service-logs benchmark/out/service-logs-b benchmark/out/joblog
+          echo "the job failed before it produced every folder of a full run; the empty folders are not evidence of anything" > benchmark/out/joblog/failed-run-note.txt
+          for f in mock-case.log mock-case-collector.err summary.md; do [ -e "benchmark/out/$f" ] || : > "benchmark/out/$f"; done
       - id: scan
         name: Leak scan over every artifact, with a planted canary (criterion 8)
         if: always()
@@ -269,6 +287,14 @@ jobs:
             need_tail=0
             { [ "$MODE" = stack-check ] || [ "$JOB_STATUS" = failure ]; } && need_tail=1
             grep -qE '^(INCOMPLETE|error x[0-9]+:|Traceback)' benchmark/out/joblog/runner.log 2>/dev/null && need_tail=1
+            if [ "$need_tail" = 1 ] || [ "$JOB_STATUS" != success ]; then
+              # A1368: what is not running and why, from the files the scan has read: compose ps, the failed services' names and the end of each one's log.
+              for f in benchmark/out/joblog/compose-ps.txt benchmark/out/joblog/failed-services.txt; do [ -s "$f" ] && { echo "::group::$(basename "$f")"; cat "$f"; echo "::endgroup::"; }; done
+              for svc in $(cat benchmark/out/joblog/failed-services.txt 2>/dev/null); do
+                case "$svc" in *[!A-Za-z0-9_.-]*) continue ;; esac
+                for f in "benchmark/out/service-logs/$svc.log" "benchmark/out/service-logs/$svc.err"; do [ -s "$f" ] && { echo "::group::$svc: $(basename "$f"), last 100 lines"; tail -n 100 "$f"; echo "::endgroup::"; }; done
+              done
+            fi
             if [ "$need_tail" = 1 ]; then
               # A1306: the tail below starts after the restart between the legs, so leg A's reasons are not in it. Every core log line of the two legs whose msg is the investigation's failure or Trust's stopped-at
               # message is printed first, whole: fixed-vocabulary lines that went through the core's redactor, and the leak scan has covered the files they come from.
