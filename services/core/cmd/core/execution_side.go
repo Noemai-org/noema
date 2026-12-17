@@ -151,7 +151,7 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 			Reval: s.Revalidator, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
 		ctls[t] = ctl
-		byTenant[t] = executorport.Port{Controller: ctl, Timeout: execute}
+		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}
 	}
 	side.Controllers, side.Executor = ctls, &tenantExecutor{byTenant: byTenant}
 	return side, nil
