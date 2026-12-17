@@ -76,7 +76,9 @@ class Mutants(unittest.TestCase):
         reg = copy(GOOD)
         del reg["legacy"]["contracts/schemas/a.v2.json"]
         reg["not_legacy"] = {"contracts/schemas/a.v2.json": "the live request for time-bounded kinds"}
-        self.assertEqual(check(reg), [])
+        self.assertEqual(check(reg, refs={"contracts/schemas/b.v1.json": {"a.v1.json"}}), [])
+        # an excused version is not legacy, so a reference from it to a legacy version is a new reference
+        self.assertEqual(check(reg), ["contracts/schemas/a.v2.json: new reference to legacy a.v1.json (A1383: no new schema may depend on a legacy version)"])
 
     def test_a_new_reference_to_a_legacy_version_is_refused(self):
         refs = {**REFS, "contracts/schemas/c.v2.json": {"c.v1.json"}}
@@ -105,6 +107,12 @@ class Committed(unittest.TestCase):
 
     def test_the_registry_is_consistent(self):
         self.assertEqual(lv.problems(*lv.load()), [])
+
+    def test_versioned_file_names_are_unique_across_the_schema_folders(self):
+        """The check compares references by file name, so a name must mean one file."""
+        files = lv.load()[0]
+        bases = [f.rpartition("/")[2] for f in files]
+        self.assertEqual(sorted(b for b in set(bases) if bases.count(b) > 1), [])
 
     def test_candidates_request_v2_is_not_legacy_while_a_time_bounded_kind_is_asked_with_it(self):
         """A1184, A1187 (3): candidates-request.v3 carries only the kinds the pack marks `time_bounded: false`; a time-bounded kind is still asked with version 2."""
