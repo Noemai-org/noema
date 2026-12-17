@@ -86,3 +86,28 @@ No test needed its original fixture restored. The model-side renames (6 files) a
   2 services/core/understanding/interpreter
   11 services/model/tests
 ```
+
+## Proof that only literals changed (SR's request on noema#1524, 17 Dec 2026)
+
+Run from a checkout of this branch with `origin/main` fetched. `FILES` is the list of the 86 changed test files (`git diff --name-only origin/main...HEAD`, test files only). Result at the head: no file differs beyond the two literals (478 `fin.` and 167 `NGN` replaced, 532 lines changed); every file has the same line count, the same ordered test names, the same skip count and the same assertion-call count.
+
+```python
+import re, subprocess
+FILES = [l.strip() for l in open("files.txt")]
+def show(ref, f): return subprocess.run(["git", "show", f"{ref}:{f}"], capture_output=True, text=True).stdout
+B = r"(?<![A-Za-z0-9_])"
+def norm(s):
+    s = re.sub(B + r"(fin|sim)\.", "@", s)
+    return re.sub(B + r"(NGN|XTA)(?![A-Za-z0-9_])", "#", s)
+TESTS = re.compile(r"^\s*(func Test\w+|def test_\w+|async def test_\w+|class Test\w+)", re.M)
+ASSERT = re.compile(r"\b(assert\w*|t\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)|self\.assert\w+|require\.\w+|pytest\.raises)\b")
+SKIPS = ("t.Skip", "pytest.mark.skip", "unittest.skip", "@pytest.mark.xfail")
+for f in FILES:
+    o, n = show("origin/main", f), show("HEAD", f)
+    assert norm(o) == norm(n), f
+    assert len(o.split("\n")) == len(n.split("\n")), f
+    assert TESTS.findall(o) == TESTS.findall(n), f
+    assert len(ASSERT.findall(o)) == len(ASSERT.findall(n)), f
+    assert all(o.count(k) == n.count(k) for k in SKIPS), f
+print("ok", len(FILES))
+```
