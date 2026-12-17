@@ -69,3 +69,12 @@ type stubReval struct{ rev controller.Revalidation }
 func (s stubReval) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
 	return s.rev, nil
 }
+
+// A1405: the shape of a version token is named, never its value.
+func TestATokenFormNamesTheShapeAndNeverTheValue(t *testing.T) {
+	for in, want := range map[string]string{"": "none", "v7": "short", strings.Repeat("a1", 32): "hex64", strings.Repeat("Zz", 20): "other"} {
+		if got := tokenForm(in); got != want {
+			t.Errorf("%q: %s, want %s", in, got, want)
+		}
+	}
+}

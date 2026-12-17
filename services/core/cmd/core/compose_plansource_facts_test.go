@@ -119,3 +119,19 @@ func TestTheStepFactsCarryTheDescriptorsConnectorAndCommand(t *testing.T) {
 		t.Fatalf("no binding, no connector: %+v %v", got, err)
 	}
 }
+
+// A1405 (A1207 (5)): the step facts carry the descriptor's revalidation read names in the declared order, so a failed revalidation names the first changed fact.
+func TestTheStepFactsCarryTheDescriptorsRevalidationReadNamesInOrder(t *testing.T) {
+	d := descriptor("cap_r", func(d *contracts.CapabilityDescriptorV3) {
+		reads := []contracts.CapabilityDescriptorV3RevalidationReadsItem{{Name: "case_status"}, {Name: "ownership"}}
+		d.RevalidationReads = &reads
+	})
+	f, err := stepFactsFromDescriptors([]contracts.CapabilityDescriptorV3{d})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.StepFacts(context.Background(), "cap_r")
+	if err != nil || len(got.RevalidationReads) != 2 || got.RevalidationReads[0] != "case_status" || got.RevalidationReads[1] != "ownership" {
+		t.Fatalf("the read names are not the descriptor's: %+v %v", got.RevalidationReads, err)
+	}
+}

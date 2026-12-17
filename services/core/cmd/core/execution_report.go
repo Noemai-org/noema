@@ -38,8 +38,27 @@ func (r reportingRevalidator) Revalidate(ctx context.Context, g controller.Grant
 	rev, err := r.inner.Revalidate(ctx, g, step)
 	if r.log != nil && (err != nil || !rev.Passed) {
 		layers, leaf := errorLayers(err)
-		r.log.Warn("revalidation did not pass", "passed", rev.Passed, "changed_facts", strings.Join(rev.ChangedFacts, ","), "declared_reads", strings.Join(step.RevalidationReads, ","),
+		bound, matches := "", 0
+		for _, v := range g.TargetVersions {
+			if v.ResourceRef == g.TargetRef {
+				bound, matches = v.VersionToken, matches+1
+			}
+		}
+		r.log.Warn("revalidation did not pass", "target_versions", len(g.TargetVersions), "target_version_matches", matches, "bound_token_form", tokenForm(bound), "passed", rev.Passed, "changed_facts", strings.Join(rev.ChangedFacts, ","), "declared_reads", strings.Join(step.RevalidationReads, ","),
 			"error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
 	}
 	return rev, err
+}
+
+// tokenForm is the shape of a version token and nothing of its value: "none", "hex64" (a SHA-256 in hex), "short" (at most 16 characters) or "other" (diagnostic only, A1405).
+func tokenForm(t string) string {
+	switch {
+	case t == "":
+		return "none"
+	case len(t) == 64 && strings.Trim(t, "0123456789abcdef") == "":
+		return "hex64"
+	case len(t) <= 16:
+		return "short"
+	}
+	return "other"
 }

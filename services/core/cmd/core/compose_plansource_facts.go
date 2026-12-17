@@ -49,6 +49,11 @@ func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string)
 	if d.AdapterBinding != nil {
 		out.ConnectorRef, out.ConnectorCommand = d.AdapterBinding.ConnectorRef, d.AdapterBinding.Command // the connector and command whose qualification the tier gate reads (REQ-EXE-010)
 	}
+	if d.RevalidationReads != nil {
+		for _, r := range *d.RevalidationReads {
+			out.RevalidationReads = append(out.RevalidationReads, r.Name) // the pack's declared order (A1207 (5))
+		}
+	}
 	if d.GovernedWrite != nil {
 		g := *d.GovernedWrite
 		out.Governed, out.GovernedWrite = &g, true
