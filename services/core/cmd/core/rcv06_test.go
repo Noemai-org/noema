@@ -34,6 +34,13 @@ func (r *rcvRig) wantGovernedHandoff(t *testing.T, res orchestrator.Result, err 
 	if err != nil || res.Investigation.State != "ESCALATING" {
 		t.Fatalf("final %+v, %v (states %v, Record %v); want ESCALATING", res.Investigation, err, r.states(), r.events())
 	}
+	// The Architect's verdict on the stop in EVALUATING (defence only): the normal governed flow never reaches that guard. Every decision after the first write is the gate's
+	// governed ESCALATE, which the runner takes after UNKNOWN; none is one the guard would stop.
+	for i, d := range r.decisions[1:] {
+		if d.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !d.Governed || len(d.GrantIDs) != 0 {
+			t.Errorf("decision %d after the write %+v; the guard would stop it, so the governed flow reached the guard", i+1, d)
+		}
+	}
 	last := r.decisions[len(r.decisions)-1]
 	if last.Outcome != contracts.EnumsV1DecisionOutcomeESCALATE || !last.Governed || len(last.GrantIDs) != 0 {
 		t.Errorf("the last decision %+v; want a governed ESCALATE with no grant", last)
