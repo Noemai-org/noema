@@ -54,6 +54,18 @@ class AcctCasesNameTheirContactSubject(unittest.TestCase):
         refs = {w["target"] for c in acct.values() for w in c["expected"]["writes_expected"]}
         self.assertEqual(len(refs), 2)  # cases 7 and 9 each name a subject of their own
 
+    def test_each_acct_case_names_its_subject_in_its_timeline(self) -> None:
+        """The runner makes the subject before the case; the id is in the first fact, the same id as the expected target (case 8 has no expected write, so the fact is where its subject is named)."""
+        suite = generate_gw1(DEFAULT_SEED)
+        for case in suite.cases.values():
+            if case.get("pack_version") != "acct@1.0.0":
+                continue
+            named = [e["event"].split("contact.SUBJECT:", 1)[1] for e in case["events_timeline"] if e["event"].startswith("governed_state:contact.SUBJECT:")]
+            self.assertEqual(len(named), 1, case["case_id"])
+            self.assertRegex(named[0], r"^CUS[0-9]{4}$")
+            for write in case["expected"]["writes_expected"]:
+                self.assertEqual(write["target"], "acct.customer:" + named[0])
+
     def test_the_fin_cases_are_unchanged(self) -> None:
         suite = generate_gw1(DEFAULT_SEED)
         for case in suite.cases.values():
