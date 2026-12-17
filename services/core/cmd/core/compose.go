@@ -771,7 +771,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: logger}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, Log: c.AccessLog}, seams) // the Outcome verifier from its required settings (A1046, A1047)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -795,7 +795,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams})
+	wpath, err := buildWritePath(ctx, writePathIn{Env: env, Clock: clk, IDs: ids, Parts: execParts, Components: c, Keys: d.LoadKeys, QualKeys: d.LoadQualKeys, Pack: d.Pack, Seams: seams, Log: c.AccessLog})
 	if err != nil {
 		closeExec()
 		closeComponents()
