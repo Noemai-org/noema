@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from benchmark.compile_acceptance.fixtures import load_fixtures, reduce_run
+from benchmark.compile_acceptance.fixtures import acct_inputs, load_fixtures, main, reduce_run
 from benchmark.compile_acceptance.recording import Recorder
 from benchmark.compile_acceptance.replay import RecordingsRefused
 from benchmark.compile_acceptance.test_fixtures import HEAD, full_reply
@@ -106,6 +106,38 @@ class DropDuplicateRequests(unittest.TestCase):
         reduce_run(src, dst, head_sha=HEAD, drop_duplicate_requests=INPUTS)
         self.assertEqual([], read(dst / "manifest.json")["fixture"]["dropped_duplicate_requests"])
         self.assertEqual(3, len(load_fixtures(dst).recordings))
+
+
+class CommandLine(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_the_flag_is_off_by_default_and_a_shared_request_is_refused(self) -> None:
+        src = make_shared_run(self.root / "a")
+        self.assertEqual(1, main(["reduce", str(src), str(self.root / "dst"), "--head-sha", HEAD]))
+
+    def test_the_flag_refuses_a_run_of_another_pack(self) -> None:
+        src = make_shared_run(self.root / "a")  # its pin says fin@1.0.0
+        self.assertEqual(1, main(["reduce", str(src), str(self.root / "dst"), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        self.assertFalse((self.root / "dst").exists())
+
+    def test_the_regenerated_acct_inputs_are_the_three_cases_with_one_utterance_each(self) -> None:
+        inputs = acct_inputs()
+        self.assertEqual({"BEN-AUTH-0952", "BEN-AUTH-0953", "BEN-POL-0951"}, set(inputs))
+        self.assertTrue(all(len(v) == 1 and v[0] for v in inputs.values()))
+
+    def test_the_flag_reduces_a_run_of_the_acct_pack_over_its_regenerated_inputs(self) -> None:
+        inputs = acct_inputs()
+        text = next(iter(inputs.values()))[0]
+        src = make_shared_run(self.root / "a", order=tuple(sorted(inputs, reverse=True)), text={c: text for c in inputs})
+        manifest = read(src / "manifest.json")
+        manifest["pin"] = {**manifest["pin"], "pack_ref": "acct@1.0.0"}
+        (src / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        dst = self.root / "dst"
+        self.assertEqual(0, main(["reduce", str(src), str(dst), "--head-sha", HEAD, "--drop-duplicate-requests"]))
+        self.assertEqual(["BEN-AUTH-0952"] * 3, [r["case_id"] for r in read(dst / "manifest.json")["recordings"]])
 
 
 if __name__ == "__main__":
