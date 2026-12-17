@@ -38,10 +38,10 @@ func TestTheReconciliationsSealedFactsReachThePlanRequestAndTheFreshBinding(t *t
 		t.Fatalf("plan request fact = %q", got)
 	}
 	b := ev.freshBinding()
-	if b.SealedFacts["pending_text"] != "sealed@example.test" {
+	if b.SealedFacts == nil || b.SealedFacts.Facts["pending_text"] != "sealed@example.test" {
 		t.Fatalf("fresh binding facts = %v", b.SealedFacts)
 	}
-	b.SealedFacts["pending_text"] = "changed"
+	b.SealedFacts.Facts["pending_text"] = "changed"
 	if ev.sealedFacts["pending_text"] != "sealed@example.test" {
 		t.Fatal("the binding shares the evaluation's map")
 	}

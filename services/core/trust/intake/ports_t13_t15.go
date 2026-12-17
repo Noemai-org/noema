@@ -30,6 +30,9 @@ const (
 	ConfirmationDeclined
 )
 
+// FactSet is a set of plan facts by name, as one comparable value.
+type FactSet struct{ Facts map[string]string }
+
 // FreshBinding is the two values of the confirmation binding (confirm.BindingInput, SoT 43.2a) that only the fresh evaluation knows: the content digest of the evidence it
 // read at T9 (the binding's evidence_set_hash, A435) and the policy it was decided under at T11. The adapter recomputes the binding of a Given answer from the other six values of the stored request and these two,
 // so an ACCEPT given for other evidence or another policy never resolves to this evaluation (INV-25). An adapter must refuse (return an error for) a Given answer when
@@ -44,6 +47,9 @@ type FreshBinding struct {
 	PolicyVersion string
 	// OriginalMagnitude is the sealed original's magnitude T10 kept (GW1): the adapter that asks the Planner for the plan hash gives it the same fact T14 does, so the two plans are the same plan.
 	OriginalMagnitude *PlanMagnitude
+	// SealedFacts are the facts T10 kept from the sealed evidence (A1377): the plan hash is asked for with them, as T14 does, so the two plans are the same plan.
+	// It is a pointer so a FreshBinding stays comparable; nil when T10 kept none.
+	SealedFacts *FactSet
 	// ConfirmRequired is set when the governed gate found the one write step above the pack's approval threshold (A1337, finality.Admit): a person confirms it although no policy rule asked for a
 	// confirmation. The adapter then asks the pack for the terms of a governed approval (ConfirmationPath, GovernedConfirmationPolicy), and a pack that gives none ends the evaluation in UNKNOWN.
 	ConfirmRequired bool
