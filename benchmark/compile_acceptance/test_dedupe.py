@@ -1,0 +1,112 @@
+"""A1448 (A1444; REQ-TST-004, AGENT-12, INV-22): reducing a run whose cases share an utterance, so that several calls carry the same request hash with different replies.
+
+The loader refuses such a run (DUPLICATE) and the default of `reduce_run` is unchanged. With the opt-in `drop_duplicate_requests` (the regenerated inputs of the cases: case id to its utterances) the reducer keeps,
+for each request hash, the first recording in case-id order (never chosen by outcome), renumbers the kept recordings, lists every dropped recording and the case it came from in the manifest, writes nothing
+into the source, and refuses the whole run (writing nothing) when a recorded request does not carry its case's regenerated utterance. All data is SYNTHETIC (AGENT-25). Seen failing first: the option did not exist."""
+import json
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from benchmark.compile_acceptance.fixtures import load_fixtures, reduce_run
+from benchmark.compile_acceptance.recording import Recorder
+from benchmark.compile_acceptance.replay import RecordingsRefused
+from benchmark.compile_acceptance.test_fixtures import HEAD, full_reply
+from benchmark.compile_acceptance.test_replay import PIN, answers, decide_request
+
+NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
+SAME = "Abeg change my phone number for file to the new one wey I give you"  # SYNTHETIC
+INPUTS = {"BEN-X-0001": [SAME], "BEN-X-0002": [SAME], "BEN-X-0003": [SAME]}
+CALLS = (["intent_node"], ["s0"], ["f0", "f1"])
+
+
+def make_shared_run(root: Path, *, order: tuple[str, ...] = ("BEN-X-0002", "BEN-X-0003", "BEN-X-0001"), text: dict[str, str] | None = None) -> Path:
+    """Three cases, three calls each; the same three requests in every case, so each request hash is recorded three times; the cases are recorded in `order`, each with its own reply."""
+    rec = Recorder(root / "out", run_id="compile-ghTEST", provider="openai", model_id="gpt-6-luna", now=lambda: NOW)
+    for case in order:
+        rec.case_id = case
+        for qids in CALLS:
+            reply = {**answers(qids)}
+            rec.record_call(url="https://api.example.invalid/v1/responses", request=decide_request(qids, (text or {}).get(case, SAME)), status=200,
+                            reply=full_reply(json.dumps(reply) + " " * int(case[-1])), failure=None, projected_micros=2000, cost_micros=100)
+    rec.write_manifest(PIN)
+    return root / "out" / "recordings"
+
+
+def read(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class DropDuplicateRequests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_the_default_still_refuses_a_run_that_records_a_request_twice(self) -> None:
+        src = make_shared_run(self.root / "a")
+        with self.assertRaises(RecordingsRefused) as caught:
+            reduce_run(src, self.root / "dst", head_sha=HEAD)
+        self.assertEqual("DUPLICATE", caught.exception.code)
+        self.assertFalse((self.root / "dst").exists())
+
+    def test_the_first_recording_in_case_id_order_is_kept_not_the_first_recorded(self) -> None:
+        src = make_shared_run(self.root / "a")  # recorded in the order 0002, 0003, 0001
+        dst = self.root / "dst"
+        reduce_run(src, dst, head_sha=HEAD, drop_duplicate_requests=INPUTS)
+        rows = read(dst / "manifest.json")["recordings"]
+        self.assertEqual(["BEN-X-0001"] * 3, [r["case_id"] for r in rows])
+        self.assertEqual(["rec-0001", "rec-0002", "rec-0003"], [r["recording_id"] for r in rows])
+        self.assertEqual(3, read(dst / "manifest.json")["calls"])
+        # BEN-X-0001's reply is the one kept (its reply carries one trailing blank, the case number)
+        kept = read(dst / "rec-0001.json")
+        original = next(read(p) for p in sorted(src.glob("rec-*.json")) if read(p)["case_id"] == "BEN-X-0001" and read(p)["request_sha256"] == kept["request_sha256"])
+        self.assertEqual(original["reply"]["output"][-1]["content"][0]["text"], kept["reply"]["output"][0]["content"][0]["text"])
+
+    def test_every_dropped_recording_and_its_case_are_listed_in_the_manifest(self) -> None:
+        src = make_shared_run(self.root / "a")
+        dst = self.root / "dst"
+        reduce_run(src, dst, head_sha=HEAD, drop_duplicate_requests=INPUTS)
+        listed = read(dst / "manifest.json")["fixture"]["dropped_duplicate_requests"]
+        self.assertEqual(3, len(listed))
+        for entry in listed:
+            self.assertEqual(["BEN-X-0001"], [entry["kept_case_id"]])
+            self.assertEqual(["BEN-X-0002", "BEN-X-0003"], sorted(d["case_id"] for d in entry["dropped"]))
+            self.assertTrue(all(d["recording_id"].startswith("rec-") for d in entry["dropped"]))
+        self.assertEqual(3, len({e["request_sha256"] for e in listed}))
+
+    def test_the_result_loads_as_fixtures_and_the_source_is_not_edited(self) -> None:
+        src = make_shared_run(self.root / "a")
+        before = {p.name: p.read_bytes() for p in src.iterdir()}
+        dst = self.root / "dst"
+        reduce_run(src, dst, head_sha=HEAD, drop_duplicate_requests=INPUTS)
+        self.assertEqual(3, len(load_fixtures(dst).recordings))
+        self.assertEqual(before, {p.name: p.read_bytes() for p in src.iterdir()})
+        self.assertEqual(9, len(read(src / "manifest.json")["recordings"]))
+
+    def test_a_request_that_does_not_carry_its_cases_utterance_refuses_everything(self) -> None:
+        src = make_shared_run(self.root / "a", text={"BEN-X-0003": "A different thing the requester said"})
+        with self.assertRaises(RecordingsRefused) as caught:
+            reduce_run(src, self.root / "dst", head_sha=HEAD, drop_duplicate_requests=INPUTS)
+        self.assertEqual("INPUTS_MISMATCH", caught.exception.code)
+        self.assertFalse((self.root / "dst").exists())
+
+    def test_a_case_the_inputs_do_not_hold_refuses_everything(self) -> None:
+        src = make_shared_run(self.root / "a")
+        with self.assertRaises(RecordingsRefused) as caught:
+            reduce_run(src, self.root / "dst", head_sha=HEAD, drop_duplicate_requests={"BEN-X-0001": [SAME], "BEN-X-0002": [SAME]})
+        self.assertEqual("INPUTS_MISMATCH", caught.exception.code)
+        self.assertFalse((self.root / "dst").exists())
+
+    def test_a_run_with_no_duplicate_is_reduced_as_before_and_lists_nothing_dropped(self) -> None:
+        src = make_shared_run(self.root / "a", order=("BEN-X-0001",))
+        dst = self.root / "dst"
+        reduce_run(src, dst, head_sha=HEAD, drop_duplicate_requests=INPUTS)
+        self.assertEqual([], read(dst / "manifest.json")["fixture"]["dropped_duplicate_requests"])
+        self.assertEqual(3, len(load_fixtures(dst).recordings))
+
+
+if __name__ == "__main__":
+    unittest.main()
