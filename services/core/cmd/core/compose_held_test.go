@@ -7,12 +7,16 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
+	"github.com/Noemai-org/noema/services/core/platform/ceilings"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
+	"github.com/Noemai-org/noema/services/core/understanding"
 )
 
 type heldSource struct {
@@ -114,5 +118,78 @@ func TestWithNoOwnCandidatesAResolvedSlotNeedsNone(t *testing.T) {
 	}
 	if _, err := r.ScopedCandidates(heldCtx(t), "ten_alpha", "usr_bravo", intake.AdmittedIntent{}); err == nil || errors.Is(err, intake.ErrCandidatesNotNeeded) {
 		t.Errorf("err = %v, want a refusal that is not 'not needed'", err)
+	}
+}
+
+const heldPackDoc = `{"pack_id":"vert","pack_version":"1.0.0","outcome_definitions":[],
+"understanding":{"ranking":{"absolute_floor":"0.70","max_raw_candidates":20}},
+"intent_nodes":[
+ {"node_id":"vert.thing.change","pack":"vert","pack_version":"1.0.0","outcome_definitions":[],"disambiguation":{"strategy":"ranked_candidates","max_candidates_before_escalate":4},
+  "slots":[{"name":"subject_resource","type":"Resource","resource_kind":"vert.thing","required":true,"resolution":"principal_held"}]},
+ {"node_id":"vert.meta.out","pack":"vert","pack_version":"1.0.0","outcome_definitions":[],"slots":[]}]}`
+
+func TestTheHeldNodesAreReadFromThePacksDataAndNothingElse(t *testing.T) {
+	view, err := understanding.NewPackView([]byte(heldPackDoc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := heldNodesOf([]byte(heldPackDoc), view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]heldNode{"vert.thing.change": {Slot: "subject_resource", Kind: "vert.thing", Disambiguation: intake.Disambiguation{Floor: 7000, MaxCandidates: 4, MaxDigitRun: ceilings.MaxLabelDigitRun}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("held nodes %+v, want %+v", got, want)
+	}
+}
+
+func TestAHeldNodeWhoseDisambiguationOrFloorIsMissingIsRefusedNotGuessed(t *testing.T) {
+	for name, edit := range map[string]func(string) string{
+		"no floor": func(s string) string { return strings.Replace(s, `"absolute_floor":"0.70",`, "", 1) },
+		"no max": func(s string) string {
+			return strings.Replace(s, `"max_candidates_before_escalate":4`, `"max_candidates_before_escalate":0`, 1)
+		},
+		"floor over one": func(s string) string { return strings.Replace(s, `"0.70"`, `"1.50"`, 1) },
+	} {
+		doc := edit(heldPackDoc)
+		view, err := understanding.NewPackView([]byte(doc))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := heldNodesOf([]byte(doc), view); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestAPackWithNoHeldNodeGivesNoneAndNeedsNoFloor(t *testing.T) {
+	doc := `{"pack_id":"vert","pack_version":"1.0.0","outcome_definitions":[],"intent_nodes":[{"node_id":"vert.thing.change","pack":"vert","pack_version":"1.0.0","outcome_definitions":[],"slots":[]}]}`
+	view, err := understanding.NewPackView([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := heldNodesOf([]byte(doc), view); err != nil || len(got) != 0 {
+		t.Errorf("got %+v %v, want none", got, err)
+	}
+}
+
+func TestTheHeldAdaptersOfATenantAreBuiltFromItsNodes(t *testing.T) {
+	nodes := map[string]heldNode{"vert.thing.change": {Slot: "subject_resource", Kind: "vert.thing", Disambiguation: intake.Disambiguation{Floor: 7000, MaxCandidates: 4, MaxDigitRun: 4}}}
+	src := &heldSource{refs: []string{"vert.thing:T1"}}
+	own, ranker, err := heldAdaptersFor("ten_alpha", src, nodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := intake.AdmittedIntent{TenantID: "ten_alpha", PrincipalID: "usr_bravo", IntentID: "int_1", Version: 1, IntentNode: "vert.thing.change", CorrelationID: "corr_one", TargetRef: "vert.thing:T1",
+		View: decide.IntentView{Version: 1, RequiredSlots: map[string]decide.SlotStatus{"subject_resource": decide.SlotResolved}}}
+	if owned, err := own.OwnsTarget(heldCtx(t), "ten_alpha", "usr_bravo", a); err != nil || !owned {
+		t.Errorf("ownership: %v %v, want owned", owned, err)
+	}
+	tc, err := ranker.RankResolved(heldCtx(t), "ten_alpha", "usr_bravo", a)
+	if err != nil || tc.Resolution == nil || tc.ReferenceSlot != "subject_resource" {
+		t.Errorf("ranking: %+v %v, want a resolution for the held slot", tc, err)
+	}
+	if _, _, err := heldAdaptersFor("ten_alpha", nil, nodes); err == nil {
+		t.Error("adapters built with no source")
 	}
 }
