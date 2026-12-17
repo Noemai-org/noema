@@ -509,3 +509,25 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: run `gw1` with `--governed-customer-url` against the live stack and read cases 7, 8 and 9 from the Record; then the acct@1.0.0 recording inputs and the Founder's click values.
 - Files to read first: `benchmark/runner/governed_world.py` (`prepare_contact`, `hold_apply`, `swap`), `benchmark/runner/run.py` (the approval block), `synthetic/mock_customer/README.md`.
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, sixth stretch (A1400, A1403 items)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened):
+  - A1400, acct half (pack data, no change to key semantics): `case_reasons` with `CONTACT_CHANNEL_UPDATE`; a `const` `reason_code` param on the `update_contact_channel` node; `reason_code` as an optional input of the capability's schema and a `param_map` entry (the binding table refuses a step param its map does not name, `ErrUnknownParam`); in the connector binding the command drops `reason_code` (the target never receives it) and now renames `value_hash`. Finding: without the `value_hash` rename the connector would have refused every contact write `PARAMETER_INVALID`; A1373 D6 put `value_hash` in the param_map and the binding was never updated. Manifest pins updated. Red first: `AcctCaseReason` (packs/tests) and `TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason` (adapters/vellum). The same test shape would catch the fin side (EL): every param of a fin param_map plus `reason_code` must be renamed or dropped by its binding command.
+  - A1403, swap timing: `GET /truth/v1/hold?ref=` on `mock_customer`'s bench listener (`engaged` is true from the moment an apply has run into the hold; README, test). The runner's swap polls it (50 ms, up to 6 s) instead of a fixed 1 s pause, then posts the different pending contact; an apply that never arrives is `GOVERNED_HOLD_NOT_ENGAGED` and nothing is swapped. The hold is released in a `finally` as before.
+  - A1403, the leak test: `TestASealedFactIsInThePlanInputsRowAndInNoOtherTable` (`orchestrator/portadapters/trust/recorder_planinputs_test.go`): a SYNTHETIC sealed contact in the plan inputs' facts is found in `decision_plan_inputs` and in no other table (every table of the schema is scanned as text). It needs the database, so it could not run here (`pgsodium` is absent); CI is its first run and it was not seen red. A1397 as restated: never in a Record event, log, trace or packet; only in the sealed evidence and that row.
+- Deviation, noted for the decision record: `sealed_facts.json` is a `limits` member, not A1377's `evidence_mapping/sealed_value.json` (accepted, A1403).
+- PII storage note for the Founder (PR body): the contact value a customer asks to set is stored in `decision_plan_inputs.facts`, a tenant-isolated row, so the plan can be recomputed at dispatch; it is in no Record event.
+- Tests: the mock_customer suite passes except `internal/listen` `TestTheBenchListenerRefusesToStartWithoutASetting` (environmental: "a host that has no net"); generator, replay, runner and `packs/tests` suites pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Not built or not verified
+- Nothing has run on a live stack. Whether cases 7 to 9 produce handled lines is unproven until EL runs the `gw1` suite with the customer target.
+- The leak test has not run (needs the database).
+- The acct@1.0.0 recording inputs and the Founder's click values follow the first live acct run (A1403).
+
+## Pre-work for the next agent
+- Exact next step: run the `gw1` suite with `--governed-customer-url`; read cases 7 to 9 from the Record; then the recording inputs and the click message.
+- Files to read first: `benchmark/runner/governed_world.py` (`_until_held`, `swap`), `synthetic/mock_customer/internal/server/faults.go` (`getHold`), `packs/acct/graph/g1_contact.json`, `services/core/adapters/vellum/binding.json`.
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
