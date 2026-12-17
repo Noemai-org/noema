@@ -8,12 +8,14 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/packdoc"
+	"github.com/Noemai-org/noema/services/core/platform/packload"
 )
 
 // boundCapability is the one capability of the synthetic pack that psV2Pack gives an adapter binding.
@@ -144,5 +146,26 @@ func TestTheWritePathGatesTheDispatcherByTheBindingTableOfTheV2Pack(t *testing.T
 	w, err = buildWritePath(context.Background(), v1)
 	if err != nil || w.side.Controllers["ten_aa"].Out != controller.Dispatcher(next) {
 		t.Errorf("a v1 pack: dispatcher %v, err %v; want the one given", w.side.Controllers["ten_aa"].Out, err)
+	}
+}
+
+// A1401 (GW1; A1325, REQ-CAP-006): the plan source recomputes the plan the grant names with the planner Trust used, magnitudes included: a bounded capability's amount is an integer in the
+// recomputed plan, as in the decision's, or the two plan hashes differ. SYNTHETIC pack.
+func TestThePlanSourceOfARealPackKnowsTheMagnitudesTrustPlannedWith(t *testing.T) {
+	dir := psrcCopy(t)
+	p, err := packload.Load(dir, psrcManifest, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, err := trustpack.LoadVerifiedWithLimits(p.Pack, p.ActionGraphs, p.Limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := planSourceOfPack(writePathIn{Parts: &executionParts{ExecutionPools: psPools(t)}}, pk, 4096, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Magnitudes == nil {
+		t.Fatal("the plan source has no magnitudes: a remedy's amount would be recomputed as text")
 	}
 }
