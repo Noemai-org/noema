@@ -32,7 +32,7 @@ type governedGate struct {
 	compens  map[string]bool // capabilities declared COMPENSATING
 	exposure ExposureReader
 	// report says which branch of Evaluate answered, as a name from a fixed vocabulary and never a value (A1401, AGENT-13). Nil says nothing. It changes no answer.
-	report func(branch string)
+	report func(branch, held string)
 }
 
 var _ intake.Governed = (*governedGate)(nil)
@@ -84,7 +84,7 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	reasons := g.table.Reasons()
 	say := func(branch string) {
 		if g.report != nil {
-			g.report(branch)
+			g.report(branch, "sealed_original="+presence(q.Original != nil)+" sealed_original_ref="+presence(q.Original != nil && q.Original.Ref != nil)+" step_magnitude="+presence(q.Step.Magnitude != nil))
 		}
 	}
 	escalate := func(branch, code string) (intake.GovernedAnswer, error) {
@@ -93,7 +93,13 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	}
 	m := q.Step.Magnitude
 	if m == nil || m.Value < 1 || m.Unit != g.limits.Limits.Unit {
-		return escalate("no_magnitude_or_wrong_unit", reasons.NotEstablished)
+		switch {
+		case m == nil:
+			return escalate("no_step_magnitude", reasons.NotEstablished)
+		case m.Value < 1:
+			return escalate("step_magnitude_below_one", reasons.NotEstablished)
+		}
+		return escalate("step_unit_not_the_limits_unit", reasons.NotEstablished)
 	}
 	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
 		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
@@ -174,4 +180,12 @@ func newPackMagnitudes(p *trustpack.Pack) trustport.Magnitudes {
 		}
 	}
 	return nil
+}
+
+// presence is the word a diagnostic line uses for whether a thing is there (A1401): never its value.
+func presence(there bool) string {
+	if there {
+		return "present"
+	}
+	return "absent"
 }

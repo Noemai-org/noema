@@ -14,7 +14,7 @@ import (
 func branchOf(t *testing.T, g *governedGate, q intake.GovernedQuery) (string, intake.GovernedAnswer) {
 	t.Helper()
 	var said []string
-	g.report = func(branch string) { said = append(said, branch) }
+	g.report = func(branch, _ string) { said = append(said, branch) }
 	a, err := g.Evaluate(context.Background(), q)
 	if err != nil {
 		t.Fatal(err)
@@ -33,8 +33,13 @@ func TestTheGovernedGateSaysWhichBranchAnswered(t *testing.T) {
 		name, want string
 		q          intake.GovernedQuery
 	}{
-		{"no magnitude", "no_magnitude_or_wrong_unit", govQuery("REJECTED_CONFIRMED", 0, unit)},
-		{"another unit", "no_magnitude_or_wrong_unit", govQuery("REJECTED_CONFIRMED", 250000, "XXX")},
+		{"no magnitude", "step_magnitude_below_one", govQuery("REJECTED_CONFIRMED", 0, unit)},
+		{"no step magnitude", "no_step_magnitude", func() intake.GovernedQuery {
+			q := govQuery("REJECTED_CONFIRMED", 250000, unit)
+			q.Step.Magnitude = nil
+			return q
+		}()},
+		{"another unit", "step_unit_not_the_limits_unit", govQuery("REJECTED_CONFIRMED", 250000, "XXX")},
 		{"no sealed original", "no_original_ref_or_watch", func() intake.GovernedQuery {
 			q := govQuery("REJECTED_CONFIRMED", 250000, unit)
 			q.Original = nil
@@ -66,7 +71,7 @@ func TestTheGovernedGateSaysWhichBranchAnswered(t *testing.T) {
 func TestSayingTheBranchChangesNoAnswer(t *testing.T) {
 	m := fakeMeter{used: 0, limit: 500000000, declared: true}
 	quiet, loud := govGateDeclaring(t, m), govGateDeclaring(t, m)
-	loud.report = func(string) {}
+	loud.report = func(string, string) {}
 	unit := quiet.limits.Limits.Unit
 	for _, class := range []string{"REJECTED_CONFIRMED", "SUCCESS_CONFIRMED", "CONTRADICTORY_STATE", "NO_SUCH_CLASS"} {
 		a, _ := quiet.Evaluate(context.Background(), govQuery(class, 250000, unit))

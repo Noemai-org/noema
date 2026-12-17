@@ -190,7 +190,7 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	}
 	if open := unresolved(o.Slots, required); len(o.AmbiguityFlags) > 0 || len(open) > 0 {
 		if p.c.Stalled != nil {
-			p.c.Stalled(string(o.IntentNode), open, len(o.AmbiguityFlags))
+			p.c.Stalled(string(o.IntentNode), stallNames(o.Slots, open, o.AmbiguityFlags), len(o.AmbiguityFlags))
 		}
 		return orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: ref}, nil
 	}
@@ -202,6 +202,35 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 // member is resolved only when it is a Reference, the one slot type the intent-object contract gives no status; any other type without one is unresolved. Anything that cannot be read is unresolved.
 func satisfied(slots map[string]contracts.IntentSlotV2Slot, required []string) bool {
 	return len(unresolved(slots, required)) == 0
+}
+
+var stallWord = regexp.MustCompile(`^[A-Za-z_]{1,32}$`)
+
+// stallNames is what the Stalled report names (A1401): each open slot with its status word (`subject_resource:AMBIGUOUS`) and each ambiguity flag as `flag:<code>`. A word that is not a plain
+// code is said as `other`, so no value of a requester or a model is ever carried.
+func stallNames(slots map[string]contracts.IntentSlotV2Slot, open, flags []string) []string {
+	out := make([]string, 0, len(open)+len(flags))
+	for _, name := range open {
+		word := "none"
+		var head map[string]json.RawMessage
+		if raw, ok := slots[name]; ok && json.Unmarshal(raw, &head) == nil {
+			var w string
+			if json.Unmarshal(head["status"], &w) == nil && w != "" {
+				word = w
+				if !stallWord.MatchString(w) {
+					word = "other"
+				}
+			}
+		}
+		out = append(out, name+":"+word)
+	}
+	for _, f := range flags {
+		if !stallWord.MatchString(f) {
+			f = "other"
+		}
+		out = append(out, "flag:"+f)
+	}
+	return out
 }
 
 // unresolved is the required slots that are not resolved by that rule, in the order given.

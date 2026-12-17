@@ -562,14 +562,14 @@ func TestATurnThatNeedsTheUserSaysWhichRequiredSlotIsNotResolved(t *testing.T) {
 	if err != nil || got.Kind != orchestrator.NeedsClarification {
 		t.Fatalf("got %+v, err %v", got, err)
 	}
-	if len(w.stalled) != 1 || w.stalled[0].node == "" || len(w.stalled[0].unresolved) != 1 || w.stalled[0].unresolved[0] != "subject_resource" || w.stalled[0].flags != 0 {
+	if len(w.stalled) != 1 || w.stalled[0].node == "" || len(w.stalled[0].unresolved) != 1 || w.stalled[0].unresolved[0] != "subject_resource:UNRESOLVED" || w.stalled[0].flags != 0 {
 		t.Fatalf("said %+v", w.stalled)
 	}
 	flagged := newWorld(t, proposal(func(m map[string]any) { m["ambiguity_flags"] = []any{"COUNTERPARTY_MULTIPLE_MATCH"} }))
 	if got, err := flagged.port.Interpret(context.Background(), tenant, turn("hello")); err != nil || got.Kind != orchestrator.NeedsClarification {
 		t.Fatalf("got %+v, err %v", got, err)
 	}
-	if len(flagged.stalled) != 1 || len(flagged.stalled[0].unresolved) != 0 || flagged.stalled[0].flags != 1 {
+	if len(flagged.stalled) != 1 || len(flagged.stalled[0].unresolved) != 1 || flagged.stalled[0].unresolved[0] != "flag:COUNTERPARTY_MULTIPLE_MATCH" || flagged.stalled[0].flags != 1 {
 		t.Fatalf("said %+v", flagged.stalled)
 	}
 	admitted := newWorld(t, proposal(nil))

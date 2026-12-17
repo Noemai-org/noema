@@ -54,7 +54,7 @@ func composeGovernedGate(pack *trustpack.Pack, logins map[string]*pgxpool.Pool, 
 	}
 	if g != nil {
 		if logger != nil {
-			g.report = func(branch string) { logger.Info("governed gate answered", "branch", branch) } // A1401: a name from a fixed vocabulary, never a value
+			g.report = func(branch, held string) { logger.Info("governed gate answered", "branch", branch, "held", held) } // A1401: a name from a fixed vocabulary, never a value
 		}
 		svc.Governed = g
 	}
