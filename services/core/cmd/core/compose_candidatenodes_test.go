@@ -10,6 +10,7 @@ import (
 
 // nodePack is a SYNTHETIC pack with one node that resolves a resource by candidate search, and one that does not.
 const nodePack = `{
+ "units":[{"code":"XTA","minor_exponent":2,"display_patterns":["{major}.{minor} XTA"]}],
  "intent_nodes":[
   {"node_id":"zed.item.investigate","slots":[
     {"name":"subject_resource","type":"Resource","resource_kind":"zed.item","resolution":"candidate_search"},

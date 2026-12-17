@@ -21,7 +21,7 @@ import (
 var ErrTable = errors.New("candidatefields: the pack's candidate fields are not usable")
 
 const (
-	// maxMinor is the maximum of money MinorAmount; maxShare is the bound on a share's parts in candidates-response.v3.
+	// maxMinor is the maximum of money.v2 MinorAmount (the bound candidates-response.v3 holds); maxShare is the bound on a share's parts in candidates-response.v3.
 	maxMinor  = 9007199254740991
 	maxShare  = 1_000_000_000
 	kindAlias = "alias"
@@ -30,6 +30,8 @@ const (
 var (
 	suffixShape  = regexp.MustCompile(`\A[0-9]{4}\z`)
 	ordinalShape = regexp.MustCompile(`\A([1-9]|1[0-9]|20)\z`)
+	// unitShape is the form of a unit code in pack.v3 `units[].code`: three upper-case letters or a pack unit id.
+	unitShape = regexp.MustCompile(`\A([A-Z]{3}|[a-z][a-z0-9]*\.unit\.[a-z][a-z0-9_]*)\z`)
 )
 
 // Field is one row of the pack's table.
@@ -44,6 +46,8 @@ type Field struct {
 // Table is a pack's candidate fields and the features whose score the core computes itself. The zero value accepts nothing.
 type Table struct {
 	fields []Field
+	// units are the codes of the pack's `units[]`: the only units a quantity or a unit field may hold (A905). The core holds no unit of its own.
+	units []string
 	// matched are the ids of the features that compare a party's name: the core computes them, because the name does not leave it.
 	matched []string
 }
@@ -68,7 +72,10 @@ func Filled(r sourceread.SourceRole) bool {
 // is not made, REQ-AMB-002), or with a name feature on a field that is not the party's name, is ErrTable.
 func Parse(pack []byte) (Table, error) {
 	var doc struct {
-		Fields        []Field `json:"candidate_features"`
+		Fields []Field `json:"candidate_features"`
+		Units  []struct {
+			Code string `json:"code"`
+		} `json:"units"`
 		Understanding struct {
 			Ranking struct {
 				Features []struct {
@@ -99,7 +106,18 @@ func Parse(pack []byte) (Table, error) {
 	if !roles[sourceread.RoleOccurredAt] {
 		return Table{}, ErrTable
 	}
-	t := Table{fields: doc.Fields}
+	units := make([]string, 0, len(doc.Units))
+	for _, u := range doc.Units {
+		if !unitShape.MatchString(u.Code) || slices.Contains(units, u.Code) {
+			return Table{}, ErrTable
+		}
+		units = append(units, u.Code)
+	}
+	// A quantity or a unit with no unit declared cannot be checked, so the pack that has one without the other is not usable.
+	if (roles[sourceread.RoleQuantityMinor] || roles[sourceread.RoleUnit]) && len(units) == 0 {
+		return Table{}, ErrTable
+	}
+	t := Table{fields: doc.Fields, units: units}
 	for _, f := range doc.Understanding.Ranking.Features {
 		if f.Kind != kindAlias {
 			continue
@@ -114,6 +132,12 @@ func Parse(pack []byte) (Table, error) {
 
 // Fields are the rows, in the pack's order.
 func (t Table) Fields() []Field { return slices.Clone(t.fields) }
+
+// Units are the codes of the units the pack declares.
+func (t Table) Units() []string { return slices.Clone(t.units) }
+
+// HasUnit is true when the code is one of the pack's units.
+func (t Table) HasUnit(code string) bool { return slices.Contains(t.units, code) }
 
 // Matched are the ids of the features the core scores from a party's name.
 func (t Table) Matched() []string { return slices.Clone(t.matched) }
@@ -175,12 +199,6 @@ func Number(c contracts.CandidatesResponseV3Candidate, key string) (int64, strin
 	return n, unit, true
 }
 
-// CurrencyOK is true when the code is a value of the generated money.v1 currency enum.
-func CurrencyOK(code string) bool {
-	var c contracts.MoneyV1CurrencyCode
-	return json.Unmarshal([]byte(strconv.Quote(code)), &c) == nil
-}
-
 // Check holds a candidate's attributes and scores to the table: every field the read fills is there once, with its type and a value of its role's shape; the party-known field may be there
 // once; nothing else is there; and every name feature has its share, an exact one in [0, 1]. The id, the reference and the time are the caller's to check.
 func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
@@ -191,7 +209,7 @@ func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	for _, a := range c.Attributes {
 		key := string(a.Key)
 		f, ok := t.Field(key)
-		if !ok || !(Filled(f.Role) || f.Role == sourceread.RolePartyKnown) || seen[key] || string(a.ValueType) != f.ValueType || !valueOK(c, f) {
+		if !ok || !(Filled(f.Role) || f.Role == sourceread.RolePartyKnown) || seen[key] || string(a.ValueType) != f.ValueType || !t.valueOK(c, f) {
 			return false
 		}
 		seen[key] = true
@@ -204,14 +222,14 @@ func (t Table) Check(c contracts.CandidatesResponseV3Candidate) bool {
 	return t.scoresOK(c)
 }
 
-func valueOK(c contracts.CandidatesResponseV3Candidate, f Field) bool {
+func (t Table) valueOK(c contracts.CandidatesResponseV3Candidate, f Field) bool {
 	if f.Role == sourceread.RolePartyKnown {
 		a, ok := Attribute(c, f.Key)
 		return ok && (string(a.Value) == "true" || string(a.Value) == "false")
 	}
 	if f.Role == sourceread.RoleQuantityMinor {
 		n, unit, ok := Number(c, f.Key)
-		return ok && n >= 0 && n <= maxMinor && CurrencyOK(unit)
+		return ok && n >= 0 && n <= maxMinor && t.HasUnit(unit)
 	}
 	s, ok := Text(c, f.Key)
 	if !ok || (len(f.Values) > 0 && !slices.Contains(f.Values, s)) {
@@ -219,7 +237,7 @@ func valueOK(c contracts.CandidatesResponseV3Candidate, f Field) bool {
 	}
 	switch f.Role {
 	case sourceread.RoleUnit:
-		return CurrencyOK(s)
+		return t.HasUnit(s)
 	case sourceread.RoleContainerSuffix:
 		return suffixShape.MatchString(s)
 	case sourceread.RolePartyOrdinal:
