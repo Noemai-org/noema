@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -329,6 +330,47 @@ func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId,
 			}
 			out.Rows = append(out.Rows, row)
 		}
+	}
+	return out, nil
+}
+
+var (
+	principalIDRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+	holdRefRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+)
+
+// Owned gives the references of the subjects of one kind that a principal holds, each as `<kind>:<id>`, from the target's own principal route with the read credential. An unknown principal holds
+// none; a read that fails, an answer that is not the route's shape or a member that is not a plain reference is an error, never an empty list (INV-19). The principal is the session's, given by the
+// caller; nothing here takes it from anywhere else (INV-12).
+func (c *Connector) Owned(ctx context.Context, tenant contracts.CommonV1TenantId, kind, principal string) ([]string, error) {
+	name, bound := c.binding.Kinds[kind]
+	if tenant != c.tenant || !bound || !principalIDRe.MatchString(principal) {
+		return nil, errors.New("native: another tenant, a kind the binding does not hold, or a principal that is not an ID")
+	}
+	t := c.targets[name]
+	a, err := c.call(ctx, t, http.MethodGet, "/v1/principals/"+url.PathEscape(principal)+"?tenant_id="+url.QueryEscape(string(c.tenant)), t.read, nil)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("native: the target did not answer: %w", err)
+	case a.status == http.StatusNotFound:
+		return []string{}, nil
+	case a.status != http.StatusOK:
+		return nil, fmt.Errorf("native: the principal read answered %d", a.status)
+	case !a.synthetic:
+		return nil, errors.New("native: the answer is not labelled synthetic")
+	}
+	var body struct {
+		Refs []string `json:"account_refs"`
+	}
+	if err := json.Unmarshal(a.body, &body); err != nil || body.Refs == nil {
+		return nil, errors.New("native: the principal read does not match its shape")
+	}
+	out := make([]string, 0, len(body.Refs))
+	for _, ref := range body.Refs {
+		if !holdRefRe.MatchString(ref) || strings.Contains(ref, "..") {
+			return nil, errors.New("native: a held reference is not a plain reference")
+		}
+		out = append(out, kind+":"+ref)
 	}
 	return out, nil
 }
