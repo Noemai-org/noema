@@ -82,17 +82,26 @@ class AcctPackV1(unittest.TestCase):
         self.assertNotIn("current_channel_kind", p["predicate_variables"], "a free variable of this name could be filled from the intent")
         self.assertNotIn("current_channel_kind", [s["name"] for s in p["intent_nodes"][0]["slots"]])
 
-    def test_every_variable_a_rule_reads_is_a_slot_of_the_intent(self):  # A1095: nothing a rule reads is left unbound
+    def test_every_variable_a_rule_reads_is_a_slot_of_the_intent_or_a_field_of_a_declared_evidence_entity(self):  # A1095, A1391: nothing a rule reads is left unbound
         p = pack()
         slots = {s["name"] for s in p["intent_nodes"][0]["slots"]}
+        entities = {d["entity"]: d["fields"] for d in p["evidence_descriptors"]}
         for rule in p["policy"]["rules"]:
             read = {name for name in p["predicate_variables"] if re.search(rf"(?<![.\w]){re.escape(name)}(?![.\w])", rule["condition"])}
-            self.assertLessEqual(read, slots, rule["rule_id"])
+            for name in read:
+                if name in slots:
+                    continue
+                entity, _, field = name.partition(".")
+                self.assertIn(field, entities.get(entity, {}), f"{rule['rule_id']}: {name} is neither a slot nor a field of a declared evidence entity")
+                self.assertEqual(p["predicate_variables"][name]["type"], entities[entity][field]["type"], f"{name}: the variable and the descriptor field differ in type")
+                self.assertEqual(sorted(p["predicate_variables"][name]["values"]), sorted(entities[entity][field]["values"]), f"{name}: the variable and the descriptor field differ in values")
 
-    def test_the_substitution_rule_refuses_unless_the_profile_shows_the_same_kind(self):  # A860, A1095: no row, no field or another kind all refuse
+    def test_the_substitution_rule_is_a_prohibition_that_reads_the_sealed_field_and_no_list(self):  # A860, A1095, A1391: its behaviour is proved through the real policy engine (cmd/core compose_scalarpolicy_test.go)
         rule = next(r for r in pack()["policy"]["rules"] if r["rule_id"] == "acct.pol.contact.deny_substitution")
         self.assertEqual((rule["class"], rule["effect"]), ("PROHIBITION", "REJECT"))
-        self.assertEqual(rule["condition"], "not exists(profile where profile.id == subject_resource and profile.current_channel_kind == new_channel_kind)")
+        self.assertIn("profile.current_channel_kind", rule["condition"])
+        self.assertNotIn("exists(", rule["condition"], "a list read cannot be served: the profile is one sealed row")
+        self.assertIn("new_channel_kind", rule["condition"])
 
     def test_no_money_capability_exists(self):  # INV-05, BD-08
         for c in pack()["capabilities"]:
