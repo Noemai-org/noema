@@ -193,3 +193,32 @@ func TestTheHeldAdaptersOfATenantAreBuiltFromItsNodes(t *testing.T) {
 		t.Error("adapters built with no source")
 	}
 }
+
+// A1396 (GW1; REQ-INT-001, INV-12, INV-14): of the two real packs one tenant is bound to, only the one that declares a held slot gets the held Ownership, and the tenant gets one held read.
+func TestOnlyThePackThatDeclaresAHeldSlotGetsTheHeldOwnershipAndTheTenantItsRead(t *testing.T) {
+	router, reg, _ := packInputsFixture(t)
+	byRef := map[string]trustInputs{realPacks[0].ref: {}, realPacks[1].ref: {}}
+	src := &heldSource{refs: []string{"vert.thing:T1"}}
+	rankers, err := applyHeld(src, router, reg, byRef)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rankers["ten_aa"] == nil || len(rankers) != 1 {
+		t.Errorf("rankers = %v, want one for the tenant", rankers)
+	}
+	held := 0
+	for ref, in := range byRef {
+		if in.Ownership != nil {
+			held++
+			if ref == "" {
+				t.Error("an ownership under no pack")
+			}
+		}
+	}
+	if held != 1 {
+		t.Errorf("%d packs got a held Ownership, want exactly the one that declares a held slot", held)
+	}
+	if r, err := applyHeld(nil, router, reg, byRef); r != nil || err != nil {
+		t.Errorf("with no source: %v %v, want nothing", r, err)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust/ownedsubject"
 	"github.com/Noemai-org/noema/services/core/platform/ceilings"
@@ -158,4 +159,69 @@ func heldAdaptersFor(tenant string, src ownedSource, nodes map[string]heldNode) 
 		return nil, nil, err
 	}
 	return o, c, nil
+}
+
+// heldSourceFrom is the enterprise's list of what a principal holds, from the same three settings as the effects (NOEMA_GOVERNED_*); nil when they are not all given, and then no pack's held slot
+// is resolved (the Interpreter leaves the model's value out and the intent stays unresolved, so Trust asks or hands off). An invalid setting stops the process, as it does for the effects.
+func heldSourceFrom(env Env) (ownedSource, error) {
+	conn, _, err := effectsource.FromEnv(env.Getenv)
+	if err != nil || conn == nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
+// applyHeld gives every pack of every tenant's set that has held nodes its own Ownership (T8), per tenant, in place of the one the pack's inputs could not build, and returns the held T7 reads
+// of each tenant. A tenant bound to several packs gets the nodes of all of them in one adapter; a pack with none changes nothing.
+func applyHeld(src ownedSource, router *packRouter, reg *packRegistry, byRef map[string]trustInputs) (map[string]heldRanker, error) {
+	if isNilValue(src) || router == nil || reg == nil {
+		return nil, nil
+	}
+	rankers := map[string]heldRanker{}
+	owners := map[string]tenantOwnership{} // by pack ref
+	for tenant, tr := range router.tenants {
+		all := map[string]heldNode{}
+		perRef := map[string]map[string]heldNode{}
+		for ref := range tr.packs {
+			parts, ok := reg.PartsOfSetRef(tenant, ref)
+			if !ok {
+				continue
+			}
+			nodes, err := heldNodesOf(parts.Pack, parts.View)
+			if err != nil {
+				return nil, err
+			}
+			if len(nodes) == 0 {
+				continue
+			}
+			perRef[ref] = nodes
+			for id, n := range nodes {
+				all[id] = n
+			}
+		}
+		if len(all) == 0 {
+			continue
+		}
+		_, ranker, err := heldAdaptersFor(tenant, src, all)
+		if err != nil {
+			return nil, err
+		}
+		rankers[tenant] = ranker
+		for ref, nodes := range perRef {
+			own, _, err := heldAdaptersFor(tenant, src, nodes)
+			if err != nil {
+				return nil, err
+			}
+			if owners[ref] == nil {
+				owners[ref] = tenantOwnership{}
+			}
+			owners[ref][tenant] = own
+		}
+	}
+	for ref, o := range owners {
+		in := byRef[ref]
+		in.Ownership = o
+		byRef[ref] = in
+	}
+	return rankers, nil
 }

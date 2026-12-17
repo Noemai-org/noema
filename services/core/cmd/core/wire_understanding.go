@@ -267,6 +267,10 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 		return UnderstandingParts{}, refused("Interpreter port", err)
 	}
 	lim := packBuildLimits{MaxBytes: int(maxBytes), MaxDepth: int(maxDepth), GateBytes: int(gateBytes)}
+	held, err := heldSourceFrom(env) // GW1, A1396: what a principal holds, for a pack whose slot Trust resolves from it
+	if err != nil {
+		return UnderstandingParts{}, refused("held list", err)
+	}
 	bind := func(sets map[string]packset.Set) error {
 		return registry.bind(sets, lim, epoch, func(tenant string, p packParts) (tenantPack, error) {
 			store, ok := recorder.stores[tenant]
@@ -274,11 +278,13 @@ func buildUnderstandingWith(env Env, clk clock.Clock, recorder *orchestratorReco
 			if !ok || !isPool || pool == nil || store.Appender == nil {
 				return tenantPack{}, refused("Interpreter", ErrNoInterpreterForTenant)
 			}
-			in, err := interpreter.New(interpreter.Config{
+			cfg := interpreter.Config{
 				Compiler: boundedCompiler{inner: client, timeout: compileTimeout}, Gate: p.Gate,
 				Recorder: &interpreter.RecordRecorder{Pool: pool, Appender: store.Appender, Timeout: storeTimeout},
 				Saver:    &intentstore.Store{Pool: pool, Appender: store.Appender, Timeout: storeTimeout}, Subject: p.Subject, Epochs: p.Epochs,
-			})
+			}
+			cfg.Pack, cfg.Held = p.View, heldLister{src: held} // with no source a held slot stops the turn (ErrHeld) and never keeps the model's value; every other node is untouched
+			in, err := interpreter.New(cfg)
 			if err != nil {
 				return tenantPack{}, refused("Interpreter", err)
 			}
