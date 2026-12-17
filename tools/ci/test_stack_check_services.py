@@ -97,6 +97,15 @@ class StackCheckServices(unittest.TestCase):
                 self.assertEqual(sorted(svc["volumes"]), sorted(base["policy-publish"]["volumes"]), name)
             self.assertEqual(gw1["core"]["depends_on"].get(name, base["core"]["depends_on"].get(name)), {"condition": "service_completed_successfully"}, f"the core waits for {name}")
 
+    def test_the_runner_is_given_the_customer_target_so_cases_7_to_9_are_driven(self):
+        """A1451 (A1429): `--target-state mock-customer` only reads the target's state. The runner's drivers for the acct cases (`governed_world.py`: the subject, its principals, the pending contact; `governed_events.py`: the swap after
+        the approval) are used only when it is also given `--governed-customer-url` and `--governed-customer-credential-file` (benchmark/runner/__main__.py, `customer=`). Without them a contact fact makes the case an ERROR."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        call = wf[wf.index("python -m benchmark.runner"):wf.index("$idp_args")]
+        self.assertIn("--governed-customer-url http://mock-customer:8100", call)
+        self.assertIn("--governed-customer-credential-file /creds/gw1/mock-customer/token", call)
+        self.assertEqual(call.count("--governed-customer-url"), 1)
+
     def test_a_service_with_no_health_check_is_read_as_running(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         line = [l for l in wf.splitlines() if "{{.Service}} {{.State}} {{.Health}}" in l][0]
