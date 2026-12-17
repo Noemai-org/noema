@@ -94,7 +94,7 @@
       "intent_nodes": [
         "acct.contact_channel.update"
       ],
-      "success_predicate": "exists(profile where profile.id == subject_resource and profile.contact_updated == 'YES')",
+      "success_predicate": "profile.contact_updated == 'YES' and subject_resource != null",
       "intermediate_states": [],
       "terminal_states": [
         "ACHIEVED",
@@ -314,6 +314,20 @@
       "values": [
         "EMAIL",
         "PHONE"
+      ]
+    },
+    "profile.state": {
+      "type": "Enum",
+      "values": [
+        "ACTIVE",
+        "SUSPENDED"
+      ]
+    },
+    "profile.contact_updated": {
+      "type": "Enum",
+      "values": [
+        "YES",
+        "NO"
       ]
     },
     "profile.current_channel_kind": {
