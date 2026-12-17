@@ -469,10 +469,36 @@ These hold on every escalation path: no retry, one grant per write, verify by ke
 
 | Run | Head | Conclusion | Artifact | Read? |
 |---|---|---|---|---|
-| `50069257697` | `62fe4abf` | failure | `bench-gw1-stack-50069257697` (58,848 bytes) and `bench-gw1-stack-evidence-50069257697` | **No.** The download redirects to `productionresultssa13.blob.core.windows.net`, which this session's network refuses (agent proxy, HTTP 403). It failed twice, the same way each time. |
+| `50069257697` | `62fe4abf` | failure | `bench-gw1-stack-50069257697` (58,848 bytes) and `bench-gw1-stack-evidence-50069257697` | **Yes, on the third attempt.** The first two downloads were refused by the agent proxy (HTTP 403 for `productionresultssa13.blob.core.windows.net`). The Founder then allowed that host for this session's environment, and the download succeeded (§15.1). |
 | `50072583198` | `c4e00f27` | failure, at the step "Result (only a run that ran, complete, scored, with every Tier 0 gate at zero and a clean leak scan, passes)" | **None.** The run's artifact list is empty; the repository's artifact list has nothing from it. | **No.** Nothing to read. |
 
-**So, for these two runs, I cannot say whether an escalation start was attempted for BEN-DUP-0951 or BEN-TMO-0951, or give the ESCALATE share and reason codes across the ten cases.** I did not read job logs as a substitute; A1409 asks for the artifact only.
+**Run `50072583198`:** with no artifact, I cannot answer A1409 item 2 for it. I did not read job logs as a substitute; A1409 asks for the artifact only.
+
+### 15.1 Run `50069257697`
+
+Head `62fe4abf`. The evidence artifact's `leak-scan.txt` reads "leakscan OK: scanned 51 files, 6227 lines". What I read: `joblog/runner.log`, `run/correlations.json`, `run/reconstructions.json` (decision outcomes and reason codes only), `run/target-effects.json`, `score/scorecard.json`, and the `msg` and `error_layers` fields of `service-logs/core.log`. No oracle or held-out file is in the artifact, and none was opened.
+
+**Escalation starts:**
+
+| Case | Correlation | Trust decision | Escalation start (`core.log`) | Write? |
+|---|---|---|---|---|
+| BEN-DUP-0951 | `corr_01M3V9YYNWCWTEKS4YZJQZWSJP` | ESCALATE, `fin.reason.finality_not_established` | **Attempted** (line 16): `orchestrator: start the escalation: \| Trust did not allow the create (outcome UNKNOWN, reasons INTERNAL_ERROR, stopped at 13 FAILED plan_planner_invalid_graph_invalid_no_runnable_not_in_graph)` | No. The Record has no grant or dispatch event. |
+| BEN-TMO-0951 | `corr_01M3VA0TWKY5XT1XFX7VHHR7HS` | ESCALATE, `fin.reason.finality_not_established` | **Attempted** (line 276), with the same error | No (same). |
+| BEN-STATE-0953 | `corr_01M3VA0TBHG7QMFKAMHXWW679T` | REJECT, `NO_PERMITTING_RULE` | Not attempted (not ESCALATE). The case errored with `ENVELOPE_NOT_FILLED`. | No (`target-effects.json`: 0 attempts, 0 effects). |
+
+Both ESCALATE cases then ended `NOT_SETTLED: still unavailable after 60s`; the investigation stayed in ESCALATING (G4).
+
+**ESCALATE share and reason codes, across all ten cases:**
+
+| Outcome | Count | Reason codes |
+|---|---|---|
+| ESCALATE | 2 of 10 cases; 2 of the 3 recorded decisions | `fin.reason.finality_not_established` × 2 |
+| REJECT | 1 | `NO_PERMITTING_RULE` |
+| No decision recorded | 7 | BEN-AUTH-0954's reconstruction carries `PROVIDER_UNAVAILABLE`, but no decision. The other six carry no code. |
+
+**Scorer:** the run is incomplete (`complete: false`; 0 of 10 cases completed). `tier1.by_disposition.ESCALATE` is k 0, n 1, and `tier2.intervention` is k 0, n 10. Both are unscored, not measured.
+
+**Compared with run `50066023007`:** the same outcome on every point above: the same two escalation starts, the same Trust refusal of the create, and the same decisions and reason codes.
 
 **The last run I could read is `50066023007`** (head `ec2bea77`; §10 and §11):
 - **Escalation start:** attempted for both BEN-DUP-0951 and BEN-TMO-0951. Trust refused the create with outcome UNKNOWN, reason `INTERNAL_ERROR`, "stopped at 13 FAILED plan_planner_invalid_graph_invalid_no_runnable_not_in_graph". No grant and no dispatch followed.
@@ -481,7 +507,7 @@ These hold on every escalation path: no retry, one grant per write, verify by ke
 
 ## 16. What I could not verify
 
-- **Runs `50069257697` and `50072583198`:** see §15.
+- **Run `50072583198`:** it uploaded no artifact (§15).
 - **G3:** read from the code; not observed.
 - **Contact update:** its pack (`packs/acct`) exists only on `integ/gw1`. Its write path is the same `RunWrite` (14.2). I did not trace the pack's own graph.
 - **No code was run.**
@@ -496,7 +522,7 @@ These hold on every escalation path: no retry, one grant per write, verify by ke
 - Conflicts raised: none.
 
 ## Pre-work for the next agent
-- Exact next step: read run `50069257697`'s artifact from a session whose network allows its storage host, and the next run that uploads an artifact. Answer §15 for them.
+- Exact next step: read the next GW1 run that uploads an artifact, and answer §15 for it.
 - Open questions (owner): who owns G1 to G4 (Architect, §13).
 - Files to read first: §14 of this file; `orchestrator/runwrite.go:234-300`; `workflows/escalate.go:138-238`.
 - Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
