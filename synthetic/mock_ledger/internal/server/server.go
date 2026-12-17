@@ -300,7 +300,8 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, envelope("apply", map[string]any{"result": "REFUSED", "code": "SUBJECT_MISMATCH"}))
 		return
 	}
-	switch h.st.Faults.TakeApply(who.subjectRef) {
+	fault := h.st.Faults.TakeApply(who.subjectRef)
+	switch fault {
 	case store.LyingAck: // success, and nothing is written
 		reply(w, 200, envelope("apply", map[string]any{"result": "APPLIED", "effect": effectJSON(fabricated(req.Command))}))
 		return
@@ -321,6 +322,9 @@ func (h *handler) apply(w http.ResponseWriter, r *http.Request) {
 	if res.Failed() {
 		fail(w, 500, "the apply failed midway")
 		return
+	}
+	if fault == store.CommitThenDrop {
+		panic(http.ErrAbortHandler) // A1395: the apply is made and nothing is said; the server ends the connection without a reply (net/http: no log line, no stack)
 	}
 	extra := map[string]any{"result": res.Result}
 	switch res.Result {

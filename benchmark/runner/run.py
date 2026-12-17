@@ -283,8 +283,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.control.load_plan(split.mock_case)
     if split.proxy is not None and env.proxy is not None:
         env.proxy.load_plan(split.proxy)
-    for hold in split.holds:  # GW1 (A1389): after the world is prepared, so the transaction the hold names is the ledger's own
-        env.governed.ledger.request("POST", "/control/v1/hold", hold)
+    for ledger_fault in split.ledger_faults:  # GW1 (A1395): after the world is prepared, so the transaction the fault names is the ledger's own
+        env.governed.ledger.request("POST", "/control/v1/faults", ledger_fault)
     baseline = env.oracle.baseline()
 
     before, after_all = split_events(case)

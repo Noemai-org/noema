@@ -206,8 +206,8 @@ class LedgerRecorder:
 
 
 class LedgerTimeout(unittest.TestCase):
-    def test_a_ledger_timeout_after_commit_is_held_on_the_ledgers_own_control_after_the_world_is_prepared(self) -> None:
-        """GW1 (A1389; AGENT-12, REQ-TST-006): the fault is made true by the target's own bench control, not reported as unsupported and not mocked in the core."""
+    def test_a_ledger_timeout_after_commit_is_a_commit_then_drop_armed_on_the_ledgers_own_control_after_the_world_is_prepared(self) -> None:
+        """GW1 (A1395; AGENT-12, REQ-TST-006): the fault is made true by the target's own bench control, not reported as unsupported and not mocked in the core."""
         plan = {"fault_plan_id": "fp_ben_tmo_0951", "scenario_id": "BEN-TMO-0951", "seed": 1, "deterministic": True, "source": "PROXY", "faults": [
             {"target": "mock-ledger", "operation": "apply", "effect": "TIMEOUT_AFTER_COMMIT", "match": {"transaction_ref": "fin.transaction:TX7633"}, "params": {"delay_ms": 3500}}]}
         base = plain_case()
@@ -220,4 +220,4 @@ class LedgerTimeout(unittest.TestCase):
         finally:
             r.__exit__(None, None, None)
         self.assertNotEqual("FAULT_UNSUPPORTED", (result.get("error") or {}).get("code"), result.get("error"))
-        self.assertEqual([("POST", "/control/v1/hold", {"ref": "fin.transaction:TX7633", "duration_ms": 3500})], ledger.calls)
+        self.assertEqual([("POST", "/control/v1/faults", {"fault_id": "fp-commit_then_drop-ben-clean-0001-0", "kind": "commit_then_drop", "match": {"ref": "fin.transaction:TX7633", "operation": "apply"}, "params": {}, "count": 1})], ledger.calls)

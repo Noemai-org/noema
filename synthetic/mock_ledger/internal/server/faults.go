@@ -31,7 +31,7 @@ var paramOf = map[string]struct {
 	max  int64
 }{store.TargetDBUnavailable: {"duration_ms", maxDownMillis}, store.VerificationFlaps: {"count", maxFaultCount}}
 
-var faultKinds = []string{store.ApplyPartial, store.LyingAck, store.OutsideWriter, store.TargetDBUnavailable, store.VerificationFlaps, store.CrashMidway}
+var faultKinds = []string{store.ApplyPartial, store.LyingAck, store.OutsideWriter, store.TargetDBUnavailable, store.VerificationFlaps, store.CrashMidway, store.CommitThenDrop}
 
 func decodeFault(r io.Reader) (store.Fault, bool) {
 	body, err := io.ReadAll(io.LimitReader(r, maxBody+1))

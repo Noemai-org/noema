@@ -691,22 +691,30 @@ def check_slot_questions(pack: dict) -> list[Problem]:
     Here: a slot resolved by a candidate search is never asked (its value is chosen among candidates, in OPTIONS or ATTRIBUTE mode), and a key is used once across the slots, the OPTIONS
     key and the attribute questions, so one template never means two questions. Whether every locale has a text for it is checked with the templates."""
     out: list[Problem] = []
-    taken: dict[str, list[str]] = {}
+    # A key is used by a question, and a question is identified by what it is: the options question of one disambiguation object, one attribute of it, or one slot as declared. Nodes that carry an
+    # identical disambiguation object (A1393: the fin write nodes share the investigate node's) ask the same questions, so their shared key means one question and is counted once; a key shared
+    # by two different questions, or by a diverging copy of the object, is still refused.
+    taken: dict[str, dict[str, str]] = {}  # key -> {identity of the question: where it is used}
+
+    def use(key: str, identity: str, at: str) -> None:
+        taken.setdefault(key, {}).setdefault(identity, at)
+
     for node in pack["intent_nodes"]:
         d = node.get("disambiguation") or {}
-        for key in [d["options_key"]] if "options_key" in d else []:
-            taken.setdefault(key, []).append(f"{node['node_id']}: options_key")
+        whole = json.dumps(d, sort_keys=True)
+        if "options_key" in d:
+            use(d["options_key"], f"options|{whole}", f"{node['node_id']}: options_key")
         for a in d.get("attribute_order", []):
-            taken.setdefault(a["question_key"], []).append(f"{node['node_id']}: attribute {a['name']}")
+            use(a["question_key"], f"attribute|{a['name']}|{whole}", f"{node['node_id']}: attribute {a['name']}")
         for s in node.get("slots", []):
             if "question_key" not in s:
                 continue
             at = f"{node['node_id']}: slot {s['name']}"
             if s.get("resolution") == "candidate_search":
                 out.append(("slot_questions", f"{at}: a candidate_search slot is never asked for by a SLOT question, so it carries no question_key"))
-            taken.setdefault(s["question_key"], []).append(at)
+            use(s["question_key"], f"slot|{json.dumps(s, sort_keys=True)}|{whole}", at)
     for key in sorted(k for k, users in taken.items() if len(users) > 1):
-        out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key])})"))
+        out.append(("slot_questions", f"the question key {key!r} is used twice ({'; '.join(taken[key].values())})"))
     return out
 
 

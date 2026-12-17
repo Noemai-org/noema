@@ -35,6 +35,7 @@ It never defaults. Set exactly one of `MOCK_LEDGER_BENCH_LISTEN` or `MOCK_LEDGER
 |---|---|
 | `apply_partial` | The next matching apply commits the subject's record change and stops: no new record, no effect row; the answer is 500. `read_state` shows the change, and `find_effect` for that key says `NOT_YET_KNOWN`, never absent (A991). The key is stored, so a reset does not change this. |
 | `crash_midway` | The next matching apply stops after its first write and rolls back; the answer is 500 and nothing persists (A994). |
+| `commit_then_drop` | The next matching apply is made in full, then the connection ends with no reply: the effect is there and the caller hears nothing, so its outcome is unknown to it (A1395; the target's own mechanism, so the core carries no branch for it). |
 | `lying_ack` | The next matching apply answers `APPLIED` and writes nothing. |
 | `outside_writer` | Writes at the moment it is posted (`count` times): the subject gains `outside_edit` and a new version. A held record is not written, and the fault counts as not fired. |
 | `target_db_unavailable` | Every request on the runtime listener is 503 for `params.duration_ms` of this process's clock. The bench listener stays up. |

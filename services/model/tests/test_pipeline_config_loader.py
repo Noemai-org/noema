@@ -30,8 +30,15 @@ def load(pack: dict[str, Any] | None = None, pack_dir: Path = PACK_DIR) -> Any:
 
 
 def variant(edit: Any) -> dict[str, Any]:
+    """The real pack with `edit` applied. The write nodes carry the investigate node's disambiguation (A1393), so an edit of that one object reaches every node that still carried the original; a copy an edit
+    made to differ on purpose is left as it is, so a test that wants a diverging node still gets one."""
     pack = copy.deepcopy(PACK)
+    original = copy.deepcopy(node(pack)["disambiguation"])
     edit(pack)
+    changed = node(pack).get("disambiguation")
+    for other in pack["intent_nodes"]:
+        if other is not node(pack) and other.get("disambiguation") == original and changed is not None:
+            other["disambiguation"] = copy.deepcopy(changed)
     return pack
 
 
