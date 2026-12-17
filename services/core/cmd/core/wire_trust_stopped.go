@@ -52,7 +52,7 @@ func reportStalledTurns(i orchestrator.Interpreter, l *slog.Logger) orchestrator
 	})
 }
 
-// reportCandidateReads says, once per candidate read, what it asked and got (A1401): the resource kind, the names of its filters, the number of candidates and the class of an error, never a value of
+// reportCandidateReads says, once per candidate read, what it asked and got (A1401): the resource kind, each filter as name:shape (its kind, a text's word count, a window's width in minutes; A1443), the number of candidates and the class of an error, never a value of
 // the request or of a candidate. A nil logger gives no report.
 func reportCandidateReads(l *slog.Logger) func(kind string, filters []string, candidates int, err error) {
 	if l == nil {
