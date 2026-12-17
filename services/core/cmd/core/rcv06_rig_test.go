@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -86,7 +87,7 @@ type rcvClock struct {
 func (c *rcvClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return time.Now().UTC().Add(c.off)
+	return clock.System{}.Now().UTC().Add(c.off)
 }
 func (c *rcvClock) jump(d time.Duration) {
 	c.mu.Lock()
@@ -379,7 +380,7 @@ func rcvQualKeys(t *testing.T) (*sign.Signer, *qualsig.Verifier) {
 func rcvProvisionQualification(t *testing.T, admin *pgxpool.Pool, dsn string, s *sign.Signer, connectorRef, command string) {
 	t.Helper()
 	lag := int64(120)
-	now := time.Now().UTC()
+	now := clock.System{}.Now().UTC()
 	rec := contracts.ConnectorQualificationRecordV1{SchemaVersion: "1.0", ConnectorId: connectorRef, Command: command, Tier: contracts.ConnectorQualificationRecordV1TierA,
 		QualifiedAt: contracts.CommonV1Timestamp(now.Add(-time.Hour).Format(time.RFC3339)), ValidUntil: contracts.CommonV1Timestamp(now.Add(48 * time.Hour).Format(time.RFC3339)),
 		AbsenceConditions: contracts.ConnectorQualificationRecordV1AbsenceConditions{InFlightHorizonSeconds: 30, RetryHorizonSeconds: 3600, DedupWindowSeconds: 86400, LagBoundSeconds: &lag},

@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"io"
 	"net"
 	"net/http"
@@ -133,7 +134,7 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := clock.System{}.Now().Add(60 * time.Second)
 	for {
 		resp, err := http.Get(tg.URL + "/healthz")
 		if err == nil {
@@ -142,7 +143,7 @@ func rcvStartTarget(t *testing.T, module, tenant string) *rcvTarget {
 				return tg
 			}
 		}
-		if time.Now().After(deadline) {
+		if (clock.System{}).Now().After(deadline) {
 			t.Fatalf("the target did not start: %s", tg.log.String())
 		}
 		time.Sleep(100 * time.Millisecond)
