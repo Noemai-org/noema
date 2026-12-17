@@ -100,6 +100,16 @@ func postHold(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	reply(w, 200, map[string]string{"result": "HELD"})
 }
 
+// getHold answers whether an apply is held at the target now (A1403; bench credential only). It reads the target's own state, never the caller's word.
+func getHold(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	ref := r.URL.Query().Get("ref")
+	if !subjectRe.MatchString(ref) {
+		fail(w, 422, "a ref is required")
+		return
+	}
+	reply(w, 200, map[string]any{"ref": ref, "engaged": st.Faults.HoldEngaged(ref)})
+}
+
 func postRelease(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	in, ok := decodeHold(r.Body)
 	switch {

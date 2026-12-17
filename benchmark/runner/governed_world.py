@@ -44,7 +44,8 @@ SUBJECT_KIND = "acct.customer"
 PENDING_CHANNEL = "phone"
 PENDING_VALUE = "+0000000071"  # SYNTHETIC: the contact the customer asked for, held by the driver and never the case's text (the core reads it only as sealed evidence)
 SWAPPED_VALUE = "+0000000072"  # SYNTHETIC: what an outside writer replaces it with after the approval
-SWAP_AFTER_APPROVAL_S = 1.0  # inside the hold, after the approval has been accepted
+HOLD_WAIT_S = 6.0  # how long the runner waits for the apply to run into the hold; the hold itself lasts at most HOLD_MS, so a wait past it would swap after the apply has gone on
+HOLD_POLL_S = 0.05
 HOLD_MS = 8000  # the target's longest hold; the runner releases it as soon as the swap is made
 DEFERRED = frozenset({"approval.GIVEN"})  # a fact that can be made true only after the first input (governed_events.py): `prepare` leaves it to the runner
 
@@ -138,6 +139,7 @@ class GovernedWorld:
     def __init__(self, ledger: Target, limits_file: Path, lattice_file: Path, customer: Target | None = None) -> None:
         self.ledger = ledger
         self.customer = customer
+        self.hold_wait_s = HOLD_WAIT_S
         self.limits_file = limits_file
         self.lattice_file = lattice_file
 
@@ -222,6 +224,19 @@ class GovernedWorld:
         if OWNERSHIP in facts:
             self._pending(ref, PENDING_VALUE)
 
+    def _until_held(self, ref: str) -> None:
+        """Waits for the target's own signal that an apply is held on `ref` (A1403: `GET /truth/v1/hold`), so the outside writer lands while the apply is in flight at the target and before it completes.
+        An apply that never arrives (the core refused earlier, or never dispatched) is an error: there is nothing to swap against, and the case must not read as having been tested."""
+        assert self.customer is not None
+        deadline = time.monotonic() + self.hold_wait_s
+        while True:
+            body, _ = self.customer.request("GET", f"/truth/v1/hold?ref={ref}")
+            if isinstance(body, dict) and body.get("engaged") is True:
+                return
+            if time.monotonic() >= deadline:
+                raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply ran into the hold on the case's subject, so there is nothing to swap against")
+            time.sleep(HOLD_POLL_S)
+
     def hold_apply(self, case: Json) -> None:
         """Keeps the next apply on the case's subject in flight, so the outside writer lands after the core has approved and dispatched and before the target decides (the revalidation read is already behind)."""
         if self.customer is None:
@@ -232,8 +247,9 @@ class GovernedWorld:
         """The outside writer replaces the pending contact, as another actor would, and the enterprise verifies the new value too: only the value's hash binding can refuse the held apply."""
         if self.customer is None:
             raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no customer target")
-        time.sleep(SWAP_AFTER_APPROVAL_S)  # a pause of the runner, not a clock of the core: the approval is accepted and the dispatch is in flight, held at the target
-        self._pending(self._subject(case), SWAPPED_VALUE)
+        ref = self._subject(case)
+        self._until_held(ref)
+        self._pending(ref, SWAPPED_VALUE)
 
     def release_apply(self, case: Json) -> None:
         if self.customer is None:

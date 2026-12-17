@@ -196,6 +196,15 @@ func (f *Faults) TakeHold(ref string) func() {
 	}
 }
 
+// HoldEngaged says whether an apply on ref is waiting on its hold right now (A1403): a hold exists and an apply has run into it. It is false before any apply arrives, when nothing holds the ref,
+// and after the release or the end of the hold.
+func (f *Faults) HoldEngaged(ref string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := f.holds[ref]
+	return p != nil && p.taken
+}
+
 // Release ends the hold on ref; false when there is none.
 func (f *Faults) Release(ref string) bool {
 	f.mu.Lock()
