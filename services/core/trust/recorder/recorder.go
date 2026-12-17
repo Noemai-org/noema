@@ -382,15 +382,18 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if err != nil {
 		return Result{}, err
 	}
+	if r.PlanInputs != nil {
+		for _, v := range r.PlanInputs.Facts { // THROWAWAY, NOT FOR MERGE: the first head leaked into a Record event and payloadguard refused it before the test could scan; this head leaks into the decision table instead
+			versions, err = json.Marshal(map[string]string{"leaked_fact": v})
+			if err != nil {
+				return Result{}, err
+			}
+		}
+	}
 	actor := emitter // no authenticated person causes a decision event; a person's identity comes only from the session, never from a request field (INV-12)
 	decisionMade := map[string]any{"decision_id": decisionID, "decision_outcome": string(d.Outcome()), "reason_codes": reasonStrings(d), "sig_key_id": rec.Sig.KeyId}
 	if !early { // an early decision binds no policy (A574)
 		decisionMade["policy_id"], decisionMade["policy_version"] = r.PolicyID, policy
-	}
-	if r.PlanInputs != nil {
-		for _, v := range r.PlanInputs.Facts { // THROWAWAY, NOT FOR MERGE: leaks a sealed fact into the Record event to show the leak test fails on its own assertion
-			decisionMade["leaked_fact"] = v
-		}
 	}
 	if r.DispositionDecisionID != "" {
 		decisionMade["disposition_decision_id"] = r.DispositionDecisionID // the ESCALATE disposition this decision links (A503): the Record shows the link without the decision table
