@@ -1,7 +1,7 @@
 # Compile acceptance, live (noema#546; ruling A198, relayed; UND-05). The Intent Compiler's golden examples G-A to G-E, run once each through the model service's compile route with
 # the real provider adapter, recording every call for the replay provider (noema#528). It is NOT the bake-off (bench-live.yml, left as reviewed) and it does not involve the core.
 #
-# Suites: goldens (the default), probe (A772), g1 (A1233) and gw1 (A1331: the g1 run over benchmark/replay/gw1_inputs.json, the nine GW1 cases; its fixture gw1_canonical_inputs.json sits beside it): every case of benchmark/replay/g1_inputs.json once, no golden, each call recorded for the replay provider that serves the G1 model (A1232). A g1 run
+# Suites: goldens (the default), probe (A772), g1 (A1233) and gw1 (A1331: the g1 run over benchmark/replay/gw1_inputs.json, the ten GW1 cases; its fixture gw1_canonical_inputs.json sits beside it): every case of benchmark/replay/g1_inputs.json once, no golden, each call recorded for the replay provider that serves the G1 model (A1232). A g1 run
 # is dispatched once, on the head that carries the final fin pack (#1292 and the A1229 pack change); its recordings are reduced into services/model/tests/fixtures/replay/<run id> and pin that pack.
 #
 # workflow_dispatch only. Two jobs:
@@ -43,7 +43,7 @@ on:
         required: true
         default: "5"
       suite:
-        description: "goldens: the five golden examples and the record-only pass (as before). probe: BO's 28 labelled phrasings, each once, scored on the gate's own line (A772; ids and counts only). g1: every case of benchmark/replay/g1_inputs.json once, recorded for the replay provider; no golden (A1233). gw1: the same for the nine GW1 cases of benchmark/replay/gw1_inputs.json (A1331), new keys only"
+        description: "goldens: the five golden examples and the record-only pass (as before). probe: BO's 28 labelled phrasings, each once, scored on the gate's own line (A772; ids and counts only). g1: every case of benchmark/replay/g1_inputs.json once, recorded for the replay provider; no golden (A1233). gw1: the same for the ten GW1 cases of benchmark/replay/gw1_inputs.json (A1331), new keys only"
         type: choice
         options: [goldens, probe, g1, gw1]
         required: true

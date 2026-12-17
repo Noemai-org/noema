@@ -118,6 +118,15 @@ class StackCheckServices(unittest.TestCase):
             self.assertIn(f"/creds/gw1/{name}/token", wf)
             self.assertNotIn(f" /creds/{name}/token", wf)
 
+    def test_the_gw1_scorer_reads_a_flat_subset_view_of_the_suite_it_ran(self):
+        """A1389: the generator writes oracles under oracle/<category>/; the scorer reads one flat directory, which benchmark.suites.subset makes, as the G1 workflow does. The scorer never reads /bench-out/suite/oracles."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("subset_suite(", wf)
+        self.assertIn("--oracles /bench-out/gw1-subset/oracles", wf)
+        self.assertIn("--manifest /bench-out/gw1-subset/manifest.json", wf)
+        self.assertNotIn("/bench-out/suite/oracles", wf)
+        self.assertNotIn("nine", wf.lower().replace("ninety", ""), "the suite has ten cases")
+
 
 if __name__ == "__main__":
     unittest.main()

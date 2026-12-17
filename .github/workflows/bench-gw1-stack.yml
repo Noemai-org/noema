@@ -160,9 +160,11 @@ jobs:
           kill -0 "$logpid" 2>/dev/null || collector_dead=1
           [ "$collector_dead" -eq 1 ] && { echo "::error::the mock-case log collector is not running"; code=3; }
           if [ "$MODE" = full ] && [ "$code" -le 1 ]; then
+            # A1389: the generator writes the oracles under oracle/<category>/ and the scorer reads one flat directory. The scored subset is made as the G1 workflow makes it: every case of the gw1 suite the run ran.
+            $compose exec -T bench-runner python -c 'from pathlib import Path; import json; from benchmark.suites.subset import subset_suite; ids = [e["case_id"] for e in json.loads(Path("/bench-out/suite/manifest.json").read_text())["cases"]]; subset_suite(Path("/bench-out/suite"), ids, Path("/bench-out/gw1-subset"), "gw1")' >> benchmark/out/joblog/scorer.log 2>&1
             $compose exec -T bench-runner python -m benchmark.scoring \
-              --cases /bench-out/suite/cases --oracles /bench-out/suite/oracles --results /bench-out/run/results \
-              --pack packs/fintech_v1.json --manifest /bench-out/suite/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
+              --cases /bench-out/gw1-subset/cases --oracles /bench-out/gw1-subset/oracles --results /bench-out/run/results \
+              --pack packs/fintech_v1.json --manifest /bench-out/gw1-subset/manifest.json --run-id "$run_id" --out /bench-out/score --story-table >> benchmark/out/joblog/scorer.log 2>&1
             code=$?
           fi
           sleep 2

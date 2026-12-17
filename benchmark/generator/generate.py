@@ -223,7 +223,7 @@ def generate_refusal(seed: int = DEFAULT_SEED) -> Suite:
 
 
 def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
-    """GW1 (A1331): the nine governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events."""
+    """GW1 (A1331): the ten governed-write cases, in their own suite. Fin cases 1 to 6 and acct cases 7 to 9 (each case names its pack); facts the fixture cannot hold are timeline events."""
     pack_version, policy_version = _pack_versions()
     cases: dict[str, Json] = {}
     oracles: dict[str, Json] = {}
@@ -252,7 +252,7 @@ def generate_gw1(seed: int = DEFAULT_SEED) -> Suite:
 
 
 def gw1_covers(seed: int = DEFAULT_SEED) -> list[str]:
-    """The coverage tags of the nine GW1 cases, for `coverage.report(also_covered=...)`."""
+    """The coverage tags of the ten GW1 cases, for `coverage.report(also_covered=...)`."""
     return [tag for entry in generate_gw1(seed).manifest["cases"] for tag in entry["covers"]]
 
 
