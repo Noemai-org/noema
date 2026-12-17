@@ -387,6 +387,11 @@ func (w *Writer) Write(ctx context.Context, tx pgx.Tx, r Request) (Result, error
 	if !early { // an early decision binds no policy (A574)
 		decisionMade["policy_id"], decisionMade["policy_version"] = r.PolicyID, policy
 	}
+	if r.PlanInputs != nil {
+		for _, v := range r.PlanInputs.Facts { // THROWAWAY, NOT FOR MERGE: leaks a sealed fact into the Record event to show the leak test fails on its own assertion
+			decisionMade["leaked_fact"] = v
+		}
+	}
 	if r.DispositionDecisionID != "" {
 		decisionMade["disposition_decision_id"] = r.DispositionDecisionID // the ESCALATE disposition this decision links (A503): the Record shows the link without the decision table
 	}
