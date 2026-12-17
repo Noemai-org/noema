@@ -618,3 +618,19 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 ## Pre-work for the next agent
 - Exact next step: someone with artifact access reduces `bench-live-compile-50109646721` into a replay fixtures directory and pins it; then run cases 7 to 9 with the replay provider.
 - Do not touch: `g1-compile` recordings, `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · A1443 (the hold case's utterance)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`, no PR): BEN-AUTH-0954's pcm utterance is now one clean request, `Abeg put hold for the 20k wey dem charge me dis morning` (`HOLD_TEXT` in `benchmark/generator/lib_gw1.py`; locale stays pcm; oracle untouched). Red first: `TheHoldCaseIsOneCleanRequest` (commit `32d9193b3`, seen failing locally, red not observed in CI). `gw1_inputs.json` and `gw1_canonical_inputs.json` are regenerated; so are `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json`, because they carry the suite's manifest and tree digests. The acct cases' own texts and request bytes are unchanged.
+- The runner already has the drivers for `governed_state` and `governed_event` for cases 7 to 9 (`governed_world.py`, `governed_events.py`; 39 runner tests pass). Not exercised live.
+- The leak-test failure output is posted for SR on noema#1516.
+- Risk: the acct recording of run 50109646721 was made before the digests moved. Replay is keyed by request bytes, which are unchanged; whether EL's fixture pins the old inputs digest is for EL to check when reducing.
+- Debt entries: none. Conflicts raised: none.
+
+## Not built or not verified
+- The gw1 re-record has not run. The `gw1` suite calls the model for every case in `gw1_inputs.json`; I did not verify that it skips keys already recorded.
+
+## Pre-work for the next agent
+- Exact next step: the Founder dispatches `bench-live-compile` from `integ/gw1` (suite `gw1`, `pack_ref` `fin@1.0.0`, provider `openai`, `prior_spent_micros` 2701689, `hard_stop_usd` 3); EL reduces runs 50109646721 and the new one; C1 checks cases 7 to 9 replay.
+- Do not touch: AUTH-0951 and STATE-0951 (EL's filter-shape log first), `g1-compile` recordings.
