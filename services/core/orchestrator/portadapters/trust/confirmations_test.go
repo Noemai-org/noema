@@ -533,3 +533,16 @@ func TestStatusForAGovernedApprovalUsesTheGovernedTermsAndCarriesThePacketTerms(
 		t.Fatal("a policy that cannot give governed terms answered; want an error")
 	}
 }
+
+// A1377, N3 (REQ-CAP-006, INV-25; SYNTHETIC): the plan hash a confirmation is bound to is asked for with the sealed facts T10 kept, as T14 asks for the plan, so the two are the same plan.
+func TestStatusAsksThePlannerForTheHashWithTheSealedFactsT10Kept(t *testing.T) {
+	w := cpBuild(t, "SELF", &cpStore{})
+	f := cpFresh()
+	f.SealedFacts = &intake.FactSet{Facts: map[string]string{"pending_text": "sealed@example.test"}}
+	if _, err := w.path.Status(cpCtx(t), cpAdmitted(), f); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.pl.calls) != 1 || w.pl.calls[0].Facts["pending_text"] != "sealed@example.test" {
+		t.Fatalf("planner asked %+v: the sealed fact is missing", w.pl.calls)
+	}
+}
