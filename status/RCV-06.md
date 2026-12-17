@@ -1,0 +1,131 @@
+# RCV-06 · Recovery gaps 2, 3 and 4 (ruling A1424)
+
+Owner: V (Voice). Tier 1. The pull request is stacked on `integ/gw1` (noema#1516; A773). This branch, `feat/RCV-06-recovery-gaps`, was cut from `integ/gw1` at `82ca8758`.
+
+**Sources.**
+- `docs` main: DEC-2026-12-17-rulings-a1421-a1424 (A1424); plan v1.48, row RCV-06; DEBT-84 to DEBT-87.
+- `status/NEU-08.md` §14 to §16.
+- REQ-RCV-001 and REQ-RCV-003; US-06 and US-16; INV-07; AGENT-08; A1405 (EL's commit `8d50eecbf` on `integ/gw1`); A1406.
+
+## State (2026-12-17)
+
+- **Gap 2: blocked.** It needs a ruling (§1) before any code.
+- **Gaps 3 and 4: planned (§2), not started.** The order is 2, 3, 4.
+- **Gap 1: memo sent to the Architect (§3). No code.**
+
+## 1. Gap 2: what I need ruled
+
+These are read on `integ/gw1` at `82ca8758`.
+
+**Facts.**
+1. `orchestrator/transitions.yaml:44`, PERD §28.2 RECOVERING: the only exit from RECOVERING is EVALUATING ("a RecoveryRequest is with Trust"). There is no arrow from RECOVERING to ESCALATED, nor to any other terminal state.
+2. To reach a terminal Record-only state from RECOVERING with the existing arrows, the run must go to EVALUATING and get a fresh Trust decision. ESCALATE takes it to ESCALATING; that is EL's A1405 end state for a governed ESCALATE (`orchestrator/escalation.go:55-57` on `integ/gw1`). UNKNOWN takes it to BLOCKED_UNKNOWN.
+3. **Trust has no recovery input.** No file under `services/core/trust` reads a prior verdict or a RecoveryRequest. A fresh evaluation is an ordinary evaluation, and the governed gate decides from the evidence lattice (`trust/intake/steps_governed.go:20-74`, `trust/finality/finality.go:66-77`). After an UNKNOWN or COMPENSATED write, the lattice can read EffectAbsentConfirmed, which is ELIGIBLE, then ALLOW, then a new grant, then a second dispatch under the same key. The key's budget (`runwrite.go:286-300`) allows a second dispatch. That breaks "no retry, no new grant" and the reason the runner stops today (`runwrite.go:249-258`; INV-07, A224).
+4. A1424 says gap 2 "reuses A1405's Record-only path and adds nothing new". A1405's path starts from a governed ESCALATE decision. After an UNKNOWN verdict, no such decision exists unless Trust is asked again (fact 3).
+
+**Options. I need one ruled.**
+- **A. A Trust recovery rule.** In a fresh evaluation, the intake reads from the Record whether the plan's write step already has a verdict of UNKNOWN or COMPENSATED for its idempotency key. If it has, the gate decides ESCALATE (governed, so Record-only by A1405), before any other gate can ALLOW.
+  - Touches `trust/intake` (a new read port and one gate line) and its adapter. That is Tier 1 Trust code, outside EL's A1405 lines.
+  - Needs a reason code. Either a core code that already exists, or a new one, which is a contract change (AGENT-15).
+  - The runner then takes the existing arrows: RECOVERING, EVALUATING, ESCALATING.
+  - Satisfies "governed recovery always goes through a fresh Trust decision" and "no new grant".
+- **B. A new arrow, RECOVERING to ESCALATED ("handoff, the verdict is UNKNOWN or COMPENSATED").** No Trust decision is involved. This is a change to PERD §28.2, which needs a change request and a decision record. It contradicts "governed recovery always goes through a fresh Trust decision".
+- **C. A runner guard only.** The runner goes RECOVERING, EVALUATING, then asks Trust. It takes ESCALATE or UNKNOWN by the existing arrows. On ALLOW it never executes, and stops in EVALUATING with an error, as `ErrRecoveryBudgetSpent` does today (`runwrite.go:218-222`).
+  - No new arrow, and no Trust change.
+  - Trust may still issue a grant that is never spent; it expires by TTL.
+  - The state is not terminal when Trust ALLOWs.
+
+**My reading:** A is the only option that meets every line of the order. It adds a Trust rule and possibly a reason code, which is more than "adds nothing new". So it is the Architect's call.
+
+## 2. Plan for gaps 3 and 4 (after the gap 2 ruling)
+
+**Gap 3: a restart between a NOT_ACHIEVED verdict and Trust's new decision.**
+- **Files:** `orchestrator/runwrite.go` (`ResumeWrite` accepts RECOVERING and EVALUATING) and `cmd/core/compose_surfaces_recovery.go:244` (adds those two states to the pass).
+- **From RECOVERING:** re-read the verdict by key (`Verifier.Verify`, no write). On NOT_ACHIEVED or PARTIALLY_ACHIEVED, go to EVALUATING and get a fresh Trust decision. The budget count is taken from the Record through the last grant (`u.lastGrant`).
+- **From EVALUATING:** the same, from the fresh decision onwards.
+- **No second write:** the recovery runner's executor is `NoDispatch` (`compose_surfaces_recovery.go:44`). A new ALLOW therefore ends NEEDS_PERSON with its grant unspent, as STM-05 already rules (`orchestrator/recovery/recover.go:215`).
+- **Test, red first:** testcontainers Postgres and `mock_ledger` with `lie_success`. Stop the run after the RECOVERING move, run the recovery pass, and assert:
+  - Record events: a VERDICT of NOT_ACHIEVED, INVESTIGATION_STATE_CHANGED to EVALUATING, a new DECISION_MADE;
+  - one DISPATCH_ATTEMPTED in total;
+  - mock_ledger shows one call.
+
+**Gap 4: the escalation workflow's outcome moves the investigation.**
+- **Files:** `workflows/escalate.go` (a final activity that records the end) and `workflows/activities.go`. In `cmd/core`: the worker's activity wiring and the orchestrator recorder in the worker.
+- **The move:** ESCALATING to ESCALATED, by the existing arrow "case verified, or handoff" (`transitions.yaml:48`). It is made for every end of the workflow: verified, stopped (any reason) and failed. The Record's verdicts say which.
+- **Not added:** no new state, no queue, no owner, no new capability.
+- **Test, red first:** a Temporal test environment and testcontainers. `mock_ledger` and mock-case faults on the create (timeout, then lying success), then assert:
+  - the investigation is ESCALATED, never left in ESCALATING;
+  - the Record shows a VERDICT for the create, and the state change.
+
+## 3. Gap 1 memo (to the Architect; no code)
+
+The RecoveryRequest is written in two places:
+- `outcome/store/store.go:189-200,236-241`: the verdict's transaction, with the outbox topic `recovery.requested`;
+- `execution/ledger/complete.go:18,22-60`: a void grant.
+
+The table is `recovery_request` (migrations `0001`, `0007`), and the event `RECOVERY_REQUESTED` is in the record-event contracts v1 to v5. Nothing delivers it: `platform/outbox/dispatcher.go:72,91` has no production caller, and `cmd/core/compose_recoveryhandler.go:33-51` is built only in a test.
+
+**Option A: wire the outbox dispatcher.**
+
+Files:
+- **Composition (new):** a composition file in `cmd/core` builds `outbox.New` with a handler for `recovery.requested`, plus its runner (a Temporal schedule or a loop).
+- **Recovery handler:** `cmd/core/compose_recoveryhandler.go` is used in production.
+- **Two missing ports:**
+  - The Trust port that evaluates a RecoveryRequest (OUT-03, "a Temporal activity that calls Trust"). It does not exist, and Trust has no recovery evaluation (§1, fact 3), so it would be new Trust behaviour.
+  - The ops-alert sink. Its home is an open question for the Ops Lead (`execution/recovery/recovery.go:52-55`).
+- **New settings, with no defaults (AGENT-16):** the dispatcher's budget and timeout.
+
+Contracts: `recovery-request.v1` exists. The outbox payload's shape for this topic would need to be pinned. Probably no Record contract change.
+
+Tests: new composition and end-to-end tests. The existing tests of `outcome/store`, `execution/ledger` and `execution/recovery` stay.
+
+Blast radius:
+- **A live background path.** Every non-ACHIEVED verdict and every void grant becomes a Trust evaluation outside the run.
+- **Double evaluation.** The write path already asks Trust again in-process after a NOT_ACHIEVED verdict (`runwrite.go:259-266`), so one verdict could get two fresh decisions.
+- **An answer with nowhere to go.** A `RETRY_AUTHORISED` answer has no consumer that moves the investigation or spends a grant. Building one is a new resume path, which A1424 forbids. And nothing moves the investigation state off a background decision.
+
+**Option B: stop writing the RecoveryRequest.**
+
+Files:
+- `outcome/store/store.go`: no recovery id, no outbox insert;
+- `execution/ledger/complete.go`: no recovery row, no outbox event;
+- possibly the SQL functions `outcome_record_verdict` and the void path, which would need a new forward-only migration (migrations are never edited);
+- `execution/recovery` is left without a caller.
+
+Contracts:
+- The `RECOVERY_REQUESTED` event and the `recovery_request_id` fields stay readable (historical).
+- The `GRANT_VOIDED` payload that names the request would need a minor version.
+
+Tests that change:
+- `execution/ledger` (`ledger_test.go`, `boundary_test.go`, `stale_version_test.go`);
+- `execution/controller` (`controller_test.go`, `tier_gate_test.go`, `collision_test.go`, the `sim_*` tests);
+- `outcome/store` and the verifier;
+- `adapters/outcome_e2e` (`us06_test.go`, `effect_finding_recovery_test.go`);
+- `execution/e2e`;
+- `benchmark/runner/reconstruction.py`.
+
+Blast radius:
+- **It contradicts the SoT.** SoT §43.4 (line 2227) says "Anything except `ACHIEVED` creates a `RecoveryRequest` addressed to Trust". INV-28 (line 2397) says that at a watch's deadline "a RecoveryRequest goes to Trust". PERD §28.2 says RECOVERING means "a RecoveryRequest is with Trust", audited as `RECOVERY_REQUESTED`.
+- **So B needs a SoT version** by the founders before any code (AGENTS §2, §11). Until then, B is a CONFLICT, not an option an agent can build.
+
+**Summary.**
+- **A:** no SoT change, but a live path and new Trust behaviour, and it overlaps the in-run re-evaluation.
+- **B:** a smaller code change, but a SoT and PERD change first.
+- **For both:** today the in-run re-evaluation after NOT_ACHIEVED is the only route back to Trust, and gap 3 makes it survive a restart.
+
+# Session 2026-12-17 18:00 WAT · RCV-06
+
+## Session summary
+- What changed (PR links): this file only, on `feat/RCV-06-recovery-gaps`. No code.
+- Why: A1424. AGENTS §3 step 6 (plan first) and §14 (stop on conflict).
+- Risks, and how they are contained: none; no code.
+- Tests added: none yet.
+- Regression cases added: none.
+- Debt entries: none new (DEBT-84 to DEBT-87 exist).
+- Conflicts raised: gap 2 (§1). Gap 1, option B against SoT §43.4 and INV-28 (§3).
+
+## Pre-work for the next agent
+- Exact next step: the Architect rules on gap 2 (§1); then write gap 2's red test.
+- Open questions (owner): gap 2 option; gap 1 option (Architect).
+- Files to read first: `orchestrator/runwrite.go:140-300`; `orchestrator/escalation.go`; `trust/intake/steps_governed.go`; `orchestrator/recovery/recover.go`.
+- Do not touch: EL's A1405 lines (`orchestrator/escalation.go:55-57`, `trust/intake` governed mark); C1's and C2's files; any threshold, TTL or retry budget.
