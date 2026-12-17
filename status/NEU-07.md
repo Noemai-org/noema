@@ -1,6 +1,6 @@
 # NEU-07 · universal tests no longer need fin ids or the NGN unit where the code under test is domain-blind
 
-Date: 2026-12-17 · Owner: C2 (rulings A1385, A1398) · Status: part done: the opaque ids and units are neutral where a test proves it; the tests that need the real fintech pack's ids or unit are listed and wait for a decision on where a fin suite lives (Q20)
+Date: 2026-12-17 · Owner: C2 (rulings A1385, A1398) · Status: the opaque ids and units are neutral where a test proves it; the tests that need the real fintech pack's ids or unit stay as fin-pack conformance tests (A1416)
 
 This file records what was done and what was not. It defines no requirement, contract or decision. The inventory it builds on is `status/NEU-01.md` (noema#1518).
 
@@ -18,19 +18,40 @@ This file records what was done and what was not. It defines no requirement, con
 
 | What | Files | Why |
 |---|---|---|
-| Tests that read the real fintech pack's ids (`fin.cap.*`, `fin.pol.*`, `fin.src.*`, `fin.transaction:`) or its unit | 113 test files; 865 `fin` and 76 `NGN` findings (directories below) | They fail when the ids are renamed: they are fin tests. They stay as they are. **Decision needed (Q20):** where does a fin suite live? Both scanned roots (`services/core`, `services/model`) hold the tests that import core internals, and a Go test outside `services/core` cannot import them. Options: a build-tagged or separately named fin suite under an allowed root; a fixture pack the tests load by path; or an exemption list the Founder approves. No exemption was added. |
+| Tests that read the real fintech pack's ids (`fin.cap.*`, `fin.pol.*`, `fin.src.*`, `fin.transaction:`) or its unit | 113 test files; 865 `fin` and 76 `NGN` findings (directories below) | fin-pack conformance test (A1416); stays in the baseline, no exemption.|
 | Files in noema#1516's diff | 31 files | Held until GW1 merges. |
 | Two files that assert prompt text of the held model pipeline (A1386) | `services/model/tests/test_remedy_gate.py`, `services/model/tests/test_compile_run6.py` | Held until the fin and acct recordings are committed. |
 | The shared model helpers `tests/support_pipeline.py` and `support_swap.py` | 2 files | Their fin ids feed 10 model tests that load the real pack; restored. |
 | Files whose only findings are other terms | 34 files | NEU-04, NEU-05 or a later pass; not fin or NGN. |
 
-## Question
+## Ruling on Q20 (A1416, relayed by the Architect, not yet committed; binding once the Steward's pull request merges)
 
-- **Q20.** Where does the fin suite live, so that a universal test no longer names fin and a fin test still runs on every PR?
+The 113 test files that exercise the real fintech pack stay where they are, as **fin-pack conformance tests**; an internal Go test cannot move out of its package anyway. A1385's zero applies to non-test core, model, active contracts and active migrations, not to tests. They stay in the baseline ratchet with the reason **"fin-pack conformance test"**. No exemption list is created. The test-file rule of `status/NEU-01.md` section 2 is confirmed. NEU-07 continues only with neutral fixtures where a test does not need fin; moving a test is not in scope.
+
+## Mutation check: do the renamed tests still guard (A1416, the Architect's order)
+
+A renamed test could pass for the wrong reason, so 12 renamed tests that guard a safety rule were checked. For each, the code under test was broken on this branch (the renamed fixtures in place), the package's tests were run, and the file was restored (`git diff` on the code is empty afterwards). Every mutant was caught by a test in a file renamed in this PR; none passed. Two first mutants did not compile (an unused import and an unused variable), so they were rewritten as `|| true` and `&& false` and re-run; their first output is not counted.
+
+| # | Rule | Code broken | Tests that failed (first) |
+|---|---|---|---|
+| M1 | Evidence older than its limit is stale (INV-17, PERD 18) | `evidence/freshness`: the limit doubled | 7: `TestBoundaryAtLimitMinusAtAndPlusOne` |
+| M2 | The strictest freshness limit wins | `evidence/freshness`: the profile limit may only loosen | 8: `TestEffectiveIsTheStrictestOfSourceProfileAndOverride` |
+| M3 | A contradiction stands at its window's deadline (REQ-RES-005) | `trust/reconcile`: `now < deadline` becomes `now <= deadline` | 4: `TestRES05AtAndAfterTheDeadlineTheStateIsContradictory` |
+| M4 | A grant whose signature fails is refused (INV-03) | `trust/grants`: `Verify` always accepts | 7: `TestAnyChangeToAGrantBreaksItsSignature`, `TestTamperFuzzingIsRejected` |
+| M5 | A session of another tenant is refused before any read (INV-12) | `evidence/readseal`: the tenant check removed | 1: `TestAnythingElseThanTheAdaptersTenantIsRefusedBeforeAnyRead` |
+| M6 | A success claim with no acknowledgement is refused (INV-04) | `outcome/request`: the acknowledgement check removed | 1: `TestASuccessClaimWithNoExternalAcknowledgementIsRefused` |
+| M7 | The margin must be met to auto-resolve | `platform/candidaterank`: the margin test never fires | 5: `TestTheMarginIsExactToTheLastScaledUnit` |
+| M8 | A tie at the top never auto-resolves | `platform/candidaterank`: the tie test never fires | 2: `TestTheResolutionMatchesTheVectorsAtEveryThreshold` |
+| M9 | An empty forbidden-claim list fails closed | `explanation`: the empty-list refusal removed | 2: `TestAMissingOrUnusableForbiddenFileFailsClosed` |
+| M10 | The write is never retried by the workflow engine (AGENT-08) | `workflows`: the write's attempts 1 become 2 | 3: `TestExecuteGrantIsNeverRetriedByTemporal` |
+| M11 | A malformed policy document hash is refused | `trust/policystore`: the hash pattern check removed | 1: `TestARequestWithAMissingOrMalformedHashIsRefusedAndWritesNothing` |
+| M12 | Digit runs are masked to the last four on the record read (INV-13) | `record/reconstruct`: `mask` returns its input | 160: `TestDigitsJoinedBySeparatorsAreMaskedToTheLastFour` |
+
+No test needed its original fixture restored. The model-side renames (6 files) are ranking and gate tests with a synthetic candidate; they were not mutated here.
 
 ## Pre-work for the next agent
 
-- Exact next step: Q20 decided; then move or tag the 113 files, one directory per commit, running its package after each.
+- Exact next step: none for NEU-07 until a neutral-fixture candidate appears; the 113 stay as fin-pack conformance tests.
 - Files to read first: `status/NEU-01.md` section 8 and the NEU-07 rows; this file's directory list.
 - Do not touch: the files in noema#1516's diff and the model pipeline files of A1386.
 
