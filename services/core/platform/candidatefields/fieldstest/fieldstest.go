@@ -15,7 +15,7 @@ import (
 const MatchFeature = "recipient"
 
 // Pack is the SYNTHETIC table, as the bytes of a pack.
-const Pack = `{"candidate_features":[
+const Pack = `{"units":[{"code":"UAA","minor_exponent":2,"display_patterns":["{major}.{minor} UAA"]},{"code":"UAB","minor_exponent":0,"display_patterns":["{major} UAB"]}],"candidate_features":[
  {"key":"amount_minor","value_type":"INTEGER","filter":"RANGE","source_role":"QUANTITY_MINOR"},
  {"key":"currency","value_type":"STRING","filter":"EQUALS","source_role":"UNIT"},
  {"key":"occurred_at","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},
