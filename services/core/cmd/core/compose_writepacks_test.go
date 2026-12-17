@@ -11,6 +11,8 @@ import (
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
+	verifierport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/verifier"
+	outcomeverifier "github.com/Noemai-org/noema/services/core/outcome/verifier"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
 )
 
@@ -187,5 +189,92 @@ func TestAPackWithNoCaseReasonsHasACatalogueThatListsNoneAndAnEmptyListIsStillRe
 	}
 	if c, err := reasonsOfPack([]byte(`{"case_reasons":[]}`)); err == nil {
 		t.Errorf("an empty list was accepted: %v", c)
+	}
+}
+
+func servedRaws(t *testing.T) [][]byte {
+	t.Helper()
+	packs, err := writePacksOfSets(map[string]packset.Set{"ten_aa": realSet(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out [][]byte
+	for _, p := range packs {
+		out = append(out, p.PackBytes())
+	}
+	return out
+}
+
+func TestTheOutcomeOfACapabilityIsTheOneOfTheServedPackThatBindsIt(t *testing.T) {
+	raws := servedRaws(t)
+	served, err := newServedOutcomes(raws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := 0
+	for i, raw := range raws {
+		own, err := newPackOutcomes(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for capability := range own.bindings {
+			bound++
+			got, err := served.For(context.Background(), "ten_aa", capability)
+			want, _ := own.outcomeOf(capability)
+			if err != nil || got.Definition.OutcomeID != want.Definition.OutcomeID {
+				t.Errorf("pack %d, %s: outcome %q, %v; want %q", i, capability, got.Definition.OutcomeID, err, want.Definition.OutcomeID)
+			}
+		}
+	}
+	if bound < 2 {
+		t.Fatalf("%d bound capabilities, want some from both packs", bound)
+	}
+	if _, err := served.For(context.Background(), "ten_aa", "no.such.capability"); !errors.Is(err, ErrOutcomeBinding) {
+		t.Errorf("an unbound capability: %v, want ErrOutcomeBinding", err)
+	}
+	if _, err := served.For(context.Background(), "", "x"); !errors.Is(err, ErrOutcomeBinding) {
+		t.Errorf("no tenant: %v, want ErrOutcomeBinding", err)
+	}
+	if _, err := newServedOutcomes(append(append([][]byte(nil), raws...), raws[0])); err == nil {
+		t.Error("one capability bound by two served packs was accepted: want an error, nothing is guessed")
+	}
+}
+
+type namedVerifier struct{ name string }
+
+func (n namedVerifier) Verify(context.Context, outcomeverifier.Request) (outcomeverifier.Result, error) {
+	return outcomeverifier.Result{Reason: outcomeverifier.Reason(n.name)}, nil
+}
+
+func TestAVerificationGoesToTheVerifierOfThePackThatDefinesItsOutcomeAndToNoOther(t *testing.T) {
+	pv := packVerifiers{by: []packVerifier{
+		{outcomes: map[string]bool{"one.outcome": true}, v: namedVerifier{"first"}},
+		{outcomes: map[string]bool{"two.outcome": true}, v: namedVerifier{"second"}},
+	}}
+	for outcome, want := range map[string]string{"one.outcome": "first", "two.outcome": "second"} {
+		got, err := pv.Verify(context.Background(), outcomeverifier.Request{TenantID: "ten_aa", Definition: outcomeverifier.Definition{OutcomeID: outcome}})
+		if err != nil || string(got.Reason) != want {
+			t.Errorf("%s: verified by %q, %v; want %q", outcome, string(got.Reason), err, want)
+		}
+	}
+	if _, err := pv.Verify(context.Background(), outcomeverifier.Request{TenantID: "ten_aa", Definition: outcomeverifier.Definition{OutcomeID: "other.outcome"}}); !errors.Is(err, ErrOutcomeBinding) {
+		t.Errorf("an outcome no served pack defines: %v, want ErrOutcomeBinding", err)
+	}
+}
+
+func TestEverySettingBuildsOneVerifierForEachServedPackOverTheSetsPacks(t *testing.T) {
+	in := wpEnv(wpIn(t, "ten_aa"))
+	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Sets: map[string]packset.Set{"ten_aa": realSet(t)}}
+	seams, gaps, err := completeVerifierSeam(vEnv(t, nil), vi, in.Seams)
+	if err != nil || len(gaps) != 0 {
+		t.Fatalf("gaps %v, err %v", gaps, err)
+	}
+	port, ok := seams.Verifier.(verifierport.Port)
+	if !ok {
+		t.Fatalf("verifier %T; want a verifierport.Port", seams.Verifier)
+	}
+	pv, ok := port.Verifier.(packVerifiers)
+	if !ok || len(pv.by) != len(realPacks) {
+		t.Fatalf("verifier %T with %d packs; want one verifier for each of the %d served packs", port.Verifier, len(pv.by), len(realPacks))
 	}
 }
