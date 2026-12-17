@@ -19,9 +19,9 @@ func TestTheServedBodyHoldsNoLongRunInAReferenceAndNoMoneyOutsideText(t *testing
 	events := us01()
 	long, longer := "fin.account:0123456789012345", "fin.account:"+strings.Repeat("0123456789", 4)+"a"
 	events[4].payload["resolved_target"] = long
-	events[5].payload["source"] = "NGN 12,345.00"
+	events[5].payload["source"] = "UAA 12,345.00"
 	events[9].payload = map[string]any{"claims": []any{
-		map[string]any{"fact_id": "f1", "text": "NGN 12,345.00", "bound_fact_status": "KNOWN", "disclosed_refs": []any{long, longer}},
+		map[string]any{"fact_id": "f1", "text": "UAA 12,345.00", "bound_fact_status": "KNOWN", "disclosed_refs": []any{long, longer}},
 	}}
 	testpg.AllowUnguardedRecord(t, w.dsn)
 	events[4].unguarded, events[5].unguarded, events[9].unguarded = true, true, true
@@ -34,10 +34,10 @@ func TestTheServedBodyHoldsNoLongRunInAReferenceAndNoMoneyOutsideText(t *testing
 	if got := b.section("RESOLUTION")[0].Facts["resolved_target"]; got != "fin.account:************2345" {
 		t.Errorf("resolved_target %q, want it masked to the last four digits", got)
 	}
-	if got := b.section("EXPLANATION")[0].Facts["text"]; got != "NGN 12,345.00" {
+	if got := b.section("EXPLANATION")[0].Facts["text"]; got != "UAA 12,345.00" {
 		t.Errorf("claim text %q, want the amount as it is", got)
 	}
-	if got := b.section("OBSERVED_STATE")[0].Facts["source"]; got != "NGN 12,*45.00" {
+	if got := b.section("OBSERVED_STATE")[0].Facts["source"]; got != "UAA 12,*45.00" {
 		t.Errorf("source %q, want the amount masked outside customer-visible text", got)
 	}
 	for _, digits := range []string{"0123456789012345", "01234567890123456789"} {

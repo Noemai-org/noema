@@ -1,6 +1,6 @@
 // Package injection is the advisory injection detector of the Evidence layer (EVD-06 slice 2, ruling A292; REQ-CTX-007, REQ-SEC-007; AGENT-09, AGENT-13, AGENT-16; SoT §29).
 //
-// An enterprise string (a narration, a beneficiary name, a case note) is data, never an instruction. The control for that is the typed, delimited data block of REQ-CTX-007, which is
+// An enterprise string (a narration, a counterparty name, a case note) is data, never an instruction. The control for that is the typed, delimited data block of REQ-CTX-007, which is
 // not built here. This package adds a heuristic signal on top: it matches the string against a list of patterns that is pack data and, when one matches, raises
 // SECURITY_EVENT of kind INJECTION_DETECTED. Detection is ADVISORY ONLY. It takes no evidence status, classification or decision as input and returns none, it blocks no read, and a
 // detector that finds nothing or fails changes nothing: safety does not depend on it.

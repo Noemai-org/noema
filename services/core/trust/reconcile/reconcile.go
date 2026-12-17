@@ -40,7 +40,7 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 			env.Entities[entity] = append(env.Entities[entity], r.row)
 		}
 	}
-	// The rules see every disagreement as soon as one is outside its window: a rule that guards against a contradiction (a reversal that stands unless "reversal_conflict" holds) must not
+	// The rules see every disagreement as soon as one is outside its window: a rule that guards against a contradiction (a compensation that stands unless the pack's own conflict condition holds) must not
 	// give a verdict because the pair it guards against is still inside its window while another pair has expired. Only when every disagreement is inside its window are they all set aside.
 	visible := contradictions
 	if len(contradictions) > 0 {
@@ -68,7 +68,7 @@ func Reconcile(rs *RuleSet, evidence []Evidence, now int64) (Result, error) {
 	var wait *Wait
 	if len(contradictions) == 0 && len(waiting) > 0 {
 		// Every disagreement is inside its window (A642): the answer waits, and it is never a verdict. No rule may speak while evidence disagrees: a terminal one would end the
-		// question about the money, and a settled-looking one (a pending settlement) would let the Trust intake go on. The result is always INSUFFICIENT_EVIDENCE, which the intake
+		// question about the effect, and a settled-looking one (a pending completion) would let the Trust intake go on. The result is always INSUFFICIENT_EVIDENCE, which the intake
 		// never lets go on (A659).
 		wait = waitOf(waiting)
 		matched = rs.fallback
