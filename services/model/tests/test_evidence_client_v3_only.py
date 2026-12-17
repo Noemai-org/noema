@@ -14,9 +14,9 @@ from noema_model import evidence
 from noema_model.evidence import client as client_module
 from noema_model.evidence import EvidenceClient, EvidenceClientConfig
 from noema_model.evidence.transport import HttpResponse
-from noema_model.understanding.pipeline import CandidateSourceError
+from noema_model.understanding.pipeline import CandidateQuery, CandidateSourceError
 from tests.support import run
-from tests.support_pipeline import fin_query
+from tests.test_evidence_client_pack import BANNED as BANNED_WORDS
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
 MONEY = json.loads((CONTRACTS / "schemas" / "money.v2.json").read_text())["$defs"]
@@ -56,12 +56,13 @@ def test_a_client_without_the_packs_table_reads_nothing() -> None:
     transport = Silent()
     client = EvidenceClient(EvidenceClientConfig("https://core.test", 500, 65536), transport)
     with pytest.raises(CandidateSourceError):
-        run(client.fetch(fin_query(resource_kind="x.y")))
+        run(client.fetch(CandidateQuery("corr_4c21f9", "usr_88213", "ten_demo", "x.y")))
     assert transport.sent == []
 
 
-# The words an industry's candidate is made of. attribute_query adapts the pipeline's own query type (its members are named there), so it is left out of the scan.
-BANNED = ("amount", "counterparty", "direction", "recipient", "beneficiary", "account", "last4", "currency", "naira", "NGN", "OUTGOING", "INCOMING", "fin.", "transaction", "party_match")
+# The words an industry's candidate is made of: the list the pack-driven code is already held to. attribute_query adapts the pipeline's own query type (its members are named
+# there), so it is left out of the scan.
+BANNED = BANNED_WORDS
 
 
 def _code(node_source: str) -> str:

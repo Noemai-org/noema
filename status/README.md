@@ -31,6 +31,7 @@ One file per task, `status/<task-id>.md`. It is the log of every message a sessi
 - `GOV-46.md` (Repo Steward, 12 Dec 2026): the `AGENTS.md` copy re-pointed to docs `827c2d4`, which carries A1224 as narrowed by A1226 in place of A669, A738 and A748.
 - `status/roles/` (31 Oct 2026): one file per role agent, each written only by its role, so that role status never conflicts. These task files above stay as history.
 - `CON-digit-tightenings.md` (Core Engineer 1, 18 Nov 2026): three tightenings of the public digit-run pattern (U+001C to U+001F, comma-joined ten digits, the exact ULID minted-ID branch), the migration note, the open reference-branch question and what noema#709's consumers must do.
+- `NEU-03.md` (Core Engineer 2, 17 Dec 2026): the candidate read is v2 and v3 only (the model client drops v1; the core's unit set is the pack's `units[]`, not the money.v1 enum; the consumer contract is recorded at v2 and v3), and the parts held or needing a ruling (the last-four shape, the payload guard's masks).
 
 ## The rules (from the founder's instruction of 24 Oct 2026)
 

@@ -2,6 +2,7 @@ package candidates_api
 
 import (
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -43,14 +44,18 @@ func TestTheReaderHoldsAnAmountToTheIntegerBoundOfMoneyV2(t *testing.T) {
 	}
 }
 
-func TestTheReaderSourceNamesNoGeneratedMoneyTypeAndNoCurrency(t *testing.T) {
+func TestTheReaderSourceNamesNoGeneratedMoneyTypeAndNoUnitCode(t *testing.T) {
 	raw, err := os.ReadFile("reader.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, word := range []string{"MoneyV1", "money.v1", "NGN", "naira"} {
+	for _, word := range []string{"MoneyV1", "money.v1"} {
 		if strings.Contains(string(raw), word) {
 			t.Errorf("reader.go names %q: the units are the pack's", word)
 		}
+	}
+	// A unit code is three capital letters in a string literal: the reader writes none, because which units exist is the pack's to say.
+	if found := regexp.MustCompile(`"[A-Z]{3}"`).FindString(string(raw)); found != "" {
+		t.Errorf("reader.go writes a unit code: %s", found)
 	}
 }
