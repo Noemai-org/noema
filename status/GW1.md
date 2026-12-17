@@ -399,6 +399,7 @@ Proposed alternatives: (1) Derive both facts for a slot item from the same grant
 Safer reading applied meanwhile (AGENT-20): nothing changed; both write cases end as an ERROR, never a pass.
 Decision required from: the Architect.
 ```
+- 2026-12-17 (77) A1440 done (Tier 1, SR reads): the effect slot's five events and WORK_ORDER_ISSUED project into AUTHORITY, not ACTION (`record/reconstruct/project.go`, six table rows); no contract change. The pin in `project_governed_test.go` moved from ACTION to AUTHORITY (authorised by A1440). New tests, red first (commit before this one): `TestEveryActionItemCarriesTheThreeMembersTheContractRequires`, `TestTheSlotEventsAndTheWorkOrderAreAuthorityNotAction`, `TestTheBodyOfAGovernedRunMatchesTheGoldenFile` with `tools/contracts/test_a1440_reconstruction_sections.py` (the golden body validates against reconstruction.v4, and against v3 with its two event-type members widened, since the governed types exist only in record-event.v4). The memChain test helper now sets the event's `reason` for GRANT_VOIDED, as record-event.v4 requires. The conflict of line (76) is resolved by A1440.
 
 ## 2n. Open decisions found in this stretch (EL, 2026-12-16), one table (A1368 item 3)
 
