@@ -113,14 +113,14 @@ func TestA511TheRunnablePortIsAskedOncePerEvaluation(t *testing.T) {
 	}
 }
 
-// A1390 (diagnosis only, INV-16): the stop of an empty first set says which side was empty, in a fixed vocabulary; the outcome stays UNKNOWN PLAN_INVALID.
+// A1390 (a reader of the stop only, INV-16): the stop of an empty first set says which side was empty, in a fixed vocabulary; the outcome stays UNKNOWN PLAN_INVALID.
 func TestA1390TheEmptyFirstSetNamesWhichSideWasEmpty(t *testing.T) {
 	for name, c := range map[string]struct {
 		ids  []string
 		want string
 	}{
 		"none runnable":                     {nil, "plan_no_runnable_capability_none_runnable"},
-		"runnable, none of them authorized": {[]string{"fin.cap.other"}, "plan_no_runnable_capability_none_both"},
+		"runnable, none of them authorized": {[]string{"x.cap.other"}, "plan_no_runnable_capability_none_both"},
 	} {
 		_, _, ev := firstEval(t, &runFake{ids: c.ids})
 		res := ev.run(tctx(t), ev.policySteps())
