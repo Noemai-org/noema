@@ -35,7 +35,7 @@ func (t *ApprovalPacketViewV1Action) UnmarshalJSON(b []byte) error {
 // ApprovalPacketViewV1ActionCapability is generated from approval-packet-view.v1.json#/properties/action/properties/capability.
 // The capability and the pack's label for it.
 type ApprovalPacketViewV1ActionCapability struct {
-	Code  CommonV1PackId `json:"code"`
+	Code  CommonV2PackId `json:"code"`
 	Label string         `json:"label"`
 }
 
@@ -236,7 +236,7 @@ func (t *ApprovalPacketViewV1SafetyDelegation) UnmarshalJSON(b []byte) error {
 // ApprovalPacketViewV1SafetyDelegationActorKind is generated from approval-packet-view.v1.json#/properties/safety/properties/delegation/properties/actor_kind.
 // The kind of actor and its label.
 type ApprovalPacketViewV1SafetyDelegationActorKind struct {
-	Code  EnumsV2ActorKind `json:"code"`
+	Code  EnumsV3ActorKind `json:"code"`
 	Label string           `json:"label"`
 }
 
@@ -308,7 +308,7 @@ func (t *ApprovalPacketViewV1SafetySlotStatus) UnmarshalJSON(b []byte) error {
 // ApprovalPacketViewV1Value is generated from approval-packet-view.v1.json#/properties/value.
 // The amount and how it was derived, as in the packet (integer minor units, M1 to M4).
 type ApprovalPacketViewV1Value struct {
-	Total      MoneyV1Money                              `json:"total"`
+	Total      MoneyV2Money                              `json:"total"`
 	Derivation []ApprovalPacketViewV1ValueDerivationItem `json:"derivation"`
 }
 
@@ -342,7 +342,7 @@ func (t ApprovalPacketViewV1Value) MarshalJSON() ([]byte, error) {
 type ApprovalPacketViewV1ValueDerivationItem struct {
 	Label string                                    `json:"label"`
 	Op    ApprovalPacketViewV1ValueDerivationItemOp `json:"op"`
-	Part  MoneyV1Money                              `json:"part"`
+	Part  MoneyV2Money                              `json:"part"`
 }
 
 var ApprovalPacketViewV1ValueDerivationItemShape = objectShape{name: "ApprovalPacketViewV1ValueDerivationItem", props: map[string]bool{"label": true, "op": true, "part": true}, required: []string{"label", "op", "part"}, nonNull: map[string]bool{"label": true, "op": true, "part": true}, closed: true}
@@ -387,16 +387,16 @@ func (e *ApprovalPacketViewV1ValueDerivationItemOp) UnmarshalJSON(b []byte) erro
 // ApprovalPacketViewV1 is generated from approval-packet-view.v1.json.
 // REQ-TRU-015, REQ-UI-001 (CON-12 slice 4; A900). What the read route of the approval packet gives the approver: a projection of approval-packet.v1 and nothing else, with every code paired with the plain-language label...
 type ApprovalPacketViewV1 struct {
-	SchemaVersion         CommonV1SchemaVersion           `json:"schema_version"`
-	ConfirmationRequestId CommonV1ConfirmationRequestId   `json:"confirmation_request_id"`
-	DecisionId            CommonV1DecisionId              `json:"decision_id"`
-	PacketHash            CommonV1Hash                    `json:"packet_hash"`
+	SchemaVersion         CommonV2SchemaVersion           `json:"schema_version"`
+	ConfirmationRequestId CommonV2ConfirmationRequestId   `json:"confirmation_request_id"`
+	DecisionId            CommonV2DecisionId              `json:"decision_id"`
+	PacketHash            CommonV2Hash                    `json:"packet_hash"`
 	Action                ApprovalPacketViewV1Action      `json:"action"`
 	Value                 ApprovalPacketViewV1Value       `json:"value"`
 	Eligibility           ApprovalPacketViewV1Eligibility `json:"eligibility"`
 	Safety                ApprovalPacketViewV1Safety      `json:"safety"`
 	NextStep              ApprovalPacketViewV1NextStep    `json:"next_step"`
-	ExpiresAt             CommonV1Timestamp               `json:"expires_at"`
+	ExpiresAt             CommonV2Timestamp               `json:"expires_at"`
 }
 
 var ApprovalPacketViewV1Shape = objectShape{name: "ApprovalPacketViewV1", props: map[string]bool{"schema_version": true, "confirmation_request_id": true, "decision_id": true, "packet_hash": true, "action": true, "value": true, "eligibility": true, "safety": true, "next_step": true, "expires_at": true}, required: []string{"schema_version", "confirmation_request_id", "decision_id", "packet_hash", "action", "value", "eligibility", "safety", "next_step", "expires_at"}, nonNull: map[string]bool{"schema_version": true, "confirmation_request_id": true, "decision_id": true, "packet_hash": true, "action": true, "value": true, "eligibility": true, "safety": true, "next_step": true, "expires_at": true}, closed: true}

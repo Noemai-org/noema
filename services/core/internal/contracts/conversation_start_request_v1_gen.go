@@ -32,7 +32,7 @@ func (e *ConversationStartRequestV1Channel) UnmarshalJSON(b []byte) error {
 // ConversationStartRequestV1 is generated from conversation-start-request.v1.json.
 // A1361 (REQ-INP-001, REQ-INP-003, REQ-TRU-016; INV-02, INV-12, INV-14; AGENT-09, AGENT-15): the body POST /v1/conversations takes, as the input gateway reads it (inputgateway.parseBody, the closed set of members a clie...
 type ConversationStartRequestV1 struct {
-	RequestId       CommonV1ClientRequestId           `json:"request_id"`
+	RequestId       CommonV2ClientRequestId           `json:"request_id"`
 	Channel         ConversationStartRequestV1Channel `json:"channel"`
 	Text            string                            `json:"text"`
 	LocaleHint      *string                           `json:"locale_hint,omitempty"`

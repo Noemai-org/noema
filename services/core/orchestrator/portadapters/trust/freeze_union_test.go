@@ -1,7 +1,7 @@
 package trustport
 
-// A831 (interim, relayed; REQ-RES-002; INV-20): the effective freeze of a target is the union of its open SET rows. A later contradiction freeze does not mask an uncleared reversal
-// freeze, and clearing a contradiction never clears a reversal. All data is SYNTHETIC.
+// A831 (interim, relayed; REQ-RES-002; INV-20): the effective freeze of a target is the union of its open SET rows. A later contradiction freeze does not mask an uncleared compensation
+// freeze, and clearing a contradiction never clears a compensation. All data is SYNTHETIC.
 
 import (
 	"encoding/json"
@@ -12,7 +12,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/trust/reconcile"
 )
 
-const unionTarget = "fin.transaction:txn_union01"
+const unionTarget = "sim.transaction:txn_union01"
 
 func unionRow(seq int64, kind, id string, payload map[string]any) chain.Row {
 	payload["target_ref"] = unionTarget
@@ -54,15 +54,15 @@ func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing
 	if v.State() != reconcile.FreezeRecorded {
 		t.Fatalf("state %v; want recorded", v.State())
 	}
-	if r, ok := v.Open(reconcile.CauseReversal); !ok || r.EventID != "evt_rev1" {
-		t.Errorf("open reversal %v %v; want evt_rev1", r.EventID, ok)
+	if r, ok := v.Open(reconcile.CauseCompensation); !ok || r.EventID != "evt_rev1" {
+		t.Errorf("open compensation %v %v; want evt_rev1", r.EventID, ok)
 	}
 	if r, ok := v.Open(reconcile.CauseContradiction); !ok || r.EventID != "evt_con1" {
 		t.Errorf("open contradiction %v %v; want evt_con1", r.EventID, ok)
 	}
 }
 
-func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
+func TestClearingAContradictionNeverClearsACompensation(t *testing.T) {
 	for name, clear := range map[string]chain.Row{
 		"by the SET it names":           unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"),
 		"by its cause, naming no SET":   unionClear(3, "evt_clr1", "CONTRADICTION", ""),
@@ -70,10 +70,10 @@ func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
 	} {
 		v := unionView(t, unionSet(1, "evt_rev1", "REVERSAL"), unionSet(2, "evt_con1", "CONTRADICTION"), clear)
 		if v.State() != reconcile.FreezeRecorded {
-			t.Errorf("%s: state %v; want recorded (the reversal stays)", name, v.State())
+			t.Errorf("%s: state %v; want recorded (the compensation stays)", name, v.State())
 		}
-		if _, ok := v.Open(reconcile.CauseReversal); !ok {
-			t.Errorf("%s: the reversal freeze was cleared", name)
+		if _, ok := v.Open(reconcile.CauseCompensation); !ok {
+			t.Errorf("%s: the compensation freeze was cleared", name)
 		}
 		if _, ok := v.Open(reconcile.CauseContradiction); ok {
 			t.Errorf("%s: the contradiction freeze is still open", name)
@@ -87,8 +87,8 @@ func TestAClearingNamingASetLiftsItAndTheEarlierOpenSetsOfItsCauseOnly(t *testin
 	if _, ok := v.Open(reconcile.CauseContradiction); ok {
 		t.Error("an earlier contradiction SET is still open")
 	}
-	if _, ok := v.Open(reconcile.CauseReversal); !ok {
-		t.Error("the reversal freeze was cleared by a contradiction clearing")
+	if _, ok := v.Open(reconcile.CauseCompensation); !ok {
+		t.Error("the compensation freeze was cleared by a contradiction clearing")
 	}
 	v = unionView(t, unionSet(1, "evt_con1", "CONTRADICTION"), unionSet(2, "evt_con2", "CONTRADICTION"), unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"))
 	if r, ok := v.Open(reconcile.CauseContradiction); !ok || r.EventID != "evt_con2" {
@@ -108,11 +108,11 @@ func TestTheStateOfTheUnionWithNoRowsAClearedRowAndAnUnknownCause(t *testing.T) 
 	}
 }
 
-// A831 and A815 (interim, relayed): on the real Record, a Trust escalation lifts the contradiction freeze and not the reversal freeze beneath it, and the clearing names the SET row it lifts
+// A831 and A815 (interim, relayed): on the real Record, a Trust escalation lifts the contradiction freeze and not the compensation freeze beneath it, and the clearing names the SET row it lifts
 // (`freeze_event_id`) with the cause.
 func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testing.T) {
 	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
+	w.setCause(t, reconcile.CauseCompensation)
 	w.setCause(t, reconcile.CauseContradiction)
 	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 72))
 	if err != nil {
@@ -122,7 +122,7 @@ func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testi
 		t.Fatalf("the contradiction freeze was not lifted: %v", err)
 	}
 	if got := w.state(t); got != reconcile.FreezeRecorded {
-		t.Fatalf("state %v after lifting the contradiction; want FreezeRecorded (the reversal stays)", got)
+		t.Fatalf("state %v after lifting the contradiction; want FreezeRecorded (the compensation stays)", got)
 	}
 	var sets []chain.Row
 	var cleared *chain.Row
@@ -146,6 +146,6 @@ func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testi
 		t.Errorf("clearing payload %v; want freeze_event_id %s (the contradiction SET) and cause CONTRADICTION", p, sets[1].EventID)
 	}
 	if err := w.liftBy(t, reconcile.ClearedByEscalation, esc.DecisionID); !errors.Is(err, ErrClearingDecision) {
-		t.Errorf("a second Trust lift with only the reversal open: %v; want ErrClearingDecision", err)
+		t.Errorf("a second Trust lift with only the compensation open: %v; want ErrClearingDecision", err)
 	}
 }

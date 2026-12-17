@@ -1,5 +1,5 @@
 """A1440 (amends A1090 in part; REQ-AUD-003, REQ-EXE-009, REQ-EXE-010; INV-31, INV-34, INV-37): the body of a governed run validates against reconstruction.v4 and, for everything
-v3 can name, against reconstruction.v3. The golden file is written by the Go view (services/core/record/reconstruct/testdata/governed_body.golden.json): it holds the effect slot's
+v3 can name, against reconstruction.v3. The golden file is written by the Go view (services/core/record/reconstruct/testdata/governed_body.v4.json): it holds the effect slot's
 reserved, dispatched, unknown, applied and released events and the work order, in AUTHORITY, beside the dispatch and the receipt in ACTION. SYNTHETIC fixtures only (AGENT-25)."""
 import copy
 import json
@@ -12,7 +12,7 @@ from validate import ROOT, load_schemas, make_registry, StrictValidator  # noqa:
 
 SCHEMAS = load_schemas()
 REGISTRY = make_registry(SCHEMAS)
-GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "governed_body.golden.json"
+GOLDEN = ROOT / "services" / "core" / "record" / "reconstruct" / "testdata" / "governed_body.v4.json"
 SLOT_TYPES = {"EFFECT_SLOT_RESERVED", "EFFECT_SLOT_DISPATCHED", "EFFECT_SLOT_APPLIED", "EFFECT_SLOT_UNKNOWN", "EFFECT_SLOT_RELEASED", "WORK_ORDER_ISSUED"}
 
 

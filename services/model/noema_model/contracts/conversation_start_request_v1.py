@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Annotated, Any, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ClientRequestId
+from .common_v2 import CommonV2ClientRequestId
 
 class ConversationStartRequestV1Channel(StrEnum):
     """How the input arrived. Source: conversation-start-request.v1.json#/properties/channel"""
@@ -20,7 +20,7 @@ class ConversationStartRequestV1(ContractModel):
     """A1361 (REQ-INP-001, REQ-INP-003, REQ-TRU-016; INV-02, INV-12, INV-14; AGENT-09, AGENT-15): the body POST /v1/conversations takes, as the input gateway reads it (inputgateway.parseBody, the closed set of members a clie... Source: conversation-start-request.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
-    request_id: CommonV1ClientRequestId
+    request_id: CommonV2ClientRequestId
     channel: ConversationStartRequestV1Channel
     text: Annotated[str, StringConstraints(min_length=1, max_length=2000)]
     locale_hint: Annotated[str, StringConstraints(pattern='\\A[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\\Z')] | None = Field(default=None)
