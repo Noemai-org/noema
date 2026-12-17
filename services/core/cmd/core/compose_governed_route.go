@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
@@ -93,6 +94,25 @@ func newGovernedRoute(ds []contracts.CapabilityDescriptorV3, c governedConnector
 // completeGovernedSeams puts the governed route in front of the write seams and hands the verifier the connector for each governed capability. With none of the three connector settings it changes
 // nothing; with some it names the missing ones (fixed text); with all it needs the verified pack, and a pack that declares no governed capability changes nothing.
 func completeGovernedSeams(env Env, src PackSource, s writePathSeams) (writePathSeams, map[string]effectread.Source, []string, error) {
+	return completeGovernedSeamsFor(env, src, nil, s)
+}
+
+// governedDescriptors is the capability descriptors at v3 of every served pack, each capability once: the pack source's pack and the packs of the tenants' sets (A1397). It is the gap when no pack
+// is served.
+func governedDescriptors(env Env, src PackSource, sets map[string]packset.Set) ([]contracts.CapabilityDescriptorV3, bool, error) {
+	packs, err := servedPacks(env, src, sets)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(packs) == 0 {
+		return nil, true, nil
+	}
+	ds, err := unionDescriptors(packs)
+	return ds, false, err
+}
+
+// completeGovernedSeamsFor is completeGovernedSeams over every served pack.
+func completeGovernedSeamsFor(env Env, src PackSource, sets map[string]packset.Set, s writePathSeams) (writePathSeams, map[string]effectread.Source, []string, error) {
 	conn, missing, err := effectsource.FromEnv(env.Getenv)
 	if err != nil {
 		return s, nil, nil, err
@@ -107,16 +127,12 @@ func completeGovernedSeams(env Env, src PackSource, s writePathSeams) (writePath
 	if conn == nil {
 		return s, nil, nil, nil
 	}
-	raw, gap, err := verifiedPack(env, src)
+	ds, gap, err := governedDescriptors(env, src, sets)
 	if err != nil {
 		return s, nil, nil, err
 	}
 	if gap {
 		return s, nil, []string{"execution: verified pack missing"}, nil
-	}
-	ds, ok := raw.DescriptorsV3()
-	if !ok {
-		return s, nil, nil, nil
 	}
 	route, effects, err := newGovernedRoute(ds, conn, s.Dispatcher, s.Revalidator)
 	if err != nil {
