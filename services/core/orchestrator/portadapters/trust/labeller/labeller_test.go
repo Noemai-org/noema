@@ -16,7 +16,7 @@ func cfg() labeller.Config {
 	return labeller.Config{
 		DisplayTemplate: "{attr:amount_minor} {attr:currency} to recipient {attr:counterparty_ordinal}, {attr:occurred_at}, account ending {attr:account_last4}",
 		AttributeLabels: map[string]string{"counterparty_ordinal": "recipient {attr:counterparty_ordinal}", "account_last4": "account ending {attr:account_last4}", "amount_minor": "{attr:amount_minor} {attr:currency}"},
-		Exponents:       map[string]int{"NGN": 2},
+		Exponents:       map[string]int{"UAA": 2},
 		Fields:          fieldstest.Table(),
 	}
 }
@@ -26,7 +26,7 @@ func cand(ref string, minor int64) contracts.CandidatesResponseV3Candidate {
 }
 
 func separate(ref string, minor int64) contracts.CandidatesResponseV2Candidate {
-	return contracts.CandidatesResponseV2Candidate{CandidateId: "cand_1", ResourceRef: "fin.transaction:TX1", AmountMinor: contracts.MoneyV1MinorAmount(minor), Currency: "NGN",
+	return contracts.CandidatesResponseV2Candidate{CandidateId: "cand_1", ResourceRef: "fin.transaction:TX1", AmountMinor: contracts.MoneyV1MinorAmount(minor), Currency: "UAA",
 		OccurredAt: "2026-11-18T09:30:00Z", CounterpartyRef: ref, AccountLast4: "4321", Direction: "OUTGOING"}
 }
 
@@ -39,14 +39,14 @@ func TestTheRecipientIsShownByItsOrdinalAndNoDigitRunIsLong(t *testing.T) { // R
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "1,234,567.89 NGN to recipient 2, 2026-11-18T09:30:00Z, account ending 4321"; got.Display != want {
+	if want := "1,234,567.89 UAA to recipient 2, 2026-11-18T09:30:00Z, account ending 4321"; got.Display != want {
 		t.Errorf("display %q, want %q", got.Display, want)
 	}
-	if got.Attrs["counterparty_ordinal"] != "recipient 2" || got.Attrs["account_last4"] != "account ending 4321" || got.Attrs["amount_minor"] != "1,234,567.89 NGN" {
+	if got.Attrs["counterparty_ordinal"] != "recipient 2" || got.Attrs["account_last4"] != "account ending 4321" || got.Attrs["amount_minor"] != "1,234,567.89 UAA" {
 		t.Errorf("attrs %v", got.Attrs)
 	}
 	small, _ := l.Label(cand("cp_1", 5))
-	if !strings.HasPrefix(small.Display, "0.05 NGN") {
+	if !strings.HasPrefix(small.Display, "0.05 UAA") {
 		t.Errorf("a small amount: %q", small.Display)
 	}
 }

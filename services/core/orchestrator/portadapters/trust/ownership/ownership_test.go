@@ -112,7 +112,7 @@ func (s *store) reads() int {
 
 func cand(id string, k string, at time.Time) contracts.CandidatesResponseV2Candidate {
 	return contracts.CandidatesResponseV2Candidate{
-		CandidateId: "cand_" + id, ResourceRef: contracts.CommonV1ResourceRef(k + ":" + id), AmountMinor: 1000, Currency: contracts.MoneyV1CurrencyCodeNGN,
+		CandidateId: "cand_" + id, ResourceRef: contracts.CommonV1ResourceRef(k + ":" + id), AmountMinor: 1000, Currency: "UAA",
 		OccurredAt: contracts.CommonV1Timestamp(at.UTC().Format(time.RFC3339Nano)), CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: 1, Denominator: 1}, AccountLast4: "1234",
 		Direction: contracts.CandidatesResponseV2CandidateDirectionOUTGOING,
 	}

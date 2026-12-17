@@ -42,7 +42,7 @@ type Braker interface {
 	Engage(ctx context.Context, tenantID, correlationID string, scope brake.Scope, c controlplane.Caller) error
 }
 
-// FreezeResolver clears a reversal freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
+// FreezeResolver clears a compensation freeze on a decision's authority (A799, A802; INV-12, INV-20). The caller is the verified certificate's identity; the resolver checks that the decision of the
 // tenant names the freeze row, appends CONTRADICTION_FREEZE_CLEARED in one transaction, and returns ErrFreezeNotFound for a decision or a row that is not the tenant's and ErrFreezeRefused for a
 // decision that does not name the row or does not lift the freeze.
 type FreezeResolver interface {
@@ -94,7 +94,7 @@ type Config struct {
 	// stops working within that time (there is no revocation list).
 	WriteTimeout    time.Duration
 	MaxCertValidity time.Duration
-	// Freezes resolves a reversal freeze (A799, A802). Required.
+	// Freezes resolves a compensation freeze (A799, A802). Required.
 	Freezes FreezeResolver
 	// Brakes engages the capability and principal scopes (A866). Required once the route is built.
 	Brakes Braker
@@ -305,7 +305,7 @@ var (
 // maxFreezeBody bounds the body of the freeze route: one object with one short ID.
 const maxFreezeBody = 256
 
-// resolveFreeze clears a reversal freeze (A799, A802). Identity is the verified certificate's name (INV-12): the body names the decision and nothing else, and a body that names anyone or
+// resolveFreeze clears a compensation freeze (A799, A802). Identity is the verified certificate's name (INV-12): the body names the decision and nothing else, and a body that names anyone or
 // anything more is refused. The resolver checks that the decision names the freeze row.
 func (l *Listener) resolveFreeze(w http.ResponseWriter, r *http.Request) {
 	caller, ok := l.callerOf(r)
