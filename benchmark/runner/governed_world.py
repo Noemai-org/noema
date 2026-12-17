@@ -17,6 +17,7 @@ Noema's own database, a second actor or an interface that no bench control gives
 import copy
 import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -43,6 +44,7 @@ SUBJECT_KIND = "acct.customer"
 PENDING_CHANNEL = "phone"
 PENDING_VALUE = "+0000000071"  # SYNTHETIC: the contact the customer asked for, held by the driver and never the case's text (the core reads it only as sealed evidence)
 SWAPPED_VALUE = "+0000000072"  # SYNTHETIC: what an outside writer replaces it with after the approval
+SWAP_AFTER_APPROVAL_S = 1.0  # inside the hold, after the approval has been accepted
 HOLD_MS = 8000  # the target's longest hold; the runner releases it as soon as the swap is made
 DEFERRED = frozenset({"approval.GIVEN"})  # a fact that can be made true only after the first input (governed_events.py): `prepare` leaves it to the runner
 
@@ -230,6 +232,7 @@ class GovernedWorld:
         """The outside writer replaces the pending contact, as another actor would, and the enterprise verifies the new value too: only the value's hash binding can refuse the held apply."""
         if self.customer is None:
             raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no customer target")
+        time.sleep(SWAP_AFTER_APPROVAL_S)  # a pause of the runner, not a clock of the core: the approval is accepted and the dispatch is in flight, held at the target
         self._pending(self._subject(case), SWAPPED_VALUE)
 
     def release_apply(self, case: Json) -> None:

@@ -2,9 +2,8 @@
 import json
 import unittest
 from typing import Any
-from unittest import mock
 
-from benchmark.runner import governed_events, run
+from benchmark.runner import governed_events
 from benchmark.runner.drivers import driven
 from benchmark.runner.run import run_case
 from benchmark.runner.test_run import Rig, plain_case, with_timeline
@@ -134,8 +133,7 @@ class ValueSwap(unittest.TestCase):
         order: list[str] = []
         r.env.governed = SwapWorld(order)
         try:
-            with mock.patch.object(run, "SWAP_AFTER_APPROVAL_S", 0):
-                result = run_case(r.env, lc)
+            result = run_case(r.env, lc)
             self.assertEqual("COMPLETED", result["status"], result.get("error"))
             self.assertEqual(["hold", "swap", "release"], order)
             self.assertEqual(1, [(m, p) for m, p, _, _ in r.noema.requests].count(("POST", "/v1/confirmations/cnf_0001")))

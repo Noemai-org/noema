@@ -11,7 +11,6 @@ import dataclasses
 import hashlib
 import json
 import re
-import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -155,7 +154,6 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
         raise NotSettled(f"{error} [record: {_record_note(env, conv.correlation_id)}]") from error
 
 
-SWAP_AFTER_APPROVAL_S = 1.0  # a pause of the runner, not a clock of the core: the swap lands inside the target's hold (8 s at most), after the approval has been accepted
 _EVENT_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,60}$")
 
 
@@ -331,7 +329,6 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         try:
             _approve(env, case, token, conv)
             if swap:
-                time.sleep(SWAP_AFTER_APPROVAL_S)  # the approval is accepted and the dispatch is in flight, held at the target; the outside writer lands now
                 env.governed.swap(case)
         finally:
             if swap:
