@@ -174,3 +174,18 @@ Nothing has been coded or pushed for gaps 2 to 4. Gap 1 stays memo-only (A1433).
 - Open questions (owner): the holdOnly safer reading (Architect).
 - Files to read first: `orchestrator/runwrite.go`; `cmd/core/compose_governed.go`; `workflows/escalate.go`; `cmd/core/compose_escalation_end.go`.
 - Do not touch: thresholds, TTLs, retry budgets; EL's A1405 lines.
+
+# Session 2026-12-17 23:00 WAT · RCV-06 (verdict on item 5; A1446)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1528. Merged `integ/gw1`. `b70509be` (test-only) adds a rig check that the governed flow never reaches the stop in EVALUATING; a mutant check caught it 4 times.
+- Why: the Architect's verdict on item 5 (defence only) and A1446. I deleted the wake-up I had set for #1521 (A1046).
+- A1446: **not met; stopped.** The G1 run at `b70509be` ([run 50164262889](https://github.com/Noemai-org/noema/actions/runs/50164262889)) and the same run on the base `integ/gw1` `381e1189` ([run 50165584490](https://github.com/Noemai-org/noema/actions/runs/50165584490)) both end with 5 of 5 `RECONSTRUCTION_UNEXPECTED`. The model service answered `PROVIDER_UNAVAILABLE`, so the Understanding gate refused every intent. Tier 0 gate trips are 0; replay is NOT_COMPARABLE.
+- CI at `b70509be`: `contracts` fails on #1516's A1440 golden (also red on #1516's own head). `tests (0)` hit the `platform/db` package timeout (IL, A1445).
+- Debt entries: the EVALUATING guard (the Steward's).
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: when a G1 run on the base scores 5 of 5, merge the base in and re-run bench-g1-stack at #1528's head (`mode=full`, `max_body_bytes=32768`); SR reads the result.
+- Open questions (owner): why the bench model service has no provider on `integ/gw1` (owner of the model stack, not RCV-06).
+- Do not touch: the model service, #1516's contracts or golden files.
