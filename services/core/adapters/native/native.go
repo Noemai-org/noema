@@ -360,13 +360,15 @@ func (c *Connector) Owned(ctx context.Context, tenant contracts.CommonV1TenantId
 		return nil, errors.New("native: the answer is not labelled synthetic")
 	}
 	var body struct {
-		Refs []string `json:"account_refs"`
+		Principal struct {
+			Refs []string `json:"account_refs"`
+		} `json:"principal"`
 	}
-	if err := json.Unmarshal(a.body, &body); err != nil || body.Refs == nil {
+	if err := json.Unmarshal(a.body, &body); err != nil || body.Principal.Refs == nil {
 		return nil, errors.New("native: the principal read does not match its shape")
 	}
-	out := make([]string, 0, len(body.Refs))
-	for _, ref := range body.Refs {
+	out := make([]string, 0, len(body.Principal.Refs))
+	for _, ref := range body.Principal.Refs {
 		if !holdRefRe.MatchString(ref) || strings.Contains(ref, "..") {
 			return nil, errors.New("native: a held reference is not a plain reference")
 		}

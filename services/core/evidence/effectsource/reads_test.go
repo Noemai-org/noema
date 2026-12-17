@@ -25,7 +25,7 @@ func readConnector(t *testing.T, seen *[]string) *effectsource.Connector {
 		w.Header().Set("X-Test-Synthetic", "true")
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/v1/principals/"):
-			_, _ = w.Write([]byte(`{"account_refs":["S1"]}`))
+			_, _ = w.Write([]byte(`{"principal":{"account_refs":["S1"]}}`))
 		default:
 			_, _ = w.Write([]byte(`{"schema_version":"1.0","operation":"read_state","kind":"response","as_of":"2026-12-17T09:00:00Z","version_token":"v1","state":{"status":"ACTIVE"},"corrections":[]}`))
 		}

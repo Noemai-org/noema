@@ -25,7 +25,7 @@ func ownedConnector(t *testing.T, status int, body string, seen *[]string) func(
 
 func TestOwnedGivesTheRefsOfTheKindThePrincipalHoldsAndAsksTheTenantsPrincipalRoute(t *testing.T) { // REQ-CTX-006
 	var seen []string
-	owned := ownedConnector(t, 200, `{"principal_id":"prn_1","account_refs":["S1","S2"],"roles":["x"],"beneficiaries":[]}`, &seen)
+	owned := ownedConnector(t, 200, `{"principal":{"principal_id":"prn_1","account_refs":["S1","S2"],"roles":["x"],"beneficiaries":[]}}`, &seen)
 	got, err := owned("x.thing", "prn_1")
 	if err != nil || strings.Join(got, ",") != "x.thing:S1,x.thing:S2" {
 		t.Fatalf("got %v err %v", got, err)
@@ -43,7 +43,7 @@ func TestOwnedIsEmptyForAnUnknownPrincipalAndAnErrorForAnythingItCannotRead(t *t
 	for name, c := range map[string]struct {
 		status int
 		body   string
-	}{"server error": {500, `{}`}, "not json": {200, `x`}, "a ref that is not text": {200, `{"account_refs":[1]}`}, "a ref with a path": {200, `{"account_refs":["a/../b"]}`}} {
+	}{"server error": {500, `{}`}, "not json": {200, `x`}, "a ref that is not text": {200, `{"principal":{"account_refs":[1]}}`}, "a ref with a path": {200, `{"principal":{"account_refs":["a/../b"]}}`}} {
 		if got, err := ownedConnector(t, c.status, c.body, &seen)("x.thing", "prn_1"); err == nil {
 			t.Fatalf("%s: %v", name, got)
 		}
@@ -52,7 +52,7 @@ func TestOwnedIsEmptyForAnUnknownPrincipalAndAnErrorForAnythingItCannotRead(t *t
 
 func TestOwnedRefusesAKindTheBindingDoesNotHoldAndAnotherTenantAndAPrincipalThatIsNotAnID(t *testing.T) { // INV-11, INV-12
 	var seen []string
-	owned := ownedConnector(t, 200, `{"account_refs":[]}`, &seen)
+	owned := ownedConnector(t, 200, `{"principal":{"account_refs":[]}}`, &seen)
 	if _, err := owned("x.other", "prn_1"); err == nil {
 		t.Fatal("a kind the binding does not hold")
 	}
