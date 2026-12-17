@@ -190,7 +190,7 @@ func decisionIntents(in decisionInputs) (intake.Intents, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("cmd/core: the admitted-intent store adapter: %w", err)
 	}
-	return si, nil, nil
+	return si.WithOwnCapability(in.Pack.OwnCapability), nil, nil // GW1 (A1390): a write node that names no capability slot asks for its own graph's write
 }
 
 // decisionPlanner builds the Planner (compose_planner.go) from the pack, the Intents adapter above and the tenant's Trust login with the same read bound; the text bound has no

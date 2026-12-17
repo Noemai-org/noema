@@ -329,3 +329,28 @@ func (p *Pack) capability(id string) (known, prohibited bool) {
 	prohibited = p.reg.IsProhibited(id)
 	return prohibited || p.reg.Registered(id), prohibited
 }
+
+// OwnCapability is the capability an intent node asks for by being the node it is (GW1, A1390): the one capability that roots the node's own action graph, when that capability is a WRITE node of
+// the graph and the graph has no other root. A node with no graph, a graph with several roots, a root that is not a write and a pack that is not loaded give none: the narrowest answer. The caller
+// decides whether to use it (the intents adapter does so only for a node that names no capability slot of its own). Pack data only: no capability id is written in the code.
+func (p *Pack) OwnCapability(node string) string {
+	if !p.usable() {
+		return ""
+	}
+	head, ok := p.nodeHeads[node]
+	if !ok || head.graphID == "" {
+		return ""
+	}
+	roots := p.graphRoots[head.graphID]
+	if len(roots) != 1 {
+		return ""
+	}
+	for root := range roots {
+		for _, w := range p.writes[head.graphID] {
+			if w == root {
+				return root
+			}
+		}
+	}
+	return ""
+}
