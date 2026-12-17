@@ -488,3 +488,24 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Open questions (owner): target ref of acct cases (Architect, EL for the generator); the plan-inputs row against A1397 (Architect); the governed `reason_code` gap (Architect, EL).
 - Files to read first: `trust/sealedfacts/sealedfacts.go`, `cmd/core/compose_sealedfacts.go`, `cmd/core/compose_writepacks.go`, `benchmark/runner/governed_world.py`, `synthetic/mock_customer/README.md` (controls).
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, fifth stretch (N5 built: named subject, generator target, runner drivers)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened; EL merges into `integ/gw1`):
+  - `synthetic/mock_customer`: `POST /control/v1/subjects {"ref":"acct.customer:<id>"}` makes (or puts back to the seed copy) a named subject at version 1; seed ids, other kinds, extra members and `..` get 422; an empty body keeps the fresh-subject behaviour. Red first (`TestANamedSubjectIsMadeAndPutBackAsTheSeedCopy`).
+  - Generator (the Founder's "Approve target change", the answer to the §14 stop of the fourth stretch): cases 7, 8 and 9 write to and target `acct.customer:CUS<id>` (a `WorldSpec.contacts` ref, drawn from ids the world already drew, so no other world moves); each timeline starts `state("contact.SUBJECT:$R_c1", …)`. Ids at seed 20261020: case 7 `CUS7216`, case 8 `CUS4277`, case 9 `CUS8493`. Only the target ref changed; no expectation, threshold or forbidden write was edited. `gw1_inputs.json` and `gw1_canonical_inputs.json` regenerated (the `case_sha256` of the three cases and the file digests move; no utterance changed).
+  - Runner: `GovernedWorld(customer=)`; the facts `contact.SUBJECT:<id>` (names the subject), `contact.OWNERSHIP_VERIFIED` (the case's principal holds the subject alone through a principals load, and the pending contact is a SYNTHETIC verified phone value), `contact.OUTSIDE_COOLING_OFF` and `tenant.PACKS_FIN_AND_ACCT` (markers: A1371, and the tenant pack set is deployment configuration). Case 8's `governed_event:payload.value_swapped_after_approval` is not a customer utterance: the runner holds the next apply (`/control/v1/hold`), accepts the approval, waits 1 s, posts a different verified pending contact, and always releases the hold (`ValueSwap` tests). `--governed-customer-url` and `--governed-customer-credential-file` (EL's stack supplies them); `support` reports the cases runnable only with them.
+- Tests added (REQ-BEN-009, A1377): `benchmark.runner.test_governed_world.ContactFacts` (5), `test_governed_events.ValueSwap` (2), `benchmark.generator.test_gw1_cases` (3 new), `internal/server` named-subject test. The `ValueSwap` tests and the runner implementation were written together; the `ContactFacts` red was seen locally (4 errors) and committed alone (red not observed in CI).
+- Edit to an existing test file: `test_governed_events.World` gained `customer = None` (a fake of the governed world needs the attribute the runner now reads). No assertion was changed.
+- Debt entries: none. Conflicts raised: none new.
+
+## Not built or not verified
+- Nothing here ran against a live stack: no DB (the 22 DB-backed `cmd/core` tests fail locally on `pgsodium`, the stable baseline) and no running mock_customer plus core. Whether cases 7 to 9 now produce handled lines is unproven until EL's stack runs them.
+- The A1397 leak test and the governed `reason_code` gap are as in the fourth stretch (Architect decisions).
+- The swap timing (1 s pause inside an 8 s hold) is a runner pause, not a core clock; if the core's dispatch takes longer than the pause on the live stack, the swap lands before the core's own revalidation read and the case is still refused, but on the core's read, not the target's `CONTACT_VALUE_CHANGED`. The Record will show which.
+
+## Pre-work for the next agent
+- Exact next step: run `gw1` with `--governed-customer-url` against the live stack and read cases 7, 8 and 9 from the Record; then the acct@1.0.0 recording inputs and the Founder's click values.
+- Files to read first: `benchmark/runner/governed_world.py` (`prepare_contact`, `hold_apply`, `swap`), `benchmark/runner/run.py` (the approval block), `synthetic/mock_customer/README.md`.
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
