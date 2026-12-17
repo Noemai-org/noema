@@ -16,7 +16,7 @@ func compensation(allowed ...string) *fake {
 	return &fake{rec: Reconciliation{Classification: reconcile.CompensationConfirmed, AllowedUnderFreeze: allowed}}
 }
 
-func TestAConfirmedReversalSetsFrozenInT10(t *testing.T) {
+func TestAConfirmedCompensationSetsFrozenInT10(t *testing.T) {
 	f := compensation(tCreateCap)
 	ev := newEv(t, f).withCapability(tWriteCap)
 	d, trace := run(t, ev, decide.T10Reconciliation)
@@ -26,7 +26,7 @@ func TestAConfirmedReversalSetsFrozenInT10(t *testing.T) {
 	}
 }
 
-func TestAConfirmedReversalLetsThroughAWriteThePackAllowsUnderTheFreezeAndAnyRead(t *testing.T) {
+func TestAConfirmedCompensationLetsThroughAWriteThePackAllowsUnderTheFreezeAndAnyRead(t *testing.T) {
 	_, trace := run(t, newEv(t, compensation(tCreateCap)).withCapability(tCreateCap), decide.T10Reconciliation)
 	wentOn(t, "a confirmed compensation, a capability allowed under the freeze", trace, decide.T10Reconciliation)
 	_, trace = run(t, newEv(t, compensation(tCreateCap)), decide.T10Reconciliation)
@@ -34,7 +34,7 @@ func TestAConfirmedReversalLetsThroughAWriteThePackAllowsUnderTheFreezeAndAnyRea
 }
 
 func TestTheAllowListDefaultIsEmptyAndRefusesEveryOtherWrite(t *testing.T) {
-	for _, id := range []string{tCreateCap, tWriteCap, "fin.cap.anything_else"} {
+	for _, id := range []string{tCreateCap, tWriteCap, "sim.cap.anything_else"} {
 		ev := newEv(t, compensation()).withCapability(id)
 		d, trace := run(t, ev, decide.T10Reconciliation)
 		stopped(t, "a confirmed compensation and no allow-list: "+id, d, trace, decide.T10Reconciliation, decide.Escalate, []string{"TARGET_FROZEN"}, escalateAtT10)

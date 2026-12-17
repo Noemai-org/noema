@@ -343,7 +343,7 @@ func (v *freezeView) liftNamed(r chain.Row) {
 	}
 	cut := int64(-1)
 	for _, o := range v.open {
-		if o.row.EventID == named && o.cause == reconcile.CauseReversal {
+		if o.row.EventID == named && o.cause == reconcile.CauseCompensation {
 			cut = o.row.Seq
 		}
 	}
@@ -352,7 +352,7 @@ func (v *freezeView) liftNamed(r chain.Row) {
 	}
 	kept := v.open[:0:0]
 	for _, o := range v.open {
-		if !(o.cause == reconcile.CauseReversal && o.row.Seq <= cut) {
+		if !(o.cause == reconcile.CauseCompensation && o.row.Seq <= cut) {
 			kept = append(kept, o)
 		}
 	}

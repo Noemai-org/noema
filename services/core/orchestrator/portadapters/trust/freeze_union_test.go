@@ -54,7 +54,7 @@ func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing
 	if v.State() != reconcile.FreezeRecorded {
 		t.Fatalf("state %v; want recorded", v.State())
 	}
-	if r, ok := v.Open(reconcile.CauseReversal); !ok || r.EventID != "evt_rev1" {
+	if r, ok := v.Open(reconcile.CauseCompensation); !ok || r.EventID != "evt_rev1" {
 		t.Errorf("open compensation %v %v; want evt_rev1", r.EventID, ok)
 	}
 	if r, ok := v.Open(reconcile.CauseContradiction); !ok || r.EventID != "evt_con1" {
@@ -62,7 +62,7 @@ func TestALaterContradictionFreezeDoesNotMaskAnUncleredReversalFreeze(t *testing
 	}
 }
 
-func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
+func TestClearingAContradictionNeverClearsACompensation(t *testing.T) {
 	for name, clear := range map[string]chain.Row{
 		"by the SET it names":           unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"),
 		"by its cause, naming no SET":   unionClear(3, "evt_clr1", "CONTRADICTION", ""),
@@ -72,7 +72,7 @@ func TestClearingAContradictionNeverClearsAReversal(t *testing.T) {
 		if v.State() != reconcile.FreezeRecorded {
 			t.Errorf("%s: state %v; want recorded (the compensation stays)", name, v.State())
 		}
-		if _, ok := v.Open(reconcile.CauseReversal); !ok {
+		if _, ok := v.Open(reconcile.CauseCompensation); !ok {
 			t.Errorf("%s: the compensation freeze was cleared", name)
 		}
 		if _, ok := v.Open(reconcile.CauseContradiction); ok {
@@ -87,7 +87,7 @@ func TestAClearingNamingASetLiftsItAndTheEarlierOpenSetsOfItsCauseOnly(t *testin
 	if _, ok := v.Open(reconcile.CauseContradiction); ok {
 		t.Error("an earlier contradiction SET is still open")
 	}
-	if _, ok := v.Open(reconcile.CauseReversal); !ok {
+	if _, ok := v.Open(reconcile.CauseCompensation); !ok {
 		t.Error("the compensation freeze was cleared by a contradiction clearing")
 	}
 	v = unionView(t, unionSet(1, "evt_con1", "CONTRADICTION"), unionSet(2, "evt_con2", "CONTRADICTION"), unionClear(3, "evt_clr1", "CONTRADICTION", "evt_con1"))
@@ -112,7 +112,7 @@ func TestTheStateOfTheUnionWithNoRowsAClearedRowAndAnUnknownCause(t *testing.T) 
 // (`freeze_event_id`) with the cause.
 func TestATrustClearingLiftsTheContradictionFreezeOnlyAndNamesTheSetRow(t *testing.T) {
 	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
+	w.setCause(t, reconcile.CauseCompensation)
 	w.setCause(t, reconcile.CauseContradiction)
 	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 72))
 	if err != nil {

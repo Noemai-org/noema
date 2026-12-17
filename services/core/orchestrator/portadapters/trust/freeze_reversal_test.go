@@ -27,15 +27,15 @@ func TestTheCauseIsInThePayloadOfTheFreezeRow(t *testing.T) {
 		t.Errorf("cause %v; want CONTRADICTION written explicitly", got)
 	}
 	w2 := newFrzWorld(t)
-	w2.setCause(t, reconcile.CauseReversal)
+	w2.setCause(t, reconcile.CauseCompensation)
 	if got := payloadOf(t, w2.events(t)[0])["cause"]; got != "REVERSAL" {
 		t.Errorf("cause %v; want REVERSAL", got)
 	}
 }
 
-func TestAReversalFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) {
+func TestACompensationFreezeIsNotLiftedByATrustEscalationOrResolution(t *testing.T) {
 	w := newFrzWorld(t)
-	w.setCause(t, reconcile.CauseReversal)
+	w.setCause(t, reconcile.CauseCompensation)
 	esc, err := w.a.Record(recCtx(t), escalateDisposition(t, 70))
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestARowWithAnUnknownCauseReadsAsUnknownWhichIsFrozen(t *testing.T) {
 // A802 and SR on 26d198bc (BD-05, AGENT-22): the clearing of a compensation freeze is written by `admin` through EL's route, never by Trust on the route's word. Trust refuses a lift by an
 // operator, whatever else it carries, for a compensation freeze and for a contradiction freeze, and writes nothing.
 func TestTrustRefusesAnOperatorLiftAndWritesNothing(t *testing.T) {
-	for name, cause := range map[string]reconcile.FreezeCause{"a compensation freeze": reconcile.CauseReversal, "a contradiction freeze": reconcile.CauseContradiction} {
+	for name, cause := range map[string]reconcile.FreezeCause{"a compensation freeze": reconcile.CauseCompensation, "a contradiction freeze": reconcile.CauseContradiction} {
 		w := newFrzWorld(t)
 		w.setCause(t, cause)
 		for lname, by := range map[string]reconcile.ClearedBy{"OPERATOR": "OPERATOR", "empty": "", "unknown": "ADMIN"} {
