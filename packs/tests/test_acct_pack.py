@@ -116,13 +116,14 @@ class AcctPackV1(unittest.TestCase):
 
 
 class ConditionsReadTheOneProfileRow(unittest.TestCase):
-    """A1391, A1392, A1397 (GW1; REQ-TRU-004, REQ-TRU-005; INV-16, INV-19): the profile is one record, so the write node's conditions and the outcome's predicate read one field of its one sealed
-    row as the scalar variable `profile.<field>`, declared in the pack's predicate variables and read from the evidence mapping's own row. They name no list, which would need an `id` the row does not carry."""
+    """A1391, A1392, A1397 (GW1; REQ-TRU-004, REQ-TRU-005; INV-16, INV-19): the profile is one record, so the write node's conditions, which Trust reads from the sealed snapshot, read one field of its one
+    sealed row as the scalar variable `profile.<field>`, declared in the pack's predicate variables and read from the evidence mapping's own row. They name no list, which would need an `id` the row does not
+    carry. The outcome's predicate is not one of them: Outcome reads the effect rows of the connector, which carry the subject's id."""
 
     def conditions(self):
         graph = json.loads((ROOT / "packs" / "acct" / "graph" / "g1_contact.json").read_text(encoding="utf-8"))
         node = graph["nodes"][0]
-        return node["preconditions"] + node["postconditions"] + [o["success_predicate"] for o in pack()["outcome_definitions"]]
+        return node["preconditions"] + node["postconditions"]
 
     def test_no_condition_names_a_list_of_the_profile(self):
         for c in self.conditions():
