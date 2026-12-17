@@ -31,7 +31,7 @@ func sessionUser(t *testing.T, p *pgxpool.Pool) string {
 func rowPublisher(t *testing.T, w *world, version string) string {
 	t.Helper()
 	var by string
-	if err := w.admin.QueryRow(ctx(t), `SELECT published_by FROM policy_publication WHERE tenant_id = $1 AND policy_id = 'fin.pol' AND version = $2`, tenantA, version).Scan(&by); err != nil {
+	if err := w.admin.QueryRow(ctx(t), `SELECT published_by FROM policy_publication WHERE tenant_id = $1 AND policy_id = 'sim.pol' AND version = $2`, tenantA, version).Scan(&by); err != nil {
 		t.Fatal(err)
 	}
 	return by
@@ -75,7 +75,7 @@ func TestTheRequestHasNoMemberThatNamesThePublisher(t *testing.T) {
 // INV-12, REQ-AUD-001, A474: the row's published_by is the database role of the connection, and the event's actor is admin:<that role>; the two are the same value.
 func TestThePublisherOfTheRowAndOfTheEventIsTheAuthenticatedDatabaseRole(t *testing.T) {
 	w := newWorld(t)
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "3.1"); err != nil {
+	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
 	role := sessionUser(t, w.trustA)
@@ -91,7 +91,7 @@ func TestThePublisherOfTheRowAndOfTheEventIsTheAuthenticatedDatabaseRole(t *test
 func TestThePublisherFollowsTheLoginWhateverItsName(t *testing.T) {
 	w := newWorld(t)
 	alt := w.loginNamed(t, tenantA, "trust_rw__ten_aa_alt")
-	if err := w.publishOn(t, alt, "fin.pol", "3.1"); err != nil {
+	if err := w.publishOn(t, alt, "sim.pol", "3.1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := rowPublisher(t, w, "3.1"); got != "trust_rw__ten_aa_alt" {
@@ -100,7 +100,7 @@ func TestThePublisherFollowsTheLoginWhateverItsName(t *testing.T) {
 	if got := eventActors(t, w); len(got) != 1 || got[0] != "admin:trust_rw__ten_aa_alt" {
 		t.Fatalf("event actors %v, want [admin:trust_rw__ten_aa_alt]", got)
 	}
-	if err := w.publish(t, w.trustA, tenantA, "fin.pol", "3.2"); err != nil {
+	if err := w.publish(t, w.trustA, tenantA, "sim.pol", "3.2"); err != nil {
 		t.Fatal(err)
 	}
 	if got := rowPublisher(t, w, "3.2"); got != sessionUser(t, w.trustA) {
@@ -123,7 +123,7 @@ func TestASetRoleDoesNotChangeThePublisher(t *testing.T) {
 	if err := tx.QueryRow(ctx(t), `SELECT current_user::text`).Scan(&cur); err != nil || cur != "trust_rw" {
 		t.Fatalf("current_user %q (%v): the test must run as a role that is not the login", cur, err)
 	}
-	if err := w.store.Publish(ctx(t), tx, policystore.Request{TenantID: tenantA, CorrelationID: "corr_pub0001", PolicyID: "fin.pol", Version: "3.1", DocumentHash: testDocHash}); err != nil {
+	if err := w.store.Publish(ctx(t), tx, policystore.Request{TenantID: tenantA, CorrelationID: "corr_pub0001", PolicyID: "sim.pol", Version: "3.1", DocumentHash: testDocHash}); err != nil {
 		_ = tx.Rollback(ctx(t))
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestASetRoleDoesNotChangeThePublisher(t *testing.T) {
 func TestALoginWhoseNameIsNoActorFormPublishesNothing(t *testing.T) {
 	w := newWorld(t)
 	odd := w.loginNamed(t, tenantA, "trust_rw__ten_aa odd name")
-	err := w.publishOn(t, odd, "fin.pol", "3.1")
+	err := w.publishOn(t, odd, "sim.pol", "3.1")
 	if err == nil {
 		t.Fatal("a login with a name that is no actor form published")
 	}

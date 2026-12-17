@@ -23,14 +23,14 @@ func (w *cfWorld) lateSuccess(decision string) (used, limit int64, err error) {
 func meterWithTwo(t *testing.T) *cfWorld {
 	t.Helper()
 	w := newCfWorld(t)
-	if err := w.envelope("ten_a", "NGN", 1000); err != nil {
+	if err := w.envelope("ten_a", "XTA", 1000); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []struct {
 		d string
 		n int64
 	}{{"dec_1", 300}, {"dec_2", 500}} {
-		if _, _, err := w.reserveAs("ten_a", "NGN", r.n, r.d); err != nil {
+		if _, _, err := w.reserveAs("ten_a", "XTA", r.n, r.d); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -40,16 +40,16 @@ func meterWithTwo(t *testing.T) *cfWorld {
 // A893: a watch that closes with no late success gives the room back, and the room is usable at once; a reservation that did not fit before now fits.
 func TestAWatchThatClosesWithNoLateSuccessGivesTheRoomBack(t *testing.T) {
 	w := meterWithTwo(t)
-	if _, _, err := w.reserveAs("ten_a", "NGN", 300, "dec_3"); err == nil {
+	if _, _, err := w.reserveAs("ten_a", "XTA", 300, "dec_3"); err == nil {
 		t.Fatal("300 more fits in 1000 with 800 used")
 	}
 	if used, limit, err := w.release("dec_1", "WATCH_CLOSED"); err != nil || used != 500 || limit != 1000 {
 		t.Fatalf("after the release: used %d limit %d, %v; want 500 of 1000", used, limit, err)
 	}
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 500 {
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 500 {
 		t.Fatalf("read back: used %d, %v", used, err)
 	}
-	if used, _, err := w.reserveAs("ten_a", "NGN", 500, "dec_3"); err != nil || used != 1000 {
+	if used, _, err := w.reserveAs("ten_a", "XTA", 500, "dec_3"); err != nil || used != 1000 {
 		t.Fatalf("the freed room is usable: used %d, %v", used, err)
 	}
 }
@@ -73,7 +73,7 @@ func TestALateSuccessKeepsTheRoomTakenAndTheWatchCannotReleaseIt(t *testing.T) {
 	}
 	_, _, err := w.release("dec_1", "WATCH_CLOSED")
 	wantSQLState(t, err, "23X04")
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 800 {
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 800 {
 		t.Fatalf("after the refused release: used %d, %v; want 800", used, err)
 	}
 }
@@ -89,7 +89,7 @@ func TestOnlyAnExistingReservationIsReleasedForOneOfTheTwoReasons(t *testing.T) 
 		_, _, err = w.release("dec_1", reason)
 		wantState(t, err, "23")
 	}
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 800 {
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 800 {
 		t.Fatalf("used %d, %v; want 800 after the refusals", used, err)
 	}
 }
@@ -123,9 +123,9 @@ func TestAReplayedSpendOfAReleasedReservationIsRefused(t *testing.T) {
 	if _, _, err := w.release("dec_1", "WATCH_CLOSED"); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := w.reserveAs("ten_a", "NGN", 300, "dec_1")
+	_, _, err := w.reserveAs("ten_a", "XTA", 300, "dec_1")
 	wantSQLState(t, err, "23X06")
-	if used, _, err := w.read("ten_a", "NGN"); err != nil || used != 500 {
+	if used, _, err := w.read("ten_a", "XTA"); err != nil || used != 500 {
 		t.Fatalf("after the refused replay: used %d, %v; want 500", used, err)
 	}
 	if n := countRows(t, w.admin, "exposure_entry"); n != 2 {
@@ -153,7 +153,7 @@ func TestReleasesAreTheTenantsOwnAndNobodyEditsThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	// C2's P2 5 (A1010): a reservation that has neither a release nor a late success, so a row for it is complete and could only be refused by the privilege (42501), never by a constraint.
-	if _, _, err := w.reserveAs("ten_a", "NGN", 100, "dec_3"); err != nil {
+	if _, _, err := w.reserveAs("ten_a", "XTA", 100, "dec_3"); err != nil {
 		t.Fatal(err)
 	}
 	for tbl, row := range map[string]string{

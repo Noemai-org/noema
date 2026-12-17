@@ -140,11 +140,11 @@ func TestTheAmountRampMatchesTheVectors(t *testing.T) {
 	v := loadVectors(t)
 	c := vecConfig(t, v)
 	for _, tc := range v.AmountRamps {
-		tgt := finTarget{HasAmount: tc.Wanted != nil, Currency: "NGN"}
+		tgt := finTarget{HasAmount: tc.Wanted != nil, Currency: "XTA"}
 		if tc.Wanted != nil {
 			tgt.AmountMinor = *tc.Wanted
 		}
-		cand := finCandidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "NGN"}
+		cand := finCandidate{ID: "cand_x", AmountMinor: tc.Candidate, Currency: "XTA"}
 		if tc.CandidateCurrency != "" {
 			cand.Currency = tc.CandidateCurrency
 		}

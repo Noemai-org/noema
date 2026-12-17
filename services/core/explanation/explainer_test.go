@@ -75,7 +75,7 @@ func newExplainer(t *testing.T, tpl explanation.Templates, ff *fakeFacts, rec *f
 }
 
 func slotFacts() contracts.ExplanationFactsV3 {
-	return withFacts(fact("f1", "payment.amount", known, "NGN 5,000"))
+	return withFacts(fact("f1", "payment.amount", known, "XTA 5,000"))
 }
 
 // REQ-EXP-002, REQ-AUD-002: a rendered explanation is in the Record before the text is returned (EC-E16), asking the facts source with the session's subject and the decision.
@@ -88,7 +88,7 @@ func TestARenderedExplanationIsRecordedBeforeTheTextIsReturned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Blocked || got.Text != "Your transfer of NGN 5,000 has settled." || got.TemplateID != "en-NG/"+tplKey || !strings.HasPrefix(got.TemplateVersion, "sha256:") {
+	if got.Blocked || got.Text != "Your transfer of XTA 5,000 has settled." || got.TemplateID != "en-NG/"+tplKey || !strings.HasPrefix(got.TemplateVersion, "sha256:") {
 		t.Fatalf("explanation %+v", got)
 	}
 	if len(ff.calls) != 1 || ff.calls[0].s != subject || ff.calls[0].decisionID != "dec_01J9X3" {
@@ -164,7 +164,7 @@ func TestEachKindOfBlockHasItsOwnRuleCode(t *testing.T) {
 		}(), "NO_TEMPLATE"},
 		"an unfilled slot":  {"Your transfer of {fact:account} has settled.", slotFacts(), "SLOT_UNRESOLVED"},
 		"a forbidden claim": {"We guarantee your transfer.", slotFacts(), "FORBIDDEN_CLAIM"},
-		"a long digit run":  {"Your transfer of {fact:payment.amount} has settled.", withFacts(fact("f1", "payment.amount", known, "NGN 12345678")), "UNMASKED_DIGITS"},
+		"a long digit run":  {"Your transfer of {fact:payment.amount} has settled.", withFacts(fact("f1", "payment.amount", known, "XTA 12345678")), "UNMASKED_DIGITS"},
 	}
 	for name, c := range cases {
 		rec := &fakeRecorder{}
@@ -265,7 +265,7 @@ func TestNewExplainerRefusesWhatItCannotRunWith(t *testing.T) {
 // No error and no recorded blocked event quotes the text of the template or of a fact.
 func TestNoBlockedEventOrErrorQuotesTheText(t *testing.T) {
 	rec := &fakeRecorder{}
-	f := withFacts(fact("f1", "payment.amount", known, "NGN 5,000"))
+	f := withFacts(fact("f1", "payment.amount", known, "XTA 5,000"))
 	f.Facts = append(f.Facts, fact("f2", "account", known, "ending 0001"))
 	got, err := newExplainer(t, slotTemplates(t, "We guarantee {fact:payment.amount} will arrive."), &fakeFacts{f: f}, rec).Explain(context.Background(), subject, "dec_01J9X3")
 	if err != nil {

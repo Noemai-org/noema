@@ -166,7 +166,7 @@ func TestOnlyTheKeysOwnDispatchesCountTowardItsBudget(t *testing.T) {
 	}{
 		{w.exec, tenant, corr, map[string]any{"capability": capab, "target_ref": "TX9"}},                // another target
 		{w.exec, tenant, "corr_other1", map[string]any{"capability": capab, "target_ref": "TX1"}},       // another correlation
-		{w.exec, tenant, corr, map[string]any{"capability": "fin.cap.other", "target_ref": "TX1"}},      // another capability
+		{w.exec, tenant, corr, map[string]any{"capability": "sim.cap.other", "target_ref": "TX1"}},      // another capability
 		{other, "ten_bb", corr, map[string]any{"capability": capab, "target_ref": "TX1"}},               // another tenant
 		{other, "ten_bb", corr, map[string]any{"capability": capab, "target_ref": "TX1", "attempt": 2}}, // another tenant, a second time
 	}

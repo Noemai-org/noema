@@ -134,7 +134,7 @@ func TestAuthorizedReadsTheFieldOfTheAdmittedIntent(t *testing.T) {
 	if err != nil || len(got) == 0 {
 		t.Fatalf("the escalation root's capability: Authorized = %v, %v; want the graph's writes", got, err)
 	}
-	a.RequestedCapability = "fin.cap.not_in_the_pack"
+	a.RequestedCapability = "sim.cap.not_in_the_pack"
 	if got, err := c.Authorized(ctx(t), a); !errors.Is(err, trustpack.ErrCapability) || got != nil {
 		t.Fatalf("an unknown capability: Authorized = %v, %v; want ErrCapability", got, err)
 	}

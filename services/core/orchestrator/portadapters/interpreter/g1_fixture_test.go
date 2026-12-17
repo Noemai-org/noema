@@ -55,7 +55,7 @@ func g1Case(id, principal, text string, locale ...string) map[string]any {
 		"principal": map[string]any{"principal_id": principal, "roles": []any{"customer"}},
 		"candidates": map[string]any{
 			"beneficiaries": []any{map[string]any{"beneficiary_id": "ben_0001", "name": "Chidi Okonkwo", "aliases": []any{"Chidi"}, "account_last4": "3644"}},
-			"transactions": []any{map[string]any{"ref": "fin.transaction:TX7992", "direction": "OUTGOING", "amount_minor": json.Number("250000"), "currency": "NGN", "age_minutes": json.Number("150"),
+			"transactions": []any{map[string]any{"ref": "sim.transaction:TX7992", "direction": "OUTGOING", "amount_minor": json.Number("250000"), "currency": "XTA", "age_minutes": json.Number("150"),
 				"beneficiary": "ben_0001"}},
 		},
 		"utterances": []any{map[string]any{"turn": json.Number("1"), "text": text}},

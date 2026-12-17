@@ -40,12 +40,12 @@ CONFIG = RankingConfig.from_mapping(RAW_CONFIG)
 F = Fraction
 T0 = datetime(2026, 10, 21, 8, 0, tzinfo=UTC)
 WINDOW = (T0 - timedelta(hours=3), T0 + timedelta(hours=4))  # "this morning", synthetic
-TARGET = fin_target(2_000_000, "NGN", WINDOW, "Tunde", "OUT")
+TARGET = fin_target(2_000_000, "XTA", WINDOW, "Tunde", "OUT")
 QUIET = Context(material_flag_present=False, key_slot_low_asr=False, phonetic=False)
 
 
 def cand(cid: str, *, amount: int = 2_000_000, who: str = "Tunde Adeyemi", at: datetime = T0, direction: str = "OUT",
-         alias: bool | None = True, currency: str = "NGN") -> Candidate:
+         alias: bool | None = True, currency: str = "XTA") -> Candidate:
     return fin_candidate(cid, f"res_{cid}", amount, currency, at, who, "0001", direction, alias)
 
 
@@ -199,7 +199,7 @@ def test_bad_candidates_and_targets_are_refused() -> None:
     with pytest.raises(ValueError):
         cand("a", amount=-1)
     with pytest.raises(ValueError):
-        fin_candidate("a", "r", 1, "NGN", datetime(2026, 1, 1), "x", "0001", "OUT", None)
+        fin_candidate("a", "r", 1, "XTA", datetime(2026, 1, 1), "x", "0001", "OUT", None)
     with pytest.raises(ValueError):
         fin_target(None, None, (T0, T0 - timedelta(hours=1)), None, None)
 
