@@ -1,6 +1,6 @@
 package reconcile_test
 
-// A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row has a cause. A reversal freeze is built from a confirmed reversal and is lifted only by an operator-resolved
+// A794, A799, A800 (interim, relayed; REQ-RES-002; INV-12, INV-20): a freeze row has a cause. A compensation freeze is built from a confirmed compensation and is lifted only by an operator-resolved
 // decision, which `admin` writes through EL's route (A802); Trust builds no such lift. All data is SYNTHETIC.
 
 import (
@@ -22,8 +22,8 @@ func TestAnEmptyCauseReadsAsContradictionAndOnlyTheTwoCausesAreValid(t *testing.
 }
 
 func TestAReversalFreezeIsBuiltFromAConfirmedReversalWithItsFacts(t *testing.T) {
-	s, err := reconcile.NewReversalFreeze("ten_aa", "fin.transaction:TX1", "fin.recon.rules@2", "R9@2", []string{"ev_B", "ev_A", "ev_A"})
-	if err != nil || s.Cause != reconcile.CauseReversal || s.Target != "fin.transaction:TX1" || s.RulesetID != "fin.recon.rules@2" || s.RuleID != "R9@2" {
+	s, err := reconcile.NewReversalFreeze("ten_aa", "sim.transaction:TX1", "sim.recon.rules@2", "R9@2", []string{"ev_B", "ev_A", "ev_A"})
+	if err != nil || s.Cause != reconcile.CauseReversal || s.Target != "sim.transaction:TX1" || s.RulesetID != "sim.recon.rules@2" || s.RuleID != "R9@2" {
 		t.Fatalf("freeze %+v, err %v; want a REVERSAL row with its facts", s, err)
 	}
 	if len(s.Evidence) != 2 || s.Evidence[0] != "ev_A" || s.Evidence[1] != "ev_B" {
