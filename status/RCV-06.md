@@ -129,3 +129,22 @@ Blast radius:
 - Open questions (owner): gap 2 option; gap 1 option (Architect).
 - Files to read first: `orchestrator/runwrite.go:140-300`; `orchestrator/escalation.go`; `trust/intake/steps_governed.go`; `orchestrator/recovery/recover.go`.
 - Do not touch: EL's A1405 lines (`orchestrator/escalation.go:55-57`, `trust/intake` governed mark); C1's and C2's files; any threshold, TTL or retry budget.
+
+# Session 2026-12-17 18:50 WAT · RCV-06 (after A1432 to A1434)
+
+## State: stopped before code, on four findings that change what the A1432 tests can show (stop condition: sources conflict)
+
+Each claim below was read at the file and line given, on `feat/RCV-06-recovery-gaps` after merging integ/gw1 `6ac55228a`.
+
+1. **The real Outcome verifier never produces COMPENSATED.** `outcome/verifier/types.go:12-21` produces only ACHIEVED, NOT_ACHIEVED, PENDING_EXTERNAL and UNKNOWN ("COMPENSATED ... not produced in OUT-01"). No mock_ledger fault gives it. A COMPENSATED test needs a verifier stand-in for that one verdict.
+2. **A spent dispatch budget is not a Record-only ESCALATE.** T12 escalates with `DISPATCH_BUDGET_EXHAUSTED` (`trust/intake/steps_t10_t12.go:429-430`). `Governed` is set only by the governed gate (`trust/intake/steps_governed.go:62`, `intake.go:133`). So `startEscalation` starts the escalation workflow (`orchestrator/escalation.go:55-57`), not the A1405 handoff. Making it Record-only is a Trust change.
+3. **Trust never ends a governed write in WAIT.** The gate maps the table's WAIT to a governed ESCALATE (`steps_governed.go:17,57-62`, the AGENT-20 safer reading). Its query carries the sealed original, not the remedy's finding (`trust/intake/ports_governed.go:34-45`). After an UNKNOWN remedy, the original's finality is unchanged, so the table answers as it did the first time.
+4. **After UNKNOWN, a re-ALLOW is never dispatched.** The effect slot answers VERIFY_BY_KEY for the same key on a DISPATCHED or UNKNOWN slot (`migrations/0049_effect_slot.sql:9-11`; `execution/ledger/spend.go:155-158`). The runner then takes the void arrow back to EVALUATING (`orchestrator/runwrite.go:200-214`). So "UNKNOWN, effect found by key, ends ACHIEVED" needs a re-verify of the old grant. No arrow or port does that today.
+
+**Rig.** No Go test starts the real mock_ledger binary or runs the real Trust intake on a real DB. A full rig is about 1,800 to 2,500 lines. A cmd/core rig is about 700 to 900 lines: real PG, real mock_ledger, the real controller, ledger, governed route and verifier, the Journal and Bindings. In it, Trust is a stand-in that calls the real `governedGate.Evaluate` and the real `Dispatches.Count`. The stand-in covers intake T1 to T10, the T11 policy, T13 to T15 and the Recorder signing.
+
+Nothing has been coded or pushed for gaps 2 to 4. Gap 1 stays memo-only (A1433).
+
+## Pre-work for the next agent
+- Exact next step: the Architect's ruling on items 1 to 4 and on the rig.
+- Do not touch: Trust intake or the budget mapping without that ruling.
