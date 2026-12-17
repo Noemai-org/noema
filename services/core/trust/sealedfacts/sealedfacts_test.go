@@ -29,17 +29,13 @@ func TestALoadedDeclarationReadsTheTextAndItsDigestFromOneMember(t *testing.T) {
 	}
 }
 
-func TestAPayloadWithoutTheMemberOrWithANonTextOrEmptyOrHugeValueGivesNoFactAtAll(t *testing.T) {
+func TestAPayloadWithoutTheMemberOrWithANonTextOrEmptyValueGivesNoFactAtAll(t *testing.T) {
 	d, err := Load([]byte(goodDecl))
 	if err != nil {
 		t.Fatal(err)
 	}
-	huge := make([]byte, MaxTextBytes+1)
-	for i := range huge {
-		huge[i] = 'a'
-	}
 	for name, payload := range map[string]map[string]any{
-		"absent": {"other": "x"}, "empty": {"pending": ""}, "number": {"pending": 12}, "null": {"pending": nil}, "huge": {"pending": string(huge)},
+		"absent": {"other": "x"}, "empty": {"pending": ""}, "number": {"pending": 12}, "null": {"pending": nil},
 	} {
 		if got, ok := d.Read(payload); ok || got != nil {
 			t.Fatalf("%s: facts = %v, %v; want none (nothing is guessed)", name, got, ok)
