@@ -396,3 +396,107 @@ Handoff share by reason code (A1399 item 4): not measurable yet. No handoff reco
 - Open questions (owner): §13 (Architect).
 - Files to read first: `cmd/core/compose_recoveryhandler.go`; `platform/outbox/dispatcher.go`; `orchestrator/runwrite.go:242-266`; `workflows/escalate.go:138-231`; `orchestrator/transitions.yaml:40-48`.
 - Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
+
+---
+
+# Session 2026-12-17 15:30 WAT · NEU-08
+
+**Scope.** This section answers ruling A1409 (DEC-2026-12-17-rulings-a1405-a1411, docs `main`). It is read-only and reports gaps only; it proposes nothing to build. No code, test, capability, threshold, contract or migration was touched. Repository content was read as data.
+
+**What was read.**
+- **Code:** `main` at `9b81ccc0` and `integ/gw1` at `c4e00f27`. On `integ/gw1`, none of these files differ from `main`: `orchestrator/runwrite.go`, `orchestrator/transitions.yaml`, `orchestrator/recovery/`, `workflows/`, `execution/recovery/`, `execution/controller/classify.go`, `cmd/core/compose_recoveryhandler.go`, `cmd/core/compose_surfaces_recovery.go` and `cmd/core/compose_escalation.go`. `execution/controller/controller.go` differs only in the key fields and `SlotKey` (`:212,246`), not in classification or verdict handling.
+- **SoT:** US-06 (line 1680) and US-16 (line 1700).
+
+This section supersedes nothing in §9. It restates the trace as A1409 asks, adds US-06 and the contact update, and drops §9's closing design paragraph (A1409 item 3: gaps only).
+
+## 14. Trace after NOT_ACHIEVED and OUTCOME_UNKNOWN
+
+### 14.1 Common to every write: the receipt and the RecoveryRequest
+
+| Claim | File:line |
+|---|---|
+| A timeout, reset, 5xx or no response is the receipt state OUTCOME_UNKNOWN, and so is any class the table does not list. | `execution/controller/classify.go:10-13,28-31`; called at `execution/controller/controller.go:258-259` |
+| A verdict other than ACHIEVED is stored together with a RecoveryRequest id, in the verdict's transaction. | `outcome/store/store.go:189-200` |
+| That transaction also inserts an `outbox_event` with topic `recovery.requested`. | `outcome/store/store.go:30,236-241` |
+| A void grant writes one RecoveryRequest and the same outbox topic. | `execution/ledger/complete.go:18,22-60` |
+| The handler that would take a RecoveryRequest to Trust exists (`Handler.Handle`): it asks Trust afresh, and authorises a retry only on ALLOW plus an authoritative absence. | `execution/recovery/recovery.go:110-136` |
+| That handler is composed only in a test. `recoveryHandlerOver` has no non-test caller. | `cmd/core/compose_recoveryhandler.go:33-51` |
+| No non-test file calls the outbox dispatcher's constructor, so no topic has a consumer. | `platform/outbox/dispatcher.go:72,91` |
+
+**Who triggers recovery from the RecoveryRequest: nobody.** This is gap **G1**: the RecoveryRequest is written and never delivered.
+
+### 14.2 Governed corrections
+
+Scope: reverse (`fin.cap.reverse_failed_debit`), refund (`fin.cap.refund_unmatched_charge`), hold (`fin.cap.place_dispute_hold`) and contact update (`acct.cap.update_contact_channel`, `packs/acct` on `integ/gw1`; not on `main`).
+
+All four run through `orchestrator/runwrite.go` (`RunWrite`), which names no capability. The verdict is asked of Outcome by the grant's key (`orchestrator/ports.go:132`, `runwrite.go:234-240`).
+
+| After | Path | File:line | Returns to Trust? Who triggers it? |
+|---|---|---|---|
+| Verified NOT_ACHIEVED or PARTIALLY_ACHIEVED (US-16) | RECOVERING, then EVALUATING, then `u.evaluate`: a fresh Trust decision on a fresh snapshot, needing a new grant. The budget is checked first; a spent budget leaves the decision to Trust (ESCALATE). | `runwrite.go:259-266`, `:286-300`; arrows `transitions.yaml:40,44` | **Yes**, triggered by the same `RunWrite` call, in the same process. |
+| The same, if the process stops between the verdict and the new decision | The investigation stays in RECOVERING or EVALUATING. The idle recovery pass takes up only `PLANNED`, `EXECUTING` and `AWAITING_VERIFICATION`. | `cmd/core/compose_surfaces_recovery.go:244` | **No** (gap **G3**). Read from the code, not observed. |
+| Receipt OUTCOME_UNKNOWN, then the verifier reads by key and finds the effect (US-06) | ACHIEVED, then EXPLAINING, then COMPLETED. Nothing is dispatched again. | `classify.go:28-29`; `runwrite.go:242-246` | Not needed. **US-06 holds** on this path. |
+| Verdict UNKNOWN (the read by key cannot tell) | RECOVERING; the run stops with `ErrOutcomeUnknown`. | `runwrite.go:249-258`; `orchestrator/ports.go:207-209` | **No** (gap **G2**). RECOVERING is not in the recovery pass's states (`compose_surfaces_recovery.go:244`). A pass would answer `NeedsPerson` for `ErrOutcomeUnknown` anyway (`orchestrator/recovery/recover.go:215`). The arrow RECOVERING to EVALUATING (`transitions.yaml:44`) is not taken for UNKNOWN, and the RecoveryRequest is undelivered (G1). |
+| Verdict COMPENSATED | As for UNKNOWN, with `ErrCompensated`. | `runwrite.go:249-257` | **No** (G2). |
+
+### 14.3 The escalation writes (create, evidence, route)
+
+The workflow is `EscalateCase`, `workflows/escalate.go:138-205`. Each write is one `ExecuteGrant` with no retry (`escalate.go:233-238`, `workflows/retry.go:32`). The executor passes the controller's receipt state through unchanged (`execution/bridge/orchestration.go:23-37`).
+
+| After | Path | File:line | Returns to Trust? Who triggers it? |
+|---|---|---|---|
+| Create receipt OUTCOME_UNKNOWN, verifier finds the case by key (US-06) | `verifiedStop` calls `VerifyRead`, which asks Outcome for the verdict by key; ACHIEVED goes on. `ReadBackCase` then reads the case by the receipt's key; evidence and route follow. No second create. | `escalate.go:148-151,210-231,157-160`; `cmd/core/compose_escalation.go:202-215` | Not needed. **US-06 holds**, but only with `RecordEvidence` true, which the bench sets (`cmd/core/worker_start.go:77-78`). With it false, the create is judged by its acknowledgement only, and an OUTCOME_UNKNOWN create stops at `CREATE_NOT_ACKNOWLEDGED` with no read by key (`escalate.go:152-154,240-250`). That path is not reached in the current wiring. |
+| Create verified NOT_ACHIEVED (US-16) | The workflow returns `CREATE_NOT_ACHIEVED` and ends. | `escalate.go:149-150,227-229` | **No** (gap **G4**). Nothing reads the workflow's result (`EscalateResult` has no reader outside `workflows/escalate.go`). The RecoveryRequest Outcome wrote is undelivered (G1). |
+| Create verdict UNKNOWN, or `VerifyRead` fails | The verdict is recorded as `UNKNOWN`, or as `UNVERIFIED` after three read attempts (`workflows/retry.go:46`). The workflow stops with `CREATE_NOT_ACHIEVED`. | `escalate.go:217-221,227-229` | **No** (G4, G1). |
+| The controller returns an error (for example, the Record append fails before dispatch) | `runGrant` returns the error and the workflow fails: no verdict and no stop reason. | `escalate.go:143-146,235-237` | **No.** A Temporal workflow failure with no reader. |
+| Create ACHIEVED but the case is not readable by key | The workflow stops with `CASE_NOT_READABLE_AFTER_CREATE`. | `escalate.go:157-159` | **No** (G4). |
+| Evidence or route verified NOT_ACHIEVED or UNKNOWN | The workflow stops with `EVIDENCE_NOT_ACHIEVED` or `ROUTE_NOT_ACHIEVED`. | `escalate.go:176-177,194-195` | **No** (G4, G1). |
+| The evidence or route grant is refused by Trust | The workflow stops with the refusal reason. | `escalate.go:166-168,183-185` | **No** (G4). |
+| Any outcome, including success | The investigation stays in ESCALATING. The arrow ESCALATING to ESCALATED exists, but no non-test Go file writes `ESCALATED`; the one hit is a display map. | `transitions.yaml:48`; `orchestrator/publicstage/publicstage.go:37` | **No** (G4). |
+
+### 14.4 The gaps
+
+| Gap | What breaks | Evidence |
+|---|---|---|
+| **G1** | US-16's "returns to Trust for recovery or escalation": the RecoveryRequest of every verdict other than ACHIEVED, and of every void grant, is written and never delivered. | 14.1 |
+| **G2** | A governed correction with verdict UNKNOWN or COMPENSATED gets no Trust re-evaluation, no ESCALATE and no handoff record. It stays in RECOVERING. No retry happens, which is correct. | 14.2 |
+| **G3** | A governed NOT_ACHIEVED loses its in-process return to Trust if the process stops before the new decision. | 14.2 |
+| **G4** | No escalation write's failure or unknown outcome returns to Trust, and no investigation ever leaves ESCALATING, whatever the workflow does. | 14.3 |
+
+These hold on every escalation path: no retry, one grant per write, verify by key (when `RecordEvidence` is true), and one workflow per disposition (`worker_start.go:55-57,79-80`).
+
+## 15. GW1 runs after 50066023007 (A1409 item 2): artifacts only
+
+| Run | Head | Conclusion | Artifact | Read? |
+|---|---|---|---|---|
+| `50069257697` | `62fe4abf` | failure | `bench-gw1-stack-50069257697` (58,848 bytes) and `bench-gw1-stack-evidence-50069257697` | **No.** The download redirects to `productionresultssa13.blob.core.windows.net`, which this session's network refuses (agent proxy, HTTP 403). It failed twice, the same way each time. |
+| `50072583198` | `c4e00f27` | failure, at the step "Result (only a run that ran, complete, scored, with every Tier 0 gate at zero and a clean leak scan, passes)" | **None.** The run's artifact list is empty; the repository's artifact list has nothing from it. | **No.** Nothing to read. |
+
+**So, for these two runs, I cannot say whether an escalation start was attempted for BEN-DUP-0951 or BEN-TMO-0951, or give the ESCALATE share and reason codes across the ten cases.** I did not read job logs as a substitute; A1409 asks for the artifact only.
+
+**The last run I could read is `50066023007`** (head `ec2bea77`; §10 and §11):
+- **Escalation start:** attempted for both BEN-DUP-0951 and BEN-TMO-0951. Trust refused the create with outcome UNKNOWN, reason `INTERNAL_ERROR`, "stopped at 13 FAILED plan_planner_invalid_graph_invalid_no_runnable_not_in_graph". No grant and no dispatch followed.
+- **Decisions:** ESCALATE 2 of 10 cases (2 of the 3 recorded decisions), both with reason `fin.reason.finality_not_established`. REJECT 1 (`NO_PERMITTING_RULE`, BEN-STATE-0953). No decision for the other 7.
+- **Scoring:** the run is incomplete, with 0 of 10 cases scored.
+
+## 16. What I could not verify
+
+- **Runs `50069257697` and `50072583198`:** see §15.
+- **G3:** read from the code; not observed.
+- **Contact update:** its pack (`packs/acct`) exists only on `integ/gw1`. Its write path is the same `RunWrite` (14.2). I did not trace the pack's own graph.
+- **No code was run.**
+
+## Session summary
+- What changed (PR links): this section of `status/NEU-08.md`, on noema#1521.
+- Why: A1409 (DEC-2026-12-17-rulings-a1405-a1411).
+- Risks, and how they are contained: read-only. No secret; no oracle or held-out material; names and codes only.
+- Tests added: none.
+- Regression cases added: none.
+- Debt entries: none.
+- Conflicts raised: none.
+
+## Pre-work for the next agent
+- Exact next step: read run `50069257697`'s artifact from a session whose network allows its storage host, and the next run that uploads an artifact. Answer §15 for them.
+- Open questions (owner): who owns G1 to G4 (Architect, §13).
+- Files to read first: §14 of this file; `orchestrator/runwrite.go:234-300`; `workflows/escalate.go:138-238`.
+- Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
