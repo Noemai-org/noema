@@ -74,6 +74,24 @@ None of these stops NEU-01. Q1 to Q3 shape what NEU-06 and NEU-03 may do. C2 app
 | Q12 | `wire_worker_ports.go`, `compose_plansource.go`: L only because of the case/owner-queue shape and the `transaction` subject kind, while the guard's hits are the generic `controller.Ledger`. | See section 6. | Classed L, NEU-02. |
 | Q13 | Order dependence between NEU-03 and NEU-02. | `candidates_api/reader.go` has money, last-four and ranking leaks (NEU-03) and imports `adapters.Transactions/Candidate/TransactionQuery` (NEU-02, held). | NEU-03 may only finish the file after the port types are neutral, or by a generic pack-shaped port that NEU-03 adds. C2 adds no port in NEU-03 without an answer. |
 
+## 4a. Rulings on Q1 to Q20 (A1412 to A1417)
+
+Relayed by the Architect on 17 Dec 2026 and **not yet committed**; each binds only once the Steward's decision record merges (AGENTS §2 item 3). The work follows them meanwhile.
+
+| Q | Ruling | Effect on this file |
+|---|---|---|
+| Q1 | A1412: candidates-request v2 stays active for time-bounded kinds. | None: NEU-03 and NEU-06 already treat it so. |
+| Q2, Q17 | A1413: the stored `REVERSAL`, `reversal_observed` and the stored role `customer` stay; they stay in the baseline as N entries marked "stored"; no rename and no migration. The Steward lists an [OPEN] entry next to DEBT-73. | Class N, reason "stored". |
+| Q3 | A1417: a legacy marker is a test that counts the existing references and fails on a new one. No common.v3. | Met by `tools/contracts/test_legacy_versions.py` (noema#1519). |
+| Q4 | A1417: published contracts are not edited in place; wait until after GW1. | Rows stay as recorded. |
+| Q5, Q7, Q8, Q11, Q12 | A1417: no change. | None. |
+| Q6 | A1417: only the `reader.go` and `payloadguard` last-four and NGN pieces move to pack data. | NEU-03 (noema#1520). |
+| Q9, Q20 | A1416: the 113 fin-coupled test files stay in place as **fin-pack conformance tests**, remain in the baseline with the reason "fin-pack conformance test", and get no exemption. The section 2 test-file rule is confirmed. | Reason recorded in `status/NEU-07.md`. |
+| Q10 | A1417: reasons stay in the status notes only. | None. |
+| Q13 | A1417: NEU-03 finishes `reader.go` only after NEU-02 makes the port types neutral; no port is added. | Held, recorded in `status/NEU-03.md`. |
+| Q18 | A1414: the four snapshot digest files may regenerate their pins in one pull request, identifiers only (A752), with an independent script that first reproduces the old pins. | Done in noema#1527 (`status/NEU-04b.md`). |
+| Q19 | A1415: explanation facts read the pack's candidate roles; starts only after GW1, noema#1516 and NEU-03 merge; `CaseRow` is not reshaped. | Held, recorded in `status/NEU-05.md`. |
+
 ## 5. Stored or wire values that a rename would change (decision records)
 
 C2 renames no stored value. A rename may change identifiers and strings in code only where the stored bytes stay the same. Each item below needs a decision record before its value changes (`DECISION`). Source: C2 read items marked (C2), chunk-reported items marked (reported).
