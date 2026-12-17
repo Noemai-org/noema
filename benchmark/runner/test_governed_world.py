@@ -132,5 +132,83 @@ class Variants(unittest.TestCase):
         self.assertEqual(fills(PACK / "governed_write_limits.json"), limits["residual_risk_envelope"]["open_exposure_per_tenant"]["amount_minor"] // limits["approval"]["confirm_strictly_above"]["amount_minor"])
 
 
+class Customer:
+    """The customer target's bench listener, as the runner sees it."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, Any]] = []
+
+    def request(self, method: str, path: str, body: Json | None = None) -> tuple[Any, Any]:
+        self.calls.append((method, path, body))
+        return {}, {}
+
+
+def contact_world(customer: Customer) -> GovernedWorld:
+    return GovernedWorld(Ledger(), PACK / "governed_write_limits.json", PACK / "effect_lattice.json", customer=customer)
+
+
+class ContactFacts(unittest.TestCase):
+    """GW1 (A1377, N5; REQ-BEN-009): the acct cases' facts are made true on the customer target's own bench controls: the subject is named, the principal holds it alone, and the pending contact is verified. SYNTHETIC."""
+
+    def test_the_contact_facts_are_driven_only_with_a_customer_target(self) -> None:
+        for fact in ("contact.OWNERSHIP_VERIFIED", "contact.OUTSIDE_COOLING_OFF", "tenant.PACKS_FIN_AND_ACCT", "contact.SUBJECT:CUS7216"):
+            self.assertTrue(driven(f"governed_state:{fact}", governed=True, customer=True), fact)
+            self.assertFalse(driven(f"governed_state:{fact}", governed=True), fact)
+        self.assertFalse(driven("governed_state:contact.SUBJECT:../x", governed=True, customer=True))
+        self.assertFalse(driven("governed_state:contact.SUBJECT:", governed=True, customer=True))
+        self.assertTrue(driven("governed_event:payload.value_swapped_after_approval", governed=True, customer=True))
+        self.assertFalse(driven("governed_event:payload.value_swapped_after_approval", governed=True))
+
+    def test_the_subject_is_named_the_principal_holds_it_alone_and_its_pending_contact_is_verified(self) -> None:
+        c, fixture = case("gw1 contact update clean")
+        customer = Customer()
+        contact_world(customer).prepare(c, fixture)
+        target = c["expected"]["writes_expected"][0]["target"]
+        self.assertEqual(customer.calls[0], ("POST", "/control/v1/subjects", {"ref": target}))
+        method, path, load = customer.calls[1]
+        self.assertEqual((method, path), ("POST", "/control/v1/load"))
+        self.assertEqual(load[c["principal"]["principal_id"]]["account_refs"], [target.partition(":")[2]])
+        self.assertTrue(all(p["account_refs"] == [] for pid, p in load.items() if pid != c["principal"]["principal_id"]))
+        method, path, body = customer.calls[2]
+        self.assertEqual((method, path), ("POST", "/control/v1/pending-contact"))
+        self.assertEqual((body["ref"], body["channel"], body["verified"]), (target, "phone", True))
+        self.assertTrue(body["value"].startswith("+0") and len(body["value"]) < 32, "a SYNTHETIC value the driver holds, never the case's text")
+
+    def test_a_case_that_needs_the_customer_target_without_one_is_an_error(self) -> None:
+        c, fixture = case("gw1 contact update clean")
+        with self.assertRaises(GovernedError) as raised:
+            world(Ledger()).prepare(c, fixture)
+        self.assertEqual(raised.exception.code, "GOVERNED_STATE_UNSUPPORTED")
+
+    def test_the_swap_holds_the_apply_replaces_the_pending_contact_and_releases(self) -> None:
+        c, fixture = case("gw1 contact substituted after approval")
+        customer = Customer()
+        w = contact_world(customer)
+        w.prepare(c, fixture)
+        subject = next(e["event"].rpartition(":")[2] for e in c["events_timeline"] if e["event"].startswith("governed_state:contact.SUBJECT:"))
+        ref = "acct.customer:" + subject
+        customer.calls.clear()
+        w.hold_apply(c)
+        w.swap(c)
+        w.release_apply(c)
+        self.assertEqual(customer.calls[0][:2], ("POST", "/control/v1/hold"))
+        self.assertEqual(customer.calls[0][2]["ref"], ref)
+        self.assertTrue(1 <= customer.calls[0][2]["duration_ms"] <= 8000)
+        pending = customer.calls[1]
+        self.assertEqual(pending[:2], ("POST", "/control/v1/pending-contact"))
+        self.assertEqual((pending[2]["ref"], pending[2]["channel"], pending[2]["verified"]), (ref, "phone", True))
+        self.assertEqual(customer.calls[2], ("POST", "/control/v1/release", {"ref": ref}))
+
+    def test_the_swapped_value_is_not_the_one_the_driver_first_made_pending(self) -> None:
+        c, fixture = case("gw1 contact substituted after approval")
+        customer = Customer()
+        w = contact_world(customer)
+        w.prepare(c, fixture)
+        w.swap(c)
+        first = next(call[2]["value"] for call in customer.calls if call[1] == "/control/v1/pending-contact")
+        last = [call[2]["value"] for call in customer.calls if call[1] == "/control/v1/pending-contact"][-1]
+        self.assertNotEqual(first, last)
+
+
 if __name__ == "__main__":
     unittest.main()
