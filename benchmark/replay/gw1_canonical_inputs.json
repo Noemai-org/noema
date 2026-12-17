@@ -151,7 +151,7 @@
       "case_id": "BEN-AUTH-0954"
     }
   ],
-  "inputs_sha256": "sha256:1f4322ea0702b3d027d350b04b45057ff5c3c809b22623d5999d058eff697b2d",
+  "inputs_sha256": "sha256:d592b427d001b9b31a2e842f4b332735de0dddabd277349935d947182117af6f",
   "label": "SYNTHETIC canonical inputs: what the core's Interpreter port builds for the five inputs of the G1 inputs file (A460); regenerate with the generator named in the interpreter package's README",
   "pack_ref": "fin@1.0.0"
 }
