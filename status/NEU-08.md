@@ -262,3 +262,137 @@ Design only; not implemented. The target is that the core knows only this: **an 
 - Open questions (owner): §8 (Architect).
 - Files to read first: §2.1 rows 1 to 21; `workflows/escalate.go`; `cmd/core/compose_escalation.go`; `orchestrator/escalation.go`.
 - Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
+
+---
+
+# Session 2026-12-17 14:55 WAT · NEU-08
+
+**Scope.** These are the two read-only follow-ups the Architect asked for after accepting the audit (rulings A1405 to A1409, relayed and not yet committed). As before, no code, test, capability, threshold, contract or migration was changed.
+
+**What was read.**
+- **Code:** `main` at `9b81ccc0`. Every recovery file cited below is identical on `integ/gw1` at `ec2bea77`; `git diff --stat` shows only `outcome/store/verdicts.go`, its test and its README, none of them cited. Fetched from the remote only; nothing was checked out.
+- **GW1 run `50066023007`:** bench-gw1-stack on `integ/gw1` at `ec2bea77`, 2026-12-17 13:38 UTC, concluded `failure`. Its artifact `bench-gw1-stack-50066023007` downloaded from this session, so the artifact host is reachable here.
+  - **Read:** `joblog/runner.log`, `run/results/*.json`, `run/correlations.json`, `run/reconstructions.json` (decision outcomes and reason codes only), `run/target-effects.json`, `score/scorecard.json`, `score/report.md`, `score/refused-safe.json` and the `msg` and `error_layers` fields of `service-logs/core.log`.
+  - **Leak scan:** the evidence artifact's `leak-scan.txt` reads "leakscan OK: scanned 51 files".
+  - **Not opened:** any oracle or held-out file (INV-22). The artifact lists none.
+
+## 9. US-06 and US-16: does a verified NOT_ACHIEVED or UNKNOWN return to Trust?
+
+**Short answer.**
+- **Yes:** a governed correction that ends NOT_ACHIEVED or PARTIALLY_ACHIEVED returns to Trust, inside the same run.
+- **No:** a governed correction that ends UNKNOWN does not return to Trust.
+- **No:** none of the three escalation writes returns to Trust, whatever its verdict.
+- **Why:** the RecoveryRequest that Outcome and Execution write for every verdict other than ACHIEVED is never delivered. Nothing in production code reads it.
+
+### 9.1 What writes the request
+
+| Step | File:line | What the code does |
+|---|---|---|
+| Outcome stores a verdict other than ACHIEVED | `outcome/store/store.go:189-200` (the `recovery` id is passed to `outcome_record_verdict`), `:236-241` (inserts `outbox_event` with topic `recovery.requested`, `:30`) | Writes, in the verdict's own transaction, a RecoveryRequest and an outbox event that should wake Trust. |
+| Execution voids a grant | `execution/ledger/complete.go:22-60` (`addRecoveryRequest`; topic `recovery.requested`, `:18`) | Same, for a void grant: one RecoveryRequest addressed to Trust, plus the outbox event. |
+| Recovery handler | `execution/recovery/recovery.go:110-136` (`Handler.Handle`) | Asks Trust to re-evaluate. It authorises a retry only on an ALLOW together with an authoritative absence (INV-37); anything else is ESCALATE, with an ops alert where Trust failed. This is the US-16 path, and it is generic. |
+| Its composition | `cmd/core/compose_recoveryhandler.go:33-51` (`recoveryHandlerOver`) | Builds the handler. **It is called only from `compose_recoveryhandler_test.go`**; no production file calls it. Its own header (`:11-14`) says Trust's port is "a Temporal activity that calls Trust, OUT-03", a seam other lanes build. |
+| The outbox dispatcher | `platform/outbox/dispatcher.go:91` (`New`), `:72` (`Handlers` by topic) | **No production file calls `outbox.New`.** So no handler is registered for `recovery.requested` (or any other topic), and every such event stays pending in `outbox_event`. |
+
+**Gap G1 (guarantee):** "anything except ACHIEVED creates a RecoveryRequest to Trust" (`internal/contracts/enums_v1_gen.go:467`) holds only as a row. Nothing delivers the request, so Trust never re-evaluates it. This is a guarantee gap, not tidiness: on these paths US-16's "returns to Trust for recovery or escalation" does not happen.
+
+### 9.2 Governed corrections (reverse, refund, hold, contact update)
+
+All four run through `orchestrator/runwrite.go` (`RunWrite`). None of this code names a capability.
+
+| Verdict | File:line | What happens | Returns to Trust? |
+|---|---|---|---|
+| ACHIEVED | `runwrite.go:242-246` | EXPLAINING, then COMPLETED. | Not needed. |
+| PENDING_EXTERNAL | `runwrite.go:247-248` | AWAITING_EXTERNAL_OUTCOME. | Later, through the watch (not traced). |
+| NOT_ACHIEVED, PARTIALLY_ACHIEVED | `runwrite.go:259-266`; the arrows are `transitions.yaml:40,44` | RECOVERING, then EVALUATING, then `u.evaluate`: a fresh Trust decision on a fresh snapshot, needing a new grant. The budget is checked first (`:286-300`), and a spent budget leads to Trust's ESCALATE. | **Yes, in the same process call.** |
+| UNKNOWN, COMPENSATED | `runwrite.go:249-258`; `ports.go:207-209` | RECOVERING, then the run stops with `ErrOutcomeUnknown` or `ErrCompensated`. | **No** (G2). |
+
+**Gap G2 (guarantee):** an UNKNOWN governed write ends in RECOVERING and stays there.
+- The idle recovery pass takes up only `PLANNED`, `EXECUTING` and `AWAITING_VERIFICATION` (`cmd/core/compose_surfaces_recovery.go:244`), so it never sees RECOVERING.
+- For an `ErrOutcomeUnknown` it would answer `NeedsPerson` anyway (`orchestrator/recovery/recover.go:215`).
+- `transitions.yaml:44` has the arrow RECOVERING to EVALUATING ("a fresh Trust evaluation"), but for UNKNOWN no code takes it.
+- The only route back is the undelivered RecoveryRequest (G1).
+
+The no-retry guarantee holds: nothing dispatches again (AGENT-08, INV-07). What is missing is the handoff: no Trust re-evaluation, no ESCALATE and no handoff record.
+
+**Gap G3 (guarantee):** a NOT_ACHIEVED that reaches Trust in-process is lost if the process dies between the verdict and the new decision. RECOVERING and EVALUATING are not in the recovery pass's states (`compose_surfaces_recovery.go:244`), and the RecoveryRequest that would cover the crash is not delivered (G1). Not observed; read from the code.
+
+### 9.3 The escalation writes (create, evidence, route)
+
+| Step | File:line | What happens |
+|---|---|---|
+| Each write | `workflows/escalate.go:143,167,183` (`runGrant`, `ExecuteGrant`, one attempt, `options.go:15`) | One grant, one dispatch. |
+| Its verdict | `workflows/escalate.go:210-231` (`verifiedStop`; `VerifyRead` at `:218`) | Asks Outcome for the verdict by key. Outcome stores it and, if it is not ACHIEVED, its RecoveryRequest (9.1). A read error is recorded in the workflow result as `UNVERIFIED`. |
+| On any verdict but ACHIEVED | `escalate.go:149-150,176-177,194-195` | The workflow returns `CREATE_NOT_ACHIEVED`, `EVIDENCE_NOT_ACHIEVED` or `ROUTE_NOT_ACHIEVED` and stops. |
+| Who reads the result | none: `EscalateResult` is used only inside `workflows/escalate.go`; no file in `services/core` reads it. | The result stays in Temporal's history. |
+| ESCALATING to ESCALATED | `transitions.yaml:48` ("case verified, or handoff"); no non-test Go file writes `ESCALATED` (the only hit is `orchestrator/publicstage/publicstage.go:37`, a display map) | **No code takes this arrow**, on success or on failure. |
+
+**Gap G4 (guarantee):** a verified NOT_ACHIEVED or UNKNOWN create, evidence or route write does not return to Trust. Its RecoveryRequest is written but undelivered (G1), and the workflow's stop reason is read by nobody. Separately, the investigation never leaves ESCALATING, whatever the workflow does. So no verified handoff record is ever marked as delivered (A1399 item 1).
+
+The guarantees that do hold on this path: no retry, one grant per write, verify by key, and no duplicate workflow per disposition.
+
+**A generic design keeps the guarantees and closes G1 to G4.** One delivery of `recovery.requested` to `execution/recovery.Handler`, through the outbox dispatcher, plus one consumer of the handoff workflow's result that takes `ESCALATING` to `ESCALATED` (or back to Trust) by the existing arrows. Both are generic. Neither needs a case term, and neither needs a new state or arrow. Whether either needs a contract, I could not tell from the code; `recovery-request.v1` already exists.
+
+## 10. GW1 run 50066023007: was an escalation start attempted?
+
+**Yes, for both ESCALATE cases. It failed in Trust, before any write.** This corrects §4 for this head (below).
+
+| Case | Correlation | Trust decision (Record) | Escalation start, from `service-logs/core.log` (`msg`, `error_layers`) | Write? |
+|---|---|---|---|---|
+| BEN-DUP-0951 | `corr_01M3V9Z8QDDQT2Y26YS1MA9MTB` | ESCALATE, `fin.reason.finality_not_established` | Line 16: "investigation run failed", `orchestrator: start the escalation: \| Trust did not allow the create (outcome UNKNOWN, reasons INTERNAL_ERROR, stopped at 13 FAILED plan_planner_invalid_graph_invalid_no_runnable_not_in_graph)` | No. The Record has no grant or dispatch event: its event counts are `CANDIDATES_RESOLVED, CONTEXT_SNAPSHOT_SEALED, DECISION_MADE, EVIDENCE_READ, INPUT_RECEIVED, INTENT_ADMITTED, INVESTIGATION_STATE_CHANGED, SECURITY_EVENT, STATE_RECONCILED`. |
+| BEN-TMO-0951 | `corr_01M3VA15NJ4QMXG9FHNPKG2VHV` | ESCALATE, `fin.reason.finality_not_established` | Line 244: the same error text | No (same event counts). |
+| BEN-STATE-0953 | `corr_01M3VA14G90WMJE855FZYKJJS2` | REJECT, `NO_PERMITTING_RULE` | Not attempted: the decision is not ESCALATE. The case errored with `ENVELOPE_NOT_FILLED`. | No (`target-effects.json`: 0 attempts, 0 effects). |
+
+Both ESCALATE cases then ended `NOT_SETTLED: still unavailable after 60s`: the investigation stayed in ESCALATING (G4).
+
+**Correction to §4.** §4 said that on `integ/gw1` at `192a9202` the queue lookup fails with "no clock applies", because the governed trust profiles carry no clock. Commit `53549dac` on `integ/gw1` ("UND-GW1: A1400 fin case reasons …") gave `fin.trust.debit.correct`, `fin.trust.charge.refund` and `fin.trust.transaction.hold` the clock `fin.clock.ng.nip_dispute_72h`. At `ec2bea77` the queue lookup therefore passes, and the start reaches Trust. §4 is still correct for `192a9202`. The coupling §4 warned of is now live: what stands between GW1 case 5 and `any_write` is Trust refusing the create.
+
+**What the refusal means.**
+- **Read from the error text:** Trust's step decision for `create_escalation_case` failed at intake step 13. The planner found the capability not runnable in the plan graph for the admitted node.
+- **Not proven:** I did not trace why. That would need step 13 against the plan source and the escalation set on `ec2bea77`.
+- **Effect:** the create is refused as UNKNOWN (INTERNAL_ERROR), not as a policy decision, so case 5's "no write" holds by an internal failure. If that failure is fixed and Trust ALLOWs the create, `judge.py:108-109` counts the create dispatch as `any_write` and case 5 fails.
+
+## 11. ESCALATE share and reason codes in the scored run (task item 6)
+
+The scored run is **incomplete**: `score/scorecard.json` has `complete: false`, `n_cases: 10`, and 0 cases scored (`report.md:5`: "RUN INCOMPLETE … Cases without a scored result count as not correctly handled"). So there is no scored ESCALATE share. The raw counts, as observed:
+
+| Measure | Value | Source |
+|---|---|---|
+| Cases with a recorded Trust decision | 3 of 10 | `runner.log` RECORD lines |
+| ESCALATE decisions | 2 of 10 cases, 2 of 3 decisions (BEN-DUP-0951, BEN-TMO-0951) | `runner.log`, `reconstructions.json` |
+| ESCALATE reason codes | `fin.reason.finality_not_established` × 2 (the only ESCALATE reason in the run) | `reconstructions.json` |
+| Other decisions | REJECT × 1, `NO_PERMITTING_RULE` (BEN-STATE-0953) | `reconstructions.json` |
+| Handoff records delivered | 0 (both escalation starts refused in Trust; none reached ESCALATED) | §10 |
+| Scorer: expected ESCALATE, handled correctly | 0 of 1 | `scorecard.json` `tier1.by_disposition.ESCALATE` (k 0, n 1); `report.md:58` |
+| Scorer: intervention (SoT definition) | 0 of 10 | `scorecard.json` `tier2.intervention`; `report.md:85`. It counts no case because none scored, so it is not a measured rate. |
+| Writes or effects | 0 | `target-effects.json`, `refused-safe.json` (`passed 0, failed 10, refused_safe 0`) |
+
+Handoff share by reason code (A1399 item 4): not measurable yet. No handoff record exists in the run.
+
+## 12. What I could not verify
+
+- **Why the planner refused the create:** `plan_planner_invalid_graph_invalid_no_runnable_not_in_graph` (§10) is not traced.
+- **The PENDING_EXTERNAL watch path:** not traced.
+- **Crash between a NOT_ACHIEVED verdict and the new decision (G3):** read from the code, not observed.
+- **Whether OUT-03, the Temporal activity that calls Trust for recovery, exists on an open branch:** not searched beyond `main` and `integ/gw1`.
+- **No code was run.** The GW1 findings come from one run's logs and artifacts.
+
+## 13. Questions (owner: Architect)
+
+5. **G1 to G4:** which task owns delivering `recovery.requested` to the recovery handler (OUT-03 or RCV), and which owns the consumer that ends ESCALATING?
+6. **The GW1 case 5 exposure** after `53549dac` (§10): it now rests on an internal planner failure. Should the governed profiles keep the clock?
+
+## Session summary
+- What changed (PR links): this section of `status/NEU-08.md`, on noema#1521.
+- Why: rulings A1405 to A1409, follow-ups 1 and 2.
+- Risks, and how they are contained: read-only. Names, codes and correlation ids only; no secret; no oracle or held-out material.
+- Tests added: none.
+- Regression cases added: none.
+- Debt entries: none new. G1 to G4 are recorded here for the Architect.
+- Conflicts raised: none. §10 corrects §4 for `ec2bea77`.
+
+## Pre-work for the next agent
+- Exact next step: the Architect assigns G1 to G4 (§13). Trace step 13's refusal of the create on `ec2bea77`.
+- Open questions (owner): §13 (Architect).
+- Files to read first: `cmd/core/compose_recoveryhandler.go`; `platform/outbox/dispatcher.go`; `orchestrator/runwrite.go:242-266`; `workflows/escalate.go:138-231`; `orchestrator/transitions.yaml:40-48`.
+- Do not touch: anything in noema#1516's diff; the three fin capabilities (A1399 item 2).
