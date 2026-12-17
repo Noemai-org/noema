@@ -13,16 +13,16 @@ import argparse
 import sys
 from pathlib import Path
 
-from benchmark.generator.generate import DEFAULT_SEED, generate_gw1
+from benchmark.generator.generate import DEFAULT_SEED, Suite, generate_gw1
 from benchmark.replay.gw1_inputs import build as build_inputs
-from benchmark.replay.gw1_inputs import canonical
+from benchmark.replay.gw1_inputs import Json, canonical
 
 SEED = DEFAULT_SEED
 CASES = ("BEN-AUTH-0952", "BEN-AUTH-0953", "BEN-POL-0951")
 PATH = Path(__file__).resolve().parent / "gw1_acct_inputs.json"
 
 
-def build(suite):  # type: ignore[no-untyped-def]
+def build(suite: Suite) -> Json:
     return build_inputs(suite, CASES)
 
 
