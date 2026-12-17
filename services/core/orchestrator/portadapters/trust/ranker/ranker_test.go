@@ -20,7 +20,7 @@ const packJSON = `{"understanding":{"ranking":{"features":[{"id":"amount","kind"
 var t0 = time.Date(2026, 11, 18, 9, 30, 0, 0, time.UTC)
 
 func row(id string, amount int64, at time.Time, num, den int64, alias bool) contracts.CandidatesResponseV3Candidate {
-	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: contracts.MoneyV1MinorAmount(amount), Currency: "NGN", OccurredAt: contracts.CommonV1Timestamp(at.Format(time.RFC3339)),
+	c := fieldstest.V3(contracts.CandidatesResponseV2Candidate{CandidateId: id, AmountMinor: contracts.MoneyV1MinorAmount(amount), Currency: "UAA", OccurredAt: contracts.CommonV1Timestamp(at.Format(time.RFC3339)),
 		CounterpartyRef: "cp_1", RecipientMatch: contracts.CandidatesResponseV2CandidateRecipientMatch{Numerator: num, Denominator: den}})
 	known := contracts.CandidatesResponseV3Attribute{Key: "known_party", ValueType: contracts.CandidatesResponseV3AttributeValueTypeBOOLEAN, Value: contracts.CandidatesResponseV3AttributeValue(strconv.FormatBool(alias))}
 	c.Attributes = append(c.Attributes, known)
@@ -28,7 +28,7 @@ func row(id string, amount int64, at time.Time, num, den int64, alias bool) cont
 }
 
 func terms() trustport.CandidateSearch {
-	return trustport.CandidateSearch{From: t0.Add(-time.Hour), To: t0.Add(time.Hour), HasAmount: true, AmountMinor: 100000, Unit: "NGN", CounterpartySurface: "ada"}
+	return trustport.CandidateSearch{From: t0.Add(-time.Hour), To: t0.Add(time.Hour), HasAmount: true, AmountMinor: 100000, Unit: "UAA", CounterpartySurface: "ada"}
 }
 
 // REQ-AMB-003: an exact match on amount, recipient, window and relationship scores the sum of those weights; the expected direction is not given, so it scores 0 (a feature with nothing to
@@ -173,7 +173,7 @@ func TestTheScoreIsCandidateranksOverAGrid(t *testing.T) {
 				share, _ := candidaterank.ShareBP(num, 3)
 				known, direction := offset%2 == 0, ""
 				cand := candidaterank.Candidate{OccurredAt: at, Values: map[string]candidaterank.Value{
-					"amount":         {Quantity: &candidaterank.Quantity{Minor: amount, Currency: "NGN"}},
+					"amount":         {Quantity: &candidaterank.Quantity{Minor: amount, Currency: "UAA"}},
 					"recipient":      {ShareBP: share},
 					"temporal":       {Instant: at},
 					"relationship":   {Flag: &known},

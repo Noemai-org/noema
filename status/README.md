@@ -33,6 +33,7 @@ One file per task, `status/<task-id>.md`. It is the log of every message a sessi
 - `CON-digit-tightenings.md` (Core Engineer 1, 18 Nov 2026): three tightenings of the public digit-run pattern (U+001C to U+001F, comma-joined ten digits, the exact ULID minted-ID branch), the migration note, the open reference-branch question and what noema#709's consumers must do.
 - `NEU-01.md` (Core Engineer 2, 17 Dec 2026): the classification of the 559 neutrality-baseline files (classes L, N, H, D, each with its owning NEU task and reason), the behavioural leaks and unscanned roots the guard cannot see, the stored values that need a decision record, the held files (A1386 and noema#1516) and the open questions for the Founder and the Architect (rulings A1382 to A1388, A1398). Read-only: no code, contract, pack, migration or baseline changed.
 - `NEU-06.md` (Core Engineer 2, 17 Dec 2026): legacy markers on the 57 superseded schema versions (`contracts/legacy-versions.json`, `contracts/LEGACY.md`, `tools/contracts/legacy_versions.py`), and the parts of NEU-06 held (the fin schema move, the three `pack_id_literal` findings) with the reasons.
+- `NEU-03.md` (Core Engineer 2, 17 Dec 2026): the candidate read is v2 and v3 only (the model client drops v1; the core's unit set is the pack's `units[]`, not the money.v1 enum; the consumer contract is recorded at v2 and v3), and the parts held or needing a ruling (the last-four shape, the payload guard's masks).
 
 ## The rules (from the founder's instruction of 24 Oct 2026)
 

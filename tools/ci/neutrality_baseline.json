@@ -463,11 +463,9 @@
   "term:customer": 3
  },
  "services/core/evidence/candidates_api/reader.go": {
-  "forbidden_import": 1,
-  "term:NGN": 1
+  "forbidden_import": 1
  },
  "services/core/evidence/candidates_api/reader_test.go": {
-  "term:NGN": 28,
   "term:beneficiary": 3,
   "term:fin": 2
  },
@@ -944,10 +942,6 @@
  "services/core/inputgateway/world_test.go": {
   "term:customer": 1
  },
- "services/core/internal/contracts/consumer_test.go": {
-  "term:NGN": 1,
-  "term:beneficiary": 1
- },
  "services/core/internal/contracts/money_time_property_test.go": {
   "term:NGN": 3
  },
@@ -1102,11 +1096,7 @@
   "term:fin": 3,
   "term:payment": 1
  },
- "services/core/orchestrator/portadapters/trust/candidates_contract_internal_test.go": {
-  "term:NGN": 1
- },
  "services/core/orchestrator/portadapters/trust/candidates_test.go": {
-  "term:NGN": 1,
   "term:customer": 1
  },
  "services/core/orchestrator/portadapters/trust/confirmations_test.go": {
@@ -1196,7 +1186,6 @@
   "term:payment": 6
  },
  "services/core/orchestrator/portadapters/trust/labeller/labeller_test.go": {
-  "term:NGN": 5,
   "term:fin": 1
  },
  "services/core/orchestrator/portadapters/trust/mappingscope_test.go": {
@@ -1219,9 +1208,6 @@
  "services/core/orchestrator/portadapters/trust/port_test.go": {
   "term:customer": 2,
   "term:ledger": 4
- },
- "services/core/orchestrator/portadapters/trust/ranker/ranker_test.go": {
-  "term:NGN": 3
  },
  "services/core/orchestrator/portadapters/trust/rates_test.go": {
   "term:fin": 2
@@ -1512,7 +1498,6 @@
   "term:ledger": 3
  },
  "services/core/record/payloadguard/guard.go": {
-  "term:NGN": 4,
   "term:customer": 18,
   "term:ledger": 1
  },
@@ -1520,11 +1505,9 @@
   "term:NGN": 1
  },
  "services/core/record/payloadguard/path_test.go": {
-  "term:NGN": 5,
   "term:customer": 14
  },
  "services/core/record/payloadguard/vectors_test.go": {
-  "term:NGN": 2,
   "term:customer": 4
  },
  "services/core/record/reconstruct/boundary_test.go": {
@@ -1540,17 +1523,14 @@
   "term:fin": 8
  },
  "services/core/record/reconstruct/project_ref_body_test.go": {
-  "term:NGN": 4,
   "term:customer": 1,
   "term:fin": 3
  },
  "services/core/record/reconstruct/project_ref_test.go": {
-  "term:NGN": 3,
   "term:customer": 2,
   "term:fin": 18
  },
  "services/core/record/reconstruct/project_vectors_test.go": {
-  "term:NGN": 6,
   "term:customer": 2
  },
  "services/core/record/reconstruct/reconstruct_test.go": {
@@ -1921,9 +1901,6 @@
  "services/core/workflows/lapse.go": {
   "term:customer": 1
  },
- "services/model/noema_model/evidence/client.py": {
-  "term:beneficiary": 3
- },
  "services/model/noema_model/harness/templates.py": {
   "term:customer": 1
  },
@@ -1989,13 +1966,8 @@
   "term:fin": 10,
   "term:payment": 2
  },
- "services/model/tests/test_contracts_consumer.py": {
-  "term:NGN": 1
- },
  "services/model/tests/test_evidence_client.py": {
-  "term:NGN": 4,
-  "term:beneficiary": 1,
-  "term:fin": 5
+  "term:fin": 2
  },
  "services/model/tests/test_evidence_client_pack.py": {
   "term:NGN": 4,
