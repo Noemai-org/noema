@@ -558,7 +558,7 @@
   "term:credit": 6,
   "term:debit": 2,
   "term:fin": 5,
-  "term:ledger": 49,
+  "term:ledger": 48,
   "term:reversal": 2,
   "term:settlement": 4
  },

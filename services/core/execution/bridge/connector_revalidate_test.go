@@ -62,3 +62,19 @@ func TestTheGovernedRevalidationIsAnErrorWhenItCannotCompare(t *testing.T) {
 		t.Error("no connector: no error")
 	}
 }
+
+// A1425: the token is opaque. A 64-character hexadecimal token, one with punctuation and a short one are compared for equality and nothing else; a token that differs in one character voids.
+func TestTheGovernedRevalidationTreatsTheTokenAsOpaqueEquality(t *testing.T) {
+	long := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	for _, tok := range []string{long, "A:b/c-1_2", "7"} {
+		g := grantOf(controller.TargetVersion{ResourceRef: "x.thing:T1", Source: "t", VersionToken: tok})
+		got, err := bridge.ConnectorRevalidator{Connector: &stateReader{token: tok}}.Revalidate(context.Background(), g, governedStep)
+		if err != nil || !got.Passed {
+			t.Errorf("token %q did not pass: %+v, %v", tok, got, err)
+		}
+		got, err = bridge.ConnectorRevalidator{Connector: &stateReader{token: tok + "x"}}.Revalidate(context.Background(), g, governedStep)
+		if err != nil || got.Passed {
+			t.Errorf("token %q passed against a changed one: %+v, %v", tok, got, err)
+		}
+	}
+}
