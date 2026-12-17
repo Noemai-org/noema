@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/evidence/readseal"
+	evidencereconciler "github.com/Noemai-org/noema/services/core/evidence/reconciler"
 
 	"github.com/Noemai-org/noema/services/core/evidence/effectsource"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -224,4 +226,25 @@ func applyHeld(src ownedSource, router *packRouter, reg *packRegistry, byRef map
 		byRef[ref] = in
 	}
 	return rankers, nil
+}
+
+// heldClassifiers builds, for each pack that has inputs of its own, the Evidence reconciler of the held read over that pack's rule set and mapping (A1396): the sealed snapshot of a held node is
+// classified by its own pack and no other. A pack whose inputs lack a part has none, and its held node is then refused by buildHeldEvidence.
+func heldClassifiers(own map[string]trustInputsIn) (map[string]readseal.Reconciler, error) {
+	out := map[string]readseal.Reconciler{}
+	for ref, in := range own {
+		if in.RuleSet == nil || in.Mapping == nil || isNilValue(in.Clock) || !in.screened() {
+			continue
+		}
+		payloads, err := buildScreenedPayloads(in.Payloads, in.Screen)
+		if err != nil {
+			return nil, inputsFail("the payload reader cannot be built", err)
+		}
+		facts, err := evidencereconciler.New(evidencereconciler.Config{RuleSet: in.RuleSet, Mapping: in.Mapping, Payloads: payloads, Clock: in.Clock})
+		if err != nil {
+			return nil, inputsFail("the Reconciler's facts cannot be built", err)
+		}
+		out[ref] = facts
+	}
+	return out, nil
 }

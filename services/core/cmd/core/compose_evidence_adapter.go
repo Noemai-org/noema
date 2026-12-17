@@ -12,6 +12,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
+	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -99,13 +100,18 @@ type evidenceFromTrust struct {
 	Classifier readseal.Reconciler
 	Logins     map[string]*pgxpool.Pool
 	Pack       []byte
+	// Held is what the read of a held node needs (A1396): the connector, the pack router and registry, and the classifier of each pack. Its Src is nil when there is no held node to read.
+	Held heldEvidenceIn
 }
 
 // composeEvidenceAdapters builds Ports.Evidence from the settings and the parts above. With no adapter settings it does nothing (A1000 names that gap). A bound that is given but invalid stops
 // the process and names the setting; an absent one is a named gap and leaves Ports.Evidence nil, so the orchestrator's own Evidence stays the one that refuses.
 func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, c *Components) error {
-	if c.EvidenceSettings == nil {
+	if c.EvidenceSettings == nil && isNilValue(ev.Held.Src) {
 		return nil
+	}
+	if c.EvidenceSettings == nil { // only the held read is wanted: no stand-in source is built or named as a gap
+		return composeHeldEvidence(env, clk, gen, evRec, ev, nil, c)
 	}
 	src, srcGaps, err := standinsource.Build(env.Getenv, clk.Now)
 	if err != nil {
@@ -142,8 +148,52 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 		gaps = append(caseGaps, slices.DeleteFunc(gaps, func(g string) bool { return g == caseread.EnvReadTokenFile })...)
 	}
 	c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
+	var base orchestrator.Evidence
 	if router != nil {
+		base = router
 		c.Ports.Evidence = router
 	}
+	if isNilValue(ev.Held.Src) {
+		return nil
+	}
+	return composeHeldEvidence(env, clk, gen, evRec, ev, base, c)
+}
+
+// composeHeldEvidence puts the held reads in front of the process's own Evidence (A1396), with the same four bounds as the stand-in's. A bound that is given but invalid stops the process and
+// names the setting; an absent one is a named gap.
+func composeHeldEvidence(env Env, clk clock.Clock, gen evidenceIDs, evRec injection.Recorder, ev evidenceFromTrust, base orchestrator.Evidence, c *Components) error {
+	in := ev.Held
+	in.Clock, in.IDs, in.Trust, in.Signer, in.SealTimeout = clk, gen, ev.Logins, ev.Signer, c.Understanding.SealTimeout
+	in.Evidence, _ = evRec.(tenantInjectionRecorder)
+	var gaps []string
+	for _, b := range []struct {
+		name string
+		dst  *time.Duration
+	}{{EnvTrustDBTimeout, &in.DBTimeout}, {EnvReadTimeoutMS, &in.ReadTimeout}, {EnvEvidenceRecordTimeout, &in.RecordTimeout}} {
+		if env.Getenv(b.name) == "" {
+			gaps = append(gaps, b.name)
+			continue
+		}
+		d, err := recorderSettingMS(env, b.name)
+		if err != nil {
+			return err
+		}
+		*b.dst = d
+	}
+	if in.SealTimeout <= 0 {
+		gaps = append(gaps, EnvSealTimeoutMS)
+	}
+	if len(gaps) > 0 {
+		c.EvidenceUnbuilt = append(c.EvidenceUnbuilt, gaps...)
+		return nil
+	}
+	held, err := buildHeldEvidence(in)
+	if err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		return nil
+	}
+	c.Ports.Evidence = routedEvidence{base: base, nodes: poolIntentNodes{pools: ev.Logins}, byNode: held}
 	return nil
 }

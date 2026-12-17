@@ -99,7 +99,10 @@ type trustWired struct {
 	RoutedDecisions *routedDecisions
 	// HeldCandidates is, for each tenant with a node whose subject is the one the principal holds, the T7 read of that list (GW1, A1396); empty otherwise.
 	HeldCandidates map[string]heldRanker
-	// Reasons is, for each adapter of wiredAdapters that is not built, the fixed texts of what it lacks.
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
+	HeldSource      ownedSource
+	HeldClassifiers map[string]readseal.Reconciler
+	// HeldSource and HeldClassifiers are what the held Evidence read needs from the Trust wiring (A1396): the enterprise's connector and the classifier of each pack by ref.
 	Reasons map[string][]string
 }
 
@@ -190,6 +193,8 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	var routedIns *routedInputs
 	var routedDec *routedDecisions
 	var heldCands map[string]heldRanker
+	var heldSrc ownedSource
+	var heldClass map[string]readseal.Reconciler
 	if routed != nil && in.Understanding.Packs != nil { // GW1, A1359: the inputs that read about a target are built per pack of each tenant's set and routed by the intent node
 		var own map[string]trustInputsIn
 		if routedIns, own, err = buildRoutedInputs(ti, routed.router, in.Understanding.Packs); err != nil {
@@ -199,10 +204,17 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 		if planGiven {
 			pd.PlanText = int(planBound)
 		}
-		if heldSrc, herr := heldSourceFrom(in.Env); herr != nil {
+		var herr error
+		if heldSrc, herr = heldSourceFrom(in.Env); herr != nil {
 			return trustWired{}, herr
-		} else if heldCands, herr = applyHeld(heldSrc, routed.router, in.Understanding.Packs, routedIns.byRef); herr != nil {
+		}
+		if heldCands, herr = applyHeld(heldSrc, routed.router, in.Understanding.Packs, routedIns.byRef); herr != nil {
 			return trustWired{}, herr
+		}
+		if !isNilValue(heldSrc) {
+			if heldClass, herr = heldClassifiers(own); herr != nil {
+				return trustWired{}, herr
+			}
 		}
 		if routedDec, err = buildRoutedDecisions(pd, routed.router); err != nil {
 			return trustWired{}, err
@@ -228,7 +240,7 @@ func wireTrustInputs(in trustWiringIn) (trustWired, error) {
 	if err != nil {
 		return trustWired{}, err
 	}
-	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
+	w := trustWired{Inputs: inputs, Decisions: decisions, PackSets: sets, Locales: newTenantLocales(sets), Routed: routed, RoutedInputs: routedIns, RoutedDecisions: routedDec, HeldCandidates: heldCands, HeldSource: heldSrc, HeldClassifiers: heldClass, Reasons: map[string][]string{}, signer: ring, classifier: classifier, read: read}
 	w.reasons(in, timeoutGiven, boundGiven, len(lists) > 0, reconcileGiven)
 	return w, nil
 }
