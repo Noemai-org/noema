@@ -44,7 +44,7 @@ func (r reportingRevalidator) Revalidate(ctx context.Context, g controller.Grant
 				bound, matches = v.VersionToken, matches+1
 			}
 		}
-		r.log.Warn("revalidation did not pass", "target_versions", len(g.TargetVersions), "target_version_matches", matches, "bound_token_form", tokenForm(bound), "passed", rev.Passed, "changed_facts", strings.Join(rev.ChangedFacts, ","), "declared_reads", strings.Join(step.RevalidationReads, ","),
+		r.log.Warn("revalidation did not pass", "target_versions", len(g.TargetVersions), "target_version_matches", matches, "bound_shape", tokenForm(bound), "passed", rev.Passed, "changed_facts", strings.Join(rev.ChangedFacts, ","), "declared_reads", strings.Join(step.RevalidationReads, ","),
 			"error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
 	}
 	return rev, err
