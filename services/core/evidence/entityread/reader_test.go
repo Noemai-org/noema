@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
@@ -59,7 +58,7 @@ func ctx(t *testing.T) context.Context {
 	return c
 }
 
-var scope = adapters.Scope{TenantID: "ten_a", PrincipalID: "usr_ab"}
+var scope = entityread.Scope{TenantID: "ten_a", PrincipalID: "usr_ab"}
 
 func oneRow() entityread.Reading {
 	return entityread.Reading{Rows: []map[string]any{{"id": "vert.subject:S1", "status": "ACTIVE"}}, AsOf: now.Format(time.RFC3339), RawHash: goodHash, Synthetic: true}
@@ -126,12 +125,12 @@ func TestAConnectorFailureIsAnItemThatSaysSoNotAnError(t *testing.T) { // INV-19
 }
 
 func TestARequestTheReaderCannotTrustIsRefusedBeforeAnyRead(t *testing.T) { // INV-12
-	for name, f := range map[string]func(r *entityread.Reader) (adapters.Scope, string, string){
-		"a reference with a path": func(*entityread.Reader) (adapters.Scope, string, string) { return scope, "cor_1", "S1/../x" },
-		"a principal that is not a session principal": func(*entityread.Reader) (adapters.Scope, string, string) {
-			return adapters.Scope{TenantID: "ten_a", PrincipalID: "someone"}, "cor_1", "S1"
+	for name, f := range map[string]func(r *entityread.Reader) (entityread.Scope, string, string){
+		"a reference with a path": func(*entityread.Reader) (entityread.Scope, string, string) { return scope, "cor_1", "S1/../x" },
+		"a principal that is not a session principal": func(*entityread.Reader) (entityread.Scope, string, string) {
+			return entityread.Scope{TenantID: "ten_a", PrincipalID: "someone"}, "cor_1", "S1"
 		},
-		"no correlation": func(*entityread.Reader) (adapters.Scope, string, string) { return scope, "", "S1" },
+		"no correlation": func(*entityread.Reader) (entityread.Scope, string, string) { return scope, "", "S1" },
 	} {
 		c, rec := &fakeConn{reading: oneRow()}, &fakeRec{}
 		r := reader(c, rec)

@@ -1,8 +1,8 @@
 // Package entityread reads the evidence of a pack whose subject is one record of a connector's entity (GW1, A1359; REQ-CTX-001, REQ-CTX-004; INV-12, INV-14, INV-19). It is the read of a
-// pack that has no ledger, switch or destination: the connector answers for each evidence entity the pack's descriptors name, the answer is recorded as one evidence item per entity, and the
+// pack whose subject is one record the connector holds: the connector answers for each evidence entity the pack's descriptors name, the answer is recorded as one evidence item per entity, and the
 // pack's mapping reads the item. Which entities, which sources and which scope the items are recorded under come from the pack; nothing here names an industry.
 //
-// May import: adapters, evidence/layer, evidence/portread, internal/contracts, platform/clock.
+// May import: evidence/layer, evidence/portread, internal/contracts, platform/clock.
 package entityread
 
 import (
@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
 	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
@@ -36,6 +35,9 @@ type Reading struct {
 	RawHash   string
 	Synthetic bool
 }
+
+// Scope is whose read this is: the authenticated session's tenant and principal, never taken from model output or user text (INV-12, AGENT-10). The composition converts the port's own scope to it.
+type Scope struct{ TenantID, PrincipalID string }
 
 // Connector reads one entity about one subject, for one tenant, with a read credential and no other.
 type Connector interface {
@@ -83,15 +85,15 @@ func (r *Reader) configured() error {
 
 // ReadTransaction reads every entity of the subject and records one item for each, as the session's tenant. A connector that cannot answer is not an error of this call: it becomes an item
 // whose status says so (INV-19). An error is returned only for a request or configuration refused before reading, and for a failure to record (nothing further is read after it, EC-E16).
-func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, correlationID, subjectID string) ([]layer.Item, error) {
+func (r *Reader) ReadTransaction(ctx context.Context, scope Scope, correlationID, subjectID string) ([]layer.Item, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return nil, errors.New(prefix + "the context needs a deadline")
 	}
 	if err := r.configured(); err != nil {
 		return nil, err
 	}
-	if err := scope.Validate(); err != nil {
-		return nil, err
+	if scope.TenantID == "" {
+		return nil, errors.New(prefix + "the session has no tenant")
 	}
 	if !principalRe.MatchString(scope.PrincipalID) {
 		return nil, errors.New(prefix + "the session's principal does not match the contract")
@@ -116,7 +118,7 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 	return items, nil
 }
 
-func (r *Reader) read(ctx context.Context, scope adapters.Scope, e Entity, o layer.Observation, id string) layer.Observation {
+func (r *Reader) read(ctx context.Context, scope Scope, e Entity, o layer.Observation, id string) layer.Observation {
 	cctx, cancel := context.WithTimeout(ctx, r.ReadTimeout)
 	defer cancel()
 	got, err := r.Connector.ReadEntity(cctx, contracts.CommonV1TenantId(scope.TenantID), e.Name, r.SubjectKind+":"+id)
