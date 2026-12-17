@@ -101,3 +101,21 @@ func TestAGovernedStepNamesTheSubjectParameterOfItsSlotKey(t *testing.T) {
 		t.Fatalf("facts %+v, %v: a step that is not governed names no subject parameter", plain, err)
 	}
 }
+
+// A1405 (REQ-EXE-010, EXE-15): the step facts of a capability carry its descriptor's connector and command, so the tier gate can read the qualification the write is bound to. Without them E5
+// refuses every governed write as a binding mismatch, because the step has no connector.
+func TestTheStepFactsCarryTheDescriptorsConnectorAndCommand(t *testing.T) {
+	f, err := stepFactsFromDescriptors([]contracts.CapabilityDescriptorV3{descriptor("cap_a", nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.StepFacts(context.Background(), "cap_a")
+	if err != nil || got.ConnectorRef != "con_synth" || got.ConnectorCommand != "reverse" {
+		t.Fatalf("the connector and command are not the descriptor's: %+v %v", got, err)
+	}
+	d := descriptor("cap_b", func(d *contracts.CapabilityDescriptorV3) { d.AdapterBinding = nil })
+	f2, _ := stepFactsFromDescriptors([]contracts.CapabilityDescriptorV3{d})
+	if got, err := f2.StepFacts(context.Background(), "cap_b"); err != nil || got.ConnectorRef != "" || got.ConnectorCommand != "" {
+		t.Fatalf("no binding, no connector: %+v %v", got, err)
+	}
+}

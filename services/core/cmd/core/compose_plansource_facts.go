@@ -46,6 +46,9 @@ func (f descriptorStepFacts) StepFacts(ctx context.Context, capabilityID string)
 	}
 	out := planStepFacts{AdapterExists: d.AdapterBinding != nil && !d.Prohibited, TimeoutMS: d.Limits.TimeoutMs,
 		Conditional: d.ConcurrencyControl != nil && *d.ConcurrencyControl == contracts.EnumsV1ConcurrencyControlCONDITIONALWRITE}
+	if d.AdapterBinding != nil {
+		out.ConnectorRef, out.ConnectorCommand = d.AdapterBinding.ConnectorRef, d.AdapterBinding.Command // the connector and command whose qualification the tier gate reads (REQ-EXE-010)
+	}
 	if d.GovernedWrite != nil {
 		g := *d.GovernedWrite
 		out.Governed, out.GovernedWrite = &g, true
