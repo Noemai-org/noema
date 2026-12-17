@@ -114,12 +114,12 @@ var projections = map[string]projection{
 	"APPROVAL_PACKET_ISSUED":       {secAuthority, basisRule, packetKeys, nil},
 	"APPROVAL_GRANTED":             {secAuthority, basisPrincipal, packetKeys, nil},
 	"APPROVAL_EXPIRED":             {secAuthority, basisRule, packetKeys, nil},
-	"EFFECT_SLOT_RESERVED":         {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_DISPATCHED":       {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_APPLIED":          {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_UNKNOWN":          {secAction, basisRule, slotKeys, nil},
-	"EFFECT_SLOT_RELEASED":         {secAction, basisRule, slotKeys, nil},
-	"WORK_ORDER_ISSUED":            {secAction, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
+	"EFFECT_SLOT_RESERVED":         {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_DISPATCHED":       {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_APPLIED":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_UNKNOWN":          {secAuthority, basisRule, slotKeys, nil},
+	"EFFECT_SLOT_RELEASED":         {secAuthority, basisRule, slotKeys, nil},
+	"WORK_ORDER_ISSUED":            {secAuthority, basisRule, []string{"grant_id", "capability_id", "connector_id", "tier", "slot_key", "slot_epoch"}, nil},
 	evExplanation:                  {secExplain, basisRule, []string{"fact_id", "text", "bound_fact_status", "disclosed_refs"}, []string{"text", "bound_fact_status"}},
 }
 

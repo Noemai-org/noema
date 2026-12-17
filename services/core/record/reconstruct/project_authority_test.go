@@ -4,7 +4,10 @@ package reconstruct
 // authority, so they are shown in AUTHORITY; ACTION holds only the dispatch and the receipt, whose facts reconstruction.v3 requires. SYNTHETIC data only (AGENT-25).
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -76,5 +79,25 @@ func TestTheSlotEventsAndTheWorkOrderAreAuthorityNotAction(t *testing.T) {
 		if !seen[et] {
 			t.Errorf("%s is not shown in AUTHORITY", et)
 		}
+	}
+}
+
+// A1440, REQ-AUD-003: the whole body of a governed run, as served with its payloads, is committed as a golden file that tools/contracts/test_a1440_reconstruction_sections.py validates against
+// reconstruction.v4, and against reconstruction.v3 for everything v3 can name. Update it only for an intended change: go test ./record/reconstruct/ -run GovernedBody -update.
+func TestTheBodyOfAGovernedRunMatchesTheGoldenFile(t *testing.T) {
+	rows := memChain(t, "ten_synth01", "corr_gov00001", grantStory())
+	res := served(t, rows, "ten_synth01", "corr_gov00001", Options{Payloads: true})
+	path := filepath.Join("testdata", "governed_body.golden.json")
+	if goldenUpdate() {
+		if err := os.WriteFile(path, append(res.Body, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("no golden file (run with -update): %v", err)
+	}
+	if !bytes.Equal(append(res.Body, '\n'), want) {
+		t.Errorf("the served body differs from %s", path)
 	}
 }
