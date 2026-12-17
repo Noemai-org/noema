@@ -764,13 +764,13 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents()
 		return p, err
 	}
-	seams, effects, governedGaps, err := completeGovernedSeams(env, d.Pack, seams) // the governed capabilities' write, fresh read and effect read, from the pack and the three connector settings (GW1, A1330)
+	seams, effects, governedGaps, err := completeGovernedSeamsFor(env, d.Pack, c.PackSets, seams) // the governed capabilities' write, fresh read and effect read, from the pack and the three connector settings (GW1, A1330)
 	if err != nil {
 		closeExec()
 		closeComponents()
 		return p, err
 	}
-	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Effects: effects}, seams) // the Outcome verifier from its required settings (A1046, A1047)
+	seams, verifierGaps, err := completeVerifierSeam(env, verifierIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects}, seams) // the Outcome verifier from its required settings (A1046, A1047)
 	if err != nil {
 		closeExec()
 		closeComponents()
@@ -788,7 +788,7 @@ func newProcess(ctx context.Context, env Env, clk clock.Clock, ids chain.IDSourc
 		closeComponents = closeBoth(closeComponents, closeReaders)
 		p.Close = closeComponents
 	}
-	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
+	seams, outcomeGaps, err := completeGovernedOutcome(env, governedOutcomeIn{Parts: execParts, Clock: clk, IDs: ids, Pack: d.Pack, Sets: c.PackSets, Effects: effects, QualKeys: d.LoadQualKeys, Watch: watch, Readers: readers}, seams) // the governed write's finding and slot settle (GW1, A1326 gap 8)
 	if err != nil {
 		closeExec()
 		closeComponents()

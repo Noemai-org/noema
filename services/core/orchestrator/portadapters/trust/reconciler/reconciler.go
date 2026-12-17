@@ -115,6 +115,12 @@ type OriginalReader interface {
 	OriginalOf(ctx context.Context, tenantID string, items []layer.Item) (*intake.PlanMagnitude, error)
 }
 
+// SealedFactsReader reads, from the sealed items of a snapshot, the facts the pack declares for a plan (A1377, N3): the text a write applies and its digest, by name. Nil and no error when the items
+// hold none. The facts are neither logged nor recorded.
+type SealedFactsReader interface {
+	SealedFactsOf(ctx context.Context, tenantID string, items []layer.Item) (map[string]string, error)
+}
+
 // Pack is the pack's routing of a classification, as data the composition loads (SoT 51): this package holds neither a reason code nor a capability ID.
 type Pack interface {
 	// EscalateReason is the reason code `<vertical>.reason.<name>` the pack maps the classification to when it maps it to ESCALATE; empty when it maps it to nothing.
@@ -126,7 +132,9 @@ type Pack interface {
 // Config is what New needs. Every part is required and none has a default (AGENT-16). Timeout bounds one call; the composition takes it from NOEMA_TRUST_RECONCILE_TIMEOUT_MS.
 type Config struct {
 	// Original reads the sealed original's magnitude for a governed remedy (GW1, OD-GW1-AMOUNT). Optional: nil means the reconciliation gives none and a governed write then escalates.
-	Original    OriginalReader
+	Original OriginalReader
+	// SealedFacts reads the facts the pack declares from the sealed items (A1377, N3). Optional: nil means the reconciliation gives none, and a param that names one is then not plannable.
+	SealedFacts SealedFactsReader
 	Snapshots   Snapshots
 	Classifiers ClassifierAt
 	Pack        Pack
@@ -205,8 +213,14 @@ func (a *Adapter) Reconcile(ctx context.Context, tenantID, snapshotID string) (i
 			return none, &opError{kind: ErrRead, cause: err}
 		}
 	}
+	var sealedFacts map[string]string
+	if a.c.SealedFacts != nil {
+		if sealedFacts, err = a.c.SealedFacts.SealedFactsOf(ctx, tenantID, append([]layer.Item(nil), s.Items...)); err != nil {
+			return none, &opError{kind: ErrRead, cause: err}
+		}
+	}
 	return intake.Reconciliation{Classification: sealed, Frozen: sealed == reconcile.ContradictoryState, AllowedUnderFreeze: append([]string(nil), a.c.Pack.AllowedUnderFreeze()...),
-		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original}, nil
+		EscalateReason: reason, WaitUntil: waitUntil, FactStatus: factStatusOf(s.Items), Source: sourceOf(s.Items), OriginalMagnitude: original, SealedFacts: sealedFacts}, nil
 }
 
 // factStatusOf is the fact status STATE_RECONCILED records (A1290): KNOWN when every sealed item is KNOWN, otherwise the status of the first item, in the sealed order, that is not; UNKNOWN for a

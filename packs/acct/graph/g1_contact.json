@@ -11,10 +11,10 @@
       "kind": "WRITE",
       "capability_id": "acct.cap.update_contact_channel",
       "preconditions": [
-        "exists(profile where profile.id == subject_resource and profile.status == 'ACTIVE')"
+        "profile.state == 'ACTIVE'"
       ],
       "postconditions": [
-        "exists(profile where profile.id == subject_resource and profile.contact_updated == 'YES')"
+        "profile.contact_updated == 'YES'"
       ],
       "on_unknown": "VERIFY_BY_IDEMPOTENCY_KEY",
       "on_failure": "ESCALATE",

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -51,42 +52,55 @@ func (g grantFacts) Facts(ctx context.Context, tenantID, grantID string) (govern
 
 // governedCaps reads, for each governed capability of the pack, its connector, command and settle window. A governed capability with no binding or no outcome is an error.
 func governedCaps(env Env, src PackSource) (map[string]governedCap, bool, error) {
-	p, gap, err := verifiedPack(env, src)
-	if err != nil || gap {
-		return nil, gap, err
-	}
-	ds, ok := p.DescriptorsV3()
-	if !ok {
-		return nil, false, nil
-	}
-	outcomes, err := newPackOutcomes(p.PackBytes())
+	return governedCapsFor(env, src, nil)
+}
+
+// governedCapsFor is governedCaps over every served pack: the pack source's pack and the packs of the tenants' sets (A1397). Each pack gives its own capabilities' connector, command and settle
+// window and the unit and watch window of its own limits; a capability two packs declare is an error.
+func governedCapsFor(env Env, src PackSource, sets map[string]packset.Set) (map[string]governedCap, bool, error) {
+	packs, err := servedPacks(env, src, sets)
 	if err != nil {
 		return nil, false, err
 	}
-	var unit string
-	var window int64
-	for _, raw := range p.LimitsFiles() {
-		if g, err := finality.ParseLimits(raw); err == nil {
-			unit, window = g.Limits.Unit, g.Limits.WatchWindowSeconds
-		}
+	if len(packs) == 0 {
+		return nil, true, nil
 	}
 	out := map[string]governedCap{}
-	for i := range ds {
-		if ds[i].GovernedWrite == nil {
+	for _, p := range packs {
+		ds, ok := p.DescriptorsV3()
+		if !ok {
 			continue
 		}
-		b, err := binding.FromDescriptor(&ds[i])
-		if err != nil {
-			return nil, false, fmt.Errorf("cmd/core: the governed capability has no usable adapter binding: %w", err)
-		}
-		o, err := outcomes.outcomeOf(b.CapabilityID)
+		outcomes, err := newPackOutcomes(p.PackBytes())
 		if err != nil {
 			return nil, false, err
 		}
-		out[b.CapabilityID] = governedCap{ConnectorRef: b.ConnectorRef, Command: b.Operation, SettleWindowSeconds: o.Definition.SettleWindowSeconds}
-		if ds[i].GovernedWrite.Archetype == "COMPENSATING" {
-			c := out[b.CapabilityID]
-			c.Remedy, c.Unit, c.WatchWindowSeconds = true, unit, window
+		var unit string
+		var window int64
+		for _, raw := range p.LimitsFiles() {
+			if g, err := finality.ParseLimits(raw); err == nil {
+				unit, window = g.Limits.Unit, g.Limits.WatchWindowSeconds
+			}
+		}
+		for i := range ds {
+			if ds[i].GovernedWrite == nil {
+				continue
+			}
+			b, err := binding.FromDescriptor(&ds[i])
+			if err != nil {
+				return nil, false, fmt.Errorf("cmd/core: the governed capability has no usable adapter binding: %w", err)
+			}
+			o, err := outcomes.outcomeOf(b.CapabilityID)
+			if err != nil {
+				return nil, false, err
+			}
+			if _, dup := out[b.CapabilityID]; dup {
+				return nil, false, errWritePackConflict
+			}
+			c := governedCap{ConnectorRef: b.ConnectorRef, Command: b.Operation, SettleWindowSeconds: o.Definition.SettleWindowSeconds}
+			if ds[i].GovernedWrite.Archetype == "COMPENSATING" {
+				c.Remedy, c.Unit, c.WatchWindowSeconds = true, unit, window
+			}
 			out[b.CapabilityID] = c
 		}
 	}
@@ -99,6 +113,7 @@ type governedOutcomeIn struct {
 	Clock    clock.Clock
 	IDs      chain.IDSource
 	Pack     PackSource
+	Sets     map[string]packset.Set // the tenants' pack sets (A1397): the governed capabilities of every served pack
 	Effects  map[string]effectread.Source
 	QualKeys QualKeyLoader
 	Watch    *outcomeWatch
@@ -119,7 +134,7 @@ func completeGovernedOutcome(env Env, in governedOutcomeIn, s writePathSeams) (w
 		}
 		reader = r
 	}
-	caps, gap, err := governedCaps(env, in.Pack)
+	caps, gap, err := governedCapsFor(env, in.Pack, in.Sets)
 	if err != nil {
 		return s, nil, err
 	}

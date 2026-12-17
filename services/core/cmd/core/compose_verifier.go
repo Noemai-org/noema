@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Noemai-org/noema/services/core/trust/packset"
 	"regexp"
 	"sort"
 	"strconv"
@@ -68,6 +69,8 @@ type verifierIn struct {
 	Clock clock.Clock
 	IDs   chain.IDSource
 	Pack  PackSource
+	// Sets is the pack set of each tenant (A1397): the verifier serves every distinct pack of the sets as well as the pack source's pack. nil: the pack source's pack alone.
+	Sets map[string]packset.Set
 	// Effects is, for each governed capability, the connector whose find_effect its verdict reads (A1326 gap 8). None, none is read, and a governed write then has no reader to be verified by.
 	Effects map[string]effectread.Source
 }
@@ -111,17 +114,21 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	for _, n := range caseGaps {
 		gaps = append(gaps, "execution: "+n+" missing")
 	}
-	raw, packGap, err := verifierPackBytes(env, in.Pack)
+	packs, err := servedPacks(env, in.Pack, in.Sets)
 	if err != nil {
 		return s, nil, err
 	}
-	if packGap {
+	if len(packs) == 0 {
 		gaps = append(gaps, "execution: verified pack missing")
+	}
+	raws := make([][]byte, len(packs))
+	for i, p := range packs {
+		raws[i] = p.PackBytes()
 	}
 	if len(gaps) > 0 {
 		return s, gaps, nil
 	}
-	v, err := buildVerifier(env, in, reader, records, raw)
+	v, err := buildVerifier(env, in, reader, records, raws)
 	if err != nil {
 		return s, nil, err
 	}
@@ -129,22 +136,8 @@ func completeVerifierSeam(env Env, in verifierIn, s writePathSeams) (writePathSe
 	return s, nil, nil
 }
 
-func verifierPackBytes(env Env, src PackSource) ([]byte, bool, error) {
-	if src == nil {
-		return nil, true, nil
-	}
-	p, err := src(env)
-	if errors.Is(err, errPackNotConfigured) || (err == nil && p == nil) {
-		return nil, true, nil
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	return p.PackBytes(), false, nil
-}
-
 // buildVerifier builds the port. Every setting is read and checked here; its errors name the setting and never its value.
-func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raw []byte) (orchestrator.Verifier, error) {
+func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetReader, records caseread.Lists, raws [][]byte) (orchestrator.Verifier, error) {
 	// governed is built below from the pack's outcomes and the connectors the composition gives (in.Effects).
 	maxActive, err := parseKeyOverlap(EnvOutcomeKeyMaxActive, env.Getenv(EnvOutcomeKeyMaxActive))
 	if err != nil {
@@ -170,38 +163,77 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 	if err != nil {
 		return nil, fmt.Errorf("cmd/core: %s: the signing keys cannot be loaded", EnvOutcomeKeyDir) // the loader's cause can quote a path
 	}
-	outcomes, err := newPackOutcomes(raw)
-	if err != nil {
-		return nil, err
-	}
-	governed, err := outcomes.effectReaders(in.Effects)
-	if err != nil {
-		return nil, err
-	}
-	targets, err := outcomes.readers(env.Getenv(EnvExplainerCaseCapability), caseReader, env.Getenv(EnvVerifierRecordCapability), caseread.AttachmentReader{Records: records}, governed)
+	served, err := newServedOutcomes(raws)
 	if err != nil {
 		return nil, err
 	}
 	checker := receiptsig.Checker{Keys: receiptKeys(in.Parts.Receipts)}
-	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: outcomes, IDs: in.IDs})
+	requests, gaps := buildOutcomeRequests(in.Parts, outcomeRequestSeams{Signatures: checker, Outcomes: served, IDs: in.IDs})
 	if requests == nil {
 		return nil, fmt.Errorf("cmd/core: the Outcome request source is not built (%s)", strings.Join(gaps, ", "))
 	}
 	rec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{outcomeIdentity: ring}}
-	by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
-	for tenant, pool := range in.Parts.OutcomePools {
-		v, err := outcomeverifier.New(outcomeverifier.Config{
-			Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets,
-			Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
-			Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
-			Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
-		})
+	caseCap, recordCap := env.Getenv(EnvExplainerCaseCapability), env.Getenv(EnvVerifierRecordCapability)
+	var perPack []packVerifier
+	caseServed, recordServed := false, false
+	for _, outcomes := range served.packs {
+		_, hasCase := outcomes.bindings[caseCap]
+		_, hasRecord := outcomes.bindings[recordCap]
+		caseServed, recordServed = caseServed || hasCase, recordServed || hasRecord
+		governed, err := outcomes.effectReaders(effectsOfPack(in.Effects, outcomes))
 		if err != nil {
-			return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
+			return nil, err
 		}
-		by[tenant] = v
+		targets := governed
+		if hasCase || hasRecord { // the pack the case and record capabilities belong to: both are its own, or the reader is refused
+			if targets, err = outcomes.readers(caseCap, caseReader, recordCap, caseread.AttachmentReader{Records: records}, governed); err != nil {
+				return nil, err
+			}
+		}
+		if len(targets) == 0 { // a served pack none of whose outcomes has a reader (no connector for its governed writes): it has no verifier, and a verification of its outcomes is refused
+			continue
+		}
+		by := make(map[string]*outcomeverifier.Verifier, len(in.Parts.OutcomePools))
+		for tenant, pool := range in.Parts.OutcomePools {
+			v, err := outcomeverifier.New(outcomeverifier.Config{
+				Clock: in.Clock, Waiter: timerWaiter{}, IDs: in.IDs, Targets: targets,
+				Store:  &store.Store{Pool: pool, Clock: in.Clock, IDs: in.IDs, Rec: rec, RollbackTimeout: rollback},
+				Signer: verdictSigner{ring: ring}, Authenticity: checker, Scope: outcomes.scope,
+				Budget: outcomeverifier.ReadBudget{Backoffs: backoffs, MaxPages: maxPages},
+			})
+			if err != nil {
+				return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
+			}
+			by[tenant] = v
+		}
+		ids := make(map[string]bool, len(outcomes.defs))
+		for id := range outcomes.defs {
+			ids[id] = true
+		}
+		perPack = append(perPack, packVerifier{outcomes: ids, v: tenantVerifiers{by: by, timeout: timeout}})
 	}
-	return verifierport.Port{Verifier: tenantVerifiers{by: by, timeout: timeout}, Requests: requests, Clock: in.Clock, Waiter: timerWaiter{}}, nil
+	if !caseServed || !recordServed { // no served pack binds the capability whose outcome names the entity (A1125, A1316)
+		return nil, ErrTargetEntity
+	}
+	if len(perPack) == 0 {
+		return nil, errors.New("cmd/core: the pack's scope or the read budget is not one the verifier accepts")
+	}
+	var verifier verifierport.Verifier = packVerifiers{by: perPack}
+	if len(perPack) == 1 {
+		verifier = perPack[0].v
+	}
+	return verifierport.Port{Verifier: verifier, Requests: requests, Clock: in.Clock, Waiter: timerWaiter{}}, nil
+}
+
+// effectsOfPack is the governed capabilities' connectors of the pack's own capabilities.
+func effectsOfPack(all map[string]effectread.Source, o *packOutcomes) map[string]effectread.Source {
+	out := make(map[string]effectread.Source, len(all))
+	for capability, src := range all {
+		if _, own := o.bindings[capability]; own {
+			out[capability] = src
+		}
+	}
+	return out
 }
 
 // tenantVerifiers sends a verification to the verifier of the request's tenant, and to no other (INV-12), under the bound the settings give.

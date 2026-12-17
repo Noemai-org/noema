@@ -124,7 +124,7 @@ func (c ConfirmationPath) Status(ctx context.Context, a intake.AdmittedIntent, f
 	if !validRequirement(terms.Requirement) || terms.ExpiresIn <= 0 {
 		return intake.Confirmation{}, fmt.Errorf("%w: the policy names an unusable approver requirement or expiry", ErrBadAnswer)
 	}
-	planHash, err := c.planHash(ctx, a, f.OriginalMagnitude)
+	planHash, err := c.planHash(ctx, a, f.OriginalMagnitude, f.SealedFacts)
 	if err != nil {
 		return intake.Confirmation{}, err
 	}
@@ -191,9 +191,9 @@ type NewConfirmationRequest struct {
 
 // planHash asks the Planner for the plan of the admitted intent now (A369), built from the intent exactly as T14 builds its request: a confirmation is for one write. A refusal
 // stays recognisable as intake.ErrPlanInvalid; an empty hash is never usable.
-func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent, m *intake.PlanMagnitude) (string, error) {
+func (c ConfirmationPath) planHash(ctx context.Context, a intake.AdmittedIntent, m *intake.PlanMagnitude, sealed *intake.FactSet) (string, error) {
 	p, err := c.d.Planner.Plan(ctx, intake.PlanRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
-		IntentNode: a.IntentNode, WriteRequired: true, Facts: intake.WithOriginalMagnitude(intake.WithIntentFacts(nil, a), m)})
+		IntentNode: a.IntentNode, WriteRequired: true, Facts: intake.WithSealedFacts(intake.WithOriginalMagnitude(intake.WithIntentFacts(nil, a), m), sealedFactsOf(sealed))})
 	if err != nil {
 		return "", fmt.Errorf("trustport: ask the planner for the plan hash: %w", err)
 	}
@@ -208,10 +208,18 @@ func (c ConfirmationPath) NewRequestFor(ctx context.Context, a intake.AdmittedIn
 	if c.d.Planner == nil {
 		return NewConfirmationRequest{}, ErrConfig
 	}
-	h, err := c.planHash(ctx, a, nil)
+	h, err := c.planHash(ctx, a, nil, nil)
 	if err != nil {
 		return NewConfirmationRequest{}, err
 	}
 	return NewConfirmationRequest{TenantID: a.TenantID, CorrelationID: a.CorrelationID, IntentID: a.IntentID, IntentVersion: a.Version, IntentHash: a.IntentHash,
 		RequesterID: a.PrincipalID, Requirement: s.Requirement, TTL: s.TTL, PlanHash: h}, nil
+}
+
+// sealedFactsOf is the facts of a FactSet; nil for none.
+func sealedFactsOf(s *intake.FactSet) map[string]string {
+	if s == nil {
+		return nil
+	}
+	return s.Facts
 }

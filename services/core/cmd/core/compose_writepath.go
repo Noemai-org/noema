@@ -3,17 +3,13 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 
-	"github.com/Noemai-org/noema/services/core/execution/binding"
-	"github.com/Noemai-org/noema/services/core/execution/bridge"
 	"github.com/Noemai-org/noema/services/core/execution/connector"
 	"github.com/Noemai-org/noema/services/core/execution/connector/qualsig"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator"
-	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/clock"
 	"github.com/Noemai-org/noema/services/core/record/chain"
 	"github.com/Noemai-org/noema/services/core/trust/grants"
@@ -89,12 +85,16 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 	if qv != nil {
 		s.QualKeys = qv
 	}
-	pack, err := writePathPack(in)
+	packs, err := servedPacks(in.Env, in.Pack, in.Components.PackSets) // the pack source's pack and every pack of the tenants' sets (A1397)
 	if err != nil {
 		return nil, err
 	}
-	if pack != nil {
-		if s.StepParams, err = stepParamPolicyFromPack(pack.PackBytes()); err != nil {
+	if len(packs) > 0 {
+		raws := make([][]byte, len(packs))
+		for i, p := range packs {
+			raws[i] = p.PackBytes()
+		}
+		if s.StepParams, err = stepParamPolicyFromPacks(raws); err != nil {
 			return nil, err
 		}
 	}
@@ -107,7 +107,7 @@ func buildWritePath(ctx context.Context, in writePathIn) (*writePath, error) {
 			s.Plans = plans
 		}
 	}
-	if s.Dispatcher, err = writePathDispatcher(s.Dispatcher, pack); err != nil {
+	if s.Dispatcher, err = writePathDispatcherOf(s.Dispatcher, packs); err != nil {
 		return nil, err
 	}
 	side, err := buildExecutionSide(in.Env, in.Parts, s)
@@ -165,21 +165,6 @@ func writePathQualKeys(in writePathIn) (connector.SignatureVerifier, error) {
 	return v, nil
 }
 
-// writePathPack is the verified pack (A548). No pack is a gap (nil); a pack that cannot be read is the error.
-func writePathPack(in writePathIn) (*trustpack.Pack, error) {
-	if in.Pack == nil {
-		return nil, nil
-	}
-	pack, err := in.Pack(in.Env)
-	if errors.Is(err, errPackNotConfigured) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return pack, nil
-}
-
 // Ports gives the write ports of the Surfaces seam: complete, or the zero WritePorts. The Journal is the Surfaces' own over the Record reader.
 func (w *writePath) Ports(c Components) orchestrator.WritePorts {
 	if w == nil || w.side == nil {
@@ -213,32 +198,4 @@ func surfaceSeamsWith(s SurfaceSeams, w *writePath) SurfaceSeams {
 func closeBoth(first, second func()) func() {
 	var once sync.Once
 	return func() { once.Do(func() { first(); second() }) }
-}
-
-// writePathDispatcher gates the dispatcher by the binding table of the verified pack's descriptors at v3 (A1047, REQ-EXE-011): a capability whose descriptor has no adapter binding is not
-// dispatched, whatever the dispatcher below can do. A pack with no descriptors at v3 (a pack.v1), no pack and no dispatcher leave the dispatcher as it is (the dispatcher gap stays named).
-func writePathDispatcher(next controller.Dispatcher, pack *trustpack.Pack) (controller.Dispatcher, error) {
-	if absent(next) || pack == nil {
-		return next, nil
-	}
-	ds, ok := pack.DescriptorsV3()
-	if !ok {
-		return next, nil
-	}
-	var bound []binding.Descriptor
-	for i := range ds {
-		if ds[i].AdapterBinding == nil {
-			continue
-		}
-		d, err := binding.FromDescriptor(&ds[i])
-		if err != nil {
-			return nil, fmt.Errorf("cmd/core: the binding of a capability descriptor: %w", err)
-		}
-		bound = append(bound, d)
-	}
-	table, err := binding.New(bound)
-	if err != nil {
-		return nil, fmt.Errorf("cmd/core: the binding table: %w", err)
-	}
-	return bridge.BoundDispatcher{Table: table, Next: next}, nil
 }

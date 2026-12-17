@@ -115,5 +115,33 @@ class AcctPackV1(unittest.TestCase):
             self.assertEqual(c["consequence_profile"]["financial"] in ("NONE", "LOW"), True, "a contact change moves no money")
 
 
+class ConditionsReadTheOneProfileRow(unittest.TestCase):
+    """A1391, A1392, A1397 (GW1; REQ-TRU-004, REQ-TRU-005; INV-16, INV-19): the profile is one record, so the write node's conditions, which Trust reads from the sealed snapshot, read one field of its one
+    sealed row as the scalar variable `profile.<field>`, declared in the pack's predicate variables and read from the evidence mapping's own row. They name no list, which would need an `id` the row does not
+    carry. The outcome's predicate is not one of them: Outcome reads the effect rows of the connector, which carry the subject's id."""
+
+    def conditions(self):
+        graph = json.loads((ROOT / "packs" / "acct" / "graph" / "g1_contact.json").read_text(encoding="utf-8"))
+        node = graph["nodes"][0]
+        return node["preconditions"] + node["postconditions"]
+
+    def test_no_condition_names_a_list_of_the_profile(self):
+        for c in self.conditions():
+            self.assertNotIn("exists(", c)
+            self.assertNotIn("profile.id", c, "the one row carries no id of its own")
+
+    def test_every_profile_variable_is_declared_and_is_a_field_of_the_mapping_row(self):
+        declared = pack()["predicate_variables"]
+        mapping = json.loads((ROOT / "packs" / "acct" / "evidence_mapping" / "mapping.v1.json").read_text(encoding="utf-8"))
+        fields = next(r for r in mapping["rows"] if r["entity"] == "profile")["fields"]
+        used = {m for c in self.conditions() for m in re.findall(r"\bprofile\.[a-z_]+", c)}
+        self.assertEqual(sorted(used), ["profile.contact_updated", "profile.state"])
+        for name in used:
+            self.assertIn(name, declared)
+            self.assertIn(name.split(".", 1)[1], fields)
+            self.assertEqual(declared[name]["type"], "Enum")
+            self.assertEqual(sorted(declared[name]["values"]), sorted(set(fields[name.split(".", 1)[1]]["map"].values())))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -301,6 +301,9 @@
             "EMAIL",
             "PHONE"
           ]
+        },
+        "pending_value": {
+          "type": "String"
         }
       }
     }
@@ -314,6 +317,20 @@
       "values": [
         "EMAIL",
         "PHONE"
+      ]
+    },
+    "profile.state": {
+      "type": "Enum",
+      "values": [
+        "ACTIVE",
+        "SUSPENDED"
+      ]
+    },
+    "profile.contact_updated": {
+      "type": "Enum",
+      "values": [
+        "YES",
+        "NO"
       ]
     },
     "profile.current_channel_kind": {

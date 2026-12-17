@@ -1518,6 +1518,40 @@ def check_revocable_window(lattice: dict, governed: dict) -> list[Problem]:
     return out
 
 
+SEALED_FACT_FORMS = {"text", "sha256_hex"}
+SEALED_FACT_NAME = re.compile(r"\A[a-z][a-z0-9_]{0,63}\Z")
+
+
+def check_sealed_facts(doc: object, pack: dict) -> list[Problem]:
+    """GW1 (A1377, N3; REQ-CAP-006; INV-02, INV-14): the pack's sealed-fact declaration is exactly what trust/sealedfacts.Load reads: a label, a source the pack's evidence descriptors declare and one or more facts, each of a unique
+    name (never one of the sealed original's `original_` facts), a member of a String field of that source's descriptor and a closed form. A message names the member, never a value."""
+    if not isinstance(doc, dict) or set(doc) != {"label", "source", "facts"} or not isinstance(doc["label"], str) or not isinstance(doc["source"], str) or not isinstance(doc["facts"], list) or not doc["facts"]:
+        return [("sealed_facts", "the declaration is not a closed object of a label, a source and a non-empty list of facts")]
+    fields = {}
+    for d in pack.get("evidence_descriptors", []):
+        if isinstance(d, dict) and d.get("source") == doc["source"]:
+            fields = {k: v.get("type") for k, v in d.get("fields", {}).items() if isinstance(v, dict)}
+    if not fields:
+        return [("sealed_facts", "`source` is not the source of an evidence descriptor of the pack")]
+    out: list[Problem] = []
+    seen: set[str] = set()
+    for i, f in enumerate(doc["facts"]):
+        where = f"facts[{i}]"
+        if not isinstance(f, dict) or set(f) != {"name", "field", "form"} or not all(isinstance(f[k], str) for k in f):
+            out.append(("sealed_facts", f"{where}: not a closed object of a name, a field and a form"))
+            continue
+        if not SEALED_FACT_NAME.match(f["name"]) or f["name"].startswith("original_"):
+            out.append(("sealed_facts", f"{where}: the name is not a lower-case word, or it is a sealed original's fact"))
+        if f["name"] in seen:
+            out.append(("sealed_facts", f"{where}: the name is declared twice"))
+        seen.add(f["name"])
+        if f["form"] not in SEALED_FACT_FORMS:
+            out.append(("sealed_facts", f"{where}: the form is not one of text and sha256_hex"))
+        if fields.get(f["field"]) != "String":
+            out.append(("sealed_facts", f"{where}: the field is not a String field of the source's descriptor"))
+    return out
+
+
 def check_effect_lattice(lattice: dict, classifications: list[str], reason_codes: set[str] | None = None) -> list[Problem]:
     """GW1 (A1320, REQ-TRU-013; INV-14, INV-32): the pack's classification table is exactly what trust/lattice.Load reads: a closed list, every member present, one row per classification of the pack's rule set, one of the nine
     core states, a finality of IRREVOCABLE, REVOCABLE_WITHIN (with a positive whole window) or UNDECLARED. A classification the table does not name is not an error here: the core maps it to INSUFFICIENT_EVIDENCE."""
@@ -1786,6 +1820,12 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems.append(("effect_lattice", str(exc)))
         else:
             problems += check_effect_lattice(lattice, sorted(rules.get("certainty", {})), {r["code"] for r in pack.get("reason_catalogue", [])})
+    sealed_path = limits_path.parent / "sealed_facts.json"
+    if sealed_path.is_file():
+        try:
+            problems += check_sealed_facts(validate.load_strict(sealed_path), pack)
+        except (ValueError, OSError) as exc:
+            problems.append(("sealed_facts", str(exc)))
     governed_file = limits_path.parent / "governed_write_limits.json"
     if lattice_path.is_file() and governed_file.is_file():
         try:

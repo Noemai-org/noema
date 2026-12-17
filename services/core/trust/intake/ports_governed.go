@@ -3,6 +3,7 @@ package intake
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/trust/finality"
 )
@@ -95,6 +96,33 @@ func WithOriginalMagnitude(in map[string]string, m *PlanMagnitude) map[string]st
 		}
 	}
 	return out
+}
+
+// sealedFactReserved is the prefix of the facts of the sealed original (WithOriginalMagnitude); a sealed fact never takes one of those names.
+const sealedFactReserved = "original_"
+
+// WithSealedFacts adds the facts the pack declares from sealed evidence (GW1, A1377, N3) to a copy of the facts: a value of the same name that came from a step or the intent is replaced, so the
+// sealed evidence is the only source of a fact it names. A name of the sealed original's facts is never taken. No sealed facts adds nothing, so a param that names one is not plannable (fail closed).
+func WithSealedFacts(in, sealed map[string]string) map[string]string {
+	out := cloneStrings(in)
+	if out == nil {
+		out = map[string]string{}
+	}
+	for name, v := range sealed {
+		if strings.HasPrefix(name, sealedFactReserved) {
+			continue
+		}
+		out[name] = v
+	}
+	return out
+}
+
+// factSetOf is a copy of the facts as a FactSet; nil for none.
+func factSetOf(m map[string]string) *FactSet {
+	if len(m) == 0 {
+		return nil
+	}
+	return &FactSet{Facts: cloneStrings(m)}
 }
 
 func clonePlanMagnitude(m *PlanMagnitude) *PlanMagnitude {
