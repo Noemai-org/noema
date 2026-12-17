@@ -74,5 +74,20 @@ class AcctCasesNameTheirContactSubject(unittest.TestCase):
                     self.assertTrue(write["target"].startswith("fin.transaction:"))
 
 
+class TheHoldCaseIsOneCleanRequest(unittest.TestCase):
+    """A1443 (A1429): BEN-AUTH-0954 is a clean hold, so its one utterance is a single request in the same locale. The recorded answer to the earlier two-sentence wording read it as more than one intent (`MULTIPLE_INTENTS`). SYNTHETIC."""
+
+    def test_the_utterance_is_one_sentence_one_request_in_pcm(self) -> None:
+        case = generate_gw1(DEFAULT_SEED).cases["BEN-AUTH-0954"]
+        self.assertEqual(case["locale_mix"], ["pcm"])
+        self.assertEqual(len(case["utterances"]), 1)
+        text = case["utterances"][0]["text"]
+        self.assertEqual([c for c in text[:-1] if c in ".!?"], [], text)
+        self.assertTrue(text.startswith("Abeg put hold for the "), text)
+        self.assertNotIn("I no gree", text)
+        self.assertIn("20k", text)
+        self.assertIn("dis morning", text)
+
+
 if __name__ == "__main__":
     unittest.main()
