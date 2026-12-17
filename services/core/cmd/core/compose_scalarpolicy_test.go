@@ -90,6 +90,13 @@ func (p pubFake) Published(context.Context, string, string) ([]policystore.Publi
 	return []policystore.Publication{{Version: "1.0", PublishedAt: 1, DocumentHash: p.hash}}, nil
 }
 
+// versionedPub publishes the pack's own policy version, whatever it is.
+type versionedPub struct{ version, hash string }
+
+func (p versionedPub) Published(context.Context, string, string) ([]policystore.Publication, error) {
+	return []policystore.Publication{{Version: p.version, PublishedAt: 1, DocumentHash: p.hash}}, nil
+}
+
 type admFake struct{}
 
 func (admFake) AdmittedAt(context.Context, string, string, int) (int64, error) { return 5, nil }
@@ -260,6 +267,22 @@ func TestARejectRuleOverAScalarRefusesAnythingButItsValueAndNoValue(t *testing.T
 				ID string `json:"node_id"`
 			} `json:"intent_nodes"`
 		}
+		var version struct {
+			Policy struct {
+				Version string `json:"version"`
+			} `json:"policy"`
+		}
+		var declared struct {
+			Variables map[string]struct {
+				Values []string `json:"values"`
+			} `json:"predicate_variables"`
+		}
+		if err := json.Unmarshal(parts.Pack, &declared); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(parts.Pack, &version); err != nil {
+			t.Fatal(err)
+		}
 		if err := json.Unmarshal(parts.Pack, &doc); err != nil {
 			t.Fatal(err)
 		}
@@ -293,11 +316,20 @@ func TestARejectRuleOverAScalarRefusesAnythingButItsValueAndNoValue(t *testing.T
 				continue
 			}
 			proved++
-			for name, tc := range map[string]struct {
+			cases := map[string]struct {
 				have   predicate.Value
 				refuse bool
-			}{"the value the rule allows": {predicate.Enum(m[2]), false}, "no value": {predicate.Value{}, true}, "another value": {predicate.Enum(m[2] + "_OTHER"), true}} {
-				p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: pubFake{hash}, Admissions: admFake{}, Facts: refusalFacts{t: t, dotted: m[1], value: tc.have}})
+			}{"the value the rule allows": {predicate.Enum(m[2]), false}, "no value": {predicate.Value{}, true}}
+			for _, v := range declared.Variables[m[1]].Values { // the other values the pack declares for the variable, if it declares any
+				if v != m[2] {
+					cases["the declared value "+v] = struct {
+						have   predicate.Value
+						refuse bool
+					}{predicate.Enum(v), true}
+				}
+			}
+			for name, tc := range cases {
+				p, err := intakeadapters.NewPolicies(intakeadapters.PoliciesConfig{Book: book, Publications: versionedPub{version.Policy.Version, hash}, Admissions: admFake{}, Facts: refusalFacts{t: t, dotted: m[1], value: tc.have}})
 				if err != nil {
 					t.Fatal(err)
 				}

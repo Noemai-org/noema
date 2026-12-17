@@ -410,6 +410,7 @@
         ]
       },
       "policy_templates": [
+        "fin.pol.workflow.already_corrected",
         "fin.pol.governed.permit_reverse",
         "fin.pol.prohibition.remedy"
       ],
@@ -2221,6 +2222,7 @@
         ]
       },
       "policy_templates": [
+        "fin.pol.workflow.already_corrected",
         "fin.pol.governed.permit_reverse"
       ],
       "risk_class": "R2_non_monetary_write",
@@ -2750,6 +2752,17 @@
         "condition": "true",
         "effect": "PERMIT",
         "reason_code": "fin.reason.permitted"
+      },
+      {
+        "rule_id": "fin.pol.workflow.already_corrected",
+        "class": "WORKFLOW",
+        "evaluation_time": "AT_DECISION",
+        "applies_to": [
+          "fin.cap.reverse_failed_debit"
+        ],
+        "condition": "transaction.failed_debit_state != 'NOT_POSTED'",
+        "effect": "REJECT",
+        "reason_code": "fin.reason.already_corrected"
       }
     ]
   },
@@ -2820,6 +2833,12 @@
       "fields": {
         "id": {
           "type": "Reference"
+        },
+        "failed_debit_state": {
+          "type": "Enum",
+          "values": [
+            "NOT_POSTED"
+          ]
         }
       }
     },
@@ -3049,6 +3068,12 @@
         "RUNNING",
         "AT_RISK",
         "BREACHED"
+      ]
+    },
+    "transaction.failed_debit_state": {
+      "type": "Enum",
+      "values": [
+        "NOT_POSTED"
       ]
     }
   },
