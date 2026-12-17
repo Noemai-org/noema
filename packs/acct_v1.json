@@ -301,6 +301,9 @@
             "EMAIL",
             "PHONE"
           ]
+        },
+        "pending_value": {
+          "type": "String"
         }
       }
     }

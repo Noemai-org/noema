@@ -90,11 +90,13 @@ type When struct {
 	Equals any    `json:"equals"`
 }
 
-// Field is a constant, or a fact read through Values. A fact that is absent or not listed leaves the field unset (INV-19).
+// Field is a constant, a fact read through Values, or a fact given as its own text (Text, A1377). A fact that is absent or not listed leaves the field unset, and a Text field is unset unless the
+// fact is non-empty text (INV-19). Text is exclusive with Const and Values.
 type Field struct {
 	Const  string            `json:"const"`
 	Fact   string            `json:"fact"`
 	Values map[string]string `json:"values"`
+	Text   bool              `json:"text"`
 }
 
 // Corrections is the rows made from the subject's corrections: the target command that makes one, the field that links it to the subject, and its constant fields.
@@ -179,6 +181,11 @@ func New(tenant contracts.CommonV1TenantId, binding Binding, targets map[string]
 	for _, e := range binding.Entities {
 		if binding.Kinds[e.Kind] == "" || e.IDField == "" {
 			return nil, errConfig
+		}
+		for _, f := range e.Fields {
+			if f.Text && (f.Fact == "" || f.Const != "" || len(f.Values) > 0) {
+				return nil, errConfig
+			}
 		}
 	}
 	return c, nil
@@ -309,6 +316,12 @@ func (c *Connector) Read(ctx context.Context, tenant contracts.CommonV1TenantId,
 		for name, f := range spec.Fields {
 			if f.Const != "" {
 				row[name] = f.Const
+				continue
+			}
+			if f.Text {
+				if said, ok := facts[f.Fact].(string); ok && said != "" {
+					row[name] = said
+				}
 				continue
 			}
 			if said, ok := facts[f.Fact].(string); ok {

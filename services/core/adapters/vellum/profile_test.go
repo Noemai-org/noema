@@ -21,6 +21,7 @@ func TestTheProfileEntityServesEveryFieldAPackDescriptorGivesForIt(t *testing.T)
 			Fields map[string]struct {
 				Fact   string            `json:"fact"`
 				Values map[string]string `json:"values"`
+				Text   bool              `json:"text"`
 			} `json:"fields"`
 		} `json:"entities"`
 	}
@@ -64,6 +65,9 @@ func TestTheProfileEntityServesEveryFieldAPackDescriptorGivesForIt(t *testing.T)
 				if !ok || got.Fact != n {
 					t.Errorf("field %q of the descriptor is not read by the binding under the fact of that name: %+v", n, got)
 					continue
+				}
+				if d.Fields[n].Type == "String" && !got.Text { // A1377: a text member is the fact's own text, not a list of values
+					t.Errorf("field %q is text in the descriptor and is not read as text by the binding", n)
 				}
 				for _, v := range d.Fields[n].Values {
 					if got.Values[v] != v {
