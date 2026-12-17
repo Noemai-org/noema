@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/candidates_api"
@@ -36,7 +37,7 @@ type scopedRead struct {
 	reader interface {
 		Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error)
 	}
-	// report, when set, says what each read asked and got, by names and counts only (A1401, AGENT-13): the resource kind, the names of the filters, how many candidates came back and the class of an error.
+	// report, when set, says what each read asked and got, by names, shapes and counts only (A1401, A1443, AGENT-13): the resource kind, each filter as name:shape (filterShape), how many candidates came back and the class of an error.
 	report func(kind string, filters []string, candidates int, err error)
 }
 
@@ -47,8 +48,8 @@ func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV2)
 	out, err := r.reader.Read(ctx, req)
 	if r.report != nil {
 		names := make([]string, 0, len(req.Filters))
-		for name := range req.Filters {
-			names = append(names, name)
+		for name, f := range req.Filters {
+			names = append(names, name+":"+filterShape(f))
 		}
 		slices.Sort(names)
 		r.report(req.ResourceKind, names, len(out.Candidates), err)
@@ -250,4 +251,32 @@ func currencyExponents(env Env, name string) (map[string]int, error) {
 		out[code] = *c.Exponent
 	}
 	return out, nil
+}
+
+// filterShape says what a filter is, never what it holds (A1443, AGENT-13): its kind, and for a text the number of words and for a window its width in whole minutes. A filter that cannot be read, or
+// has a kind this report does not know, is `none`; a window whose bounds cannot be read is `window` with no width.
+func filterShape(f contracts.CandidatesRequestV2Filter) string {
+	var head struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+		From string `json:"from"`
+		To   string `json:"to"`
+	}
+	if json.Unmarshal(f, &head) != nil {
+		return "none"
+	}
+	switch head.Kind {
+	case "equals", "range":
+		return head.Kind
+	case "text":
+		return fmt.Sprintf("text:%d", len(strings.Fields(head.Text)))
+	case "window":
+		from, errFrom := time.Parse(time.RFC3339, head.From)
+		to, errTo := time.Parse(time.RFC3339, head.To)
+		if errFrom != nil || errTo != nil {
+			return "window"
+		}
+		return fmt.Sprintf("window:%dm", int64(to.Sub(from)/time.Minute))
+	}
+	return "none"
 }

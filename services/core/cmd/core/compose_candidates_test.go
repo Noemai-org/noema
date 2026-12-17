@@ -334,7 +334,7 @@ func TestACandidateReadReportsNamesAndCountsNeverValues(t *testing.T) {
 	}}
 	req := contracts.CandidatesRequestV2{TenantId: "ten_aa", ResourceKind: "x.kind", Filters: map[string]contracts.CandidatesRequestV2Filter{"b_slot": {}, "a_slot": {}}}
 	out, err := r.Read(context.Background(), req)
-	if err != nil || len(out.Candidates) != 2 || kind != "x.kind" || filters != "a_slot,b_slot" || n != 2 || gotErr != nil {
+	if err != nil || len(out.Candidates) != 2 || kind != "x.kind" || filters != "a_slot:none,b_slot:none" || n != 2 || gotErr != nil {
 		t.Fatalf("said %q %q %d %v; got %d candidates, err %v", kind, filters, n, gotErr, len(out.Candidates), err)
 	}
 	if _, err := r.Read(context.Background(), contracts.CandidatesRequestV2{TenantId: "ten_other"}); !errors.Is(err, errReadTenant) {
@@ -346,4 +346,31 @@ type fixedReader struct{}
 
 func (fixedReader) Read(context.Context, contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
 	return contracts.CandidatesResponseV3{Candidates: make([]contracts.CandidatesResponseV3Candidate, 2)}, nil
+}
+
+// A1443 (AGENT-13): the report also says the shape of each filter, as names, counts and minutes only: an exact match, a range, the number of words of a text, the width of a window in minutes. It never says
+// a value: no reference, no amount, no word and no time of the request appears in it.
+func TestACandidateReadReportsTheShapeOfEachFilterAndNeverItsValue(t *testing.T) {
+	var filters string
+	r := scopedRead{tenant: "ten_aa", reader: fixedReader{}, report: func(_ string, f []string, _ int, _ error) { filters = strings.Join(f, ",") }}
+	raw := func(s string) contracts.CandidatesRequestV2Filter { return contracts.CandidatesRequestV2Filter(s) }
+	req := contracts.CandidatesRequestV2{TenantId: "ten_aa", ResourceKind: "x.kind", Filters: map[string]contracts.CandidatesRequestV2Filter{
+		"owner":  raw(`{"kind":"equals","value":"synth-owner-ref-77"}`),
+		"amount": raw(`{"kind":"range","min":123456,"max":654321}`),
+		"who":    raw(`{"kind":"text","text":"Ada  Okafor Stores"}`),
+		"when":   raw(`{"kind":"window","from":"2026-12-10T08:00:00Z","to":"2026-12-10T10:30:00Z"}`),
+		"odd":    raw(`{"kind":"window","from":"not a time","to":"2026-12-10T10:30:00Z"}`),
+	}}
+	if _, err := r.Read(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	want := "amount:range,odd:window,owner:equals,when:window:150m,who:text:3"
+	if filters != want {
+		t.Errorf("reported %q, want %q", filters, want)
+	}
+	for _, leaked := range []string{"synth-owner-ref-77", "123456", "654321", "Ada", "Okafor", "2026-12-10", "08:00"} {
+		if strings.Contains(filters, leaked) {
+			t.Errorf("the report holds a value (%q): %s", leaked, filters)
+		}
+	}
 }

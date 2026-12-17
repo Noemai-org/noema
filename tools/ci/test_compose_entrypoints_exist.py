@@ -2,13 +2,17 @@
 
 The bench stack once started a one-shot whose entrypoint (`/usr/local/bin/ops`) the core image did not hold, and the whole stack failed at bench-up with `exec: no such file`. This test names that
 class of failure before any container starts. It reads the Dockerfile's COPY lines and every compose file under deploy/compose; it runs nothing. SYNTHETIC."""
+import json
 import re
 import unittest
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "services" / "core" / "Dockerfile"
 COMPOSE = sorted((ROOT / "deploy" / "compose").glob("*.yml"))
+CORE_IMAGES = ("noema-core", "noema-policy-publisher")  # the images services/core/Dockerfile builds
 BIN = re.compile(r"/usr/local/bin/([A-Za-z0-9_.-]+)")
 
 
@@ -21,12 +25,17 @@ def copied_binaries() -> set[str]:
 
 
 def named_binaries() -> dict[str, set[str]]:
+    """Every /usr/local/bin binary a service of the core image runs. A service whose own `image` is another image (the stand-in's, a mock's) runs that image's binaries, which services/core/Dockerfile does not
+    build, so it is not read here (A1442: the stand-in's `-healthcheck` of the GW1 overlay is the same line as the one of services/standin.yml, which this glob never read). A service with no `image`
+    key is an overlay of a base service and is read."""
     named: dict[str, set[str]] = {}
     for f in COMPOSE:
-        for line in f.read_text(encoding="utf-8").splitlines():
-            if line.lstrip().startswith("#"):
+        doc = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+        for svc in (doc.get("services") or {}).values():
+            image = svc.get("image") if isinstance(svc, dict) else None
+            if image is not None and not str(image).startswith(CORE_IMAGES):
                 continue
-            for m in BIN.findall(line):
+            for m in BIN.findall(json.dumps(svc)):
                 named.setdefault(m, set()).add(f.name)
     return named
 

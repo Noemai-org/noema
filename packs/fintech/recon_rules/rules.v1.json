@@ -80,6 +80,14 @@
           "NOT_POSTED"
         ]
       }
+    },
+    "transaction": {
+      "failed_debit_state": {
+        "type": "Enum",
+        "values": [
+          "NOT_POSTED"
+        ]
+      }
     }
   },
   "incompatible": [
