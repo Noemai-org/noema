@@ -103,6 +103,12 @@ class AcctPackV1(unittest.TestCase):
         self.assertNotIn("exists(", rule["condition"], "a list read cannot be served: the profile is one sealed row")
         self.assertIn("new_channel_kind", rule["condition"])
 
+    def test_the_subject_resource_kind_is_a_kind_the_governed_binding_holds(self):  # A1359, A1330: a grant's subject ref names the pack's kind, and the connector finds its target by that kind
+        binding = json.loads((ROOT / "services" / "core" / "adapters" / "vellum" / "binding.json").read_text(encoding="utf-8"))
+        slot = next(s for n in pack()["intent_nodes"] for s in n.get("slots", []) if s["name"] == "subject_resource")
+        self.assertIn(slot["resource_kind"], binding["kinds"])
+        self.assertIn(slot["resource_kind"], pack()["resource_kinds"])
+
     def test_no_money_capability_exists(self):  # INV-05, BD-08
         for c in pack()["capabilities"]:
             self.assertNotEqual(c["risk_class"], "R4_monetary_write")

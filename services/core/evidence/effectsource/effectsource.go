@@ -1,6 +1,6 @@
 // Package effectsource builds the connector of a governed capability from its binding data and hands it to the core as the plain ports the core defines (GW1, A1330; A949, A1225; REQ-EXE-010,
 // REQ-VER-001; INV-14). It is the one place of the evidence layer that imports the reference adapters, as evidence/caseread and execution/casesource do for the stand-in and the case source;
-// cmd/core calls Build and imports no adapter. May import: adapters/native, evidence/effectread, internal/contracts, outcome/effectfinding, outcome/effectverify.
+// cmd/core calls Build and imports no adapter. May import: adapters/native, evidence/effectread, evidence/entityread, internal/contracts, outcome/effectfinding, outcome/effectverify.
 package effectsource
 
 import (
@@ -12,6 +12,7 @@ import (
 
 	"github.com/Noemai-org/noema/services/core/adapters/native"
 	"github.com/Noemai-org/noema/services/core/evidence/effectread"
+	"github.com/Noemai-org/noema/services/core/evidence/entityread"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/outcome/effectfinding"
 	"github.com/Noemai-org/noema/services/core/outcome/effectverify"
@@ -92,6 +93,20 @@ func (c *Connector) Apply(ctx context.Context, req contracts.ActionConnectorV1Ap
 // ReadState is bridge.StateReader: the target's own state of one resource with the read credential, which E7 compares with the grant's version.
 func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnectorV1ReadStateRequest) (contracts.ActionConnectorV1ReadStateResponse, error) {
 	return c.of(req.TenantId).ReadState(ctx, req)
+}
+
+// ReadEntity is entityread.Connector: the rows of one evidence entity about one subject, with the read credential, as the tenant asked for (a tenant this connector does not serve is refused).
+func (c *Connector) ReadEntity(ctx context.Context, tenant contracts.CommonV1TenantId, entity, subjectRef string) (entityread.Reading, error) {
+	r, err := c.of(tenant).Read(ctx, tenant, entity, subjectRef)
+	if err != nil {
+		return entityread.Reading{}, err
+	}
+	return entityread.Reading{Rows: r.Rows, AsOf: r.AsOf, RawHash: r.RawHash, Synthetic: r.Synthetic}, nil
+}
+
+// Owned gives the references of the subjects of one kind a principal holds, as the tenant asked for, with the read credential.
+func (c *Connector) Owned(ctx context.Context, tenant contracts.CommonV1TenantId, kind, principal string) ([]string, error) {
+	return c.of(tenant).Owned(ctx, tenant, kind, principal)
 }
 
 // FindEffect is effectfinding.EffectReader: the target's own answer to find_effect for one idempotency key, with the read credential and no other. Only the three answers of the contract are passed on;

@@ -14,7 +14,7 @@
         {
           "name": "subject_resource",
           "type": "Resource",
-          "resource_kind": "acct.profile",
+          "resource_kind": "acct.customer",
           "required": true,
           "resolution": "candidate_search"
         },
@@ -386,7 +386,7 @@
     }
   ],
   "resource_kinds": {
-    "acct.profile": {
+    "acct.customer": {
       "time_bounded": false
     }
   },
