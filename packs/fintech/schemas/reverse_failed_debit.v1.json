@@ -16,6 +16,12 @@
       "minimum": 1,
       "description": "Amount in minor units, at most the original.",
       "maximum": 9007199254740991
+    },
+    "reason_code": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The case reason the key names (PERD 27.2). It keys the write and is not sent to the target."
     }
   },
   "required": [

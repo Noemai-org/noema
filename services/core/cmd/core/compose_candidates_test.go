@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
+	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/trust/decide"
 	"github.com/Noemai-org/noema/services/core/trust/intake"
 	"github.com/Noemai-org/noema/services/core/understanding/intentstore"
@@ -242,4 +244,82 @@ func TestTheCompositionHandsTheStandInReadToTheWiring(t *testing.T) {
 	if len(calls.wired) != 1 || calls.wired[0].Read == nil || calls.wired[0].Read.TenantID != "ten_aa" {
 		t.Fatalf("the wiring did not get the stand-in read: %d calls", len(calls.wired))
 	}
+}
+
+// A1402 (GW1; INV-11, INV-12, AGENT-16): with one stand-in per tenant the core builds one scoped candidate read per tenant. A request for tenant B reaches only B's stand-in, a tenant with no stand-in is
+// refused without any call, and the model's Evidence link (the internal listener's reader) routes the same way.
+func TestOneStandInPerTenantEachTenantReadsOnlyItsOwn(t *testing.T) {
+	node, _ := tiOwnedNode(t)
+	a, b := ccWorld(), ccWorld()
+	b.rows = map[string][]map[string]any{"usr_alice": {ccRow("TX7777", "2026-11-18T09:30:00Z")}}
+	in := ccIn(t, a, nil)
+	in.MoreReads = []*standinsource.Source{ccSource(t, "ten_bb", b)}
+	in.Tenants = []string{"ten_aa", "ten_bb"}
+	doc := []byte(`{"principal":{"principal_id":"usr_alice"},"slots":{` +
+		`"subject_resource":{"type":"Resource","surface_form":"the transfer"},` +
+		`"when":{"type":"TimeRef","surface_form":"this morning","window":["2026-11-18T06:00:00Z","2026-11-18T11:00:00Z"]},` +
+		`"amount":{"type":"Quantity","value":2000000,"unit":"` + packUnit + `","surface_form":"20k"},` +
+		`"counterparty":{"type":"Party","surface_form":"Synthetic Person"}}}`)
+	in.CandidateIntents = ccIntents{intentstore.Admitted{TenantID: "ten_aa", IntentID: "int_synth01", Version: 1, IntentNode: node, CorrelationID: "corr_synth01", JSON: doc}}
+	read, err := composeCandidates(&in, 750*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read.candidates == nil || read.reader == nil {
+		t.Fatalf("not built: %v", read)
+	}
+	ranked := func(tenant string) []string {
+		intent := tiIntent(tenant, "usr_alice", node, "")
+		intent.View.RequiredSlots = map[string]decide.SlotStatus{"subject_resource": decide.SlotStatus("UNRESOLVED")}
+		got, err := read.candidates.ScopedCandidates(tiDeadline(t), tenant, "usr_alice", intent)
+		if err != nil {
+			t.Fatalf("%s: %v (%v)", tenant, err, errorsCause(err))
+		}
+		var refs []string
+		for _, r := range got.Ranked {
+			refs = append(refs, r.Display)
+		}
+		return refs
+	}
+	if got := ranked("ten_aa"); len(got) != 2 || a.calls == 0 || b.calls != 0 {
+		t.Errorf("tenant A: %d candidates, calls A %d B %d; want two, A's only", len(got), a.calls, b.calls)
+	}
+	callsA := a.calls
+	byTenant, ok := read.candidates.(candidatesByTenant)
+	if !ok || len(byTenant) != 2 || !hasKeys(byTenant, "ten_aa", "ten_bb") {
+		t.Fatalf("one Candidates per served tenant: %T %v", read.candidates, byTenant)
+	}
+	if _, err := read.candidates.ScopedCandidates(tiDeadline(t), "ten_cc", "usr_alice", tiIntent("ten_cc", "usr_alice", node, "")); err == nil || a.calls != callsA || b.calls != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	}
+}
+
+func TestTheEvidenceLinkReadRoutesByTheRequestsTenantAndRefusesAnyOther(t *testing.T) {
+	a, b := ccWorld(), ccWorld()
+	in := ccIn(t, a, nil)
+	in.MoreReads = []*standinsource.Source{ccSource(t, "ten_bb", b)}
+	in.Tenants = []string{"ten_aa", "ten_bb"}
+	read, err := composeCandidates(&in, 750*time.Millisecond)
+	if err != nil || read.reader == nil {
+		t.Fatalf("%v %v", read, err)
+	}
+	req := func(tenant string) contracts.CandidatesRequestV2 {
+		return contracts.CandidatesRequestV2{TenantId: contracts.CommonV1TenantId(tenant)}
+	}
+	if _, err := read.reader.Read(tiDeadline(t), req("ten_cc")); !errors.Is(err, errReadTenant) || a.calls != 0 || b.calls != 0 {
+		t.Errorf("a tenant with no stand-in: err %v, calls %d %d", err, a.calls, b.calls)
+	}
+	_, _ = read.reader.Read(tiDeadline(t), req("ten_bb"))
+	if a.calls != 0 {
+		t.Errorf("a request for B reached A's stand-in: %d calls", a.calls)
+	}
+}
+
+func hasKeys(m candidatesByTenant, keys ...string) bool {
+	for _, k := range keys {
+		if _, ok := m[k]; !ok {
+			return false
+		}
+	}
+	return true
 }

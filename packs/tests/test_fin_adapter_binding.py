@@ -23,9 +23,9 @@ BOUND = {
 
 # GW1 (A1320, A1333): the three governed capabilities are bound to the core ledger, and the tier gate reads their connector and command (REQ-EXE-010). Their parameter names are the capability's own input schema.
 GOVERNED = {
-    "fin.cap.reverse_failed_debit": ("fin_core_ledger", "reverse_failed_debit", ["original_ref", "amount_minor"]),
-    "fin.cap.refund_unmatched_charge": ("fin_core_ledger", "refund_unmatched_charge", ["original_ref", "amount_minor"]),
-    "fin.cap.place_dispute_hold": ("fin_core_ledger", "place_dispute_hold", ["original_ref"]),
+    "fin.cap.reverse_failed_debit": ("fin_core_ledger", "reverse_failed_debit", ["original_ref", "amount_minor", "reason_code"]),
+    "fin.cap.refund_unmatched_charge": ("fin_core_ledger", "refund_unmatched_charge", ["original_ref", "amount_minor", "reason_code"]),
+    "fin.cap.place_dispute_hold": ("fin_core_ledger", "place_dispute_hold", ["original_ref", "reason_code"]),
 }
 
 

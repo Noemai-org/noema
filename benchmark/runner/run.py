@@ -419,7 +419,8 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
     expected = case["expected"].get("disposition")
     results: list[tuple[str, Json]] = []
     for v in governed_world.variants(case):
-        sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]))
+        sub = dataclasses.replace(env, variant=v, tenant_id=env.variant_tenants[v.name], sessions=env.sessions.for_tenant(env.variant_tenants[v.name]),
+                                  fixtures=env.fixtures.for_tenant(env.variant_tenants[v.name]) if hasattr(env.fixtures, "for_tenant") else env.fixtures)
         if "envelope.FULL" in v.facts:
             count = env.governed.fills()
             for number in range(1, count + 1):

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
+	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 )
 
@@ -36,4 +37,16 @@ func routeStopped(l *slog.Logger) func(outcome, stoppedAt string, reasons []stri
 	return func(outcome, stoppedAt string, reasons []string, cause error) {
 		logUnrecorded(l, outcome, stoppedAt, reasons, cause)
 	}
+}
+
+// reportStalledTurns makes the Interpreter port say, once per turn that needs the user, which required slots of which node are not resolved and how many ambiguity flags there are: slot and node names
+// from the pack and a count, never a value (A1401, AGENT-13). It changes no answer. A nil logger, or an Interpreter that is not the port, is left as it is.
+func reportStalledTurns(i orchestrator.Interpreter, l *slog.Logger) orchestrator.Interpreter {
+	p, ok := i.(*interpreterport.Port)
+	if !ok || l == nil {
+		return i
+	}
+	return p.WithStalled(func(node string, unresolved []string, flags int) {
+		l.Info("turn needs the user", "intent_node", node, "unresolved_slots", strings.Join(unresolved, ","), "ambiguity_flags", flags)
+	})
 }

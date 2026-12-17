@@ -63,6 +63,8 @@ type trustWiringIn struct {
 	OwnershipReader ownershipport.ScopedReader
 	// Read is the principal-scoped candidate search of the one tenant it serves (A935: the stand-in, for G1); Candidates and Ownership are built over it. Nil: a named gap.
 	Read *standinsource.Source
+	// MoreReads are the sources of the other tenants of a deployment with one stand-in per tenant (A1402); each is served by its own scoped read and never by another's. Empty: the one tenant of Read.
+	MoreReads []*standinsource.Source
 	// ReadMissing names the settings of the source that are absent when some are given.
 	ReadMissing []string
 	// CandidateIntents reads the stored intent. Nil: the intent store over the Read tenant's Trust login.

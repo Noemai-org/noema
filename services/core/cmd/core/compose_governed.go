@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -30,6 +31,8 @@ type governedGate struct {
 	limits   finality.GovernedLimits
 	compens  map[string]bool // capabilities declared COMPENSATING
 	exposure ExposureReader
+	// report says which branch of Evaluate answered, as a name from a fixed vocabulary and never a value (A1401, AGENT-13). Nil says nothing. It changes no answer.
+	report func(branch string)
 }
 
 var _ intake.Governed = (*governedGate)(nil)
@@ -79,23 +82,30 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		return intake.GovernedAnswer{}, nil
 	}
 	reasons := g.table.Reasons()
-	escalate := func(code string) (intake.GovernedAnswer, error) {
+	say := func(branch string) {
+		if g.report != nil {
+			g.report(branch)
+		}
+	}
+	escalate := func(branch, code string) (intake.GovernedAnswer, error) {
+		say(branch)
 		return intake.GovernedAnswer{Governed: true, Disposition: finality.Escalate, ReasonCode: code}, nil
 	}
 	m := q.Step.Magnitude
 	if m == nil || m.Value < 1 || m.Unit != g.limits.Limits.Unit {
-		return escalate(reasons.NotEstablished)
+		return escalate("no_magnitude_or_wrong_unit", reasons.NotEstablished)
 	}
 	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
-		return escalate(reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
+		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
 	}
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
 	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
 	if err != nil || !adm.Allowed {
-		return escalate(reasons.EnvelopeFull)
+		return escalate("envelope_not_admitted", reasons.EnvelopeFull)
 	}
 	used, limit, declared, err := g.exposure.Read(ctx, q.TenantID, m.Unit)
 	if err != nil {
+		say("meter_unreadable")
 		return intake.GovernedAnswer{}, ErrGovernedGate
 	}
 	declaration := g.table.LookupStated(q.Classification, q.Original.Ref.Finality) // the original's own statement of its finality; empty or unknown is UNDECLARED (A1353)
@@ -115,6 +125,16 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 		ans.ReasonCode = reasons.EnvelopeFull
 	default:
 		ans.ReasonCode = reasons.NotEstablished
+	}
+	switch {
+	case res.Disposition == finality.Reject:
+		say("decided:reject")
+	case res.Disposition == finality.Eligible:
+		say("decided:eligible")
+	case q.Original.Ref.Finality == "":
+		say("decided:stated_finality_empty")
+	default:
+		say("decided:" + strings.ToLower(string(res.Disposition)))
 	}
 	return ans, nil
 }

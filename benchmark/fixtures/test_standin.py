@@ -173,6 +173,15 @@ class Loader(unittest.TestCase):
         self.assertIn("seed", ctx.exception.reason)
         self.assertEqual([], _Stand.seen)
 
+    def test_a_tenant_with_its_own_stand_in_is_loaded_there_and_one_without_keeps_the_default(self) -> None:
+        """A1402 (REQ-ENV-001; INV-11): a variant tenant's fixture goes to that tenant's stand-in, never the default one."""
+        cred = Path(self._tmp.name) / "cred"
+        loader = StandInFixtureLoader("http://127.0.0.1:9", cred, timeout=0.5, start=lambda: CLOCK_START, tenant_urls={"ten_beta": self.url})
+        loader.for_tenant("ten_beta").load(fixture())
+        self.assertEqual("/control/v1/standin", _Stand.seen[0][1])
+        with self.assertRaises(EnvironmentUnavailable):
+            loader.for_tenant("ten_other").load(fixture())
+
     def test_the_loader_has_no_unavailable_reason_when_it_is_configured(self) -> None:
         self.assertIsNone(getattr(self.loader, "unavailable_reason", None))
 

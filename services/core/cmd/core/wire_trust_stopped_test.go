@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/orchestrator"
+	interpreterport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/interpreter"
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 )
 
@@ -38,5 +40,20 @@ func TestTheComposedTrustPortLogsAnUnrecordedDecision(t *testing.T) {
 func TestANilLoggerLeavesTrustAsItIs(t *testing.T) {
 	if p, _ := reportUnrecordedDecisions(trustport.Port{}, nil).(trustport.Port); p.Stopped != nil {
 		t.Fatal("a hook with no logger")
+	}
+}
+
+// SYNTHETIC. A1401: the composed Interpreter port says which required slots of which node are not resolved, in names and a count; a nil logger or another Interpreter is left as it is. Proves AGENT-13.
+func TestTheComposedInterpreterPortIsLeftAloneWithoutALoggerOrWhenItIsNotThePort(t *testing.T) {
+	port := &interpreterport.Port{}
+	if got := reportStalledTurns(port, nil); got != orchestrator.Interpreter(port) {
+		t.Fatalf("a nil logger changed the port: %T", got)
+	}
+	var other orchestrator.Interpreter
+	if got := reportStalledTurns(other, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))); got != nil {
+		t.Fatalf("another Interpreter was changed: %T", got)
+	}
+	if got, ok := reportStalledTurns(port, slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))).(*interpreterport.Port); !ok || got == port {
+		t.Fatalf("no copy with the report set: %T", got)
 	}
 }

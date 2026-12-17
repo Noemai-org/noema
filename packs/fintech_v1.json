@@ -413,7 +413,9 @@
         "fin.pol.governed.permit_reverse",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -446,7 +448,9 @@
         "fin.pol.governed.permit_refund",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -479,7 +483,9 @@
         "fin.pol.governed.permit_hold",
         "fin.pol.prohibition.remedy"
       ],
-      "clocks": [],
+      "clocks": [
+        "fin.clock.ng.nip_dispute_72h"
+      ],
       "approvals": [],
       "prohibited_capabilities": [
         "fin.cap.transfer_funds",
@@ -2291,7 +2297,8 @@
         "command": "reverse_failed_debit",
         "param_map": {
           "original_ref": "original_ref",
-          "amount_minor": "amount_minor"
+          "amount_minor": "amount_minor",
+          "reason_code": "reason_code"
         }
       }
     },
@@ -2386,7 +2393,8 @@
         "command": "refund_unmatched_charge",
         "param_map": {
           "original_ref": "original_ref",
-          "amount_minor": "amount_minor"
+          "amount_minor": "amount_minor",
+          "reason_code": "reason_code"
         }
       }
     },
@@ -2476,7 +2484,8 @@
         "connector_ref": "fin_core_ledger",
         "command": "place_dispute_hold",
         "param_map": {
-          "original_ref": "original_ref"
+          "original_ref": "original_ref",
+          "reason_code": "reason_code"
         }
       }
     }
@@ -3083,6 +3092,18 @@
     {
       "code": "PAYMENT_RECONSTRUCTION",
       "label": "A reconstruction of a payment was requested"
+    },
+    {
+      "code": "FAILED_DEBIT_REVERSAL_REQUEST",
+      "label": "A customer asked for a failed debit to be reversed"
+    },
+    {
+      "code": "UNMATCHED_CHARGE_REFUND_REQUEST",
+      "label": "A customer asked for a charge no delivery matched to be refunded"
+    },
+    {
+      "code": "DISPUTED_TRANSACTION_HOLD_REQUEST",
+      "label": "A customer asked for a hold on a disputed transaction"
     }
   ],
   "action_graph_files": [
