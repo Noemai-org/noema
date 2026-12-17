@@ -872,13 +872,7 @@
   "term:payment": 1
  },
  "services/core/explanation/factsource/factsource.go": {
-  "term:customer": 4,
-  "term:payment": 1
- },
- "services/core/explanation/factsource/factsource_test.go": {
-  "term:DEBIT": 1,
-  "term:customer": 1,
-  "term:ledger": 21
+  "term:customer": 2
  },
  "services/core/explanation/factsource/rowreader/read_db_test.go": {
   "term:ledger": 1
@@ -912,10 +906,6 @@
  "services/core/explanation/recorder/recorder_test.go": {
   "term:NGN": 5,
   "term:fin": 2
- },
- "services/core/explanation/slots.go": {
-  "term:customer": 1,
-  "term:payment": 1
  },
  "services/core/explanation/slots_test.go": {
   "term:NGN": 13,
