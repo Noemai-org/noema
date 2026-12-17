@@ -21,6 +21,14 @@ class StackCheckServices(unittest.TestCase):
         for c in checks:
             self.assertIn("-h 127.0.0.1", c, "a pg_isready check over the unix socket passes against the init-time server")
 
+    def test_the_vellum_database_health_checks_use_tcp(self):
+        """GW1 (A1390): mock-destination and then mock-customer exited 1 on a refused connection to their database right after it reported healthy: the same init-time server."""
+        for name in ("vellum-bank.yml", "mock-record.yml"):
+            checks = re.findall(r'pg_isready[^"]*', (COMPOSE / "services" / name).read_text())
+            self.assertTrue(checks, name)
+            for c in checks:
+                self.assertIn("-h 127.0.0.1", c, name)
+
     def test_qualification_post_uses_the_runner_image(self):
         text = (COMPOSE / "bench-gw1-ops.yml").read_text()
         m = re.search(r"gw1-qualification-post:\n(?:\s*#.*\n)*\s*image: (\S+)", text)

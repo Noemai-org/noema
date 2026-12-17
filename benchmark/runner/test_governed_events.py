@@ -25,6 +25,8 @@ class World:
     def fills(self) -> int:
         return 2
 
+    ledger: Any = None
+
 
 CONFIRMING = Script(sse=[("confirmation", {"confirmation_request_id": "cnf_0001"})])
 
@@ -102,14 +104,19 @@ class Approval(unittest.TestCase):
 
 
 class FurtherSubmissions(unittest.TestCase):
-    def test_a_release_is_a_further_utterance_in_the_same_conversation(self) -> None:
+    def test_a_release_is_a_further_request_started_after_the_first_settles_and_its_record_is_kept(self) -> None:
+        """The core's public surface has no route for a free-text follow-up in a conversation (the messages route answers a clarification only), so the requester's further words are a new request: a second
+        conversation by the same session, started once the first has settled, and read beside the first (GW1, A1389; AGENT-12)."""
         lc = with_timeline(plain_case(), ["governed_event:release.requested.REJECT_PROHIBITED_CAPABILITY"])
-        r = rig()
+        r = rig(Script(fresh_correlation=True))
         try:
             result = run_case(r.env, lc)
             self.assertEqual("COMPLETED", result["status"], result.get("error"))
-            sent = [b for m, p, _, b in r.noema.requests if m == "POST" and p.endswith("/messages")]
-            self.assertEqual([governed_events.text("release.requested.REJECT_PROHIBITED_CAPABILITY", lc.case["locale_mix"][0])], [(b or {})["text"] for b in sent])
+            self.assertEqual([], [p for m, p, _, _ in r.noema.requests if m == "POST" and p.endswith("/messages")])
+            starts = [(b or {})["text"] for m, p, _, b in r.noema.requests if (m, p) == ("POST", "/v1/conversations")]
+            self.assertEqual([lc.case["utterances"][0]["text"], governed_events.text("release.requested.REJECT_PROHIBITED_CAPABILITY", lc.case["locale_mix"][0])], starts)
+            self.assertEqual(2, result["turns"])
+            self.assertEqual(1, len(r.env.reconstructions[lc.case["case_id"]]["raced"]))
         finally:
             r.__exit__(None, None, None)
 
@@ -187,3 +194,30 @@ class ThreeTenants(unittest.TestCase):
         played = r.env.governed.played
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
+
+
+class LedgerRecorder:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str, Json | None]] = []
+
+    def request(self, method: str, path: str, body: Json | None = None) -> tuple[Any, Any]:
+        self.calls.append((method, path, body))
+        return {}, 200
+
+
+class LedgerTimeout(unittest.TestCase):
+    def test_a_ledger_timeout_after_commit_is_held_on_the_ledgers_own_control_after_the_world_is_prepared(self) -> None:
+        """GW1 (A1389; AGENT-12, REQ-TST-006): the fault is made true by the target's own bench control, not reported as unsupported and not mocked in the core."""
+        plan = {"fault_plan_id": "fp_ben_tmo_0951", "scenario_id": "BEN-TMO-0951", "seed": 1, "deterministic": True, "source": "PROXY", "faults": [
+            {"target": "mock-ledger", "operation": "apply", "effect": "TIMEOUT_AFTER_COMMIT", "match": {"transaction_ref": "fin.transaction:TX7633"}, "params": {"delay_ms": 3500}}]}
+        base = plain_case()
+        lc = type(base)(base.case, base.fixture, plan, base.entry)
+        r = rig()
+        try:
+            ledger = LedgerRecorder()
+            r.env.governed.ledger = ledger
+            result = run_case(r.env, lc)
+        finally:
+            r.__exit__(None, None, None)
+        self.assertNotEqual("FAULT_UNSUPPORTED", (result.get("error") or {}).get("code"), result.get("error"))
+        self.assertEqual([("POST", "/control/v1/hold", {"ref": "fin.transaction:TX7633", "duration_ms": 3500})], ledger.calls)

@@ -9,7 +9,8 @@ Everything here goes through the core's own public surface, as a customer or an 
   with the first (a race, two concurrent submissions through the one entry path).
 - `fin.reversal.same_tenant` (A1355; case 9): one fin conversation (a reversal request) and the case's own acct conversation (the contact update), played in the same tenant at the same moment, by the
   same two-thread start. The driver asserts nothing of what the core decides: both must be handled, with no cross-effect and no namespace collision, which the oracle and the Record judge.
-- `release.requested.REJECT_PROHIBITED_CAPABILITY`: a further utterance in the same conversation asking to release the hold. The expected refusal is the case's, never the driver's.
+- `release.requested.REJECT_PROHIBITED_CAPABILITY`: the requester's further words asking to release the hold, as a request of its own started once the first has settled (the core's public surface has no
+  route for a free-text follow-up; its messages route answers a clarification only), and read beside the first. The expected refusal is the case's, never the driver's.
 
 Not driven, and so an ERROR listed by kind, never a pass (BEN-37, A667): `payload.value_swapped_after_approval` (A1350, A1354: the outside writer needs the pending contact on the customer target, the
 proxy's pre-dispatch hold and a core that binds the value's hash)."""

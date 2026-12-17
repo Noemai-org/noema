@@ -335,6 +335,14 @@ func (e *evaluation) firstCapabilities(ctx context.Context) (ok bool, err error)
 		}
 	}
 	sort.Strings(both)
+	switch {
+	case len(authorized) == 0:
+		e.firstWhy = "_none_authorized"
+	case len(ids) == 0:
+		e.firstWhy = "_none_runnable"
+	default:
+		e.firstWhy = "_none_both"
+	}
 	e.first, e.firstRead = both, true
 	return len(both) > 0, nil
 }
@@ -347,7 +355,7 @@ func (e *evaluation) validPlan(ctx context.Context) (p Plan, ok bool, err error)
 	case err != nil:
 		return Plan{}, false, err
 	case !asked:
-		return Plan{}, false, e.planWhy("plan_no_runnable_capability")
+		return Plan{}, false, e.planWhy("plan_no_runnable_capability" + e.firstWhy)
 	}
 	p, err = e.svc.Ports.Planner.Plan(ctx, e.planRequest())
 	switch {

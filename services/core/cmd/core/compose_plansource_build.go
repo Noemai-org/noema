@@ -138,6 +138,7 @@ func composePlanSource(in writePathIn) (*planSource, error) {
 	if err != nil {
 		return nil, errPlanBuild
 	}
+	intents = intents.WithOwnCapability(pack.OwnCapability) // GW1 (A1390): the plan source reads the intent as Trust did
 	docs, err := newPoolDocuments(pools, timeout)
 	if err != nil {
 		return nil, errPlanBuild

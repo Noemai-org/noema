@@ -59,6 +59,8 @@ type evaluation struct {
 	// first is the capabilities a first evaluation of a write plans (A511: authorized and runnable, sorted), valid once firstRead is true. Read once, by firstCapabilities.
 	first     []string
 	firstRead bool
+	// firstWhy names which side of an empty first set was empty (A1390), a fixed vocabulary: none_authorized, none_runnable or none_both. For the reader of the stop only; it changes no decision.
+	firstWhy string
 }
 
 func (e *evaluation) steps() decide.Steps {
