@@ -300,3 +300,14 @@ def test_a_pidgin_request_is_compiled_through_the_route_with_the_lexicons_the_pa
     client = TestClient(create_app(environ={}, compile_service=service))
     answer = client.post(ROUTE, json={"canonical_input": {**CANONICAL, "text": "Wetin happen to the 20k wey I send Tunde dis morning?"}, "pack_ref": "fin@1.0.0"})
     assert answer.status_code == 200 and len(evidence.requests) == 1
+
+
+def test_a_pack_with_no_candidate_search_gets_a_source_that_fails_typed_never_empty() -> None:
+    """A1393, A1396: the source of a pack that ranks nothing answers a typed failure, so no turn is resolved on an empty list."""
+    import asyncio
+
+    from noema_model.understanding.compiler.wiring import _NoCandidates
+    from noema_model.understanding.pipeline import CandidateSourceError
+
+    with pytest.raises(CandidateSourceError):
+        asyncio.run(_NoCandidates().fetch(object()))

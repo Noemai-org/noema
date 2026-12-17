@@ -125,15 +125,6 @@ def test_a_repeated_flag_locale_or_material_flag_is_refused() -> None:
             load(variant(edit))
 
 
-def test_a_pack_with_no_node_that_searches_for_a_candidate_is_refused() -> None:
-    def edit(p: dict[str, Any]) -> None:
-        for slot in node(p)["slots"]:
-            slot.pop("resolution", None)
-
-    with pytest.raises(ConfigError):
-        load(variant(edit))
-
-
 @pytest.mark.parametrize("margin", [None, "high", True, 1.5, -0.1])
 def test_a_margin_that_is_missing_not_a_number_or_outside_zero_to_one_is_refused(margin: Any) -> None:
     def edit(p: dict[str, Any]) -> None:
@@ -186,14 +177,39 @@ def test_a_matcher_file_inside_the_pack_folder_is_accepted(tmp_path: Path) -> No
     assert load(variant(lambda p: node(p)["disambiguation"]["party_matcher"].update({"matcher_ref": "lex/m.json"})), pack_dir).matcher is not None
 
 
-def test_a_pack_with_two_candidate_nodes_is_refused() -> None:
-    def edit(p: dict[str, Any]) -> None:
-        second = copy.deepcopy(node(p))
-        second["node_id"] = "fin.payments.exception.second"
-        p["intent_nodes"].append(second)
+def _second_node(p: dict[str, Any]) -> dict[str, Any]:
+    second = copy.deepcopy(node(p))
+    second["node_id"] = "fin.payments.exception.second"
+    second["slots"] = [sl for sl in second["slots"] if sl["name"] == "subject_resource"]  # a gate belongs to one node, so the copy carries only the searched slot
+    p["intent_nodes"].append(second)
+    return second
 
-    with pytest.raises(ConfigError):
+
+def test_a_pack_whose_candidate_nodes_share_one_disambiguation_loads_as_one_ranking() -> None:
+    """A1393: several nodes may rank candidates when their disambiguation objects are identical; the one ranking configuration is theirs."""
+    config = load(variant(_second_node))
+    assert config.ranking == load().ranking
+
+
+def test_a_pack_with_two_candidate_nodes_that_diverge_is_refused_with_a_clear_error() -> None:
+    """A1393: a diverging copy of the disambiguation object is refused, naming the node."""
+    def edit(p: dict[str, Any]) -> None:
+        _second_node(p)["disambiguation"]["max_candidates_before_escalate"] = 5
+
+    with pytest.raises(ConfigError, match=r"\.second.*disambiguation"):
         load(variant(edit))
+
+
+def test_a_pack_with_no_candidate_node_loads_with_no_ranking_and_no_matcher() -> None:
+    """A1393, A1396: a pack whose subject is resolved elsewhere declares no candidate search; nothing is ranked, so nothing is configured to rank."""
+    def edit(p: dict[str, Any]) -> None:
+        for n in p["intent_nodes"]:
+            for slot in n.get("slots", []):
+                slot.pop("resolution", None)
+            n.pop("disambiguation", None)
+
+    config = load(variant(edit))
+    assert config.ranking is None and config.matcher is None
 
 
 def test_a_margin_or_a_limit_inside_the_ranking_block_is_refused_so_there_is_one_source() -> None:

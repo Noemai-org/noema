@@ -27,7 +27,8 @@ from noema_model.understanding.compiler.lexicon import load_pack_lexicons
 from noema_model.understanding.compiler.packconfig import load_candidate_attributes, load_pipeline_config
 from noema_model.understanding.compiler.service import CompileService
 from noema_model.understanding.gate import UNSET, Node, PackView
-from noema_model.understanding.pipeline import NodeCatalogue
+from noema_model.understanding.pipeline import CandidateSourceError, NodeCatalogue
+from noema_model.understanding.pipeline.types import CandidateSource
 
 COMPILE_CONFIG_ENV = "NOEMA_MODEL_COMPILE_CONFIG"
 _MEMBERS = frozenset({"pack_file", "lexicon_dir", "out_of_scope_node", "timeout_s", "max_proposal_bytes", "max_request_bytes", "evidence", "evidence_tls"})
@@ -66,6 +67,13 @@ def _read_json(path: str, where: str) -> Any:
         return json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_pairs)
     except (OSError, ValueError, RecursionError) as err:
         raise ConfigError(f"{where}: unreadable, not JSON, or a member repeated") from err
+
+
+class _NoCandidates:
+    """The source of a pack in which no node searches for candidates (A1393, A1396): the pipeline never asks it, and if it is asked the answer is a typed failure, never an empty list."""
+
+    async def fetch(self, query: object) -> Any:
+        raise CandidateSourceError("the pack has no candidate search")
 
 
 def _positive_number(source: Mapping[str, Any], key: str) -> float:
@@ -172,6 +180,10 @@ def build_compile_service(environ: Mapping[str, str], harness: Harness | None, *
     cert, key, ca = (require_str(tls, name, "compile.evidence_tls") for name in ("cert_file", "key_file", "ca_file"))
     if transport is None:
         transport = UrllibEvidenceTransport(client_ssl_context(cert, key, ca), pool_size=evidence_pool_size(environ))
-    source = EvidenceClient(evidence, transport, ranking=pipeline.ranking, candidates=load_candidate_attributes(pack, pipeline.ranking))
+    source: CandidateSource = (
+        EvidenceClient(evidence, transport, ranking=pipeline.ranking, candidates=load_candidate_attributes(pack, pipeline.ranking))
+        if pipeline.ranking is not None
+        else _NoCandidates()
+    )
     compiler = PipelineCompiler({packs.pack_ref: pipeline}, lexicon, harness, source, DerivedMinter())
     return CompileService(compiler, packs, max_proposal_bytes=max_proposal, timeout_s=timeout_s, max_request_bytes=max_request)
