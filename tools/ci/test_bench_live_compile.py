@@ -54,16 +54,18 @@ class CompileWorkflow(unittest.TestCase):
             if "${{" in line and "inputs." in line:
                 self.assertRegex(line, r"^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$", f"an input is expanded outside env: {line.strip()}")
 
-    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_g1_and_gw1_add_a_flag(self) -> None:
-        """A772, A1233, A1331: `suite` (goldens, probe, g1 or gw1) picks what is run; a value outside the four is refused before anything is called, and the paid job's spend bounds are the same for all."""
+    def test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_g1_gw1_and_gw1_acct_add_a_flag(self) -> None:
+        """A772, A1233, A1331, A1362: `suite` (goldens, probe, g1, gw1 or gw1-acct) picks what is run; a value outside the five is refused before anything is called, and the paid job's spend bounds are the same for all."""
         suite = re.search(r"(?ms)^      suite:\n(.*?)(?=^      [a-z_]+:\n|^permissions:)", self.code)
         assert suite
         self.assertIn("type: choice", suite.group(1))
-        self.assertIn("options: [goldens, probe, g1, gw1]", suite.group(1))
+        self.assertIn("options: [goldens, probe, g1, gw1, gw1-acct]", suite.group(1))
         self.assertEqual(self.code.count("SUITE: ${{ inputs.suite }}"), 2)  # the dry run and the paid step, through env only
-        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;;'), 2)
+        self.assertEqual(self.code.count('case "${SUITE:-goldens}" in goldens) ;; probe) flag=(--probe) ;; g1) flag=(--g1) ;; gw1) flag=(--g1 --record-only-inputs benchmark/replay/gw1_inputs.json) ;; gw1-acct) flag=(--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json) ;;'), 2)
         self.assertEqual(self.code.count('"${flag[@]}"'), 2)
-        self.assertIn("suite must be goldens, probe, g1 or gw1", self.code)
+        self.assertIn("suite must be goldens, probe, g1, gw1 or gw1-acct", self.code)
+        # A1362: the acct cases are recorded with the acct pack alone, never with the first pack's reference (their fixture names the acct pack), in both jobs.
+        self.assertEqual(self.code.count('[ "${SUITE:-goldens}" != gw1-acct ] || [ "$PACK_REF" = acct@1.0.0 ]'), 2)
 
     def test_the_spend_is_bounded_and_the_inputs_are_validated(self) -> None:
         for fragment in ("326693", "[[ \"$run_id\" =~ ^[A-Za-z0-9_.-]{1,64}$ ]]", "1|2|3|4|5", "openai", "--hard-stop-usd", "--prior-spent-micros"):
@@ -150,6 +152,20 @@ class CompileWorkflow(unittest.TestCase):
         bad += [{"PRIOR": v} for v in ("326693\nx", "326692", "", "-1", "1e6")] + [{"HARD_STOP_USD": v} for v in ("5\nx", "6", "0", "", "05")] + [{"PROVIDER": v} for v in ("openai\nx", "gemini")]
         for env in bad:
             self.assertEqual(self.run_bash(script, **env).returncode, 2, env)
+
+    @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's validation text")
+    def test_the_acct_suite_runs_only_with_the_acct_pack_reference_in_both_jobs(self) -> None:
+        """A1362: the acct cases' fixture names the acct pack, so a gw1-acct run with another reference is refused before any call. (Written after the workflow line, so not seen red.)"""
+        for job, stop in (("dry-run", "mkdir -p out"), ("run", "code=2")):
+            script = self.validation(job, stop) + '\ncode=2\nif [ "${valid:-1}" = 1 ]; then echo VALID; fi\n'
+            ok = self.run_bash(script, SUITE="gw1-acct", PACK_REF="acct@1.0.0")
+            self.assertEqual(ok.returncode, 0, (job, ok.stderr))
+            self.assertIn("VALID" if job == "run" else "", ok.stdout)
+            wrong = self.run_bash(script, SUITE="gw1-acct", PACK_REF="fin@1.0.0")
+            if job == "dry-run":
+                self.assertEqual(wrong.returncode, 2, (job, wrong.stdout, wrong.stderr))
+            else:
+                self.assertNotIn("VALID", wrong.stdout, (job, wrong.stdout, wrong.stderr))
 
     @unittest.skipIf(shutil.which("bash") is None, "bash is needed to run the workflow's validation text")
     def test_the_run_job_checks_the_same_way_and_never_writes_a_bad_run_id_to_the_output(self) -> None:

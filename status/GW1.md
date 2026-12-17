@@ -547,3 +547,27 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: run the `gw1` suite with `--governed-customer-url`; read cases 7 to 9 from the Record; then the recording inputs and the click message.
 - Files to read first: `benchmark/runner/governed_world.py` (`_until_held`, `swap`), `synthetic/mock_customer/internal/server/faults.go` (`getHold`), `packs/acct/graph/g1_contact.json`, `services/core/adapters/vellum/binding.json`.
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, seventh stretch (acct@1.0.0 recording preparation, A1362, A1403)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened; the sixth stretch's head `2ba7bad9f` plus the commits below, `origin/integ/gw1` merged clean):
+  - Compile backend is pack-aware: `benchmark/compile_acceptance/build.py` has a `PACKS` table keyed by pack ref (`fin@1.0.0`, `acct@1.0.0`) giving the pack file, lexicon directory, masking limit and out-of-scope node. A ref with no row is refused (`ConfigError`). Red first (`test_a_backend_for_the_acct_pack_...`).
+  - Fixture builder is pack-aware: the Go generator `TestWriteG1Fixture` takes `-g1-pack` and `-g1-pack-ref` (both or neither); the default is unchanged. Red first (`TestTheFixtureOfAnotherPackCarriesThatPacksReference...`, an inline synthetic pack).
+  - `benchmark/replay/gw1_acct_inputs.py` (`--write`, `--check`) exports cases BEN-AUTH-0952, BEN-AUTH-0953 and BEN-POL-0951 to `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json` (`pack_ref` `acct@1.0.0`). Test: `benchmark/replay/test_gw1_acct_inputs.py` (red first).
+  - `bench-live-compile` gains a `gw1-acct` suite (`--g1 --record-only-inputs benchmark/replay/gw1_acct_inputs.json`). Both jobs refuse it unless `pack_ref` is `acct@1.0.0`. `.github/workflows/bench-live-compile.yml` is Tier 1 and needs a fresh SR read.
+  - `tools/ci/test_bench_live_compile.py`: the closed-suite assertions gain one suite (options, case line, message, guard count) and one new test, `test_the_acct_suite_runs_only_with_the_acct_pack_reference_in_both_jobs` (written after the workflow line; not seen red). No existing expectation was weakened.
+- Estimate (local dry run, no key, no network): the first request of each of the three cases is 2265 micro-dollars worst case, about USD 0.007 in all. The fin run used about 4 calls per case, so about 12 calls are expected. The hard stop stays at USD 2.
+- `g1-compile` is not re-recorded; `gw1-compile` is not touched. Acct recordings reduce into a new fixtures directory named by the run id.
+- Open note: acct declares no masking limit, so the acct backend reuses fin's `masking_limits.json`; the recording pin names its digest. EL and SR to confirm.
+- Tests: compile_acceptance (320), replay, `packs/tests`, `tools.ci` workflow tests and the interpreter Go package pass. `tools.ci` discovery shows 5 `test_gitleaks_range` failures only when `gitleaks` is not on PATH (environmental; they pass with it).
+- Debt entries: none. Conflicts raised: none.
+
+## Not built or not verified
+- Nothing has run live. No paid call has been made.
+- The leak test still needs the database; CI is its first run.
+
+## Pre-work for the next agent
+- Exact next step: the Founder dispatches `bench-live-compile` (dry-run, then run) with suite `gw1-acct`, `pack_ref` `acct@1.0.0`, provider `openai`, `hard_stop_usd` 2; then reduce the recordings into a new replay fixtures directory.
+- Files to read first: `benchmark/compile_acceptance/build.py` (`PACKS`), `benchmark/replay/gw1_acct_inputs.py`, `.github/workflows/bench-live-compile.yml`.
+- Do not touch: `g1-compile` recordings, `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
