@@ -183,6 +183,7 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
 	}
+	<-p.Surfaces.Recovery.Done() // the order a loaded machine gives: the startup pass has ended before /readyz is read (REQ-TST-001; the cause of the flake, made deterministic)
 	rec := httptest.NewRecorder()
 	p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	// "recovery: startup pass not finished" is a state of the run, not a gap of the composition: the pass lists idle investigations from the database, which this test has not. The G1 stack runs it.
