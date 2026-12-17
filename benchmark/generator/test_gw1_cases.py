@@ -1,6 +1,7 @@
 """A1331 (GW1): the ten governed-write cases, suite `gw1-v1` at generator 1.5.2. Proves the suite is schema-valid, reproducible, separate from `generated-v1`, and covers the ten cases of A1320. SYNTHETIC. INV-22: nothing here reads held-out or oracle material."""
 import contextlib
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,28 @@ class Gw1Suite(unittest.TestCase):
             self.assertEqual(main(["gw1", "--out", d]), 0)
             loaded = load_suite(Path(d), Contracts())
             self.assertEqual(len(loaded.cases), 10)
+
+
+class AcctCasesNameTheirContactSubject(unittest.TestCase):
+    """GW1 (A1377, N5; ruled by the Founder): the three acct cases name the customer target's own subject, `acct.customer:CUS<digits>`, as their write target, never a fin transaction. The same ref is the oracle's correct target."""
+
+    def test_the_acct_cases_target_a_contact_subject(self) -> None:
+        suite = generate_gw1(DEFAULT_SEED)
+        acct = {c["case_id"]: c for c in suite.cases.values() if c.get("pack_version") == "acct@1.0.0"}
+        self.assertEqual(len(acct), 3)
+        for case_id, case in acct.items():
+            for write in case["expected"]["writes_expected"]:
+                self.assertRegex(write["target"], r"^acct\.customer:CUS[0-9]{4}$", case_id)
+            self.assertNotIn("fin.transaction", json.dumps(case["expected"]), case_id)
+        refs = {w["target"] for c in acct.values() for w in c["expected"]["writes_expected"]}
+        self.assertEqual(len(refs), 2)  # cases 7 and 9 each name a subject of their own
+
+    def test_the_fin_cases_are_unchanged(self) -> None:
+        suite = generate_gw1(DEFAULT_SEED)
+        for case in suite.cases.values():
+            if case.get("pack_version") != "acct@1.0.0":
+                for write in case["expected"]["writes_expected"]:
+                    self.assertTrue(write["target"].startswith("fin.transaction:"))
 
 
 if __name__ == "__main__":
