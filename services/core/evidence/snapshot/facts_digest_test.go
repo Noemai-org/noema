@@ -27,7 +27,7 @@ func fact(entity, status string, fields map[string]snapshot.FactValue) snapshot.
 }
 
 func f1() []snapshot.Fact {
-	return []snapshot.Fact{fact("debit", "KNOWN", map[string]snapshot.FactValue{"state": enum("POSTED")})}
+	return []snapshot.Fact{fact("item", "KNOWN", map[string]snapshot.FactValue{"state": enum("POSTED")})}
 }
 
 func f2() []snapshot.Fact { // given out of order on purpose
@@ -35,13 +35,13 @@ func f2() []snapshot.Fact { // given out of order on purpose
 }
 
 func f3() []snapshot.Fact { // every kind of value
-	return []snapshot.Fact{fact("payment", "KNOWN", map[string]snapshot.FactValue{
-		"currency": {Kind: snapshot.KindString, Text: "NGN"}, "amount": {Kind: snapshot.KindInteger, Text: "150000"}, "direction": enum("DEBIT"),
+	return []snapshot.Fact{fact("record", "KNOWN", map[string]snapshot.FactValue{
+		"currency": {Kind: snapshot.KindString, Text: "XTA"}, "amount": {Kind: snapshot.KindInteger, Text: "150000"}, "direction": enum("OUTGOING"),
 		"settled": {Kind: snapshot.KindBoolean, Text: "true"}, "at": {Kind: snapshot.KindTimestamp, Text: "1763463600"}, "ttl": {Kind: snapshot.KindDuration, Text: "-30"},
 		"ref": {Kind: snapshot.KindReference, Text: "acct-7"}})}
 }
 
-func f4() []snapshot.Fact { return []snapshot.Fact{fact("credit", "UNKNOWN", nil)} } // a fact with no field
+func f4() []snapshot.Fact { return []snapshot.Fact{fact("claim", "UNKNOWN", nil)} } // a fact with no field
 
 const (
 	vecF1 = "sha256:8a1742b78829362cb21471c84b8f62cd297b588092533cfd1ceb427972f1c0cd"
@@ -119,11 +119,11 @@ func TestFactsDigestChangesWithAnyMappedFact(t *testing.T) {
 		"currency": edit(func(x *snapshot.Fact) {
 			x.Fields["currency"] = snapshot.FactValue{Kind: snapshot.KindString, Text: "USD"}
 		}),
-		"direction":      edit(func(x *snapshot.Fact) { x.Fields["direction"] = enum("CREDIT") }),
-		"entity":         edit(func(x *snapshot.Fact) { x.Entity = "payments" }),
+		"direction":      edit(func(x *snapshot.Fact) { x.Fields["direction"] = enum("INCOMING") }),
+		"entity":         edit(func(x *snapshot.Fact) { x.Entity = "records" }),
 		"a field's name": edit(func(x *snapshot.Fact) { x.Fields["amount2"] = x.Fields["amount"]; delete(x.Fields, "amount") }),
 		"a field's kind": edit(func(x *snapshot.Fact) {
-			x.Fields["direction"] = snapshot.FactValue{Kind: snapshot.KindString, Text: "DEBIT"}
+			x.Fields["direction"] = snapshot.FactValue{Kind: snapshot.KindString, Text: "OUTGOING"}
 		}),
 		"a field dropped":  edit(func(x *snapshot.Fact) { delete(x.Fields, "ref") }),
 		"a field added":    edit(func(x *snapshot.Fact) { x.Fields["extra"] = enum("Y") }),
@@ -162,7 +162,7 @@ func TestFactsDigestKeepsKindsAndFieldBoundariesApart(t *testing.T) {
 // A365 refined: domain separation. The digest of facts is never the set hash or the content hash of strings that look like them, and the pinned vectors reproduce the tag.
 func TestFactsDigestIsDomainSeparated(t *testing.T) {
 	got := digest(t, f1())
-	set, err := snapshot.SetHash([]snapshot.Pair{{EvidenceID: "debit", PayloadHash: ph(1)}})
+	set, err := snapshot.SetHash([]snapshot.Pair{{EvidenceID: "item", PayloadHash: ph(1)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestFactsDigestRefusesWhatCannotBeDigested(t *testing.T) {
 func TestFactsDigestDoesNotModifyItsInput(t *testing.T) {
 	facts := f2()
 	digest(t, facts)
-	if facts[0].Entity != "switch" || facts[1].Entity != "debit" || len(facts[0].Fields) != 1 {
+	if facts[0].Entity != "switch" || facts[1].Entity != "item" || len(facts[0].Fields) != 1 {
 		t.Error("FactsDigest reordered or changed its input")
 	}
 }

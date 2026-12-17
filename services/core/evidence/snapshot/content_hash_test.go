@@ -28,13 +28,13 @@ func triple(source, record string, n int) snapshot.ContentItem {
 
 // The three digests are those of the facts F1, F2 and F4 of facts_digest_test.go (independently computed there).
 const (
-	digestLedger = "sha256:8a1742b78829362cb21471c84b8f62cd297b588092533cfd1ceb427972f1c0cd"
+	digestIntake = "sha256:8a1742b78829362cb21471c84b8f62cd297b588092533cfd1ceb427972f1c0cd"
 	digestSwitch = "sha256:05c4c1e0f4cb189c3152f7cf1cf0066c73f2c9fd64ccabdc6d93e2cf79df35fb"
 	digestSettle = "sha256:23d0bd027259d4dc68ab5601393208176d349963fe3463d6d283cd98a2f4e566"
 )
 
 func three() []snapshot.ContentItem {
-	return []snapshot.ContentItem{{Source: "ledger.synth", SourceRecordID: "rec-1", FactsDigest: digestLedger, Status: "KNOWN"},
+	return []snapshot.ContentItem{{Source: "intake.synth", SourceRecordID: "rec-1", FactsDigest: digestIntake, Status: "KNOWN"},
 		{Source: "switch.synth", SourceRecordID: "rec-2", FactsDigest: digestSwitch, Status: "KNOWN"}, {Source: "settle.synth", SourceRecordID: "rec-3", FactsDigest: digestSettle, Status: "KNOWN"}}
 }
 
