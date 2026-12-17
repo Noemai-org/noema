@@ -7,7 +7,9 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Noemai-org/noema/services/core/adapters"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
@@ -44,7 +46,29 @@ type Recorder interface {
 	Record(ctx context.Context, o layer.Observation) (layer.Item, error)
 }
 
-// Reader reads the ports and records evidence. Every field is required.
+// Versions is the optional port that gives the version token of one subject in the target's own account (A1425): the connector's read_state, asked with the read credential. The token is
+// opaque to the core: it is taken as given, kept when it is non-empty text without a control character, and compared for equality only, later, by the revalidation.
+type Versions interface {
+	VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error)
+}
+
+// TenantVersions is the connector's version of one subject for a tenant (effectsource.Connector implements it).
+type TenantVersions interface {
+	VersionToken(ctx context.Context, tenant, subjectRef string) (string, error)
+}
+
+// ScopedVersions is Versions over a connector, asked as the session's tenant (INV-12).
+type ScopedVersions struct{ Connector TenantVersions }
+
+// VersionToken implements Versions.
+func (v ScopedVersions) VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error) {
+	if v.Connector == nil {
+		return "", errors.New(prefix + "there is no connector to ask for a version")
+	}
+	return v.Connector.VersionToken(ctx, scope.TenantID, subjectRef)
+}
+
+// Reader reads the ports and records evidence. Every field is required, except Versions.
 type Reader struct {
 	Primary     adapters.Ledger
 	Switch      adapters.Switch
@@ -67,6 +91,8 @@ type Reader struct {
 	// SubjectKind is the resource kind a case names its subject by: a case is stored under `<kind>:<id>` (A1313), so the case lists are asked for and read under that reference. Empty: the id alone.
 	SubjectKind     string
 	MaxPayloadBytes int
+	// Versions, when set, gives the primary payload's version token from the target itself instead of the maximum entry version (A1425). Unset, the payload is as before.
+	Versions Versions
 }
 
 func (s Source) check() error {
@@ -169,6 +195,14 @@ func (r *Reader) ReadTransaction(ctx context.Context, scope adapters.Scope, corr
 	return items, nil
 }
 
+// subjectKind is the resource kind the subject is named by: the one the case lists use, or else the primary source's.
+func (r *Reader) subjectKind() string {
+	if r.SubjectKind != "" {
+		return r.SubjectKind
+	}
+	return r.Sources.Primary.ResourceKind
+}
+
 func authorityClass(s Source) string {
 	switch s.Authority {
 	case layer.AuthAuthoritative:
@@ -262,7 +296,18 @@ func (r *Reader) ledger(ctx context.Context, scope adapters.Scope, ref string, o
 		latest = r.Clock.Now()
 	}
 	payload := map[string]any{"transaction_ref": ref, "entries": rows, "complete": true} // the read answered and was not unavailable (A706)
-	if len(entries) > 0 {
+	switch {
+	case r.Versions != nil:
+		// A1425: the token is the target's own, for the subject the revalidation will read. No answer, an empty token or one with a control character is no token, and the read is not complete,
+		// so no grant can be issued from it (INV-19). The core assumes nothing else about the token.
+		subject := r.subjectKind() + ":" + ref
+		tok, verr := r.Versions.VersionToken(cctx, scope, subject)
+		if verr != nil || tok == "" || strings.ContainsFunc(tok, unicode.IsControl) {
+			payload["complete"] = false
+		} else {
+			payload["version_token"] = tok
+		}
+	case len(entries) > 0:
 		payload["version_token"] = strconv.FormatInt(maxVersion, 10) // the maximum entry version; an empty ledger has no token (A706, INV-19)
 	}
 	return r.answered(o, got.Provenance, latest, determinate, payload)
