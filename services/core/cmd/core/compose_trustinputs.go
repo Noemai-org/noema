@@ -277,6 +277,10 @@ func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactS
 	if len(in.Verified.Pack) == 0 || in.Mapping == nil || (len(in.ListEntities) == 0 && !in.NoLists) || !in.screened() {
 		return nil, nil, nil
 	}
+	scalars, err := scalarEntitiesFromPack(in.Verified.Pack, in.ListEntities)
+	if err != nil {
+		return nil, nil, err
+	}
 	book, err := intakeadapters.LoadPolicyBook(in.Verified.Pack)
 	if err != nil {
 		return nil, nil, inputsFail("the pack's policy cannot be loaded", err)
@@ -295,11 +299,11 @@ func buildPoliciesInput(in trustInputsIn) (intake.Policies, intakeadapters.FactS
 		return nil, nil, inputsFail("the snapshot item reader cannot be built", err)
 	}
 	lists := intakesources.EvidenceLists{
-		Mapping: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities,
+		Mapping: in.Mapping, Rows: in.Mapping, Items: items, Payloads: in.Payloads, Entities: in.ListEntities, Scalars: scalars,
 		Screen: in.Screen.Screen, Correlation: in.Screen.Correlation, Alert: in.Screen.Alert,
 	}
 	var listOpt []intakesources.FactsOption
-	if len(in.ListEntities) > 0 {
+	if len(in.ListEntities)+len(scalars) > 0 {
 		listOpt = append(listOpt, intakesources.WithLists(lists)) // with no list entity the source serves none: every list read is refused by name
 	}
 	facts, err := intakesources.NewFacts(logins, in.Timeout, listOpt...)

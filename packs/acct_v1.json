@@ -242,7 +242,7 @@
         "applies_to": [
           "acct.cap.update_contact_channel"
         ],
-        "condition": "not exists(profile where profile.id == subject_resource and profile.current_channel_kind == new_channel_kind)",
+        "condition": "profile.current_channel_kind != new_channel_kind",
         "effect": "REJECT",
         "reason_code": "acct.reason.contact_substitution_refused"
       }
@@ -310,6 +310,13 @@
       "type": "Reference"
     },
     "new_channel_kind": {
+      "type": "Enum",
+      "values": [
+        "EMAIL",
+        "PHONE"
+      ]
+    },
+    "profile.current_channel_kind": {
       "type": "Enum",
       "values": [
         "EMAIL",
