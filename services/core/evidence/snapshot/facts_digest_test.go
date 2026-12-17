@@ -44,10 +44,10 @@ func f3() []snapshot.Fact { // every kind of value
 func f4() []snapshot.Fact { return []snapshot.Fact{fact("claim", "UNKNOWN", nil)} } // a fact with no field
 
 const (
-	vecF1 = "sha256:8a1742b78829362cb21471c84b8f62cd297b588092533cfd1ceb427972f1c0cd"
-	vecF2 = "sha256:05c4c1e0f4cb189c3152f7cf1cf0066c73f2c9fd64ccabdc6d93e2cf79df35fb"
-	vecF3 = "sha256:f8d84a1ea7076cb3275a6370ab49aa2d5b2a95af678584b45980977b0b3b635c"
-	vecF4 = "sha256:23d0bd027259d4dc68ab5601393208176d349963fe3463d6d283cd98a2f4e566"
+	vecF1 = "sha256:435cc27b6aa5c45afee72b4436dc6e2e30827a7611e8e7f984b9f2905d09b021"
+	vecF2 = "sha256:dbde03a4caf5cea3d60a51ebb50de316075c671940dbc8e092f4c9bf8c8d237e"
+	vecF3 = "sha256:cdc0acb22025a06282b9ac588551af96d25bc5680d48946778d9d69cd1c761c6"
+	vecF4 = "sha256:f3692205349889fc84f0d6b055f3854cdd9aed71b5a6361e4a63a27e8defbbe3"
 )
 
 func digest(t *testing.T, facts []snapshot.Fact) string {

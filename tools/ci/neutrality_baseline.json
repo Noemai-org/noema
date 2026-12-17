@@ -608,27 +608,9 @@
   "term:fin": 9,
   "term:ledger": 12
  },
- "services/core/evidence/snapshot/content_hash.go": {
-  "term:debit": 1,
-  "term:ledger": 1
- },
- "services/core/evidence/snapshot/content_hash_test.go": {
-  "term:ledger": 1
- },
  "services/core/evidence/snapshot/db_test.go": {
   "term:debit": 1,
   "term:fin": 1
- },
- "services/core/evidence/snapshot/facts_digest.go": {
-  "term:debit": 1
- },
- "services/core/evidence/snapshot/facts_digest_test.go": {
-  "term:CREDIT": 1,
-  "term:DEBIT": 2,
-  "term:NGN": 1,
-  "term:credit": 1,
-  "term:debit": 3,
-  "term:payment": 2
  },
  "services/core/evidence/snapshot/seal_test.go": {
   "term:fin": 1
