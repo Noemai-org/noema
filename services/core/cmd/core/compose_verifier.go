@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strconv"
@@ -73,6 +74,8 @@ type verifierIn struct {
 	Sets map[string]packset.Set
 	// Effects is, for each governed capability, the connector whose find_effect its verdict reads (A1326 gap 8). None, none is read, and a governed write then has no reader to be verified by.
 	Effects map[string]effectread.Source
+	// Log, when set, reports each verdict with its fixed reason code (A1405): log only, no answer changes.
+	Log *slog.Logger
 }
 
 // completeVerifierSeam fills the Verifier seam. A verifier that was given is kept and the settings are not read. With no Execution parts, or none of the six settings, it changes nothing and names
@@ -221,6 +224,9 @@ func buildVerifier(env Env, in verifierIn, caseReader outcomeverifier.TargetRead
 	var verifier verifierport.Verifier = packVerifiers{by: perPack}
 	if len(perPack) == 1 {
 		verifier = perPack[0].v
+	}
+	if in.Log != nil {
+		verifier = reportingVerifier{inner: verifier, log: in.Log}
 	}
 	return verifierport.Port{Verifier: verifier, Requests: requests, Clock: in.Clock, Waiter: timerWaiter{}}, nil
 }
