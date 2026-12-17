@@ -59,6 +59,7 @@ func (e *evaluation) governedGate(ctx context.Context, r decide.ResolvedIntent) 
 			return decide.Decision{}, false, err
 		}
 		d, err := r.Escalate(layers(decide.Fail), code)
+		e.late.governedEscalate = err == nil // A1405: this ESCALATE is a Record-only handoff
 		return d, err == nil, err
 	}
 	return decide.Decision{}, false, errAnswer

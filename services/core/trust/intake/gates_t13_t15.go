@@ -44,6 +44,7 @@ type lateState struct {
 	reservation          *RecordReservation // T11: the room the governed write step takes in the exposure meter
 	reservationStep      int
 	confirmRequired      bool // the governed gate found the write step above the approval threshold (A1337)
+	governedEscalate     bool // the governed gate ended T11 in ESCALATE (A1405): the result says so, and no escalation workflow follows
 }
 
 // passed is the authority of a decision built at T13 to T15. Steps run in the fixed order and stop at the first terminal result, so the technical layer (T6), the business
