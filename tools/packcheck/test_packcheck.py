@@ -369,7 +369,9 @@ class SlotQuestions(unittest.TestCase):
 
     def test_the_real_pack_asks_for_the_time_window_and_nothing_else(self):
         base, _ = real()
-        self.assertEqual(checks.slot_question_keys(base), [("fin.payments.exception.investigate", "when", "fin.clarify.when")])
+        # A1393: the three write nodes carry the investigate node's `when` slot and disambiguation exactly, so they ask the one question by the one key.
+        self.assertEqual(checks.slot_question_keys(base), [(n, "when", "fin.clarify.when") for n in (
+            "fin.payments.exception.investigate", "fin.payments.failed_debit.reverse", "fin.payments.unmatched_charge.refund", "fin.payments.disputed_transaction.hold")])
         self.assertEqual(self.problems(lambda d: None), [])
 
     def test_the_english_text_is_plain_language_with_no_digit_no_placeholder_and_one_question(self):
@@ -386,15 +388,19 @@ class SlotQuestions(unittest.TestCase):
         found = self.problems(lambda d: self.slot(d, "amount").__setitem__("question_key", "fin.clarify.when"))
         self.assertTrue(any("fin.clarify.when" in m and "twice" in m for m in found), found)
 
-    def test_two_nodes_may_not_share_an_options_or_attribute_key_even_when_no_slot_uses_it(self):
-        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node.
+    def test_two_nodes_may_not_share_an_options_or_attribute_key_unless_their_disambiguation_is_identical(self):
+        # Codex P2 on noema#1045: the single-use rule is the pack's, not one node's; check_disambiguation only looks inside a node. A1393: a node whose disambiguation object is an identical copy asks
+        # the same questions, so the key it shares is one question; a copy that differs anywhere while it keeps the key is two questions under one template and is refused.
         base, _ = real()
-        original = next(n for n in base["intent_nodes"] if n.get("disambiguation"))
+        original = next(n for n in base["intent_nodes"] if n["node_id"] == "fin.payments.exception.investigate")
         for taken in (original["disambiguation"]["options_key"], original["disambiguation"]["attribute_order"][0]["question_key"]):
             twin = json.loads(json.dumps(original))
             twin["node_id"] = "fin.synthetic.second_node"
+            twin["slots"] = [s for s in twin["slots"] if s["name"] == "subject_resource"]
             pack = json.loads(json.dumps(base))
             pack["intent_nodes"].append(twin)
+            self.assertEqual([m for _, m in checks.check_slot_questions(pack)], [], "an identical copy is one question")
+            twin["disambiguation"]["max_candidates_before_escalate"] += 1
             found = [m for _, m in checks.check_slot_questions(pack)]
             self.assertTrue(any(taken in m and "twice" in m for m in found), (taken, found))
 
