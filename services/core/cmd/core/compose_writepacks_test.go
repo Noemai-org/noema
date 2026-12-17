@@ -4,9 +4,11 @@ package main
 // two different descriptors for one capability. SYNTHETIC.
 
 import (
+	"context"
 	"errors"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/trust/packset"
@@ -62,4 +64,114 @@ func withBlastRadius(ds []contracts.CapabilityDescriptorV3, v string) []contract
 	out := append([]contracts.CapabilityDescriptorV3(nil), ds...)
 	out[0].BlastRadius = &v
 	return out
+}
+
+type recordedDispatch struct{ got *[]string }
+
+func (r recordedDispatch) Dispatch(_ context.Context, req controller.DispatchRequest) controller.TransportResult {
+	*r.got = append(*r.got, req.CapabilityID)
+	return controller.TransportResult{Class: controller.TransportDefect, RawCode: "REACHED_NEXT"}
+}
+
+func TestTheServedPacksAreThePackSourcesPackAndTheSetsPacksEachOnce(t *testing.T) {
+	sets := map[string]packset.Set{"ten_aa": realSet(t)}
+	setPacks, err := writePacksOfSets(sets)
+	if err != nil || len(setPacks) < 2 {
+		t.Fatalf("%d set packs, %v", len(setPacks), err)
+	}
+	legacy := func(Env) (*trustpack.Pack, error) { return setPacks[0], nil }
+	got, err := servedPacks(Env{}, legacy, sets)
+	if err != nil || len(got) != len(setPacks) {
+		t.Fatalf("%d packs served, %v; want %d: the pack source's pack that a set also holds is one pack", len(got), err, len(setPacks))
+	}
+	only, err := servedPacks(Env{}, legacy, nil)
+	if err != nil || len(only) != 1 {
+		t.Fatalf("%d packs served with no sets, %v; want 1", len(only), err)
+	}
+	none, err := servedPacks(Env{}, nil, nil)
+	if err != nil || len(none) != 0 {
+		t.Fatalf("%d packs served with nothing configured, %v; want 0", len(none), err)
+	}
+	absent := func(Env) (*trustpack.Pack, error) { return nil, errPackNotConfigured }
+	if got, err := servedPacks(Env{}, absent, sets); err != nil || len(got) != len(setPacks) {
+		t.Fatalf("a pack source that is not configured: %d packs, %v; want the sets' %d", len(got), err, len(setPacks))
+	}
+}
+
+func TestTheWriteDispatcherBindsTheCapabilitiesOfEveryServedPack(t *testing.T) {
+	packs, err := writePacksOfSets(map[string]packset.Set{"ten_aa": realSet(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := unionDescriptors(packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reached []string
+	next := recordedDispatch{got: &reached}
+	d, err := writePathDispatcherOf(next, packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := 0
+	for _, c := range ds {
+		if c.AdapterBinding == nil {
+			continue
+		}
+		bound++
+		if r := d.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: string(c.CapabilityId), Params: map[string]any{}}); r.RawCode == "NO_ADAPTER_FOR_CAPABILITY" {
+			t.Errorf("a bound capability of a served pack has no binding in the table")
+		}
+	}
+	if bound < 2 {
+		t.Fatalf("%d bound capabilities, want at least one from each of two packs", bound)
+	}
+	if r := d.Dispatch(context.Background(), controller.DispatchRequest{CapabilityID: "no.such.capability"}); r.RawCode != "NO_ADAPTER_FOR_CAPABILITY" {
+		t.Errorf("an unknown capability reached the adapter: %q", r.RawCode)
+	}
+}
+
+func TestTheStepParamPolicyIsTheUnionOfTheServedPacksAndRefusesOneCapabilityBoundTwice(t *testing.T) {
+	a := []byte(`{"outcome_bindings":[{"capability_id":"one.cap","variables":{"v":"PLAN_PARAM:p"},"disclosure":{"p":"VERBATIM"}}]}`)
+	b := []byte(`{"outcome_bindings":[{"capability_id":"two.cap","variables":{"v":"PLAN_PARAM:q"},"disclosure":{"q":"MASKED"}}]}`)
+	p, err := stepParamPolicyFromPacks([][]byte{a, b})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for capability, param := range map[string]string{"one.cap": "p", "two.cap": "q"} {
+		if bound, _ := p.Bound(capability); len(bound) != 1 || bound[param] == "" {
+			t.Errorf("%s: bound %v, want the one param %s", capability, bound, param)
+		}
+	}
+	if p, err := stepParamPolicyFromPacks([][]byte{a, a}); err == nil || p != nil {
+		t.Errorf("one capability bound by two packs: %v %v, want an error and no policy", p, err)
+	}
+}
+
+type namedPlans struct{ name string }
+
+func (n namedPlans) Plan(context.Context, controller.Grant) (controller.PlanStep, error) {
+	return controller.PlanStep{CapabilityID: n.name}, nil
+}
+
+func TestThePlanOfAGrantIsRecomputedByThePackThatDeclaresItsCapability(t *testing.T) {
+	routed, err := routePlans([]packPlans{{caps: []string{"one.cap"}, src: namedPlans{"first"}}, {caps: []string{"two.cap", "three.cap"}, src: namedPlans{"second"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for capability, want := range map[string]string{"one.cap": "first", "two.cap": "second", "three.cap": "second"} {
+		step, err := routed.Plan(context.Background(), controller.Grant{CapabilityID: capability})
+		if err != nil || step.CapabilityID != want {
+			t.Errorf("%s: planned by %q, %v; want %q", capability, step.CapabilityID, err, want)
+		}
+	}
+	if _, err := routed.Plan(context.Background(), controller.Grant{CapabilityID: "none.cap"}); err == nil || !errors.Is(err, errPlanRefused) {
+		t.Errorf("a capability no pack declares: %v, want a refusal", err)
+	}
+	if _, err := routePlans([]packPlans{{caps: []string{"one.cap"}, src: namedPlans{"a"}}, {caps: []string{"one.cap"}, src: namedPlans{"b"}}}); err == nil {
+		t.Error("two packs declaring one capability were routed: want an error, nothing is guessed")
+	}
+	if one, err := routePlans([]packPlans{{caps: []string{"one.cap"}, src: namedPlans{"only"}}}); err != nil || one == nil {
+		t.Errorf("one pack: %v %v", one, err)
+	}
 }
