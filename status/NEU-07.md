@@ -12,7 +12,7 @@ This file records what was done and what was not. It defines no requirement, con
 
 - 86 files changed (80 Go test files, 6 model test files). 47 of the 199 files are now clear of every term; 39 more lost their `fin` and `NGN` findings and keep other terms (payment, ledger, customer and so on: NEU-04 and NEU-05 class words, left for their tasks).
 - The baseline: 4,249 findings in 559 files → 3,604 findings in 512 files.
-- Both suites run as before: the core suite passes except the three `platform/db` pgsodium-shim tests that fail on main too and `cmd/core`'s `TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap`, which fails in a loaded `./...` run and passes alone and in a package run, on this branch and on main (an ordering or load effect; it also failed on noema#1520's branch).
+- Both suites run as before: the core suite passes except the three `platform/db` pgsodium-shim tests that fail on main too and `cmd/core`'s `TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap`, which failed in the one loaded `./...` run on this branch (and in a loaded run on noema#1520's branch) and passes alone and in a package run, on this branch and on main. I did not run `./...` on main, so I cannot say it fails there; no file of `cmd/core` is changed here.
 
 ## Not done, and why
 
