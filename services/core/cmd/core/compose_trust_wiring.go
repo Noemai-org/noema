@@ -65,6 +65,8 @@ type trustWiringIn struct {
 	Read *standinsource.Source
 	// MoreReads are the sources of the other tenants of a deployment with one stand-in per tenant (A1402); each is served by its own scoped read and never by another's. Empty: the one tenant of Read.
 	MoreReads []*standinsource.Source
+	// ReadReport, when set, is told what each candidate read asked and got, by names and counts only (A1401). Nil says nothing.
+	ReadReport func(kind string, filters []string, candidates int, err error)
 	// ReadMissing names the settings of the source that are absent when some are given.
 	ReadMissing []string
 	// CandidateIntents reads the stored intent. Nil: the intent store over the Read tenant's Trust login.

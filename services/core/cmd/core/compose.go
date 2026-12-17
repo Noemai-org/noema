@@ -428,7 +428,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
-				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing})
+				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err

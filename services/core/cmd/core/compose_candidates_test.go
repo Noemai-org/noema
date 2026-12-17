@@ -323,3 +323,27 @@ func hasKeys(m candidatesByTenant, keys ...string) bool {
 	}
 	return true
 }
+
+// A1401 (AGENT-13): a candidate read says what it asked and got by names and counts only, and the report changes no answer.
+func TestACandidateReadReportsNamesAndCountsNeverValues(t *testing.T) {
+	var kind, filters string
+	var n int
+	var gotErr error
+	r := scopedRead{tenant: "ten_aa", reader: fixedReader{}, report: func(k string, f []string, c int, err error) {
+		kind, filters, n, gotErr = k, strings.Join(f, ","), c, err
+	}}
+	req := contracts.CandidatesRequestV2{TenantId: "ten_aa", ResourceKind: "x.kind", Filters: map[string]contracts.CandidatesRequestV2Filter{"b_slot": {}, "a_slot": {}}}
+	out, err := r.Read(context.Background(), req)
+	if err != nil || len(out.Candidates) != 2 || kind != "x.kind" || filters != "a_slot,b_slot" || n != 2 || gotErr != nil {
+		t.Fatalf("said %q %q %d %v; got %d candidates, err %v", kind, filters, n, gotErr, len(out.Candidates), err)
+	}
+	if _, err := r.Read(context.Background(), contracts.CandidatesRequestV2{TenantId: "ten_other"}); !errors.Is(err, errReadTenant) {
+		t.Fatalf("another tenant: %v", err)
+	}
+}
+
+type fixedReader struct{}
+
+func (fixedReader) Read(context.Context, contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	return contracts.CandidatesResponseV3{Candidates: make([]contracts.CandidatesResponseV3Candidate, 2)}, nil
+}

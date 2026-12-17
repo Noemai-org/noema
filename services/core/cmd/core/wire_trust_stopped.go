@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -49,4 +50,19 @@ func reportStalledTurns(i orchestrator.Interpreter, l *slog.Logger) orchestrator
 	return p.WithStalled(func(node string, unresolved []string, flags int) {
 		l.Info("turn needs the user", "intent_node", node, "unresolved_slots", strings.Join(unresolved, ","), "ambiguity_flags", flags)
 	})
+}
+
+// reportCandidateReads says, once per candidate read, what it asked and got (A1401): the resource kind, the names of its filters, the number of candidates and the class of an error, never a value of
+// the request or of a candidate. A nil logger gives no report.
+func reportCandidateReads(l *slog.Logger) func(kind string, filters []string, candidates int, err error) {
+	if l == nil {
+		return nil
+	}
+	return func(kind string, filters []string, candidates int, err error) {
+		class := "none"
+		if err != nil {
+			class = fmt.Sprintf("%T", err)
+		}
+		l.Info("candidate read", "resource_kind", kind, "filters", strings.Join(filters, ","), "candidates", candidates, "error_class", class)
+	}
 }

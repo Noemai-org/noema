@@ -33,14 +33,27 @@ var errReadTenant = errors.New("cmd/core: the candidate read does not serve this
 // scopedRead is the candidates read of the one tenant its source serves (INV-11).
 type scopedRead struct {
 	tenant string
-	reader candidates_api.Reader
+	reader interface {
+		Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error)
+	}
+	// report, when set, says what each read asked and got, by names and counts only (A1401, AGENT-13): the resource kind, the names of the filters, how many candidates came back and the class of an error.
+	report func(kind string, filters []string, candidates int, err error)
 }
 
 func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
 	if string(req.TenantId) != r.tenant {
 		return contracts.CandidatesResponseV3{}, errReadTenant
 	}
-	return r.reader.Read(ctx, req)
+	out, err := r.reader.Read(ctx, req)
+	if r.report != nil {
+		names := make([]string, 0, len(req.Filters))
+		for name := range req.Filters {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		r.report(req.ResourceKind, names, len(out.Candidates), err)
+	}
+	return out, err
 }
 
 // readsByTenant is one scoped read per served tenant (A1402): a request goes to the read of the tenant it names and to no other, and a tenant with no read is refused before any call (INV-11). With one
@@ -155,7 +168,7 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 		if err != nil {
 			return out, inputsFail("the candidates read cannot be built", err)
 		}
-		reads[src.TenantID] = scopedRead{tenant: src.TenantID, reader: reader}
+		reads[src.TenantID] = scopedRead{tenant: src.TenantID, reader: reader, report: in.ReadReport}
 	}
 	tenant := in.Read.TenantID
 	var read evidenceReader = reads[tenant]
