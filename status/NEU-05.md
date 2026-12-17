@@ -35,3 +35,9 @@ Local: `go test ./explanation/...` of the core module passes; `tools/packcheck` 
 - Exact next step: after GW1 merges, rename the slot ids in the pack, its four tests and the five core tests together (one PR, identifiers only); then Q19.
 - Files to read first: `status/NEU-01.md` section 8, `packs/fintech/explanation/facts-inventory.md`.
 - Do not touch: the five model pipeline files named above until the recordings are committed.
+
+## Rulings A1415 and A1416 (relayed by the Architect, 17 Dec 2026; not yet committed)
+
+- Q19 (A1415): the explanation facts will read the pack's candidate roles (QUANTITY_MINOR, UNIT, OCCURRED_AT, CONTAINER_SUFFIX). That work does **not** start until GW1, noema#1516 and NEU-03 (noema#1520) have merged. `CaseRow` is not reshaped. Not started.
+- Stacking (the Architect's order): noema#1525 merges first, then noema#1523 retargets to `main` (A941). Both are the Founder's to merge. noema#1523's `core-frozen-diff` is red until then because its diff against `main` still includes the pack file of noema#1525 (A1053); `pr-base-guard` is red by design on a stacked pull request.
+
