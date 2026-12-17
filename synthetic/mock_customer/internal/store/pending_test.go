@@ -65,3 +65,33 @@ func TestTheOutsideWriterOfThePendingContactRefusesWhatItCannotUse(t *testing.T)
 		}
 	}
 }
+
+// A1425, acct half (SYNTHETIC; INV-17, INV-19): which check fires when the pending contact is replaced after the approval and the write carries the version token the evidence was read at.
+// The outside writer moves the version, so the connector's version check refuses the write first (VERSION_CONFLICT) and the contact's hash check is never reached; the hash check is what refuses
+// only a write that carries the current token. Either way nothing is written. This test was written after the behaviour it describes (the order is the connector's own, store.go Apply).
+func TestAWriteHoldingTheTokenOfBeforeTheSwapIsRefusedByTheVersionAndOneHoldingTheCurrentTokenByTheHash(t *testing.T) {
+	st := newStore(t)
+	ctx := context.Background()
+	before, ok, err := st.ReadState(ctx, "CUS-2001")
+	if err != nil || !ok {
+		t.Fatalf("read: %v %v", ok, err)
+	}
+	approved := hashOfValue("verified.one@example.invalid")
+	if found, err := st.SetPendingContact(ctx, "CUS-2001", "email", "swapped@example.invalid", true); err != nil || !found {
+		t.Fatalf("swap: %v %v", found, err)
+	}
+	p := map[string]any{"subject": "CUS-2001", "channel": "email", "value": "swapped@example.invalid", "value_hash": approved}
+	stale, err := st.Apply(ctx, ApplyRequest{Command: "acct.cap.update_contact_channel", Params: p, IdempotencyKey: key(1), ExpectedVersion: before.VersionToken, SlotKey: "acct.contact:CUS-2001:email"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stale.Result != "VERSION_CONFLICT" || stale.Code == "CONTACT_VALUE_CHANGED" {
+		t.Fatalf("the token of before the swap: got %+v", stale)
+	}
+	if r := update(t, st, p, 2, "acct.contact:CUS-2001:email"); r.Code != "CONTACT_VALUE_CHANGED" {
+		t.Fatalf("the current token: got %+v", r)
+	}
+	if f := readFacts(t, st, "CUS-2001"); f["contact_updated"] != "NO" {
+		t.Fatalf("nothing was written: %v", f)
+	}
+}

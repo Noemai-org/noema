@@ -600,3 +600,40 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: the Founder dispatches `bench-live-compile` (dry-run, then run) with suite `gw1-acct`, `pack_ref` `acct@1.0.0`, provider `openai`, `hard_stop_usd` 2; then reduce the recordings into a new replay fixtures directory.
 - Files to read first: `benchmark/compile_acceptance/build.py` (`PACKS`), `benchmark/replay/gw1_acct_inputs.py`, `.github/workflows/bench-live-compile.yml`.
 - Do not touch: `g1-compile` recordings, `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · A1425 acct half, dispatch, A1429 trace, A1431 evidence
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened):
+  - A1425, acct half. `packs/acct/evidence_mapping/mapping.v1.json` is version 2 and declares `target_versions` `[{source: acct.src.profile_system, token: version_token, complete: complete}]`; the manifest names `acct.map@2` and the new digest. Red first (`packs/tests/test_acct_evidence.py` class `TargetVersion`, seen failing: "the mapping does not declare a version token for the profile source"), then green; `cmd/core/compose_packversion_test.go` proves the loaded pack returns the token only on a complete payload (8 cases). The model's request bytes are unchanged (`gw1_acct_inputs --check` passes), so the recording stays valid. EL's core port (`compose_versions.go`) is merged into the branch.
+  - Case 8, connector level only: `TestAWriteHoldingTheTokenOfBeforeTheSwapIsRefusedByTheVersionAndOneHoldingTheCurrentTokenByTheHash` (mock_customer; written after the behaviour, no expectation changed). The swap bumps the version, so a write that holds the pre-swap token is refused `VERSION_CONFLICT` before the hash check; a write with the current token reaches `CONTACT_VALUE_CHANGED`; nothing is written either way. NOT proven: that the core maps this refusal to class REJECT. That needs the core port and a live run. No oracle was touched.
+  - Dispatch: `bench-live-compile` from `integ/gw1` (head `5939d1594`, which holds `cea2f572d`), run 50109646721: suite `gw1-acct`, `pack_ref` `acct@1.0.0`, provider `openai`, `prior_spent_micros` 2700000, `hard_stop_usd` 3. Result: cases BEN-AUTH-0952, BEN-AUTH-0953 and BEN-POL-0951 RECORDED, 15 provider calls, not stopped, `spent_micros_total=2701689` (this run 1689 micro-dollars). Run 50109220348 was cancelled before approval: it carried `prior_spent_micros` 400000 from the order message, while the committed A1430 record and the Founder's earlier word say 2700000; 400000 would have understated prior spend. The artifact host is not reachable from this session, so the recordings are NOT yet reduced into a fixtures directory.
+  - A1431(a): with both guard lines deleted from `.github/workflows/bench-live-compile.yml`, two tests fail: `test_the_acct_suite_runs_only_with_the_acct_pack_reference_in_both_jobs` (`AssertionError: 0 != 2 : ('dry-run', 'VALID\n', '')`, a wrong pack reference was accepted) and `test_the_suite_is_a_closed_choice_validated_in_both_jobs_and_only_probe_g1_gw1_and_gw1_acct_add_a_flag` (`AssertionError: 0 != 2`). The file was restored; all 21 tests pass.
+  - A1431(b): throwaway draft noema#1530 (closed; head `3d1fe28f4`, then `b46cf506a`). Head 1 wrote the SYNTHETIC contact value into the DECISION_MADE Record event: CI failed, but NOT on the leak test's assertion; the payload guard refused it first (`payloadguard: a payload string holds a run of more than four digits: /leaked_fact`, job 154513424645). Head 2 wrote it into `decision_record.policy_versions_json`: CI `tests (2)` failed on the leak test's own line, `recorder_planinputs_test.go:94: the sealed value is in [decision_plan_inputs decision_record]; it belongs in decision_plan_inputs alone` (job 154527243497). The PR is closed. The remote branch `test/GW1-leaktest-throwaway` is NOT deleted: the proxy refused the delete (HTTP 403); the Founder or EL must delete it.
+  - A1431(c): on `integ/gw1` head `5939d1594`, `tests (2)` passed `services/core/cmd/core` (includes `compose_scalarpolicy_test.go`, 275s) and `portadapters/trust` (190s). The log is not `-v`, so there is no per-test line; the package is green.
+  - A1431(d): DEBT-88 (acct reuses fin's `masking_limits.json`; the digest stays byte-identical if it moves) is on docs main, owner C1.
+- A1429 trace (read-only): see the report. No recording or oracle was edited.
+- Debt entries: DEBT-88 (existing). Conflicts raised: none.
+
+## Not built or not verified
+- The case 8 class (REJECT) at core level; the reduction of run 50109646721's artifact into a fixtures directory; the cause of 0 candidate reads in AUTH-0951 and STATE-0951.
+
+## Pre-work for the next agent
+- Exact next step: someone with artifact access reduces `bench-live-compile-50109646721` into a replay fixtures directory and pins it; then run cases 7 to 9 with the replay provider.
+- Do not touch: `g1-compile` recordings, `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · A1443 (the hold case's utterance)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`, no PR): BEN-AUTH-0954's pcm utterance is now one clean request, `Abeg put hold for the 20k wey dem charge me dis morning` (`HOLD_TEXT` in `benchmark/generator/lib_gw1.py`; locale stays pcm; oracle untouched). Red first: `TheHoldCaseIsOneCleanRequest` (commit `32d9193b3`, seen failing locally, red not observed in CI). `gw1_inputs.json` and `gw1_canonical_inputs.json` are regenerated; so are `gw1_acct_inputs.json` and `gw1_acct_canonical_inputs.json`, because they carry the suite's manifest and tree digests. The acct cases' own texts and request bytes are unchanged.
+- The runner already has the drivers for `governed_state` and `governed_event` for cases 7 to 9 (`governed_world.py`, `governed_events.py`; 39 runner tests pass). Not exercised live.
+- The leak-test failure output is posted for SR on noema#1516.
+- Risk: the acct recording of run 50109646721 was made before the digests moved. Replay is keyed by request bytes, which are unchanged; whether EL's fixture pins the old inputs digest is for EL to check when reducing.
+- Debt entries: none. Conflicts raised: none.
+
+## Not built or not verified
+- The gw1 re-record has not run. The `gw1` suite calls the model for every case in `gw1_inputs.json`; I did not verify that it skips keys already recorded.
+
+## Pre-work for the next agent
+- Exact next step: the Founder dispatches `bench-live-compile` from `integ/gw1` (suite `gw1`, `pack_ref` `fin@1.0.0`, provider `openai`, `prior_spent_micros` 2701689, `hard_stop_usd` 3); EL reduces runs 50109646721 and the new one; C1 checks cases 7 to 9 replay.
+- Do not touch: AUTH-0951 and STATE-0951 (EL's filter-shape log first), `g1-compile` recordings.
