@@ -60,6 +60,6 @@ func TestTheUnionOfDescriptorsHasEachCapabilityOnceAndRefusesTwoDifferentOnesFor
 
 func withBlastRadius(ds []contracts.CapabilityDescriptorV3, v string) []contracts.CapabilityDescriptorV3 {
 	out := append([]contracts.CapabilityDescriptorV3(nil), ds...)
-	out[0].BlastRadius = v
+	out[0].BlastRadius = &v
 	return out
 }
