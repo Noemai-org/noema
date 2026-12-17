@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/synthetic/mock_customer/internal/store"
@@ -111,7 +112,33 @@ func postRelease(w http.ResponseWriter, r *http.Request, st *store.Store) {
 	}
 }
 
+// namedSubjectIn is the body of a bench run that names the subject of its case (GW1, N5): the one member is the ref, `acct.customer:<id>`.
+type namedSubjectIn struct {
+	Ref string `json:"ref"`
+}
+
 func postSubject(w http.ResponseWriter, r *http.Request, st *store.Store) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
+	if err != nil {
+		fail(w, 500, "read")
+		return
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		var in namedSubjectIn
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&in) != nil || dec.More() || !subjectRe.MatchString(in.Ref) || !strings.HasPrefix(in.Ref, store.SubjectKind+":") || store.SeedRecord(subjectID(in.Ref)) || strings.Contains(in.Ref, "..") {
+			fail(w, 422, "a named subject has one member, a ref of this target's kind that is not a seed record")
+			return
+		}
+		version, err := st.NamedSubject(r.Context(), subjectID(in.Ref))
+		if err != nil {
+			fail(w, 500, "store")
+			return
+		}
+		reply(w, 200, map[string]string{"subject_ref": in.Ref, "version_token": version})
+		return
+	}
 	id, version, err := st.NewSubject(r.Context())
 	if err != nil {
 		fail(w, 500, "store")
