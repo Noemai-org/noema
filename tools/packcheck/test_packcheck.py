@@ -1401,3 +1401,39 @@ class SlotGates(unittest.TestCase):
 
     def test_a_slot_gated_twice_is_refused(self):
         self.assertTrue(any("twice" in m for m in self.hits([self.GATE, {**self.GATE, "assertion_threshold_bp": 8000}])))
+
+
+class PrincipalHeldSlots(unittest.TestCase):
+    """A1396 (GW1; AGENT-15): a slot with `resolution: principal_held` is resolved by Trust from the subjects of its kind the session's principal holds. It is a Resource slot of a kind the pack
+    declares, it is never asked for (no `question_key`), and a node has one such slot at most. SYNTHETIC."""
+
+    @staticmethod
+    def pack(**slot):
+        base = {"name": "subject_resource", "type": "Resource", "resource_kind": "acct.customer", "required": True, "resolution": "principal_held"}
+        base.update(slot)
+        return {"resource_kinds": ["acct.customer"], "intent_nodes": [{"node_id": "acct.contact.update", "slots": [base]}]}
+
+    def found(self, pack):
+        return [m for c, m in checks.check_principal_held(pack) if c == "principal_held"]
+
+    def test_a_resource_slot_of_a_declared_kind_passes(self):
+        self.assertEqual(self.found(self.pack()), [])
+
+    def test_a_slot_that_is_not_a_resource_is_refused(self):
+        self.assertTrue(any("Resource" in m for m in self.found(self.pack(type="Reference"))))
+
+    def test_a_kind_the_pack_does_not_declare_is_refused(self):
+        self.assertTrue(any("resource_kinds" in m for m in self.found(self.pack(resource_kind="acct.other"))))
+
+    def test_a_slot_with_no_kind_is_refused(self):
+        pack = self.pack()
+        del pack["intent_nodes"][0]["slots"][0]["resource_kind"]
+        self.assertTrue(any("resource_kind" in m for m in self.found(pack)))
+
+    def test_a_held_slot_is_never_asked_for(self):
+        self.assertTrue(any("question_key" in m for m in self.found(self.pack(question_key="acct.clarify.which"))))
+
+    def test_a_node_has_one_held_slot_at_most(self):
+        pack = self.pack()
+        pack["intent_nodes"][0]["slots"].append(dict(pack["intent_nodes"][0]["slots"][0], name="other_resource"))
+        self.assertTrue(any("one" in m for m in self.found(pack)))

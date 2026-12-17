@@ -240,3 +240,28 @@ func TestDecodeGovernedGivesTheViewAndTheIdsOfTheGovernedCapabilities(t *testing
 		}
 	}
 }
+
+// A1396 (GW1; REQ-INT-001; INV-14, AGENT-15): a slot the pack resolves from what the principal holds reads in the view like any other slot. The view carries no candidate resolution, so the
+// word is not carried; the member is read from the pack's own bytes by whoever resolves it.
+func TestASlotResolvedFromWhatThePrincipalHoldsIsInTheViewWithNoResolution(t *testing.T) {
+	raw := edited(t, func(d map[string]any) {
+		node := d["intent_nodes"].([]any)[0].(map[string]any)
+		for _, s := range node["slots"].([]any) {
+			if slot := s.(map[string]any); slot["resolution"] == "candidate_search" {
+				slot["resolution"] = "principal_held"
+			}
+		}
+	})
+	doc, err := packdoc.Decode(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range doc.IntentNodes[0].Slots {
+		if s.Resolution != nil {
+			t.Errorf("slot %q carries resolution %q in the view, want none", s.Name, *s.Resolution)
+		}
+	}
+	if len(doc.IntentNodes[0].Slots) == 0 {
+		t.Fatal("the node lost its slots")
+	}
+}

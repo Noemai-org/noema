@@ -16,7 +16,7 @@
           "type": "Resource",
           "resource_kind": "acct.customer",
           "required": true,
-          "resolution": "candidate_search"
+          "resolution": "principal_held"
         },
         {
           "name": "new_channel_kind",

@@ -437,7 +437,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			screen.annotate(&wired)
-			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins}
+			ev = evidenceFromTrust{Signer: wired.TrustSigner(), Classifier: wired.Classifier(), Logins: logins, Held: wired.heldEvidence(c.Understanding.Packs)}
 			c.trustRecordSigner = wired.TrustSigner()
 			if pack != nil {
 				ev.Pack = pack.PackBytes()

@@ -398,3 +398,63 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: N4 decision (EL), then N1 (per-pack read source) and N2 (per-pack write path), then N3, then N5.
 - Files to read first: `cmd/core/compose_packroute_inputs.go`, `compose_packroute_decisions.go`, `compose_trust_wiring.go` (where they are installed), `compose.go` around the write path (`completeGovernedSeams`, `completeVerifierSeam`), `compose_evidence_adapter.go`.
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, second stretch (A1391, A1392), branch `feat/GW1-acct-path`
+
+## Session summary
+- What changed (pushed to `origin/feat/GW1-acct-path`; no PR is open, EL merges into `integ/gw1`; this section is written at head `7a853f440` plus this file):
+  - **F1 (A1391/A1392), done.** `acct.pol.contact.deny_substitution` is `profile.current_channel_kind != new_channel_kind` (PROHIBITION, REJECT), fail-closed through the real policy engine: the same kind PERMITs; another kind, an absent field and no sealed row all REJECT or error, never PERMIT. Deviation from the letter of A1391 (not a weakening): the fact source served only slot variables and list entities, so a bare scalar would have been an error. I added scalar variables (`<entity>.<field>`, one sealed row, an item that is not exactly one KNOWN, hash-verified item is an error, INV-19), served only to a pack that names such a variable; fin names none and is served none (test). `packs/tests/test_acct_pack.py` pins no condition string any more; behaviour is proved by `cmd/core/compose_scalarpolicy_test.go`. Hand mutant (`!=` to `==`) fails it.
+  - **Subject kind.** `acct.profile` renamed `acct.customer` in `acct_v1.json` (the target's own kind, the one `adapters/vellum/binding.json` holds): a grant's subject ref names the pack's kind and the connector finds its target by it. Red test `test_the_subject_resource_kind_is_a_kind_the_governed_binding_holds`; manifest re-pinned. A kind name, not a threshold, weight, floor, margin, limit or capability.
+  - **`evidence/entityread` (new).** The evidence read of a pack whose subject is one record of one connector entity: one item per descriptor entity (source, scope `<pack_id>.<entity>:<id>`, authority and freshness from the pack's descriptor), absent row recorded and not determinate, two rows or an unlabelled answer MALFORMED with no payload, a connector failure an item that says so, Record failure stops the read (EC-E16). Seven tests.
+  - **`adapters/native` `Owned`** (new method): the subjects of a kind a principal holds, from the target's own principal route with the read credential; unknown principal holds none; anything unreadable is an error. The route answers `{"principal": {...}}` (my first fixture had it unwrapped; corrected in `7a853f440`).
+  - **`evidence/effectsource`** gains `ReadEntity` (an `entityread.Connector`) and `Owned`, both as the tenant asked for (another tenant refused).
+- Why: A1391/A1392 order of work, items F1 and the per-pack read source.
+- Risks, and how they are contained: nothing here is composed into `cmd/core` yet, so the single-pack build and the fin cases are byte-identical; every new reader refuses on a missing part and answers a failure as an item or an error, never as a fact.
+- Tests added: `evidence/entityread/reader_test.go` (REQ-CTX-001, INV-12, INV-19, EC-E16), `adapters/native/owned_test.go` (REQ-CTX-006, INV-11, INV-12, INV-19), `evidence/effectsource/reads_test.go`, `cmd/core/compose_scalarpolicy_test.go`, `intakesources/scalars_test.go`, `packs/tests/test_acct_pack.py`.
+- Regression cases added: the red-before-green pairs above (each red pushed alone; "red not observed in CI: queue" applies, no PR is open).
+- Debt entries: none.
+- Conflicts raised: none new.
+
+## What I found that changes the plan (read before building N1 to N5)
+1. **The candidate stack is transaction-shaped.** `candidates_api.Reader` takes an `adapters.Transactions` source whose rows carry direction, a positive amount, a currency and a time, and `candidatefields.Parse` requires an OCCURRED_AT field for every pack. The `time_bounded: false` path (A1184) removes the window only. The acct pack (one PARTY_NAME alias field, no `options_key`, no `attribute_order`) is refused by `candidateDataFrom` and `candidatefields.Parse`. So acct needs its own `intake.Candidates` / `ResolvedRanker` and `intake.Ownership` over `native.Owned`, and the model's Evidence link (`/internal/v1/evidence/candidates`, `cmd/core/internal_listener.go`) must route by resource kind; the model side calls it with the pack's attribute table (`services/model/noema_model/evidence/client.py`). I did not build these; whether the live model resolves `subject_resource` from the link for acct is not verified and decides whether case 7 reaches ALLOW without a clarification.
+2. **The contact value is in the target's state read.** `mock_customer` `ReadState` serves every fact, `pending_value` included, beside the derived `new_contact_verified` and `pending_contact_hash` (its README says "never the value"; the code does not strip it). The sealed value of A1377 can therefore be read as a verbatim text field of the `profile` entity. `native.Field` only maps an enumerated word (`Values`) or a constant, so a verbatim text field needs a small, bounded addition to the native binding (Tier 2 code, not a Tier 1 path). The value must be masked in logs (AGENT-13).
+3. **The write path is single-pack.** `completeGovernedSeams`, `governedCaps`, `completeVerifierSeam`, `newPackOutcomes`, the plan source and `composeGovernedGate` each take ONE `PackSource`; the acct capability is in no table, so a contact write has no governed route. Each must take the descriptors, outcomes and limits of every pack of every tenant's set, merged by capability id (the same id in two packs with different data refuses).
+
+## NOT built (honest list; cases 7, 8 and 9 still cannot produce "handled")
+| # | What | Depends on | Smallest safe default |
+|---|---|---|---|
+| N1a | `cmd/core`: per-pack evidence adapter (`readseal.Adapter` over `entityread.Reader`, the pack's own rule set, mapping, Reconciler and payload screen), routed by intent node; a wrapper converts the port's `adapters.Scope` to `entityread.Scope` | `effectsource.ReadEntity` (done) | `profile` entity in `adapters/vellum/binding.json` gets the four facts (EL's file, data) |
+| N1b | acct `intake.Candidates`, `ResolvedRanker`, `intake.Ownership` over `native.Owned`; the Evidence-link router by resource kind | finding 1 | owned refs = the principal's `account_refs`; one owned subject ranks full score |
+| N2 | the write path per pack (finding 3). Not only descriptors: `buildVerifier` gives the verifier ONE `outcomes.scope` (one predicate scope, type-checked from one pack), so the Outcome side needs a verifier per pack (a scope each), selected by the capability's pack, and `completeGovernedSeams`, `governedCaps`, `newPackOutcomes`, the plan source and the finality limits need the same per-pack step. The Set's distinct trust packs are reachable from `wired.Routed.router` (not yet kept on `Components`). | none | one governed route over the union of descriptors by capability id; one verifier per pack |
+| N3 | A1377 `sealed_value.json` (declaration, schema, manifest pin, loader), the second sealed read (finding 2), `contact_value` and `contact_value_hash` through T10, the plan hash, the confirmation binding and T14; the core test that a contact write is never dispatched without `value_hash` (EL's `TestAWriteWhoseDescriptorBindsAValueHashIsNotSentWithoutIt` exists) | N1a, N2, finding 2 | none: this is Tier 1 plan code |
+| N5 | the swap through `mock_customer`'s hold, the drivers for cases 7, 8, 9, the per-pack recordings for acct@1.0.0 and the click message | N1 to N3 | EL's approver, race and `fin.reversal.same_tenant` drivers |
+
+## Pre-work for the next agent
+- Exact next step: N1a (red test: a routed Evidence adapter reads the acct pack's entity through `entityread` and seals a snapshot whose scalar the policy engine reads), then N1b, N2, N3, N5, in that order.
+- Files to read first: `evidence/entityread/reader.go`, `evidence/effectsource/effectsource.go`, `cmd/core/compose_evidence_adapter.go`, `compose_packroute_inputs.go`, `compose_listentities.go` (`scalarEntitiesFromPack`), `compose_governed_route.go`, `synthetic/mock_customer/internal/store/commands.go`.
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, third stretch (N1b started; one blocker found)
+
+## Session summary
+- What changed: `trust/ownedsubject` (new, T8 Ownership for a node whose target is one subject the principal holds; red `f7e86e768`, green `6018ec016`). It refuses a read for another tenant, another principal's intent, a missing deadline and a target that is not `<kind>:<id>`; a holder error is an error, never false (INV-19). Not yet composed into `cmd/core`.
+- **BLOCKER found before building more (design, not a threshold): the acct subject cannot be resolved on the first turn, so cases 7, 8, 9 cannot reach ALLOW as written.**
+  - `services/model/noema_model/understanding/pipeline/run.py` (A535, interim): when the node has a `candidate_search` slot and the utterance gives no time window, no candidate read is made and the proposal carries the resource slot UNRESOLVED ("Trust asks the user (CLARIFY)").
+  - `CONTACT_TEXT` in `benchmark/generator/lib_gw1.py` ("Please change my phone number on file to the new one I gave you") has no time phrase (fin's REVERSE_TEXT carries `$W`). `acct.contact.update`'s `subject_resource` is `resolution: candidate_search` and the pack has no time slot.
+  - Trust's T7 then reads `Candidates.ScopedCandidates`; with one held subject `BuildClarification` cannot tell options apart and the step becomes a handoff (ESCALATE), never ALLOW. Trust does not auto-resolve (Understanding does).
+  - The Evidence link also requires at least one pack-attribute filter (`candidates-request.v2`, `minProperties: 1`), and the acct pack declares no attribute for `acct.customer`.
+- Options (one ruling needed; none weakens a check):
+  | Option | What changes | Owner | Invalidated if |
+  |---|---|---|---|
+  | A (smallest) | The two case utterances gain a time phrase and the acct pack gains the time slot and a candidate attribute so the window is a real filter | EL (cases), C1 (pack) | the Architect wants the time-less utterance as the test |
+  | B | A pack-level declaration that a subject the principal holds exactly once resolves from the held list (`resolution: sole_held`), served by `ownedsubject` through Understanding's source | Architect (new pack field, AGENT-02) and C1 | A535 is kept as written |
+  | C | The model pipeline searches without a window for a node that declares no time slot | Architect (it overrides A535, AGENT-16) | A535 stays |
+  Default I would apply if not ruled: A. I have NOT applied it, because it changes the case texts (EL's generator) and the A535 interim rule is the Architect's.
+- Not built, unchanged from the table above: N1a, N1b (Candidates, Evidence-link router, composition), N2, N3, N5. Their order stands; N2 and N3 do not depend on the ruling and can proceed at once.
+- Checks: `go vet` and `go test` for `ownedsubject` pass; lint OK; neutrality guard prints no NEW/FAIL; `hard_code` unittest OK. No CI has run on this branch.
+- Debt entries: none. Conflicts raised: the blocker above (A535 against the acct first turn).
+
+## Pre-work for the next agent
+- Exact next step: after the ruling, N1a/N1b with the chosen resolution path; N2 (verifier per pack) and N3 (sealed value) can start now.
+- Files to read first: `services/model/noema_model/understanding/pipeline/run.py` (`build_query`, the `query.time_window is None` branch), `trust/intake/gates_t7_t9.go` (`t7Ask`), `benchmark/generator/lib_gw1.py` (`CONTACT_TEXT`).
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.

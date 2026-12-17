@@ -681,6 +681,28 @@ def check_disambiguation(pack: dict) -> list[Problem]:
     return out
 
 
+def check_principal_held(pack: dict) -> list[Problem]:
+    """A1396 (GW1; AGENT-15): a slot with `resolution: principal_held` is resolved by Trust from the subjects of its kind the session's principal holds. It is a Resource slot of a kind
+    the pack declares, it is never asked for (no `question_key`), and a node has one such slot at most. The word `principal_held` is the contract's; no kind is named here (INV-14)."""
+    out: list[Problem] = []
+    kinds = set(pack.get("resource_kinds", []))
+    for node in pack["intent_nodes"]:
+        held = [s for s in node.get("slots", []) if s.get("resolution") == "principal_held"]
+        if len(held) > 1:
+            out.append(("principal_held", f"{node['node_id']}: a node has one principal_held slot at most, found {[s['name'] for s in held]}"))
+        for s in held:
+            at = f"{node['node_id']}: slot {s['name']}"
+            if s.get("type") != "Resource":
+                out.append(("principal_held", f"{at}: a principal_held slot is a Resource slot"))
+            if "resource_kind" not in s:
+                out.append(("principal_held", f"{at}: a principal_held slot names its resource_kind"))
+            elif s["resource_kind"] not in kinds:
+                out.append(("principal_held", f"{at}: its resource_kind is not in the pack's resource_kinds"))
+            if "question_key" in s:
+                out.append(("principal_held", f"{at}: a principal_held slot is never asked for, so it carries no question_key"))
+    return out
+
+
 def slot_question_keys(pack: dict) -> list[tuple[str, str, str]]:
     """A757 (AMB-04): every (node_id, slot name, question_key) the pack's slots declare, in the pack's order. The keys are pack data, never listed in code (INV-14)."""
     return [(n["node_id"], s["name"], s["question_key"]) for n in pack["intent_nodes"] for s in n.get("slots", []) if "question_key" in s]
@@ -1742,7 +1764,7 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
         return problems
     problems += check_references(pack) + check_reasons(pack) + check_capabilities(pack) + check_compensation(pack) + check_tenant_zone(pack) + check_graph_link(pack, graphs) + check_predicates(pack, graphs) + check_write_when(pack) + check_write_when_link(pack, graphs) + check_subject_slot(pack) + check_outcome_bindings(pack, pack_path.parent)
     problems += check_archetype_bindings(pack) + check_units(pack) + check_candidate_fields(pack)
-    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
+    problems += check_graphs(pack, graphs) + check_graph_params(pack, graphs, pack_path.parent) + check_graph_permits(pack, graphs) + check_routing(pack) + check_disambiguation(pack) + check_slot_questions(pack) + check_principal_held(pack) + check_approver_roles(pack) + check_understanding(pack, pack_path.parent, conformance)
     if conformance:
         problems += check_conformance(pack)
     # A544: the pack's trust-limits document sits in the pack's own folder (`fintech_v1.json` is of `fintech/`); a pack with none (a conformance pack) has no routing to check.

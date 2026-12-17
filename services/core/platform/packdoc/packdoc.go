@@ -241,6 +241,9 @@ func viewCapabilityMembers(c object, anyComparison bool) error {
 }
 
 func viewNode(n object) error {
+	if err := viewSlots(n); err != nil {
+		return err
+	}
 	d, ok := n["disambiguation"]
 	if !ok {
 		return nil
@@ -264,5 +267,32 @@ func viewNode(n object) error {
 		return refusal{err.Error()}
 	}
 	n["disambiguation"] = out
+	return nil
+}
+
+// heldResolution is the slot resolution that reads what the principal holds (A1396). The pack.v1 view knows only candidate search, so the view carries no resolution for such a slot;
+// whoever resolves it reads the word from the pack's own bytes.
+const heldResolution = "principal_held"
+
+func viewSlots(n object) error {
+	raw, ok := n["slots"]
+	if !ok {
+		return nil
+	}
+	var slots []object
+	if err := json.Unmarshal(raw, &slots); err != nil {
+		return refusal{"a node's slots are not a list of objects"}
+	}
+	for _, s := range slots {
+		var res string
+		if r, ok := s["resolution"]; ok && json.Unmarshal(r, &res) == nil && res == heldResolution {
+			delete(s, "resolution")
+		}
+	}
+	out, err := json.Marshal(slots)
+	if err != nil {
+		return refusal{err.Error()}
+	}
+	n["slots"] = out
 	return nil
 }
