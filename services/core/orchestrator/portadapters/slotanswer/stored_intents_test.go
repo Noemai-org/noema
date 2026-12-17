@@ -82,8 +82,8 @@ func chainRows(clr string) []chain.Row {
 func newStored(t *testing.T) (slotanswer.StoredIntents, *siRows, *siChain, *siRestorer, *siSaver) {
 	t.Helper()
 	a := prior(t).Intent
-	rows := &siRows{row: intentstore.Admitted{TenantID: "ten_demo", IntentID: "int_01J9X3", Version: 2, IntentNode: "fin.payments.exception.investigate", IntentHash: a.Hash(),
-		CorrelationID: corr, JSON: a.JSON(), LogicalResolutionEpoch: 3, SubjectRef: "fin.transaction:TX88213"}}
+	rows := &siRows{row: intentstore.Admitted{TenantID: "ten_demo", IntentID: "int_01J9X3", Version: 2, IntentNode: "sim.payments.exception.investigate", IntentHash: a.Hash(),
+		CorrelationID: corr, JSON: a.JSON(), LogicalResolutionEpoch: 3, SubjectRef: "sim.transaction:TX88213"}}
 	ch := &siChain{rows: chainRows("clr_01ABC")}
 	rs := &siRestorer{intent: a}
 	sv := &siSaver{}
@@ -169,7 +169,7 @@ func TestASaveThatIsNotWellFormedOrNotPossibleSavesNothing(t *testing.T) {
 		t.Errorf("no actor: %v, %d saves; want an error and none", err, sv.calls)
 	}
 	si.Actor = func(s understanding.Session) (string, error) { return "user:" + s.PrincipalID, nil }
-	si.Subject = func(a understanding.AdmittedIntent) (string, bool) { return "fin.transaction:TX99999", true }
+	si.Subject = func(a understanding.AdmittedIntent) (string, bool) { return "sim.transaction:TX99999", true }
 	if err := si.SaveNext(ctx(t), session, p, p.Intent, "clr_01ABC"); !errors.Is(err, slotanswer.ErrSubjectChanged) || sv.calls != 0 {
 		t.Errorf("a changed subject: %v, %d saves; want ErrSubjectChanged and none", err, sv.calls)
 	}

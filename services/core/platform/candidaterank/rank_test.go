@@ -64,7 +64,7 @@ func TestTheZeroConfigRefusesEveryRank(t *testing.T) {
 func TestRankRefusesDuplicateIdsTooManyRowsAndUnusableRows(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	row := func(id string) finCandidate { return finCandidate{ID: id, OccurredAt: at, Currency: "NGN"} }
+	row := func(id string) finCandidate { return finCandidate{ID: id, OccurredAt: at, Currency: "XTA"} }
 	if _, err := c.Rank([]finCandidate{row("cand_a"), row("cand_a")}, finTarget{}, Context{}); !errors.Is(err, ErrCandidates) {
 		t.Errorf("duplicate ids: err = %v, want ErrCandidates", err)
 	}
@@ -98,9 +98,9 @@ func TestRankRefusesDuplicateIdsTooManyRowsAndUnusableRows(t *testing.T) {
 func TestTheOrderOfTheRowsChangesNothing(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	a := finCandidate{ID: "cand_a", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
-	b := finCandidate{ID: "cand_b", OccurredAt: at, RecipientBP: 8000, Currency: "NGN"}
-	d := finCandidate{ID: "cand_c", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Currency: "NGN"}
+	a := finCandidate{ID: "cand_a", OccurredAt: at, RecipientBP: 8000, Currency: "XTA"}
+	b := finCandidate{ID: "cand_b", OccurredAt: at, RecipientBP: 8000, Currency: "XTA"}
+	d := finCandidate{ID: "cand_c", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Currency: "XTA"}
 	r1, err1 := c.Rank([]finCandidate{a, b, d}, finTarget{}, Context{})
 	r2, err2 := c.Rank([]finCandidate{d, b, a}, finTarget{}, Context{})
 	if err1 != nil || err2 != nil {
@@ -120,7 +120,7 @@ func TestTheOrderOfTheRowsChangesNothing(t *testing.T) {
 func TestRankNeitherChangesItsInputNorSharesItsResult(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	in := []finCandidate{{ID: "cand_b", OccurredAt: at, RecipientBP: 1000, Currency: "NGN"}, {ID: "cand_a", OccurredAt: at, RecipientBP: 9000, Currency: "NGN"}}
+	in := []finCandidate{{ID: "cand_b", OccurredAt: at, RecipientBP: 1000, Currency: "XTA"}, {ID: "cand_a", OccurredAt: at, RecipientBP: 9000, Currency: "XTA"}}
 	res, err := c.Rank(in, finTarget{}, Context{})
 	if err != nil {
 		t.Fatal(err)
