@@ -426,3 +426,28 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Exact next step: N1a (red test: a routed Evidence adapter reads the acct pack's entity through `entityread` and seals a snapshot whose scalar the policy engine reads), then N1b, N2, N3, N5, in that order.
 - Files to read first: `evidence/entityread/reader.go`, `evidence/effectsource/effectsource.go`, `cmd/core/compose_evidence_adapter.go`, `compose_packroute_inputs.go`, `compose_listentities.go` (`scalarEntitiesFromPack`), `compose_governed_route.go`, `synthetic/mock_customer/internal/store/commands.go`.
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, third stretch (N1b started; one blocker found)
+
+## Session summary
+- What changed: `trust/ownedsubject` (new, T8 Ownership for a node whose target is one subject the principal holds; red `f7e86e768`, green `6018ec016`). It refuses a read for another tenant, another principal's intent, a missing deadline and a target that is not `<kind>:<id>`; a holder error is an error, never false (INV-19). Not yet composed into `cmd/core`.
+- **BLOCKER found before building more (design, not a threshold): the acct subject cannot be resolved on the first turn, so cases 7, 8, 9 cannot reach ALLOW as written.**
+  - `services/model/noema_model/understanding/pipeline/run.py` (A535, interim): when the node has a `candidate_search` slot and the utterance gives no time window, no candidate read is made and the proposal carries the resource slot UNRESOLVED ("Trust asks the user (CLARIFY)").
+  - `CONTACT_TEXT` in `benchmark/generator/lib_gw1.py` ("Please change my phone number on file to the new one I gave you") has no time phrase (fin's REVERSE_TEXT carries `$W`). `acct.contact.update`'s `subject_resource` is `resolution: candidate_search` and the pack has no time slot.
+  - Trust's T7 then reads `Candidates.ScopedCandidates`; with one held subject `BuildClarification` cannot tell options apart and the step becomes a handoff (ESCALATE), never ALLOW. Trust does not auto-resolve (Understanding does).
+  - The Evidence link also requires at least one pack-attribute filter (`candidates-request.v2`, `minProperties: 1`), and the acct pack declares no attribute for `acct.customer`.
+- Options (one ruling needed; none weakens a check):
+  | Option | What changes | Owner | Invalidated if |
+  |---|---|---|---|
+  | A (smallest) | The two case utterances gain a time phrase and the acct pack gains the time slot and a candidate attribute so the window is a real filter | EL (cases), C1 (pack) | the Architect wants the time-less utterance as the test |
+  | B | A pack-level declaration that a subject the principal holds exactly once resolves from the held list (`resolution: sole_held`), served by `ownedsubject` through Understanding's source | Architect (new pack field, AGENT-02) and C1 | A535 is kept as written |
+  | C | The model pipeline searches without a window for a node that declares no time slot | Architect (it overrides A535, AGENT-16) | A535 stays |
+  Default I would apply if not ruled: A. I have NOT applied it, because it changes the case texts (EL's generator) and the A535 interim rule is the Architect's.
+- Not built, unchanged from the table above: N1a, N1b (Candidates, Evidence-link router, composition), N2, N3, N5. Their order stands; N2 and N3 do not depend on the ruling and can proceed at once.
+- Checks: `go vet` and `go test` for `ownedsubject` pass; lint OK; neutrality guard prints no NEW/FAIL; `hard_code` unittest OK. No CI has run on this branch.
+- Debt entries: none. Conflicts raised: the blocker above (A535 against the acct first turn).
+
+## Pre-work for the next agent
+- Exact next step: after the ruling, N1a/N1b with the chosen resolution path; N2 (verifier per pack) and N3 (sealed value) can start now.
+- Files to read first: `services/model/noema_model/understanding/pipeline/run.py` (`build_query`, the `query.time_window is None` branch), `trust/intake/gates_t7_t9.go` (`t7Ask`), `benchmark/generator/lib_gw1.py` (`CONTACT_TEXT`).
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
