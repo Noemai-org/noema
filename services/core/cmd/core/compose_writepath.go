@@ -42,7 +42,7 @@ type writePathIn struct {
 	QualKeys   QualKeyLoader // the connector qualification key loader (A1024): the verifying ring; nil is a gap
 	Pack       PackSource    // the one source of the verified pack (A548)
 	Seams      writePathSeams
-	Log        *slog.Logger // optional; the redacted process logger: the ledger's and the Execute reports' lines (A1405)
+	Log        *slog.Logger // optional; the redacted process logger: the Execution side's own and the Execute reports' lines (A1405)
 }
 
 // writePath is the composed write path: the Execution side and the gaps of what is not built.
