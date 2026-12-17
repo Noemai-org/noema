@@ -6,16 +6,16 @@
   "type": "object",
   "properties": {
     "schema_version": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/SchemaVersion"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/SchemaVersion"
     },
     "confirmation_request_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/ConfirmationRequestId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/ConfirmationRequestId"
     },
     "decision_id": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/DecisionId"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/DecisionId"
     },
     "packet_hash": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Hash"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Hash"
     },
     "action": {
       "description": "The action the approval would allow.",
@@ -26,7 +26,7 @@
           "type": "object",
           "properties": {
             "code": {
-              "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/PackId"
+              "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/PackId"
             },
             "label": {
               "description": "The pack's plain-language label for the code.",
@@ -69,7 +69,7 @@
       "type": "object",
       "properties": {
         "total": {
-          "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+          "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
         },
         "derivation": {
           "type": "array",
@@ -94,7 +94,7 @@
                 ]
               },
               "part": {
-                "$ref": "https://contracts.noema.invalid/money.v1.json#/$defs/Money"
+                "$ref": "https://contracts.noema.invalid/money.v2.json#/$defs/Money"
               }
             },
             "required": [
@@ -234,7 +234,7 @@
               "type": "object",
               "properties": {
                 "code": {
-                  "$ref": "https://contracts.noema.invalid/enums.v2.json#/$defs/ActorKind"
+                  "$ref": "https://contracts.noema.invalid/enums.v3.json#/$defs/ActorKind"
                 },
                 "label": {
                   "description": "The pack's plain-language label for the code.",
@@ -293,7 +293,7 @@
       "additionalProperties": false
     },
     "expires_at": {
-      "$ref": "https://contracts.noema.invalid/common.v1.json#/$defs/Timestamp"
+      "$ref": "https://contracts.noema.invalid/common.v2.json#/$defs/Timestamp"
     }
   },
   "required": [

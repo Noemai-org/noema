@@ -7,16 +7,15 @@ from enum import StrEnum
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationRequestId, CommonV1DecisionId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1Timestamp
-from .common_v2 import CommonV2DelegationId
-from .enums_v2 import EnumsV2ActorKind
-from .money_v1 import MoneyV1Money
+from .common_v2 import CommonV2ConfirmationRequestId, CommonV2DecisionId, CommonV2DelegationId, CommonV2Hash, CommonV2PackId, CommonV2SchemaVersion, CommonV2Timestamp
+from .enums_v3 import EnumsV3ActorKind
+from .money_v2 import MoneyV2Money
 
 class ApprovalPacketViewV1ActionCapability(ContractModel):
     """The capability and the pack's label for it. Source: approval-packet-view.v1.json#/properties/action/properties/capability"""
 
     model_config = ConfigDict(extra="forbid")
-    code: CommonV1PackId
+    code: CommonV2PackId
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
 
 
@@ -48,7 +47,7 @@ class ApprovalPacketViewV1SafetyDelegationActorKind(ContractModel):
     """The kind of actor and its label. Source: approval-packet-view.v1.json#/properties/safety/properties/delegation/properties/actor_kind"""
 
     model_config = ConfigDict(extra="forbid")
-    code: EnumsV2ActorKind
+    code: EnumsV3ActorKind
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
 
 
@@ -114,7 +113,7 @@ class ApprovalPacketViewV1ValueDerivationItem(ContractModel):
     model_config = ConfigDict(extra="forbid")
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
     op: ApprovalPacketViewV1ValueDerivationItemOp
-    part: MoneyV1Money
+    part: MoneyV2Money
 
 
 class ApprovalPacketViewV1Safety(ContractModel):
@@ -132,7 +131,7 @@ class ApprovalPacketViewV1Value(ContractModel):
     """The amount and how it was derived, as in the packet (integer minor units, M1 to M4). Source: approval-packet-view.v1.json#/properties/value"""
 
     model_config = ConfigDict(extra="forbid")
-    total: MoneyV1Money
+    total: MoneyV2Money
     derivation: Annotated[list[ApprovalPacketViewV1ValueDerivationItem], Field(min_length=1, max_length=20)]
 
 
@@ -140,16 +139,16 @@ class ApprovalPacketViewV1(ContractModel):
     """REQ-TRU-015, REQ-UI-001 (CON-12 slice 4; A900). What the read route of the approval packet gives the approver: a projection of approval-packet.v1 and nothing else, with every code paired with the plain-language label ... Source: approval-packet-view.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: CommonV1SchemaVersion
-    confirmation_request_id: CommonV1ConfirmationRequestId
-    decision_id: CommonV1DecisionId
-    packet_hash: CommonV1Hash
+    schema_version: CommonV2SchemaVersion
+    confirmation_request_id: CommonV2ConfirmationRequestId
+    decision_id: CommonV2DecisionId
+    packet_hash: CommonV2Hash
     action: ApprovalPacketViewV1Action
     value: ApprovalPacketViewV1Value
     eligibility: ApprovalPacketViewV1Eligibility
     safety: ApprovalPacketViewV1Safety
     next_step: ApprovalPacketViewV1NextStep
-    expires_at: CommonV1Timestamp
+    expires_at: CommonV2Timestamp
 
 
 ApprovalPacketViewV1Action.model_rebuild()

@@ -54,7 +54,7 @@ const (
 // Part is one part of the derivation of the value.
 type Part struct {
 	Label       string
-	Amount      contracts.MoneyV1Money
+	Amount      contracts.MoneyV2Money
 	Op          Op     // declared by the pack
 	EvidenceRef string // an evs_ snapshot id; empty when the part has no evidence
 }
@@ -78,7 +78,7 @@ type Input struct {
 
 	// BoundParams are the money parameters the grant's params_hash binds, by name; ExecutedParam names the one the capability executes (A954). The packet's total is recomputed from Parts and must
 	// equal that parameter. Neither is a packet member and neither is hashed.
-	BoundParams   map[string]contracts.MoneyV1Money
+	BoundParams   map[string]contracts.MoneyV2Money
 	ExecutedParam string
 	Parts         []Part
 
@@ -101,7 +101,7 @@ type Input struct {
 	ExpiresAt time.Time
 }
 
-// The patterns and bounds of the contract (approval-packet.v1.json, common.v1.json, money.v1.json). The text bounds are in the expressions, so no number is written in code.
+// The patterns and bounds of the contract (approval-packet.v1.json, common.v2.json, money.v2.json). The text bounds are in the expressions, so no number is written in code.
 var (
 	reTenant     = regexp.MustCompile(`^ten_[0-9A-Za-z]{2,32}$`)
 	reCorr       = regexp.MustCompile(`^corr_[0-9A-Za-z]{2,32}$`)
@@ -195,21 +195,21 @@ func Build(in Input) (contracts.ApprovalPacketV2, error) {
 	}
 	return contracts.ApprovalPacketV2{
 		SchemaVersion:         "2.0",
-		TenantId:              contracts.CommonV1TenantId(in.TenantID),
-		CorrelationId:         contracts.CommonV1CorrelationId(in.CorrelationID),
-		ConfirmationRequestId: contracts.CommonV1ConfirmationRequestId(in.ConfirmationRequestID),
-		DecisionId:            contracts.CommonV1DecisionId(in.DecisionID),
-		Action:                contracts.ApprovalPacketV2Action{CapabilityId: contracts.CommonV1PackId(in.CapabilityID), Summary: in.Summary, Target: target},
+		TenantId:              contracts.CommonV2TenantId(in.TenantID),
+		CorrelationId:         contracts.CommonV2CorrelationId(in.CorrelationID),
+		ConfirmationRequestId: contracts.CommonV2ConfirmationRequestId(in.ConfirmationRequestID),
+		DecisionId:            contracts.CommonV2DecisionId(in.DecisionID),
+		Action:                contracts.ApprovalPacketV2Action{CapabilityId: contracts.CommonV2PackId(in.CapabilityID), Summary: in.Summary, Target: target},
 		Value:                 value,
-		Eligibility:           contracts.ApprovalPacketV2Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash)},
+		Eligibility:           contracts.ApprovalPacketV2Eligibility{ReasonCode: in.ReasonCode, EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash)},
 		Policy:                contracts.ApprovalPacketV2Policy{PolicyVersion: in.PolicyVersion},
 		Safety: contracts.ApprovalPacketV2Safety{
 			SlotStatus: in.SlotStatus, ConnectorTier: contracts.ApprovalPacketV2SafetyConnectorTier(in.ConnectorTier), RiskSignals: risks, Delegation: deleg,
 		},
 		NextStep: contracts.ApprovalPacketV2NextStep{OnApprove: in.OnApprove, OnDecline: in.OnDecline},
 		Hashes: contracts.ApprovalPacketV2Hashes{
-			IntentHash: contracts.CommonV1Hash(in.IntentHash), ParamsHash: contracts.CommonV1Hash(in.ParamsHash),
-			PlanHash: contracts.CommonV1Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV1Hash(in.EvidenceSetHash),
+			IntentHash: contracts.CommonV2Hash(in.IntentHash), ParamsHash: contracts.CommonV2Hash(in.ParamsHash),
+			PlanHash: contracts.CommonV2Hash(in.PlanHash), EvidenceSetHash: contracts.CommonV2Hash(in.EvidenceSetHash),
 		},
 		ExpiresAt: expires,
 	}, nil
@@ -243,10 +243,10 @@ func delegation(d *Delegation) (*contracts.ApprovalPacketV2SafetyDelegation, err
 	if d == nil {
 		return nil, nil
 	}
-	var kind contracts.EnumsV2ActorKind
-	switch contracts.EnumsV2ActorKind(d.ActorKind) {
-	case contracts.EnumsV2ActorKindHUMAN, contracts.EnumsV2ActorKindSERVICE, contracts.EnumsV2ActorKindAGENT:
-		kind = contracts.EnumsV2ActorKind(d.ActorKind)
+	var kind contracts.EnumsV3ActorKind
+	switch contracts.EnumsV3ActorKind(d.ActorKind) {
+	case contracts.EnumsV3ActorKindHUMAN, contracts.EnumsV3ActorKindSERVICE, contracts.EnumsV3ActorKindAGENT:
+		kind = contracts.EnumsV3ActorKind(d.ActorKind)
 	default:
 		return nil, fmt.Errorf("%w: safety.delegation.actor_kind", ErrInvalid)
 	}
@@ -261,7 +261,7 @@ func delegation(d *Delegation) (*contracts.ApprovalPacketV2SafetyDelegation, err
 	return out, nil
 }
 
-func money(m contracts.MoneyV1Money) bool {
+func money(m contracts.MoneyV2Money) bool {
 	return reCurrency.MatchString(string(m.Currency)) && m.AmountMinor >= 0 && int64(m.AmountMinor) <= limit(maxMinorText)
 }
 
@@ -306,16 +306,16 @@ func derive(parts []Part) (contracts.ApprovalPacketV2Value, error) {
 			if !reSnapshot.MatchString(p.EvidenceRef) {
 				return zero, fmt.Errorf("%w: value.derivation.evidence_ref", ErrInvalid)
 			}
-			ref := contracts.CommonV1SnapshotId(p.EvidenceRef)
+			ref := contracts.CommonV2SnapshotId(p.EvidenceRef)
 			item.EvidenceRef = &ref
 		}
 		items = append(items, item)
 	}
-	return contracts.ApprovalPacketV2Value{Total: contracts.MoneyV1Money{AmountMinor: contracts.MoneyV1MinorAmount(running), Currency: currency}, Derivation: items}, nil
+	return contracts.ApprovalPacketV2Value{Total: contracts.MoneyV2Money{AmountMinor: contracts.MoneyV2MinorAmount(running), Currency: currency}, Derivation: items}, nil
 }
 
 // bound checks the recomputed total against the amount the grant executes: the named bound parameter must exist, be valid money, and equal the total in amount and currency.
-func bound(params map[string]contracts.MoneyV1Money, name string, total contracts.MoneyV1Money) error {
+func bound(params map[string]contracts.MoneyV2Money, name string, total contracts.MoneyV2Money) error {
 	executed, found := params[name]
 	if name == "" || !found {
 		return fmt.Errorf("%w: value.total (no bound amount)", ErrTotalNotBound)
@@ -330,11 +330,11 @@ func bound(params map[string]contracts.MoneyV1Money, name string, total contract
 }
 
 // instant is the contract's Timestamp: UTC, with a Z suffix, whole seconds. A zero or non-UTC time is refused, so no zone or clock can change the hash.
-func instant(t time.Time) (contracts.CommonV1Timestamp, error) {
+func instant(t time.Time) (contracts.CommonV2Timestamp, error) {
 	if t.IsZero() || t.Location() != time.UTC || t.Nanosecond() != 0 {
 		return "", fmt.Errorf("%w: expires_at", ErrInvalid)
 	}
-	return contracts.CommonV1Timestamp(t.Format(time.RFC3339)), nil
+	return contracts.CommonV2Timestamp(t.Format(time.RFC3339)), nil
 }
 
 // Hash is "sha256:" and the hex SHA-256 of the RFC 8785 form of the packet.

@@ -7,16 +7,15 @@ from enum import StrEnum
 from typing import Annotated, ClassVar
 from pydantic import ConfigDict, Field, StringConstraints
 from ._base import ContractModel
-from .common_v1 import CommonV1ConfirmationRequestId, CommonV1CorrelationId, CommonV1DecisionId, CommonV1Hash, CommonV1PackId, CommonV1SchemaVersion, CommonV1SnapshotId, CommonV1TenantId, CommonV1Timestamp
-from .common_v2 import CommonV2DelegationId
-from .enums_v2 import EnumsV2ActorKind
-from .money_v1 import MoneyV1Money
+from .common_v2 import CommonV2ConfirmationRequestId, CommonV2CorrelationId, CommonV2DecisionId, CommonV2DelegationId, CommonV2Hash, CommonV2PackId, CommonV2SchemaVersion, CommonV2SnapshotId, CommonV2TenantId, CommonV2Timestamp
+from .enums_v3 import EnumsV3ActorKind
+from .money_v2 import MoneyV2Money
 
 class ApprovalPacketV1Action(ContractModel):
     """The action the approval would allow. Source: approval-packet.v1.json#/properties/action"""
 
     model_config = ConfigDict(extra="forbid")
-    capability_id: CommonV1PackId
+    capability_id: CommonV2PackId
     summary: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=200)]
     target: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=120)]
 
@@ -26,17 +25,17 @@ class ApprovalPacketV1Eligibility(ContractModel):
 
     model_config = ConfigDict(extra="forbid")
     reason_code: Annotated[str, StringConstraints(pattern='\\A([A-Z][A-Z0-9_]{2,63}|[a-z][a-z0-9]*\\.reason\\.[a-z][a-z0-9_]*)\\Z')]
-    evidence_set_hash: CommonV1Hash
+    evidence_set_hash: CommonV2Hash
 
 
 class ApprovalPacketV1Hashes(ContractModel):
     """The hashes the binding hash is made from, except the binding hash itself and the packet hash. Source: approval-packet.v1.json#/properties/hashes"""
 
     model_config = ConfigDict(extra="forbid")
-    intent_hash: CommonV1Hash
-    params_hash: CommonV1Hash
-    plan_hash: CommonV1Hash
-    evidence_set_hash: CommonV1Hash
+    intent_hash: CommonV2Hash
+    params_hash: CommonV2Hash
+    plan_hash: CommonV2Hash
+    evidence_set_hash: CommonV2Hash
 
 
 class ApprovalPacketV1NextStep(ContractModel):
@@ -66,7 +65,7 @@ class ApprovalPacketV1SafetyDelegation(ContractModel):
     """Present when the requesting actor was not a person acting alone (N3). Source: approval-packet.v1.json#/properties/safety/properties/delegation"""
 
     model_config = ConfigDict(extra="forbid")
-    actor_kind: EnumsV2ActorKind
+    actor_kind: EnumsV3ActorKind
     delegation_id: CommonV2DelegationId | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['delegation_id'])
 
@@ -95,8 +94,8 @@ class ApprovalPacketV1ValueDerivationItem(ContractModel):
     model_config = ConfigDict(extra="forbid")
     label: Annotated[str, StringConstraints(pattern='\\A(?![\\s\\S]*[0-9]{5})[\\s\\S]*\\Z', min_length=1, max_length=80)]
     op: ApprovalPacketV1ValueDerivationItemOp
-    part: MoneyV1Money
-    evidence_ref: CommonV1SnapshotId | None = Field(default=None)
+    part: MoneyV2Money
+    evidence_ref: CommonV2SnapshotId | None = Field(default=None)
     __contract_nonnull__: ClassVar[frozenset[str]] = frozenset(['evidence_ref'])
 
 
@@ -104,7 +103,7 @@ class ApprovalPacketV1Value(ContractModel):
     """The amount and how it was derived: the total and the parts that make it, each part pointing at the evidence it comes from. Money is integer minor units (M1 to M4). Source: approval-packet.v1.json#/properties/value"""
 
     model_config = ConfigDict(extra="forbid")
-    total: MoneyV1Money
+    total: MoneyV2Money
     derivation: Annotated[list[ApprovalPacketV1ValueDerivationItem], Field(min_length=1, max_length=20)]
 
 
@@ -112,11 +111,11 @@ class ApprovalPacketV1(ContractModel):
     """REQ-TRU-015 (CON-12). What the human approver is shown, assembled by Trust from the Record and the evidence only, never from model output, and masked: no run of five digits anywhere (AGENT-13). The packet's own hash i... Source: approval-packet.v1.json"""
 
     model_config = ConfigDict(extra="forbid")
-    schema_version: CommonV1SchemaVersion
-    tenant_id: CommonV1TenantId
-    correlation_id: CommonV1CorrelationId
-    confirmation_request_id: CommonV1ConfirmationRequestId
-    decision_id: CommonV1DecisionId
+    schema_version: CommonV2SchemaVersion
+    tenant_id: CommonV2TenantId
+    correlation_id: CommonV2CorrelationId
+    confirmation_request_id: CommonV2ConfirmationRequestId
+    decision_id: CommonV2DecisionId
     action: ApprovalPacketV1Action
     value: ApprovalPacketV1Value
     eligibility: ApprovalPacketV1Eligibility
@@ -124,7 +123,7 @@ class ApprovalPacketV1(ContractModel):
     safety: ApprovalPacketV1Safety
     next_step: ApprovalPacketV1NextStep
     hashes: ApprovalPacketV1Hashes
-    expires_at: CommonV1Timestamp
+    expires_at: CommonV2Timestamp
 
 
 ApprovalPacketV1Action.model_rebuild()

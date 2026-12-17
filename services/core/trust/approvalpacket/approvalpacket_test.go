@@ -21,7 +21,7 @@ import (
 )
 
 // testCurrency is the one currency of the POC's table, read from contracts/currencies.json (the table, never a literal: INV-14, AGENT-04).
-var testCurrency = func() contracts.MoneyV1CurrencyCode {
+var testCurrency = func() contracts.MoneyV2CurrencyCode {
 	raw, err := os.ReadFile("../../../../contracts/currencies.json")
 	if err != nil {
 		panic(err)
@@ -33,7 +33,7 @@ var testCurrency = func() contracts.MoneyV1CurrencyCode {
 		panic("contracts/currencies.json is not the one-currency table")
 	}
 	for code := range doc.Currencies {
-		return contracts.MoneyV1CurrencyCode(code)
+		return contracts.MoneyV2CurrencyCode(code)
 	}
 	return ""
 }()
@@ -46,12 +46,12 @@ func good() approvalpacket.Input {
 		CapabilityID: "zz.widget_correction", Summary: "Correct the amount of a widget the enterprise already made",
 		Target: "widget ending 2144",
 		// the money parameters the grant's params_hash binds, and the one the capability executes (A954): the executed figure is not passed in, it is read here
-		BoundParams:   map[string]contracts.MoneyV1Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
+		BoundParams:   map[string]contracts.MoneyV2Money{"amount": {AmountMinor: 2000000, Currency: testCurrency}},
 		ExecutedParam: "amount",
 		// the pack's declared operation over the parts: the widget recorded, less the amount the end-user was charged
 		Parts: []approvalpacket.Part{
-			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV1Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
-			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV1Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
+			{Label: "Widget recorded by the enterprise", Op: approvalpacket.OpAdd, Amount: contracts.MoneyV2Money{AmountMinor: 2500000, Currency: testCurrency}, EvidenceRef: "evs_51A"},
+			{Label: "Amount the end-user was charged", Op: approvalpacket.OpSubtract, Amount: contracts.MoneyV2Money{AmountMinor: 500000, Currency: testCurrency}, EvidenceRef: "evs_51B"},
 		},
 		ReasonCode: "zz.reason.charge_differs_from_widget", PolicyVersion: "zz.pol@3.2",
 		SlotStatus: "RESERVED", ConnectorTier: "A", RiskSignals: []string{"new_payee", "high_amount"},
@@ -137,10 +137,10 @@ func TestBuildRefusesAnInconsistentDerivation(t *testing.T) {
 			i.Parts[1].Op = approvalpacket.OpAdd
 		},
 		"a bound amount beyond 2^53": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 9007199254740992, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 9007199254740992, Currency: testCurrency}
 		},
 		"a negative bound amount": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: -1, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: -1, Currency: testCurrency}
 		},
 	}
 	for name, mutate := range cases {
@@ -160,13 +160,13 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 		"a part raised":  func(i *approvalpacket.Input) { i.Parts[0].Amount.AmountMinor++ },
 		"a part lowered": func(i *approvalpacket.Input) { i.Parts[1].Amount.AmountMinor++ },
 		"the bound amount raised": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 2000001, Currency: testCurrency}
 		},
 		"the bound amount lowered": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 1999999, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 1999999, Currency: testCurrency}
 		},
 		"another currency than the bound": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000000, Currency: "USD"}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 2000000, Currency: "USD"}
 		},
 		"the operation turned":        func(i *approvalpacket.Input) { i.Parts[1].Op = approvalpacket.OpAdd },
 		"no bound amount":             func(i *approvalpacket.Input) { delete(i.BoundParams, "amount") },
@@ -178,7 +178,7 @@ func TestBuildRefusesAPacketWhoseRecomputedTotalIsNotTheBoundAmount(t *testing.T
 		},
 		"another parameter named": func(i *approvalpacket.Input) { i.ExecutedParam = "fee" },
 		"a bound amount of nothing": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 0, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 0, Currency: testCurrency}
 		},
 	}
 	for name, mutate := range cases {
@@ -287,7 +287,7 @@ func TestHashMovesWithEveryMember(t *testing.T) {
 	changes := map[string]func(*approvalpacket.Input){
 		"target": func(i *approvalpacket.Input) { i.Target = "widget ending 2145" },
 		"total": func(i *approvalpacket.Input) {
-			i.BoundParams["amount"] = contracts.MoneyV1Money{AmountMinor: 2000001, Currency: testCurrency}
+			i.BoundParams["amount"] = contracts.MoneyV2Money{AmountMinor: 2000001, Currency: testCurrency}
 			i.Parts[0].Amount.AmountMinor++
 		},
 		"summary":    func(i *approvalpacket.Input) { i.Summary = "Correct a widget" },
