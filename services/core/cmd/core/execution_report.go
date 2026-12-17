@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 )
@@ -19,7 +21,25 @@ type reportingController struct {
 func (r reportingController) Execute(ctx context.Context, tenantID, grantID string) (controller.Outcome, error) {
 	out, err := r.inner.Execute(ctx, tenantID, grantID)
 	if err == nil && r.log != nil && (out.Void != "" || out.SlotHeld != "" || out.BudgetSpent || out.Replayed || out.Raced) {
-		r.log.Warn("execute did not dispatch", "void", string(out.Void), "slot_held", out.SlotHeld, "budget_spent", out.BudgetSpent, "replayed", out.Replayed, "raced", out.Raced)
+		r.log.Warn("execute did not dispatch", "void", string(out.Void), "slot_held", out.SlotHeld, "budget_spent", out.BudgetSpent, "replayed", out.Replayed, "raced", out.Raced,
+			"connector_action", string(out.Connector.Action), "connector_reason", string(out.Connector.Reason))
 	}
 	return out, err
+}
+
+// reportingRevalidator logs a revalidation that did not pass or could not be made (diagnostic only, A1405): the names of the facts that changed (the pack's own revalidation read names, a fixed
+// vocabulary) and the class of an error, never a value (AGENT-13). It changes no answer.
+type reportingRevalidator struct {
+	inner controller.Revalidator
+	log   *slog.Logger
+}
+
+func (r reportingRevalidator) Revalidate(ctx context.Context, g controller.Grant, step controller.PlanStep) (controller.Revalidation, error) {
+	rev, err := r.inner.Revalidate(ctx, g, step)
+	if r.log != nil && (err != nil || !rev.Passed) {
+		layers, leaf := errorLayers(err)
+		r.log.Warn("revalidation did not pass", "passed", rev.Passed, "changed_facts", strings.Join(rev.ChangedFacts, ","), "declared_reads", strings.Join(step.RevalidationReads, ","),
+			"error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
+	}
+	return rev, err
 }

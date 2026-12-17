@@ -151,8 +151,12 @@ func buildExecutionSide(env Env, parts *executionParts, s executionSeams) (*exec
 		if s.Log != nil {
 			binder = reportingBinder{Binder: binder, log: s.Log} // A1405: log only
 		}
+		var reval controller.Revalidator = s.Revalidator
+		if s.Log != nil {
+			reval = reportingRevalidator{inner: reval, log: s.Log} // A1405: log only
+		}
 		ctl := &controller.Controller{Clock: s.Clock, Keys: s.Keys, Receipts: parts.Receipts, Grants: l, Bind: binder,
-			Reval: s.Revalidator, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
+			Reval: reval, Ledger: l, Out: s.Dispatcher, IDs: s.IDs, StepParams: s.StepParams,
 			Quals: &qualstore.Reader{Pool: pool, Verifier: s.QualKeys}}
 		ctls[t] = ctl
 		byTenant[t] = executorport.Port{Controller: reportingController{inner: ctl, log: s.Log}, Timeout: execute}

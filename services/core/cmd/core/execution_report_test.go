@@ -43,3 +43,29 @@ func TestAnExecuteThatDoesNotDispatchNamesItsReasonCode(t *testing.T) {
 		t.Fatalf("a dispatched write logs nothing here: %s", buf.String())
 	}
 }
+
+// A1405 (diagnostics, log only): a revalidation that does not pass names the facts that changed and no value.
+func TestARevalidationThatDoesNotPassNamesTheChangedFactsAndNeverAValue(t *testing.T) {
+	var buf bytes.Buffer
+	l := slog.New(slog.NewJSONHandler(&buf, nil))
+	inner := stubReval{rev: controller.Revalidation{Passed: false, ChangedFacts: []string{"case_status", "ownership"}}}
+	rev, err := (reportingRevalidator{inner: inner, log: l}).Revalidate(context.Background(), controller.Grant{GrantID: "grt_secret_1"}, controller.PlanStep{RevalidationReads: []string{"case_status"}})
+	if err != nil || rev.Passed {
+		t.Fatalf("the answer changed: %+v %v", rev, err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `"changed_facts":"case_status,ownership"`) || !strings.Contains(out, `"declared_reads":"case_status"`) || strings.Contains(out, "grt_secret_1") {
+		t.Fatalf("unexpected line: %s", out)
+	}
+	buf.Reset()
+	_, _ = (reportingRevalidator{inner: stubReval{rev: controller.Revalidation{Passed: true}}, log: l}).Revalidate(context.Background(), controller.Grant{}, controller.PlanStep{})
+	if buf.Len() != 0 {
+		t.Fatalf("a pass logs nothing: %s", buf.String())
+	}
+}
+
+type stubReval struct{ rev controller.Revalidation }
+
+func (s stubReval) Revalidate(context.Context, controller.Grant, controller.PlanStep) (controller.Revalidation, error) {
+	return s.rev, nil
+}
