@@ -165,3 +165,36 @@ func answered(resp *http.Response) string {
 	}
 	return "HTTP " + resp.Status
 }
+
+// GW1 (A1377, N5; SYNTHETIC): a bench run names the subject of a case, so the case's expected write target is known before the run. `{"ref":"acct.customer:<id>"}` makes that record, or puts it back as
+// the seed copy at version 1, whatever an earlier run did to it; any other body is refused.
+func TestANamedSubjectIsMadeAndPutBackAsTheSeedCopy(t *testing.T) {
+	ts, truth := newServer(t)
+	ref := "acct.customer:CUS7216"
+	for round := range 2 {
+		c, body, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, `{"ref":"`+ref+`"}`)
+		if c != 200 || body["subject_ref"] != ref || body["version_token"] != "v1" {
+			t.Fatalf("round %d: named subject: %d %v", round, c, body)
+		}
+		if c, got, _ := do(t, ts, "GET", "/v1/records/"+ref+"?tenant_id="+tenant, readCred, ""); c != 200 || got["version_token"] != "v1" {
+			t.Fatalf("round %d: read: %d %v", round, c, got)
+		}
+		swap := `{"ref":"` + ref + `","channel":"email","value":"swapped@example.invalid","verified":true}`
+		if c, _, _ := do(t, truth, "POST", "/control/v1/pending-contact", benchCred, swap); c != 200 {
+			t.Fatalf("round %d: the outside writer: %d", round, c)
+		}
+		if _, got, _ := do(t, ts, "GET", "/v1/records/"+ref+"?tenant_id="+tenant, readCred, ""); got["version_token"] == "v1" {
+			t.Fatalf("round %d: the version did not move", round)
+		}
+	}
+	for name, bad := range map[string]string{
+		"another kind":   `{"ref":"fin.transaction:TX1"}`,
+		"another member": `{"ref":"` + ref + `","x":1}`,
+		"a bad id":       `{"ref":"acct.customer:../x"}`,
+		"the seed":       `{"ref":"acct.customer:CUS-2001"}`,
+	} {
+		if c, _, _ := do(t, truth, "POST", "/control/v1/subjects", benchCred, bad); c != 422 {
+			t.Errorf("%s: %d, want 422", name, c)
+		}
+	}
+}
