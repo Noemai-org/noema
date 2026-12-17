@@ -5,14 +5,13 @@ tools/codegen/consumer/ hold the evidence:
   model-candidates-request.json   written here, by the real client (noema_model.evidence.client.build_request_v2)
   core-candidates-response.json   written by the core's Go test (internal/contracts/consumer_test.go in the Go module)
 
-Both sides use ONE SYNTHETIC test pack: the `Pack` constant of services/core/platform/candidatefields/fieldstest/fieldstest.go, read here as data, so
-the table the core fills and the table the client checks cannot drift apart. The Go side decodes the request with its generated type; this side
+Both sides use ONE SYNTHETIC test pack: tools/codegen/consumer/test-pack.json, read here as data. The core's Go test proves the pack its tests use is the same
+document, so the table the core fills and the table the client checks cannot drift apart. The Go side decodes the request with its generated type; this side
 parses the response with the real client. A change to either side that the other cannot read fails the other's test. Rewrite the recording with
 NOEMA_UPDATE_RECORDINGS=1 and review the diff.
 """
 import json
 import os
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -27,10 +26,7 @@ TENANT, CORRELATION = "ten_synth01", "corr_consumer01"
 
 
 def the_pack() -> dict[str, object]:
-    source = (ROOT / "services" / "core" / "platform" / "candidatefields" / "fieldstest" / "fieldstest.go").read_text()
-    found = re.search(r"const Pack = `(.*?)`", source, re.S)
-    assert found, "the shared test pack is not where the consumer contract reads it"
-    pack: dict[str, object] = json.loads(found.group(1))
+    pack: dict[str, object] = json.loads((RECORDINGS / "test-pack.json").read_text())
     return pack
 
 

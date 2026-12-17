@@ -16,7 +16,7 @@ import (
 
 // CON-03, REQ-API-001, REQ-TST-003, NEU-03: the consumer-driven contract between the model service and the core, on the candidate-read
 // API (REQ-CTX-006), at candidates-request.v2 and candidates-response.v3 (the v1 pair is no longer sent or read). Both sides use the one SYNTHETIC test pack of
-// platform/candidatefields/fieldstest, which the Python side reads as data. Two recordings in tools/codegen/consumer/ hold the evidence:
+// platform/candidatefields/fieldstest, whose bytes are recorded as data in tools/codegen/consumer/test-pack.json, the file the Python side reads. Two recordings in tools/codegen/consumer/ hold the evidence:
 //
 //	model-candidates-request.json   written by the model service's real client (services/model/tests/test_contracts_consumer.py)
 //	core-candidates-response.json   written here, from the core's generated types
@@ -32,6 +32,24 @@ const (
 	tenant      = "ten_synth01"
 	correlation = "corr_consumer01"
 )
+
+// CON-03, NEU-03: the pack the core's tests use and the pack the model service's consumer test reads are one document.
+func TestTheTestPackTheModelServiceReadsIsTheOneTheCoreUses(t *testing.T) {
+	recorded, err := os.ReadFile(filepath.Join(recordings, "test-pack.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b any
+	if err := json.Unmarshal(recorded, &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(fieldstest.Pack), &b); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Fatalf("tools/codegen/consumer/test-pack.json differs from fieldstest.Pack; the two sides of the contract no longer share one pack")
+	}
+}
 
 func TestTheRequestTheModelServiceSendsDecodesIntoTheGeneratedType(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(recordings, "model-candidates-request.json"))
