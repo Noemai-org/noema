@@ -8,6 +8,8 @@ import pathlib
 import re
 import unittest
 
+import yaml
+
 COMPOSE = pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose"
 
 
@@ -78,6 +80,52 @@ class StackCheckServices(unittest.TestCase):
     def test_a_stack_check_fails_when_the_core_is_not_ready(self):
         wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
         self.assertIn('/readyz did not answer 200', wf, "a 503 from /readyz means the core lacks a part of the write path; the stack-check must not pass over it")
+
+    def test_the_gw1_stack_replays_the_gw1_recordings(self):
+        """A1362: the model of the GW1 stack replays the gw1 recordings, mounted over the g1 mount at the same target; the g1 mount in the base file is untouched."""
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]["model"]["volumes"]
+        self.assertEqual([(v["target"], v["source"], v["read_only"]) for v in gw1], [("/run/replay", "../../services/model/tests/fixtures/replay/gw1-compile", True)])
+        base = yaml.safe_load((COMPOSE / "bench-model.yml").read_text())["services"]["model"]["volumes"]
+        self.assertIn("../../services/model/tests/fixtures/replay/g1-compile", [v["source"] for v in base if isinstance(v, dict)])
+
+    def test_a_full_run_that_ended_in_its_first_leg_scans_what_it_produced(self):
+        """A full run with no second leg is scanned over the first leg's existing paths, so its logs can be read; a complete full run keeps the fixed list."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn('[ "$MODE" = full ] && [ ! -d benchmark/out/run-b ]', wf)
+        self.assertIn("benchmark/out/run benchmark/out/run-b benchmark/out/score benchmark/out/score-b benchmark/out/replay benchmark/out/evidence", wf, "the complete full run's list is unchanged")
+
+    def test_a_failed_scan_shows_a_named_secret_line_without_its_value(self):
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        block = wf[wf.index("# A1380 (EL): when the scan finds"):wf.index("exit 0", wf.index("# A1380 (EL): when the scan finds"))]
+        self.assertIn("<value of %d characters>", block)
+        self.assertIn('if [ "$scan_code" != 0 ]', block, "the scan's exit code is kept before another command resets PIPESTATUS")
+        self.assertNotIn("print(v", block)
+        self.assertNotIn("{v", block)
+        self.assertIn('if not kinds <= {"named_secret_value"}', block, "a line with any other finding is never printed")
+
+    def test_the_runner_reads_copies_of_the_target_tokens_it_owns(self):
+        """A1380: the targets' bench tokens are mode 0400 owned by 65532, so the runner (the bench user) reads copies made once by a root one-shot with no network, and the workflow names those paths."""
+        d = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())
+        one = d["services"]["gw1-runner-credentials"]
+        self.assertEqual(one["network_mode"], "none")
+        self.assertEqual(one["user"], "0:0")
+        self.assertTrue(all(v.endswith(":ro") for v in one["volumes"] if "/src/" in v))
+        runner = d["services"]["bench-runner"]
+        self.assertEqual(runner["depends_on"]["gw1-runner-credentials"]["condition"], "service_completed_successfully")
+        self.assertIn("gw1_runner_credentials:/creds/gw1:ro", runner["volumes"])
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        for name in ("mock-ledger", "mock-customer"):
+            self.assertIn(f"/creds/gw1/{name}/token", wf)
+            self.assertNotIn(f" /creds/{name}/token", wf)
+
+    def test_the_gw1_scorer_reads_a_flat_subset_view_of_the_suite_it_ran(self):
+        """A1389: the generator writes oracles under oracle/<category>/; the scorer reads one flat directory, which benchmark.suites.subset makes, as the G1 workflow does. The scorer never reads /bench-out/suite/oracles."""
+        wf = (COMPOSE.parents[1] / ".github" / "workflows" / "bench-gw1-stack.yml").read_text()
+        self.assertIn("subset_suite(", wf)
+        self.assertIn("--oracles /bench-out/gw1-subset/oracles", wf)
+        self.assertIn("--manifest /bench-out/gw1-subset/manifest.json", wf)
+        self.assertNotIn("/bench-out/suite/oracles", wf)
+        self.assertNotIn("nine", wf.lower().replace("ninety", ""), "the suite has ten cases")
 
 
 if __name__ == "__main__":

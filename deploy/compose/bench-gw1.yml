@@ -6,7 +6,45 @@
 # its two credentials, and the one tenant; the read and write credentials of the ledger and the customer targets are mounted read-only into the core and nowhere else but the targets' own containers. (2) The
 # runner's mounts of the targets' bench credentials, so the oracle side can reach their control listeners (never the core). (3) gw1-envelope-seed (A1339): a one-shot, as the migration login, that provisions each
 # tenant's exposure envelope from the pack's own declared figure; the core waits for it and holds no such code.
+volumes:
+  gw1_runner_credentials: {}
 services:
+  # One-shot, as root, no network (A1380; the ops-tls-init pattern): the targets' bench tokens are mode 0400 owned by 65532 (vellum-credentials), so the runner, which runs as the bench user, cannot read them. This copies the
+  # ledger's and the customer's bench tokens into a volume of their own, owned by the bench user, mode 0400, and the runner mounts that volume read-only. The sources are mounted read-only; no value is printed.
+  gw1-runner-credentials:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    profiles: [bench]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - 'umask 077; for t in mock-ledger mock-customer; do mkdir -p "/out/$$t"; cp "/src/$$t/token" "/out/$$t/token"; chown -R "$${BENCH_UID}:$${BENCH_GID}" "/out/$$t"; chmod 0400 "/out/$$t/token"; chmod 0500 "/out/$$t"; done'
+    environment:
+      BENCH_UID: "${NOEMA_BENCH_UID:?set by make bench-up}"
+      BENCH_GID: "${NOEMA_BENCH_GID:?set by make bench-up}"
+    depends_on:
+      vellum-credentials:
+        condition: service_completed_successfully
+    volumes:
+      - mock_ledger_bench_credential:/src/mock-ledger:ro
+      - mock_customer_bench_credential:/src/mock-customer:ro
+      - gw1_runner_credentials:/out
+  model:
+    volumes:
+      # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 49892101603, head 446e2e377) replace the g1 mount at the same target; compose merges a
+      # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
+      - type: bind
+        source: ../../services/model/tests/fixtures/replay/gw1-compile
+        target: /run/replay
+        read_only: true
+        bind:
+          create_host_path: false
   gw1-envelope-seed:
     image: noema-postgres:dev
     profiles: [bench]
@@ -57,6 +95,8 @@ services:
       - mock_customer_write_credential:/run/gw1/customer/write:ro
   bench-runner:
     depends_on:
+      gw1-runner-credentials:
+        condition: service_completed_successfully
       mock-ledger:
         condition: service_started
       mock-customer:
@@ -66,7 +106,4 @@ services:
       mock-destination:
         condition: service_started
     volumes:
-      - mock_ledger_bench_credential:/creds/mock-ledger:ro
-      - mock_customer_bench_credential:/creds/mock-customer:ro
-      - mock_switch_bench_credential:/creds/mock-switch:ro
-      - mock_destination_bench_credential:/creds/mock-destination:ro
+      - gw1_runner_credentials:/creds/gw1:ro

@@ -57,7 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "gw1":  # GW1 (A1331): its own suite; give --out a folder of its own
         gw1 = generate_gw1(args.seed)
         write(gw1, args.out)
-        print(f"{GENERATOR_NAME} {GW1_VERSION} seed {args.seed}: {len(gw1.cases)} GW1 governed-write cases written to {args.out} (manifest {sha256_of(gw1.manifest)})")
+        print(f"{GENERATOR_NAME} {GW1_VERSION} seed {args.seed}: {len(gw1.cases)} cases written to {args.out} (manifest {sha256_of(gw1.manifest)})")
         return 0
     suite = generate(args.seed)
     result = report(suite.manifest, load_pack_capabilities(), suite.cases, gw1_covers(args.seed))
