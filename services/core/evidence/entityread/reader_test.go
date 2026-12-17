@@ -38,6 +38,8 @@ type fixedClock struct{ at time.Time }
 
 func (c fixedClock) Now() time.Time { return c.at }
 
+func (c fixedClock) After(time.Duration) <-chan time.Time { return nil }
+
 var now = time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 
 const goodHash = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
