@@ -67,6 +67,23 @@ class Split(unittest.TestCase):
                                     fault("INJECTION_PAYLOAD", "mock-nowhere", "get_x", params={"field": "name"})), proxy=True)
         self.assertEqual((s.proxy, len(s.unsupported)), (None, 2))
 
+    def test_a_ledger_timeout_after_commit_becomes_a_hold_on_the_ledgers_own_control_route(self) -> None:
+        """GW1 (A1389; AGENT-12, REQ-TST-006): the fault comes from the target's own bench control, never from a branch in the core; the hold keeps the apply in flight past the caller's wait."""
+        held = fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match={"transaction_ref": "fin.transaction:TX7633"}, params={"delay_ms": 3500})
+        s = split_plan(case(), plan(held), ledger=True)
+        self.assertEqual((s.mock_case, s.proxy, s.unsupported), (None, None, []))
+        self.assertEqual(s.holds, [{"ref": "fin.transaction:TX7633", "duration_ms": 3500}])
+
+    def test_the_same_fault_without_the_ledgers_control_is_unsupported_not_dropped(self) -> None:
+        held = fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match={"transaction_ref": "fin.transaction:TX7633"}, params={"delay_ms": 3500})
+        s = split_plan(case(), plan(held))
+        self.assertEqual((s.holds, len(s.unsupported)), ([], 1))
+
+    def test_a_hold_the_target_would_refuse_is_unsupported_and_never_clamped(self) -> None:
+        for params, match in (({"delay_ms": 8001}, {"transaction_ref": "fin.transaction:TX1"}), ({"delay_ms": 0}, {"transaction_ref": "fin.transaction:TX1"}), ({"delay_ms": 3500}, {})):
+            s = split_plan(case(), plan(fault("TIMEOUT_AFTER_COMMIT", "mock-ledger", "apply", match=match, params=params)), ledger=True)
+            self.assertEqual((s.holds, len(s.unsupported)), ([], 1), (params, match))
+
     def test_a_clock_advance_starts_the_simulated_clock(self) -> None:
         s = split_plan(case(["clock_advance:PT31S"]), None)
         assert s.mock_case is not None

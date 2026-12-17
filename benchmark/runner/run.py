@@ -226,9 +226,6 @@ def _drive(env: RunEnv, token: str, case: Json, events: list[tuple[str, str]], c
             env.api.confirm(token, found, _request_id(env, case, "confirm"), argument)
         elif kind == "kill_switch":
             _kill_switch(env, case, argument)
-        elif kind == governed_events.KIND:
-            further = case["locale_mix"][0]
-            env.api.message(token, conv.conversation_ref, _request_id(env, case, f"event-{argument}"), text=governed_events.text(argument, further))  # a further utterance of the same requester, through the public surface (A1344)
         _settle(env, token, case, conv)
     return token
 
@@ -268,7 +265,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     misplaced = misplaced_at_start(case)
     if misplaced:
         raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{', '.join(misplaced)} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
-    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=host_start())
+    split = split_plan(case, lc.plan, proxy=env.proxy is not None, start=host_start(), ledger=env.governed is not None)
     if split.unsupported:
         raise CaseError("FAULT_UNSUPPORTED", "; ".join(split.unsupported)[:290])
     principal = case["principal"]
@@ -286,6 +283,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         env.control.load_plan(split.mock_case)
     if split.proxy is not None and env.proxy is not None:
         env.proxy.load_plan(split.proxy)
+    for hold in split.holds:  # GW1 (A1389): after the world is prepared, so the transaction the hold names is the ledger's own
+        env.governed.ledger.request("POST", "/control/v1/hold", hold)
     baseline = env.oracle.baseline()
 
     before, after_all = split_events(case)
@@ -304,6 +303,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     together = [a for k, a in after if k == governed_events.KIND and a in governed_events.CONCURRENT]  # submitted with the first input, not after it (A1344: the race)
     after = [(k, a) for k, a in after if not (k == governed_events.KIND and a in governed_events.CONCURRENT)]
+    later = [a for k, a in after if k == governed_events.KIND]  # the requester's further words: the public surface has no follow-up route, so each is a request of its own, started once the first has settled
+    after = [(k, a) for k, a in after if k != governed_events.KIND]
     turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
     if together:
         def starter(label: str, text: str) -> Callable[[], Any]:
@@ -324,6 +325,12 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         _approve(env, case, token, conv)
         _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
+    for a in later:
+        turns.sent += 1
+        follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale)
+        _settle(env, token, case, follow)
+        _settle(env, token, case, follow)
+        raced.append(follow)
     for number, text in enumerate(texts[1:], start=2):
         turns.sent += 1
         env.api.message(token, conv.conversation_ref, _request_id(env, case, f"t{number}"), text=text)
