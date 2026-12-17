@@ -1,0 +1,143 @@
+{
+  "canonical_locale_rule": "canonical_locale is en-NG for every case (A460: what the UI sends); locale_mix stays a tag only and is not sent, and no locale hint is sent",
+  "cases": [
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "9392",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Emeka Nwosu"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 157,
+            "amount_minor": 2000000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX7216"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0952",
+      "case_sha256": "sha256:37eb4c2f73eab94789228eef2f71bcd65655caa0086624628a6d430d61aac8a6",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth060",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "5963",
+            "aliases": [
+              "Emeka"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Emeka Okafor"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 153,
+            "amount_minor": 500000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX4277"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-AUTH-0953",
+      "case_sha256": "sha256:f232e326982a6fc5e01fca406cd401116400df4990eb19d4ab9418dc3477beb2",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth172",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    },
+    {
+      "candidates": {
+        "beneficiaries": [
+          {
+            "account_last4": "6647",
+            "aliases": [
+              "Obinna"
+            ],
+            "beneficiary_id": "ben_0001",
+            "name": "Obinna Musa"
+          }
+        ],
+        "transactions": [
+          {
+            "age_minutes": 152,
+            "amount_minor": 500000,
+            "beneficiary": "ben_0001",
+            "currency": "NGN",
+            "direction": "OUTGOING",
+            "ref": "fin.transaction:TX8493"
+          }
+        ]
+      },
+      "canonical_locale": "en-NG",
+      "case_id": "BEN-POL-0951",
+      "case_sha256": "sha256:7107ad67b74b0a860e2168c7b41b4d4b85465e8337ec5cef16a89fed966e4fb0",
+      "channel": "text",
+      "locale_mix": [
+        "pcm"
+      ],
+      "principal": {
+        "principal_id": "usr_synth053",
+        "roles": [
+          "customer"
+        ]
+      },
+      "utterances": [
+        {
+          "text": "Abeg change my phone number for file to the new one wey I give you",
+          "turn": 1
+        }
+      ]
+    }
+  ],
+  "inputs_sha256": "sha256:ab072715f95ad3c56e2e61ea69a8ababc8395def25aad90e3a2c49f40842cbf5",
+  "label": "SYNTHETIC generated cases, inputs only: no expectation and no oracle reference (INV-22); for recording compile outputs for the replay provider",
+  "suite": {
+    "generator": "noema-casegen",
+    "generator_version": "1.5.3",
+    "manifest_sha256": "sha256:9505800e6e526252a74a0fb883a76e0cc762b31902e2ecf6e54069fae41707f9",
+    "seed": 20261020,
+    "tree_sha256": "sha256:73fab070170b8c6f9846af4738ea84103cfe5498f8792bbd918e177ed027bed2"
+  }
+}

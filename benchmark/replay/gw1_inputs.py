@@ -30,11 +30,11 @@ def canonical(doc: Json) -> bytes:
     return json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False).encode("utf-8")
 
 
-def build(suite: Suite) -> Json:
+def build(suite: Suite, case_ids: tuple[str, ...] = CASES) -> Json:
     entries = {e["case_id"]: e for e in suite.manifest["cases"]}
     files = {name: hashlib.sha256(raw).hexdigest() for name, raw in suite.files.items()}
     cases = []
-    for case_id in CASES:
+    for case_id in case_ids:
         src = suite.cases[case_id]
         fx = suite.fixtures[src["known_facts_fixture"]]
         pid = src["principal"]["principal_id"]
