@@ -198,3 +198,51 @@ func TestANamedSubjectIsMadeAndPutBackAsTheSeedCopy(t *testing.T) {
 		}
 	}
 }
+
+// GW1 (A1403, N5; SYNTHETIC): the bench can ask whether an apply is held at the target now, so an outside writer lands while the apply is in flight and not before it has arrived. `GET /truth/v1/hold?ref=`
+// answers `engaged`: false before any apply took the hold (and when nothing holds the ref), true from the moment an apply is waiting on it, false again after the release.
+func TestTheBenchCanAskWhetherAnApplyIsHeldAtTheTargetNow(t *testing.T) {
+	ts, truth := newServer(t)
+	engaged := func() any {
+		c, body, _ := do(t, truth, "GET", "/truth/v1/hold?ref="+probeRef, benchCred, "")
+		if c != 200 {
+			t.Fatalf("hold state: %d %v", c, body)
+		}
+		return body["engaged"]
+	}
+	if engaged() != false {
+		t.Fatal("nothing holds the ref, yet it reads as engaged")
+	}
+	hold(t, truth, "8000")
+	if engaged() != false {
+		t.Fatal("a hold nothing has run into reads as engaged")
+	}
+	done := applyAsync(t, ts)
+	for range 200 {
+		if engaged() == true {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if engaged() != true {
+		t.Fatal("the held apply never read as engaged")
+	}
+	if c, _, _ := do(t, truth, "POST", "/control/v1/release", benchCred, `{"ref":"`+probeRef+`"}`); c != 200 {
+		t.Fatalf("release: %d", c)
+	}
+	waitFor(t, done)
+	if engaged() != false {
+		t.Fatal("after the release the hold reads as engaged")
+	}
+	if c, _, _ := do(t, truth, "GET", "/truth/v1/hold?ref=not-a-ref", benchCred, ""); c != 422 {
+		t.Fatalf("a bad ref: %d", c)
+	}
+	for _, cred := range []string{"", readCred, writeCred} {
+		if c, _, _ := do(t, truth, "GET", "/truth/v1/hold?ref="+probeRef, cred, ""); c != 401 {
+			t.Errorf("credential %q: %d", cred, c)
+		}
+	}
+	if c, _, _ := do(t, ts, "GET", "/truth/v1/hold?ref="+probeRef, benchCred, ""); c != 404 {
+		t.Errorf("on the runtime listener: %d", c)
+	}
+}
