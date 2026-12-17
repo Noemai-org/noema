@@ -133,7 +133,21 @@ func (b *StoreBinder) WritesEnabled(ctx context.Context, tenantID string) (bool,
 // transition (A945). A slot that was never reserved, an APPLIED slot and a RELEASED slot are not unresolved. It runs on the binder's own login, the tenant's execution login (migration 0049
 // grants it SELECT on both tables); a call with no deadline, no login or no key is an error, never an answer.
 func (b *StoreBinder) SlotUnresolved(ctx context.Context, tenantID, slotKey string) (bool, error) {
-	return false, nil // red: the slot is not read yet
+	if err := needDeadlineCtx(ctx); err != nil {
+		return false, err
+	}
+	if b == nil || b.Pool == nil || tenantID == "" || slotKey == "" {
+		return false, ErrBinderNotWired
+	}
+	var unresolved bool
+	err := b.Pool.QueryRow(ctx, slotUnresolvedSQL, tenantID, slotKey).Scan(&unresolved)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("%sthe effect slot cannot be read: %w", errPrefix, err)
+	}
+	return unresolved, nil
 }
 
 const slotUnresolvedSQL = `SELECT s.state IN ('RESERVED', 'DISPATCHED', 'UNKNOWN')

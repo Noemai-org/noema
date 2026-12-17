@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/Noemai-org/noema/services/core/orchestrator"
 	"github.com/Noemai-org/noema/services/core/workflows"
@@ -34,5 +35,35 @@ func newEscalationEnds(rec *orchestratorRecorder) (escalationEnds, error) {
 // EndEscalation moves the case's investigation to ESCALATED. The session is the one the tenant's own Record holds for the case's correlation (INV-12), and the investigation must be that
 // correlation's and that principal's. An investigation that is no longer ESCALATING was ended already: nothing is written and moved is false.
 func (e escalationEnds) EndEscalation(ctx context.Context, req workflows.EndRequest) (bool, error) {
-	return false, nil // RED: the move is the green commit's
+	if e.rec == nil || e.machine == nil {
+		return false, ErrEscalationEnd
+	}
+	store, err := e.rec.For(req.TenantID)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	}
+	rs, err := store.SessionByCorrelation(ctx, req.TenantID, req.CorrelationID)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	}
+	sess := orchestrator.Session{TenantID: req.TenantID, PrincipalID: rs.PrincipalID}
+	snap, err := store.Read(ctx, sess, req.InvestigationID)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	}
+	if snap.CorrelationID != req.CorrelationID || snap.Principal != rs.PrincipalID {
+		return false, fmt.Errorf("%w: the investigation is not the case's", ErrEscalationEnd)
+	}
+	if snap.State != "ESCALATING" {
+		return false, nil
+	}
+	_, ch, err := e.machine.Apply(orchestrator.Investigation{ID: req.InvestigationID, State: snap.State, Version: snap.Version},
+		orchestrator.Command{To: "ESCALATED", ExpectedVersion: snap.Version})
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	}
+	if err := store.AppendChange(ctx, sess, ch); err != nil {
+		return false, fmt.Errorf("%w: %w", ErrEscalationEnd, err)
+	}
+	return true, nil
 }

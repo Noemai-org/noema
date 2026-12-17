@@ -150,10 +150,25 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	if in.ActivityTimeout <= 0 || in.TenantID == "" || in.CreateGrantID == "" || in.PlannedQueue == "" {
 		return EscalateResult{}, errors.New("workflows: EscalateCase needs a tenant, a create grant, a queue and an activity timeout")
 	}
-	return escalateCase(ctx, in) // RED: the end of the case is the green commit's
+	res, err := escalateCase(ctx, in)
+	if in.InvestigationID == "" {
+		return res, err
+	}
+	// Gap 4 (A1434): every end hands the investigation off, after the last write of the case. One attempt (D8): a failed end fails the workflow, so the case never looks ended while its
+	// investigation is still ESCALATING. The case's own error, when there is one, is the one reported.
+	var moved bool
+	endErr := workflow.ExecuteActivity(writeOptions(ctx, in.ActivityTimeout), "EndEscalation",
+		EndRequest{TenantID: in.TenantID, CorrelationID: in.CorrelationID, InvestigationID: in.InvestigationID}).Get(ctx, &moved)
+	if err != nil {
+		return res, err
+	}
+	if endErr != nil {
+		return res, fmt.Errorf("workflows: EndEscalation: %w", endErr)
+	}
+	return res, nil
 }
 
-// escalateCase is the case itself.
+// escalateCase is the case itself; EscalateCase checks its input and ends it.
 func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error) {
 	var res EscalateResult
 	create, err := runGrant(ctx, in, in.CreateGrantID)

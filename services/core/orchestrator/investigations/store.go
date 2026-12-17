@@ -324,8 +324,7 @@ func (s *Store) Read(ctx context.Context, sess orchestrator.Session, investigati
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("%sread: %w", errPrefix, err)
 	}
-	_, _ = version, corr // RED: the green commit returns them
-	return Snapshot{State: orchestrator.State(state), Principal: principal}, nil
+	return Snapshot{State: orchestrator.State(state), Principal: principal, Version: version, CorrelationID: corr}, nil
 }
 
 // ErrNoRecordedSession marks an investigation whose row carries no principal role and authn reference (a row from before migration 0036): recovery refuses it.

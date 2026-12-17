@@ -120,6 +120,16 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
 		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
 	}
+	// A1437: an earlier dispatch of this action whose outcome is not resolved (its slot is still held with no finding of absence) means the absence the table needs is not established. No new
+	// write is allowed for it: a person decides, by the existing branch and with the pack's existing code. A slot that cannot be read fails closed.
+	held, err := g.slotHeld(ctx, q)
+	if err != nil {
+		say("slot_unreadable")
+		return intake.GovernedAnswer{}, ErrGovernedGate
+	}
+	if held {
+		return escalate("earlier_dispatch_unresolved", reasons.NotEstablished)
+	}
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
 	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
 	if err != nil || !adm.Allowed {
