@@ -253,7 +253,7 @@ func currencyExponents(env Env, name string) (map[string]int, error) {
 	return out, nil
 }
 
-// filterShape says what a filter is, never what it holds (A1443, AGENT-13): its kind, and for a text the number of words and for a window its width in whole minutes. A filter that cannot be read, or
+// filterShape says what a filter is, never what it holds (A1443, AGENT-13): its kind, and for a text the number of words and for a window its width in whole minutes. A filter's kind is a word of the contract (EQUALS, RANGE, TEXT, WINDOW: candidates-request.v2); a filter that cannot be read, or
 // has a kind this report does not know, is `none`; a window whose bounds cannot be read is `window` with no width.
 func filterShape(f contracts.CandidatesRequestV2Filter) string {
 	var head struct {
@@ -266,11 +266,13 @@ func filterShape(f contracts.CandidatesRequestV2Filter) string {
 		return "none"
 	}
 	switch head.Kind {
-	case "equals", "range":
-		return head.Kind
-	case "text":
+	case "EQUALS":
+		return "equals"
+	case "RANGE":
+		return "range"
+	case "TEXT":
 		return fmt.Sprintf("text:%d", len(strings.Fields(head.Text)))
-	case "window":
+	case "WINDOW":
 		from, errFrom := time.Parse(time.RFC3339, head.From)
 		to, errTo := time.Parse(time.RFC3339, head.To)
 		if errFrom != nil || errTo != nil {

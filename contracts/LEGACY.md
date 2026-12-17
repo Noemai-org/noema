@@ -39,7 +39,7 @@ Both are superseded by a version 2 and neither is marked legacy (A1449). The cor
 |---|---|---|---|
 | contracts/schemas | `action-graph.v1.json` | `action-graph.v2.json` |  |
 | contracts/schemas | `benchmark-case.v1.json`, `benchmark-case.v2.json`, `benchmark-case.v3.json` | `benchmark-case.v4.json` |  |
-| contracts/schemas | `benchmark-case-result.v1.json`, `benchmark-case-result.v2.json`, `benchmark-case-result.v3.json` | `benchmark-case-result.v4.json` |  |
+| contracts/schemas | `benchmark-case-result.v1.json`, `benchmark-case-result.v2.json`, `benchmark-case-result.v3.json`, `benchmark-case-result.v4.json` | `benchmark-case-result.v5.json` | The replay and oracle tools still read version 2 of the result; the governed runner and scorer moved to version 5 (A1447) |
 | contracts/schemas | `benchmark-fixture.v1.json` | `benchmark-fixture.v2.json` |  |
 | contracts/schemas | `benchmark-oracle.v1.json` | `benchmark-oracle.v2.json` |  |
 | contracts/schemas | `benchmark-scorecard.v1.json`, `benchmark-scorecard.v2.json`, `benchmark-scorecard.v3.json` | `benchmark-scorecard.v4.json` |  |

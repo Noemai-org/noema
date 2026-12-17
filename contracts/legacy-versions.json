@@ -7,16 +7,20 @@
    "reason": "Superseded by action-graph.v2.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v1.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v2.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case-result.v3.json": {
-   "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
-   "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
+  },
+  "contracts/schemas/benchmark-case-result.v4.json": {
+   "superseded_by": "contracts/schemas/benchmark-case-result.v5.json",
+   "reason": "Superseded by benchmark-case-result.v5.json; no new schema, record or code may depend on it (A1383)."
   },
   "contracts/schemas/benchmark-case.v1.json": {
    "superseded_by": "contracts/schemas/benchmark-case.v4.json",
@@ -248,11 +252,6 @@
   ],
   "contracts/schemas/arm-turn.v1.json": [
    "contracts/schemas/common.v1.json"
-  ],
-  "contracts/schemas/benchmark-case-result.v4.json": [
-   "contracts/schemas/common.v1.json",
-   "contracts/schemas/enums.v1.json",
-   "contracts/schemas/record-event.v1.json"
   ],
   "contracts/schemas/benchmark-case.v4.json": [
    "contracts/schemas/common.v1.json",

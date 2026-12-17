@@ -461,7 +461,7 @@ def _run_case(env: RunEnv, lc: LoadedCase) -> Json:
         code, message = _error_code(error)
         _keep_record(env, lc.case["case_id"])
         return _errored(env, lc.case, code, message, turns.sent)
-    problems = _contracts.errors("benchmark-case-result.v3" if env.governed_writes else "benchmark-case-result.v2", result)
+    problems = _contracts.errors("benchmark-case-result.v5" if env.governed_writes else "benchmark-case-result.v2", result)
     if problems:
         return _errored(env, lc.case, "RESULT_INVALID", problems[0], turns.sent)
     return result
