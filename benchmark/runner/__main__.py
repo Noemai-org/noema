@@ -107,6 +107,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--governed-ledger-url", help="GW1 (A1340): the ledger target's bench listener (bench_net); with its credential and the pack's two files it lets the runner make the governed_state facts of the GW1 cases true")
     p.add_argument("--governed-ledger-credential-file", type=Path, help="the ledger target's own bench credential, a file")
     p.add_argument("--approver-principal", help="GW1 (A1344): the principal of the second identity (role approver, never the requester) that answers a confirmation; without it an approval.GIVEN state is an ERROR")
+    p.add_argument("--governed-customer-url", help="GW1 (A1377): the customer target's bench listener; with its credential it lets the runner name the acct cases' subject, load its principals and make the pending contact true (and swap it after the approval, case 8)")
+    p.add_argument("--governed-customer-credential-file", type=Path, help="the customer target's own bench credential, a file")
     p.add_argument("--governed-limits-file", type=Path, help="the pack's governed_write_limits.json: the confirm figure is read from it, never held here")
     p.add_argument("--governed-lattice-file", type=Path, help="the pack's effect_lattice.json: the finality a case names is checked against it")
     p.add_argument("--support", action="store_true", help="print which cases this build can run and what stops the rest, then exit")
@@ -148,11 +150,14 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print(f"refused: the {FORGED} payload needs --webhook-relay-url: mock-case would sign it, so the harness posts it to the relay itself")
         return 2
     governed_args = [args.governed_ledger_url, args.governed_ledger_credential_file, args.governed_limits_file, args.governed_lattice_file]
+    if bool(args.governed_customer_url) != bool(args.governed_customer_credential_file) or (args.governed_customer_url and not all(governed_args)):
+        print("refused: the customer target needs --governed-customer-url and --governed-customer-credential-file together, and the rest of the governed world")
+        return 2
     if any(governed_args) and not all(governed_args):
         print("refused: the governed world needs --governed-ledger-url, --governed-ledger-credential-file, --governed-limits-file and --governed-lattice-file together")
         return 2
     if args.support:
-        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None)
+        found = support_report(suite, webhooks=frozenset(payloads or ()), policy=args.policy_publisher_url is not None, provider_mode=args.provider_mode, governed=all(governed_args), approver=args.approver_principal is not None, customer=bool(args.governed_customer_url and args.governed_customer_credential_file))
         print(f"{found['runnable']} of {found['total']} cases can run now ({found['blocked']} blocked; {found['without_faults_or_events']} need no fault and no event)")
         for reason, count in found["blocked_by"].items():
             print(f"  {count:4d}  {reason}")
@@ -203,7 +208,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             return 2
         env.variant_tenants[name] = tenant
     if all(governed_args):
-        env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file)
+        env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
+                                customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None)
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
         return 0

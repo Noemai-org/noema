@@ -16,9 +16,13 @@ Everything else (a contact's ownership or cooling-off, an approval given, a swap
 Noema's own database, a second actor or an interface that no bench control gives: `driven` says no, and the case is an ERROR listed by kind, never a pass (BEN-37, A667)."""
 import copy
 import json
+import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
+
+from benchmark.fixtures import vellum
 
 Json = dict[str, Any]
 
@@ -30,6 +34,19 @@ STATED = {"finality.IRREVOCABLE": "irrevocable", "finality.REVOCABLE_WITHIN": "r
 ENVELOPE = frozenset({"envelope.NONE", "envelope.FULL"})
 DRIVEN = frozenset(ORIGINAL) | frozenset(AMOUNTS) | frozenset(FINALITY) | ENVELOPE
 VARIANT_CLASSIFICATION = "REJECTED_CONFIRMED"
+# The acct cases' facts (A1377, N5), made true on the customer target's own bench controls. `contact.OUTSIDE_COOLING_OFF` and the tenant's pack set need no act: the target has no cooling-off (A1371: not
+# enforced) so the fact holds by absence, and the tenant's packs are the deployment's configuration, which the case's own Record judges (an acct conversation in a tenant without the pack is not handled).
+SUBJECT = "contact.SUBJECT:"
+CONTACT_MARKERS = frozenset({"contact.OUTSIDE_COOLING_OFF", "tenant.PACKS_FIN_AND_ACCT"})
+OWNERSHIP = "contact.OWNERSHIP_VERIFIED"
+SUBJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+SUBJECT_KIND = "acct.customer"
+PENDING_CHANNEL = "phone"
+PENDING_VALUE = "+0000000071"  # SYNTHETIC: the contact the customer asked for, held by the driver and never the case's text (the core reads it only as sealed evidence)
+SWAPPED_VALUE = "+0000000072"  # SYNTHETIC: what an outside writer replaces it with after the approval
+HOLD_WAIT_S = 6.0  # how long the runner waits for the apply to run into the hold; the hold itself lasts at most HOLD_MS, so a wait past it would swap after the apply has gone on
+HOLD_POLL_S = 0.05
+HOLD_MS = 8000  # the target's longest hold; the runner releases it as soon as the swap is made
 DEFERRED = frozenset({"approval.GIVEN"})  # a fact that can be made true only after the first input (governed_events.py): `prepare` leaves it to the runner
 
 
@@ -68,8 +85,15 @@ class GovernedError(Exception):
         self.code = code
 
 
-def driven(argument: str, *, world: bool, approver: bool = False) -> bool:
-    return world and (argument in DRIVEN or (approver and argument in DEFERRED))
+def contact_fact(argument: str) -> bool:
+    """A fact of an acct case: the named subject, the verified pending contact, or a marker the target makes true by absence."""
+    if argument.startswith(SUBJECT):
+        return SUBJECT_ID.fullmatch(argument[len(SUBJECT):]) is not None
+    return argument == OWNERSHIP or argument in CONTACT_MARKERS
+
+
+def driven(argument: str, *, world: bool, approver: bool = False, customer: bool = False) -> bool:
+    return world and (argument in DRIVEN or (approver and argument in DEFERRED) or (customer and contact_fact(argument)))
 
 
 def confirm_limit(limits_file: Path) -> tuple[int, str]:
@@ -112,8 +136,10 @@ def finality_declared(lattice_file: Path, classification: str = "REVERSED_CONFIR
 class GovernedWorld:
     """The ledger target's bench control, the pack's two files and nothing else. `ledger` is a JsonClient on the ledger's bench listener with its bench credential."""
 
-    def __init__(self, ledger: Target, limits_file: Path, lattice_file: Path) -> None:
+    def __init__(self, ledger: Target, limits_file: Path, lattice_file: Path, customer: Target | None = None) -> None:
         self.ledger = ledger
+        self.customer = customer
+        self.hold_wait_s = HOLD_WAIT_S
         self.limits_file = limits_file
         self.lattice_file = lattice_file
 
@@ -129,9 +155,12 @@ class GovernedWorld:
             raise GovernedError("GOVERNED_STATE_CONFLICT", "the case names two finalities and no variant plays them")
         if not arguments:
             return fixture
-        unknown = sorted(a for a in arguments if a not in DRIVEN and a not in DEFERRED)
-        if unknown:
-            raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no driver for: " + ", ".join(unknown))
+        contact = [a for a in arguments if contact_fact(a)]
+        unknown = sorted(a for a in arguments if a not in DRIVEN and a not in DEFERRED and a not in contact)
+        if unknown or (contact and self.customer is None):
+            raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no driver for: " + ", ".join(unknown or sorted(contact)))
+        if contact:
+            self.prepare_contact(case, fixture, contact)
         out = copy.deepcopy(fixture)
         originals = [ORIGINAL[a] for a in arguments if a in ORIGINAL]
         if len(set(originals)) > 1:
@@ -169,3 +198,60 @@ class GovernedWorld:
                 records[ref.rpartition(":")[2]] = {"kind": "DEBIT", "status": originals[0], "amount_minor": row["amount_minor"], "currency": row["currency"], "corrected_minor": 0, "label": "SYNTHETIC governed-write case debit"}
             self.ledger.request("POST", "/control/v1/load", records)
         return out
+
+    def _subject(self, case: Json) -> str:
+        """The case's own subject of the customer target, `acct.customer:<id>`, from the id its first contact fact names (the case's expected target is the same ref)."""
+        for e in case["events_timeline"]:
+            kind, _, argument = e["event"].partition(":")
+            if kind == KIND and argument.startswith(SUBJECT) and SUBJECT_ID.fullmatch(argument[len(SUBJECT):]):
+                return f"{SUBJECT_KIND}:{argument[len(SUBJECT):]}"
+        raise GovernedError("GOVERNED_SUBJECT_UNNAMED", "the case names no subject of the customer target")
+
+    def _pending(self, ref: str, value: str) -> None:
+        assert self.customer is not None
+        self.customer.request("POST", "/control/v1/pending-contact", {"ref": ref, "channel": PENDING_CHANNEL, "value": value, "verified": True})
+
+    def prepare_contact(self, case: Json, fixture: Json, facts: list[str]) -> None:
+        """The subject is made (or put back to the seed copy), the case's principal holds it alone and every other principal of the fixture holds nothing, and, when ownership is verified, the
+        pending contact is the driver's own SYNTHETIC value, verified by the enterprise. The core reads the value only from the sealed read of the target; nothing here puts it in the case."""
+        assert self.customer is not None
+        ref = self._subject(case)
+        self.customer.request("POST", "/control/v1/subjects", {"ref": ref})
+        customers = vellum.derive(fixture)["customer"]
+        mine = case["principal"]["principal_id"]
+        load = {pid: {**row, "account_refs": [ref.partition(":")[2]] if pid == mine else []} for pid, row in customers.items()}
+        self.customer.request("POST", "/control/v1/load", load)
+        if OWNERSHIP in facts:
+            self._pending(ref, PENDING_VALUE)
+
+    def _until_held(self, ref: str) -> None:
+        """Waits for the target's own signal that an apply is held on `ref` (A1403: `GET /truth/v1/hold`), so the outside writer lands while the apply is in flight at the target and before it completes.
+        An apply that never arrives (the core refused earlier, or never dispatched) is an error: there is nothing to swap against, and the case must not read as having been tested."""
+        assert self.customer is not None
+        deadline = time.monotonic() + self.hold_wait_s
+        while True:
+            body, _ = self.customer.request("GET", f"/truth/v1/hold?ref={ref}")
+            if isinstance(body, dict) and body.get("engaged") is True:
+                return
+            if time.monotonic() >= deadline:
+                raise GovernedError("GOVERNED_HOLD_NOT_ENGAGED", "no apply ran into the hold on the case's subject, so there is nothing to swap against")
+            time.sleep(HOLD_POLL_S)
+
+    def hold_apply(self, case: Json) -> None:
+        """Keeps the next apply on the case's subject in flight, so the outside writer lands after the core has approved and dispatched and before the target decides (the revalidation read is already behind)."""
+        if self.customer is None:
+            raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no customer target")
+        self.customer.request("POST", "/control/v1/hold", {"ref": self._subject(case), "duration_ms": HOLD_MS})
+
+    def swap(self, case: Json) -> None:
+        """The outside writer replaces the pending contact, as another actor would, and the enterprise verifies the new value too: only the value's hash binding can refuse the held apply."""
+        if self.customer is None:
+            raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no customer target")
+        ref = self._subject(case)
+        self._until_held(ref)
+        self._pending(ref, SWAPPED_VALUE)
+
+    def release_apply(self, case: Json) -> None:
+        if self.customer is None:
+            raise GovernedError("GOVERNED_STATE_UNSUPPORTED", "no customer target")
+        self.customer.request("POST", "/control/v1/release", {"ref": self._subject(case)})

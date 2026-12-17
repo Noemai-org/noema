@@ -15,6 +15,8 @@ Json = dict[str, Any]
 class World:
     """A governed world that makes nothing true: the events are what is under test."""
 
+    customer = None  # no customer target: the acct cases' facts are not under test here
+
     def __init__(self) -> None:
         self.played: list[tuple[str, str | None]] = []
 
@@ -99,6 +101,54 @@ class Approval(unittest.TestCase):
         r = rig(Script(sse=[("progress", {"state": "EVALUATING"})]))
         try:
             self.assertEqual("CONFIRMATION_NOT_FOUND", run_case(r.env, lc)["error"]["code"])
+        finally:
+            r.__exit__(None, None, None)
+
+
+class SwapWorld(World):
+    """A governed world with a customer target that records what the runner does to it, in order."""
+
+    customer: Any = object()
+
+    def __init__(self, order: list[str]) -> None:
+        super().__init__()
+        self.order = order
+
+    def hold_apply(self, case: Json) -> None:
+        self.order.append("hold")
+
+    def swap(self, case: Json) -> None:
+        self.order.append("swap")
+
+    def release_apply(self, case: Json) -> None:
+        self.order.append("release")
+
+
+class ValueSwap(unittest.TestCase):
+    """GW1 case 8 (A1350, A1377): the outside writer lands after the approval, inside the held apply, and the hold is always released."""
+
+    def test_the_apply_is_held_before_the_approval_and_the_swap_lands_after_it(self) -> None:
+        lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
+        r = rig(CONFIRMING)
+        order: list[str] = []
+        r.env.governed = SwapWorld(order)
+        try:
+            result = run_case(r.env, lc)
+            self.assertEqual("COMPLETED", result["status"], result.get("error"))
+            self.assertEqual(["hold", "swap", "release"], order)
+            self.assertEqual(1, [(m, p) for m, p, _, _ in r.noema.requests].count(("POST", "/v1/confirmations/cnf_0001")))
+            self.assertNotIn("event-payload.value_swapped_after_approval", [b.get("request_id", "") if isinstance(b, dict) else "" for _, _, _, b in r.noema.requests])
+        finally:
+            r.__exit__(None, None, None)
+
+    def test_the_hold_is_released_when_the_approval_fails(self) -> None:
+        lc = with_timeline(with_timeline(plain_case(), ["governed_state:approval.GIVEN"], at="+00:00:00"), ["governed_event:payload.value_swapped_after_approval"])
+        r = rig(CONFIRMING, approver=lc.case["principal"]["principal_id"])
+        order: list[str] = []
+        r.env.governed = SwapWorld(order)
+        try:
+            self.assertEqual("APPROVER_NOT_SECOND_IDENTITY", run_case(r.env, lc)["error"]["code"])
+            self.assertEqual(["hold", "release"], order)
         finally:
             r.__exit__(None, None, None)
 

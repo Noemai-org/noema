@@ -47,3 +47,26 @@ func (s *Store) SetPendingContact(ctx context.Context, subject, channel, value s
 	tag, err := s.pool.Exec(ctx, `UPDATE records SET facts = facts || $2::jsonb, version = version + 1 WHERE record_id = $1`, subject, raw)
 	return err == nil && tag.RowsAffected() == 1, err
 }
+
+// SeedRecord reports whether an ID is one of the seed records, which a bench run never replaces.
+func SeedRecord(id string) bool {
+	_, ok := seedRecords()[id]
+	return ok
+}
+
+// NamedSubject makes the record with the given ID as a copy of the seed template at version 1, or puts it back to that if it exists (a bench run names its case's subject, so the expected write
+// target is known before the run). A seed record is never replaced. The effects an earlier run made stay: they are keyed by idempotency key and are immutable.
+func (s *Store) NamedSubject(ctx context.Context, id string) (string, error) {
+	if SeedRecord(id) {
+		return "", fmt.Errorf("store: %s is a seed record", id)
+	}
+	facts, err := json.Marshal(seedRecords()[subjectTemplate])
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO records (record_id, facts, version) VALUES ($1, $2, 1)
+		ON CONFLICT (record_id) DO UPDATE SET facts = EXCLUDED.facts, version = 1`, id, facts); err != nil {
+		return "", err
+	}
+	return token(1), nil
+}

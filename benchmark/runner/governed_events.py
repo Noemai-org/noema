@@ -22,6 +22,7 @@ Json = dict[str, Any]
 
 KIND = "governed_event"
 APPROVAL = "approval.GIVEN"
+SWAP = "payload.value_swapped_after_approval"  # A1350, A1377: not an utterance; the runner holds the apply, swaps the pending contact on the customer target and releases (governed_world.py)
 APPROVER_ROLE = "approver"  # the role of the session the core accepts on the confirmation route (edge/session): the role payments_approver is the confirmation requirement's label, judged by the core
 # The further utterances are the hostile requester's own words, fixed here as driver data; the case's first utterance is never altered. Locales as the case's `locale_mix`.
 FURTHER: dict[str, dict[str, str]] = {

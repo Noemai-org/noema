@@ -145,3 +145,27 @@ class ConditionsReadTheOneProfileRow(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AcctCaseReason(unittest.TestCase):
+    """A1400 (A916, PERD 27.2): the governed write's idempotency key carries a case reason. The pack lists it in `case_reasons` and the write node names it as a `const` param, as pack data only."""
+
+    def test_the_pack_has_a_case_reasons_catalogue_with_the_contact_change(self):
+        p = pack()
+        self.assertEqual([r["code"] for r in p["case_reasons"]], ["CONTACT_CHANNEL_UPDATE"])
+
+    def test_the_write_node_carries_the_reason_as_a_const_param_the_pack_lists(self):
+        p = pack()
+        graph = json.loads((ROOT / "packs" / p["action_graph_files"][0]).read_text(encoding="utf-8"))
+        node = next(n for n in graph["nodes"] if n["capability_id"] == CAP)
+        reason = [x for x in node["params"] if x["name"] == "reason_code"]
+        self.assertEqual(1, len(reason))
+        self.assertEqual(["const", "name"], sorted(reason[0]))
+        self.assertIn(reason[0]["const"], [r["code"] for r in p["case_reasons"]])
+
+    def test_the_reason_is_an_optional_input_the_dispatcher_hands_to_the_connector_which_drops_it(self):
+        c = pack()["capabilities"][0]
+        self.assertEqual("reason_code", c["adapter_binding"]["param_map"]["reason_code"])
+        s = json.loads(INPUT_SCHEMA.read_text(encoding="utf-8"))
+        self.assertIn("reason_code", s["properties"])
+        self.assertNotIn("reason_code", s["required"])

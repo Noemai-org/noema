@@ -24,6 +24,10 @@
     "value_hash": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
+    },
+    "reason_code": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
     }
   }
 }

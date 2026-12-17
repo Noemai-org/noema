@@ -80,6 +80,58 @@ func TestTheBindingHoldsExactlyTheGovernedCommandsTheTwoPacksBind(t *testing.T) 
 	}
 }
 
+// A1400 (REQ-EXE-010, REQ-EXE-011, A916): a governed step carries a case reason that is a key input only. The connector's command takes every parameter the pack's param_map sends, including the
+// value hash that binds the write to the approved value (A1373 D6), and drops the case reason, which the target never receives.
+func TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason(t *testing.T) {
+	raw, err := os.ReadFile("binding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := native.ParseBinding(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pack, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", "acct_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Capabilities []struct {
+			Binding struct {
+				Command  string            `json:"command"`
+				ParamMap map[string]string `json:"param_map"`
+			} `json:"adapter_binding"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(pack, &p); err != nil || len(p.Capabilities) != 1 {
+		t.Fatalf("pack: %v", err)
+	}
+	cmd, ok := b.Commands[p.Capabilities[0].Binding.Command]
+	if !ok {
+		t.Fatal("the binding has no command for the contact write")
+	}
+	taken := map[string]bool{}
+	for name := range cmd.Rename {
+		taken[name] = true
+	}
+	for _, name := range cmd.Drop {
+		taken[name] = true
+	}
+	for name := range p.Capabilities[0].Binding.ParamMap {
+		if !taken[name] {
+			t.Errorf("the write sends %q and the connector would refuse it as an invalid parameter", name)
+		}
+	}
+	if !taken["reason_code"] {
+		t.Error("the case reason the step carries as a key input is not dropped by the connector")
+	}
+	for _, name := range cmd.Drop {
+		if name != "reason_code" {
+			t.Errorf("the command drops %q: only the case reason is a key-only parameter", name)
+		}
+	}
+}
+
 // A1400 (GW1; PERD 27.2, A916): the pack's governed steps carry a `reason_code` that keys the write. The pack's param_map passes it to the connector layer, and the binding drops it there, so the target never
 // receives it, and every other parameter of the pack's param_map is the subject, renamed or dropped (none would refuse the apply).
 func TestTheBindingDropsTheReasonCodeAndLeavesNoParameterTheTargetWouldRefuse(t *testing.T) {

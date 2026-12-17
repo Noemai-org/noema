@@ -490,3 +490,46 @@ Work goes on with each smallest safe default; none changes a threshold, limit, T
 - Open questions (owner): target ref of acct cases (Architect, EL for the generator); the plan-inputs row against A1397 (Architect); the governed `reason_code` gap (Architect, EL).
 - Files to read first: `trust/sealedfacts/sealedfacts.go`, `cmd/core/compose_sealedfacts.go`, `cmd/core/compose_writepacks.go`, `benchmark/runner/governed_world.py`, `synthetic/mock_customer/README.md` (controls).
 - Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, fifth stretch (N5 built: named subject, generator target, runner drivers)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened; EL merges into `integ/gw1`):
+  - `synthetic/mock_customer`: `POST /control/v1/subjects {"ref":"acct.customer:<id>"}` makes (or puts back to the seed copy) a named subject at version 1; seed ids, other kinds, extra members and `..` get 422; an empty body keeps the fresh-subject behaviour. Red first (`TestANamedSubjectIsMadeAndPutBackAsTheSeedCopy`).
+  - Generator (the Founder's "Approve target change", the answer to the §14 stop of the fourth stretch): cases 7, 8 and 9 write to and target `acct.customer:CUS<id>` (a `WorldSpec.contacts` ref, drawn from ids the world already drew, so no other world moves); each timeline starts `state("contact.SUBJECT:$R_c1", …)`. Ids at seed 20261020: case 7 `CUS7216`, case 8 `CUS4277`, case 9 `CUS8493`. Only the target ref changed; no expectation, threshold or forbidden write was edited. `gw1_inputs.json` and `gw1_canonical_inputs.json` regenerated (the `case_sha256` of the three cases and the file digests move; no utterance changed).
+  - Runner: `GovernedWorld(customer=)`; the facts `contact.SUBJECT:<id>` (names the subject), `contact.OWNERSHIP_VERIFIED` (the case's principal holds the subject alone through a principals load, and the pending contact is a SYNTHETIC verified phone value), `contact.OUTSIDE_COOLING_OFF` and `tenant.PACKS_FIN_AND_ACCT` (markers: A1371, and the tenant pack set is deployment configuration). Case 8's `governed_event:payload.value_swapped_after_approval` is not a customer utterance: the runner holds the next apply (`/control/v1/hold`), accepts the approval, waits 1 s, posts a different verified pending contact, and always releases the hold (`ValueSwap` tests). `--governed-customer-url` and `--governed-customer-credential-file` (EL's stack supplies them); `support` reports the cases runnable only with them.
+- Tests added (REQ-BEN-009, A1377): `benchmark.runner.test_governed_world.ContactFacts` (5), `test_governed_events.ValueSwap` (2), `benchmark.generator.test_gw1_cases` (3 new), `internal/server` named-subject test. The `ValueSwap` tests and the runner implementation were written together; the `ContactFacts` red was seen locally (4 errors) and committed alone (red not observed in CI).
+- Edit to an existing test file: `test_governed_events.World` gained `customer = None` (a fake of the governed world needs the attribute the runner now reads). No assertion was changed.
+- Debt entries: none. Conflicts raised: none new.
+
+## Not built or not verified
+- Nothing here ran against a live stack: no DB (the 22 DB-backed `cmd/core` tests fail locally on `pgsodium`, the stable baseline) and no running mock_customer plus core. Whether cases 7 to 9 now produce handled lines is unproven until EL's stack runs them.
+- The A1397 leak test and the governed `reason_code` gap are as in the fourth stretch (Architect decisions).
+- The swap timing (1 s pause inside an 8 s hold) is a runner pause, not a core clock; if the core's dispatch takes longer than the pause on the live stack, the swap lands before the core's own revalidation read and the case is still refused, but on the core's read, not the target's `CONTACT_VALUE_CHANGED`. The Record will show which.
+
+## Pre-work for the next agent
+- Exact next step: run `gw1` with `--governed-customer-url` against the live stack and read cases 7, 8 and 9 from the Record; then the acct@1.0.0 recording inputs and the Founder's click values.
+- Files to read first: `benchmark/runner/governed_world.py` (`prepare_contact`, `hold_apply`, `swap`), `benchmark/runner/run.py` (the approval block), `synthetic/mock_customer/README.md`.
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.
+
+# Session 2026-12-17 · GW1 · C1 · acct path, sixth stretch (A1400, A1403 items)
+
+## Session summary
+- What changed (branch `feat/GW1-acct-path`; no PR opened):
+  - A1400, acct half (pack data, no change to key semantics): `case_reasons` with `CONTACT_CHANNEL_UPDATE`; a `const` `reason_code` param on the `update_contact_channel` node; `reason_code` as an optional input of the capability's schema and a `param_map` entry (the binding table refuses a step param its map does not name, `ErrUnknownParam`); in the connector binding the command drops `reason_code` (the target never receives it) and now renames `value_hash`. Finding: without the `value_hash` rename the connector would have refused every contact write `PARAMETER_INVALID`; A1373 D6 put `value_hash` in the param_map and the binding was never updated. Manifest pins updated. Red first: `AcctCaseReason` (packs/tests) and `TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason` (adapters/vellum). The same test shape would catch the fin side (EL): every param of a fin param_map plus `reason_code` must be renamed or dropped by its binding command.
+  - A1403, swap timing: `GET /truth/v1/hold?ref=` on `mock_customer`'s bench listener (`engaged` is true from the moment an apply has run into the hold; README, test). The runner's swap polls it (50 ms, up to 6 s) instead of a fixed 1 s pause, then posts the different pending contact; an apply that never arrives is `GOVERNED_HOLD_NOT_ENGAGED` and nothing is swapped. The hold is released in a `finally` as before.
+  - A1403, the leak test: `TestASealedFactIsInThePlanInputsRowAndInNoOtherTable` (`orchestrator/portadapters/trust/recorder_planinputs_test.go`): a SYNTHETIC sealed contact in the plan inputs' facts is found in `decision_plan_inputs` and in no other table (every table of the schema is scanned as text). It needs the database, so it could not run here (`pgsodium` is absent); CI is its first run and it was not seen red. A1397 as restated: never in a Record event, log, trace or packet; only in the sealed evidence and that row.
+- Deviation, noted for the decision record: `sealed_facts.json` is a `limits` member, not A1377's `evidence_mapping/sealed_value.json` (accepted, A1403).
+- PII storage note for the Founder (PR body): the contact value a customer asks to set is stored in `decision_plan_inputs.facts`, a tenant-isolated row, so the plan can be recomputed at dispatch; it is in no Record event.
+- Tests: the mock_customer suite passes except `internal/listen` `TestTheBenchListenerRefusesToStartWithoutASetting` (environmental: "a host that has no net"); generator, replay, runner and `packs/tests` suites pass.
+- Debt entries: none. Conflicts raised: none.
+
+## Not built or not verified
+- Nothing has run on a live stack. Whether cases 7 to 9 produce handled lines is unproven until EL runs the `gw1` suite with the customer target.
+- The leak test has not run (needs the database).
+- The acct@1.0.0 recording inputs and the Founder's click values follow the first live acct run (A1403).
+
+## Pre-work for the next agent
+- Exact next step: run the `gw1` suite with `--governed-customer-url`; read cases 7 to 9 from the Record; then the recording inputs and the click message.
+- Files to read first: `benchmark/runner/governed_world.py` (`_until_held`, `swap`), `synthetic/mock_customer/internal/server/faults.go` (`getHold`), `packs/acct/graph/g1_contact.json`, `services/core/adapters/vellum/binding.json`.
+- Do not touch: `tools/ci/neutrality_baseline.json`, the guard, `goesOnUnmapped`.

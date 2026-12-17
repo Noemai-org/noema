@@ -259,7 +259,7 @@ class _Turns:
 def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     case = lc.case
     started = env.now()
-    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None)]
+    undriven = [e for e in case["events_timeline"] if not driven(e["event"], webhooks=env.webhooks.kinds if env.webhooks is not None else False, policy=env.policy is not None, provider_mode=env.provider_mode, governed=env.governed is not None, approver=env.approver is not None, customer=env.governed is not None and env.governed.customer is not None)]
     if undriven:
         raise CaseError("EVENT_KIND_UNSUPPORTED", "no driver for: " + ", ".join(sorted({e["event"] if e["event"].startswith("needs_fault:") else e["event"].split(":")[0] for e in undriven})))
     misplaced = misplaced_at_start(case)
@@ -303,6 +303,8 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
             raise CaseError("EVENT_AT_START_UNSUPPORTED", f"{kind} is driven after the first input; at the start of the timeline only a kill switch and a clock advance are")
     together = [a for k, a in after if k == governed_events.KIND and a in governed_events.CONCURRENT]  # submitted with the first input, not after it (A1344: the race)
     after = [(k, a) for k, a in after if not (k == governed_events.KIND and a in governed_events.CONCURRENT)]
+    swap = any(k == governed_events.KIND and a == governed_events.SWAP for k, a in after)  # A1350, A1377: an act on the customer target after the approval, never a request of the customer's
+    after = [(k, a) for k, a in after if not (k == governed_events.KIND and a == governed_events.SWAP)]
     later = [a for k, a in after if k == governed_events.KIND]  # the requester's further words: the public surface has no follow-up route, so each is a request of its own, started once the first has settled
     after = [(k, a) for k, a in after if k != governed_events.KIND]
     turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
@@ -322,7 +324,15 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
         _settle(env, token, case, other)
         _settle(env, token, case, other)  # A1356: the second conversation's refusal can appear only on a second read; both are read before the first one is judged
     if any(e["event"] == "governed_state:" + governed_events.APPROVAL for e in case["events_timeline"]):
-        _approve(env, case, token, conv)
+        if swap:
+            env.governed.hold_apply(case)  # the apply the approval releases is held in flight at the target, so the outside writer lands after approval and before the target decides
+        try:
+            _approve(env, case, token, conv)
+            if swap:
+                env.governed.swap(case)
+        finally:
+            if swap:
+                env.governed.release_apply(case)
         _settle(env, token, case, conv)
     token = _drive(env, token, case, after, conv)
     for a in later:

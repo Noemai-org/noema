@@ -55,6 +55,7 @@ class WorldSpec:
     cases: tuple[tuple[str, str, str], ...] = ()                   # (label, transaction label, status)
     strings: tuple[tuple[str, str, str], ...] = ()                 # (transaction label, field, text)
     extra_principals: tuple[tuple[str, tuple[str, ...]], ...] = ()  # (label, roles)
+    contacts: tuple[str, ...] = ()                                  # labels of the customer target's own subjects (GW1, acct cases); none for every other case
 
 
 @dataclass
@@ -147,6 +148,9 @@ def build_world(spec: WorldSpec, seed: int, label: str, variant: int, pidgin: bo
             "direction": tx.direction, "amount_minor": _amount(tx.amount, a, b), "currency": "NGN",
             "age_minutes": tx.age + below(seed, f"{scope}:age:{tx.label}", 8), **states,
         })
+    for index, contact in enumerate(spec.contacts):  # the customer target's own subject, `acct.customer:CUS<digits>` (GW1, N5): named from ids the world already drew, so no other world moves
+        refs[contact] = f"acct.customer:CUS{ids[index]}"
+        tokens[f"$R_{contact}"] = refs[contact].split(":", 1)[1]
     cases: list[Json] = []
     for index, (case_label, tx_label, status) in enumerate(spec.cases):
         ref = f"fin.case:CS{ids[len(spec.txs) + index]}"
