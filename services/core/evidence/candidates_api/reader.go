@@ -29,8 +29,8 @@ const (
 	openMajor      = "3."          // candidates-request.v3: the same search with no time window (A1184)
 	maxSurfaceRune = 64            // maxLength of counterparty_surface in the contract
 	maxMatchPart   = 1_000_000_000 // the contract's bound on a share's numerator and denominator
-	// maxMinorAmount is the maximum of money.v1 MinorAmount (2^53-1). The generated Go type (`MoneyV1MinorAmount`, an int64) carries no bound, so the bound lives here and a test reads it from
-	// contracts/schemas/money.v1.json and fails if the two differ (A689).
+	// maxMinorAmount is the maximum of money.v2 MinorAmount (2^53-1), the bound candidates-response.v3 holds. The generated Go integer type carries no bound, so the bound lives here and a test reads it from
+	// contracts/schemas/money.v2.json and fails if the two differ (A689).
 	maxMinorAmount = 9007199254740991
 	idHexLen       = 16 // hex characters of the candidate id taken from the digest
 )
@@ -243,8 +243,8 @@ func (r Reader) query(req contracts.CandidatesRequestV2, open bool) (search, ada
 				return bad()
 			}
 			lo, hi := int64(q.Min), int64(q.Max)
-			// A689 round 2: both bounds are held to the contract's maximum (the generated type is an int64 with none) and the unit to the generated money.v1 enum, before the source is asked.
-			if lo < 0 || hi < 0 || lo > hi || lo > maxMinorAmount || hi > maxMinorAmount || !currencyOK(string(*q.Unit)) {
+			// A689 round 2: both bounds are held to the contract's maximum (the generated type is an int64 with none) and the unit to the pack's units, before the source is asked.
+			if lo < 0 || hi < 0 || lo > hi || lo > maxMinorAmount || hi > maxMinorAmount || !r.unitOK(string(*q.Unit)) {
 				return bad()
 			}
 			s.query.AmountMinMinor, s.query.AmountMaxMinor, s.nothing = lo, hi, hi == 0
@@ -349,7 +349,7 @@ func normalName(s string) string { return strings.Join(strings.Fields(strings.To
 // candidate fills the pack's fields from one row, each by its role. The ordinal is added by the caller, which knows the order. A field of a role the source has no value for is left out.
 func (r Reader) candidate(req contracts.CandidatesRequestV2, surface *string, c adapters.Candidate) (contracts.CandidatesResponseV3Candidate, time.Time, error) {
 	var zero contracts.CandidatesResponseV3Candidate
-	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.TransactionRef) || !moneyOK(c.AmountMinor, c.Currency) {
+	if err := c.Validate(); err != nil || !refTailRe.MatchString(c.TransactionRef) || !r.moneyOK(c.AmountMinor, c.Currency) {
 		return zero, time.Time{}, ErrMalformed
 	}
 	at, err := time.Parse(time.RFC3339Nano, c.OccurredAt)
@@ -417,27 +417,10 @@ func candidateID(tenant, principal, ref string) string {
 	return "cand_" + string(out)
 }
 
-// currencyOK is true when the code is a value of the generated money.v1 currency enum (the POC set): it is decoded through `contracts.MoneyV1CurrencyCode`, never matched by a hand-written pattern.
-func currencyOK(code string) bool {
-	raw, err := json.Marshal(code)
-	if err != nil {
-		return false
-	}
-	var c contracts.MoneyV1CurrencyCode
-	return json.Unmarshal(raw, &c) == nil
-}
+// unitOK is true when the code is one of the units the loaded pack declares in `units[]` (A905). The core holds no unit of its own, so which units exist is the pack's to say.
+func (r Reader) unitOK(code string) bool { return r.cfg.Fields.HasUnit(code) }
 
-// moneyOK checks a candidate's amount and currency with the generated money.v1 type (A689): the pair is decoded through `contracts.MoneyV1Money`, so the currency must be a value of the generated
-// enum (the POC set, NGN) and the amount an integer, and the amount must be within the contract's bound. Nothing about the row is in a refusal.
-func moneyOK(amount int64, currency string) bool {
-	cur, err := json.Marshal(currency)
-	if err != nil {
-		return false
-	}
-	raw := []byte(`{"amount_minor":` + strconv.FormatInt(amount, 10) + `,"currency":` + string(cur) + `}`)
-	var m contracts.MoneyV1Money
-	if json.Unmarshal(raw, &m) != nil {
-		return false
-	}
-	return m.AmountMinor >= 0 && int64(m.AmountMinor) <= maxMinorAmount
+// moneyOK checks a candidate's amount and unit (A689): the unit is one of the pack's, the amount a whole minor amount within the bound of money.v2 (candidates-response.v3). Nothing about the row is in a refusal.
+func (r Reader) moneyOK(amount int64, unit string) bool {
+	return amount >= 0 && amount <= maxMinorAmount && r.unitOK(unit)
 }

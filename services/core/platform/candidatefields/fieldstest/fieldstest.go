@@ -15,9 +15,9 @@ import (
 const MatchFeature = "recipient"
 
 // Pack is the SYNTHETIC table, as the bytes of a pack.
-const Pack = `{"candidate_features":[
+const Pack = `{"units":[{"code":"UAA","minor_exponent":2,"display_patterns":["{major}.{minor} UAA"]},{"code":"UAB","minor_exponent":0,"display_patterns":["{major} UAB"]}],"candidate_features":[
  {"key":"amount_minor","value_type":"INTEGER","filter":"RANGE","source_role":"QUANTITY_MINOR"},
- {"key":"currency","value_type":"STRING","filter":"EQUALS","source_role":"UNIT"},
+ {"key":"currency","value_type":"STRING","source_role":"UNIT"},
  {"key":"occurred_at","value_type":"STRING","filter":"WINDOW","source_role":"OCCURRED_AT"},
  {"key":"counterparty","value_type":"STRING","filter":"TEXT","source_role":"PARTY_NAME"},
  {"key":"direction","value_type":"STRING","filter":"EQUALS","values":["OUTGOING","INCOMING"],"source_role":"DIRECTION"},
@@ -118,7 +118,7 @@ func V1Request(r contracts.CandidatesRequestV2) (out contracts.CandidatesRequest
 		var v struct {
 			From, To contracts.CommonV1Timestamp
 			Min, Max contracts.MoneyV1MinorAmount
-			Unit     contracts.MoneyV1CurrencyCode
+			Unit     string // read as text: which units exist is the test pack's, not the generated enum's
 			Text     string
 		}
 		_ = json.Unmarshal(raw, &v)
@@ -126,7 +126,7 @@ func V1Request(r contracts.CandidatesRequestV2) (out contracts.CandidatesRequest
 		case "occurred_at":
 			out.Filters.TimeWindow = contracts.CandidatesRequestV1FiltersTimeWindow{From: v.From, To: v.To}
 		case "amount_minor":
-			out.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: v.Min, MaxMinor: v.Max, Currency: v.Unit}
+			out.Filters.AmountRange = &contracts.CandidatesRequestV1AmountRange{MinMinor: v.Min, MaxMinor: v.Max, Currency: contracts.MoneyV1CurrencyCode(v.Unit)}
 		case "counterparty":
 			s := v.Text
 			out.Filters.CounterpartySurface = &s
