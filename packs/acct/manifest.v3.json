@@ -47,6 +47,11 @@
       "kind": "packet_labels",
       "path": "acct/labels/packet_labels.json",
       "sha256": "5613298d70fc0043dcce44cfcfbfbd180e54bc77c760dbe89f87a69c80d3fbe5"
+    },
+    {
+      "kind": "limits",
+      "path": "acct/limits/sealed_facts.json",
+      "sha256": "d2befd5c7121f1f185f035f80bb6d8beab8485b949d7d64534d0efe06c251da0"
     }
   ]
 }

@@ -29,7 +29,7 @@ class Manifest(unittest.TestCase):
 
     def test_it_pins_the_bytes_of_the_pack_the_mapping_and_the_rules(self) -> None:
         files = load(MANIFEST)["files"]
-        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("limits", LIMITS), ("explanation_vocabulary", "acct/explanation/vocabulary.json"), ("action_graph", "acct/graph/g1_contact.json"), ("limits", "acct/limits/governed_write_limits.json"), ("packet_labels", "acct/labels/packet_labels.json")])  # A1151, A1320, A1372
+        self.assertEqual([(f["kind"], f["path"]) for f in files], [("pack", PACK), ("evidence_mapping", MAPPING), ("recon_rules", RULES), ("limits", LIMITS), ("explanation_vocabulary", "acct/explanation/vocabulary.json"), ("action_graph", "acct/graph/g1_contact.json"), ("limits", "acct/limits/governed_write_limits.json"), ("packet_labels", "acct/labels/packet_labels.json"), ("limits", "acct/limits/sealed_facts.json")])  # A1151, A1320, A1372, A1377 (the pack's sealed-fact declaration is pinned too)
         for f in files:
             self.assertEqual(f["sha256"], hashlib.sha256((PACKS / f["path"]).read_bytes()).hexdigest(), f["path"])
 
