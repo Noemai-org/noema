@@ -175,3 +175,17 @@ func TestThePlanOfAGrantIsRecomputedByThePackThatDeclaresItsCapability(t *testin
 		t.Errorf("one pack: %v %v", one, err)
 	}
 }
+
+func TestAPackWithNoCaseReasonsHasACatalogueThatListsNoneAndAnEmptyListIsStillRefused(t *testing.T) {
+	none, err := reasonsOfPack([]byte(`{"pack_id":"x"}`))
+	if err != nil || none == nil || none.Has("ANY_REASON") {
+		t.Fatalf("a pack with no case_reasons: %v, %v; want a catalogue that lists none", none, err)
+	}
+	listed, err := reasonsOfPack([]byte(`{"case_reasons":[{"code":"ONE"}]}`))
+	if err != nil || !listed.Has("ONE") || listed.Has("TWO") {
+		t.Fatalf("a pack with one reason: %v, %v", listed, err)
+	}
+	if c, err := reasonsOfPack([]byte(`{"case_reasons":[]}`)); err == nil {
+		t.Errorf("an empty list was accepted: %v", c)
+	}
+}

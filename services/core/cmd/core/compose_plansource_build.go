@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"time"
 
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/plangraphs"
@@ -79,6 +80,19 @@ func reasonsFromPack(pack []byte) (reasonCatalogue, error) {
 	return out, nil
 }
 
+// reasonsOfPack is the case-reason catalogue of one served pack (A1397). A pack that declares no `case_reasons` at all has a catalogue that lists none, so a step of it that names a case reason is
+// refused as one the pack does not list (formKeyFields); a pack that declares the list keeps reasonsFromPack's rule, and an empty list is still an error.
+func reasonsOfPack(pack []byte) (reasonCatalogue, error) {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(pack, &doc) != nil {
+		return nil, errPlanBuild
+	}
+	if _, declared := doc["case_reasons"]; !declared {
+		return caseReasons{}, nil
+	}
+	return reasonsFromPack(pack)
+}
+
 // packStepFacts reads the step facts from the pack's descriptors at v3 when the pack is a pack.v2 (they carry `governed_write` and the adapter binding; compose_plansource_facts.go), and from its v2
 // descriptors otherwise. Which one is the pack's own major, never a setting.
 func packStepFacts(pack *trustpack.Pack, bytes []byte) (planStepFactsReader, error) {
@@ -92,20 +106,21 @@ func packStepFacts(pack *trustpack.Pack, bytes []byte) (planStepFactsReader, err
 	return stepFactsFromPackV2(bytes)
 }
 
-// composePlanSource builds the plan source, or returns nil and no error when an input is absent (the caller names the gap). A present input that cannot be applied is an error.
-func composePlanSource(in writePathIn) (*planSource, error) {
-	if in.Parts == nil || len(in.Parts.ExecutionPools) == 0 || in.Pack == nil {
+// composePlanSource builds the plan source, or returns nil and no error when an input is absent (the caller names the gap). A present input that cannot be applied is an error. With several
+// served packs each pack recomputes the plans of its own capabilities (A1397).
+func composePlanSource(in writePathIn) (planRecomputer, error) {
+	if in.Parts == nil || len(in.Parts.ExecutionPools) == 0 {
 		return nil, nil
 	}
 	textRaw, dbRaw := in.Env.Getenv(EnvPlanTextMaxBytes), in.Env.Getenv(EnvTrustDBTimeout)
 	if textRaw == "" || dbRaw == "" {
 		return nil, nil
 	}
-	pack, err := in.Pack(in.Env)
-	if err != nil && !errors.Is(err, errPackNotConfigured) {
+	packs, err := servedPacks(in.Env, in.Pack, in.Components.PackSets)
+	if err != nil {
 		return nil, err
 	}
-	if pack == nil {
+	if len(packs) == 0 {
 		return nil, nil
 	}
 	text, err := strconv.Atoi(textRaw)
@@ -116,12 +131,51 @@ func composePlanSource(in writePathIn) (*planSource, error) {
 	if err != nil {
 		return nil, err
 	}
+	all := make([]packPlans, 0, len(packs))
+	for _, pack := range packs {
+		src, err := planSourceOfPack(in, pack, text, timeout)
+		if err != nil {
+			return nil, err
+		}
+		caps, err := capabilityIDsOf(pack)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, packPlans{caps: caps, src: src})
+	}
+	return routePlans(all)
+}
+
+// capabilityIDsOf is the ids of the capabilities the pack declares, at v3 when it carries those descriptors and at v2 otherwise.
+func capabilityIDsOf(pack *trustpack.Pack) ([]string, error) {
+	if ds, ok := pack.DescriptorsV3(); ok {
+		out := make([]string, len(ds))
+		for i := range ds {
+			out[i] = string(ds[i].CapabilityId)
+		}
+		return out, nil
+	}
+	var doc struct {
+		Capabilities []contracts.CapabilityDescriptorV2 `json:"capabilities"`
+	}
+	if json.Unmarshal(pack.PackBytes(), &doc) != nil {
+		return nil, errPlanBuild
+	}
+	out := make([]string, len(doc.Capabilities))
+	for i, d := range doc.Capabilities {
+		out[i] = string(d.CapabilityId)
+	}
+	return out, nil
+}
+
+// planSourceOfPack is the plan source over one pack's step facts, case reasons, graphs and registry.
+func planSourceOfPack(in writePathIn, pack *trustpack.Pack, text int, timeout time.Duration) (*planSource, error) {
 	bytes := pack.PackBytes()
 	facts, err := packStepFacts(pack, bytes)
 	if err != nil {
 		return nil, err
 	}
-	reasons, err := reasonsFromPack(bytes)
+	reasons, err := reasonsOfPack(bytes)
 	if err != nil {
 		return nil, err
 	}

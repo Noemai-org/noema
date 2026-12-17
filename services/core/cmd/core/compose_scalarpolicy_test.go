@@ -137,7 +137,7 @@ func TestTheProhibitionRefusesNoValueAnotherValueAndAnythingButTheSameValue(t *t
 	var dotted string
 	for name := range doc.Variables {
 		for e := range entities {
-			if strings.HasPrefix(name, e+".") {
+			if strings.HasPrefix(name, e+".") && strings.Contains(string(doc.Policy), name) { // the one the pack's policy reads; the pack also declares others for its conditions
 				dotted = name
 			}
 		}

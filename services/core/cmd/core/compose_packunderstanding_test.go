@@ -14,7 +14,10 @@ import (
 )
 
 // realSet is the pack set of one tenant: the real first and acct packs, each under its own manifest.
-func realSet(t *testing.T) packset.Set {
+func realSet(t *testing.T) packset.Set { return realSetBoundTo(t, "") }
+
+// realSetBoundTo is realSet with each pack bound to the locale (none when it is empty).
+func realSetBoundTo(t *testing.T, locale string) packset.Set {
 	t.Helper()
 	root, manifests, hashes := realPackRoot(t)
 	l, err := newDirPackLoader(mapEnv(root, manifests))
@@ -28,7 +31,7 @@ func realSet(t *testing.T) packset.Set {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b = append(b, packset.Binding{Ref: rp.ref, ManifestSHA256: hashes[rp.ref]})
+		b = append(b, packset.Binding{Ref: rp.ref, ManifestSHA256: hashes[rp.ref], Locale: locale})
 		v = append(v, ver)
 	}
 	set, err := packset.Resolve(b, v)
