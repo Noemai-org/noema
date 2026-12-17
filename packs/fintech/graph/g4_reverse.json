@@ -28,6 +28,10 @@
         {
           "name": "amount_minor",
           "fact": "original_magnitude"
+        },
+        {
+          "name": "reason_code",
+          "const": "FAILED_DEBIT_REVERSAL_REQUEST"
         }
       ]
     }

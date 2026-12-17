@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 
@@ -128,5 +129,59 @@ func TestTheContactCommandTakesEveryParamTheWriteSendsAndDropsTheCaseReason(t *t
 		if name != "reason_code" {
 			t.Errorf("the command drops %q: only the case reason is a key-only parameter", name)
 		}
+	}
+}
+
+// A1400 (GW1; PERD 27.2, A916): the pack's governed steps carry a `reason_code` that keys the write. The pack's param_map passes it to the connector layer, and the binding drops it there, so the target never
+// receives it, and every other parameter of the pack's param_map is the subject, renamed or dropped (none would refuse the apply).
+func TestTheBindingDropsTheReasonCodeAndLeavesNoParameterTheTargetWouldRefuse(t *testing.T) {
+	raw, err := os.ReadFile("binding.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := native.ParseBinding(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packRaw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "packs", "fintech_v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		Capabilities []struct {
+			ID      string `json:"capability_id"`
+			Binding *struct {
+				Command  string            `json:"command"`
+				ParamMap map[string]string `json:"param_map"`
+			} `json:"adapter_binding"`
+		} `json:"capabilities"`
+	}
+	if err := json.Unmarshal(packRaw, &p); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, c := range p.Capabilities {
+		if c.Binding == nil || (c.ID != "fin.cap.reverse_failed_debit" && c.ID != "fin.cap.refund_unmatched_charge" && c.ID != "fin.cap.place_dispute_hold") {
+			continue
+		}
+		seen++
+		cmd, ok := b.Commands[c.Binding.Command]
+		if !ok {
+			t.Fatalf("%s: no command %q in the binding", c.ID, c.Binding.Command)
+		}
+		if _, sends := c.Binding.ParamMap["reason_code"]; !sends {
+			t.Errorf("%s: the pack does not pass reason_code, so the plan's step is refused at the binding", c.ID)
+		}
+		if !slices.Contains(cmd.Drop, "reason_code") {
+			t.Errorf("%s: the binding does not drop reason_code, so it would reach the target", c.ID)
+		}
+		for name := range c.Binding.ParamMap {
+			if name != cmd.Subject && cmd.Rename[name] == "" && !slices.Contains(cmd.Drop, name) {
+				t.Errorf("%s: parameter %q is neither the subject, renamed nor dropped: the apply would be refused PARAMETER_INVALID", c.ID, name)
+			}
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("expected three governed fin capabilities, saw %d", seen)
 	}
 }

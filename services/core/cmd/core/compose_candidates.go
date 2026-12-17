@@ -33,14 +33,39 @@ var errReadTenant = errors.New("cmd/core: the candidate read does not serve this
 // scopedRead is the candidates read of the one tenant its source serves (INV-11).
 type scopedRead struct {
 	tenant string
-	reader candidates_api.Reader
+	reader interface {
+		Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error)
+	}
+	// report, when set, says what each read asked and got, by names and counts only (A1401, AGENT-13): the resource kind, the names of the filters, how many candidates came back and the class of an error.
+	report func(kind string, filters []string, candidates int, err error)
 }
 
 func (r scopedRead) Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
 	if string(req.TenantId) != r.tenant {
 		return contracts.CandidatesResponseV3{}, errReadTenant
 	}
-	return r.reader.Read(ctx, req)
+	out, err := r.reader.Read(ctx, req)
+	if r.report != nil {
+		names := make([]string, 0, len(req.Filters))
+		for name := range req.Filters {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		r.report(req.ResourceKind, names, len(out.Candidates), err)
+	}
+	return out, err
+}
+
+// readsByTenant is one scoped read per served tenant (A1402): a request goes to the read of the tenant it names and to no other, and a tenant with no read is refused before any call (INV-11). With one
+// tenant it is that tenant's read and nothing else.
+type readsByTenant map[string]scopedRead
+
+func (r readsByTenant) Read(ctx context.Context, req contracts.CandidatesRequestV2) (contracts.CandidatesResponseV3, error) {
+	own, ok := r[string(req.TenantId)]
+	if !ok {
+		return contracts.CandidatesResponseV3{}, errReadTenant
+	}
+	return own.Read(ctx, req)
 }
 
 // candidatesByTenant is one Candidates per served tenant (A320); a tenant that has none is refused.
@@ -72,6 +97,25 @@ func standInRead(env Env, clk clock.Clock) (*standinsource.Source, []string, err
 	return standinsource.Build(env.Getenv, clk.Now)
 }
 
+// standInReads is every read source the deployment names (A1402): the one source of the single-tenant settings, or one per tenant of the list; none, with the names of the settings that are missing.
+func standInReads(env Env, clk clock.Clock) ([]*standinsource.Source, []string, error) {
+	return standinsource.BuildAll(env.Getenv, clk.Now)
+}
+
+func firstRead(reads []*standinsource.Source) *standinsource.Source {
+	if len(reads) == 0 {
+		return nil
+	}
+	return reads[0]
+}
+
+func moreReads(reads []*standinsource.Source) []*standinsource.Source {
+	if len(reads) < 2 {
+		return nil
+	}
+	return reads[1:]
+}
+
 // composedRead is what composeCandidates built, and what each of the two adapters still lacks.
 type composedRead struct {
 	candidates                       intake.Candidates
@@ -91,7 +135,9 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 		out.missingRead = slices.Clone(in.ReadMissing)
 	case in.Read == nil || in.Read.Client == nil:
 		out.missingRead = []string{standinsource.EnvURL}
-	case !slices.Contains(in.Tenants, in.Read.TenantID):
+	case slices.ContainsFunc(append([]*standinsource.Source{in.Read}, in.MoreReads...), func(src *standinsource.Source) bool {
+		return src == nil || src.Client == nil || !slices.Contains(in.Tenants, src.TenantID)
+	}):
 		out.missingRead = []string{standinsource.EnvTenantID}
 	}
 	if !boundGiven {
@@ -116,12 +162,19 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's recipient matcher cannot be used", err)
 	}
-	reader, err := candidates_api.New(candidates_api.Config{Source: in.Read.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
-	if err != nil {
-		return out, inputsFail("the candidates read cannot be built", err)
+	reads := readsByTenant{}
+	for _, src := range append([]*standinsource.Source{in.Read}, in.MoreReads...) {
+		reader, err := candidates_api.New(candidates_api.Config{Source: src.Client, Matcher: matcher, ReadTimeout: bound, ResourceKind: data.resourceKind, Fields: fields})
+		if err != nil {
+			return out, inputsFail("the candidates read cannot be built", err)
+		}
+		reads[src.TenantID] = scopedRead{tenant: src.TenantID, reader: reader, report: in.ReadReport}
 	}
 	tenant := in.Read.TenantID
-	read := scopedRead{tenant: tenant, reader: reader}
+	var read evidenceReader = reads[tenant]
+	if len(in.MoreReads) > 0 {
+		read = reads
+	}
 	out.reader = read
 	if isNilValue(in.OwnershipReader) {
 		in.OwnershipReader = read
@@ -130,15 +183,23 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, err
 	}
-	intents := in.CandidateIntents
-	if intents == nil && dbTimeout > 0 && in.Pools[tenant] != nil {
-		intents = &intentstore.Reader{Pool: in.Pools[tenant], Timeout: dbTimeout}
+	intentsOf := func(t string) trustport.CandidateIntents {
+		if in.CandidateIntents != nil {
+			return in.CandidateIntents
+		}
+		if dbTimeout > 0 && in.Pools[t] != nil {
+			return &intentstore.Reader{Pool: in.Pools[t], Timeout: dbTimeout}
+		}
+		return nil
 	}
 	if !given {
 		out.missingForCandidate = append(out.missingForCandidate, EnvCurrenciesFile)
 	}
-	if intents == nil {
-		out.missingForCandidate = append(out.missingForCandidate, EnvTrustDSNDir, EnvTrustDBTimeout)
+	for _, src := range append([]*standinsource.Source{in.Read}, in.MoreReads...) {
+		if intentsOf(src.TenantID) == nil {
+			out.missingForCandidate = append(out.missingForCandidate, EnvTrustDSNDir, EnvTrustDBTimeout)
+			break
+		}
 	}
 	if len(out.missingForCandidate) > 0 {
 		return out, nil
@@ -151,11 +212,15 @@ func composeCandidates(in *trustWiringIn, dbTimeout time.Duration) (composedRead
 	if err != nil {
 		return out, inputsFail("the pack's candidate templates cannot be used", err)
 	}
-	adapter, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: tenant, Intents: intents, Reader: read, Ranker: rank, Labeller: label, Nodes: data.nodes})
-	if err != nil {
-		return out, inputsFail("the Candidates adapter cannot be built", err)
+	byTenant := candidatesByTenant{}
+	for t, own := range reads {
+		adapter, err := trustport.NewCandidates(trustport.CandidatesConfig{TenantID: t, Intents: intentsOf(t), Reader: own, Ranker: rank, Labeller: label, Nodes: data.nodes})
+		if err != nil {
+			return out, inputsFail("the Candidates adapter cannot be built", err)
+		}
+		byTenant[t] = adapter
 	}
-	out.candidates = candidatesByTenant{tenant: adapter}
+	out.candidates = byTenant
 	return out, nil
 }
 

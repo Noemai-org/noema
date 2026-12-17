@@ -24,6 +24,10 @@
         {
           "name": "original_ref",
           "slot": "subject_resource"
+        },
+        {
+          "name": "reason_code",
+          "const": "DISPUTED_TRANSACTION_HOLD_REQUEST"
         }
       ]
     }

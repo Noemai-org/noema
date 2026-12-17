@@ -30,6 +30,8 @@ type evidenceIDs interface {
 type evidenceAdapterIn struct {
 	Settings *evidenceAdapterSettings
 	Source   *standinsource.Source
+	// MoreSources are the stand-ins of the other tenants of a deployment with one per tenant (A1402); each tenant is served by its own adapter over its own source.
+	MoreSources []*standinsource.Source
 	// Cases is the case adapter's client, made from the read token only (A1252); nil leaves the case settings named as a gap.
 	Cases caseread.Lists
 	Pack  []byte
@@ -68,30 +70,42 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 	need(in.ReadTimeout > 0, EnvReadTimeoutMS)
 	need(in.SealTimeout > 0, EnvSealTimeoutMS)
 	need(in.RecordTimeout > 0, EnvEvidenceRecordTimeout)
-	var trust, login *pgxpool.Pool
+	sources := append([]*standinsource.Source{in.Source}, in.MoreSources...)
 	if haveSource {
-		trust = in.Trust[in.Source.TenantID]
-		login, _ = in.Evidence.Login(in.Source.TenantID)
+		for _, src := range sources {
+			if src == nil || src.Client == nil || src.TenantID == "" {
+				need(false, standinsource.EnvURL)
+				continue
+			}
+			trust := in.Trust[src.TenantID]
+			login, _ := in.Evidence.Login(src.TenantID)
+			need(trust != nil, EnvTrustDSNDir)
+			need(login != nil && in.Evidence.Appender() != nil, EnvEvidenceDSNDir)
+		}
 	}
-	need(!haveSource || trust != nil, EnvTrustDSNDir)
-	need(!haveSource || (login != nil && in.Evidence.Appender() != nil), EnvEvidenceDSNDir)
 	if len(gaps) > 0 {
 		return nil, gaps
 	}
 	trustRec := &chain.Appender{Clock: in.Clock, IDs: in.IDs, Signers: map[string]chain.Signer{trustRecordIdentity: in.Signer}}
-	adapter, err := in.Source.Adapter(standinsource.Parts{
-		Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
-			Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
-		Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
-		Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
-		Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
-		Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
-		Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
-	})
-	if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
-		return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint}
+	out := tenantEvidence{}
+	for _, src := range sources {
+		trust := in.Trust[src.TenantID]
+		login, _ := in.Evidence.Login(src.TenantID)
+		adapter, err := src.Adapter(standinsource.Parts{
+			Roles: standinsource.Roles{TransactionSlot: in.Settings.TransactionSlot, ResourceKind: in.Settings.ResourceKind, Primary: in.Settings.PrimarySource, Switch: in.Settings.SwitchSource, Destination: in.Settings.DestinationSource,
+				Finality: in.Settings.FinalitySource, Case: in.Settings.CaseSource, Complaint: in.Settings.ComplaintSource, CaseKind: in.Settings.CaseKind, ComplaintKind: in.Settings.ComplaintKind},
+			Cases: in.Cases, MaxListBytes: in.Settings.MaxListBytes,
+			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
+			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
+			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
+			Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
+		})
+		if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
+			return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint}
+		}
+		out[src.TenantID] = adapter
 	}
-	return tenantEvidence{in.Source.TenantID: adapter}, nil
+	return out, nil
 }
 
 // evidenceFromTrust is what the Trust wiring leaves for the Evidence adapter: the core-trust ring, the Evidence reconciler, the one set of Trust logins and the verified pack's bytes.
@@ -113,10 +127,11 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if c.EvidenceSettings == nil { // only the held read is wanted: no stand-in source is built or named as a gap
 		return composeHeldEvidence(env, clk, gen, evRec, ev, nil, c)
 	}
-	src, srcGaps, err := standinsource.Build(env.Getenv, clk.Now)
+	srcs, srcGaps, err := standInReads(env, clk)
 	if err != nil {
 		return err
 	}
+	src := firstRead(srcs)
 	bound := func(name string) (time.Duration, error) {
 		if env.Getenv(name) == "" {
 			return 0, nil
@@ -127,7 +142,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if err != nil {
 		return err
 	}
-	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
+	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
 	if caseClient != nil {
 		in.Cases = caseClient
 	}

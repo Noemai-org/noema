@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,7 +44,7 @@ func (r poolExposureReader) Read(ctx context.Context, tenantID, unit string) (us
 
 // composeGovernedGate sets Trust's governed-write gate over the pack and the tenants' Trust logins. A pack that declares no compensating write needs none and sets nothing; one that declares
 // such a write and cannot build its gate (no lattice, no limits, no reason codes) is a startup error, never a gate that is silently absent (INV-32, AGENT-16).
-func composeGovernedGate(pack *trustpack.Pack, logins map[string]*pgxpool.Pool, timeout time.Duration, svc *intake.Service) error {
+func composeGovernedGate(pack *trustpack.Pack, logins map[string]*pgxpool.Pool, timeout time.Duration, svc *intake.Service, logger *slog.Logger) error {
 	if pack == nil || svc == nil {
 		return nil
 	}
@@ -52,6 +53,9 @@ func composeGovernedGate(pack *trustpack.Pack, logins map[string]*pgxpool.Pool, 
 		return inputsFail("the pack's governed-write gate cannot be built", err)
 	}
 	if g != nil {
+		if logger != nil {
+			g.report = func(branch, held string) { logger.Info("governed gate answered", "branch", branch, "held", held) } // A1401: a name from a fixed vocabulary, never a value
+		}
 		svc.Governed = g
 	}
 	return nil

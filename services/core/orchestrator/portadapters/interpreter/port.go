@@ -100,6 +100,9 @@ type Config struct {
 	Required    Required
 	Packs       Packs
 	Admissions  orchestrator.Admissions // confirms the turn's INPUT_RECEIVED and gives its object_ref (A219)
+	// Stalled, when set, is told which required slots of which node are not resolved and how many ambiguity flags the intent carries, whenever a turn needs the user (A1401, AGENT-13). Names and a
+	// count only, never a value. It changes no answer.
+	Stalled func(node string, unresolved []string, flags int)
 }
 
 // Port implements orchestrator.Interpreter.
@@ -117,6 +120,13 @@ func New(c Config) (*Port, error) {
 		return nil, ErrNotUsable
 	}
 	return &Port{c: c}, nil
+}
+
+// WithStalled is the port with its Stalled report set (A1401): the composition root sets it once its logger exists. The port itself is unchanged.
+func (p *Port) WithStalled(f func(node string, unresolved []string, flags int)) *Port {
+	c := p.c
+	c.Stalled = f
+	return &Port{c: c}
 }
 
 // canonicalInput is canonical-input.v2 as this port writes it: every required member, no optional one.
@@ -178,7 +188,10 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 	if !ok {
 		return orchestrator.Interpretation{}, ErrPack
 	}
-	if len(o.AmbiguityFlags) > 0 || !satisfied(o.Slots, required) {
+	if open := unresolved(o.Slots, required); len(o.AmbiguityFlags) > 0 || len(open) > 0 {
+		if p.c.Stalled != nil {
+			p.c.Stalled(string(o.IntentNode), stallNames(o.Slots, open, o.AmbiguityFlags), len(o.AmbiguityFlags))
+		}
 		return orchestrator.Interpretation{Kind: orchestrator.NeedsClarification, IntentRef: ref}, nil
 	}
 	return orchestrator.Interpretation{Kind: orchestrator.Admitted, IntentRef: ref}, nil
@@ -188,27 +201,63 @@ func (p *Port) Interpret(ctx context.Context, s orchestrator.Session, t orchestr
 // else (null, a number, an empty string, another case) is unresolved, so the port does not rely on the gate to have kept such a value out (EL's read of noema#661). A slot with no `status`
 // member is resolved only when it is a Reference, the one slot type the intent-object contract gives no status; any other type without one is unresolved. Anything that cannot be read is unresolved.
 func satisfied(slots map[string]contracts.IntentSlotV2Slot, required []string) bool {
-	for _, name := range required {
-		raw, ok := slots[name]
-		if !ok {
-			return false
-		}
+	return len(unresolved(slots, required)) == 0
+}
+
+var stallWord = regexp.MustCompile(`^[A-Za-z_]{1,32}$`)
+
+// stallNames is what the Stalled report names (A1401): each open slot with its status word (`subject_resource:AMBIGUOUS`) and each ambiguity flag as `flag:<code>`. A word that is not a plain
+// code is said as `other`, so no value of a requester or a model is ever carried.
+func stallNames(slots map[string]contracts.IntentSlotV2Slot, open, flags []string) []string {
+	out := make([]string, 0, len(open)+len(flags))
+	for _, name := range open {
+		word := "none"
 		var head map[string]json.RawMessage
-		if json.Unmarshal(raw, &head) != nil || head == nil {
-			return false
-		}
-		var word string
-		if status, has := head["status"]; has {
-			if json.Unmarshal(status, &word) != nil || word != string(contracts.IntentSlotV2SlotStatusRESOLVED) {
-				return false
+		if raw, ok := slots[name]; ok && json.Unmarshal(raw, &head) == nil {
+			var w string
+			if json.Unmarshal(head["status"], &w) == nil && w != "" {
+				word = w
+				if !stallWord.MatchString(w) {
+					word = "other"
+				}
 			}
-			continue
 		}
-		if json.Unmarshal(head["type"], &word) != nil || word != string(contracts.IntentSlotV2SlotTypeReference) {
-			return false
+		out = append(out, name+":"+word)
+	}
+	for _, f := range flags {
+		if !stallWord.MatchString(f) {
+			f = "other"
+		}
+		out = append(out, "flag:"+f)
+	}
+	return out
+}
+
+// unresolved is the required slots that are not resolved by that rule, in the order given.
+func unresolved(slots map[string]contracts.IntentSlotV2Slot, required []string) []string {
+	var open []string
+	for _, name := range required {
+		if !resolved(slots, name) {
+			open = append(open, name)
 		}
 	}
-	return true
+	return open
+}
+
+func resolved(slots map[string]contracts.IntentSlotV2Slot, name string) bool {
+	raw, ok := slots[name]
+	if !ok {
+		return false
+	}
+	var head map[string]json.RawMessage
+	if json.Unmarshal(raw, &head) != nil || head == nil {
+		return false
+	}
+	var word string
+	if status, has := head["status"]; has {
+		return json.Unmarshal(status, &word) == nil && word == string(contracts.IntentSlotV2SlotStatusRESOLVED)
+	}
+	return json.Unmarshal(head["type"], &word) == nil && word == string(contracts.IntentSlotV2SlotTypeReference)
 }
 
 type packNodes struct {

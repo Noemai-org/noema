@@ -12,7 +12,7 @@
     {
       "kind": "pack",
       "path": "fintech_v1.json",
-      "sha256": "28df90ebbd1f4b61ee88523161221e9aca2d530fb2ac0a8a7971728fd7018519"
+      "sha256": "b5ac2fda8de3a1cc1fa0bbbd201be3b2a54c62964177c2d0fa831e3210d02b7f"
     },
     {
       "kind": "evidence_mapping",
@@ -42,17 +42,17 @@
     {
       "kind": "action_graph",
       "path": "fintech/graph/g4_reverse.json",
-      "sha256": "975227ae0b891eb1dac53580d6440092c68bd09a856c69266e175c0c692635a2"
+      "sha256": "8078a22186b986ff54709074c9f2d6f37018a04bedb2658e2937cbc48f505e33"
     },
     {
       "kind": "action_graph",
       "path": "fintech/graph/g5_refund.json",
-      "sha256": "39af6d1b591aa51013a53deaaa88a72e30dfabf0e5eeee02dc28e45e3d658e32"
+      "sha256": "36e9ef93ba708e18c10b864b02249acedc0ff8c33f8a6cec5c04ff47259c5a88"
     },
     {
       "kind": "action_graph",
       "path": "fintech/graph/g6_hold.json",
-      "sha256": "fa58a3ad6f23f69159f01ed313eaab1590b961e8ea605660e20fbbe5087b2fe7"
+      "sha256": "3c644ec626b6b274baa0c00d02f06deb7e78464f33829948e2f91d281a43fab3"
     },
     {
       "kind": "packet_labels",

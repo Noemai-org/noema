@@ -198,5 +198,5 @@ func planSourceOfPack(in writePathIn, pack *trustpack.Pack, text int, timeout ti
 		return nil, errPlanBuild
 	}
 	graphs := plangraphs.Adapter{Pack: packPlanGraphs{plans: plans}, Intents: storedSlots{Intents: intents, Docs: docs}, Contexts: planContextsFromRequest{}, MaxTextBytes: text}
-	return &planSource{Inputs: planInputsOver(in.Parts.ExecutionPools), Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons}, nil
+	return &planSource{Inputs: planInputsOver(in.Parts.ExecutionPools), Graphs: graphs, Registry: reg, Facts: facts, Reasons: reasons, Magnitudes: newPackMagnitudes(pack)}, nil
 }

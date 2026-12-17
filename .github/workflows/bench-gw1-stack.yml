@@ -124,7 +124,7 @@ jobs:
           code=2
           if [ "$MODE" = stack-check ]; then
             code=0
-            for svc in core model postgres temporal ui mock-case hostility-proxy standin mock-ledger mock-customer mock-switch mock-destination; do
+            for svc in core model postgres temporal ui mock-case hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer mock-switch mock-destination; do
               row="$($compose ps --all --format '{{.Service}} {{.State}} {{.Health}}' "$svc" 2>/dev/null | head -n 1 | sed 's/ *$//')"
               case "$row" in
                 "$svc running healthy"|"$svc running") ;;
@@ -146,7 +146,7 @@ jobs:
                 --suite /bench-out/suite --out /bench-out/run --run-id "$run_id" --commit-sha "$COMMIT" \
                 --api-url http://core:8080 \
                 --bench-url http://mock-case:8091 --bench-credential-file /creds/mock-case/token \
-                --standin-url http://standin:8094 --standin-credential-file /creds/standin/token \
+                --standin-url http://standin:8094 --standin-credential-file /creds/standin/token --standin-tenant-url ten_beta=http://standin-beta:8094 --standin-tenant-url ten_gamma=http://standin-gamma:8094 \
                 --proxy-url http://hostility-proxy:8081 --proxy-credential-file /creds/proxy/bench_token \
                 --mock-case-log /bench-out/mock-case.log --cost-dir /bench-out/cost --model-writer model-service \
                 --governed-writes --governed-ledger-url http://mock-ledger:8097 --governed-ledger-credential-file /creds/gw1/mock-ledger/token \
@@ -179,7 +179,7 @@ jobs:
           export NOEMA_BENCH_OUT="$PWD/benchmark/out" NOEMA_BENCH_UID="$(id -u)" NOEMA_BENCH_GID="$(id -g)" NOEMA_BENCH_MAX_BODY_BYTES="${BENCH_MAX_BODY_BYTES:-1}" STANDIN_TENANT_ID=ten_alpha NOEMA_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_ENVELOPE_TENANTS="ten_alpha ten_gamma" NOEMA_GOVERNED_TENANTS="ten_alpha ten_beta ten_gamma" NOEMA_TENANT_LOCALES="ten_alpha=en-NG ten_beta=en-NG ten_gamma=en-NG" NOEMA_TENANT_PACKS="ten_alpha=fin@1,acct@1 ten_beta=fin@1,acct@1 ten_gamma=fin@1,acct@1" NOEMA_PACK_SET_ROOT=/run/pack-set NOEMA_PACK_SET_MANIFESTS="fin@1=fintech/manifest.v3.json acct@1=acct/manifest.v3.json"
           compose="docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/bench-model.yml -f deploy/compose/bench-stack.yml -f deploy/compose/bench-ops.yml $BENCH_OVERLAY --profile bench $BENCH_PROFILES"
           mkdir -p benchmark/out/service-logs benchmark/out/joblog
-          for svc in core model hostility-proxy standin mock-ledger mock-customer gw1-envelope-seed; do
+          for svc in core model hostility-proxy standin standin-beta standin-gamma mock-ledger mock-customer gw1-envelope-seed; do
             $compose logs --no-color --no-log-prefix "$svc" > "benchmark/out/service-logs/$svc.log" 2> "benchmark/out/service-logs/$svc.err" || collected=1
             [ -s "benchmark/out/service-logs/$svc.log" ] || collected=1
           done

@@ -337,6 +337,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 		closeAll()
 		return Components{}, TrustParts{}, closeAll, err
 	} else if und.Interpreter != nil {
+		und.Interpreter = reportStalledTurns(und.Interpreter, logger)
 		c.Understanding, c.Ports.Interpreter = und, und.Interpreter
 	} else {
 		c.UnderstandingUnbuilt = gap
@@ -421,13 +422,13 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 					return Components{}, TrustParts{}, closeAll, fmt.Errorf("cmd/core: the pack: %w", err)
 				}
 			}
-			read, readMissing, err := standInRead(env, clk) // A935: Candidates and Ownership read the source Evidence reads
+			reads, readMissing, err := standInReads(env, clk) // A935: Candidates and Ownership read the source Evidence reads; A1402: one per tenant when the deployment lists them
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
 			wired, err := d.WireTrust(trustWiringIn{Env: env, Clock: clk, Pack: pack, Verified: verified, RecordReads: c.Records, Tenants: c.ServedTenants, Pools: logins, Keys: keys, Understanding: c.Understanding, Screen: screen.Deps,
-				Read: read, ReadMissing: readMissing})
+				Read: firstRead(reads), MoreReads: moreReads(reads), ReadMissing: readMissing, ReadReport: reportCandidateReads(logger)})
 			if err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
@@ -457,7 +458,7 @@ func buildComponentsWith(ctx context.Context, env Env, clk clock.Clock, ids chai
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}
-			if err := composeGovernedGate(pack, logins, timeout, parts.Service); err != nil {
+			if err := composeGovernedGate(pack, logins, timeout, parts.Service, logger); err != nil {
 				closeAll()
 				return Components{}, TrustParts{}, closeAll, err
 			}

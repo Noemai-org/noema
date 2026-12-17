@@ -35,9 +35,50 @@ services:
       - mock_ledger_bench_credential:/src/mock-ledger:ro
       - mock_customer_bench_credential:/src/mock-customer:ro
       - gw1_runner_credentials:/out
+  # One stand-in per tenant (A1402; bench only, SYNTHETIC): the same image as `standin`, each serving the one tenant it names (A135), each loaded with its own fixture by the runner (--standin-tenant-url). They share the
+  # standin credential volumes, so the core's one token and principal key read all three, and the core asserts for each request the tenant of that request only (INV-11).
+  standin-beta: &standin_tenant
+    image: noema-standin:dev
+    profiles: [bench]
+    networks: [tushe_net, bench_net]
+    depends_on:
+      standin-credentials:
+        condition: service_completed_successfully
+      standin-anchor:
+        condition: service_healthy
+    environment:
+      STANDIN_DATA_LISTEN: ":8093"
+      STANDIN_CONTROL_BIND_VIA: standin-anchor
+      STANDIN_CONTROL_PORT: "8094"
+      STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
+      STANDIN_BENCH_TOKEN_FILE: /run/standin/bench/token
+      STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      STANDIN_TENANT_ID: ten_beta
+      STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
+    volumes:
+      - standin_runtime_credential:/run/standin/runtime:ro
+      - standin_bench_credential:/run/standin/bench:ro
+      - standin_principal_key:/run/standin/principal:ro
+    read_only: true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/standin", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  standin-gamma:
+    <<: *standin_tenant
+    environment:
+      STANDIN_DATA_LISTEN: ":8093"
+      STANDIN_CONTROL_BIND_VIA: standin-anchor
+      STANDIN_CONTROL_PORT: "8094"
+      STANDIN_RUNTIME_TOKEN_FILE: /run/standin/runtime/token
+      STANDIN_BENCH_TOKEN_FILE: /run/standin/bench/token
+      STANDIN_PRINCIPAL_KEY_FILE: /run/standin/principal/key
+      STANDIN_TENANT_ID: ten_gamma
+      STANDIN_CLOCK_START: "${STANDIN_CLOCK_START:-}"
   model:
     volumes:
-      # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 49892101603, head 446e2e377) replace the g1 mount at the same target; compose merges a
+      # The GW1 recordings (A1362; SYNTHETIC): the reduced fixtures of the gw1 compile run (bench-live-compile run 50036967176, gw1-compile-2) replace the g1 mount at the same target; compose merges a
       # volume by its target. The g1 directory is untouched and the base bench stack still mounts it.
       - type: bind
         source: ../../services/model/tests/fixtures/replay/gw1-compile
@@ -78,8 +119,13 @@ services:
     environment:
       NOEMA_GOVERNED_BINDING_FILE: /run/gw1/binding.json
       NOEMA_GOVERNED_TARGETS_FILE: /run/gw1/targets.json
+      NOEMA_STANDIN_TENANT_URLS: "ten_alpha=http://hostility-proxy:8080,ten_beta=http://standin-beta:8093,ten_gamma=http://standin-gamma:8093"  # A1402: one stand-in per tenant; ten_alpha stays behind the proxy
       NOEMA_GOVERNED_TENANT_ID: "${NOEMA_GOVERNED_TENANTS:-${NOEMA_VELLUM_TENANT_ID:-${STANDIN_TENANT_ID:-ten_alpha}}}"
     depends_on:
+      standin-beta:
+        condition: service_healthy
+      standin-gamma:
+        condition: service_healthy
       gw1-envelope-seed:
         condition: service_completed_successfully
       mock-ledger:
@@ -95,6 +141,10 @@ services:
       - mock_customer_write_credential:/run/gw1/customer/write:ro
   bench-runner:
     depends_on:
+      standin-beta:
+        condition: service_healthy
+      standin-gamma:
+        condition: service_healthy
       gw1-runner-credentials:
         condition: service_completed_successfully
       mock-ledger:

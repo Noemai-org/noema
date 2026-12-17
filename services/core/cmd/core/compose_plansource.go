@@ -99,6 +99,8 @@ type planSource struct {
 	Facts    planStepFactsReader
 	// Reasons is the pack's case-reason catalogue (A916): the reason a step names is a key field only if the pack lists it.
 	Reasons reasonCatalogue
+	// Magnitudes names each bounded capability's magnitude parameter and its unit (A1325): the plan the grant names is recomputed as Trust planned it, the magnitude as an integer, or its hash differs.
+	Magnitudes trustport.Magnitudes
 }
 
 var _ ledger.PlanSource = planSource{}
@@ -208,7 +210,7 @@ func holdsStoredCapabilities(in planInputs, g controller.Grant) error {
 // built. The adapter's own refusals (an unregistered or prohibited capability, a graph that gives no plan) are intake.ErrPlanInvalid, which is a refusal here.
 func (s planSource) recompute(ctx context.Context, g controller.Grant, in planInputs) (doc contracts.PlanV1, hash string, err error) {
 	var built planner.Plan
-	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
+	adapter := trustport.PlannerAdapter{Registry: s.Registry, Graphs: s.Graphs, Magnitudes: s.Magnitudes, Build: func(reg *execreg.Registry, graphVersion, intentNode string, specs []planner.StepSpec) (planner.Plan, error) {
 		p, err := planner.New(reg, graphVersion, intentNode, specs)
 		if err == nil {
 			built = p

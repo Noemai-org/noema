@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--only", action="append", help="run only this case id (repeatable)")
     p.add_argument("--only-file", type=Path, help="run only the case ids in this file, one per line (BEN-29)")
     p.add_argument("--standin-url", help="the Noema-side stand-in for the Tushe-held data (bench_net); with the bench credential it provides the fixture loader. Evidence from such a run is labelled stand-in")
+    p.add_argument("--standin-tenant-url", action="append", default=[], metavar="TENANT=URL", help="the stand-in of one more tenant, where that tenant's fixture is loaded (A1402), repeatable; a tenant not named here is loaded into --standin-url")
     p.add_argument("--commit-sha", default=None)
     p.add_argument("--webhook-payloads", type=Path, help="a JSON file of webhook kind to object (settlement_updated, reversal_posted, destination_credited, replayed, forged_signature); the runner drives exactly the kinds it names (A682)")
     p.add_argument("--webhook-relay-url", help="the webhook relay's own address, for webhook:forged_signature only: the harness posts a delivery signed with a random key to it; no secret is read")
@@ -178,6 +179,13 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)}")
             return 2
         targets[parts[0]] = (parts[1], Path(parts[2]))
+    tenant_urls: dict[str, str] = {}
+    for given in args.standin_tenant_url:
+        tenant, _, url = given.partition("=")
+        if not tenant or not url or tenant in tenant_urls:
+            print("refused: --standin-tenant-url takes TENANT=URL once per tenant")
+            return 2
+        tenant_urls[tenant] = url
     credential = read_secret(args.bench_credential_file) if args.bench_credential_file else ""
     if args.proxy_url and proxy_credential:
         monetary: Any = ProxyRouteLog(args.proxy_url, proxy_credential)
@@ -187,7 +195,7 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     oracle = OracleClient(MockCaseTruth(args.bench_url, credential or "unset"), refusal_log=RefusalLog(args.mock_case_log) if args.mock_case_log else None,
                           governance=RecordGovernance(args.model_writer), monetary=monetary, targets=TargetStates(targets) if targets else None)
     env = RunEnv(api=PublicApi(args.api_url, recorder=RequestRecorder()), control=MockCaseControl(args.bench_url, credential or "unset"), oracle=oracle,
-                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
+                 fixtures=StandInFixtureLoader(args.standin_url, standin_credential, seeder=MockCaseControl(args.bench_url, credential) if credential else None, tenant_id=args.tenant_id, tenant_urls=tenant_urls) if args.standin_url and standin_credential else UnavailableFixtureLoader(NO_LOADER), sessions=sessions, run_id=args.run_id, governed_writes=args.governed_writes,
                  admin_token=read_secret(args.admin_token_file) if args.admin_token_file else None, tenant_id=args.tenant_id, costs=CostFiles(args.cost_dir), provider_mode=args.provider_mode, policy=HttpPolicyPublisher(args.policy_publisher_url, args.run_id) if args.policy_publisher_url else None,
                  proxy=ProxyControl(args.proxy_url, Path(proxy_credential)) if args.proxy_url and proxy_credential else None,
                  webhooks=MockCaseWebhooks(MockCaseControl(args.bench_url, credential), payloads, args.run_id, relay_url=args.webhook_relay_url) if payloads is not None else None)
