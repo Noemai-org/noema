@@ -7,7 +7,7 @@
     "reverse_failed_debit": {"kind": "fin.transaction", "target_command": "fin.cap.reverse_failed_debit", "subject_param": "original_ref", "rename": {"amount_minor": "amount_minor"}},
     "refund_unmatched_charge": {"kind": "fin.transaction", "target_command": "fin.cap.refund_unmatched_charge", "subject_param": "original_ref", "rename": {"amount_minor": "amount_minor"}},
     "place_dispute_hold": {"kind": "fin.transaction", "target_command": "fin.cap.place_dispute_hold", "subject_param": "original_ref"},
-    "update_contact_channel": {"kind": "acct.customer", "target_command": "acct.cap.update_contact_channel", "subject_from_grant": true, "rename": {"channel": "channel", "value": "value"}, "lower": ["channel"]}
+    "update_contact_channel": {"kind": "acct.customer", "target_command": "acct.cap.update_contact_channel", "subject_from_grant": true, "rename": {"channel": "channel", "value": "value", "value_hash": "value_hash"}, "lower": ["channel"], "drop": ["reason_code"]}
   },
   "entities": {
     "correction": {

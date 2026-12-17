@@ -200,9 +200,16 @@
         "param_map": {
           "channel": "channel",
           "value": "value",
-          "value_hash": "value_hash"
+          "value_hash": "value_hash",
+          "reason_code": "reason_code"
         }
       }
+    }
+  ],
+  "case_reasons": [
+    {
+      "code": "CONTACT_CHANNEL_UPDATE",
+      "label": "SYNTHETIC: a customer asked to change a contact channel"
     }
   ],
   "evidence_sources": [

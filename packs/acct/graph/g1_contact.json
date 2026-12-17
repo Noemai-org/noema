@@ -32,6 +32,10 @@
         {
           "name": "value_hash",
           "fact": "contact_value_hash"
+        },
+        {
+          "name": "reason_code",
+          "const": "CONTACT_CHANNEL_UPDATE"
         }
       ]
     }
