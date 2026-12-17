@@ -53,7 +53,7 @@ func TestRecordWithNoPlanInputsStoresNoRow(t *testing.T) {
 	}
 }
 
-// A1397 as restated by A1403 (INV-02, REQ-STM-001, AGENT-13): a fact the reconciler read as sealed evidence, such as the contact a customer asked for, reaches the decision's plan inputs, because the plan
+// A1397 as restated by A1403 (INV-02, REQ-STM-001, AGENT-13): a fact the reconciler read as sealed evidence, such as a contact value the requester asked to set, reaches the decision's plan inputs, because the plan
 // is recomputed from them at dispatch, and it reaches no other table of the database: no Record event, no outbox row, no confirmation, no packet. The scan reads every table of the schema as text, so
 // a column or a table added later is covered too. Every value is SYNTHETIC. (Needs the database.)
 func TestASealedFactIsInThePlanInputsRowAndInNoOtherTable(t *testing.T) {
