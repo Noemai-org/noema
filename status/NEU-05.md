@@ -8,7 +8,7 @@ This file records what was done and what was not. It defines no requirement, con
 
 | Where | Change |
 |---|---|
-| `services/core/explanation/facts-inventory.md` → `packs/fintech/explanation/facts-inventory.md` | The inventory names the fintech pack's slot kinds (`payment.amount`, `payment.time`, `account`) and its outcome ids. It is the pack's documentation, so it sits beside `vocabulary.json`. Content unchanged (a `git mv`). Links updated in `services/core/explanation/README.md`, `factsource/README.md` and the `factsource.go` package comment. |
+| `services/core/explanation/facts-inventory.md` → `packs/fintech/explanation/facts-inventory.md` | **Two pull requests (A1053: a change to a pack may not touch the core; `core-frozen-diff` refused the first, combined head):** noema#1525 adds the document to the pack, unchanged; this stacked one removes the core copy. The inventory names the fintech pack's slot kinds (`payment.amount`, `payment.time`, `account`) and its outcome ids. It is the pack's documentation, so it sits beside `vocabulary.json`. Content unchanged (a `git mv`). Links updated in `services/core/explanation/README.md`, `factsource/README.md` and the `factsource.go` package comment. |
 | `factsource/dropped_kind_test.go` | Red first: the test now reads the inventory from the pack and fails while a copy remains in the core's explanation directory. |
 | `slots.go` | The slot-grammar example kinds are `item.amount` and `item`; "an end user", not "a customer". |
 | `factsource/factsource.go` | Comments say "the amount fact" and "the end user's facts". The quotation of A331 keeps its own words. |
