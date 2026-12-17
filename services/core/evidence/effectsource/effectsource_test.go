@@ -3,6 +3,8 @@ package effectsource_test
 // SYNTHETIC. GW1 (A1330; REQ-VER-001; INV-14): the builder refuses what it cannot build from, and what it builds serves the verdict port.
 
 import (
+	"fmt"
+
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -135,5 +137,26 @@ func TestAConnectorOfSeveralTenantsAnswersEachAndRefusesAnyOther(t *testing.T) {
 	}
 	if _, err := effectsource.BuildFor(nil, []byte(binding), nil); err == nil {
 		t.Error("no tenant was accepted")
+	}
+}
+
+const stateBody = `{"schema_version":"1.0","operation":"read_state","kind":"response","as_of":"2026-10-01T09:40:00Z","version_token":"%s","state":{},"corrections":[]}`
+
+// A1425 (GW1; REQ-RES-001; INV-17, INV-19): the connector gives the version token of one subject from its own read_state with the read credential, as the session's tenant, and gives none
+// (an error) for an answer with an empty token, a tenant it does not serve or a target that does not answer.
+func TestTheConnectorGivesTheTargetsVersionTokenOfASubjectOrNone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body, tenant, want string
+		wantErr            bool
+	}{
+		"a token is given as it is":  {fmt.Sprintf(stateBody, "Opaque-9f:1"), "ten_synthetic01", "Opaque-9f:1", false},
+		"an empty token is none":     {fmt.Sprintf(stateBody, ""), "ten_synthetic01", "", true},
+		"another tenant is refused":  {fmt.Sprintf(stateBody, "v1"), "ten_synthetic09", "", true},
+		"an answer off the contract": {`not json`, "ten_synthetic01", "", true},
+	} {
+		tok, err := findEffectServer(t, tc.body).VersionToken(context.Background(), tc.tenant, "x.thing:T1")
+		if (err != nil) != tc.wantErr || tok != tc.want {
+			t.Errorf("%s: token %q err %v, want %q (error %v)", name, tok, err, tc.want, tc.wantErr)
+		}
 	}
 }

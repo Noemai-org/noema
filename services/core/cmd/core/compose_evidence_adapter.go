@@ -9,6 +9,7 @@ import (
 	"github.com/Noemai-org/noema/services/core/evidence/caseread"
 	"github.com/Noemai-org/noema/services/core/evidence/injection"
 	"github.com/Noemai-org/noema/services/core/evidence/layer"
+	"github.com/Noemai-org/noema/services/core/evidence/portread"
 	"github.com/Noemai-org/noema/services/core/evidence/readseal"
 	"github.com/Noemai-org/noema/services/core/evidence/snapshot"
 	"github.com/Noemai-org/noema/services/core/evidence/standinsource"
@@ -46,6 +47,8 @@ type evidenceAdapterIn struct {
 	Classifier readseal.Reconciler
 	// The four bounds come from settings that have no default (AGENT-16): the Trust login read, the stand-in read, the seal and the evidence record.
 	DBTimeout, ReadTimeout, SealTimeout, RecordTimeout time.Duration
+	// Versions is the target's own version token of a governed write's subject (A1425); nil when no governed settings are given.
+	Versions portread.Versions
 }
 
 // buildEvidenceAdapters returns the router of the tenant the stand-in serves, or the names of the settings whose parts are absent. With no adapter settings it returns neither: that gap is
@@ -98,7 +101,7 @@ func buildEvidenceAdapters(in evidenceAdapterIn) (tenantEvidence, []string) {
 			Pack: in.Pack, Intents: &intentstore.Reader{Pool: trust, Timeout: in.DBTimeout}, Reconciler: in.Classifier,
 			Sealer: &snapshot.Sealer{Rec: trustRec, Clock: in.Clock, IDs: in.IDs}, Tx: trust,
 			Rec:   &layer.Builder{Pool: login, Clock: in.Clock, IDs: in.IDs, Rec: in.Evidence.Appender(), RollbackTimeout: in.RecordTimeout},
-			Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout,
+			Clock: in.Clock, ReadTimeout: in.ReadTimeout, SealTimeout: in.SealTimeout, Versions: in.Versions,
 		})
 		if err != nil { // the pack does not give a source the settings name: the five role settings are at fault, and no text of the pack is repeated
 			return nil, []string{EnvEvidenceSourcePrimary, EnvEvidenceSourceSwitch, EnvEvidenceSourceDestination, EnvEvidenceSourceFinality, EnvEvidenceSourceCase, EnvEvidenceSourceComplaint}
@@ -145,6 +148,9 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	in := evidenceAdapterIn{Settings: c.EvidenceSettings, Source: src, MoreSources: moreReads(srcs), Pack: ev.Pack, Clock: clk, IDs: gen, Trust: ev.Logins, Signer: ev.Signer, Classifier: ev.Classifier, SealTimeout: c.Understanding.SealTimeout}
 	if caseClient != nil {
 		in.Cases = caseClient
+	}
+	if in.Versions, err = versionsFrom(env.Getenv); err != nil {
+		return err
 	}
 	in.Evidence, _ = evRec.(tenantInjectionRecorder)
 	for _, b := range []struct {
