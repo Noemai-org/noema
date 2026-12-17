@@ -408,12 +408,6 @@
   "term:customer": 1,
   "term:dispute": 2
  },
- "services/core/cmd/ops/freezes.go": {
-  "term:reversal": 1
- },
- "services/core/cmd/ops/opslistener/listener.go": {
-  "term:reversal": 3
- },
  "services/core/cmd/policypublish/helpers_test.go": {
   "term:fin": 4
  },
@@ -488,9 +482,6 @@
   "term:fin": 80,
   "term:payment": 3,
   "term:refund": 9
- },
- "services/core/evidence/injection/pack.go": {
-  "term:beneficiary": 1
  },
  "services/core/evidence/injection/patterns_a645_test.go": {
   "term:customer": 2,
@@ -677,11 +668,7 @@
   "term:ledger": 3
  },
  "services/core/execution/controller/precedence.go": {
-  "term:reversal": 16
- },
- "services/core/execution/controller/precedence_test.go": {
-  "term:ledger": 1,
-  "term:reversal": 19
+  "term:reversal": 1
  },
  "services/core/execution/controller/recover.go": {
   "term:ledger": 1
@@ -1123,20 +1110,16 @@
   "term:payment": 1
  },
  "services/core/orchestrator/portadapters/trust/freeze_admin_clearing_test.go": {
-  "term:REVERSAL": 1,
-  "term:fin": 24
+  "term:REVERSAL": 1
  },
  "services/core/orchestrator/portadapters/trust/freeze_objectref_internal_test.go": {
   "term:fin": 4
  },
  "services/core/orchestrator/portadapters/trust/freeze_reversal_test.go": {
-  "term:REVERSAL": 3,
-  "term:fin": 2,
-  "term:reversal": 5
+  "term:REVERSAL": 3
  },
  "services/core/orchestrator/portadapters/trust/freeze_row.go": {
-  "term:REVERSAL": 5,
-  "term:reversal": 3
+  "term:REVERSAL": 5
  },
  "services/core/orchestrator/portadapters/trust/freeze_row_test.go": {
   "term:credit": 1,
@@ -1145,9 +1128,7 @@
   "term:ledger": 2
  },
  "services/core/orchestrator/portadapters/trust/freeze_union_test.go": {
-  "term:REVERSAL": 3,
-  "term:fin": 1,
-  "term:reversal": 9
+  "term:REVERSAL": 3
  },
  "services/core/orchestrator/portadapters/trust/intakesources/e2e_lists_test.go": {
   "term:fin": 7,
@@ -1649,9 +1630,7 @@
   "term:ledger": 3
  },
  "services/core/trust/intake/reversal_freeze_test.go": {
-  "term:REVERSAL": 1,
-  "term:fin": 1,
-  "term:reversal": 9
+  "term:REVERSAL": 1
  },
  "services/core/trust/intake/steps_t10_t12.go": {
   "term:ledger": 2,
@@ -1724,12 +1703,10 @@
  },
  "services/core/trust/reconcile/freeze_cause_test.go": {
   "term:REVERSAL": 1,
-  "term:fin": 4,
-  "term:reversal": 3
+  "term:reversal": 1
  },
  "services/core/trust/reconcile/freeze_row.go": {
-  "term:REVERSAL": 2,
-  "term:reversal": 4
+  "term:REVERSAL": 2
  },
  "services/core/trust/reconcile/freeze_row_test.go": {
   "term:CREDIT": 3,
@@ -1745,9 +1722,6 @@
   "term:ledger": 3,
   "term:reversal": 13
  },
- "services/core/trust/reconcile/mapping/lists.go": {
-  "term:debit": 1
- },
  "services/core/trust/reconcile/mapping/lists_test.go": {
   "term:CREDIT": 1,
   "term:DEBIT": 1,
@@ -1755,9 +1729,6 @@
   "term:fin": 28,
   "term:ledger": 1,
   "term:payment": 2
- },
- "services/core/trust/reconcile/mapping/mapping.go": {
-  "term:debit": 1
  },
  "services/core/trust/reconcile/mapping/mapping_test.go": {
   "term:CREDIT": 7,
@@ -1783,10 +1754,6 @@
   "term:debit": 9,
   "term:reversal": 3,
   "term:settlement": 3
- },
- "services/core/trust/reconcile/reconcile.go": {
-  "term:reversal": 2,
-  "term:settlement": 1
  },
  "services/core/trust/reconcile/window_test.go": {
   "term:CREDIT": 3,
