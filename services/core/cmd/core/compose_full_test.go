@@ -175,6 +175,7 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 		w.PackSets = map[string]packset.Set{fullTenant: set}
 		return w, nil
 	}
+	d.Surfaces.Recovery = &sfReader{}                        // the Postgres list of idle investigations is not on this test's machine: a reader that lists none lets the startup pass end by itself, so /readyz never depends on when it ends
 	d.WorkerDial = mcWorkerDeps(&log, nil, false).WorkerDial // the Temporal server is infrastructure, not a seam of the core: a synthetic connection stands for it, and nothing else is replaced
 	p, err := newProcess(t.Context(), mcEnvOf(e), clk, ids.New(clk, nil), &sink, d)
 	if p != nil && p.Close != nil {
@@ -183,11 +184,10 @@ func TestTheWholeCoreComposesWithEverySettingAndSeamAndReadyzReportsNoGap(t *tes
 	if err != nil {
 		t.Fatalf("the composition stopped on a setting (the error names it, never its value): %v", err)
 	}
-	<-p.Surfaces.Recovery.Done() // the order a loaded machine gives: the startup pass has ended before /readyz is read (REQ-TST-001; the cause of the flake, made deterministic)
+	<-p.Surfaces.Recovery.Done() // the pass has ended, whatever the machine's load: the answer below is the same on a quiet machine and a loaded one (no sleep, no retry)
 	rec := httptest.NewRecorder()
 	p.Handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	// "recovery: startup pass not finished" is a state of the run, not a gap of the composition: the pass lists idle investigations from the database, which this test has not. The G1 stack runs it.
-	if rec.Code != http.StatusOK && !strings.Contains(rec.Body.String(), `"reason":"not configured: recovery: startup pass not finished"`) {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("/readyz is %d, the G1 work list (each gap is one line, in the order /readyz names them):\n  %s", rec.Code, strings.ReplaceAll(rec.Body.String(), ", ", "\n  "))
 	}
 }
