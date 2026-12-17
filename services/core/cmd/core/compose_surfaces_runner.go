@@ -37,8 +37,31 @@ func surfaceRunFailed(l *slog.Logger) func(string, error) {
 			return
 		}
 		layers, leaf := errorLayers(err)
-		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf)
+		l.Error("investigation run failed", "investigation_id", investigationID, "error_class", fmt.Sprintf("%T", err), "error_layers", layers, "error_leaf_class", leaf, "error_sentinel", runSentinelName(err))
 	}
+}
+
+// orchestratorSentinels are the orchestrator's own errors: package constants, so their names carry no request data (AGENT-13). A run that fails bare, with no wrapping layer, is otherwise known only by its class.
+var orchestratorSentinels = []struct {
+	name string
+	err  error
+}{
+	{"ErrEscalationNoQueue", orchestrator.ErrEscalationNoQueue}, {"ErrEscalationNotOwn", orchestrator.ErrEscalationNotOwn},
+	{"ErrStaleVersion", orchestrator.ErrStaleVersion}, {"ErrGuardRefused", orchestrator.ErrGuardRefused}, {"ErrNoTable", orchestrator.ErrNoTable},
+	{"ErrNotWired", orchestrator.ErrNotWired}, {"ErrNotBound", orchestrator.ErrNotBound}, {"ErrNoSession", orchestrator.ErrNoSession}, {"ErrBadTurn", orchestrator.ErrBadTurn},
+	{"ErrNoInputReceived", orchestrator.ErrNoInputReceived}, {"ErrRecordFailed", orchestrator.ErrRecordFailed}, {"ErrBadPortAnswer", orchestrator.ErrBadPortAnswer},
+	{"ErrRecoveryBudgetSpent", orchestrator.ErrRecoveryBudgetSpent}, {"ErrOutcomeUnknown", orchestrator.ErrOutcomeUnknown}, {"ErrCompensated", orchestrator.ErrCompensated},
+	{"ErrNoGrant", orchestrator.ErrNoGrant}, {"ErrNotResumable", orchestrator.ErrNotResumable}, {"ErrNotARead", orchestrator.ErrNotARead},
+}
+
+// runSentinelName is the name of the first orchestrator sentinel the error wraps, or "none".
+func runSentinelName(err error) string {
+	for _, s := range orchestratorSentinels {
+		if errors.Is(err, s.err) {
+			return s.name
+		}
+	}
+	return "none"
 }
 
 // errorLayers is where a run failed, with no request data in it: the static text each wrapping layer added (its message without the inner error's), outermost first, and the class of the
