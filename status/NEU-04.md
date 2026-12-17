@@ -39,3 +39,9 @@ Tests run locally with the pgsodium shim (not committed): `./trust/...`, `./orch
 - Exact next step: Q17 and Q18 decided; then the rename of the stored values (with migration) and the digest pins.
 - Files to read first: `status/NEU-01.md` sections 5 and 8, `contracts/README.md` (the `changed_fact` note).
 - Do not touch: the files in noema#1516's diff; `adapters/fin.go` and `fin_test.go`.
+
+## Rulings A1413 and A1414 (relayed by the Architect, 17 Dec 2026; not yet committed)
+
+- Q17 (A1413): the stored `REVERSAL`, `reversal_observed` and the stored role `customer` stay. They stay in the baseline as N entries marked "stored"; no rename and no migration. The Steward lists an [OPEN] entry next to DEBT-73.
+- Q18 (A1414): the four snapshot digest files regenerate their pins in one pull request, identifiers only (A752), with the production hash code unchanged and an independent script that first reproduces the old pins. Done in noema#1527 (`status/NEU-04b.md`): 4,249 to 4,235 findings.
+
