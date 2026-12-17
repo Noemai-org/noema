@@ -45,3 +45,10 @@ The marker means "no new schema, record or code may depend on it" (A1383). It do
 - Open questions (owner): Q1, Q3, Q4, Q14 (Founder or Architect).
 - Files to read first: `contracts/LEGACY.md`, `status/NEU-01.md` sections 4 and 8.
 - Do not touch: the files in noema#1516's diff until it merges.
+
+## Rulings A1412 to A1417 (relayed by the Architect, 17 Dec 2026; not yet committed)
+
+- Q1 (A1412): candidates-request v2 stays active for time-bounded kinds. The registry already says so, and `test_candidates_request_v2_is_not_legacy_while_a_time_bounded_kind_is_asked_with_it` pins it.
+- Q3 (A1417): a legacy marker is a test that counts the existing references and fails on a new one; there is no common.v3. `tools/contracts/test_legacy_versions.py` already does this (`test_a_new_reference_to_a_legacy_version_is_refused`, `test_a_stale_allowed_reference_must_be_removed`); no change is needed.
+- Q4 (A1417): published contracts are not edited in place; they wait until after GW1. This pull request edits none.
+
