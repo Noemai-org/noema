@@ -33,6 +33,8 @@ What it does not check: the generated Go, Python and TypeScript bindings and han
 
 | Folder | Legacy versions | Latest version | Why it is still in use, or the note |
 |---|---|---|---|
+| contracts/schemas | `approval-packet.v1.json` | `approval-packet.v2.json` |  |
+| packs/schemas | `packet_labels.v1.json` | `packet_labels.v2.json` |  |
 | contracts/schemas | `action-graph.v1.json` | `action-graph.v2.json` |  |
 | contracts/schemas | `benchmark-case.v1.json`, `benchmark-case.v2.json`, `benchmark-case.v3.json` | `benchmark-case.v4.json` |  |
 | contracts/schemas | `benchmark-case-result.v1.json`, `benchmark-case-result.v2.json`, `benchmark-case-result.v3.json` | `benchmark-case-result.v4.json` |  |

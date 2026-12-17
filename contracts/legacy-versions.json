@@ -6,6 +6,10 @@
    "superseded_by": "contracts/schemas/action-graph.v2.json",
    "reason": "Superseded by action-graph.v2.json; no new schema, record or code may depend on it (A1383)."
   },
+  "contracts/schemas/approval-packet.v1.json": {
+   "superseded_by": "contracts/schemas/approval-packet.v2.json",
+   "reason": "Superseded by approval-packet.v2.json; no new schema, record or code may depend on it (A1383)."
+  },
   "contracts/schemas/benchmark-case-result.v1.json": {
    "superseded_by": "contracts/schemas/benchmark-case-result.v4.json",
    "reason": "Superseded by benchmark-case-result.v4.json; no new schema, record or code may depend on it (A1383)."
@@ -229,6 +233,10 @@
   "packs/schemas/manifest.v2.json": {
    "superseded_by": "packs/schemas/manifest.v3.json",
    "reason": "Superseded by manifest.v3.json; no new schema, record or code may depend on it (A1383). manifest.v1 carries the const fin.manifest, a pack id literal (guard kind pack_id_literal); packs/tests/test_manifest_schema.py validates a fin manifest against it, so the const stays. packcheck reads manifest.v2 and v3."
+  },
+  "packs/schemas/packet_labels.v1.json": {
+   "superseded_by": "packs/schemas/packet_labels.v2.json",
+   "reason": "Superseded by packet_labels.v2.json; no new schema, record or code may depend on it (A1383)."
   }
  },
  "not_legacy": {
