@@ -25,6 +25,8 @@ type workflowClient interface {
 type EscalationStart struct {
 	Session                                                           orchestrator.Session
 	CorrelationID, DispositionDecisionID, CreateGrantID, PlannedQueue string
+	// InvestigationID is the investigation the case hands off at its end (RCV-06 gap 4, A1434): the run's own, from the orchestrator's EscalationRequest.
+	InvestigationID string
 }
 
 // StartedEscalation names the workflow that runs the escalation.

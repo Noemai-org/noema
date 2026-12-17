@@ -148,3 +148,29 @@ Nothing has been coded or pushed for gaps 2 to 4. Gap 1 stays memo-only (A1433).
 ## Pre-work for the next agent
 - Exact next step: the Architect's ruling on items 1 to 4 and on the rig.
 - Do not touch: Trust intake or the budget mapping without that ruling.
+
+# Session 2026-12-17 21:30 WAT · RCV-06 (gaps 2 to 4 built, A1432 to A1439)
+
+## Session summary
+- What changed (PR links): https://github.com/Noemai-org/noema/pull/1528 (stacked on #1516). Red commits first, then the green.
+- Why: A1432 to A1438.
+- **Gap 2 (A1432, A1437).** An UNKNOWN verdict goes back to Trust under a fresh snapshot, like NOT_ACHIEVED. The governed gate now reads the effect slot for the step's target (a read-only read in the existing ledger package, `StoreBinder.SlotUnresolved`). An unresolved earlier dispatch answers "not established": a governed ESCALATE with the pack's absence code. No new reason code, event type, migration or contract.
+- **Gap 3 (A1434).** The recovery pass now reads PLANNED, EXECUTING, AWAITING_VERIFICATION, RECOVERING and EVALUATING (`cmd/core/compose_surfaces_recovery.go`). A resume from RECOVERING re-verifies by key (a read) and then asks Trust; a resume from EVALUATING asks Trust directly. The recovery pass uses the no-dispatch executor, so a resume never dispatches.
+- **Crash window.** A crash after the verdict is stored with a RecoveryRequest but before the run enters RECOVERING leaves the run in AWAITING_VERIFICATION; the recovery pass reads that state and re-verifies by key. A crash in RECOVERING or EVALUATING resumes as above. Both are tested.
+- **Safer reading (AGENT-20), held for review.** After an UNKNOWN verdict in the run, and on every resume from RECOVERING or EVALUATING, the runner takes only ESCALATE, WAIT and UNKNOWN. Any other decision (an ALLOW write or read, REJECT, CONFIRM, CLARIFY) ends with `ErrOutcomeUnknown` in EVALUATING; the new grant is never executed, so it expires unspent (A1434's post-recovery grant proof). This keeps the budget property test and STM-02 unweakened.
+- **COMPENSATED (A1435).** The existing stop stays, including on a resume from RECOVERING. The Steward adds the debt entry.
+- **Budget (A1436).** A spent dispatch budget on a governed write ends as a Record-only handoff, with no escalation workflow (`trust/intake`, the `governedWrite` mark set at T11).
+- **Gap 4 (A1434).** Every end of the escalation workflow moves the investigation ESCALATING→ESCALATED once, by the existing arrow and the existing payload (`workflows/escalate.go`, activity `EndEscalation`, one attempt). The case's own error wins; an end that fails fails the workflow and is not retried. Nothing presents a failed write as a created case.
+- **RecoveryRequest (A1433).** Still written; gap 1 is a memo. Nothing here claims it is delivered, through the outbox or otherwise (INV-28).
+- **Neutrality (INV-14 ratchet).** The first red head failed `neutrality-guard` (new files in the ledger package and cmd/core naming it). Fixed: the slot read is a method on the existing `StoreBinder`; cmd/core reaches it through `executionSide.Slots` and never names the package.
+- **Assertions changed by the rulings (flag for review).** `orchestrator/collapse_test.go`, `runwrite_test.go`, `stm02_test.go` and `recovery/recover_test.go`: UNKNOWN now ends in EVALUATING (A1432), not BLOCKED_UNKNOWN; COMPENSATED stays in RECOVERING; in `recover_test.go` the COMPENSATED verify count is 3 (the resume re-reads by key) and UNKNOWN's is 2. No test was deleted or skipped.
+- Tests added: A1432, A1434, A1435, A1436, A1437 (named in each test). Rig tests `RCV06*` in `cmd/core`.
+- Regression cases added: the red tests above.
+- Debt entries: none new by me (A1435's entry is the Steward's).
+- Conflicts raised: none open; the findings of 18:50 were ruled by A1435 to A1438.
+
+## Pre-work for the next agent
+- Exact next step: SR and Codex read the green head; the Founder merges #1516 first.
+- Open questions (owner): the holdOnly safer reading (Architect).
+- Files to read first: `orchestrator/runwrite.go`; `cmd/core/compose_governed.go`; `workflows/escalate.go`; `cmd/core/compose_escalation_end.go`.
+- Do not touch: thresholds, TTLs, retry budgets; EL's A1405 lines.

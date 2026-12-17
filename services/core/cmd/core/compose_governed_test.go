@@ -48,7 +48,7 @@ func govGate(t *testing.T, m ExposureReader) *governedGate {
 	return g
 }
 
-// slotStub stands for the execution ledger's slot view (ledger.SlotReader, tested over the database in execution/ledger). It answers held and err, and keeps the keys it was asked.
+// slotStub stands for the Execution side's slot view (tested over the database with the Execution package's own tests). It answers held and err, and keeps the keys it was asked.
 type slotStub struct {
 	held bool
 	err  error

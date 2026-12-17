@@ -61,6 +61,17 @@ type EscalateInput struct {
 	RecordEvidence bool
 	// ActivityTimeout bounds one activity; it must exceed the dispatch timeout of the capability descriptor.
 	ActivityTimeout time.Duration
+	// InvestigationID is the investigation the case hands off (RCV-06, gap 4, A1434). When it is set, every end of the case (verified, stopped for any reason, or failed) moves it from ESCALATING
+	// to ESCALATED by the existing arrow "case verified, or handoff", through EndEscalation. The move says nothing of the case: the Record's own RECEIPT and VERDICT events say what each write
+	// did (AGENT-21). Empty moves nothing.
+	InvestigationID string
+}
+
+// EndRequest asks for the move of the case's investigation to ESCALATED: the tenant, the correlation and the investigation of the case's input, and nothing of its result.
+type EndRequest struct {
+	TenantID        string
+	CorrelationID   string
+	InvestigationID string
 }
 
 // GrantRun is what one ExecuteGrant reports: the controller's outcome, without interpretation.
@@ -139,6 +150,11 @@ func EscalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error
 	if in.ActivityTimeout <= 0 || in.TenantID == "" || in.CreateGrantID == "" || in.PlannedQueue == "" {
 		return EscalateResult{}, errors.New("workflows: EscalateCase needs a tenant, a create grant, a queue and an activity timeout")
 	}
+	return escalateCase(ctx, in) // RED: the end of the case is the green commit's
+}
+
+// escalateCase is the case itself.
+func escalateCase(ctx workflow.Context, in EscalateInput) (EscalateResult, error) {
 	var res EscalateResult
 	create, err := runGrant(ctx, in, in.CreateGrantID)
 	if err != nil {

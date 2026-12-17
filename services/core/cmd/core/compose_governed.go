@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/Noemai-org/noema/services/core/execution/ledger"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
 	"github.com/Noemai-org/noema/services/core/platform/slotkey"
 	"github.com/Noemai-org/noema/services/core/trust/finality"
@@ -28,8 +26,8 @@ type ExposureReader interface {
 	Read(ctx context.Context, tenantID, unit string) (used, limit int64, declared bool, err error)
 }
 
-// SlotHolds answers whether the effect slot of an action already holds an earlier dispatch whose outcome is not resolved (RCV-06, A1437): the read-only slot view of the execution ledger
-// (ledger.SlotReader), over the tenant's own execution login. It writes nothing.
+// SlotHolds answers whether the effect slot of an action already holds an earlier dispatch whose outcome is not resolved (RCV-06, A1437): the Execution side's read-only slot view
+// (executionSide.Slots), over the tenant's own execution login. It writes nothing.
 type SlotHolds interface {
 	Unresolved(ctx context.Context, tenantID, slotKey string) (bool, error)
 }
@@ -122,9 +120,6 @@ func (g *governedGate) Evaluate(ctx context.Context, q intake.GovernedQuery) (in
 	if o, declared := g.table.Original(); !declared || o.Watch == nil || q.Original == nil || q.Original.Ref == nil {
 		return escalate("no_original_ref_or_watch", reasons.NotEstablished) // no declared original write to watch: a remedy cannot be allowed (A1338, fail closed)
 	}
-	// A1437: an earlier dispatch of this action whose outcome is not resolved (its slot is still held with no finding of absence) means the absence the table needs is not established. No new
-	// write is allowed for it: a person decides, by the existing branch and with the pack's existing code. A slot that cannot be read fails closed.
-	_ = g.slotHeld // RED stub: the gate asks the slot in the green commit
 	remedy := finality.Magnitude{Value: m.Value, Unit: m.Unit}
 	adm, err := finality.Admit(g.limits.Limits, finality.Usage{}, remedy)
 	if err != nil || !adm.Allowed {
@@ -180,17 +175,33 @@ func (g *governedGate) slotHeld(ctx context.Context, q intake.GovernedQuery) (bo
 	return g.slots.Unresolved(ctx, q.TenantID, key)
 }
 
-// plugGovernedSlots gives the governed-write gate of a Trust service its slot view over the Execution side's per-tenant logins, once they exist (A1437), bounded by the gate's own read timeout
-// (the one its exposure reader has). A service with no governed gate, or no Execution logins, plugs nothing, and a governed write then fails closed at the gate.
-func plugGovernedSlots(svc *intake.Service, pools map[string]*pgxpool.Pool) {
-	if svc == nil || len(pools) == 0 {
+// plugGovernedSlots gives the governed-write gate of a Trust service its slot view over the Execution side's per-tenant views, once they exist (A1437), each read bounded by the gate's own
+// read timeout (the one its exposure reader has). A service with no governed gate, or no views, plugs nothing, and a governed write then fails closed at the gate.
+func plugGovernedSlots(svc *intake.Service, views map[string]slotReader) {
+	if svc == nil || len(views) == 0 {
 		return
 	}
 	if g, ok := svc.Governed.(*governedGate); ok && g != nil {
-		if r, ok := g.exposure.(poolExposureReader); ok {
-			g.slots = ledger.SlotReader{Pools: pools, Timeout: r.Timeout}
+		if r, ok := g.exposure.(poolExposureReader); ok && r.Timeout > 0 {
+			g.slots = tenantSlots{views: views, timeout: r.Timeout}
 		}
 	}
+}
+
+// tenantSlots is SlotHolds over one view per tenant. A tenant with no view is an error, never another tenant's answer (INV-12).
+type tenantSlots struct {
+	views   map[string]slotReader
+	timeout time.Duration
+}
+
+func (t tenantSlots) Unresolved(ctx context.Context, tenantID, slotKey string) (bool, error) {
+	v, ok := t.views[tenantID]
+	if !ok || v == nil {
+		return false, ErrGovernedGate
+	}
+	ctx, cancel := context.WithTimeout(ctx, t.timeout)
+	defer cancel()
+	return v.SlotUnresolved(ctx, tenantID, slotKey)
 }
 
 // packMagnitudes is trustport.Magnitudes over a pack: the parameter is the one the capability's descriptor names as its magnitude bound, the unit is the one of the pack's governed limits. A capability
