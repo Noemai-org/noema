@@ -8,6 +8,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Noemai-org/noema/services/core/evidence/effectread"
 	"github.com/Noemai-org/noema/services/core/execution/controller"
 	"github.com/Noemai-org/noema/services/core/internal/contracts"
 	"github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trustpack"
@@ -240,6 +241,12 @@ func TestTheOutcomeOfACapabilityIsTheOneOfTheServedPackThatBindsIt(t *testing.T)
 	}
 }
 
+type stubEffects struct{}
+
+func (stubEffects) EffectRows(context.Context, contracts.CommonV1TenantId, string, string, string) (string, string, []map[string]any, error) {
+	return "", "", nil, errors.New("not read")
+}
+
 type namedVerifier struct{ name string }
 
 func (n namedVerifier) Verify(context.Context, outcomeverifier.Request) (outcomeverifier.Result, error) {
@@ -264,7 +271,20 @@ func TestAVerificationGoesToTheVerifierOfThePackThatDefinesItsOutcomeAndToNoOthe
 
 func TestEverySettingBuildsOneVerifierForEachServedPackOverTheSetsPacks(t *testing.T) {
 	in := wpEnv(wpIn(t, "ten_aa"))
-	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Sets: map[string]packset.Set{"ten_aa": realSet(t)}}
+	vi := verifierIn{Parts: in.Parts, Clock: in.Clock, IDs: in.IDs, Pack: in.Pack, Sets: map[string]packset.Set{"ten_aa": realSet(t)}, Effects: map[string]effectread.Source{}}
+	packs, err := writePacksOfSets(vi.Sets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := unionDescriptors(packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range ds { // each governed capability is read from a connector
+		if d.GovernedWrite != nil {
+			vi.Effects[string(d.CapabilityId)] = stubEffects{}
+		}
+	}
 	seams, gaps, err := completeVerifierSeam(vEnv(t, nil), vi, in.Seams)
 	if err != nil || len(gaps) != 0 {
 		t.Fatalf("gaps %v, err %v", gaps, err)
@@ -276,5 +296,64 @@ func TestEverySettingBuildsOneVerifierForEachServedPackOverTheSetsPacks(t *testi
 	pv, ok := port.Verifier.(packVerifiers)
 	if !ok || len(pv.by) != len(realPacks) {
 		t.Fatalf("verifier %T with %d packs; want one verifier for each of the %d served packs", port.Verifier, len(pv.by), len(realPacks))
+	}
+}
+
+func TestTheGovernedCapabilitiesAreThoseOfEveryServedPackEachWithItsOwnConnectorAndSettleWindow(t *testing.T) {
+	sets := map[string]packset.Set{"ten_aa": realSet(t)}
+	caps, gap, err := governedCapsFor(Env{}, nil, sets)
+	if err != nil || gap {
+		t.Fatalf("gap=%v err=%v", gap, err)
+	}
+	packs, err := writePacksOfSets(sets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds, err := unionDescriptors(packs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for _, d := range ds {
+		if d.GovernedWrite == nil {
+			continue
+		}
+		want++
+		c, ok := caps[string(d.CapabilityId)]
+		if !ok || c.ConnectorRef != d.AdapterBinding.ConnectorRef || c.Command != d.AdapterBinding.Command || c.SettleWindowSeconds <= 0 {
+			t.Errorf("%s: %+v, %v; want its own connector, command and a settle window", d.CapabilityId, c, ok)
+		}
+	}
+	if len(caps) != want || want < 2 {
+		t.Errorf("%d governed capabilities read, want %d (more than one pack's)", len(caps), want)
+	}
+	if _, gap, err := governedCapsFor(Env{}, nil, nil); err != nil || !gap {
+		t.Errorf("no pack at all: gap=%v err=%v, want the gap", gap, err)
+	}
+}
+
+func TestTheGovernedRouteIsOverTheUnionOfTheServedPacksDescriptors(t *testing.T) {
+	sets := map[string]packset.Set{"ten_aa": realSet(t)}
+	ds, gap, err := governedDescriptors(Env{}, nil, sets)
+	if err != nil || gap {
+		t.Fatalf("gap=%v err=%v", gap, err)
+	}
+	governed := map[string]bool{}
+	for _, d := range ds {
+		if d.GovernedWrite != nil {
+			governed[string(d.CapabilityId)] = true
+		}
+	}
+	caps, _, _ := governedCapsFor(Env{}, nil, sets)
+	for id := range caps {
+		if !governed[id] {
+			t.Errorf("%s is governed in a served pack and is not in the route's descriptors", id)
+		}
+	}
+	if len(governed) != len(caps) {
+		t.Errorf("%d governed descriptors, %d governed capabilities", len(governed), len(caps))
+	}
+	if _, gap, err := governedDescriptors(Env{}, nil, nil); err != nil || !gap {
+		t.Errorf("no pack at all: gap=%v err=%v, want the gap", gap, err)
 	}
 }
