@@ -74,3 +74,37 @@ State: In progress (first commit: the route and request list for IL and BO, A837
 - Open questions (owner): none.
 - Files to read first: `services/core/execution/controlplane/switch.go`, `services/core/cmd/ops/SCOPED_BRAKE.md`.
 - Do not touch: migration 0055.
+
+
+---
+
+# Session 2026-12-18 · EXE-12 residuals (C1; A1477; EL owns noema#1177, this is a separate PR)
+
+## Audit table (A1477 rule 1)
+
+Task row: REQ-EXE-008, REQ-OPS-002; done when "A scoped engage voids open grants, refuses new ones, cancels queued work and fences in-flight work, which is reconciled and never re-dispatched; the Record names the scope and the operator; the documentation states the limit". Main read at `ae9161e2a`; `integ/gw1` (noema#1516) at `2ce21b3b8`. DB-backed tests run in CI only (no pgsodium here).
+
+| done_when item | What main already satisfies | Missing (built here) |
+|---|---|---|
+| A scoped engage exists, per capability or principal, by an operator | noema#1157 (merged): migration `0055_kill_switch_scope.sql`; `execution/controlplane/switch.go:92-113` (`Switch.Engage`); `cmd/ops/opslistener/brakes_test.go`; no AGENT scope (A866). | none |
+| Voids open grants | `execution/ledger/spend.go:99-103` (`scopeMarks` and `brake.Stopped` since this PR; `engagedScopes` before): a spend in an engaged scope returns `WritesDisabled`; the controller voids with `GRANT_VOIDED` reason `WRITES_DISABLED` (`controller.go:149`, `:229-230`); tests `execution/ledger/scope_spend_test.go:20,38,54,68`. | **R2:** the void was only while the scope was engaged. A clear before the grant's expiry brought every grant back. Built: migration 0072 `last_engaged_at`; `brake.Stopped`; the spend refuses a grant issued at or before the last engage of a covering scope. |
+| Refuses new ones | Execution refuses at spend. The tenant switch is refused at Trust (`trust/recorder/recorder.go:270-277`). | **R1:** Trust issued new grants into an engaged scope (`trust_rw` had no SELECT on `kill_switch_scope`). Built: 0072 grants `trust_rw` SELECT of its own tenant's rows; `trust/recorder/scopebrake.go` `refuseIfScopeEngaged`, called after the tenant-switch check; `ErrWritesDisabled`, nothing written. |
+| Cancels queued work | There is no queue object: work that waits is an ISSUED grant that is not yet spent. | Covered by R1 (no new one) and R2 (every open one is dead for good). Named in the PR body as the reading of "queued". |
+| Fences in-flight work, reconciled, never re-dispatched | A spent grant is never spent twice (`grant_spend` unique, `ledger.go`); a lost reply is `OUTCOME_UNKNOWN` and the verifier reads (`outcome/effectverify`), with no retry without a new grant (AGENT-08). | **R3 (a test):** no test engaged a brake while a write was in flight. Built: `execution/controller/inflight_engage_test.go` (engage at `PointAfterSpend` and `PointAfterDispatch`: one dispatch, a receipt; a second presentation sends nothing, with the switch on and after it is cleared). It passes on the unchanged controller, so it is a regression case, not a red. |
+| The Record names the scope and the operator | `execution/controlplane/switch.go:92-113` (`KILL_SWITCH_CHANGED` with `scope_kind`, `scope_key`, actor `admin:<principal>`); `execution/controlplane/engage_test.go`. | none |
+| The documentation states the limit | `cmd/ops/SCOPED_BRAKE.md`: "stops future work, not a committed external change". | none (EL's noema#1177 edits that area; not touched here) |
+
+## Overlap with #1516 (A1477 rule 2)
+
+Paths I edit and what `git diff origin/main...origin/integ/gw1 -- <path>` says:
+- `services/core/trust/recorder/recorder.go`: CHANGED on integ/gw1 (packet binding, A1337). I add 3 lines at `:276-280`, away from those hunks.
+- `services/core/execution/ledger/spend.go`: not changed there. `execution/brake/*`, `execution/controller/*_test.go` (new file only), `platform/db/*` (new test file only), `migrations/` (0072 new; integ/gw1 holds 0071, README.md changed there: I append a row at the end).
+- Stacking: this PR is **stacked on `integ/gw1` (#1516)** because of `recorder.go` and the migration number. It does not include noema#1177 (EL's edit of 0055: a repeat engage leaves `changed_by` and `changed_at`); 0072 replaces the function with the same repeat rule, so both orders of merge give one function.
+
+## Design, and the risk I know
+
+- The epoch is `clock_timestamp()` at the engage; the grant's `created_at` is `now()` of its Trust transaction. A Trust transaction that began before the engage statement and commits after it is stopped (the safe side). A Trust transaction that began after the engage statement but read the scope before the engage committed (READ COMMITTED) can issue a grant that survives a later clear. That needs an engage and an issue in the same few milliseconds, and the grant is stopped for as long as the scope stays engaged. `trust_rw` cannot take a row lock on the scope (a lock needs UPDATE), so I did not close it; I name it.
+- The tenant's own switch (0017, 0042) has no epoch: a grant issued before a tenant engage and not spent before the clear is spendable again. That is EXE-06 and out of this task; it is the same defect and the same fix would apply (open decision for the Architect).
+- Rows that exist before 0072 take the epoch: an engage that was cleared before the migration is not remembered.
+
+(The adversarial QA section is added before the PR leaves draft.)
