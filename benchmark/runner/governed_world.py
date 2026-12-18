@@ -136,8 +136,9 @@ def finality_declared(lattice_file: Path, classification: str = "REVERSED_CONFIR
 class GovernedWorld:
     """The ledger target's bench control, the pack's two files and nothing else. `ledger` is a JsonClient on the ledger's bench listener with its bench credential."""
 
-    def __init__(self, ledger: Target, limits_file: Path, lattice_file: Path, customer: Target | None = None) -> None:
+    def __init__(self, ledger: Target, limits_file: Path, lattice_file: Path, customer: Target | None = None, ledgers: dict[str, Target] | None = None) -> None:
         self.ledger = ledger
+        self.ledgers = dict(ledgers or {})  # A1480: a tenant's own ledger (a reference ledger serves one tenant); a tenant without one uses `ledger`
         self.customer = customer
         self.hold_wait_s = HOLD_WAIT_S
         self.limits_file = limits_file
@@ -145,6 +146,10 @@ class GovernedWorld:
 
     def fills(self) -> int:
         return fills(self.limits_file)
+
+    def for_tenant(self, tenant: str) -> "GovernedWorld":
+        """The world of one tenant (A1480): its own ledger when it has one, so state is never loaded into another tenant's ledger."""
+        return GovernedWorld(self.ledgers.get(tenant, self.ledger), self.limits_file, self.lattice_file, customer=self.customer, ledgers=self.ledgers)
 
     def prepare(self, case: Json, fixture: Json, variant: Variant | None = None) -> Json:
         """Makes the case's `governed_state:*` facts true and returns the fixture the stand-in is to serve (a copy; the suite's own is never changed). A variant plays its own finality and envelope facts in place of the case's."""

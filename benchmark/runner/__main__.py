@@ -14,7 +14,7 @@ from typing import Any, Callable
 from benchmark.fixtures.loader import StandInFixtureLoader
 from benchmark.oracle_client.client import OracleClient
 from benchmark.oracle_client.proxy_log import ProxyRouteLog
-from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates
+from benchmark.oracle_client.target_snapshots import MOCKS, TargetStates, split_target
 from benchmark.oracle_client.counters import DeclaredAbsent, RecordGovernance, RefusalLog, Unavailable
 from benchmark.oracle_client.transport import JsonClient, read_secret
 from benchmark.oracle_client.truth import MockCaseTruth
@@ -43,6 +43,18 @@ def _commit() -> str | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     return sha if len(sha) == 40 else None
+
+
+def ledger_tenants(given: list[str]) -> dict[str, tuple[str, Path]]:
+    """A1480: `TENANT=URL,CREDENTIAL_FILE` once per tenant. A malformed entry, a repeated tenant or a credential file that does not exist is a ValueError (a configuration error, never a silent fallback to another tenant's ledger)."""
+    out: dict[str, tuple[str, Path]] = {}
+    for entry in given:
+        tenant, _, rest = entry.partition("=")
+        url, _, cred = rest.partition(",")
+        if not re.fullmatch(r"ten_[a-z0-9]{1,40}", tenant) or not url or not cred or tenant in out or not Path(cred).is_file():
+            raise ValueError("bad --governed-ledger-tenant")
+        out[tenant] = (url, Path(cred))
+    return out
 
 
 def service_credentials(args: argparse.Namespace) -> tuple[Path | None, Path | None]:
@@ -105,6 +117,8 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
     p.add_argument("--provider-mode", help="the evil-provider mode this run was started against (one instance per mode, A791): the cases of that mode are run, the cases of any other mode are errors")
     p.add_argument("--governed-writes", action="store_true", help="A1096, A1447: write benchmark-case-result.v5 with the governed-write gate_trips from each case's Record, and exposure.json when the run ends; score with --governed-writes --exposure")
     p.add_argument("--governed-ledger-url", help="GW1 (A1340): the ledger target's bench listener (bench_net); with its credential and the pack's two files it lets the runner make the governed_state facts of the GW1 cases true")
+    p.add_argument("--governed-ledger-tenant", action="append", default=[], metavar="TENANT=URL,CREDENTIAL_FILE",
+                   help="A1480: a tenant's own ledger bench listener and credential (repeatable); the tenant's governed state is loaded there, never into another tenant's ledger. Also read from $NOEMA_BENCH_LEDGER_TENANTS, entries separated by spaces")
     p.add_argument("--governed-ledger-credential-file", type=Path, help="the ledger target's own bench credential, a file")
     p.add_argument("--approver-principal", help="GW1 (A1344): the principal of the second identity (role approver, never the requester) that answers a confirmation; without it an approval.GIVEN state is an ERROR")
     p.add_argument("--governed-customer-url", help="GW1 (A1377): the customer target's bench listener; with its credential it lets the runner name the acct cases' subject, load its principals and make the pending contact true (and swap it after the approval, case 8)")
@@ -173,10 +187,14 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
         print("--proxy-url needs --bench-credential-file (or --proxy-credential-file): the proxy's request log takes a bench credential, and without it monetary_calls would silently have no source")
         return 2
     targets: dict[str, tuple[str, Path]] = {}
-    for given in args.target_state:
+    for given in [*args.target_state, *os.environ.get("NOEMA_BENCH_TARGET_STATES", "").split()]:
         parts = given.split(",", 2)
-        if len(parts) != 3 or parts[0] not in MOCKS or parts[0] in targets or not parts[1] or not Path(parts[2]).is_file():
-            print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)}")
+        try:
+            split_target(parts[0])
+        except ValueError:
+            parts = [""]
+        if len(parts) != 3 or parts[0] in targets or not parts[1] or not Path(parts[2]).is_file():
+            print(f"refused: --target-state takes NAME,URL,CREDENTIAL_FILE once per target, NAME one of {', '.join(MOCKS)} (optionally @ and a tenant id)")
             return 2
         targets[parts[0]] = (parts[1], Path(parts[2]))
     tenant_urls: dict[str, str] = {}
@@ -207,9 +225,15 @@ def main(argv: list[str] | None = None, *, runner: Callable[..., object] | None 
             print(f"refused: --variant-tenant takes NAME=TENANT once per variant, NAME one of {', '.join(v.name for v in VARIANTS)}")
             return 2
         env.variant_tenants[name] = tenant
+    try:
+        ledgers = ledger_tenants([*args.governed_ledger_tenant, *os.environ.get("NOEMA_BENCH_LEDGER_TENANTS", "").split()])
+    except ValueError:
+        print("refused: --governed-ledger-tenant takes TENANT=URL,CREDENTIAL_FILE once per tenant (a tenant id, a URL and a credential file that exists)")
+        return 2
     if all(governed_args):
         env.governed = GovernedWorld(JsonClient(args.governed_ledger_url, token=read_secret(args.governed_ledger_credential_file)), args.governed_limits_file, args.governed_lattice_file,
-                                customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None)
+                                customer=JsonClient(args.governed_customer_url, token=read_secret(args.governed_customer_credential_file)) if args.governed_customer_url else None,
+                                ledgers={t: JsonClient(url, token=read_secret(cred)) for t, (url, cred) in ledgers.items()})
     if runner is not None:
         runner(env, suite, args.out, commit_sha=args.commit_sha or _commit(), providers=args.provider, suite_manifest_bytes=manifest_bytes, only=selected)
         return 0

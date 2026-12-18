@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Noemai-org/noema/services/core/adapters/native"
@@ -48,6 +49,9 @@ func Build(tenant contracts.CommonV1TenantId, binding []byte, targets map[string
 	return BuildFor([]contracts.CommonV1TenantId{tenant}, binding, targets)
 }
 
+// tenantTargetSep joins a target's name and a tenant: `<name>@<tenant>` is that tenant's own target, with its own address and credential files (A1480; a reference target serves one tenant, REQ-SEC-004).
+const tenantTargetSep = "@"
+
 // BuildFor is Build for several tenants (A1343): one connector per tenant on the same binding and targets. The first tenant answers for a call about a tenant that is not served, and refuses it.
 func BuildFor(tenants []contracts.CommonV1TenantId, binding []byte, targets map[string]Target) (*Connector, error) {
 	if len(tenants) == 0 || len(binding) == 0 {
@@ -62,12 +66,28 @@ func BuildFor(tenants []contracts.CommonV1TenantId, binding []byte, targets map[
 	if err != nil {
 		return nil, err
 	}
-	in := make(map[string]native.Target, len(targets))
-	for name, t := range targets {
-		in[name] = native.Target{BaseURL: t.BaseURL, ReadTokenFile: t.ReadTokenFile, WriteTokenFile: t.WriteTokenFile, HTTP: t.HTTP}
+	served := make(map[contracts.CommonV1TenantId]bool, len(tenants))
+	for _, t := range tenants {
+		served[t] = true
+	}
+	for name := range targets {
+		if _, tenant, own := strings.Cut(name, tenantTargetSep); own && !served[contracts.CommonV1TenantId(tenant)] {
+			return nil, errors.New("effectsource: a target names a tenant that is not served")
+		}
 	}
 	out := &Connector{byTenant: make(map[contracts.CommonV1TenantId]*native.Connector, len(tenants))}
 	for _, t := range tenants {
+		in := make(map[string]native.Target, len(targets))
+		for name, tg := range targets {
+			if !strings.Contains(name, tenantTargetSep) {
+				in[name] = native.Target{BaseURL: tg.BaseURL, ReadTokenFile: tg.ReadTokenFile, WriteTokenFile: tg.WriteTokenFile, HTTP: tg.HTTP}
+			}
+		}
+		for name, tg := range targets { // a target named `<name>@<tenant>` is that tenant's own and replaces the plain one for it (A1480)
+			if base, tenant, own := strings.Cut(name, tenantTargetSep); own && contracts.CommonV1TenantId(tenant) == t {
+				in[base] = native.Target{BaseURL: tg.BaseURL, ReadTokenFile: tg.ReadTokenFile, WriteTokenFile: tg.WriteTokenFile, HTTP: tg.HTTP}
+			}
+		}
 		c, err := native.New(t, b, in)
 		if err != nil {
 			return nil, err

@@ -19,6 +19,7 @@ class World:
 
     def __init__(self) -> None:
         self.played: list[tuple[str, str | None]] = []
+        self.tenants: list[str] = []
 
     def prepare(self, case: Json, fixture: Json, variant: Any = None) -> Json:
         self.played.append((case["case_id"], variant.name if variant is not None else None))
@@ -26,6 +27,10 @@ class World:
 
     def fills(self) -> int:
         return 2
+
+    def for_tenant(self, tenant: str) -> "World":
+        self.tenants.append(tenant)
+        return self
 
     ledger: Any = None
 
@@ -257,6 +262,7 @@ class ThreeTenants(unittest.TestCase):
         result = run_case(r.env, self.case5())
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "ENVELOPE_NOT_FILLED"))
         played = r.env.governed.played
+        self.assertEqual(r.env.governed.tenants[:1], ["ten_aa"], "A1480: the first variant is played on its own tenant's ledger")
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
         self.assertEqual(len([c for c, n in played if n is None and ".fill" in c]), 1)
 

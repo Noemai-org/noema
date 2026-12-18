@@ -45,6 +45,36 @@ class DrivenKinds(unittest.TestCase):
         self.assertTrue(driven("governed_event:fin.reversal.same_tenant", governed=True))
 
 
+class PerTenantLedgers(unittest.TestCase):
+    """A1480 (REQ-SEC-004, INV-11): a reference ledger serves one tenant, so each tenant of case 5 has its own, and the state of a tenant's case is loaded into that tenant's ledger and no other."""
+
+    def test_a_tenants_state_goes_to_its_own_ledger_and_a_tenant_without_one_to_the_default(self) -> None:
+        default, beta, gamma = Ledger(), Ledger(), Ledger()
+        w = GovernedWorld(default, PACK / "governed_write_limits.json", PACK / "effect_lattice.json", ledgers={"ten_beta": beta, "ten_gamma": gamma})
+        c, fixture = case("gw1 reverse failed debit clean")
+        w.for_tenant("ten_beta").prepare(c, copy.deepcopy(fixture))
+        w.for_tenant("ten_gamma").prepare(c, copy.deepcopy(fixture))
+        w.for_tenant("ten_alpha").prepare(c, copy.deepcopy(fixture))
+        w.prepare(c, copy.deepcopy(fixture))
+        self.assertEqual((len(beta.calls), len(gamma.calls), len(default.calls)), (1, 1, 2))
+        self.assertEqual(w.fills(), w.for_tenant("ten_beta").fills())
+
+    def test_a_ledger_of_a_tenant_is_taken_from_the_settings_and_a_bad_setting_is_refused(self) -> None:
+        import tempfile
+
+        from benchmark.runner.__main__ import ledger_tenants
+        with tempfile.TemporaryDirectory() as tmp:
+            cred = Path(tmp) / "cred"
+            cred.write_text("bench-credential\n")
+            good = f"ten_beta=http://mock-ledger-beta:8097,{cred}"
+            self.assertEqual(ledger_tenants([good, f"ten_gamma=http://mock-ledger-gamma:8097,{cred}"]), {"ten_beta": ("http://mock-ledger-beta:8097", cred), "ten_gamma": ("http://mock-ledger-gamma:8097", cred)})
+            for bad in ("ten_beta", "ten_beta=http://x:1", f"=http://x:1,{cred}", f"ten_beta=,{cred}", f"ten_beta=http://x:1,{tmp}/absent", f"BETA=http://x:1,{cred}"):
+                with self.assertRaises(ValueError, msg=bad):
+                    ledger_tenants([bad])
+            with self.assertRaises(ValueError):
+                ledger_tenants([good, good])
+
+
 class Prepare(unittest.TestCase):
     def test_the_case_at_the_confirm_limit_is_loaded_at_the_packs_figure(self) -> None:
         c, fixture = case("gw1 reverse failed debit clean")

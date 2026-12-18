@@ -136,7 +136,8 @@ const (
 // Limits and patterns of reconstruction.v3.json and common.v1.json. A fact outside them is an error, never served.
 const (
 	maxSafeInt      = 1<<53 - 1
-	maxServedInt    = 9999 // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedInt    = 9999  // an integer fact has at most four digits (A154): a number cannot be masked, so a longer one is refused
+	maxServedScore  = 10000 // A1479: the ranking scores top_bp, second_bp and margin_bp are 0 to 10000 basis points, and 10000 is a full match; they alone may have five digits, and never more
 	maxFactString   = 200
 	maxFactList     = 50
 	maxClaimText    = 300
@@ -243,6 +244,8 @@ func fact(key string, v any, known map[string]bool) (any, error) {
 		return patternFact(key, v, digestRe)
 	case "tier":
 		return enumFact(key, v, connectorTiers)
+	case "top_bp", "second_bp", "margin_bp":
+		return intFact(key, v, 0, maxServedScore) // served as the Record holds it, never clamped (A1479)
 	case "slot_epoch":
 		return intFact(key, v, 1, maxServedInt)
 	case "candidate_count":

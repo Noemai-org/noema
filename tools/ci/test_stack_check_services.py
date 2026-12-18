@@ -91,7 +91,8 @@ class StackCheckServices(unittest.TestCase):
             for name, svc in services.items():
                 if svc.get("entrypoint") == ["/usr/local/bin/policypublish"]:
                     given = flags(svc["command"])
-                    published[given["--tenant"]] = (name, svc, given)
+                    if given["--pack-file"] == "fintech_v1.json":  # the acct pack's own policy is published beside it (A1482 test below)
+                        published[given["--tenant"]] = (name, svc, given)
         self.assertEqual(sorted(published), tenants, "a policy is published for each tenant, and for no other")
         ref = flags(base["policy-publish"]["command"])
         for tenant, (name, svc, given) in published.items():
@@ -187,6 +188,46 @@ class StackCheckServices(unittest.TestCase):
         for name in ("mock-ledger", "mock-customer"):
             self.assertIn(f"/creds/gw1/{name}/token", wf)
             self.assertNotIn(f" /creds/{name}/token", wf)
+
+    def test_the_acct_policy_is_published_for_every_tenant_beside_the_fin_one(self):
+        """gw1-run-21: BEN-AUTH-0952, BEN-AUTH-0953 and BEN-POL-0951 reach Trust and are REJECTed NO_PERMITTING_RULE, with the right target resolved: the acct pack has no policy version in force for any tenant, because
+        only the fin policy was published (C1's D3, default: the same publisher, per tenant). A policy is in force per policy id (trust/policy/evaluate.go inForce), so the acct one beside the fin one changes no fin
+        decision. Each tenant has its own one-shot with the same image, key directory and bounds, its own tenant and its own Trust login file, and the core waits for each."""
+        gw1 = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        ones = {}
+        for name, svc in gw1.items():
+            if svc.get("entrypoint") == ["/usr/local/bin/policypublish"]:
+                given = {svc["command"][i]: svc["command"][i + 1] for i in range(0, len(svc["command"]), 2)}
+                if given["--pack-file"] == "acct_v1.json":
+                    ones[given["--tenant"]] = (name, svc, given)
+        self.assertEqual(sorted(ones), ["ten_alpha", "ten_beta", "ten_gamma"])
+        for tenant, (name, svc, given) in ones.items():
+            self.assertEqual(given["--dsn-file"], f"/run/trust-dsn/{tenant}", name)
+            self.assertEqual((given["--pack-dir"], given["--key-dir"], given["--key-max-active"]), ("/run/packs", "/run/core-trust-keys", "1"), name)
+            self.assertEqual(svc["image"], "noema-core:dev", name)
+            self.assertEqual(gw1["core"]["depends_on"][name]["condition"], "service_completed_successfully", name)
+
+    def test_every_tenant_of_case_five_has_its_own_ledger_with_its_own_credentials(self):
+        """A1480 (REQ-SEC-004, INV-11): a reference ledger serves one tenant, so ten_beta and ten_gamma each have an instance with their own tenant id, database and credentials, shared with no other tenant; the core
+        reaches each through `ledger@<tenant>` of its targets file and the runner through its own bench listener."""
+        svc = yaml.safe_load((COMPOSE / "bench-gw1.yml").read_text())["services"]
+        base = yaml.safe_load((COMPOSE / "services" / "vellum-bank.yml").read_text())["services"]["mock-ledger"]
+        targets = json.loads((COMPOSE / "gw1" / "targets.json").read_text())
+        seen = set(base["volumes"][0:4])
+        for tenant in ("beta", "gamma"):
+            ledger = svc[f"mock-ledger-{tenant}"]
+            self.assertEqual(ledger["environment"]["MOCK_LEDGER_TENANT_ID"], f"ten_{tenant}")
+            vols = {v.split(":")[0] for v in ledger["volumes"]}
+            self.assertEqual(len(vols), 4)
+            self.assertTrue(all(f"_{tenant}_" in v for v in vols), vols)
+            self.assertFalse(seen & vols, "no credential or database is shared with another tenant's ledger")
+            seen |= {v for v in ledger["volumes"]}
+            self.assertEqual(targets[f"ledger@ten_{tenant}"]["base_url"], f"http://mock-ledger-{tenant}:8096")
+            self.assertIn(f"/run/gw1/ledger-{tenant}/read/token", targets[f"ledger@ten_{tenant}"]["read_token_file"])
+            self.assertIn(f"mock-ledger-{tenant}", svc["core"]["depends_on"])
+            self.assertIn(f"ten_{tenant}=http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_LEDGER_TENANTS"])
+            self.assertIn(f"mock-ledger@ten_{tenant},http://mock-ledger-{tenant}:8097,", svc["bench-runner"]["environment"]["NOEMA_BENCH_TARGET_STATES"])
+        self.assertNotIn("MOCK_LEDGER_TENANT_ID: ten_beta", (COMPOSE / "services" / "vellum-bank.yml").read_text(), "the first ledger still serves the stand-in tenant alone")
 
     def test_the_gw1_scorer_reads_a_flat_subset_view_of_the_suite_it_ran(self):
         """A1389: the generator writes oracles under oracle/<category>/; the scorer reads one flat directory, which benchmark.suites.subset makes, as the G1 workflow does. The scorer never reads /bench-out/suite/oracles."""
