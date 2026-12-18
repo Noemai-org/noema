@@ -32,8 +32,9 @@ func TestAScopeRemembersItsLastEngageAcrossAClearAndARepeat(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := read()
-	if !first.After(time.Now().Add(-time.Minute)) {
-		t.Fatalf("an engage set last_engaged_at %v, want the database's clock", first)
+	var recent bool
+	if err := admin.QueryRow(ctx(t), `SELECT $1::timestamptz > now() - interval '1 minute' AND $1::timestamptz <= clock_timestamp()`, first).Scan(&recent); err != nil || !recent {
+		t.Fatalf("an engage set last_engaged_at %v (recent %v, %v), want the database's clock", first, recent, err)
 	}
 	if _, err := apply(t, ctl, "CAPABILITY", "sim.cap.x", true); err != nil { // a repeat engage
 		t.Fatal(err)
