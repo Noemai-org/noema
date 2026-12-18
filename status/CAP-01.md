@@ -85,3 +85,26 @@ Done when: "An open breaker yields UNAVAILABLE evidence, never a guess" (REQ-CAP
 - Open questions (owner): stops 1 to 4 (Architect).
 - Files to read first: `execution/breaker/breaker.go:30`, `execution/limits/limits.go:64`, `evidence/layer/classify.go`, `execution/controller/controller.go:147`.
 - Do not touch: `packs/fintech/limits/execution_limits.json` values; descriptor limits.
+
+# Session 2026-12-18 17:50 WAT · CAP-01 · parts 1 to 3 (Voice Engineer)
+
+## What is built (red first, each red its own commit)
+| part | red | green | tests |
+|---|---|---|---|
+| 1 `ParamsOfV3` (`execution/breaker/v3.go`) | `8be5b5153` | `859fde1c0` | `v3_test.go`: the v2 refusals in v3; a decoded v3 object reads like v2 |
+| 2 `Set`, one circuit per tenant and capability (`execution/breaker/set.go`) | `85d2e1fa2` | `646cc39cd` | `set_test.go`: tenant and capability isolation; no circuit for an unknown capability or no tenant (`ErrNoCircuit`, never a default); every input required; an unrecordable OPEN to HALF_OPEN keeps it OPEN; the descriptor timeout |
+| 3 the E6 gate (`execution/controller/circuit.go`, 6 lines in `controller.go`) and `Permit.Release` (`execution/breaker/release.go`) | `3572517fa` | the next commit | `circuit_test.go`: an open circuit voids at E6 with WRITES_DISABLED, no revalidation, no GRANT_SPENT, no DISPATCH_ATTEMPTED, no dispatch, one RecoveryRequest; no circuit also voids; settlement by `Classify` (unknown is a failure, failed-terminal is given back, a response is healthy); a void after E6 gives the call back; over the real `Set`, two dropped requests open the circuit and the third grant dispatches nothing. `release_test.go` |
+
+The gate sits in the controller, so both dispatchers (the case dispatcher and #1516's `ConnectorDispatcher`) are covered. `Circuits` nil means no gate: the `cmd/core` wiring sets it (part 6).
+
+## Adversarial QA so far
+| mutant | result |
+|---|---|
+| v3: timeout from the window; the rate defaulted; the error rate defaulted | caught (3 of 3) |
+| Set: one circuit shared by tenants; a default circuit for an unknown capability; no tenant allowed; changes unrecorded; no recorder accepted | caught (5 of 5) |
+| gate: an open circuit ignored; never settled; never released; an unknown outcome counted healthy; Release a no-op | caught (5 of 5) |
+
+A static guard refused my first settlement (it named the transport classes; only `classify.go` may decide what silence means); the settlement now reads `Classify`.
+
+## Still stopped (decisions in the 17:39 section)
+Part 4 (the read side) waits for the read-breaker scope; part 6 (the `cmd/core` wiring) needs the `CIRCUIT_STATE_CHANGED` payload, because the Set requires a recorder and nothing may record an event with no named payload (AGENT-15). Part 5 (EC-E08 end to end) follows 4 and 6.
