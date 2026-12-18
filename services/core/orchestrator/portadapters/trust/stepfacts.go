@@ -35,6 +35,12 @@ var (
 	ErrStepTargetRef    = errors.New("trustport: the step's target is not a resource reference of a tenant's snapshot")
 	ErrStepItemCount    = errors.New("trustport: the snapshot holds no item, or more than one, that declares a target version for the target")
 	ErrStepItemNotKnown = errors.New("trustport: the snapshot's item for the target is not KNOWN")
+	// The four that carry an error of their own, named where it arose (the error stays reachable beside the word): the context ended, the snapshot is not intact, the payload could not be read as the
+	// sealed one, and the mapping could not read a token from it.
+	ErrStepContext  = errors.New("trustport: the context ended before the step's version was read")
+	ErrStepSnapshot = errors.New("trustport: the snapshot is not intact for the step")
+	ErrStepPayload  = errors.New("trustport: the step's payload could not be read as the sealed one")
+	ErrStepToken    = errors.New("trustport: the mapping read no version token from the step's payload")
 )
 
 // targetRefRe is the contract's resource reference, `<vertical>.<kind>:<id>`, with the id in the group (common.v1 ResourceRef).
@@ -88,7 +94,7 @@ func (s *SealedSteps) TargetVersions(ctx context.Context, snap SealedSnapshot, s
 		return nil, ErrNoDeadline
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, wrapped(ErrStepVersion, err)
+		return nil, wrapped(ErrStepVersion, errors.Join(ErrStepContext, err))
 	}
 	m := targetRefRe.FindStringSubmatch(st.TargetRef)
 	if m == nil || snap.TenantID == "" {
@@ -96,7 +102,7 @@ func (s *SealedSteps) TargetVersions(ctx context.Context, snap SealedSnapshot, s
 	}
 	ordered, err := intact(snap, snap.TenantID, snap.SnapshotID)
 	if err != nil {
-		return nil, wrapped(ErrStepVersion, err)
+		return nil, wrapped(ErrStepVersion, errors.Join(ErrStepSnapshot, err))
 	}
 	var found []SealedItem
 	for _, it := range ordered {
@@ -114,11 +120,11 @@ func (s *SealedSteps) TargetVersions(ctx context.Context, snap SealedSnapshot, s
 	payload, err := s.payloads.Payload(ctx, snap.TenantID, layer.Item{EvidenceID: it.EvidenceID, PayloadRef: it.PayloadRef, PayloadHash: it.PayloadHash,
 		Status: contracts.EnumsV1FactStatus(it.Status), Source: it.Source, ReadAt: it.ReadAt, EffectiveAt: it.EffectiveAt})
 	if err != nil {
-		return nil, wrapped(ErrStepVersion, err)
+		return nil, wrapped(ErrStepVersion, errors.Join(ErrStepPayload, err))
 	}
 	token, err := s.mapping.TargetVersion(it.Source, payload)
 	if err != nil {
-		return nil, wrapped(ErrStepVersion, err)
+		return nil, wrapped(ErrStepVersion, errors.Join(ErrStepToken, err))
 	}
 	return []contracts.DecisionGrantV1TargetVersionsItem{{ResourceRef: contracts.CommonV1ResourceRef(st.TargetRef), Source: contracts.CommonV1PackId(it.Source), VersionToken: token}}, nil
 }

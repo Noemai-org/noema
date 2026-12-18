@@ -517,6 +517,7 @@ func TestTheStepVersionNamesWhichConditionRefusedIt(t *testing.T) {
 	}{
 		"the target is not a resource reference": {func(_ *SealedSnapshot, st *intake.RecordStep) { st.TargetRef = "TX88213" }, ErrStepTargetRef},
 		"no item declares a version for it":      {func(s *SealedSnapshot, _ *intake.RecordStep) { s.Items[0].SourceRecordID = "" }, ErrStepItemCount},
+		"the snapshot is not intact":             {func(s *SealedSnapshot, _ *intake.RecordStep) { s.EvidenceSetHash = recHash(5) }, ErrStepSnapshot},
 	} {
 		t.Run(name, func(t *testing.T) {
 			snap, p := svfWorld(t)

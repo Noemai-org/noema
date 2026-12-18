@@ -65,6 +65,7 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
 		{fmt.Errorf("x: %w", trustport.ErrStepItemCount), `"error_sentinel":"STEP_VERSION_ITEM_COUNT"`},
+		{fmt.Errorf("x: %w", errors.Join(trustport.ErrStepVersion, trustport.ErrStepToken, errors.New("secret 1234567890"))), `"error_sentinel":"STEP_VERSION_TOKEN"`},
 		{trustport.ErrBadAnswer, `"error_sentinel":"BAD_ANSWER"`},
 		{fmt.Errorf("x: %w", intakeadapters.ErrFacts), `"error_sentinel":"ADAPTER_FACTS"`},
 		{ErrPlanInputs, `"error_sentinel":"PLAN_INPUTS"`},
