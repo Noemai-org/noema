@@ -1,4 +1,4 @@
-// Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
+// Package factsource is the pure core of the real FactsSource (EXP-01, ruling A155; docs: the fintech pack's explanation/facts-inventory.md): it turns typed source rows (what the Record and the Evidence
 // Layer hold, already read by the caller) into the masked, bounded facts and unknowns of explanation-facts.v3. It reads no Record, no store and no clock.
 //
 // May import: the standard library, internal/contracts, record/payloadguard (the one digit definition, A194).
@@ -55,7 +55,7 @@ const (
 
 var (
 	yearGroup = regexp.MustCompile(`-(?:19|20)[0-9]{2}-`)
-	// labelShape is a source label: a letter first, then letters, digits, space, dot, colon, underscore or hyphen, at most 64 characters (it goes to the customer's facts).
+	// labelShape is a source label: a letter first, then letters, digits, space, dot, colon, underscore or hyphen, at most 64 characters (it goes to the end user's facts).
 	labelShape = regexp.MustCompile(`\A[A-Za-z][A-Za-z0-9 ._:-]{0,63}\z`)
 	fiveASCII  = regexp.MustCompile(`[0-9]{5}`)
 )
@@ -82,8 +82,8 @@ func (b *builder) unknown(kind, why string) {
 }
 
 // add records a fact when its value is safe to show: bounded, no run of more than four digits by the one definition, and unchanged by it (already masked). A whole money string is safe
-// (payment.amount): MaskText keeps it. This fact value is structured, not customer-visible text, so A331 ("money in customer-visible text only") would not exempt it; the exemption is kept
-// here because the explanation templates render the customer's amount from it, and dropping it makes every amount with decimals an unknown. The Architect is asked to decide (status/CON-digit-tightenings.md).
+// (the amount fact): MaskText keeps it. This fact value is structured, not customer-visible text, so A331 ("money in customer-visible text only") would not exempt it; the exemption is kept
+// here because the explanation templates render the end user's amount from it, and dropping it makes every amount with decimals an unknown. The Architect is asked to decide (status/CON-digit-tightenings.md).
 func (b *builder) add(kind, value string) {
 	if value == "" || utf8.RuneCountInString(value) > maxValue || payloadguard.MaskText(value) != value || fiveASCII.MatchString(value) {
 		b.unknown(kind, "VALUE_NOT_SAFE")
