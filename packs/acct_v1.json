@@ -198,6 +198,7 @@
         "connector_ref": "acct_profile_system",
         "command": "update_contact_channel",
         "param_map": {
+          "subject_ref": "subject_ref",
           "channel": "channel",
           "value": "value",
           "value_hash": "value_hash",
