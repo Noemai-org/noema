@@ -30,6 +30,21 @@ class GovernedSubjectTest(unittest.TestCase):
                     self.assertIn(subject, names, f"{rel} {node['node_id']}: the step has no parameter {subject!r}")
         self.assertGreaterEqual(seen, 4)
 
+    def test_every_intent_node_that_writes_names_its_subject_slot(self):
+        """A783, A785, A1260: the verification reads the intent's resolved subject from the slot the node names as `subject_slot`; with none, the subject binding is refused (run 32)."""
+        seen = 0
+        for rel in PACKS:
+            pack = _load(rel)
+            for node in pack["intent_nodes"]:
+                if not node.get("action_graph"):
+                    continue
+                seen += 1
+                slot = node.get("subject_slot")
+                self.assertTrue(slot, f"{rel} {node['node_id']}: no subject_slot")
+                kinds = {s["name"]: s["type"] for s in node["slots"]}
+                self.assertEqual(kinds.get(slot), "Resource", f"{rel} {node['node_id']}: subject_slot is not a Resource slot")
+        self.assertGreaterEqual(seen, 4)
+
 
 if __name__ == "__main__":
     unittest.main()
