@@ -52,8 +52,8 @@ func TestTheStepParamsOfACapabilityAreReadFromThePackThatDeclaresIt(t *testing.T
 		t.Fatalf("fin's binding: %v, err %v", first, err)
 	}
 	acct, err := r.StepParamsOf("ten_aa", routeAcctCap)
-	if err != nil || len(acct) != 1 || acct["subject_ref"] == "" {
-		t.Fatalf("acct binds its subject parameter: %v, err %v", acct, err)
+	if err != nil || len(acct) != 1 || acct["subject_ref"] != "VERBATIM" {
+		t.Fatalf("acct binds its subject parameter and the receipt keeps it as it is, as the verifier reads the subject from it (run 35): %v, err %v", acct, err)
 	}
 	if _, err := r.StepParamsOf("ten_bb", routeAcctCap); !errors.Is(err, errPackRouteUnknown) {
 		t.Fatalf("an unbound capability: %v", err)
