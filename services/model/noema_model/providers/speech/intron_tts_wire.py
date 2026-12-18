@@ -143,10 +143,10 @@ def parse_server_message(raw: str) -> TtsMessage:
     if kind in ("SESSION_CREATED", "COMMITTED_AUDIO"):
         return TtsMessage(kind)
     if kind == "TEXT_CHUNK_ACK":
-        chunk_id = document.get("chunk_id")
-        if type(chunk_id) is not int:
+        supplied = [document[key] for key in ("chunk_id", "chunck_id") if key in document]
+        if not supplied or any(type(value) is not int for value in supplied) or len(set(supplied)) != 1:
             raise _malformed()
-        return TtsMessage(kind, chunk_id)
+        return TtsMessage(kind, supplied[0])
     if kind == "FETCH_AUDIO_CHUNK":
         chunk_id = document.get("chunk_id")
         supplied = [document[key] for key in ("processing_staus", "processing_status") if key in document]
