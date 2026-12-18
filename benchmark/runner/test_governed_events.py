@@ -277,6 +277,13 @@ class ThreeTenants(unittest.TestCase):
             r.__exit__(None, None, None)
         self.assertNotEqual("RESULT_INVALID", (result.get("error") or {}).get("code"), result.get("error"))
 
+    def test_a_governed_escalate_has_no_plan_to_wait_for(self) -> None:
+        """gw1-run-27 (A1405, A1293): a governed ESCALATE is a Record-only handoff, so a case with a governed fact does not wait for an escalation plan that never starts; any other case still does."""
+        from benchmark.runner.run import _settle_plan
+        windows = type("W", (), {"escalation_plan": staticmethod(lambda pack: ("cap.one",))})()
+        self.assertEqual((), _settle_plan(windows, self.case5().case))
+        self.assertEqual(("cap.one",), _settle_plan(windows, plain_case().case))
+
 
 class LedgerRecorder:
     def __init__(self) -> None:
