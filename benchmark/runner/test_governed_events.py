@@ -261,6 +261,7 @@ class ThreeTenants(unittest.TestCase):
         r.env.variant_tenants = {"revocable_no_envelope": "ten_aa", "envelope_full": "ten_bb", "finality_undeclared": "ten_cc"}
         result = run_case(r.env, self.case5())
         self.assertEqual((result["status"], result["error"]["code"]), ("ERROR", "ENVELOPE_NOT_FILLED"))
+        self.assertRegex(result["error"]["message"], r"\((status=\w+|no dispatch|verdict=\w+)(, [^)]*)?\)$", "gw1-run-23: the message names which condition the remedy failed")
         played = r.env.governed.played
         self.assertEqual(r.env.governed.tenants[:1], ["ten_aa"], "A1480: the first variant is played on its own tenant's ledger")
         self.assertEqual([n for _, n in played if n is not None], ["revocable_no_envelope"])
