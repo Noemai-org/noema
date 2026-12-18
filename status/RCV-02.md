@@ -67,3 +67,49 @@ Updated 2026-11-06. Plan task RCV-02: owner C1+AG; REQ-RCV-003, REQ-RCV-002; Nee
 - Note 2 (an Execution login can burn a key's budget by appending DISPATCH_ATTEMPTED events directly): recorded debt, no code. The text is for the Steward's register: "an `execution_rw` signer can use up a key's own budget; it cannot dispatch anything. Owner C1. Closes when the append is guarded by the same rule."
 - Note 3: `Outcome.BudgetSpent` is the signal; nothing in the POC escalates on it yet, because the recovery workflow (Temporal, US-16) is not built. The controller test asserts the signal.
 
+
+## Session 2026-12-18 18:30 WAT · RCV-02 · audit and the restart property (A1477), Voice Engineer
+
+### Audit: done_when "US-16 passes; property test: no third dispatch ever" (REQ-RCV-003, REQ-RCV-002; the card's "every retry needs a non-ACHIEVED verdict and a new ALLOW" is REQ-RCV-001's AC)
+
+Read against `origin/main` `ae9161e2a` and #1528 `a87fadd2` (which holds `integ/gw1` `2ce21b3b8`).
+
+| done_when item or REQ clause | what main satisfies (PR, test, file:line) | what is missing |
+|---|---|---|
+| Budget of 2 dispatches per logical key, enforced | DB: `migrations/0023_dispatch_budget.sql` (#472), tests `execution/ledger/budget_test.go:42-335`; Trust T12 `trust/intake/steps_t10_t12.go:404-427` ESCALATE `DISPATCH_BUDGET_EXHAUSTED`; runner `orchestrator/runwrite.go` `budgetSpent` (count from the Record); limit pinned by `TestTheCodesLimitIsTheAdoptedOne` | nothing |
+| "property test: no third dispatch ever" | `orchestrator/runwrite_budget_property_test.go:44` (#1080), one in-process run; `execution/recovery/budget_test.go:136` (pure checker) | **a crash and a resume were never drawn.** Built here: `orchestrator/runwrite_budget_restart_property_test.go` |
+| Escalation when spent | T12 ESCALATE; runner EVALUATING to ESCALATING; `runwrite_test.go:268,462,685`; #1528 `cmd/core/rcv06_test.go:107` | REQ-RCV-003's "evidence packet that contains the receipts, verdicts and reads" is not built (C1's note in `status/RCV-02-budget-property.md`): **stop D-1** |
+| Every retry needs a non-ACHIEVED verdict and a new ALLOW | structural in the runner (`execute` only from `evaluate` after an ALLOW with one grant; re-entry only on NOT_ACHIEVED or PARTIALLY_ACHIEVED, or a void); single-use grant at the DB; `execution/recovery/order.go:34` `CheckRetryOrder`, `budget.go:86` `CheckBudget` | the two Record checkers run only on their own unit inputs, never on a Record the real runner and ledger wrote (buildable, test-only; not in this PR). Trust has no §30.2 row for POSTCONDITION_UNVERIFIED (ESCALATE plus a defect alert) and does not read the earlier verdict on a new turn: **stop D-2** |
+| US-16 passes | verifier NOT_ACHIEVED/POSTCONDITION_UNVERIFIED `outcome/verifier/verifier.go:296`, `verifier_test.go:60`; benchmark case `tmo_200_no_case` | `adapters/outcome_e2e/us06_test.go:217` is named US-16 but proves EC-E02 (VERIFIED_ABSENT). mock-case has no "acknowledged, nothing created" effect (`synthetic/mock_case/internal/faultplan/plan.go:42-54`); one needs a fault-plan contract change: **stop D-4**. Delivery of the RecoveryRequest is not claimed (A1433, OD-P-220) |
+
+Overlap with #1516: `trust/intake/steps_t10_t12.go` and `outcome/verifier/*` overlap; `orchestrator/runwrite.go` is changed by #1528. This PR is tests and status only and is stacked on #1528.
+
+### The restart property (built here)
+`TestNoCrashAndResumeEverDispatchAKeyOverTheBudgetOrAGrantTwice`: the #1080 script (8 rounds of ALLOW or ESCALATE, every receipt class, every verdict) plus a drawn crash (the nth state change is not written); `ResumeWrite` then continues from the stored state with the decision in force, on the same Record. Over both runs: (1) at most 2 dispatches for the key; (2) a grant the Record shows spent is never handed to the Executor again; (3) every execute after a dispatch follows NOT_ACHIEVED or PARTIALLY_ACHIEVED; (4) a resume from RECOVERING or EVALUATING executes nothing (A1434). `recordedExecutor` answers as the Record would for a grant voided before (a replay, `execution/ledger/spend.go:27`) or refused for the budget.
+
+No red: the property found no defect (the first draft's two failures were the doubles, which forgot a void across the crash; fixed in the double, not the code). The hand mutants are the evidence that it can fail.
+
+### Adversarial QA
+| mutant (in `orchestrator/runwrite.go`) | result |
+|---|---|
+| MA a resume from EVALUATING without holdOnly | caught by the new property only: "a resume from EVALUATING executed" |
+| MB a resume from RECOVERING without holdOnly | caught by the new property only: "executed after ... whose verdict was" |
+| MC a resume from PLANNED ignores the Journal | caught by the new property only: "handed to the Executor after the Record showed it spent" |
+| MD a resume resets the budget and holdOnly | caught by the new property only |
+| ME the budget off by one (`>` for `>=`) | caught by both properties: "3 dispatches for one key" |
+| MF a resume from EXECUTING executes again | caught by the new property only |
+
+Boundary: the crash point ranges over every state change (1 to 32), including before any decision (nothing is resumed) and after the end (no crash). 20,000 checks locally, green. Try-to-break: a voided grant handed over again on a PLANNED resume is a replay in the ledger, not a dispatch; recorded as the documented arrow, not a defect.
+
+### Session summary
+- What changed (PR links): `orchestrator/runwrite_budget_restart_property_test.go`; this section.
+- Why: A1477 rule 1; the done_when property did not cover a crash and a resume, which #1528 extends to RECOVERING and EVALUATING.
+- Risks, and how they are contained: tests only; no production code.
+- Tests added (REQ-RCV-003, REQ-RCV-002, REQ-RCV-001; INV-03, INV-07, INV-17, AGENT-08): one property.
+- Regression cases added: none (no defect). Debt entries: none. Conflicts raised: none; stops D-1, D-2, D-4 below.
+
+### Pre-work for the next agent
+- Exact next step: a test in `cmd/core` (real Postgres, the #1528 rig) that runs the real runner and ledger through two NOT_ACHIEVED rounds and applies `CheckBudget` and `CheckRetryOrder` to the Record it wrote.
+- Open questions (owner): D-1 what the evidence packet is and who builds it (Architect); D-2 whether Trust's missing §30.2 rows (POSTCONDITION_UNVERIFIED to ESCALATE with an alert; no ALLOW after ACHIEVED on a new turn) are RCV-02's or RCV-01's (Architect); D-4 an "acknowledged, nothing created" mock-case effect (a fault-plan contract change, AGENT-15) or a ruling on what proves US-16 (Architect, IL).
+- Files to read first: `orchestrator/runwrite.go:96` (`ResumeWrite`), `orchestrator/runwrite_budget_property_test.go`.
+- Do not touch: `PERDMaxDispatchesPerKey` (AGENT-16).
