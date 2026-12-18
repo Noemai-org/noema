@@ -6,13 +6,13 @@ import (
 	"strings"
 )
 
-// boundRefs is the full refs of the packs the tenant's set holds, sorted, or none for a tenant with no set. They are pack refs (`<id>@<x.y.z>`), never a message or a value.
+// boundRefs is the set ref and the full ref (`<set ref>><full ref>`) of each pack the tenant's set holds, sorted, or none for a tenant with no set. They are pack refs (`<id>@<x.y.z>`), never a message or a value.
 func (r *packRegistry) boundRefs(tenantID string) []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := make([]string, 0, len(r.tenants[tenantID]))
-	for ref := range r.tenants[tenantID] {
-		out = append(out, ref)
+	for ref, tp := range r.tenants[tenantID] {
+		out = append(out, tp.Parts.SetRef+">"+ref)
 	}
 	sort.Strings(out)
 	return out

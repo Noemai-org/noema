@@ -24,7 +24,7 @@ func TestARefusedPackAdmissionLogsTheTenantTheDeclaredAndTheBoundRefs(t *testing
 		t.Fatal("an unknown pack was admitted")
 	}
 	line := buf.String()
-	for _, want := range []string{"pack admission refused", `"tenant_id":"ten_two"`, `"declared":"zzz@1.0.0"`, "acct@1.0.0", firstFull} {
+	for _, want := range []string{"pack admission refused", `"tenant_id":"ten_two"`, `"declared":"zzz@1.0.0"`, "acct@1>acct@1.0.0", firstSet + ">" + firstFull} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the line lacks %q: %s", want, line)
 		}
