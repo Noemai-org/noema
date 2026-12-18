@@ -45,6 +45,7 @@
         "SYNTHETIC: change my email address"
       ],
       "write_when": "subject_resource != null",
+      "subject_slot": "subject_resource",
       "action_graph": "acct.graph.contact"
     },
     {
