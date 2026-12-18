@@ -46,3 +46,11 @@ Paths a build would touch: `.github/workflows/` (a new job file; none of `bench-
 
 ## Result
 TST-02's suite, selection rule, make target and a hand-dispatched workflow are on main. "Smoke runs under 10 min on every PR" is not met: no job runs the 30-case smoke, and half of its cases cannot be driven yet. Nothing is built; the three decisions above come first.
+
+## Ruling A1485 applied (18 Dec 2026)
+
+- Decision: run the 15 runnable cases on every PR beside the full 30; the suite is not incomplete on purpose.
+- Debt entry to be filed by the Steward (owner proposed: B for Tushe-side faults, EL for the runner events `policy_publish` and `watch_deadline`): the 15 smoke cases that cannot run, with the missing Tushe-side fault or runner event named per case (list: `benchmark/runner/support.py` `reasons_for`, as audited above).
+- Change request: the Steward carries it (plan change).
+- Duration first: `bench-suites` `smoke-30` was dispatched on main at 17:19 UTC (run 50348063036). Its duration decides whether the per-PR job fits the under-10-minute done_when. The compose-stack part alone cost 100 s image build + 19 s start in `bench-g1-stack`, the G1 suite 256 s.
+- Not built yet: the per-PR job (it is a `.github/workflows/` change, Tier 1, and needs the card or the change request to list that path before I touch it).
