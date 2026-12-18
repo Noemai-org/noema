@@ -1,4 +1,4 @@
-# Status · TRU-15 · the approval token verifier (C1; PR noema#TBD)
+# Status · TRU-15 · the approval token verifier (C1; PR noema#1556)
 
 State (2026-12-18): one part of the TRU-15 done_when is built, with SYNTHETIC test keys. The audit of the whole task is `status/TRU-15.md` on noema#1553. `tasks.csv` is not edited (the Steward owns it).
 
