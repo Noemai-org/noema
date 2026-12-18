@@ -304,7 +304,8 @@ class G1StackWorkflow(unittest.TestCase):
 
     def test_the_leak_scan_allow_file_names_only_numeric_fields_and_the_scorers_metadata_lines(self) -> None:
         allow = (WORKFLOW.parents[2] / "tools" / "ci" / "g1_leakscan.allow").read_text().splitlines()
-        self.assertEqual(len([l for l in allow if l.strip()]), 17)  # A1254 C1: two lines for the replay's seed; the 17th is the reconstruction's integer money members (Founder-instructed allow, Architect to confirm)
+        self.assertEqual(len([l for l in allow if l.strip()]), 18)  # A1254 C1: two lines for the replay's seed; the 17th is the reconstruction's integer money members (Founder-instructed allow, Architect to confirm); the 18th is A1479's full-match score of exactly top_bp, second_bp and margin_bp
+        self.assertEqual(allow[-1], r'^\s*"(top_bp|second_bp|margin_bp)":\s*10000,?\s*$')
         self.assertNotIn('"run_id"', "\n".join(allow), "the run id is allowed per run by the workflow, never by a standing pattern (C1 on noema#730)")
         for line in allow:
             if line.strip():
