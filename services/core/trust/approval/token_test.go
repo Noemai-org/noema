@@ -211,3 +211,26 @@ func TestAnApprovalTokenIsNotAcceptedAfterTheClockMovesPastItsExpiry(t *testing.
 		t.Fatalf("an expired token verified: %v", err)
 	}
 }
+
+func TestATokenIssuedBeyondTheSkewIntoTheFutureIsRefused(t *testing.T) { // INV-21 (mutant hardening: the issue time is checked on its own, apart from the expiry)
+	key := newKey(t)
+	c := goodClaims()
+	c["iat"] = epoch.Add(skew + time.Second).Unix()
+	c["exp"] = epoch.Add(skew + time.Second + time.Minute).Unix()
+	if _, err := verifier(t, key).Verify(mint(t, key, goodHeader(), c)); !errors.Is(err, approval.ErrInvalid) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestARespelledSignatureIsRefusedBecauseOneTokenHasOneSpelling(t *testing.T) { // mutant hardening: strict base64
+	key := newKey(t)
+	v := verifier(t, key)
+	tok := mint(t, key, goodHeader(), goodClaims())
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := tok[len(tok)-1]
+	i := strings.IndexByte(alphabet, last)
+	respelled := tok[:len(tok)-1] + string(alphabet[i^1])
+	if _, err := v.Verify(respelled); !errors.Is(err, approval.ErrInvalid) {
+		t.Fatalf("a respelled signature verified: %v", err)
+	}
+}
