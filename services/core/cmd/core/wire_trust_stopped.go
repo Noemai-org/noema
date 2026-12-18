@@ -49,6 +49,9 @@ var recordSentinels = []struct {
 	{"CONFIRMATION_PLAN_MISMATCH", trustrecorder.ErrConfirmationPlanMismatch}, {"CONFIRMATION_SPENT", trustrecorder.ErrConfirmationSpent}, {"CONFIRMATION_REQUEST_OPEN", trustrecorder.ErrConfirmationRequestOpen},
 	{"ENVELOPE_EXCEEDED", exposure.ErrEnvelopeExceeded}, {"NO_ENVELOPE", exposure.ErrNoEnvelope}, {"NO_RESERVATION", exposure.ErrNoReservation}, {"EXPOSURE_CONFIG", exposure.ErrConfig},
 	{"EXPOSURE_REQUEST", exposure.ErrRequest}, {"EXPOSURE_RECORD", exposure.ErrRecord},
+	{"EXPOSURE_MALFORMED", exposure.ErrMalformed}, {"EXPOSURE_CONFLICT", exposure.ErrConflict}, {"EXPOSURE_UNIT_MISMATCH", exposure.ErrUnitMismatch}, {"EXPOSURE_NO_TENANT", exposure.ErrNoTenant},
+	{"EXPOSURE_NOT_READ_COMMITTED", exposure.ErrNotReadCommitted}, {"EXPOSURE_NOT_ALLOW", exposure.ErrNotAllowDecision}, {"EXPOSURE_RELEASED_REPLAY", exposure.ErrReleasedReplay},
+	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket},
 }
 
 func recordSentinel(err error) string {

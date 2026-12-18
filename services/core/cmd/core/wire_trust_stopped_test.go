@@ -53,6 +53,15 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{trustrecorder.ErrWritesDisabled, `"error_sentinel":"WRITES_DISABLED"`},
 		{fmt.Errorf("%w: secret 1234567890", trustrecorder.ErrConfirmationSpent), `"error_sentinel":"CONFIRMATION_SPENT"`},
 		{trustrecorder.ErrConfirmationNotValid, `"error_sentinel":"CONFIRMATION_NOT_VALID"`},
+		{fmt.Errorf("%w: secret 1234567890", exposure.ErrMalformed), `"error_sentinel":"EXPOSURE_MALFORMED"`},
+		{exposure.ErrConflict, `"error_sentinel":"EXPOSURE_CONFLICT"`},
+		{exposure.ErrUnitMismatch, `"error_sentinel":"EXPOSURE_UNIT_MISMATCH"`},
+		{exposure.ErrNoTenant, `"error_sentinel":"EXPOSURE_NO_TENANT"`},
+		{exposure.ErrNotReadCommitted, `"error_sentinel":"EXPOSURE_NOT_READ_COMMITTED"`},
+		{exposure.ErrNotAllowDecision, `"error_sentinel":"EXPOSURE_NOT_ALLOW"`},
+		{exposure.ErrReleasedReplay, `"error_sentinel":"EXPOSURE_RELEASED_REPLAY"`},
+		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
+		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
 		{fmt.Errorf("read: %w", errors.New("secret 1234567890")), `"error_sentinel":"OTHER"`},
 	} {
 		var buf bytes.Buffer
