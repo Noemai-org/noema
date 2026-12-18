@@ -4,7 +4,7 @@ Plan task RCV-04: owner C1 on the row, given to V by A1477; REQ-RCV-005; Needs C
 
 ## State: audit and CONFLICT block written; the G2 partial-failure fixture is the next build (test only, stacked on #1528). RCV-04 is not Done. DEBT-90 (COMPENSATED) and DEBT-92 (PARTIALLY_ACHIEVED) stay open: nothing here produces either verdict.
 
-# Session 2026-12-18 19:10 WAT · RCV-04 · audit (A1477 rule 1)
+# Session 2026-12-18 17:38 WAT · RCV-04 · audit (A1477 rule 1)
 
 ## Audit
 
