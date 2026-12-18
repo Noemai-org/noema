@@ -1227,6 +1227,22 @@ def check_governed_write_limits(limits: dict) -> list[Problem]:
     return [("governed_write_limits", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
 
 
+TRIPWIRES_SCHEMA = ROOT / "packs/schemas/tripwires.v1.json"
+
+
+def check_tripwires(doc: dict) -> list[Problem]:
+    """EXE-13 (AGENT-16; A828.5, A833): the pack's tripwire rules are valid against their schema (closed signal list, tenant scope only for the chain-verification signal, distinct_principals on a capability rule, nothing unknown)
+    and no two rules share an id. The message names the member, never a value."""
+    errs = sorted(validate.StrictValidator(validate.load_strict(TRIPWIRES_SCHEMA)).iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
+    out: list[Problem] = [("tripwires", f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message[:140]}") for e in errs]
+    rules = doc.get("rules") if isinstance(doc, dict) else None
+    if isinstance(rules, list):
+        ids = [r.get("id") for r in rules if isinstance(r, dict)]
+        if len(ids) != len(set(ids)):
+            out.append(("tripwires", "rules: two rules share an id"))
+    return out
+
+
 MAX_CLARIFICATION_EXPIRY_MS = 259200000  # A808: 72 hours; the ceiling of the expiry, set by the ruling and not by the pack
 
 
@@ -1393,6 +1409,15 @@ def run(pack_path: Path, conformance: bool = False, pack: dict | None = None, gr
             problems += check_governed_write_limits(governed)
     elif governed_path.parent.is_dir():
         problems.append(("governed_write_limits", "the pack has a limits folder and no governed_write_limits.json"))
+    # EXE-13: the pack's tripwire rules are Founder data and optional until the Founders supply them; a file that is present must be exactly the schema.
+    tripwires_path = limits_path.parent / "tripwires.json"
+    if tripwires_path.is_file():
+        try:
+            tripwires = validate.load_strict(tripwires_path)
+        except ValueError as exc:
+            problems.append(("tripwires", str(exc)))
+        else:
+            problems += check_tripwires(tripwires)
     # A919: the approval-packet labels sit in the pack's labels folder; a pack with a limits folder (one that governs writes and shows packets) must carry them, and a malformed or incomplete file fails here.
     labels_path = limits_path.parent.parent / "labels" / "packet_labels.json"
     if labels_path.is_file():
