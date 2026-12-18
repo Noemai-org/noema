@@ -70,8 +70,18 @@ class IntronSpeechToText:
             connection = await self._connect(url, {"Authorization": f"Bearer {self._api_key()}"})
         except (OSError, TimeoutError, ConnectionClosed):
             raise ProviderError(ProviderFailure.UNAVAILABLE) from None
-        sender = asyncio.ensure_future(_send_audio(connection, audio))
+        sender: asyncio.Future[None] | None = None
         try:
+            # Intron requires SESSION_CREATED before the first audio chunk.
+            try:
+                first = parse_server_message(await connection.recv())
+            except ConnectionClosed:
+                raise ProviderError(ProviderFailure.UNAVAILABLE) from None
+            if first.kind == "QUOTA_EXCEEDED":
+                raise ProviderError(ProviderFailure.RATE_LIMITED)
+            if first.kind != "SESSION_CREATED":
+                raise ProviderError(ProviderFailure.MALFORMED)
+            sender = asyncio.ensure_future(_send_audio(connection, audio))
             sequence = 0
             while True:
                 raw = await _next_message(connection, sender)
@@ -85,8 +95,9 @@ class IntronSpeechToText:
                     yield _final(message)
                     return
         finally:
-            sender.cancel()
-            sender.add_done_callback(_observe)  # a failure of the source's own cleanup is observed here, and never logged by the event loop with its message (Codex P2 on #640)
+            if sender is not None:
+                sender.cancel()
+                sender.add_done_callback(_observe)  # a failure of the source's own cleanup is observed here, and never logged by the event loop with its message (Codex P2 on #640)
             try:
                 await connection.close()
             except (OSError, ConnectionClosed):
@@ -129,7 +140,7 @@ def _final(message: ServerMessage) -> FinalTranscript:
 async def _send_audio(connection: Connection, audio: AsyncIterator[AudioChunk]) -> None:
     """Gather frames into chunks of at least the vendor's minimum (at most its maximum), send them as they fill, then flush the rest and COMMIT."""
     pending = bytearray()
-    ack_id = 0
+    ack_id = 1
 
     async def flush(final: bool) -> None:
         nonlocal ack_id
