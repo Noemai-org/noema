@@ -737,7 +737,7 @@ func TestAnIdFactIsServedAsWrittenOnlyWhenItHasTheShapeOfItsKey(t *testing.T) {
 	events[1].payload["request_id"] = "see req_ab 0123456789"   // no prefix: a number, not a request ID
 	events[8].payload["decision_id"] = "acct_0123456789"        // a prefix of another kind
 	events[3].payload["intent_id"] = "int_AB123456CD"           // a shaped ID that is not a minted ID: masked
-	events[7].payload["policy_id"] = "fin.pol.limit_0123456789" // a pack ID is masked like text
+	events[7].payload["policy_id"] = "sim.pol.limit_0123456789" // a pack ID is masked like text
 	// The Record never holds such values (A184, A154): this test writes them on purpose, to prove that the reader would still mask them.
 	testpg.AllowUnguardedRecord(t, w.dsn)
 	for _, i := range []int{1, 3, 7, 8} {
@@ -753,7 +753,7 @@ func TestAnIdFactIsServedAsWrittenOnlyWhenItHasTheShapeOfItsKey(t *testing.T) {
 		{"REQUEST", "request_id", "see req_ab ******6789"},
 		{"DECISION", "decision_id", "acct_******6789"},
 		{"REQUEST", "intent_id", "int_AB**3456CD"},
-		{"POLICY", "policy_id", "fin.pol.limit_******6789"},
+		{"POLICY", "policy_id", "sim.pol.limit_******6789"},
 	} {
 		found := false
 		for _, it := range b.section(c.section) {

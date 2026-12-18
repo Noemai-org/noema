@@ -15,10 +15,10 @@ import (
 
 func auditSet() ([]finCandidate, finTarget) {
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
 	return []finCandidate{
-		{ID: "cand_low", ResourceRef: "test.txn:LOW0001", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 4000, Direction: "INCOMING"},
-		{ID: "cand_top", ResourceRef: "test.txn:TOP0001", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 10000, AliasMatch: true, Direction: "OUTGOING"},
+		{ID: "cand_low", ResourceRef: "test.txn:LOW0001", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: 4000, Direction: "INCOMING"},
+		{ID: "cand_top", ResourceRef: "test.txn:TOP0001", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: 10000, AliasMatch: true, Direction: "OUTGOING"},
 	}, tgt
 }
 
@@ -206,11 +206,11 @@ func TestTheAuditPayloadSharesNothingWithTheResolution(t *testing.T) {
 func TestEachFeatureIsRecordedUnderItsOwnName(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
 	cands := []finCandidate{
 		// the amount is 500 of the 1000 tolerance away (5000), the time is 3600 s of the 7200 s tolerance outside the window (5000)
-		{ID: "cand_alias", AmountMinor: 100500, Currency: "NGN", OccurredAt: at.Add(30*time.Minute + 3600*time.Second), RecipientBP: 1234, AliasMatch: true, Direction: "INCOMING"},
-		{ID: "cand_dir", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 4321, Direction: "OUTGOING"},
+		{ID: "cand_alias", AmountMinor: 100500, Currency: "XTA", OccurredAt: at.Add(30*time.Minute + 3600*time.Second), RecipientBP: 1234, AliasMatch: true, Direction: "INCOMING"},
+		{ID: "cand_dir", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: 4321, Direction: "OUTGOING"},
 	}
 	res, err := c.Rank(cands, tgt, Context{})
 	if err != nil {

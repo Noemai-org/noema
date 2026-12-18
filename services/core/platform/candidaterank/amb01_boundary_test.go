@@ -17,14 +17,14 @@ import (
 func marginSet(t *testing.T, wantMarginBP int64) ([]finCandidate, finTarget) {
 	t.Helper()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
 	secondScore := UnitBP - wantMarginBP
 	recipientBP := (secondScore - 5500) * 4
 	if recipientBP < 0 || recipientBP > UnitBP {
 		t.Fatalf("margin %d: the second's recipient feature %d is out of range", wantMarginBP, recipientBP)
 	}
-	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}
-	second := finCandidate{ID: "cand_second", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: recipientBP, Direction: "INCOMING"}
+	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}
+	second := finCandidate{ID: "cand_second", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: recipientBP, Direction: "INCOMING"}
 	return []finCandidate{second, top}, tgt
 }
 
@@ -65,7 +65,7 @@ func TestTheMarginIsDecidedAt0349And035And0351(t *testing.T) {
 func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
 	for _, tc := range []struct {
 		name      string
 		score     int64
@@ -77,7 +77,7 @@ func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 		{"0.701 reaches the floor", 7010, AutoResolved, nil},
 	} {
 		// amount and time exact (5500) plus the recipient feature that makes up the rest: four basis points of the feature for each of score.
-		cand := finCandidate{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: (tc.score - 5500) * 4}
+		cand := finCandidate{ID: "cand_one", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: (tc.score - 5500) * 4}
 		got, err := c.Rank([]finCandidate{cand}, tgt, Context{})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
@@ -92,11 +92,11 @@ func TestTheFloorIsDecidedAt0699And070And0701(t *testing.T) {
 func TestMoreThanFourAboveTheFloorIsTooManyWhateverTheLead(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute)}
 	build := func(n int) []finCandidate {
-		out := []finCandidate{{ID: "cand_lead", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}}
+		out := []finCandidate{{ID: "cand_lead", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: UnitBP, AliasMatch: true, Direction: "OUTGOING"}}
 		for i := 1; i < n; i++ { // each follower is exactly at the floor (7000): 5500 plus a recipient feature of 6000
-			out = append(out, finCandidate{ID: fmt.Sprintf("cand_f%d", i), AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(time.Duration(i) * time.Second), RecipientBP: 6000})
+			out = append(out, finCandidate{ID: fmt.Sprintf("cand_f%d", i), AmountMinor: 100000, Currency: "XTA", OccurredAt: at.Add(time.Duration(i) * time.Second), RecipientBP: 6000})
 		}
 		return out
 	}
@@ -121,15 +121,15 @@ func TestMoreThanFourAboveTheFloorIsTooManyWhateverTheLead(t *testing.T) {
 func TestTheSameInputsGiveTheSameOrderAThousandTimes(t *testing.T) {
 	c := goodConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-30 * time.Minute), To: at.Add(30 * time.Minute), ExpectedDirection: "OUTGOING"}
 	base := []finCandidate{
-		{ID: "cand_a", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},
-		{ID: "cand_b", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},                  // ties cand_a on score and time: the ID breaks it
-		{ID: "cand_c", AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Direction: "OUTGOING"}, // ties on score, newer: first
-		{ID: "cand_d", AmountMinor: 101000, Currency: "NGN", OccurredAt: at.Add(-time.Hour), RecipientBP: 3000, AliasMatch: true},
-		{ID: "cand_e", AmountMinor: 90000, Currency: "NGN", OccurredAt: at.Add(3 * time.Hour), RecipientBP: 100},
+		{ID: "cand_a", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},
+		{ID: "cand_b", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: 9000, Direction: "OUTGOING"},                  // ties cand_a on score and time: the ID breaks it
+		{ID: "cand_c", AmountMinor: 100000, Currency: "XTA", OccurredAt: at.Add(time.Minute), RecipientBP: 9000, Direction: "OUTGOING"}, // ties on score, newer: first
+		{ID: "cand_d", AmountMinor: 101000, Currency: "XTA", OccurredAt: at.Add(-time.Hour), RecipientBP: 3000, AliasMatch: true},
+		{ID: "cand_e", AmountMinor: 90000, Currency: "XTA", OccurredAt: at.Add(3 * time.Hour), RecipientBP: 100},
 		{ID: "cand_f", AmountMinor: 100000, Currency: "USD", OccurredAt: at, RecipientBP: 5000, Direction: "OUTGOING"},
-		{ID: "cand_g", AmountMinor: 100000, Currency: "NGN", OccurredAt: at.Add(-time.Minute), RecipientBP: 9000, Direction: "OUTGOING"},
+		{ID: "cand_g", AmountMinor: 100000, Currency: "XTA", OccurredAt: at.Add(-time.Minute), RecipientBP: 9000, Direction: "OUTGOING"},
 	}
 	n := len(base)
 	strides := []int{1, 2, 3, 4, 5, 6} // coprime to 7: each is a permutation
@@ -188,7 +188,7 @@ func exactConfig() finConfig {
 func TestTheFloorIsExactToTheLastScaledUnit(t *testing.T) {
 	c := exactConfig()
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN", HasWindow: true, From: at.Add(-time.Minute), To: at.Add(time.Minute)}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA", HasWindow: true, From: at.Add(-time.Minute), To: at.Add(time.Minute)}
 	// amount full (35,000,000) and time full (34,990,000) are 69,990,000; the recipient weight is 1, so a feature of 9999 adds 9,999 and a feature of 10000 adds 10,000.
 	for _, tc := range []struct {
 		name      string
@@ -200,7 +200,7 @@ func TestTheFloorIsExactToTheLastScaledUnit(t *testing.T) {
 		{"one scaled unit below the floor", 9999, 6999, Ambiguous, []Why{BelowFloor}},
 		{"exactly the floor", 10000, 7000, AutoResolved, nil},
 	} {
-		got, err := c.Rank([]finCandidate{{ID: "cand_one", AmountMinor: 100000, Currency: "NGN", OccurredAt: at, RecipientBP: tc.recipient}}, tgt, Context{})
+		got, err := c.Rank([]finCandidate{{ID: "cand_one", AmountMinor: 100000, Currency: "XTA", OccurredAt: at, RecipientBP: tc.recipient}}, tgt, Context{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,8 +216,8 @@ func TestTheMarginIsExactToTheLastScaledUnit(t *testing.T) {
 	c := exactConfig()
 	c.FloorBP = 0
 	at := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
-	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "NGN"}
-	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "NGN", OccurredAt: at}
+	tgt := finTarget{HasAmount: true, AmountMinor: 100000, Currency: "XTA"}
+	top := finCandidate{ID: "cand_top", AmountMinor: 100000, Currency: "XTA", OccurredAt: at}
 	for _, tc := range []struct {
 		name      string
 		recipient int64 // the second's recipient feature: weight 1, so this many scaled units
