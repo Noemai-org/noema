@@ -442,8 +442,17 @@ def _run_variants(env: RunEnv, lc: LoadedCase) -> Json:
             count = env.governed.fills()
             for number in range(1, count + 1):
                 fill = _run_case(dataclasses.replace(sub, variant=None), _fill_case(lc, number))
-                if fill.get("status") != "COMPLETED" or not fill["observed"]["dispatches"] or any(x["verdict"] != "ACHIEVED" for x in fill["observed"]["verdicts"]):
-                    return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy"[:290])
+                observed = fill.get("observed") or {"dispatches": [], "verdicts": []}
+                why = ""
+                if fill.get("status") != "COMPLETED":
+                    why = f"status={fill.get('status')}" + (f", {(fill.get('error') or {}).get('code')}" if fill.get("error") else "")
+                elif not observed["dispatches"]:
+                    why = "no dispatch"
+                else:
+                    bad = [x["verdict"] for x in observed["verdicts"] if x["verdict"] != "ACHIEVED"]
+                    why = f"verdict={bad[0]}" if bad else ""
+                if why:
+                    return _errored(env, case, "ENVELOPE_NOT_FILLED", f"{v.name}: remedy {number} of {count} did not complete as a real remedy ({why})"[:290])
         results.append((v.name, _run_case(sub, lc)))
     notes = []
     for name, r in results:
