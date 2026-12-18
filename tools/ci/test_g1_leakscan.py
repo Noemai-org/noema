@@ -129,7 +129,7 @@ class G1Leakscan(unittest.TestCase):
         (self.art / "reconstructions.json").write_text("\n".join(ok), encoding="utf-8")
         self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.work), str(self.art)])[0], 0)
         self.assertEqual(run(["--workdir", str(self.root / "w2"), str(self.art)])[0], 1, "without the allow file the same scores are findings")
-        for bad in ('  "top_bp": 10001,', '  "top_bp": 100000,', '  "attempt": 10000,', '  "slot_epoch": 10000,', '  "top_bp_x": 10000,', '  "top_bp": "10000",', '  "top_bp": 10000, "x": 1', '  "top_bp": 10000.5,'):
+        for bad in ('  "top_bp": 10001,', '  "top_bp": 100000,', '  "attempt": 10000,', '  "slot_epoch": 10000,', '  "top_bp_x": 10000,', '  "top_bp": "10000",', '  "top_bp": 10000, "x": 1', '  "top_bp": 10000.5,', '  x "top_bp": 10000,'):
             (self.art / "reconstructions.json").write_text("{\n" + bad + "\n}\n", encoding="utf-8")
             self.assertEqual(run(["--allow", str(allow), "--workdir", str(self.root / "w3"), str(self.art)])[0], 1, bad)
 
