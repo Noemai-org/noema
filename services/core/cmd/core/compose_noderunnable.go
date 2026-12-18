@@ -69,7 +69,7 @@ func (r routedRunnable) Runnable(ctx context.Context, q intake.RunnableQuery) ([
 	}
 	own, ok := r.byRef[rp.Ref]
 	if !ok {
-		return nil, errPackInputNotBuilt
+		return nil, errPackRunnableNotBuilt
 	}
 	return own.Runnable(ctx, q)
 }

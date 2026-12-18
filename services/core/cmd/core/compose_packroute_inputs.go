@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	trustport "github.com/Noemai-org/noema/services/core/orchestrator/portadapters/trust"
 	"github.com/Noemai-org/noema/services/core/trust/clocks"
@@ -23,6 +24,15 @@ import (
 
 // errPackInputNotBuilt is the answer for a pack of the tenant's set that has no instance of the input asked: it is a refusal, never the answer of another pack.
 var errPackInputNotBuilt = errors.New("cmd/core: the pack that declares it has no such input built")
+
+// What exactly was not built is named by one of these, each of which is also errPackInputNotBuilt, so a stopped decision says which part of the pack's decisions was missing (GW1, A1368).
+var (
+	errPackIntentsNotBuilt       = fmt.Errorf("%w: intents", errPackInputNotBuilt)
+	errPackPlannerNotBuilt       = fmt.Errorf("%w: planner", errPackInputNotBuilt)
+	errPackConfirmationsNotBuilt = fmt.Errorf("%w: confirmations", errPackInputNotBuilt)
+	errPackRecorderNotBuilt      = fmt.Errorf("%w: recorder", errPackInputNotBuilt)
+	errPackRunnableNotBuilt      = fmt.Errorf("%w: runnable", errPackInputNotBuilt)
+)
 
 // snapshotNodes gives the intent node of the intent a tenant's sealed snapshot was sealed for.
 type snapshotNodes interface {
