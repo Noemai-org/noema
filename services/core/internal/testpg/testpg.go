@@ -86,27 +86,34 @@ var (
 // dropped when the test ends; the template is dropped when the test binary exits. key names what migrate builds; one binary builds one template, so a second key is refused.
 func NewMigratedDatabase(t testing.TB, key string, migrate func(context.Context, *pgxpool.Pool) error) (*pgxpool.Pool, string) {
 	t.Helper()
-	templateMu.Lock()
-	if templateName == "" {
-		pool, _, name := createDatabase(t, "", true)
-		templates = append(templates, name)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		err := migrate(ctx, pool)
-		cancel()
-		pool.Close() // CREATE DATABASE ... TEMPLATE needs the template to have no session
-		if err != nil {
-			templateMu.Unlock()
-			t.Fatalf("testpg: migrate the template database: %v", err)
-		}
-		templateName, templateFor = name, key
-	}
-	name, built := templateName, templateFor
-	templateMu.Unlock()
+	name, built := buildTemplate(t, key, migrate)
 	if built != key {
 		t.Fatalf("testpg: this test binary built its template for %q, not %q", built, key)
 	}
 	pool, dsn, _ := createDatabase(t, name, false)
 	return pool, dsn
+}
+
+// buildTemplate returns the name and key of this binary's template, building it on the first call. The lock is released by defer, so a t.Fatalf (which ends the goroutine) during the build,
+// in createDatabase or in migrate, never leaves it held for the next test (A1468).
+func buildTemplate(t testing.TB, key string, migrate func(context.Context, *pgxpool.Pool) error) (string, string) {
+	t.Helper()
+	templateMu.Lock()
+	defer templateMu.Unlock()
+	if templateName != "" {
+		return templateName, templateFor
+	}
+	pool, _, name := createDatabase(t, "", true)
+	templates = append(templates, name)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	err := migrate(ctx, pool)
+	pool.Close() // CREATE DATABASE ... TEMPLATE needs the template to have no session
+	if err != nil {
+		t.Fatalf("testpg: migrate the template database: %v", err)
+	}
+	templateName, templateFor = name, key
+	return templateName, templateFor
 }
 
 // dropTemplates removes the templates of this binary. It runs once, when the tests have ended.

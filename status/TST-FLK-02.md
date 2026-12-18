@@ -15,3 +15,9 @@
 - Open questions (Steward): the real task ID (this one is provisional, like TST-FLK-01).
 - Files to read first: `services/core/internal/testpg/testpg.go`, `services/core/platform/db/schema_test.go`.
 - Do not touch: EL's branches (noema#1516).
+
+# Session 2026-12-18 · TST-FLK-02 (provisional ID) · A1468 lock release (IL)
+
+## Session summary
+- What changed: the template build of `testpg.NewMigratedDatabase` runs in `buildTemplate`, which releases `templateMu` with `defer`; a `t.Fatalf` (it ends the goroutine) in the first build no longer leaves the lock held. Red `91b0b3960`: `TestAFailingTemplateBuildDoesNotBlockTheNextCaller` ("the next caller is blocked: a failed template build left the template lock held"). No timeout change, no retry.
+- Follow-ups: the shard weight file (`tools/ci/go_shard_weights.json`, still 107 s for `platform/db`) belongs to the Steward; other packages that migrate per test may adopt the helper, each under its own task. Task IDs for both are the Steward's to give.
