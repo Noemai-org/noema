@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/Noemai-org/noema/services/core/record/chain"
+	"github.com/Noemai-org/noema/services/core/trust/intakeadapters"
 	"log/slog"
 	"strings"
 	"testing"
@@ -63,6 +64,9 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{exposure.ErrReleasedReplay, `"error_sentinel":"EXPOSURE_RELEASED_REPLAY"`},
 		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
+		{trustport.ErrBadAnswer, `"error_sentinel":"BAD_ANSWER"`},
+		{fmt.Errorf("x: %w", intakeadapters.ErrFacts), `"error_sentinel":"ADAPTER_FACTS"`},
+		{ErrPlanInputs, `"error_sentinel":"PLAN_INPUTS"`},
 		{errPackRouteUnknown, `"error_sentinel":"PACK_ROUTE_UNKNOWN"`},
 		{errPackRouteAmbiguous, `"error_sentinel":"PACK_ROUTE_AMBIGUOUS"`},
 		{errPackRouteLoad, `"error_sentinel":"PACK_ROUTE_LOAD"`},
