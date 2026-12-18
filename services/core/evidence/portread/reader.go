@@ -370,3 +370,23 @@ func (r *Reader) unavailable(o layer.Observation, p adapters.Provenance) layer.O
 func (r *Reader) malformed(o layer.Observation, p adapters.Provenance) layer.Observation {
 	return r.unusable(o, p, layer.ReadMalformed)
 }
+
+// observedVersions tells an observer what each version read returned, and passes the answer on unchanged (so it changes no answer and issues nothing; INV-19).
+type observedVersions struct {
+	inner   Versions
+	observe func(tenantID, token string, err error)
+}
+
+// Observed wraps inner so that observe sees the tenant, the token and the error of every read. A nil observe returns inner.
+func Observed(inner Versions, observe func(tenantID, token string, err error)) Versions {
+	if observe == nil {
+		return inner
+	}
+	return observedVersions{inner: inner, observe: observe}
+}
+
+func (o observedVersions) VersionToken(ctx context.Context, scope adapters.Scope, subjectRef string) (string, error) {
+	tok, err := o.inner.VersionToken(ctx, scope, subjectRef)
+	o.observe(scope.TenantID, tok, err)
+	return tok, err
+}

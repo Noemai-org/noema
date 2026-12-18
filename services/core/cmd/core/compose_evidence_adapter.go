@@ -149,7 +149,7 @@ func composeEvidenceAdapters(env Env, clk clock.Clock, gen evidenceIDs, evRec in
 	if caseClient != nil {
 		in.Cases = caseClient
 	}
-	if in.Versions, err = versionsFrom(env.Getenv); err != nil {
+	if in.Versions, err = versionsFrom(env.Getenv, c.AccessLog); err != nil {
 		return err
 	}
 	in.Evidence, _ = evRec.(tenantInjectionRecorder)

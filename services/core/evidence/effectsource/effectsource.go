@@ -95,6 +95,9 @@ func (c *Connector) ReadState(ctx context.Context, req contracts.ActionConnector
 	return c.of(req.TenantId).ReadState(ctx, req)
 }
 
+// ErrNoVersion is the target's answer to read_state that carries no version token.
+var ErrNoVersion = errors.New("effectsource: the target gave no version")
+
 // VersionToken is the target's own version token of one subject, from its read_state with the read credential, for the tenant asked (A1425). The token is opaque: it is passed on as the target
 // gave it. A tenant this connector does not serve, a target that does not answer and an answer with an empty token are errors, never a token (INV-19).
 func (c *Connector) VersionToken(ctx context.Context, tenant, subjectRef string) (string, error) {
@@ -103,7 +106,7 @@ func (c *Connector) VersionToken(ctx context.Context, tenant, subjectRef string)
 		return "", err
 	}
 	if s.VersionToken == "" {
-		return "", errors.New("effectsource: the target gave no version")
+		return "", ErrNoVersion
 	}
 	return s.VersionToken, nil
 }

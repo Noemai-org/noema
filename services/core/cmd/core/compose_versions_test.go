@@ -5,7 +5,7 @@ package main
 import "testing"
 
 func TestNoGovernedSettingsGiveNoVersionPort(t *testing.T) {
-	v, err := versionsFrom(func(string) string { return "" })
+	v, err := versionsFrom(func(string) string { return "" }, nil)
 	if err != nil || v != nil {
 		t.Fatalf("with no governed settings: %v %v, want none", v, err)
 	}
