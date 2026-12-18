@@ -316,7 +316,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     turns.sent += 1 + len(together)  # counted when the request is sent: a timeout can come after the core received it (Codex review of noema#112)
     if together:
         def starter(label: str, text: str) -> Callable[[], Any]:
-            return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale)
+            return lambda: env.api.start(token, _request_id(env, case, label), text, locale_hint=locale, pack_ref=governed_events.pack_of(label.removeprefix("race-"), _case_pack(case)))
 
         starts = [lambda: env.api.start(token, _request_id(env, case, "t1"), texts[0], locale_hint=locale, pack_ref=_case_pack(case)), *[starter(f"race-{a}", governed_events.text(a, locale)) for a in together]]
         conv, *raced = governed_events.start_together(starts)
@@ -343,7 +343,7 @@ def _execute(env: RunEnv, lc: LoadedCase, turns: _Turns) -> Json:
     token = _drive(env, token, case, after, conv)
     for a in later:
         turns.sent += 1
-        follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale)
+        follow = env.api.start(token, _request_id(env, case, f"event-{a}"), governed_events.text(a, locale), locale_hint=locale, pack_ref=governed_events.pack_of(a, _case_pack(case)))
         _settle(env, token, case, follow)
         _settle(env, token, case, follow)
         raced.append(follow)
