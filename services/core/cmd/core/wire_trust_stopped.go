@@ -53,6 +53,8 @@ var recordSentinels = []struct {
 	{"EXPOSURE_MALFORMED", exposure.ErrMalformed}, {"EXPOSURE_CONFLICT", exposure.ErrConflict}, {"EXPOSURE_UNIT_MISMATCH", exposure.ErrUnitMismatch}, {"EXPOSURE_NO_TENANT", exposure.ErrNoTenant},
 	{"EXPOSURE_NOT_READ_COMMITTED", exposure.ErrNotReadCommitted}, {"EXPOSURE_NOT_ALLOW", exposure.ErrNotAllowDecision}, {"EXPOSURE_RELEASED_REPLAY", exposure.ErrReleasedReplay},
 	{"EXPOSURE_UNREADABLE_RECORD", exposure.ErrUnreadableRecord}, {"PACKET", trustrecorder.ErrPacket},
+	{"PACK_ROUTE_UNKNOWN", errPackRouteUnknown}, {"PACK_ROUTE_AMBIGUOUS", errPackRouteAmbiguous}, {"PACK_ROUTE_LOAD", errPackRouteLoad}, {"PACK_ROUTE_NO_TRUSTPACK", errPackRouteNoTrustPack},
+	{"NO_INTENT_NODE", errNoIntentNode}, {"PACK_INPUT_NOT_BUILT", errPackInputNotBuilt},
 }
 
 func recordSentinel(err error) string {

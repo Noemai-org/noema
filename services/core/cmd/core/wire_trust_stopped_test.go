@@ -63,6 +63,12 @@ func TestTheLogNamesTheRecordSentinelByAFixedWordAndNeverByItsMessage(t *testing
 		{exposure.ErrReleasedReplay, `"error_sentinel":"EXPOSURE_RELEASED_REPLAY"`},
 		{exposure.ErrUnreadableRecord, `"error_sentinel":"EXPOSURE_UNREADABLE_RECORD"`},
 		{trustrecorder.ErrPacket, `"error_sentinel":"PACKET"`},
+		{errPackRouteUnknown, `"error_sentinel":"PACK_ROUTE_UNKNOWN"`},
+		{errPackRouteAmbiguous, `"error_sentinel":"PACK_ROUTE_AMBIGUOUS"`},
+		{errPackRouteLoad, `"error_sentinel":"PACK_ROUTE_LOAD"`},
+		{errPackRouteNoTrustPack, `"error_sentinel":"PACK_ROUTE_NO_TRUSTPACK"`},
+		{errNoIntentNode, `"error_sentinel":"NO_INTENT_NODE"`},
+		{errPackInputNotBuilt, `"error_sentinel":"PACK_INPUT_NOT_BUILT"`},
 		{fmt.Errorf("append: %w", chain.Invalid("object_ref", errors.New("secret 1234567890"))), `"error_sentinel":"CHAIN_OBJECT_REF"`},
 		{fmt.Errorf("read: %w", errors.New("secret 1234567890")), `"error_sentinel":"OTHER"`},
 	} {
