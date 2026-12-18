@@ -307,3 +307,36 @@ func TestA1437ASlotThatCannotBeReadClosesTheGate(t *testing.T) {
 		}
 	}
 }
+
+// rsView answers a fixed slot reading and records the tenant it was asked for.
+type rsView struct {
+	held  bool
+	asked []string
+}
+
+func (v *rsView) SlotUnresolved(_ context.Context, tenantID, _ string) (bool, error) {
+	v.asked = append(v.asked, tenantID)
+	return v.held, nil
+}
+
+// A1437, INV-12: a tenant with no slot view (absent or nil) closes the gate; it never borrows another tenant's view and never reads as "nothing held".
+func TestA1437ATenantWithNoSlotViewClosesTheGateAndNeverBorrowsAnother(t *testing.T) {
+	other := &rsView{held: false}
+	for name, views := range map[string]map[string]slotReader{
+		"absent": {"ten_other": other},
+		"nil":    {"ten_mine": nil, "ten_other": other},
+	} {
+		held, err := tenantSlots{views: views, timeout: time.Second}.Unresolved(context.Background(), "ten_mine", "slot_key")
+		if !errors.Is(err, ErrGovernedGate) || held {
+			t.Errorf("%s: %v, %v; want ErrGovernedGate", name, held, err)
+		}
+	}
+	if len(other.asked) != 0 {
+		t.Fatalf("another tenant's view was asked: %v", other.asked)
+	}
+	mine := &rsView{held: true}
+	held, err := tenantSlots{views: map[string]slotReader{"ten_mine": mine, "ten_other": other}, timeout: time.Second}.Unresolved(context.Background(), "ten_mine", "slot_key")
+	if err != nil || !held || len(mine.asked) != 1 || mine.asked[0] != "ten_mine" || len(other.asked) != 0 {
+		t.Fatalf("%v, %v, mine asked %v, other asked %v; want the tenant's own view only", held, err, mine.asked, other.asked)
+	}
+}
