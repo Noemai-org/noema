@@ -1,8 +1,8 @@
-# TST-08 (provisional ID: asked of the Steward, not in tasks.csv) · the flaky whole-core compose test
+# TST-10 (real ID from the Steward, A1439; it was provisional TST-08, which is C2's portability task) · the flaky whole-core compose test
 
 State: In review (PR below). Owner: IL.
 
-# Session 2026-12-17 17:10 WAT · TST-08
+# Session 2026-12-17 17:10 WAT · TST-10 (was provisional TST-08)
 
 ## Session summary
 - What changed: `services/core/cmd/core/compose_full_test.go` only. Red `d17c9de89`, green in the next commit.

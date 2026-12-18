@@ -1,4 +1,6 @@
-# Session 2026-12-17 · TST-FLK-02 (provisional ID, flagged for the Steward) · platform/db test timeout (IL)
+Task ID: TST-11 (assigned by the Steward, A1456; the work merged in noema#1531 under the provisional name TST-FLK-02).
+
+# Session 2026-12-17 · TST-11 (was provisional TST-FLK-02; real ID from the Steward, A1456) · platform/db test timeout (IL)
 
 ## Session summary
 - What changed: `testpg.NewMigratedDatabase` (one template database per test binary, migrated and pgsodium-bootstrapped once, copied with `CREATE DATABASE ... TEMPLATE` per test); `platform/db`'s `migrated`/`migratedDSN` use it. Tests of the runner itself still call `testpg.NewDatabase` and migrate by hand. No timeout, setting or retry changed.
@@ -16,7 +18,7 @@
 - Files to read first: `services/core/internal/testpg/testpg.go`, `services/core/platform/db/schema_test.go`.
 - Do not touch: EL's branches (noema#1516).
 
-# Session 2026-12-18 · TST-FLK-02 (provisional ID) · A1468 lock release (IL)
+# Session 2026-12-18 · TST-11 (was provisional TST-FLK-02) · A1468 lock release (IL)
 
 ## Session summary
 - What changed: the template build of `testpg.NewMigratedDatabase` runs in `buildTemplate`, which releases `templateMu` with `defer`; a `t.Fatalf` (it ends the goroutine) in the first build no longer leaves the lock held. Red `91b0b3960`: `TestAFailingTemplateBuildDoesNotBlockTheNextCaller` ("the next caller is blocked: a failed template build left the template lock held"). No timeout change, no retry.
