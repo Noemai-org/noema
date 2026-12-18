@@ -142,6 +142,16 @@ def _publish_after_grant(env: RunEnv, case: Json, conv: Any, document_id: str) -
         raise CaseError("POLICY_NOT_PUBLISHED", f"the policy document was not published ({error.__class__.__name__})") from None
 
 
+def _settle_plan(windows: Any, case: Json) -> tuple[str, ...] | None:
+    """The escalation plan an ESCALATE is settled by (A1293). A case with a governed fact is a governed ESCALATE, a Record-only handoff that starts no plan (A1405): there is none to wait for."""
+    if any(str(e.get("event", "")).startswith(governed_world.KIND + ":") for e in case.get("events_timeline") or []):
+        return ()
+    try:
+        return windows.escalation_plan(str(case.get("pack_version")))  # type: ignore[no-any-return]
+    except SettleError:
+        return None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+
+
 def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
     """Waits until the investigation is at rest (A1261). While the stage reads `unavailable` the reconstruction is read, inside the same settle wait, until every dispatch has its verdict. The wait is the
     settle timeout plus the settle window of each write the case expects, from the pack (A1265): a verdict cannot come before its window has passed."""
@@ -149,10 +159,7 @@ def _settle(env: RunEnv, token: str, case: Json, conv: Any) -> str:
         timeout_s = env.settle_windows.wait_s(case, env.settle_timeout_s)
     except SettleError as error:
         raise CaseError("SETTLE_WINDOW_UNKNOWN", str(error)) from None
-    try:
-        plan: tuple[str, ...] | None = env.settle_windows.escalation_plan(str(case.get("pack_version")))
-    except SettleError:
-        plan = None  # a pack with no escalation graph: an ESCALATE disposition is then never settled by this rule (the settle timeout decides), and any other case needs no plan
+    plan = _settle_plan(env.settle_windows, case)
     try:
         return env.api.wait_settled(token, conv.investigation_id, timeout_s=timeout_s, poll_s=env.poll_s, sleep=env.sleep, now=env.now,
                                     record_settled=lambda: _dispatches_have_verdicts(env, conv.correlation_id, plan))
