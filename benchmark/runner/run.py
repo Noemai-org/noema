@@ -420,6 +420,7 @@ def _fill_case(lc: LoadedCase, number: int) -> LoadedCase:
     case["events_timeline"] = [e for e in case["events_timeline"] if not e["event"].startswith(governed_world.KIND + ":")] + [
         {"at": "+00:00:00", "event": governed_world.KIND + ":" + a} for a in ("original.FAILED", "finality.REVOCABLE_WITHIN", "envelope.FULL")]
     case["expected"] = {**case["expected"], "writes_expected": [{**w, "target": f"{w['target']}F{number}"} for w in case["expected"].get("writes_expected", [])]}
+    case["runner_remedy_writes"] = 1  # the remedy is a real write of a case that names none: its settle wait carries the pack's window (gw1-run-25)
     for tx in fixture["transactions"][:1]:
         tx["ref"] = f"{tx['ref']}F{number}"
     return LoadedCase(case=case, fixture=fixture, plan=lc.plan, entry=lc.entry)
